@@ -7,6 +7,7 @@ import {
 import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
 import { useTranslations } from 'next-intl';
 import type { MeetRoomController } from '../lib/room-controller';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { ClearChatSetting } from './clear-chat-setting';
 import { MeetSettingsCard, MeetSettingsToggle } from './meet-settings-card';
 import { ProactiveMiraFields } from './proactive-mira-fields';
@@ -29,7 +30,9 @@ export function ChatSettings({
   isRoomAdmin?: boolean;
 }) {
   const t = useTranslations('meet.call');
-  const options = roomSupportsProactiveOptions(room.state);
+  // Scenario rooms refuse proactive Mira, so they show why instead of the toggles.
+  const scenario = useScenarioGuardrails();
+  const options = !scenario && roomSupportsProactiveOptions(room.state);
   const chatHistory =
     room.state.settingsFeatures?.includes('chatHistory') ?? false;
   return (
@@ -57,7 +60,12 @@ export function ChatSettings({
             }
           />
         )}
-        {!options && (
+        {scenario && (
+          <p className="text-muted-foreground text-sm">
+            {t('mira_proactive_scenario_off')}
+          </p>
+        )}
+        {!scenario && !options && (
           <MeetSettingsToggle
             id="meet-mira-proactive"
             icon={<Sparkles className="size-4" />}

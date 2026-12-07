@@ -6,8 +6,9 @@ audience: developers
 ---
 
 Parley becomes an activity inside Meet rooms instead of a separate app. A host
-opens **Scenario** from the Activities menu, presents a published scenario's
-public briefing to the room, and participants claim human roles. The standalone
+opens **Scenario practice** (`live-parley`) from the Activities menu, presents a
+published scenario's public briefing to the room, and participants claim human
+roles. The standalone
 `parley.tuturuuu.com` app retires behind permanent redirects once Meet covers
 every Parley route. The Meet activity is enabled (`MEET_LIVE_PARLEY_ENABLED = true`);
 the Parley redirect flag remains off until slices 2 and 3 ship.
@@ -52,8 +53,8 @@ for the signed-in account. It returns at most 100 published scenarios through
 `listScenarios`, which already blanks role briefs. Presenting copies only the
 title, category, briefing and role names into the room. The room validates
 these fields and the sender's permission. It does not verify whether the
-content came from the published library. The Meet attendee panel labels an
-active presentation **Host-provided scenario**. The activity is enabled by
+content came from the published library; see [Scenario rooms](#scenario-rooms)
+for how the panel labels it. The activity is enabled by
 `MEET_LIVE_PARLEY_ENABLED = true` in `packages/realtime/src/meet/live-parley.ts`;
 setting it to `false` turns the activity off across both Workers.
 
@@ -73,6 +74,41 @@ Turn on the realtime flag in a release that deploys the realtime Worker before
 the Meet app. A room that runs older code refuses `parley.*` commands as
 malformed, so the panel shows its outdated-version notice instead of failing
 silently.
+
+## Scenario rooms
+
+A meeting with a row in `private.parley_sessions` is a scenario room.
+`session_mode = 'dedicated'` marks a room created for a scenario;
+`'activity'` marks an ordinary Meet room whose host locked a scenario snapshot.
+The room page model exposes `scenarioRoom`, `scenarioSessionMode` and
+`scenarioActive`, and `ScenarioRoomProvider` passes them to the call.
+
+| Rule | Dedicated room | Ordinary room with a locked snapshot | Ordinary room |
+| --- | --- | --- | --- |
+| Opens Scenario practice on join | Yes, unless a host leads another activity | No | No; it is never offered as a saved default activity |
+| Presenting | Hosts and seated co-hosts select **Show briefing**, which loads the locked card from `GET /api/meet-call/[meetingId]/scenario` | Same as a dedicated room | Hosts and co-hosts present a library scenario; the meeting's host may **Lock and present**, a write-once snapshot (`409` once locked) |
+| Mira avatar | Live avatar driven by Mira's playback level only | Live avatar | Mira mark |
+| Search, proactive Mira, public preview, notes sharing | Hidden, and refused by the server | Hidden, and refused by the server | Shown |
+| Facilitator notes | Meeting host only, when the room policy allows notes | Meeting host only | None |
+
+The room keeps a phase per presented scenario (`briefing`, `live`,
+`debrief`). Hosts and co-hosts change it with `parley.phase`, and every phase
+change and every hide names the `scenarioId` on their screen, so a late hide
+cannot clear a newer card. The room's `source` field is a display label set by
+the presenter, not proof. Attendees see **Session scenario** for
+`source: 'session'` and **Host-provided scenario** otherwise. Hosts compare the
+card on show with the server's locked card and are offered **Show briefing**
+when they differ.
+
+Facilitator notes (observations, decisions and debrief, up to 8,000
+characters) are stored in `private.parley_observations`, never in shared meeting
+notes, and the panel does not request them for anyone else.
+
+When the access or scenario lookup is unavailable (`503`), Meet and Parley
+render a room-unavailable page with retry, sign-in and home actions. It names no
+meeting, scenario or error. An event room whose meeting is also a dedicated
+scenario session is refused with `409 MEET_EVENT_ROOM_SCENARIO_CONFLICT`, both
+at call access and at the realtime token.
 
 ## Data and permission mapping
 
@@ -155,5 +191,12 @@ Regression coverage: `live-parley.test.ts` (room authority, flags and stale
 claims), `parley-panel.test.tsx` (presenting, claiming and refusals),
 `parley-scenarios/route.test.ts` (flag, host and Parley-access checks, public
 fields and the 100-item bound), `registry.test.ts` (flagged registration),
+`parley-panel.scenario.test.tsx` and `parley-notes-panel.test.tsx` (scenario
+rooms, phases, fenced clears, locks, trust labels and facilitator notes),
+`use-join-activity.test.tsx` (auto-open), `mira-profile.test.tsx` (avatar),
+`scenario-guardrails.test.tsx` (hidden controls), `room-unavailable.test.tsx`,
+`room-view.scenario.test.tsx` and the room page tests (outage page),
+`call-access.event-room-scenario.test.ts` (event-room conflict),
+`apps/web/e2e/meet-activities-scenario.fixture.ts` (two-person journey),
 `meet-redirect.test.ts` (redirect map) and `apps/parley/src/proxy.test.ts`
 (flag off by default, 308 before authentication, callbacks kept).

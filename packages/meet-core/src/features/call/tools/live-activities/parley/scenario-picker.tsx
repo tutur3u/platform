@@ -1,7 +1,7 @@
 'use client';
 
-import type { MeetParleyScenario } from '@tuturuuu/internal-api/meet-call';
-import { Play, Search } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api';
+import { Lock, Play, Search } from '@tuturuuu/icons';
 import type { LiveParleyScenario } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -18,28 +18,37 @@ import { ToolAction } from '../../tool-ui';
 import { ActivityEmpty } from '../activity-kit';
 import { ParleyRoles } from './parley-roles';
 import { useParleyScenarios } from './use-parley-scenarios';
+import { presentableScenario } from './use-scenario-card';
 
-/** The public fields the room receives; anything else stays on the server. */
-export function presentableScenario(
-  scenario: MeetParleyScenario
-): LiveParleyScenario {
-  return {
-    title: scenario.title,
-    category: scenario.category,
-    briefing: scenario.briefing,
-    roles: scenario.roles.map(({ name, controller }) => ({ name, controller })),
-  };
+/**
+ * A refused list: without Parley access (403) the person cannot present at
+ * all, while a lapsed session (401) or an outage may load on retry.
+ */
+function loadErrorKey(error: unknown) {
+  return error instanceof InternalApiError && error.status === 403
+    ? 'scenarios_unavailable'
+    : 'load_failed';
 }
 
-/** A host searches the published scenarios and presents one to the room. */
+/**
+ * A host searches the published scenarios and presents one to the room. The
+ * meeting's host may also lock one as the session's scenario, which presents
+ * the server's immutable card.
+ */
 export function ScenarioPicker({
   meetingId,
   enabled,
   onPresent,
+  lock,
 }: {
   meetingId: string;
   enabled: boolean;
   onPresent: (scenario: LiveParleyScenario) => void;
+  lock?: {
+    pending: boolean;
+    error: string | null;
+    onLock: (scenarioId: string) => void;
+  };
 }) {
   const t = useTranslations('meet.call.live_activities.parley');
   const query = useParleyScenarios(meetingId, enabled);
@@ -60,27 +69,33 @@ export function ScenarioPicker({
         />
       </LoadingRegion>
     );
-  if (query.isError)
+  if (query.isError) {
+    const key = loadErrorKey(query.error);
     return (
       <div className="space-y-2">
-        <ActivityEmpty>{t('scenarios_unavailable')}</ActivityEmpty>
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          onClick={() => void query.refetch()}
-        >
-          {t('retry')}
-        </Button>
+        <ActivityEmpty>{t(key)}</ActivityEmpty>
+        {key === 'load_failed' && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => void query.refetch()}
+          >
+            {t('retry')}
+          </Button>
+        )}
       </div>
     );
+  }
   const scenarios = query.data.scenarios;
   if (!scenarios.length)
     return <ActivityEmpty>{t('no_scenarios')}</ActivityEmpty>;
   const needle = search.trim().toLowerCase();
   const shown = needle
     ? scenarios.filter((scenario) =>
-        `${scenario.title} ${scenario.category}`.toLowerCase().includes(needle)
+        `${scenario.title} ${scenario.category ?? ''}`
+          .toLowerCase()
+          .includes(needle)
       )
     : scenarios;
   const selected = scenarios.find(({ id }) => id === selectedId) ?? null;
@@ -116,9 +131,11 @@ export function ScenarioPicker({
                 onClick={() => setSelectedId(scenario.id)}
               >
                 <span className="font-semibold text-sm">{scenario.title}</span>
-                <span className="text-muted-foreground text-xs">
-                  {scenario.category}
-                </span>
+                {scenario.category && (
+                  <span className="text-muted-foreground text-xs">
+                    {scenario.category}
+                  </span>
+                )}
               </Button>
             </li>
           ))}
@@ -134,12 +151,29 @@ export function ScenarioPicker({
             </p>
           )}
           <ParleyRoles roles={selected.roles} claims={[]} />
-          <ToolAction
-            icon={Play}
-            label={t('present')}
-            variant="default"
-            onClick={() => onPresent(presentableScenario(selected))}
-          />
+          <div className="flex flex-wrap gap-2">
+            <ToolAction
+              icon={Play}
+              label={t('present')}
+              variant={lock ? 'outline' : 'default'}
+              disabled={lock?.pending}
+              onClick={() => onPresent(presentableScenario(selected))}
+            />
+            {lock && (
+              <ToolAction
+                icon={Lock}
+                label={t('lock_and_present')}
+                variant="default"
+                busy={lock.pending}
+                onClick={() => lock.onLock(selected.id)}
+              />
+            )}
+          </div>
+          {lock?.error && (
+            <p role="alert" className="text-destructive text-sm">
+              {lock.error}
+            </p>
+          )}
         </div>
       )}
     </FadeIn>

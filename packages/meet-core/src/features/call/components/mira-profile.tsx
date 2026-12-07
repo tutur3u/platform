@@ -11,15 +11,19 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
+import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { LiveAvatar } from './live-avatar';
 import { MiraMark } from './mira-mark';
 
 /**
- * Mira's mark. Parley keeps its audio-driven avatar; Meet renders the inline
- * SVG brand mark, which needs no network asset.
+ * Mira's mark. Parley and active scenario rooms show the avatar driven only by
+ * Mira's own playback level; other rooms render the inline SVG brand mark,
+ * which needs no network asset.
  */
 export function MiraAvatar({ size = 28 }: { size?: number }) {
-  if (MEETING_APP === 'parley') return <LiveAvatar size={size} />;
+  const { scenarioActive } = useScenarioRoom();
+  if (MEETING_APP === 'parley' || scenarioActive)
+    return <LiveAvatar size={size} />;
   return <MiraMark size={size} data-testid="mira-mark" />;
 }
 

@@ -401,8 +401,9 @@ createRoot(document.getElementById('root')!).render(
               <LiveRoomScene
                 tool={
                   params.get('tool') === 'polls' ||
-                  params.get('tool') === 'assessment'
-                    ? (params.get('tool') as 'polls' | 'assessment')
+                  params.get('tool') === 'assessment' ||
+                  params.get('tool') === 'parley'
+                    ? (params.get('tool') as 'polls' | 'assessment' | 'parley')
                     : 'quiz-arena'
                 }
                 person={Number(params.get('as') ?? 0)}

@@ -72,3 +72,11 @@ it('offers a refresh only where a refresh can change the outcome', () => {
   expect(startupRefreshable('startup_missing')).toBe(false);
   expect(startupRefreshable('startup_guest_removed')).toBe(false);
 });
+
+it('names an event room that collides with a scenario session (409)', () => {
+  const key = startupErrorKey(
+    new InternalApiError('', 409, 'MEET_EVENT_ROOM_SCENARIO_CONFLICT')
+  );
+  expect(key).toBe('startup_event_scenario_conflict');
+  expect(startupRefreshable(key)).toBe(false);
+});

@@ -5406,6 +5406,8 @@
           "remove": "Remove option {number}"
         },
         "parley": {
+          "ai_notice": "Mira plays the AI roles from this public briefing. Web search and proactive answers stay off.",
+          "briefing_unavailable": "The session briefing could not load.",
           "consent": "A fictional training scenario. Agree on recording and notes before you start.",
           "controllers": {
             "ai": "Mira",
@@ -5416,20 +5418,52 @@
           "end": "End the scenario",
           "host_provided": "Host-provided scenario",
           "leave_role": "Leave the role {role}",
+          "load_failed": "Scenarios could not load.",
+          "loading_briefing": "Loading the session briefing",
           "loading_scenarios": "Loading scenarios",
+          "lock_and_present": "Lock and present",
+          "lock_conflict": "This meeting already has a locked scenario.",
+          "lock_failed": "The scenario could not be locked. Try again.",
           "no_matches": "No scenarios match your search.",
           "no_scenarios": "No published scenarios yet.",
+          "not_session_card": "The room shows a different briefing than this session’s scenario.",
+          "notes": {
+            "content": "Note",
+            "empty": "No notes yet.",
+            "kind": "Note type",
+            "kinds": {
+              "debrief": "Debrief",
+              "decision": "Decision",
+              "observation": "Observation"
+            },
+            "load_failed": "Notes could not load.",
+            "loading": "Loading notes",
+            "more": "Show older notes",
+            "placeholder": "Only you can see these notes.",
+            "retry": "Try again",
+            "save": "Save note",
+            "save_failed": "The note was not saved. Try again.",
+            "title": "Facilitator notes"
+          },
           "open_role": "Open",
+          "phase_label": "Phase",
+          "phases": {
+            "briefing": "Briefing",
+            "debrief": "Debrief",
+            "live": "Roleplay"
+          },
           "present": "Present to the room",
           "retry": "Try again",
           "roles": "Roles",
           "scenarios_unavailable": "Scenarios are unavailable. You need Parley access to present one.",
           "search": "Search scenarios",
           "search_placeholder": "For example, negotiation",
+          "session_scenario": "Session scenario",
+          "show_briefing": "Show briefing",
           "switch_role": "Switch",
           "take_named_role": "Take the role {role}",
           "take_role": "Take",
-          "title": "Scenario"
+          "title": "Scenario practice"
         },
         "penboard": {
           "title": "Pen whiteboard"
@@ -5549,6 +5583,7 @@
       "microphone_restarted": "Microphone reconnected",
       "mira_proactive": "Mira answers questions",
       "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off.",
+      "mira_proactive_scenario_off": "Proactive Mira stays off during scenario practice.",
       "mira_profile": "Tuturuuu assistant profile",
       "mira_profile_hint": "Mira is Tuturuuu’s AI assistant. Mention @mira, @ttr, or @tuturuuu to ask about this conversation.",
       "mira_requests": "{count} Mira requests",
@@ -6728,6 +6763,7 @@
       "startup_access_expired": "Access to this meeting has expired. Ask the host for a new invite.",
       "startup_blocked": "This connection request was blocked. Refresh the page and try again. If it continues, contact the meeting host.",
       "startup_event_denied": "This event room is only for invited accounts. Sign in with the account that was invited.",
+      "startup_event_scenario_conflict": "This event room is linked to a scenario session, so it cannot open. Ask the host for a new link.",
       "startup_failed": "Let’s get you connected",
       "startup_guest_removed": "You were removed from this meeting. Wait about 10 minutes with this browser, or sign in with a Tuturuuu account to return.",
       "startup_host_plan": "This meeting can’t start because the host’s plan doesn’t include calls. Ask the host to upgrade or start the meeting from a Tuturuuu staff account.",
@@ -7628,7 +7664,10 @@
       "setting_hint": "Show the meeting title and scheduled time in link previews to anyone with the link. Notes, recordings and participants stay private. Shared services may retain an earlier preview after you turn this off.",
       "setting_title": "Public meeting details",
       "sign_in": "Sign in to continue",
-      "transcription_hint": "Each transcription session lasts up to 3 hours. Start a new session to continue taking notes during a longer call."
+      "transcription_hint": "Each transcription session lasts up to 3 hours. Start a new session to continue taking notes during a longer call.",
+      "unavailable_back": "Back to home",
+      "unavailable_hint": "This room cannot open right now. Try again in a moment.",
+      "unavailable_title": "Room unavailable"
     },
     "record": {
       "action_items": "Action items",

@@ -5406,6 +5406,8 @@
           "remove": "Xóa lựa chọn {number}"
         },
         "parley": {
+          "ai_notice": "Mira đóng các vai AI dựa trên phần tóm tắt công khai này. Tìm kiếm web và trả lời chủ động luôn tắt.",
+          "briefing_unavailable": "Không tải được phần tóm tắt của phiên.",
           "consent": "Đây là tình huống đào tạo hư cấu. Hãy thống nhất về ghi hình và ghi chú trước khi bắt đầu.",
           "controllers": {
             "ai": "Mira",
@@ -5416,20 +5418,52 @@
           "end": "Kết thúc tình huống",
           "host_provided": "Tình huống do chủ phòng cung cấp",
           "leave_role": "Rời vai {role}",
+          "load_failed": "Không tải được tình huống.",
+          "loading_briefing": "Đang tải phần tóm tắt của phiên",
           "loading_scenarios": "Đang tải tình huống",
+          "lock_and_present": "Khóa và trình bày",
+          "lock_conflict": "Cuộc họp này đã có tình huống được khóa.",
+          "lock_failed": "Không khóa được tình huống. Hãy thử lại.",
           "no_matches": "Không có tình huống nào khớp với tìm kiếm.",
           "no_scenarios": "Chưa có tình huống nào được xuất bản.",
+          "not_session_card": "Phòng đang hiển thị phần tóm tắt khác với tình huống của phiên này.",
+          "notes": {
+            "content": "Ghi chú",
+            "empty": "Chưa có ghi chú.",
+            "kind": "Loại ghi chú",
+            "kinds": {
+              "debrief": "Rút kinh nghiệm",
+              "decision": "Quyết định",
+              "observation": "Quan sát"
+            },
+            "load_failed": "Không tải được ghi chú.",
+            "loading": "Đang tải ghi chú",
+            "more": "Xem ghi chú cũ hơn",
+            "placeholder": "Chỉ bạn xem được các ghi chú này.",
+            "retry": "Thử lại",
+            "save": "Lưu ghi chú",
+            "save_failed": "Chưa lưu được ghi chú. Hãy thử lại.",
+            "title": "Ghi chú của người điều phối"
+          },
           "open_role": "Còn trống",
+          "phase_label": "Giai đoạn",
+          "phases": {
+            "briefing": "Tóm tắt",
+            "debrief": "Rút kinh nghiệm",
+            "live": "Nhập vai"
+          },
           "present": "Trình bày cho phòng",
           "retry": "Thử lại",
           "roles": "Vai trò",
           "scenarios_unavailable": "Không thể tải tình huống. Bạn cần quyền truy cập Parley để trình bày.",
           "search": "Tìm tình huống",
           "search_placeholder": "Ví dụ: đàm phán",
+          "session_scenario": "Tình huống của phiên",
+          "show_briefing": "Hiển thị phần tóm tắt",
           "switch_role": "Đổi vai",
           "take_named_role": "Nhận vai {role}",
           "take_role": "Nhận vai",
-          "title": "Tình huống"
+          "title": "Luyện tập tình huống"
         },
         "penboard": {
           "title": "Bảng vẽ bút"
@@ -5549,6 +5583,7 @@
       "microphone_restarted": "Đã kết nối lại micrô",
       "mira_proactive": "Mira trả lời câu hỏi",
       "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
+      "mira_proactive_scenario_off": "Mira trả lời chủ động luôn tắt trong buổi luyện tập tình huống.",
       "mira_profile": "Hồ sơ trợ lý Tuturuuu",
       "mira_profile_hint": "Mira là trợ lý AI của Tuturuuu. Nhắc @mira, @ttr hoặc @tuturuuu để hỏi về cuộc trò chuyện này.",
       "mira_requests": "{count} yêu cầu Mira",
@@ -6728,6 +6763,7 @@
       "startup_access_expired": "Quyền truy cập cuộc họp này đã hết hạn. Hãy xin chủ phòng lời mời mới.",
       "startup_blocked": "Yêu cầu kết nối đã bị chặn. Hãy tải lại trang và thử lại. Nếu vẫn xảy ra, hãy liên hệ chủ phòng.",
       "startup_event_denied": "Phòng sự kiện này chỉ dành cho tài khoản được mời. Hãy đăng nhập bằng tài khoản đã được mời.",
+      "startup_event_scenario_conflict": "Phòng sự kiện này gắn với một phiên tình huống nên không thể mở. Hãy xin chủ phòng đường liên kết mới.",
       "startup_failed": "Kết nối lại với cuộc họp",
       "startup_guest_removed": "Bạn đã bị gỡ khỏi cuộc họp. Hãy đợi khoảng 10 phút trên trình duyệt này hoặc đăng nhập bằng tài khoản Tuturuuu để quay lại.",
       "startup_host_plan": "Cuộc họp này chưa thể bắt đầu vì gói của chủ phòng không bao gồm cuộc gọi. Hãy nhờ chủ phòng nâng cấp hoặc tạo cuộc họp từ tài khoản nhân viên Tuturuuu.",
@@ -7628,7 +7664,10 @@
       "setting_hint": "Hiển thị tên và giờ họp trong bản xem trước liên kết cho bất kỳ ai có liên kết. Ghi chú, bản ghi và người tham gia vẫn riêng tư. Các dịch vụ chia sẻ có thể lưu bản xem trước cũ sau khi bạn tắt tính năng này.",
       "setting_title": "Thông tin cuộc họp công khai",
       "sign_in": "Đăng nhập để tiếp tục",
-      "transcription_hint": "Mỗi phiên chép lời kéo dài tối đa 3 giờ. Bạn có thể bắt đầu phiên mới để tiếp tục ghi chú trong cuộc họp dài hơn."
+      "transcription_hint": "Mỗi phiên chép lời kéo dài tối đa 3 giờ. Bạn có thể bắt đầu phiên mới để tiếp tục ghi chú trong cuộc họp dài hơn.",
+      "unavailable_back": "Về trang chủ",
+      "unavailable_hint": "Hiện không thể mở phòng này. Hãy thử lại sau giây lát.",
+      "unavailable_title": "Phòng hiện không khả dụng"
     },
     "record": {
       "action_items": "Việc cần làm",

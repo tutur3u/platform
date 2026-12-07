@@ -1,10 +1,11 @@
 import { InternalApiError } from '@tuturuuu/internal-api';
 
 /**
- * Refusal codes the token route returns with a 403, each with its own
- * localized reason. An uncoded 403 keeps the generic blocked message.
+ * Refusal codes the token route returns, each with its own localized reason.
+ * An uncoded 403 keeps the generic blocked message.
  */
 const REFUSAL_KEYS = {
+  MEET_EVENT_ROOM_SCENARIO_CONFLICT: 'startup_event_scenario_conflict',
   MEET_GUEST_REMOVED: 'startup_guest_removed',
   MEET_HOST_PLAN_REQUIRED: 'startup_host_plan',
   MEET_HOST_CANNOT_HOST: 'startup_host_unavailable',

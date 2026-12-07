@@ -1,4 +1,8 @@
-import { getMeetCallAccess } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
+import {
+  getMeetCallAccess,
+  MeetCallAccessError,
+} from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { decodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { requireParleyUser } from '@tuturuuu/meet-core/parley/authorization';
 import { parleyDatabase } from '@tuturuuu/meet-core/parley/database';
@@ -12,17 +16,33 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { saveObservation } from '@/features/studio/actions';
 
+async function loadSession(id: string) {
+  const access = await getMeetCallAccess(id, 'Participant');
+  return { access, scenario: await getSessionScenario(id) };
+}
+
 export default async function Session(props: {
   params: Promise<{ code: string; locale: string }>;
   searchParams: Promise<{ notes?: string }>;
 }) {
   await connection();
   await requireParleyUser();
-  const { code } = await props.params;
+  const { code, locale } = await props.params;
   const id = decodeRoomCode(code);
   if (!id) notFound();
-  const access = await getMeetCallAccess(id, 'Participant');
-  const scenario = await getSessionScenario(id);
+  const loaded = await loadSession(id).catch((error: unknown) => {
+    // Refusals keep their status; an outage names nothing about the room.
+    if (error instanceof MeetCallAccessError && error.status !== 503)
+      throw error;
+    return null;
+  });
+  if (!loaded)
+    return (
+      <RoomUnavailable
+        returnTo={`${locale === 'en' ? '' : `/${locale}`}/r/${code}`}
+      />
+    );
+  const { access, scenario } = loaded;
   if (!scenario) notFound();
   const t = await getTranslations('parley');
   const notes = access.isHost

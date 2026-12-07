@@ -2,7 +2,16 @@
 import { renderHook } from '@testing-library/react';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { expect, it, vi } from 'vitest';
-import { joinBoardAccess, useJoinActivity } from './use-join-activity';
+import type { ReactNode } from 'react';
+import { defaultActivityTools } from '../components/call-activity-settings';
+import { ScenarioRoomProvider } from '../scenario-room/scenario-room-context';
+import { meetTools } from '../tools/registry';
+import {
+  joinBoardAccess,
+  joinFallbackActivity,
+  SCENARIO_TOOL_ID,
+  useJoinActivity,
+} from './use-join-activity';
 
 type Props = Omit<
   Parameters<typeof useJoinActivity>[0],
@@ -258,4 +267,55 @@ it('waits until the person is in the call', () => {
     state,
   });
   expect(open).toHaveBeenCalledOnce();
+});
+
+function mountIn(scenarioRoom: boolean, state: State) {
+  const spies = { open: vi.fn(), onBroughtIn: vi.fn(), onSummoned: vi.fn() };
+  renderHook(
+    () =>
+      useJoinActivity({
+        live: true,
+        state,
+        access,
+        board: { offerBoard: true, guestBoard: false },
+        isAvailable: () => false,
+        ...spies,
+      }),
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <ScenarioRoomProvider
+          scenarioRoom={scenarioRoom}
+          scenarioSessionMode={scenarioRoom ? 'dedicated' : null}
+        >
+          {children}
+        </ScenarioRoomProvider>
+      ),
+    }
+  );
+  return spies;
+}
+
+it('INV-26: a dedicated scenario room opens Scenario practice when no host leads', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const { open, onSummoned } = mountIn(true, room([me, host()], { settings }));
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-parley');
+  expect(onSummoned).toHaveBeenCalledExactlyOnceWith('tool:live-parley');
+});
+
+it('INV-26: a dedicated scenario room still follows the host’s activity', () => {
+  const { open } = mountIn(true, room([me, host('tool:polls')]));
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:polls');
+});
+
+it('INV-26: an ordinary room never opens Scenario practice, even as a saved default', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-parley' };
+  const { open } = mountIn(false, room([me, host()], { settings }));
+  expect(open).not.toHaveBeenCalled();
+  expect(joinFallbackActivity('tool:live-parley', false)).toBeNull();
+  expect(joinFallbackActivity('tool:live-qa', false)).toBe('tool:live-qa');
+  expect(joinFallbackActivity(null, true)).toBe('tool:live-parley');
+  expect(meetTools.some(({ id }) => id === SCENARIO_TOOL_ID)).toBe(true);
+  expect(defaultActivityTools.some(({ id }) => id === SCENARIO_TOOL_ID)).toBe(
+    false
+  );
 });

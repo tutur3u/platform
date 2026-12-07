@@ -5,6 +5,7 @@ import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { useTranslations } from 'next-intl';
 import { type ComponentProps, useId } from 'react';
 import type { MeetRoomController } from '../lib/room-controller';
+import { SCENARIO_TOOL_ID } from '../stage-layout/use-join-activity';
 import { meetTools } from '../tools/registry';
 import type { RoomToolsMode } from './call-room-tools';
 import { DefaultActivitySetting } from './default-activity-setting';
@@ -16,6 +17,11 @@ import {
 } from './meet-settings-card';
 
 const modes = ['hosts', 'showcase', 'everyone'] as const;
+
+/** Scenario practice opens only in dedicated scenario rooms, never as a saved default. */
+export const defaultActivityTools = meetTools.filter(
+  (tool) => tool.id !== SCENARIO_TOOL_ID
+);
 
 /** Settings section: who may open Co-Programming, documents and tools. */
 export function CallActivitySettings({
@@ -90,7 +96,7 @@ export function CallActivitySettings({
       {onDefaultActivity && (
         <DefaultActivitySetting
           value={defaultActivity}
-          tools={meetTools}
+          tools={defaultActivityTools}
           onChange={onDefaultActivity}
         />
       )}

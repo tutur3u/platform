@@ -9,9 +9,17 @@ import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { encodeRoomCode } from '../lib/room-code';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { MeetSettingsCard, MeetSettingsToggle } from './meet-settings-card';
 
+/** Scenario rooms never publish a link preview, so they skip the setting and its read. */
 export function MeetingPublicSettings({ meetingId }: { meetingId: string }) {
+  const scenario = useScenarioGuardrails();
+  if (scenario) return null;
+  return <MeetingPublicSettingsCard meetingId={meetingId} />;
+}
+
+function MeetingPublicSettingsCard({ meetingId }: { meetingId: string }) {
   const t = useTranslations('meet.public');
   const id = useId();
   const client = useQueryClient();

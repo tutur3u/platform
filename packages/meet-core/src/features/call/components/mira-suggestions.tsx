@@ -11,6 +11,7 @@ import {
   requestMiraDraft,
 } from '../lib/mira-draft-request';
 import { pickMiraSuggestion } from '../lib/proactive-mira';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { MiraSuggestionCard } from './mira-suggestion-card';
 
 /** A closed card keeps every other card away this long. */
@@ -38,6 +39,7 @@ export function MiraSuggestions({
   settings?: MeetProactiveSettings;
   onOpenChat: (target: MiraDraftTarget) => void;
 }) {
+  const scenario = useScenarioGuardrails();
   const [now, setNow] = useState(() => Date.now());
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
   const [quietUntil, setQuietUntil] = useState(0);
@@ -48,7 +50,7 @@ export function MiraSuggestions({
   const at = Math.max(now, Date.parse(chat.at(-1)?.createdAt ?? '') || 0);
   const cards = effectiveProactiveSettings(settings);
   const suggestion =
-    available && cards.miraSuggestions && at >= quietUntil
+    !scenario && available && cards.miraSuggestions && at >= quietUntil
       ? pickMiraSuggestion(chat, at, dismissed, {
           questions: cards.miraSuggestionQuestions,
           windowMs: cards.miraSuggestionMinutes * 60_000,

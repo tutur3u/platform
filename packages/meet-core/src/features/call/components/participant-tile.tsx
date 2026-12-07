@@ -14,6 +14,7 @@ import { attachMediaPlayback } from '../lib/media-playback';
 import { meetParticipantName } from '../lib/participant-identity';
 import { observeVideoPresentation } from '../lib/video-presentation';
 import { useTileTouchActions } from '../phone/use-tile-touch-actions';
+import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { LiveAvatar } from './live-avatar';
 import { useStreamReadiness } from './media-receiving-status';
 import { ParticipantActivityChip } from './participant-activity-chip';
@@ -86,6 +87,7 @@ function ParticipantTileImpl({
   activityBadge?: { title: string; following?: boolean };
 }) {
   const t = useTranslations('meet.call');
+  const { scenarioActive } = useScenarioRoom();
   const displayName = meetParticipantName(participant.displayName, participant);
   const [expanded, setExpanded] = useState(false);
   const [localSilence, setLocalSilence] = useState(false);
@@ -293,7 +295,8 @@ function ParticipantTileImpl({
               : 'bottom-9 [container-type:size] in-data-[activity-video-rail]:md:landscape:top-9 in-data-[activity-video-rail]:lg:top-9'
           )}
         >
-          {MEETING_APP === 'parley' && participant.assistantAudio ? (
+          {(MEETING_APP === 'parley' || scenarioActive) &&
+          participant.assistantAudio ? (
             <LiveAvatar
               className={
                 floating

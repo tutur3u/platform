@@ -15,6 +15,8 @@ import {
   MeetingPublicInvite,
 } from '@tuturuuu/meet-core/features/call/components/meeting-public-invite';
 import { ParticipantNameForm } from '@tuturuuu/meet-core/features/call/components/participant-name-form';
+import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
+import { ScenarioRoomProvider } from '@tuturuuu/meet-core/features/call/scenario-room/scenario-room-context';
 import {
   getMeetCallAccess,
   MeetCallAccessError,
@@ -77,9 +79,12 @@ export default async function RoomPage({
   if (!meetingId) notFound();
 
   const t = await getTranslations('meet.call');
+  const invite = `${locale === 'en' ? '' : `/${locale}`}/r/${code}`;
   const access = await getMeetCallAccess(meetingId, t('guest')).catch(
     async (error: unknown) => {
       if (error instanceof MeetCallAccessError) {
+        // An access or scenario outage names nothing about the room.
+        if (error.status === 503) return null;
         if (error.status === 401) {
           const guest = await getMeetGuestCallAccess(
             meetingId,
@@ -87,7 +92,6 @@ export default async function RoomPage({
             await headers()
           );
           if (guest) return guest;
-          const invite = `${locale === 'en' ? '' : `/${locale}`}/r/${code}`;
           const info = await getMeetingPublicInfo(code);
           const siteKey = meetGuestTurnstileSiteKey();
           const join = siteKey ? await resolveMeetGuestJoin(meetingId) : null;
@@ -118,6 +122,7 @@ export default async function RoomPage({
       throw error;
     }
   );
+  if (access === null) return <RoomUnavailable returnTo={invite} />;
   if ('guestJoin' in access && access.guestJoin)
     return (
       <MeetGuestJoin
@@ -163,27 +168,41 @@ export default async function RoomPage({
     eventRoom: access.eventRoom,
     isHost,
   });
+  const scenarioRoom = 'scenarioRoom' in access && access.scenarioRoom === true;
+  const scenario = {
+    scenarioRoom,
+    scenarioSessionMode:
+      'scenarioSessionMode' in access ? access.scenarioSessionMode : null,
+    isHost,
+    // Attendees of a dedicated scenario room never read the room's notes.
+    canReadNotes: policy.canReadNotes && (isHost || !scenarioRoom),
+  };
   if (policy.ended)
     return (
       <WorkspaceVisibilityProvider actorId={user.id}>
-        <CallEnded
-          accountId={user.id}
-          canManage={isHost}
-          canReadNotes={policy.canReadNotes}
-          canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
-          canReadWorkspace={canReadWorkspace}
-          canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
-          hostName={access.suggestedDisplayName}
-          shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
-          meetingId={meetingId}
-          wsId={wsId}
-          meetingName={meetingName}
-          backHref={
-            MEETING_APP !== 'parley' && canReadWorkspace
-              ? `/${workspaceSlug}/meetings`
-              : '/'
-          }
-        />
+        <ScenarioRoomProvider {...scenario}>
+          <CallEnded
+            accountId={user.id}
+            canManage={isHost}
+            canReadNotes={scenario.canReadNotes}
+            canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
+            canReadWorkspace={canReadWorkspace}
+            canReadRecordings={canReadMeetingRecordings(
+              policy,
+              canReadWorkspace
+            )}
+            hostName={access.suggestedDisplayName}
+            shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
+            meetingId={meetingId}
+            wsId={wsId}
+            meetingName={meetingName}
+            backHref={
+              MEETING_APP !== 'parley' && canReadWorkspace
+                ? `/${workspaceSlug}/meetings`
+                : '/'
+            }
+          />
+        </ScenarioRoomProvider>
       </WorkspaceVisibilityProvider>
     );
   const meetUxV2 = isMeetUxV2Enabled();
@@ -241,22 +260,24 @@ export default async function RoomPage({
           />
         </div>
       ) : null}
-      <CallShell
-        formsEnabled={isMeetFormsEnabled()}
-        meetingAiSettings={meetingAiSettings}
-        sameRoomAudioEnabled={sameRoomAudioEnabled}
-        formsTurnstileSiteKey={turnstileSiteKey}
-        meetUxV2={meetUxV2}
-        nameSetup={nameSetup}
-        accountId={user.id}
-        defaultDisplayName={displayName}
-        defaultAvatarUrl={avatarUrl}
-        leaveHref={leaveHref}
-        canReadWorkspace={canReadWorkspace}
-        meetingId={meeting.id}
-        meetingName={meetingName}
-        wsId={wsId}
-      />
+      <ScenarioRoomProvider {...scenario}>
+        <CallShell
+          formsEnabled={isMeetFormsEnabled()}
+          meetingAiSettings={meetingAiSettings}
+          sameRoomAudioEnabled={sameRoomAudioEnabled}
+          formsTurnstileSiteKey={turnstileSiteKey}
+          meetUxV2={meetUxV2}
+          nameSetup={nameSetup}
+          accountId={user.id}
+          defaultDisplayName={displayName}
+          defaultAvatarUrl={avatarUrl}
+          leaveHref={leaveHref}
+          canReadWorkspace={canReadWorkspace}
+          meetingId={meeting.id}
+          meetingName={meetingName}
+          wsId={wsId}
+        />
+      </ScenarioRoomProvider>
     </WorkspaceVisibilityProvider>
   );
 }

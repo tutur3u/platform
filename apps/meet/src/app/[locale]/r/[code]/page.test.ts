@@ -1,6 +1,11 @@
 import { encodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
-import { Children, isValidElement } from 'react';
+import {
+  Children,
+  type ComponentProps,
+  isValidElement,
+  type ReactElement,
+} from 'react';
 import { assert, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -99,17 +104,27 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
 import { AccountRequiredInvite } from '@tuturuuu/meet-core/features/call/components/meeting-public-invite';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
+import { ScenarioRoomProvider } from '@tuturuuu/meet-core/features/call/scenario-room/scenario-room-context';
 import SharedRoomPage from '@tuturuuu/meet-core/routes/[locale]/r/[code]/page.tsx';
 import RoomPage from './page';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const code = encodeRoomCode(id);
 const actorId = '00000000-0000-4000-8000-000000000002';
+function scenarioScope(result: Awaited<ReturnType<typeof RoomPage>>) {
+  return Children.toArray(result.props.children)
+    .filter(isValidElement)
+    .find((child) => child.type === ScenarioRoomProvider) as
+    | ReactElement<ComponentProps<typeof ScenarioRoomProvider>>
+    | undefined;
+}
 function callResult(result: Awaited<ReturnType<typeof RoomPage>>) {
   if (result.type === WorkspaceVisibilityProvider) {
     expect(result.props.actorId).toBe(actorId);
-    const { children } = result.props;
-    if (!Array.isArray(children)) return children;
+    const scope = scenarioScope(result);
+    const children = scope ? scope.props.children : result.props.children;
+    if (!Array.isArray(children)) return children as typeof result;
     const call = Children.toArray(children)
       .filter(isValidElement)
       .find((child) => child.type === CallShell);
@@ -328,5 +343,36 @@ it('opens the call for a verified guest cookie in the lobby only', async () => {
     canReadWorkspace: false,
     defaultDisplayName: 'Hà My',
     leaveHref: '/',
+  });
+});
+
+it('INV-09: renders the sanitized unavailable page on a 503 access outage', async () => {
+  mocks.access.mockRejectedValue(
+    new MeetCallAccessError(503, 'Scenario access unavailable')
+  );
+  const result = await RoomPage({
+    params: Promise.resolve({ code, locale: 'vi' }),
+  });
+  expect(result.type).toBe(RoomUnavailable);
+  expect(result.props).toEqual({ returnTo: `/vi/r/${code}` });
+  expect(mocks.publicInfo).not.toHaveBeenCalled();
+  expect(mocks.policy).not.toHaveBeenCalled();
+});
+
+it('INV-26: passes a dedicated room’s scenario state to the call and keeps attendee notes closed', async () => {
+  mocks.access.mockResolvedValue({
+    ...(await mocks.access()),
+    scenarioRoom: true,
+    scenarioSessionMode: 'dedicated',
+  });
+  mocks.policy.mockResolvedValue({ ended: false, canReadNotes: true });
+  const result = await RoomPage({
+    params: Promise.resolve({ code, locale: 'en' }),
+  });
+  expect(scenarioScope(result)?.props).toMatchObject({
+    scenarioRoom: true,
+    scenarioSessionMode: 'dedicated',
+    isHost: false,
+    canReadNotes: false,
   });
 });

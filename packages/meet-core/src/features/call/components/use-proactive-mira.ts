@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef } from 'react';
 import type { CallChatMessage } from '../lib/call-state';
 import { setProactivePending } from '../lib/proactive-pending';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { useRoomMiraConsent } from './use-room-mira';
 
 /** A question older than this when it reaches the device is left alone. */
@@ -64,8 +65,13 @@ export function useProactiveMira({
   settings?: MeetProactiveSettings;
 }) {
   const proactive = effectiveProactiveSettings(settings);
+  // Scenario rooms refuse proactive turns (MIRA_PROACTIVE_DISABLED).
+  const scenario = useScenarioGuardrails();
   const enabled =
-    roomEnabled && proactive.miraProactive && proactive.miraProactiveTyped;
+    !scenario &&
+    roomEnabled &&
+    proactive.miraProactive &&
+    proactive.miraProactiveTyped;
   const delayMs = proactive.miraProactiveDelay * 1000;
   const consent = useRoomMiraConsent(meetingId, enabled);
   const ready =

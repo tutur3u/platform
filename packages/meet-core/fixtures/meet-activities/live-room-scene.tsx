@@ -10,10 +10,14 @@ import { ActivityPaneContext } from '../../src/features/call/stage-layout/activi
 import { MeetToolProvider } from '../../src/features/call/tools/context';
 import { liveActivitiesRoom } from '../../src/features/call/tools/live-activities/activities-store';
 import { AssessmentPanel } from '../../src/features/call/tools/live-activities/assessment/assessment-panel';
+import { ParleyPanel } from '../../src/features/call/tools/live-activities/parley/parley-panel';
 import { PollsToolPanel } from '../../src/features/call/tools/polls/polls-tool-panel';
+import { ScenarioRoomProvider } from '../../src/features/call/scenario-room/scenario-room-context';
 import { meetRoomTools } from '../../src/features/call/tools/room-tool-messages';
 
-// Mounts the real Quiz Arena, Polls or Assessment panel with its real hooks.
+// Mounts the real Quiz Arena, Polls, Assessment or Scenario practice panel
+// with its real hooks. `scenario=dedicated` mounts it in a dedicated scenario
+// room, whose locked card the test serves at /api/meet-call/<id>/scenario.
 // Quiz Arena and Polls read and act over HTTP to /api/meet-call/<id>/…, which
 // the e2e test answers with the real room-service reducer; room pushes arrive
 // through the real room message handler via `window.__roomMessage`. The
@@ -59,6 +63,22 @@ function Assessment({ manager }: { manager: boolean }) {
   return <AssessmentPanel onClose={noop} />;
 }
 
+function Parley({ manager }: { manager: boolean }) {
+  useActivitiesSocket(manager);
+  const dedicated =
+    new URLSearchParams(location.search).get('scenario') === 'dedicated';
+  return (
+    <ScenarioRoomProvider
+      scenarioRoom={dedicated}
+      scenarioSessionMode={dedicated ? 'dedicated' : null}
+      isHost={manager}
+      canReadNotes={false}
+    >
+      <ParleyPanel onClose={noop} />
+    </ScenarioRoomProvider>
+  );
+}
+
 function Arena({ accountId, guest }: { accountId: string; guest: boolean }) {
   const query = useCallQuizArena(MEETING_ID, accountId, true, true);
   return (
@@ -77,7 +97,7 @@ export function LiveRoomScene({
   person,
   guest,
 }: {
-  tool: 'quiz-arena' | 'polls' | 'assessment';
+  tool: 'quiz-arena' | 'polls' | 'assessment' | 'parley';
   person: number;
   guest: boolean;
 }) {
@@ -143,6 +163,8 @@ export function LiveRoomScene({
                 <PollsToolPanel />
               ) : tool === 'assessment' ? (
                 <Assessment manager={person === 0} />
+              ) : tool === 'parley' ? (
+                <Parley manager={person === 0} />
               ) : (
                 <Arena accountId={accountId} guest={guest} />
               )}

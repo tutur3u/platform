@@ -5500,7 +5500,10 @@
           "card_changed": "The deck changed. Check the card on show and try again.",
           "round_changed": "The game moved on. Check the round on screen and try again.",
           "assessment_changed": "The assessment changed. Check what is on screen and try again.",
-          "outdated": "This page is out of date. Reload to keep using activities."
+          "outdated": "This page is out of date. Reload to keep using activities.",
+          "parley_changed": "The scenario changed. Check the roles on screen and try again.",
+          "parley_role_taken": "Someone else took that role first.",
+          "parley_unavailable": "Scenarios are not available in this room."
         },
         "options": {
           "legend": "Options, with the correct one selected",
@@ -5794,7 +5797,67 @@
         },
         "cancel": "Cancel",
         "fullscreen": "Full screen",
-        "exit_fullscreen": "Exit full screen"
+        "exit_fullscreen": "Exit full screen",
+        "parley": {
+          "consent": "A fictional training scenario. Agree on recording and notes before you start.",
+          "controllers": {
+            "ai": "Mira",
+            "human": "Person",
+            "observer": "Observer"
+          },
+          "empty_participant": "The host has not presented a scenario yet.",
+          "end": "End the scenario",
+          "host_provided": "Host-provided scenario",
+          "leave_role": "Leave the role {role}",
+          "loading_scenarios": "Loading scenarios",
+          "no_matches": "No scenarios match your search.",
+          "no_scenarios": "No published scenarios yet.",
+          "open_role": "Open",
+          "present": "Present to the room",
+          "retry": "Try again",
+          "roles": "Roles",
+          "scenarios_unavailable": "Scenarios are unavailable. You need Parley access to present one.",
+          "search": "Search scenarios",
+          "search_placeholder": "For example, negotiation",
+          "switch_role": "Switch",
+          "take_named_role": "Take the role {role}",
+          "take_role": "Take",
+          "title": "Scenario practice",
+          "ai_notice": "Mira plays the AI roles from this public briefing. Web search and proactive answers stay off.",
+          "briefing_unavailable": "The session briefing could not load.",
+          "load_failed": "Scenarios could not load.",
+          "loading_briefing": "Loading the session briefing",
+          "lock_and_present": "Lock and present",
+          "lock_conflict": "This meeting already has a locked scenario.",
+          "lock_failed": "The scenario could not be locked. Try again.",
+          "not_session_card": "The room shows a different briefing than this session’s scenario.",
+          "phase_label": "Phase",
+          "phases": {
+            "briefing": "Briefing",
+            "live": "Roleplay",
+            "debrief": "Debrief"
+          },
+          "session_scenario": "Session scenario",
+          "show_briefing": "Show briefing",
+          "notes": {
+            "title": "Facilitator notes",
+            "kind": "Note type",
+            "kinds": {
+              "observation": "Observation",
+              "decision": "Decision",
+              "debrief": "Debrief"
+            },
+            "content": "Note",
+            "placeholder": "Only you can see these notes.",
+            "save": "Save note",
+            "save_failed": "The note was not saved. Try again.",
+            "loading": "Loading notes",
+            "load_failed": "Notes could not load.",
+            "retry": "Try again",
+            "empty": "No notes yet.",
+            "more": "Show older notes"
+          }
+        }
       },
       "settings_pages": {
         "activities": "Choose who can open activities and summon others.",
@@ -6276,7 +6339,9 @@
       "chat_cleared_by": "Chat was cleared by {name}",
       "chat_cleared": "Chat was cleared",
       "update_available": "Part of Meet could not load. Reload when convenient.",
-      "update_reload": "Reload"
+      "update_reload": "Reload",
+      "startup_event_scenario_conflict": "This event room is linked to a scenario session, so it cannot open. Ask the host for a new link.",
+      "mira_proactive_scenario_off": "Proactive Mira stays off during scenario practice."
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",
@@ -6669,7 +6734,10 @@
       "setting_hint": "Show the meeting title and scheduled time to anyone with the link, including search engines. Notes, recordings and participants stay private. Shared services may retain an earlier preview after you turn this off.",
       "setting_title": "Public meeting details",
       "sign_in": "Sign in to continue",
-      "transcription_hint": "Each transcription session lasts up to 3 hours. Start a new session to continue taking notes during a longer call."
+      "transcription_hint": "Each transcription session lasts up to 3 hours. Start a new session to continue taking notes during a longer call.",
+      "unavailable_title": "Room unavailable",
+      "unavailable_hint": "This room cannot open right now. Try again in a moment.",
+      "unavailable_back": "Back to home"
     },
     "toaster": {
       "close": "Close notification",

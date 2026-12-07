@@ -4,6 +4,8 @@ import { MeetGuestJoin } from '@tuturuuu/meet-core/features/call/components/gues
 import { GuestVerificationProvider } from '@tuturuuu/meet-core/features/call/components/guest-verification-context';
 import { GuestVerificationOverrideBanner } from '@tuturuuu/meet-core/features/call/components/guest-verification-override-banner';
 import { ParticipantNameForm } from '@tuturuuu/meet-core/features/call/components/participant-name-form';
+import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
+import { ScenarioRoomProvider } from '@tuturuuu/meet-core/features/call/scenario-room/scenario-room-context';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useTranslations } from 'next-intl';
@@ -50,8 +52,18 @@ export function RoomView({
       />
     );
   if (model.kind === 'account-required')
-    return <AccountRequiredInvite returnTo={model.returnTo} />;
+    return 'roomUnavailable' in model && model.roomUnavailable ? (
+      <RoomUnavailable returnTo={model.returnTo} />
+    ) : (
+      <AccountRequiredInvite returnTo={model.returnTo} />
+    );
   const { access, policy } = model;
+  const scenario = {
+    scenarioRoom: model.scenarioRoom,
+    scenarioSessionMode: model.scenarioSessionMode,
+    isHost: access.isHost,
+    canReadNotes: policy.canReadNotes,
+  };
   const { meeting, user, isHost, canReadWorkspace, workspaceSlug } = access;
   const requiresAccount = 'guest' in access && access.guest === true;
   const meetingName = meetingDisplayName(meeting.name, t('untitled_meeting'));
@@ -61,31 +73,36 @@ export function RoomView({
   if (policy.ended)
     return (
       <WorkspaceVisibilityProvider actorId={user.id}>
-        <CallEnded
-          accountId={user.id}
-          canManage={isHost}
-          canReadNotes={policy.canReadNotes}
-          canStartMeeting={canReadWorkspace}
-          canReadWorkspace={canReadWorkspace}
-          canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
-          hostName={access.suggestedDisplayName}
-          shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
-          meetingId={meeting.id}
-          wsId={meeting.ws_id}
-          meetingName={meetingName}
-          backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
-          notes={
-            <MeetingNotesSection
-              accountId={user.id}
-              wsId={meeting.ws_id}
-              meetingId={meeting.id}
-              title={meetingName}
-              isHost={isHost}
-              policy={policy}
-              sharingControl={false}
-            />
-          }
-        />
+        <ScenarioRoomProvider {...scenario}>
+          <CallEnded
+            accountId={user.id}
+            canManage={isHost}
+            canReadNotes={policy.canReadNotes}
+            canStartMeeting={canReadWorkspace}
+            canReadWorkspace={canReadWorkspace}
+            canReadRecordings={canReadMeetingRecordings(
+              policy,
+              canReadWorkspace
+            )}
+            hostName={access.suggestedDisplayName}
+            shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
+            meetingId={meeting.id}
+            wsId={meeting.ws_id}
+            meetingName={meetingName}
+            backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
+            notes={
+              <MeetingNotesSection
+                accountId={user.id}
+                wsId={meeting.ws_id}
+                meetingId={meeting.id}
+                title={meetingName}
+                isHost={isHost}
+                policy={policy}
+                sharingControl={false}
+              />
+            }
+          />
+        </ScenarioRoomProvider>
       </WorkspaceVisibilityProvider>
     );
   // With the redesigned flow the name is asked on the pre-join stage itself.
@@ -127,25 +144,27 @@ export function RoomView({
             />
           </div>
         ) : null}
-        <CallShell
-          accountId={user.id}
-          defaultDisplayName={access.displayName}
-          defaultAvatarUrl={access.avatarUrl}
-          leaveHref={leaveHref}
-          canReadWorkspace={canReadWorkspace}
-          requiresAccount={requiresAccount}
-          formsEnabled={model.formsEnabled}
-          meetingAiSettings
-          meetUxV2={model.meetUxV2}
-          guestWhiteboard={model.guestWhiteboard}
-          sameRoomAudioEnabled={model.sameRoomAudioEnabled}
-          nameSetup={nameSetup}
-          formsTurnstileSiteKey={model.formsTurnstileSiteKey}
-          classroomToolsEnabled={model.classroomToolsEnabled}
-          meetingId={meeting.id}
-          meetingName={meetingName}
-          wsId={meeting.ws_id}
-        />
+        <ScenarioRoomProvider {...scenario}>
+          <CallShell
+            accountId={user.id}
+            defaultDisplayName={access.displayName}
+            defaultAvatarUrl={access.avatarUrl}
+            leaveHref={leaveHref}
+            canReadWorkspace={canReadWorkspace}
+            requiresAccount={requiresAccount}
+            formsEnabled={model.formsEnabled}
+            meetingAiSettings
+            meetUxV2={model.meetUxV2}
+            guestWhiteboard={model.guestWhiteboard}
+            sameRoomAudioEnabled={model.sameRoomAudioEnabled}
+            nameSetup={nameSetup}
+            formsTurnstileSiteKey={model.formsTurnstileSiteKey}
+            classroomToolsEnabled={model.classroomToolsEnabled}
+            meetingId={meeting.id}
+            meetingName={meetingName}
+            wsId={meeting.ws_id}
+          />
+        </ScenarioRoomProvider>
       </GuestVerificationProvider>
     </WorkspaceVisibilityProvider>
   );

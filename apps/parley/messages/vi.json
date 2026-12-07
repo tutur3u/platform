@@ -5500,7 +5500,10 @@
           "card_changed": "Bộ thẻ đã thay đổi. Hãy xem lại thẻ đang hiển thị rồi thử lại.",
           "round_changed": "Trò chơi đã chuyển tiếp. Hãy xem vòng đang hiển thị rồi thử lại.",
           "assessment_changed": "Bài đánh giá đã thay đổi. Hãy xem lại màn hình rồi thử lại.",
-          "outdated": "Trang này đã cũ. Hãy tải lại để tiếp tục dùng các hoạt động."
+          "outdated": "Trang này đã cũ. Hãy tải lại để tiếp tục dùng các hoạt động.",
+          "parley_changed": "Tình huống đã thay đổi. Hãy kiểm tra các vai trên màn hình rồi thử lại.",
+          "parley_role_taken": "Người khác đã nhận vai này trước.",
+          "parley_unavailable": "Phòng này không hỗ trợ tình huống."
         },
         "options": {
           "legend": "Các lựa chọn, đánh dấu lựa chọn đúng",
@@ -5794,7 +5797,67 @@
         },
         "cancel": "Hủy",
         "fullscreen": "Toàn màn hình",
-        "exit_fullscreen": "Thoát toàn màn hình"
+        "exit_fullscreen": "Thoát toàn màn hình",
+        "parley": {
+          "consent": "Đây là tình huống đào tạo hư cấu. Hãy thống nhất về ghi hình và ghi chú trước khi bắt đầu.",
+          "controllers": {
+            "ai": "Mira",
+            "human": "Người",
+            "observer": "Quan sát"
+          },
+          "empty_participant": "Chủ phòng chưa trình bày tình huống nào.",
+          "end": "Kết thúc tình huống",
+          "host_provided": "Tình huống do chủ phòng cung cấp",
+          "leave_role": "Rời vai {role}",
+          "loading_scenarios": "Đang tải tình huống",
+          "no_matches": "Không có tình huống nào khớp với tìm kiếm.",
+          "no_scenarios": "Chưa có tình huống nào được xuất bản.",
+          "open_role": "Còn trống",
+          "present": "Trình bày cho phòng",
+          "retry": "Thử lại",
+          "roles": "Vai trò",
+          "scenarios_unavailable": "Không thể tải tình huống. Bạn cần quyền truy cập Parley để trình bày.",
+          "search": "Tìm tình huống",
+          "search_placeholder": "Ví dụ: đàm phán",
+          "switch_role": "Đổi vai",
+          "take_named_role": "Nhận vai {role}",
+          "take_role": "Nhận vai",
+          "title": "Luyện tập tình huống",
+          "ai_notice": "Mira đóng các vai AI dựa trên phần tóm tắt công khai này. Tìm kiếm web và trả lời chủ động luôn tắt.",
+          "briefing_unavailable": "Không tải được phần tóm tắt của phiên.",
+          "load_failed": "Không tải được tình huống.",
+          "loading_briefing": "Đang tải phần tóm tắt của phiên",
+          "lock_and_present": "Khóa và trình bày",
+          "lock_conflict": "Cuộc họp này đã có tình huống được khóa.",
+          "lock_failed": "Không khóa được tình huống. Hãy thử lại.",
+          "not_session_card": "Phòng đang hiển thị phần tóm tắt khác với tình huống của phiên này.",
+          "phase_label": "Giai đoạn",
+          "phases": {
+            "briefing": "Tóm tắt",
+            "live": "Nhập vai",
+            "debrief": "Rút kinh nghiệm"
+          },
+          "session_scenario": "Tình huống của phiên",
+          "show_briefing": "Hiển thị phần tóm tắt",
+          "notes": {
+            "title": "Ghi chú của người điều phối",
+            "kind": "Loại ghi chú",
+            "kinds": {
+              "observation": "Quan sát",
+              "decision": "Quyết định",
+              "debrief": "Rút kinh nghiệm"
+            },
+            "content": "Ghi chú",
+            "placeholder": "Chỉ bạn xem được các ghi chú này.",
+            "save": "Lưu ghi chú",
+            "save_failed": "Chưa lưu được ghi chú. Hãy thử lại.",
+            "loading": "Đang tải ghi chú",
+            "load_failed": "Không tải được ghi chú.",
+            "retry": "Thử lại",
+            "empty": "Chưa có ghi chú.",
+            "more": "Xem ghi chú cũ hơn"
+          }
+        }
       },
       "settings_pages": {
         "activities": "Chọn ai được mở hoạt động và mời người khác cùng xem.",
@@ -6276,7 +6339,9 @@
       "chat_cleared_by": "{name} đã xóa toàn bộ trò chuyện",
       "chat_cleared": "Trò chuyện đã được xóa",
       "update_available": "Một phần của Meet chưa tải được. Hãy tải lại khi thuận tiện.",
-      "update_reload": "Tải lại"
+      "update_reload": "Tải lại",
+      "startup_event_scenario_conflict": "Phòng sự kiện này gắn với một phiên tình huống nên không thể mở. Hãy xin chủ phòng đường liên kết mới.",
+      "mira_proactive_scenario_off": "Mira trả lời chủ động luôn tắt trong buổi luyện tập tình huống."
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",
@@ -6669,7 +6734,10 @@
       "setting_hint": "Hiển thị tên và giờ họp cho bất kỳ ai có liên kết, kể cả công cụ tìm kiếm. Ghi chú, bản ghi và người tham gia vẫn riêng tư. Các dịch vụ chia sẻ có thể lưu bản xem trước cũ sau khi bạn tắt tính năng này.",
       "setting_title": "Thông tin cuộc họp công khai",
       "sign_in": "Đăng nhập để tiếp tục",
-      "transcription_hint": "Mỗi phiên chép lời kéo dài tối đa 3 giờ. Bạn có thể bắt đầu phiên mới để tiếp tục ghi chú trong cuộc họp dài hơn."
+      "transcription_hint": "Mỗi phiên chép lời kéo dài tối đa 3 giờ. Bạn có thể bắt đầu phiên mới để tiếp tục ghi chú trong cuộc họp dài hơn.",
+      "unavailable_title": "Phòng hiện không khả dụng",
+      "unavailable_hint": "Hiện không thể mở phòng này. Hãy thử lại sau giây lát.",
+      "unavailable_back": "Về trang chủ"
     },
     "toaster": {
       "close": "Đóng thông báo",

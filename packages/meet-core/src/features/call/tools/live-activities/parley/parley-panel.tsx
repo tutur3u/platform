@@ -1,41 +1,110 @@
 'use client';
 
-import { Drama, LogOut, UserCheck, X } from '@tuturuuu/icons';
-import { EMPTY_LIVE_PARLEY } from '@tuturuuu/realtime/meet';
-import { Badge } from '@tuturuuu/ui/badge';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { InternalApiError } from '@tuturuuu/internal-api';
+import {
+  lockMeetScenarioSnapshot,
+  type MeetScenarioPublicCard,
+} from '@tuturuuu/internal-api/meet-call';
+import { Drama, LogOut, Presentation, UserCheck } from '@tuturuuu/icons';
+import {
+  EMPTY_LIVE_PARLEY,
+  type LiveParleyScenario,
+} from '@tuturuuu/realtime/meet';
 import { useTranslations } from 'next-intl';
+import { useScenarioRoom } from '../../../scenario-room/scenario-room-context';
 import { useMeetTool } from '../../context';
 import { ToolAction, ToolIconAction } from '../../tool-ui';
 import { ActivityEmpty, ActivityNotice, useActivity } from '../activity-kit';
 import type { MeetToolPanelProps } from '../meet-tool';
 import { LiveActivityPanelFrame } from '../panel-frame';
+import { ParleyNotesPanel } from './parley-notes-panel';
+import { ParleyPresented } from './parley-presented';
 import { ParleyRoles } from './parley-roles';
+import { ParleySessionBriefing } from './parley-session-briefing';
 import { ScenarioPicker } from './scenario-picker';
+import {
+  presentableScenario,
+  scenarioCardKey,
+  showsLockedCard,
+  useScenarioCard,
+} from './use-scenario-card';
 
 /**
- * A Parley scenario run in the room. Hosts and co-hosts present a published
- * scenario's public briefing; everyone reads it and takes one human role.
- * Role briefs, AI instructions and rubrics never reach the room.
+ * Scenario practice in the room. Hosts and co-hosts present a scenario's
+ * public briefing and move it through its phases; everyone reads it and takes
+ * one human role. Role briefs, AI instructions and rubrics never reach the
+ * room. In a scenario room the session's locked card comes from the server.
  */
 export function ParleyPanel({ onClose }: MeetToolPanelProps) {
   const activity = useActivity();
   const tool = useMeetTool();
+  const room = useScenarioRoom();
+  const client = useQueryClient();
   const t = useTranslations('meet.call.live_activities.parley');
-  const { scenario, scenarioId, claims } =
-    activity.snapshot.parley ?? EMPTY_LIVE_PARLEY;
+  const parley = activity.snapshot.parley ?? EMPTY_LIVE_PARLEY;
+  const { scenario, scenarioId, claims } = parley;
+  const manager = activity.canManage && !tool.requiresAccount;
+  // Only hosts and co-hosts may read the locked card; nobody else asks.
+  const card = useScenarioCard(
+    activity.meetingId,
+    manager && room.scenarioActive && tool.enabled
+  );
   const self = activity.selfUserId;
   const own = claims.find((claim) => claim.participantId === self);
   const claim = (role: string | null) =>
     scenarioId && activity.send({ kind: 'parley.claim', scenarioId, role });
+  const present = (next: LiveParleyScenario) =>
+    activity.send({ kind: 'parley.present', scenario: next });
+  const showCard = (locked: MeetScenarioPublicCard) =>
+    activity.send({
+      kind: 'parley.present',
+      scenario: presentableScenario(locked),
+      source: 'session',
+      revision: locked.revision,
+    });
+  const lock = useMutation({
+    mutationFn: (id: string) =>
+      lockMeetScenarioSnapshot(activity.meetingId, id),
+    onSuccess: ({ card: locked }) => {
+      client.setQueryData(scenarioCardKey(activity.meetingId), locked);
+      room.markActivityLocked();
+      showCard(locked);
+    },
+    onError: (error) => {
+      // Another session locked this meeting first: show that card instead.
+      if (error instanceof InternalApiError && error.status === 409)
+        room.markActivityLocked();
+    },
+  });
+  const lockError = !lock.isError
+    ? null
+    : lock.error instanceof InternalApiError && lock.error.status === 409
+      ? t('lock_conflict')
+      : t('lock_failed');
+  // Hosts check the room's card against the server's; `source` proves nothing.
+  const differs =
+    manager && scenario !== null && card.data
+      ? !showsLockedCard(scenario, card.data)
+      : false;
   return (
     <LiveActivityPanelFrame title={t('title')} icon={Drama} onClose={onClose}>
       {scenario === null ? (
-        activity.canManage && !tool.requiresAccount ? (
+        manager && room.scenarioActive ? (
+          <ParleySessionBriefing card={card} onShow={showCard} />
+        ) : manager ? (
           <ScenarioPicker
             meetingId={activity.meetingId}
             enabled={tool.enabled}
-            onPresent={(next) =>
-              activity.send({ kind: 'parley.present', scenario: next })
+            onPresent={present}
+            lock={
+              room.isHost
+                ? {
+                    pending: lock.isPending,
+                    error: lockError,
+                    onLock: (id) => lock.mutate(id),
+                  }
+                : undefined
             }
           />
         ) : (
@@ -43,36 +112,44 @@ export function ParleyPanel({ onClose }: MeetToolPanelProps) {
         )
       ) : (
         <>
-          <div className="space-y-2 rounded-2xl border bg-card p-4">
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="wrap-break-word text-balance font-semibold text-base">
-                  {scenario.title}
-                </p>
-                <Badge variant="secondary">{scenario.category}</Badge>
-                {!activity.canManage && (
-                  <p className="text-muted-foreground text-xs">
-                    {t('host_provided')}
+          <ParleyPresented
+            scenario={scenario}
+            phase={parley.phase ?? 'briefing'}
+            trust={
+              manager ? null : parley.source === 'session' ? 'session' : 'host'
+            }
+            aiNotice={room.scenarioActive}
+            notice={
+              differs && card.data ? (
+                <div className="space-y-2">
+                  <p role="status" className="text-muted-foreground text-sm">
+                    {t('not_session_card')}
                   </p>
-                )}
-              </div>
-              {activity.canManage && (
-                <ToolIconAction
-                  icon={X}
-                  label={t('end')}
-                  onClick={() =>
-                    activity.send({ kind: 'parley.present', scenario: null })
-                  }
-                />
-              )}
-            </div>
-            {scenario.briefing && (
-              <p className="max-h-56 overflow-y-auto whitespace-pre-wrap text-sm">
-                {scenario.briefing}
-              </p>
-            )}
-            <p className="text-muted-foreground text-xs">{t('consent')}</p>
-          </div>
+                  <ToolAction
+                    icon={Presentation}
+                    label={t('show_briefing')}
+                    onClick={() => card.data && showCard(card.data)}
+                  />
+                </div>
+              ) : undefined
+            }
+            onEnd={
+              manager
+                ? () =>
+                    activity.send({
+                      kind: 'parley.present',
+                      scenario: null,
+                      ...(scenarioId ? { scenarioId } : {}),
+                    })
+                : undefined
+            }
+            onPhase={
+              manager && scenarioId
+                ? (phase) =>
+                    activity.send({ kind: 'parley.phase', scenarioId, phase })
+                : undefined
+            }
+          />
           <ParleyRoles
             roles={scenario.roles}
             claims={claims}
@@ -101,6 +178,12 @@ export function ParleyPanel({ onClose }: MeetToolPanelProps) {
         </>
       )}
       <ActivityNotice error={activity.error} stale={activity.stale} />
+      {room.isHost && room.scenarioActive && room.canReadNotes && manager && (
+        <ParleyNotesPanel
+          meetingId={activity.meetingId}
+          enabled={tool.enabled}
+        />
+      )}
     </LiveActivityPanelFrame>
   );
 }

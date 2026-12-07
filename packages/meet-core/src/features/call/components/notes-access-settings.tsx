@@ -4,11 +4,22 @@ import { updateMeetNotesSharing } from '@tuturuuu/internal-api/meet-ai';
 import { toast } from '@tuturuuu/ui/sonner';
 import { ScrollText } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
+import type { ComponentProps } from 'react';
 import type { MeetRoomController } from '../lib/room-controller';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { MeetSettingsCard, MeetSettingsToggle } from './meet-settings-card';
 
 /** Host-only: whether admitted participants can read the transcript and notes. */
-export function NotesAccessSettings({
+export function NotesAccessSettings(
+  props: ComponentProps<typeof NotesAccessToggle>
+) {
+  // Scenario rooms keep the transcript and notes with the facilitator.
+  const scenario = useScenarioGuardrails();
+  if (scenario) return null;
+  return <NotesAccessToggle {...props} />;
+}
+
+function NotesAccessToggle({
   room,
   wsId,
   meetingId,

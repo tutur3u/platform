@@ -149,6 +149,6 @@ it('lets a host end the scenario and shows a taken-role refusal', () => {
   fireEvent.click(screen.getByRole('button', { name: t.end }));
   expect(sent()).toEqual([
     { kind: 'parley.claim', scenarioId: SCENARIO_ID, role: 'Buyer' },
-    { kind: 'parley.present', scenario: null },
+    { kind: 'parley.present', scenario: null, scenarioId: SCENARIO_ID },
   ]);
 });

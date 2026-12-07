@@ -6,9 +6,19 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
+import { useScenarioGuardrails } from '../call/scenario-room/scenario-room-context';
 
-export function NotesSharingControl({
+/** Scenario rooms keep notes private, so they never offer sharing. */
+export function NotesSharingControl(
+  props: ComponentProps<typeof NotesSharingToggle>
+) {
+  const scenario = useScenarioGuardrails();
+  if (scenario) return null;
+  return <NotesSharingToggle {...props} />;
+}
+
+function NotesSharingToggle({
   wsId,
   meetingId,
   initialEnabled = false,

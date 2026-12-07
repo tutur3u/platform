@@ -63,7 +63,13 @@ function mockedModelReply(
 
 export function createLiveRoom(
   participants: number,
-  { latencyMs = 250, pushMs = 60, hostPresent = false } = {}
+  {
+    latencyMs = 250,
+    pushMs = 60,
+    hostPresent = false,
+    parley = false,
+    scenarioCard = null as Record<string, unknown> | null,
+  } = {}
 ) {
   let state: RoomServiceState = room(participants);
   if (hostPresent)
@@ -73,11 +79,14 @@ export function createLiveRoom(
     );
   const people: Person[] = [];
   const posts: Array<{ n: number; action: string }> = [];
+  /** Every live-activity frame sent or delivered, as it crossed the socket. */
+  const wire: string[] = [];
   /** What the mocked model was given, one entry per billed analysis. */
   const modelInputs: AssessmentAnalysisInput[] = [];
   const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
   const deliver = (person: Person, message: unknown) => {
+    wire.push(JSON.stringify(message));
     if (!person.reachable) return;
     void wait(pushMs)
       .then(() =>
@@ -94,10 +103,11 @@ export function createLiveRoom(
 
   const activity = (n: number, message: MeetRealtimeClientMessage) => {
     const token = tokenOf(n);
+    wire.push(JSON.stringify(message));
     const result = applyLiveActivities(
       state,
       { message, token, now: new Date().toISOString() } as never,
-      { assessment: true, parley: false }
+      { assessment: true, parley }
     );
     if (!result) return null;
     state = result.state;
@@ -222,6 +232,17 @@ export function createLiveRoom(
     const token = tokenOf(n);
     const request = route.request();
     const url = new URL(request.url());
+    // The locked scenario card: hosts read it; everyone else is refused.
+    if (url.pathname.endsWith('/scenario')) {
+      await wait(latencyMs);
+      const allowed = n === 0 && scenarioCard !== null;
+      await route.fulfill({
+        status: allowed ? 200 : 403,
+        contentType: 'application/json',
+        body: JSON.stringify(allowed ? scenarioCard : {}),
+      });
+      return;
+    }
     const tool = url.pathname.endsWith('/polls')
       ? 'polls'
       : url.pathname.endsWith('/mira-analysis')
@@ -263,6 +284,7 @@ export function createLiveRoom(
   return {
     people,
     posts,
+    wire,
     modelInputs,
     /** Sends one live-activity command as person `n`, as their socket would. */
     activityCommand(n: number, command: Record<string, unknown>) {
@@ -316,6 +338,7 @@ export function createLiveRoom(
         width = 1440,
         height = 900,
         pane = 'side',
+        scenario = '',
       } = {}
     ) {
       const context = await browser.newContext({
@@ -329,7 +352,7 @@ export function createLiveRoom(
       const person = { page, n, reachable: true };
       people.push(person);
       await page.goto(
-        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet&pane=${pane}`
+        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet&pane=${pane}${scenario ? `&scenario=${scenario}` : ''}`
       );
       return person;
     },

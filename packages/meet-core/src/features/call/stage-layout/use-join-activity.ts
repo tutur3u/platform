@@ -7,6 +7,7 @@ import {
   type RoomViewAccess,
 } from '../components/room-navigation-policy';
 import type { CallState } from '../lib/call-state';
+import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { findMeetTool } from '../tools/registry';
 import {
   BOARD_ACTIVITY,
@@ -14,6 +15,23 @@ import {
   toolIdOf,
   viewOfActivity,
 } from './activity-ids';
+
+/** The Scenario practice activity, which only a dedicated scenario room opens on join. */
+export const SCENARIO_TOOL_ID = 'live-parley';
+
+/**
+ * The activity a joiner lands in when no host leads one: Scenario practice in
+ * a dedicated scenario room, else the room's saved default. An ordinary room
+ * never opens Scenario practice on its own, even when it was saved as default.
+ */
+export function joinFallbackActivity(
+  defaultActivity: string | null,
+  scenarioRoom: boolean
+) {
+  const tool = scenarioRoom ? SCENARIO_TOOL_ID : toolIdOf(defaultActivity);
+  if (!tool || (!scenarioRoom && tool === SCENARIO_TOOL_ID)) return null;
+  return findMeetTool(tool) ? toolActivityId(tool) : null;
+}
 
 type JoinState = Pick<
   CallState,
@@ -71,7 +89,8 @@ export function leadActivityId(
  * one the host is in now, else the room's default activity. Where the room
  * asks before moving people (`navigationAutoAccept` off), only the default
  * opens. Later changes never move people already in the call, and closing it
- * is the person's own choice. The host keeps their own arrangement.
+ * is the person's own choice. The host keeps their own arrangement. A
+ * dedicated scenario room opens Scenario practice in place of the default.
  */
 export function useJoinActivity({
   live,
@@ -88,9 +107,10 @@ export function useJoinActivity({
   onSummoned: (activityId: string) => void;
   open: (activityId: string) => void;
 }) {
+  const { scenarioRoom } = useScenarioRoom();
   const settled = useRef(false);
-  const latest = useRef(room);
-  latest.current = room;
+  const latest = useRef({ ...room, scenarioRoom });
+  latest.current = { ...room, scenarioRoom };
   // Presence arrives just after the join reply and always lists someone. The
   // room's settings come with admission; until they do, `navigationAutoAccept`
   // reads as unset, so wait rather than follow a room that asks first.
@@ -116,8 +136,10 @@ export function useJoinActivity({
     // Classroom panes have no room view, so a Summon never grants them.
     const follows =
       lead && (view ? canOpenRoomView(view, access, true) : isAvailable(lead));
-    const tool = toolIdOf(settings.defaultActivity ?? null);
-    const fallback = tool && findMeetTool(tool) ? toolActivityId(tool) : null;
+    const fallback = joinFallbackActivity(
+      settings.defaultActivity ?? null,
+      latest.current.scenarioRoom
+    );
     const id = follows ? lead : fallback;
     if (!id) return;
     if (toolIdOf(id)) onSummoned(id);

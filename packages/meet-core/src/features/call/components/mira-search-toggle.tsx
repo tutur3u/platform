@@ -5,6 +5,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useScenarioGuardrails } from '../scenario-room/scenario-room-context';
 import { useRoomMiraConsent } from './use-room-mira';
 
 /**
@@ -15,7 +16,10 @@ import { useRoomMiraConsent } from './use-room-mira';
  */
 export function useMiraSearchChoice(meetingId: string) {
   const { data } = useRoomMiraConsent(meetingId);
-  const available = data?.available === true && data.search === true;
+  // Scenario rooms keep Search off for everyone, whatever the room reports.
+  const scenario = useScenarioGuardrails();
+  const available =
+    !scenario && data?.available === true && data.search === true;
   const [checked, setChecked] = useState(false);
   return { available, checked: available && checked, setChecked };
 }
