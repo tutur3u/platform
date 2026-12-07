@@ -102,6 +102,10 @@ recipients are recorded as `suppressed` and never mailed.
   the same workspace) and stores its join URL as the event's conferencing
   link. Invitations show a join button and include the URL in `LOCATION`,
   `DESCRIPTION` and `CONFERENCE`.
+- A meeting scheduled from Meet stores one canonical room link,
+  `/meet/r/<room code>`, in the event location and in
+  `scheduling_metadata.meeting_url`, with an empty description. Events
+  created earlier keep their meeting-page link, which Meet redirects.
 - Events without other scheduling metadata also get the `tuturuuu_meeting`
   marker that Meet uses to show the scheduled event on the meeting page.
 - The event dialog shows the task linked through `task_id` or

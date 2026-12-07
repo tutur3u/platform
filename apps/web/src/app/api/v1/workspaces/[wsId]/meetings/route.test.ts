@@ -45,6 +45,7 @@ vi.mock('@/lib/meet-app-url', () => ({
   getMeetAppOrigin: () => 'https://meet.tuturuuu.com',
 }));
 
+import { buildJoinUrl } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { POST } from './route';
 
 const params = { params: Promise.resolve({ wsId: 'personal' }) };
@@ -283,11 +284,18 @@ describe('Calendar scheduling', () => {
       expect.objectContaining({
         p_start_at: '2026-09-06T10:00:00Z',
         p_end_at: '2026-09-06T11:00:00Z',
-        p_meeting_url: expect.stringContaining(
-          'https://meet.tuturuuu.com/personal/meetings/'
-        ),
       })
     );
+    // One canonical room link: the location and the metadata, never twice.
+    const rpcArgs = mocks.adminRpc.mock.calls[0]?.[1];
+    const roomUrl = buildJoinUrl(
+      'https://meet.tuturuuu.com',
+      rpcArgs.p_meeting_id
+    );
+    expect(roomUrl).toMatch(/\/r\/[0-9a-z]{9}-[0-9a-z]{9}-[0-9a-z]{8}$/u);
+    expect(rpcArgs.p_meeting_url).toBe(roomUrl);
+    expect(rpcArgs.p_encrypted_location).toBe(roomUrl);
+    expect(rpcArgs.p_encrypted_description).toBe('');
     expect(await response.json()).toEqual(
       expect.objectContaining({
         meeting: expect.objectContaining({
