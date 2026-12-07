@@ -1004,7 +1004,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/assistant/live/token/route.ts",
-    "sourceSha256": "b2e4f7893193b5c78efe9614959930dc873e7db3498db32abb0a03e8885399c8",
+    "sourceSha256": "20e1c0ad8125da9d037696dfdf8151da867cf65271afeafde1a941a580037636",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
