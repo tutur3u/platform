@@ -87,6 +87,7 @@ it.
 | `NEXT_PUBLIC_SUPABASE_URL` | secret text | provisioning | session and admin clients |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | secret text | provisioning | shared-session read |
 | `SUPABASE_SECRET_KEY` | secret text | provisioning | admin reads in `access.server.ts` |
+| `CF_VERSION_METADATA` | version metadata (no value) | serving-worker build stamp | `x-tuturuuu-worker-version` response identity |
 
 The two public Supabase values are secrets only so deploys keep them and the
 repository holds no value. `SUPABASE_SECRET_KEY` is a Supabase secret key
@@ -95,14 +96,24 @@ Worker binds no app coordination secret: without one, the token verifier uses
 the dedicated key, Web-signed app-session tokens do not verify, and the actor
 comes from the shared Supabase session on `tuturuuu.com`.
 
+`CF_VERSION_METADATA` is never in the sealed emitted config; the sealer
+refuses it there. The serving-worker build stamp adds it when it republishes
+the sealed artifact, so the live readback requires it and the dormancy
+readback, which may follow a hand publication, accepts it as optional.
+
 Rules the tests hold:
 
 - The admin client is read-only and reached only from four functions in
   `access.server.ts`: `readMemberWorkspaceId` and `listMemberWorkspaceIds`
   (membership), `readResearchAccess` (the `research_app` flag) and
   `readCanManageSettings` (permissions). Each runs after the verified actor
-  resolves and filters by that actor's id. A new admin call site needs a
-  Security Desk ACK.
+  resolves. Membership is one query that selects only the workspace id,
+  inner-joined to the actor's own membership row; the flag reads only the
+  `research_app` row's name and value; permissions use `getPermissions` with
+  the verified user. The guard pins the table, select list and filters of
+  every query, so a `*` select, a missing actor or name filter, or an extra
+  query fails. The workspace tier is not read. A new admin call site, column
+  or query needs a Security Desk ACK.
 - No secret name or value reaches client assets, a response or a log.
 
 Rotation: create a second Research key in Supabase, put it as
@@ -252,8 +263,8 @@ back first and fixes forward after.
 | No route, custom domain, `workers.dev` or preview URL; the admission names only the Worker, artifact and dispatch workflow; no serving-worker entry or gateway mount | `scripts/ci/research-admission.test.mjs` |
 | The manual window holds Research after 2026-12-20 or with an unreadable clock; only `workflow_dispatch` publishes | `scripts/ci/research-publication-window.test.mjs` |
 | Readback checks: nonce, Trusted Types, noindex, cookie attributes, bindings, redirects, legacy-host cases | `scripts/ci/research-cutover-readback.test.mjs` |
-| The sealed Worker has only `ASSETS` and `TUTURUUU_NOINDEX`, no route or `workers_dev`, and no provisioned secret in its emitted config; the inventory is exactly the binding packet | `scripts/ci/research-native-artifact.test.py`, `scripts/ci/research-cutover-readback.test.mjs` |
-| The admin client is read-only and limited to the four access lookups, each bound to the actor | `apps/research/src/lib/access-admin-boundary.test.ts` |
+| The sealed Worker has only `ASSETS` and `TUTURUUU_NOINDEX`, no route or `workers_dev`, and no provisioned secret or stamped binding in its emitted config; the inventory is exactly the binding packet; the live readback requires the stamp binding | `scripts/ci/research-native-artifact.test.py`, `scripts/ci/research-cutover-readback.test.mjs` |
+| The admin client is read-only and limited to the four access lookups; every query's table, select list and filters are pinned, and an unrelated workspace secret never reaches Research | `apps/research/src/lib/access-admin-boundary.test.ts` |
 | No secret name or value in Research source, logs, client assets or responses | `apps/research/src/lib/secret-exposure.test.ts`, `apps/research/cloudflare/research.runtime.mjs` (CI) |
 | The report sink's size cap, rate limit and absence of fan-out | `apps/research/cloudflare/csp-report.test.ts` |
 | The emitted Worker answers only the mount, keeps the sign-in return inside `/research`, and serves the nonce CSP and noindex | `apps/research/cloudflare/research.runtime.mjs` (CI, after the build) |
