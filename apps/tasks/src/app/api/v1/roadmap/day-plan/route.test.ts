@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   board: { data: null as unknown, error: null as unknown },
   tasks: { data: [] as unknown[], error: null as unknown },
   calls: [] as [string, string, string, unknown][],
+  adminOptions: [] as unknown[],
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -57,33 +58,111 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   },
 }));
 
+type Row = Record<string, unknown>;
+
+/** A column of a row, following one embedded relation ("list.status"). */
+function field(row: Row, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (value, key) =>
+        value && typeof value === 'object' ? (value as Row)[key] : undefined,
+      row
+    );
+}
+
+// The admin client as a small in-memory PostgREST: every filter, order and
+// limit the route sends is recorded and applied to the task rows, so a filter
+// that is missing from the query lets its rows take places under the limit.
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({
-    from(table: string) {
-      const builder = {
-        select: () => builder,
-        eq: (column: string, value: unknown) => {
-          mocks.calls.push([table, 'eq', column, value]);
-          return builder;
-        },
-        is: (column: string, value: unknown) => {
-          mocks.calls.push([table, 'is', column, value]);
-          return builder;
-        },
-        not: (column: string, operator: string, value: unknown) => {
-          mocks.calls.push([table, `not ${operator}`, column, value]);
-          return builder;
-        },
-        order: () => builder,
-        limit: async () => mocks.tasks,
-        maybeSingle: async () => mocks.board,
-      };
-      return builder;
-    },
-  }),
+  createAdminClient: async (options: unknown) => {
+    mocks.adminOptions.push(options);
+    return {
+      from(table: string) {
+        const keep: ((row: Row) => boolean)[] = [];
+        const orders: [string, boolean][] = [];
+        const builder = {
+          select: (columns: string) => {
+            mocks.calls.push([table, 'select', columns, undefined]);
+            return builder;
+          },
+          eq: (column: string, value: unknown) => {
+            mocks.calls.push([table, 'eq', column, value]);
+            keep.push((row) => field(row, column) === value);
+            return builder;
+          },
+          in: (column: string, values: unknown[]) => {
+            mocks.calls.push([table, 'in', column, values]);
+            keep.push((row) => values.includes(field(row, column)));
+            return builder;
+          },
+          is: (column: string, value: unknown) => {
+            mocks.calls.push([table, 'is', column, value]);
+            keep.push((row) => (field(row, column) ?? null) === value);
+            return builder;
+          },
+          not: (column: string, operator: string, value: unknown) => {
+            mocks.calls.push([table, `not ${operator}`, column, value]);
+            keep.push((row) => (field(row, column) ?? null) !== value);
+            return builder;
+          },
+          order: (column: string, options: { ascending: boolean }) => {
+            mocks.calls.push([table, 'order', column, options]);
+            orders.push([column, options.ascending]);
+            return builder;
+          },
+          limit: async (count: number) => {
+            mocks.calls.push([table, 'limit', '', count]);
+            if (mocks.tasks.error)
+              return { data: null, error: mocks.tasks.error };
+            const rows = (mocks.tasks.data as Row[])
+              .filter((row) => keep.every((test) => test(row)))
+              .sort((a, b) => {
+                for (const [column, ascending] of orders) {
+                  const x = String(field(a, column));
+                  const y = String(field(b, column));
+                  if (x !== y) return (x < y ? -1 : 1) * (ascending ? 1 : -1);
+                }
+                return 0;
+              });
+            return { data: rows.slice(0, count), error: null };
+          },
+          maybeSingle: async () => mocks.board,
+        };
+        return builder;
+      },
+    };
+  },
 }));
 
 const { GET } = await import('./route');
+const { DAY_PLAN_ROW_LIMIT, DAY_PLAN_TASK_SELECT } =
+  await import('@/lib/roadmap-day-plan');
+
+const TASK_ID = '11111111-2222-4333-8444-555555555555';
+
+/** A task row as the select returns it, on an open stage list of the board. */
+function row(overrides: Row = {}, list: Row = {}, id = TASK_ID): Row {
+  return {
+    id,
+    name: '3. Mail search filters',
+    display_number: 422,
+    start_date: '2026-12-06T17:00:00Z',
+    end_date: '2026-12-07T10:00:00Z',
+    completed_at: null,
+    closed_at: null,
+    deleted_at: null,
+    list: {
+      board_id: BOARD,
+      status: 'not_started',
+      deleted: false,
+      archived: false,
+      ...list,
+    },
+    assignees: [{ user: { display_name: 'Bảo' } }],
+    ...overrides,
+  };
+}
 
 const call = () =>
   GET(new NextRequest('https://tuturuuu.com/api/v1/roadmap/day-plan'));
@@ -106,6 +185,7 @@ beforeEach(() => {
   };
   mocks.tasks = { data: [], error: null };
   mocks.calls = [];
+  mocks.adminOptions = [];
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -192,9 +272,16 @@ describe('GET /api/v1/roadmap/day-plan', () => {
     mocks.board = { data: null, error: null };
     expect((await call()).status).toBe(404);
     expect(mocks.calls).toEqual([
+      [
+        'workspace_boards',
+        'select',
+        'id, ticket_prefix, archived_at, deleted_at',
+        undefined,
+      ],
       ['workspace_boards', 'eq', 'id', BOARD],
       ['workspace_boards', 'eq', 'ws_id', ROOT],
     ]);
+    expect(mocks.adminOptions).toEqual([{ noCookie: true }]);
   });
 
   it('hides an archived or deleted board', async () => {
@@ -213,38 +300,86 @@ describe('GET /api/v1/roadmap/day-plan', () => {
     }
   });
 
-  it('reads only live, open, dated tasks of that board', async () => {
+  it('reads only live, open, dated tasks of the stage lists of that board', async () => {
     expect((await call()).status).toBe(200);
+    expect(mocks.adminOptions).toEqual([{ noCookie: true }]);
     expect(mocks.calls.filter(([table]) => table === 'tasks')).toEqual([
+      ['tasks', 'select', DAY_PLAN_TASK_SELECT, undefined],
       ['tasks', 'eq', 'list.board_id', BOARD],
+      [
+        'tasks',
+        'in',
+        'list.status',
+        ['not_started', 'active', 'review', 'done'],
+      ],
+      ['tasks', 'not is', 'list.deleted', true],
+      ['tasks', 'not is', 'list.archived', true],
       ['tasks', 'is', 'deleted_at', null],
       ['tasks', 'is', 'closed_at', null],
       ['tasks', 'not is', 'start_date', null],
+      ['tasks', 'order', 'start_date', { ascending: false }],
+      ['tasks', 'order', 'id', { ascending: false }],
+      ['tasks', 'limit', '', DAY_PLAN_ROW_LIMIT],
     ]);
+    expect(DAY_PLAN_ROW_LIMIT).toBe(1000);
+  });
+
+  it('never ships, or counts under the limit, a documents, closed, archived or deleted list', async () => {
+    const hidden = [
+      { status: 'documents' },
+      { status: 'closed' },
+      { archived: true },
+      { deleted: true },
+    ];
+    // A full limit of hidden rows on a later day than the one live request.
+    const rows = Array.from({ length: DAY_PLAN_ROW_LIMIT }, (_, index) =>
+      row(
+        {
+          name: `Hidden ${index}`,
+          start_date: '2026-12-08T17:00:00Z',
+        },
+        hidden[index % hidden.length],
+        `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+      )
+    );
+    mocks.tasks = { data: [...rows, row()], error: null };
+    const response = await call();
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.items.map((item: { title: string }) => item.title)).toEqual([
+      '3. Mail search filters',
+    ]);
+  });
+
+  it('cuts a full limit at a stable task, not at random within a day', async () => {
+    const day = Array.from({ length: DAY_PLAN_ROW_LIMIT + 1 }, (_, index) =>
+      row(
+        { name: `${index}. Request` },
+        {},
+        `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+      )
+    );
+    const titles = async (rows: Row[]) => {
+      mocks.tasks = { data: rows, error: null };
+      const body = await (await call()).json();
+      return (body.items as { title: string }[])
+        .map((item) => item.title)
+        .sort();
+    };
+    const forward = await titles(day);
+    expect(forward).toHaveLength(DAY_PLAN_ROW_LIMIT);
+    expect(forward).not.toContain('0. Request');
+    expect(await titles([...day].reverse())).toEqual(forward);
   });
 
   it('returns only shaped public items, uncached', async () => {
     mocks.tasks = {
       data: [
-        {
-          id: '11111111-2222-4333-8444-555555555555',
-          name: '3. Mail search filters',
+        row({
           description: 'private description',
           creator_id: 'user-9',
-          display_number: 422,
-          start_date: '2026-12-06T17:00:00Z',
-          end_date: '2026-12-07T10:00:00Z',
-          completed_at: null,
-          closed_at: null,
-          deleted_at: null,
-          list: {
-            board_id: BOARD,
-            status: 'not_started',
-            deleted: false,
-            archived: false,
-          },
           assignees: [{ user: { display_name: 'Bảo', id: 'user-1' } }],
-        },
+        }),
       ],
       error: null,
     };

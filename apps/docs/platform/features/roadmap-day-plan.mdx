@@ -1,7 +1,7 @@
 ---
 title: "Roadmap Day plan"
 description: "The staff Day plan on tuturuuu.com/roadmap: Mira's daily request lists (D-lists) as a month calendar with each day's completion and a person filter, for signed-in @tuturuuu.com accounts only."
-updatedAt: "2026-12-07"
+updatedAt: "2026-12-08"
 audience: users
 ---
 
@@ -45,8 +45,13 @@ its percentage, the selected day's items, and a person filter.
   that board: its title starts with the request number (`14. ...`), its start
   date is the request's day, its due date is the promised time, and its
   assignee is the person who asked. A board that is archived, deleted or in
-  another workspace shows nothing. Cancelled, deleted and undated tasks, and
-  tasks in a deleted or archived list, are left out.
+  another workspace shows nothing. Only tasks in a list with one of the four
+  stage statuses (not started, active, review, done) are shown, so a
+  documents list, a closed list or any other list never reaches the page.
+  Cancelled, deleted and undated tasks, and tasks in a deleted or archived
+  list, are left out. The database query applies the same filters, so a
+  hidden task never takes a place under the 1000-row read limit, and tasks
+  of one day are cut in a stable order (start date, then task id).
 - **No carry-over.** An item belongs only to the day of its start date in
   Vietnam time. An unfinished item stays on its own day as unfinished and
   never moves to a later day.
@@ -105,9 +110,14 @@ its percentage, the selected day's items, and a person filter.
   imports that module, in any import form.
 - The staff pages and every `_serverFn` call carry `nosniff`,
   `Cross-Origin-Resource-Policy: same-origin` and `X-Robots-Tag: noindex,
-  nofollow`, and the roadmap Worker refuses a server-function call whose
-  `Sec-Fetch-Site` is `cross-site`. A link to the staff page from another site
-  still opens it.
+  nofollow`. The roadmap Worker answers 403 to a server-function call whose
+  `Sec-Fetch-Site` is anything but `same-origin`; without that header it
+  answers 403 when the `Origin` or `Referer` is another origin. A call with
+  neither header passes to Tasks, which still applies the staff check. A link
+  to the staff page from another site still opens it.
+- The Worker accepts an item link only in the exact shape Tasks emits,
+  `https://tuturuuu.com/tasks/internal/tasks/<lowercase task UUID>`; any other
+  link drops the item.
 
 ## Operating it
 
@@ -125,6 +135,15 @@ its percentage, the selected day's items, and a person filter.
   `ttr tasks status <task> in-progress|review|done`, cancel it with
   `ttr tasks status <task> cancelled`, and move the promised time with
   `ttr tasks update <task> --end-date <time>`.
+- **Before the first configuration.** `ROADMAP_DAY_PLAN_BOARD_ID` stays unset
+  until each step is done and recorded with the Security Desk:
+  1. DP1-a: the owner gives a written OK on the exact item list on the board.
+  2. DP1-e: the final list (every title, requester and day) is reviewed
+     against the content rule above.
+  3. DP1-f: right before setting the variable, the titles and the board id
+     are re-read from the live board and
+     diffed against the reviewed list; any difference sends the list back to
+     step 2.
 - **Deploy order.** Tasks deploys before or together with roadmap, each as a
   staged version with the previous version kept for rollback.
 - **Removing an item.** Cancel or delete the task; the next view no longer
@@ -141,15 +160,22 @@ its percentage, the selected day's items, and a person filter.
   read:
   `apps/tasks/src/lib/roadmap-day-plan-access.test.ts`,
   `apps/tasks/src/app/api/v1/roadmap/day-plan/route.test.ts`.
-- Percentage math, no carry-over, overdue and the Worker-side field set:
-  `apps/roadmap/src/day-plan-model.test.ts`.
+- Only the four stage lists, filtered in the query before the row limit, and
+  a stable cut: `apps/tasks/src/lib/roadmap-day-plan.test.ts`,
+  `apps/tasks/src/app/api/v1/roadmap/day-plan/route.test.ts`.
+- Percentage math, no carry-over, overdue, the Worker-side field set and the
+  exact task link shape: `apps/roadmap/src/day-plan-model.test.ts`.
 - The staff read (cookie only, the exact mounted URL, 401, 403 and
   second-factor mapping, bounds, stop switches):
   `apps/roadmap/src/day-plan-read.test.ts`.
 - Public pages stay anonymous and shared; staff pages and server calls stay
-  private, carry the staff headers and refuse cross-site calls; no public
-  module imports the session reader in any form:
-  `apps/roadmap/src/cache-policy.test.ts`.
+  private, carry the staff headers and refuse calls from other origins; no
+  public module imports the session reader in any form (query or hash
+  suffixes, import() options, aliased staff routes, every JS and TS module
+  type, multi-line imports and reads):
+  `apps/roadmap/src/cache-policy.test.ts`,
+  `apps/roadmap/src/public-cache-guard.test.ts`. The Worker's 403 and its
+  headers, through `worker.fetch`: `apps/roadmap/src/worker.test.ts`.
 - Journey (open the tab, pick a day, filter by person, promised times, the
   public link, sign-in and refusal):
   `apps/roadmap/src/pulse/day-plan-journey.test.tsx`.

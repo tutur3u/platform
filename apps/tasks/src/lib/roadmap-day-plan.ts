@@ -55,6 +55,19 @@ export const DAY_PLAN_TASK_SELECT = `
   assignees:task_assignees(user:users(display_name))
 `;
 
+/**
+ * The board list stages a Day plan item may come from. Any other list
+ * (documents, closed for cancelled requests, or a status added later) never
+ * ships.
+ */
+export const DAY_PLAN_LIST_STATUSES = [
+  'not_started',
+  'active',
+  'review',
+  'done',
+] as const;
+const LIST_STATUSES: ReadonlySet<string> = new Set(DAY_PLAN_LIST_STATUSES);
+
 /** Tasks read per request, newest days first; a board holds a few hundred. */
 export const DAY_PLAN_ROW_LIMIT = 1000;
 export const DAY_PLAN_TITLE_MAX = 200;
@@ -129,7 +142,10 @@ export function ownerOf(task: DayPlanSourceTask): DayPlanPublicItem['owner'] {
     : null;
 }
 
-/** A task stays off the page once it is cancelled, deleted or moved away. */
+/**
+ * A task stays off the page once it is cancelled, deleted or moved away, and
+ * whenever its list is not one of the four stages.
+ */
 function shown(board: DayPlanBoard, task: DayPlanSourceTask) {
   const list = task.list;
   return (
@@ -137,7 +153,7 @@ function shown(board: DayPlanBoard, task: DayPlanSourceTask) {
     list.board_id === board.id &&
     !list.deleted &&
     !list.archived &&
-    list.status !== 'closed' &&
+    LIST_STATUSES.has(list.status ?? '') &&
     !task.closed_at &&
     !task.deleted_at
   );

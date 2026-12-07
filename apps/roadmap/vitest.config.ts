@@ -12,6 +12,7 @@ export default defineConfig({
       'src/pulse/day-plan-journey.test.tsx',
       'src/day-plan-model.test.ts',
       'src/day-plan-read.test.ts',
+      'src/worker.test.ts',
     ],
   },
 });

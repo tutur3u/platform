@@ -349,6 +349,15 @@ test('only the private staff Day plan reads the session, and only private routes
   // Only the two staff routes import a private module, in any import form,
   // and only the generated route tree imports a staff route.
   assert.deepEqual(privateImportViolations(src), []);
+  // The shared package imports no staff route or private module either.
+  assert.deepEqual(
+    privateImportViolations(
+      fileURLToPath(
+        new URL('../../../packages/roadmap-core/src/', import.meta.url)
+      )
+    ),
+    []
+  );
   const loaders = [...STAFF_ROUTE_MODULES].filter((route) =>
     moduleSpecifiers(readFileSync(join(src, route), 'utf8')).some((specifier) =>
       specifier.endsWith('/day-plan-loader')
@@ -396,6 +405,23 @@ test('D79: a public module cannot load the private Day plan by any import form',
       'pulse/b.tsx': "const m = await import('../day-plan-loader');\n",
       'pulse/c.tsx': "import { Route } from '../routes/day-plan.tsx';\n",
       'pulse/d.tsx': "export { x } from '@tuturuuu/roadmap/day-plan-loader';\n",
+      // A ?query or #hash suffix loads the same module.
+      'pulse/query.tsx': "import { x } from '../day-plan-loader?v=1';\n",
+      'pulse/query-ext.tsx':
+        "import { x } from '../day-plan-loader.ts?import';\n",
+      'pulse/hash.tsx': "import { Route } from '../routes/day-plan#x';\n",
+      // import() with an options argument.
+      'pulse/options.tsx':
+        "const m = await import('../day-plan-loader', { with: {} });\n",
+      'pulse/options-multiline.tsx':
+        "const m = await import(\n  '../day-plan-loader',\n  {}\n);\n",
+      // A staff route through an alias or a package path.
+      'pulse/alias-route.tsx': "import { Route } from '~/routes/day-plan';\n",
+      'pulse/package-route.tsx':
+        "import { Route } from '@tuturuuu/roadmap/routes/vi_.day-plan.tsx';\n",
+      // Other JavaScript module extensions.
+      'pulse/plain.mjs': "export { x } from '../day-plan-loader.js';\n",
+      'pulse/plain.cjs': "const { x } = require('../day-plan-loader');\n",
     };
     for (const [path, source] of Object.entries(leaks))
       writeFileSync(join(root, path), source);
@@ -441,20 +467,52 @@ test('the staff Day plan pages and their server calls are never shared', () => {
   }
 });
 
-test('server calls from another site are refused; same-site calls and page links are not', () => {
-  const call = (path: string, site?: string) =>
+test('server calls from anywhere but a roadmap page are refused; page links are not', () => {
+  const call = (path: string, headers: Record<string, string> = {}) =>
     isCrossSiteServerCall(
-      new Request(`https://tuturuuu.com${path}`, {
-        headers: site ? { 'sec-fetch-site': site } : {},
-      })
+      new Request(`https://tuturuuu.com${path}`, { headers })
     );
-  assert.equal(call('/roadmap/_serverFn/day-plan', 'cross-site'), true);
-  assert.equal(call('/_serverFn/day-plan', 'cross-site'), true);
-  for (const site of ['same-origin', 'same-site', 'none', undefined])
-    assert.equal(call('/roadmap/_serverFn/day-plan', site), false);
+  const fn = '/roadmap/_serverFn/day-plan';
+  // Fetch Metadata present: only same-origin passes, whatever else is sent.
+  for (const site of ['cross-site', 'same-site', 'none', 'bogus'])
+    assert.equal(call(fn, { 'sec-fetch-site': site }), true, site);
+  assert.equal(
+    call('/_serverFn/day-plan', { 'sec-fetch-site': 'cross-site' }),
+    true
+  );
+  assert.equal(call(fn, { 'sec-fetch-site': 'same-origin' }), false);
+  assert.equal(
+    call(fn, {
+      'sec-fetch-site': 'same-site',
+      origin: 'https://tuturuuu.com',
+    }),
+    true
+  );
+  // Fetch Metadata absent: a foreign or unreadable Origin or Referer is refused.
+  const foreign: Record<string, string>[] = [
+    { origin: 'https://evil.example' },
+    { origin: 'https://roadmap.tuturuuu.com' },
+    { origin: 'http://tuturuuu.com' },
+    { origin: 'null' },
+    { referer: 'https://evil.example/roadmap/day-plan' },
+    { referer: 'https://mail.tuturuuu.com/' },
+    { origin: 'https://tuturuuu.com', referer: 'https://evil.example/' },
+  ];
+  for (const headers of foreign)
+    assert.equal(call(fn, headers), true, JSON.stringify(headers));
+  const own: Record<string, string>[] = [
+    {},
+    { origin: 'https://tuturuuu.com' },
+    { referer: 'https://tuturuuu.com/roadmap/day-plan' },
+  ];
+  for (const headers of own)
+    assert.equal(call(fn, headers), false, JSON.stringify(headers));
   // A link to the staff page from another site still opens it.
-  assert.equal(call('/roadmap/day-plan', 'cross-site'), false);
-  assert.equal(call('/roadmap', 'cross-site'), false);
+  assert.equal(
+    call('/roadmap/day-plan', { 'sec-fetch-site': 'cross-site' }),
+    false
+  );
+  assert.equal(call('/roadmap', { 'sec-fetch-site': 'cross-site' }), false);
 });
 
 test('D79: auth, session, cookie or authorization cannot stay on the public cache', () => {

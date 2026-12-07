@@ -66,7 +66,9 @@ export function dayPlanSignInHref(lang: DayPlanLang) {
 }
 
 export const DAY_PLAN_MAX_ITEMS = 1000;
-export const DAY_PLAN_URL_PREFIX = 'https://tuturuuu.com/tasks/';
+/** The one link shape Tasks emits: a task page by its lowercase UUID. */
+export const DAY_PLAN_TASK_URL =
+  /^https:\/\/tuturuuu\.com\/tasks\/internal\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 // A board ticket prefix (A-Z, digits, _ and -, up to 12) and a number.
 const KEY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,11}-\d{1,9}$/u;
@@ -103,11 +105,12 @@ export function parseDayPlanItem(value: unknown): DayPlanItem | null {
       ? Date.parse(record.due)
       : Number.NaN;
   if (record.due !== null && !Number.isFinite(dueAt)) return null;
-  const url = text(record.url, 300);
+  // Matched as sent, untrimmed: anything around the link rejects the item.
+  const url = typeof record.url === 'string' ? record.url : '';
   if (!date || !title || who === undefined || !status) return null;
   if (typeof progress !== 'number' || !Number.isInteger(progress)) return null;
   if (progress < 0 || progress > 100) return null;
-  if (!url?.startsWith(DAY_PLAN_URL_PREFIX)) return null;
+  if (!DAY_PLAN_TASK_URL.test(url)) return null;
   return {
     date: record.date as string,
     title,

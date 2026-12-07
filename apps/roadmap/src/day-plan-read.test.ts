@@ -12,7 +12,7 @@ const ITEM = {
   progress: 0,
   due: null,
   key: 'GH-422',
-  url: 'https://tuturuuu.com/tasks/internal/tasks/x',
+  url: 'https://tuturuuu.com/tasks/internal/tasks/11111111-2222-4333-8444-555555555555',
 };
 
 const reply = (body: unknown, init?: ResponseInit) =>

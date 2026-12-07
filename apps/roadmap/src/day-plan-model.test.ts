@@ -11,6 +11,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 const URL_BASE = 'https://tuturuuu.com/tasks/internal/tasks/';
+const TASK_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 
 function item(overrides: Partial<DayPlanItem> = {}): DayPlanItem {
   return {
@@ -21,7 +22,7 @@ function item(overrides: Partial<DayPlanItem> = {}): DayPlanItem {
     progress: 50,
     due: '2026-12-07T11:00:00.000Z',
     key: 'GH-418',
-    url: `${URL_BASE}a`,
+    url: `${URL_BASE}${TASK_ID}`,
     ...overrides,
   };
 }
@@ -124,6 +125,20 @@ describe('payload shaping', () => {
       { progress: 12.5 },
       { url: 'https://example.com/tasks/x' },
       { url: 'javascript:alert(1)' },
+      { url: `${URL_BASE}a` },
+      { url: `${URL_BASE}${TASK_ID}/` },
+      { url: ` ${URL_BASE}${TASK_ID}` },
+      { url: `${URL_BASE}${TASK_ID}\n` },
+      { url: 42 },
+      { url: `${URL_BASE}${TASK_ID}?next=x` },
+      { url: `${URL_BASE}${TASK_ID}#x` },
+      { url: `${URL_BASE}${TASK_ID.toUpperCase()}` },
+      { url: `${URL_BASE}../${TASK_ID}` },
+      { url: `${URL_BASE}%2e%2e/${TASK_ID}` },
+      { url: `https://tuturuuu.com/tasks/${TASK_ID}` },
+      { url: `https://tuturuuu.com/tasks/internal/tasks/ ${TASK_ID}` },
+      { url: `https://tuturuuu.com.evil.com/tasks/internal/tasks/${TASK_ID}` },
+      { url: `http://tuturuuu.com/tasks/internal/tasks/${TASK_ID}` },
       { due: 'tomorrow' },
       { owner: { name: 'Minh Anh' } },
       { title: '' },

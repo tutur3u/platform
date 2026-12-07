@@ -5,6 +5,7 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import {
+  DAY_PLAN_LIST_STATUSES,
   DAY_PLAN_ROW_LIMIT,
   DAY_PLAN_TASK_SELECT,
   type DayPlanSourceTask,
@@ -68,12 +69,18 @@ export async function GET(request: NextRequest) {
       .from('tasks')
       .select(DAY_PLAN_TASK_SELECT)
       .eq('list.board_id', board.id)
-      // Deleted, cancelled and undated tasks never ship, so they never take
-      // places under the row limit.
+      // Only the four stage lists, never a deleted or archived one; and no
+      // deleted, cancelled or undated task. What never ships never takes a
+      // place under the row limit.
+      .in('list.status', [...DAY_PLAN_LIST_STATUSES])
+      .not('list.deleted', 'is', true)
+      .not('list.archived', 'is', true)
       .is('deleted_at', null)
       .is('closed_at', null)
       .not('start_date', 'is', null)
+      // Tasks of one day share a start date; the id keeps the cut stable.
       .order('start_date', { ascending: false })
+      .order('id', { ascending: false })
       .limit(DAY_PLAN_ROW_LIMIT);
     if (error) throw error;
     const tasks = (data ?? []) as unknown as DayPlanSourceTask[];

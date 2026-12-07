@@ -18,12 +18,30 @@ export function isPrivateRoadmapPath(pathname: string): boolean {
   );
 }
 
-/** A server-function call made from another site, which the roadmap refuses. */
+function originOf(value: string): string | null {
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A server-function call that did not come from a roadmap page, which the
+ * roadmap refuses. Fetch Metadata decides when the browser sends it: only
+ * `same-origin` passes, so sibling subdomains and navigations are refused.
+ * Without it, an Origin or Referer from anywhere else is refused. A call with
+ * neither header passes; the staff session check still applies.
+ */
 export function isCrossSiteServerCall(request: Request): boolean {
-  return (
-    /(?:^|\/)_serverFn(?:\/|$)/.test(new URL(request.url).pathname) &&
-    request.headers.get('sec-fetch-site') === 'cross-site'
-  );
+  const url = new URL(request.url);
+  if (!/(?:^|\/)_serverFn(?:\/|$)/.test(url.pathname)) return false;
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null) return site !== 'same-origin';
+  return ['origin', 'referer'].some((name) => {
+    const value = request.headers.get(name);
+    return value !== null && originOf(value) !== url.origin;
+  });
 }
 
 /** Vite content hashes look like `index-CGgt8iCG.js`. */

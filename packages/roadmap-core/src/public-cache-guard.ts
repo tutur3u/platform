@@ -8,12 +8,22 @@ export type PublicCacheFinding = {
   text: string;
 };
 
-const IMPORT_SPECIFIER =
-  /(?:import|export)\s+(?:type\s+)?(?:[^'"\n]*?\s+from\s+)?['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 const HEADER_READ =
   /\.headers\s*(?:\?\s*)?\.\s*(?:get|has)\s*\(\s*['"`](cookie|authorization)['"`]/gi;
 const PROPERTY_READ =
   /(?:\bdocument|\brequest|\breq|\.headers)\s*\.\s*(cookie|authorization)\b/gi;
+
+// Static imports and re-exports (any number of lines), side-effect imports,
+// and import() or require() of a literal with or without an options argument.
+const MODULE_SPECIFIER =
+  /\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*(['"])([^'"\n]+)\3|\b(?:import|require)\s*\(\s*(['"`])([^'"`\n]+)\5\s*[,)]/g;
+
+function specifierOf(match: RegExpMatchArray): string {
+  return match[2] ?? match[4] ?? match[6] ?? '';
+}
+
+/** The module path without a ?query or #hash suffix, which bundlers ignore. */
+const bare = (specifier: string) => specifier.replace(/[?#].*$/su, '');
 
 function stripComments(source: string): string {
   return source
@@ -44,34 +54,34 @@ function pushRead(
   });
 }
 
-/** Personalization signals in one source file. Comments are ignored. */
+/**
+ * Personalization signals in one source file. Comments are ignored, and the
+ * whole file is matched at once, so an import or a header read split over
+ * several lines is still found (reported at the line it starts on).
+ */
 export function personalizationFindings(
   source: string,
   path = 'snippet'
 ): PublicCacheFinding[] {
   const findings: PublicCacheFinding[] = [];
-  for (const [index, line] of stripComments(source).split('\n').entries()) {
-    IMPORT_SPECIFIER.lastIndex = 0;
-    for (const match of line.matchAll(IMPORT_SPECIFIER)) {
-      const specifier = match[1] ?? match[2] ?? '';
-      if (!isAuthSessionSpecifier(specifier)) continue;
-      findings.push({
-        path,
-        line: index + 1,
-        kind: 'auth-session-import',
-        text: specifier,
-      });
-    }
-    HEADER_READ.lastIndex = 0;
-    for (const match of line.matchAll(HEADER_READ)) {
-      pushRead(findings, path, index + 1, match[1] ?? '', match[0]);
-    }
-    PROPERTY_READ.lastIndex = 0;
-    for (const match of line.matchAll(PROPERTY_READ)) {
-      pushRead(findings, path, index + 1, match[1] ?? '', match[0]);
+  const code = stripComments(source);
+  const lineAt = (index: number) => code.slice(0, index).split('\n').length;
+  for (const match of code.matchAll(MODULE_SPECIFIER)) {
+    const specifier = bare(specifierOf(match));
+    if (!isAuthSessionSpecifier(specifier)) continue;
+    findings.push({
+      path,
+      line: lineAt(match.index),
+      kind: 'auth-session-import',
+      text: specifier,
+    });
+  }
+  for (const pattern of [HEADER_READ, PROPERTY_READ]) {
+    for (const match of code.matchAll(pattern)) {
+      pushRead(findings, path, lineAt(match.index), match[1] ?? '', match[0]);
     }
   }
-  return findings;
+  return findings.sort((a, b) => a.line - b.line);
 }
 
 /**
@@ -95,10 +105,11 @@ export function assessPublicCacheGuard(input: {
   };
 }
 
+/** Every JavaScript or TypeScript module, tests and the route tree aside. */
 function includedSource(name: string): boolean {
   if (name === 'routeTree.gen.ts') return false;
-  if (name.endsWith('.test.ts') || name.endsWith('.test.tsx')) return false;
-  return name.endsWith('.ts') || name.endsWith('.tsx');
+  if (/\.test\.[cm]?[jt]sx?$/u.test(name)) return false;
+  return /\.[cm]?[jt]sx?$/u.test(name);
 }
 
 /**
@@ -145,21 +156,24 @@ export const STAFF_ROUTE_MODULES: ReadonlySet<string> = new Set([
   'routes/vi_.day-plan.tsx',
 ]);
 
-const MODULE_SPECIFIER =
-  /\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*(['"])([^'"\n]+)\3|\b(?:import|require)\s*\(\s*(['"`])([^'"`\n]+)\5\s*\)/g;
-
 /**
  * Every module specifier in a source file, comments ignored: imports and
  * re-exports over any number of lines, side-effect imports, and dynamic
- * import() or require() of a literal, in single, double or back quotes.
+ * import() or require() of a literal, in single, double or back quotes, with
+ * or without an options argument.
  */
 export function moduleSpecifiers(source: string): string[] {
-  return [...stripComments(source).matchAll(MODULE_SPECIFIER)].map(
-    (match) => match[2] ?? match[4] ?? match[6] ?? ''
-  );
+  return [...stripComments(source).matchAll(MODULE_SPECIFIER)].map(specifierOf);
 }
 
 const stem = (path: string) => path.replace(/\.(?:[cm]?[jt]sx?)$/u, '');
+
+/** A path ends with one of the staff route modules ("…/routes/day-plan"). */
+function endsWithStem(path: string, stems: ReadonlySet<string>) {
+  return [...stems].some(
+    (target) => path === target || path.endsWith(`/${target}`)
+  );
+}
 
 /**
  * Imports that could carry a session read into a public page: a private
@@ -187,15 +201,21 @@ export function privateImportViolations(
       if (/\.test\.[cm]?[jt]sx?$/u.test(entry.name)) continue;
       const file = relative(root, path);
       for (const specifier of moduleSpecifiers(readFileSync(path, 'utf8'))) {
-        const target = specifier.startsWith('.')
-          ? stem(relative(root, resolve(dirname(path), specifier)))
+        // A ?query or #hash suffix loads the same module.
+        const modulePath = bare(specifier);
+        const target = modulePath.startsWith('.')
+          ? stem(relative(root, resolve(dirname(path), modulePath)))
           : null;
         const loader = target
           ? privateStems.has(target)
-          : privateNames.has(basename(stem(specifier)));
+          : privateNames.has(basename(stem(modulePath)));
         if (loader && !staffRoutes.has(file))
           violations.push(`${file} imports ${specifier}`);
-        if (target && staffStems.has(target) && file !== 'routeTree.gen.ts')
+        // Aliases and package paths ("~/routes/day-plan") count as well.
+        const staff = target
+          ? staffStems.has(target)
+          : endsWithStem(stem(modulePath), staffStems);
+        if (staff && file !== 'routeTree.gen.ts')
           violations.push(`${file} imports ${specifier}`);
       }
     }

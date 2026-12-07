@@ -106,6 +106,9 @@ describe('shapeDayPlanItems', () => {
   it('leaves out cancelled, deleted, moved and undated tasks', () => {
     const shaped = shape(
       task({}, { status: 'closed' }),
+      task({}, { status: 'documents' }),
+      task({}, { status: null }),
+      task({}, { status: 'blocked' }),
       task({ closed_at: '2026-12-07T03:00:00Z' }),
       task({ deleted_at: '2026-12-07T03:00:00Z' }),
       task({}, { deleted: true }),
