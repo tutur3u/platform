@@ -10,6 +10,8 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useLocale, useTranslations } from 'next-intl';
+import { structuredMeetAiRefusal } from '../../meet-ai-refusal/refusal-from-error';
+import { showMeetAiRefusalToast } from '../../meet-ai-refusal/refusal-toast';
 import {
   type MeetManagerAttempt,
   meetActivityResultsSchema,
@@ -54,7 +56,12 @@ export function useActivityResultAiDraft(meetingId: string) {
       ),
     onSuccess: (data) =>
       queryClient.setQueryData(activityResultsQueryKey(meetingId), data),
-    onError: () => toast.error(t('ai_failed')),
+    onError: (error) => {
+      // A refused draft shows the same state as other Meet AI requests.
+      const refusal = structuredMeetAiRefusal(error);
+      if (refusal) showMeetAiRefusalToast(refusal, { meetingId });
+      else toast.error(t('ai_failed'));
+    },
   });
 }
 

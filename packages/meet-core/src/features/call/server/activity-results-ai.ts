@@ -18,7 +18,8 @@ import { generateMeetJson } from './meet-json-generation';
 type Access = Awaited<ReturnType<typeof getMeetCallAccess>>;
 
 const feedbackSchema = z.object({
-  feedback: z.string().trim().min(1).max(1000),
+  // Marks hold at most 400 characters of feedback.
+  feedback: z.string().trim().min(1).max(400),
 });
 
 async function generateFeedback(

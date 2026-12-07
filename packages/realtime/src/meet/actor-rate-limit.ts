@@ -4,6 +4,8 @@ export const MEET_ACTOR_LIMIT_WINDOW_MS = 60_000;
 export const MEET_ATTENDANCE_READ_LIMIT = 30;
 export const MEET_TIMER_COMMAND_LIMIT = 20;
 export const MEET_ACTIVITY_RESULTS_LIMIT = 60;
+/** AI drafts are billed provider calls, so they get a smaller bucket. */
+export const MEET_ACTIVITY_RESULTS_AI_LIMIT = 10;
 
 export function takeActorRateLimitWindow(
   key: string,
@@ -75,7 +77,7 @@ export function takeSnapshotActorLimit(
 }
 
 export function allowMeetActorAction(
-  kind: 'attendance' | 'timer' | 'activity-results',
+  kind: 'attendance' | 'timer' | 'activity-results' | 'activity-results-ai',
   actorId: string,
   roomId: string,
   now = Date.now()
@@ -85,7 +87,9 @@ export function allowMeetActorAction(
       ? MEET_ATTENDANCE_READ_LIMIT
       : kind === 'activity-results'
         ? MEET_ACTIVITY_RESULTS_LIMIT
-        : MEET_TIMER_COMMAND_LIMIT;
+        : kind === 'activity-results-ai'
+          ? MEET_ACTIVITY_RESULTS_AI_LIMIT
+          : MEET_TIMER_COMMAND_LIMIT;
   return takeActorRateLimit(
     `${kind}:${actorId}:${roomId}`,
     limit,

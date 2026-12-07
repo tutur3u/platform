@@ -110,9 +110,14 @@ describe('activity results AI feedback route', () => {
     expect(mocks.draft).not.toHaveBeenCalled();
   });
 
-  it('shares the results rate limit', async () => {
+  it('takes the smaller AI draft rate limit', async () => {
     mocks.allow.mockReturnValue(false);
     expect((await post({ resultId: RESULT })).status).toBe(429);
+    expect(mocks.allow).toHaveBeenCalledWith(
+      'activity-results-ai',
+      expect.any(String),
+      expect.any(String)
+    );
     expect(mocks.draft).not.toHaveBeenCalled();
   });
 });

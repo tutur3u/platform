@@ -9,6 +9,8 @@ import { endMeetRoom } from './room-ending';
 import { expireRoomBudget } from './room-budget';
 import {
   allowMeetActorAction,
+  MEET_ACTIVITY_RESULTS_AI_LIMIT,
+  MEET_ACTIVITY_RESULTS_LIMIT,
   MEET_ATTENDANCE_READ_LIMIT,
   MEET_TIMER_COMMAND_LIMIT,
 } from './actor-rate-limit';
@@ -248,6 +250,23 @@ it('rate-limits timer commands per actor per room', () => {
   expect(allowMeetActorAction('timer', USER, ROOM, now)).toBe(false);
   expect(allowMeetActorAction('timer', 'other', ROOM, now)).toBe(true);
   expect(allowMeetActorAction('timer', USER, 'other-room', now)).toBe(true);
+});
+
+it('gives AI drafts a smaller bucket than activity result reads', () => {
+  const now = 1_700_000_000_000;
+  const room = 'ai-draft-room';
+  expect(MEET_ACTIVITY_RESULTS_AI_LIMIT).toBeLessThan(
+    MEET_ACTIVITY_RESULTS_LIMIT
+  );
+  for (let count = 0; count < MEET_ACTIVITY_RESULTS_AI_LIMIT; count += 1)
+    expect(allowMeetActorAction('activity-results-ai', USER, room, now)).toBe(
+      true
+    );
+  expect(allowMeetActorAction('activity-results-ai', USER, room, now)).toBe(
+    false
+  );
+  // Reads keep their own bucket.
+  expect(allowMeetActorAction('activity-results', USER, room, now)).toBe(true);
 });
 
 function hostStart(actorUserId = USER) {

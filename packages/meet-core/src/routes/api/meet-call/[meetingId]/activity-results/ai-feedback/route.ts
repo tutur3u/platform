@@ -24,7 +24,7 @@ export async function POST(
     async (access) => {
       if (
         !allowMeetActorAction(
-          'activity-results',
+          'activity-results-ai',
           access.user.id,
           `${access.meeting.ws_id}:${access.meeting.id}`
         )
