@@ -135,6 +135,15 @@ recipients are recorded as `suppressed` and never mailed.
 - Calendar shows and stores the same room link: turning on Meet for an event
   and the event's join button both use `meetRoomUrl` from
   `@tuturuuu/utils/meet-room-code` (`meet-link.test.ts`).
+- Renaming a meeting in Meet, in the call or from the Meetings list, retitles
+  its linked Tuturuuu-only Calendar events whose title still matches the
+  meeting's previous name; a title set in Calendar is kept. It applies when
+  the renaming host is a workspace member with `manage_calendar`, keeps each
+  event's encryption, and fits the title to the event's length limit.
+  Provider-synced events keep their title, and changing only a meeting's
+  time leaves titles alone. Covered by
+  `apps/web/src/lib/meet/linked-calendar-title.test.ts` and the meeting
+  route's `rename.test.ts`.
 - Events without other scheduling metadata also get the `tuturuuu_meeting`
   marker that Meet uses to show the scheduled event on the meeting page.
 - The event dialog shows the task linked through `task_id` or

@@ -11,6 +11,7 @@ const MEET_CALL_ROOT_EXPORTS = [
   'draftMeetLiveActivity',
   'listMeetAssistantReviews',
   'readMeetChatFile',
+  'renameMeetCall',
   'uploadMeetChatFile',
 ] as const;
 

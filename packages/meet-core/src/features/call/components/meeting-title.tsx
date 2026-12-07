@@ -1,7 +1,7 @@
 'use client';
 import { useMutation } from '@tanstack/react-query';
 import { Check, Circle, Leaf, Loader2, Pencil, X } from '@tuturuuu/icons';
-import { updateMeetCallTitle } from '@tuturuuu/internal-api';
+import { renameMeetCall } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
@@ -45,7 +45,7 @@ export function MeetingTitle({
   const { isPending: busy, mutate: rename } = useMutation({
     mutationKey: ['meet-call-title', meetingId],
     mutationFn: ({ name }: { name: string; previousTitle: string }) =>
-      updateMeetCallTitle(meetingId, name),
+      renameMeetCall(meetingId, name),
     onError: () => toast.error(t('title_save_failed')),
     onSuccess: ({ name }, { previousTitle }) => {
       setSaved({ previous: previousTitle, name });

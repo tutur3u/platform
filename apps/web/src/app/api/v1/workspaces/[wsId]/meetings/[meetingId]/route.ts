@@ -7,7 +7,9 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import { syncLinkedCalendarTitle } from '@/lib/meet/linked-calendar-title';
 import { deleteMeetingErasingMira } from '@/lib/meet/mira-evidence-erasure';
+import { getWorkspaceKey } from '@/lib/workspace-encryption';
 import { canManageLegacyRecording } from './_lib/recording-access';
 
 /**
@@ -102,7 +104,7 @@ export async function PUT(
       );
     }
     const body = await request.json();
-    const { name, time } = body;
+    const { name, time, previousName } = body;
 
     if (typeof name !== 'string' || !name) {
       return NextResponse.json({ error: 'Name is required' }, { status: 400 });
@@ -122,6 +124,20 @@ export async function PUT(
         { status: 400 }
       );
     }
+
+    // Meet stores a rename through its title route before calling here, so a
+    // client may name the title being replaced. It only selects which linked
+    // Calendar events follow the rename.
+    if (
+      previousName !== undefined &&
+      (typeof previousName !== 'string' || previousName.length > 255)
+    ) {
+      return NextResponse.json(
+        { error: 'Invalid previous name' },
+        { status: 400 }
+      );
+    }
+    const replacedName = previousName ?? existingMeeting.name;
 
     // A request without a time keeps the stored one, so renaming never
     // moves a meeting.
@@ -172,6 +188,36 @@ export async function PUT(
         { error: 'Failed to update meeting' },
         { status: 500 }
       );
+    }
+
+    // A rename carries over to the Calendar event the meeting created, for
+    // callers who may manage the workspace calendar. The rename is already
+    // stored, so a failed retitle is logged rather than reported.
+    if (meeting.name !== replacedName) {
+      try {
+        const { data: canManageCalendar, error: permissionError } =
+          await supabase.rpc('has_workspace_permission', {
+            p_ws_id: wsId,
+            p_user_id: user.id,
+            p_permission: 'manage_calendar',
+          });
+        if (permissionError) throw permissionError;
+        if (canManageCalendar === true)
+          await syncLinkedCalendarTitle(
+            {
+              admin: await createAdminClient({ noCookie: true }),
+              getWorkspaceKey,
+            },
+            {
+              wsId,
+              meetingId,
+              previousName: replacedName,
+              name: meeting.name,
+            }
+          );
+      } catch (syncError) {
+        console.error('Error retitling the meeting calendar event:', syncError);
+      }
     }
 
     return NextResponse.json({ meeting });

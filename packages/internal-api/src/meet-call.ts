@@ -68,17 +68,6 @@ export function forgetMeetCallGuest(meetingId: string) {
   );
 }
 
-/** Persist only the title; leave meeting time and calendar metadata intact. */
-export function updateMeetCallTitle(meetingId: string, name: string) {
-  return getInternalApiClient().json<{ name: string }>(
-    `/api/meet-call/${encodePathSegment(meetingId)}/title`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({ name }),
-    }
-  );
-}
-
 export function getMeetCallRoomState(
   meetingId: string,
   options?: { signal?: AbortSignal }
@@ -674,3 +663,4 @@ export * from './meet-live-activities';
 export * from './meet-member-meetings';
 export * from './meet-parley-scenarios';
 export * from './meet-room-mira';
+export * from './meet-rename';

@@ -9,8 +9,14 @@ const mocks = vi.hoisted(() => ({
   result: vi.fn(),
   classRole: vi.fn(),
   roomService: vi.fn(),
+  runtime: { app: 'meet' as 'meet' | 'parley' },
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/meet-core/runtime', () => ({
+  get MEETING_APP() {
+    return mocks.runtime.app;
+  },
+}));
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   getMeetCallAccess: mocks.access,
   MeetCallAccessError: class extends Error {
@@ -38,10 +44,12 @@ const request = (body: string, origin = 'https://meet.tuturuuu.com') =>
   });
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.runtime.app = 'meet';
   mocks.access.mockResolvedValue({
     user: { id: 'owner' },
     isHost: true,
-    meeting: { id: 'meeting', ws_id: 'ws' },
+    canReadWorkspace: true,
+    meeting: { id: 'meeting', ws_id: 'ws', name: 'Old name' },
   });
   mocks.classRole.mockResolvedValue({ coHost: false });
   mocks.roomService.mockResolvedValue({ title: 'Renamed' });
@@ -80,11 +88,12 @@ it('lets a co-host rename and announces as co-host', async () => {
     user: { id: 'admin' },
     isHost: false,
     canReadWorkspace: true,
-    meeting: { id: 'meeting', ws_id: 'ws' },
+    meeting: { id: 'meeting', ws_id: 'ws', name: 'Old name' },
   });
   mocks.classRole.mockResolvedValue({ coHost: true });
   const response = await PATCH(request('{"name":"Renamed"}'), { params });
   expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ name: 'Renamed' });
   expect(mocks.roomService).toHaveBeenCalledWith(
     expect.anything(),
     expect.anything(),
@@ -95,6 +104,26 @@ it('keeps the rename when the live room cannot be reached', async () => {
   mocks.roomService.mockRejectedValue(new Error('unreachable'));
   const response = await PATCH(request('{"name":"Renamed"}'), { params });
   expect(response.status).toBe(200);
+  // The host also gets the workspace, to retitle the Calendar event.
+  expect(await response.json()).toEqual({
+    name: 'Renamed',
+    wsId: 'ws',
+    previousName: 'Old name',
+  });
+});
+it('gives a Parley host no workspace id', async () => {
+  mocks.runtime.app = 'parley';
+  const response = await PATCH(request('{"name":"Renamed"}'), { params });
+  expect(await response.json()).toEqual({ name: 'Renamed' });
+});
+it('gives an event-room host outside the workspace no workspace id', async () => {
+  mocks.access.mockResolvedValue({
+    user: { id: 'host' },
+    isHost: true,
+    canReadWorkspace: false,
+    meeting: { id: 'meeting', ws_id: 'ws' },
+  });
+  const response = await PATCH(request('{"name":"Renamed"}'), { params });
   expect(await response.json()).toEqual({ name: 'Renamed' });
 });
 it('rejects cross-origin requests before resolving the actor', async () => {

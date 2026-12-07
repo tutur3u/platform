@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
-vi.mock('@tuturuuu/internal-api', () => ({ updateMeetCallTitle: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', () => ({ renameMeetCall: vi.fn() }));
 
 import { ConnectedPrejoin } from './connected-prejoin';
 import { optimisticMeetings } from './optimistic-meeting';

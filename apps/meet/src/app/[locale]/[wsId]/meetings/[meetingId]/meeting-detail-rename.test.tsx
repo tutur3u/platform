@@ -30,7 +30,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/class-role', () => ({
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   getWorkspaceMeetings: vi.fn(),
-  updateMeetCallTitle: mocks.update,
+  renameMeetCall: mocks.update,
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
 vi.mock('next/navigation', () => ({

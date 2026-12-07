@@ -7,6 +7,7 @@ import {
 import { resolveMeetClassRole } from '@tuturuuu/meet-core/features/call/server/class-role';
 import { callRoomService } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { meetTitleSchema } from '@tuturuuu/realtime/meet';
+import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 
@@ -96,7 +97,19 @@ export async function PATCH(
       { action: 'room.title.set', title: data.name },
       coHost ? { coHost: true } : undefined
     ).catch(() => undefined);
-    return Response.json({ name: data.name }, { headers });
+    // In Meet, a host who is a workspace member also gets the workspace and
+    // the name the meeting had, so Meet can save the rename through the
+    // workspace meeting route, which retitles the meeting's Calendar events.
+    return Response.json(
+      MEETING_APP === 'meet' && access.isHost && access.canReadWorkspace
+        ? {
+            name: data.name,
+            wsId: access.meeting.ws_id,
+            previousName: access.meeting.name,
+          }
+        : { name: data.name },
+      { headers }
+    );
   } catch (error) {
     return Response.json(
       { error: 'Title update failed' },

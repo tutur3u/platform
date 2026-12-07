@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { MeetingTitle } from './meeting-title';
 
-vi.mock('@tuturuuu/internal-api', () => ({ updateMeetCallTitle: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', () => ({ renameMeetCall: vi.fn() }));
 
 afterEach(cleanup);
 

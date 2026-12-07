@@ -14,7 +14,7 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
-vi.mock('@tuturuuu/internal-api', () => ({ updateMeetCallTitle: vi.fn() }));
+vi.mock('@tuturuuu/internal-api', () => ({ renameMeetCall: vi.fn() }));
 
 import { OptimisticMeetingLobby } from './optimistic-meeting-lobby';
 import { optimisticMeetings } from './optimistic-meeting';

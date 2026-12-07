@@ -3,8 +3,8 @@
 import {
   deleteWorkspaceMeeting,
   InternalApiError,
+  saveWorkspaceMeetingName,
   updateMeetCallTitle,
-  updateWorkspaceMeeting,
 } from '@tuturuuu/internal-api';
 import {
   isStoredDefaultMeetingName,
@@ -96,13 +96,23 @@ export function MeetingManageDialogs({
     setSubmission({ kind: 'pending' });
     try {
       // A rename goes through the Meet title route, which announces it to the
-      // live room. An unset time keeps the stored time.
-      if (name !== meeting.name) await updateMeetCallTitle(meeting.id, name);
+      // live room; the workspace meeting route then retitles the meeting's
+      // Calendar event (best effort, the rename is already saved). An unset
+      // time keeps the stored time.
+      const renamed =
+        name !== meeting.name
+          ? (await updateMeetCallTitle(meeting.id, name)).name
+          : null;
+      const previousName = meeting.name;
       if (time && time.getTime() !== storedTime(meeting.time)?.getTime())
-        await updateWorkspaceMeeting(ownerWsId, meeting.id, {
-          name,
+        await saveWorkspaceMeetingName(ownerWsId, meeting.id, renamed ?? name, {
+          previousName,
           time: time.toISOString(),
         });
+      else if (renamed !== null)
+        await saveWorkspaceMeetingName(ownerWsId, meeting.id, renamed, {
+          previousName,
+        }).catch(() => undefined);
       setSubmission({ kind: 'idle' });
       onClose();
       onChanged();

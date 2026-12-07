@@ -17,7 +17,7 @@ vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 const rename = vi.hoisted(() =>
   vi.fn(async (_id: string, name: string) => ({ name }))
 );
-vi.mock('@tuturuuu/internal-api', () => ({ updateMeetCallTitle: rename }));
+vi.mock('@tuturuuu/internal-api', () => ({ renameMeetCall: rename }));
 
 import { ConnectedPrejoin } from './connected-prejoin';
 import { forgetGuestMedia, rememberGuestMedia } from './guest-prejoin-media';

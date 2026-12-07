@@ -1,6 +1,6 @@
 'use client';
 
-import { updateMeetCallTitle } from '@tuturuuu/internal-api';
+import { renameMeetCall } from '@tuturuuu/internal-api';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
@@ -58,7 +58,7 @@ export function PrejoinTitle({
     }
     setBusy(true);
     try {
-      const result = await updateMeetCallTitle(meetingId, next);
+      const result = await renameMeetCall(meetingId, next);
       onSaved(result.name);
     } catch {
       toast.error(t('title_save_failed'));
