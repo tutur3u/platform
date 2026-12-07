@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { CALENDAR_URL } from '@/constants/common';
 import { MeetingRow } from './meeting-row';
 import { formatDay, formatZoneName } from './meeting-time';
+import { isMeetingInProgress } from '@/lib/meeting-schedule/meeting-window';
 import { groupUpcomingByDay } from './section-rules';
 import type {
   CalendarAccess,
@@ -45,6 +46,7 @@ export function UpcomingSection({
   const t = useTranslations('meet.meetings');
   const locale = useLocale();
   const groups = timeZone ? groupUpcomingByDay(meetings, timeZone, now) : [];
+  const nowMs = Date.parse(now);
   return (
     <section aria-labelledby="meetings-upcoming" className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -99,6 +101,7 @@ export function UpcomingSection({
                 {group.meetings.map((meeting) => (
                   <MeetingRow
                     accountId={accountId}
+                    inProgress={isMeetingInProgress(meeting, nowMs)}
                     key={meeting.id}
                     management={management}
                     meeting={meeting}
@@ -115,6 +118,7 @@ export function UpcomingSection({
             {meetings.map((meeting) => (
               <MeetingRow
                 accountId={accountId}
+                inProgress={isMeetingInProgress(meeting, nowMs)}
                 key={meeting.id}
                 management={management}
                 meeting={meeting}

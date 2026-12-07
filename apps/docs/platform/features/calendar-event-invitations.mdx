@@ -107,6 +107,11 @@ recipients are recorded as `suppressed` and never mailed.
 - The event dialog shows the task linked through `task_id` or
   `task_calendar_events`, with a link to it in Tasks.
 - Turning the toggle off removes the link; the meeting room is kept.
+- Meet's Meetings list keeps a scheduled meeting in Upcoming until its
+  Calendar end passes, or one hour after its start when it has no Calendar
+  end. A meeting that has started leads Upcoming with a Now badge, whether or
+  not anyone has joined. Covered by the journey test in
+  `apps/meet/src/app/[locale]/[wsId]/meetings/components/meetings-home.test.tsx`.
 
 ## Guest calendars and default trust
 

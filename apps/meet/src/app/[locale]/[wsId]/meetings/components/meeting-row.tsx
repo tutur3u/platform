@@ -3,6 +3,7 @@
 import { Calendar, Ellipsis, Info, Pencil, Trash2 } from '@tuturuuu/icons';
 import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import {
   DropdownMenu,
@@ -43,6 +44,7 @@ export function MeetingRow({
   withDate,
   management,
   compactAction = false,
+  inProgress = false,
 }: {
   meeting: ScheduledMeeting;
   accountId: string;
@@ -52,6 +54,8 @@ export function MeetingRow({
   management: MeetingManagement;
   /** Icon-only room action with a tooltip, for long lists of past meetings. */
   compactAction?: boolean;
+  /** Marks a meeting that has started and not yet ended. */
+  inProgress?: boolean;
 }) {
   const t = useTranslations('meet.meetings');
   const locale = useLocale();
@@ -70,7 +74,10 @@ export function MeetingRow({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-sm">{name}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          {inProgress && <Badge className="shrink-0">{t('now')}</Badge>}
+          <p className="truncate font-medium text-sm">{name}</p>
+        </div>
         <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-sm">
           <MeetingTimeRange
             meeting={meeting}

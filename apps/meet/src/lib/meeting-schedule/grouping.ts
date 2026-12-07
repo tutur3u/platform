@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isMeetingUpcoming, meetingWindow } from './meeting-window';
 import type {
   MeetingCalendarEvent,
   ScheduledMeeting,
@@ -64,7 +65,11 @@ export function dedupeCalendarEvents(rows: CalendarRow[]) {
   return byMeeting;
 }
 
-/** Meeting time classifies rows even when Calendar access is forbidden. */
+/**
+ * A meeting is upcoming until it ends (Calendar end, or the default duration
+ * without one), so a started meeting stays in Upcoming. Meeting time
+ * classifies rows even when Calendar access is forbidden.
+ */
 export function groupMeetings(
   rows: MeetingRow[],
   calendar: Map<string, MeetingCalendarEvent>,
@@ -74,6 +79,7 @@ export function groupMeetings(
   const past: ScheduledMeeting[] = [];
   const boundary = utcInstant(now);
   if (!boundary) throw new Error('Invalid schedule evaluation instant');
+  const boundaryMs = Date.parse(boundary);
   const unique = new Map(rows.map((row) => [row.id, row]));
   for (const row of unique.values()) {
     const meeting: ScheduledMeeting = {
@@ -84,12 +90,13 @@ export function groupMeetings(
       creatorId: row.creator_id,
       calendar: calendar.get(row.id) ?? null,
     };
-    if (row.time && row.time > boundary) upcoming.push(meeting);
+    if (isMeetingUpcoming(meeting, boundaryMs)) upcoming.push(meeting);
     else past.push(meeting);
   }
   upcoming.sort(
     (a, b) =>
-      (a.time ?? '').localeCompare(b.time ?? '') || a.id.localeCompare(b.id)
+      (meetingWindow(a)?.startMs ?? 0) - (meetingWindow(b)?.startMs ?? 0) ||
+      a.id.localeCompare(b.id)
   );
   past.sort(
     (a, b) =>

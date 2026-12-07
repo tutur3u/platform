@@ -1,3 +1,4 @@
+import { isMeetingUpcoming } from '@/lib/meeting-schedule/meeting-window';
 import type {
   CurrentMeetings,
   LiveMeeting,
@@ -41,8 +42,10 @@ export function meetingStart(meeting: ScheduledMeeting): UtcInstant | null {
 }
 
 /**
- * Splits meetings by start time relative to `now`. Meetings without a usable
- * time are past. Upcoming is soonest first; past is newest first.
+ * Splits meetings at `now`: a meeting stays upcoming until it ends (see
+ * `meetingWindow`), so one that has started but not ended leads Upcoming.
+ * Meetings without a usable time are past. Upcoming is soonest first; past is
+ * newest first.
  */
 export function classifyMeetings(
   meetings: ScheduledMeeting[],
@@ -53,7 +56,8 @@ export function classifyMeetings(
   const past: { meeting: ScheduledMeeting; at: number }[] = [];
   for (const meeting of meetings) {
     const start = instantMs(meetingStart(meeting));
-    if (start !== null && start >= nowMs) upcoming.push({ meeting, at: start });
+    if (start !== null && isMeetingUpcoming(meeting, nowMs))
+      upcoming.push({ meeting, at: start });
     else
       past.push({
         meeting,

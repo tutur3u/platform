@@ -7409,6 +7409,7 @@
       "name_placeholder": "Weekly sync",
       "name_required": "Enter a meeting name.",
       "no_time": "No time set",
+      "now": "Now",
       "open_calendar": "Open Calendar",
       "past_empty": "No past meetings",
       "past_no_results": "No past meetings match",

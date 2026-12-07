@@ -111,15 +111,20 @@ describe('section rules', () => {
       dedupeCalendarEvents([event('a', now)]),
       now
     );
-    expect(hidden.upcoming.map((row) => row.id)).toEqual(['next', 'future']);
-    expect(hidden.past.map((row) => row.id)).toEqual([
+    // A meeting starting now is in progress, so it leads Upcoming.
+    expect(hidden.upcoming.map((row) => row.id)).toEqual([
       'equal',
-      'past',
-      'older',
+      'next',
+      'future',
     ]);
-    expect(visible.upcoming.map((row) => row.id)).toEqual(['next', 'future']);
+    expect(hidden.past.map((row) => row.id)).toEqual(['past', 'older']);
+    expect(visible.upcoming.map((row) => row.id)).toEqual([
+      'equal',
+      'next',
+      'future',
+    ]);
     expect(hidden.upcoming.every((row) => row.calendar === null)).toBe(true);
-    expect(visible.upcoming[1]?.calendar?.id).toBe('a');
+    expect(visible.upcoming[2]?.calendar?.id).toBe('a');
     expect(rows.map((row) => row.id)).toEqual([
       'future',
       'older',
@@ -149,7 +154,15 @@ describe('section rules', () => {
     const a = meeting('a', now);
     const b = meeting('b', now);
     expect(
-      groupMeetings([b, a], new Map(), now).past.map((row) => row.id)
+      groupMeetings([b, a], new Map(), now).upcoming.map((row) => row.id)
     ).toEqual(['a', 'b']);
+    const ended = '2026-11-13T10:00:00Z';
+    expect(
+      groupMeetings(
+        [meeting('d', ended), meeting('c', ended)],
+        new Map(),
+        now
+      ).past.map((row) => row.id)
+    ).toEqual(['c', 'd']);
   });
 });

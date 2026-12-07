@@ -101,7 +101,7 @@ vi.mock('@/features/call/components/meeting-room-action', () => ({
 
 import { MeetingsHome } from './meetings-home';
 import { UpcomingSection } from './upcoming-section';
-import { DEFAULT_PAST_CHOICE } from './section-rules';
+import { classifyMeetings, DEFAULT_PAST_CHOICE } from './section-rules';
 import type {
   CurrentMeetings,
   MeetingsHomeSchedule,
@@ -422,5 +422,104 @@ describe('Default meeting names in the list', () => {
     );
     expect(screen.getByText('Untitled meeting')).toBeTruthy();
     expect(screen.queryByText(storedDefault)).toBeNull();
+  });
+});
+
+describe('Meetings home journey: a meeting that has started', () => {
+  // 15:00-16:00 in Asia/Ho_Chi_Minh (UTC+7).
+  const planning: ScheduledMeeting = {
+    ...meeting('planning', '2026-12-07T08:00:00.000Z'),
+    name: 'Strategic planning',
+    calendar: {
+      id: 'event-1',
+      startAt: '2026-12-07T08:00:00.000Z',
+      endAt: '2026-12-07T09:00:00.000Z',
+    },
+  };
+
+  function renderAt(now: string, meetings: ScheduledMeeting[]) {
+    const { upcoming, past } = classifyMeetings(meetings, now);
+    const controller: PastController = {
+      choice: 'expanded',
+      count: { loaded: past.length, more: false },
+      filter: 'all',
+      onChoiceChange: () => {},
+      onFilterChange: () => {},
+      onLoadOlder: () => {},
+      onRetry: () => {},
+      onSearchChange: () => {},
+      results: { kind: 'ready', meetings: past, older: { kind: 'complete' } },
+      search: '',
+    };
+    render(
+      <MeetingsHome
+        accountId="account-a"
+        management={{ onDelete: () => {}, onEdit: () => {} }}
+        onRetry={() => {}}
+        past={controller}
+        state={{
+          kind: 'ready',
+          schedule: {
+            calendarAccess: { status: 'available' },
+            current: [],
+            currentSource: 'unavailable',
+            evaluatedAt: now,
+            past,
+            upcoming,
+            viewerTimezone: { source: 'user-profile', timeZone: 'UTC' },
+          },
+          sync: 'fresh',
+        }}
+        wsId="workspace-1"
+      />
+    );
+    return {
+      upcoming: document.querySelector(
+        'section[aria-labelledby="meetings-upcoming"]'
+      ),
+      past: document.querySelector('section[aria-labelledby$="-heading"]'),
+    };
+  }
+
+  it('stays first in Upcoming, marked Now, until its end passes', () => {
+    const later = meeting('later', '2026-12-07T10:00:00.000Z');
+    const at1504 = renderAt('2026-12-07T08:04:00.000Z', [later, planning]);
+    expect(screen.queryByText('Nothing scheduled')).toBeNull();
+    const rows = at1504.upcoming?.querySelectorAll('li') ?? [];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('Strategic planning');
+    expect(rows[0]?.textContent).toContain('Now');
+    expect(rows[1]?.textContent).not.toContain('Now');
+    cleanup();
+
+    const at1601 = renderAt('2026-12-07T09:01:00.000Z', [later, planning]);
+    expect(at1601.upcoming?.textContent).not.toContain('Strategic planning');
+    expect(at1601.upcoming?.textContent).not.toContain('Now');
+    expect(at1601.past?.textContent).toContain('Strategic planning');
+  });
+
+  it('uses the default duration when the meeting has no Calendar end', () => {
+    const untimed = meeting('untimed', '2026-12-07T08:00:00.000Z');
+    expect(
+      classifyMeetings([untimed], '2026-12-07T08:59:00.000Z').upcoming
+    ).toEqual([untimed]);
+    expect(
+      classifyMeetings([untimed], '2026-12-07T09:00:00.000Z').past
+    ).toEqual([untimed]);
+    // A Calendar end shorter than the default still ends the meeting.
+    const short: ScheduledMeeting = {
+      ...meeting('short', '2026-12-07T08:00:00.000Z'),
+      calendar: {
+        id: 'event-2',
+        startAt: '2026-12-07T08:00:00.000Z',
+        endAt: '2026-12-07T08:30:00.000Z',
+      },
+    };
+    expect(
+      classifyMeetings([short], '2026-12-07T08:29:00.000Z').upcoming
+    ).toEqual([short]);
+    expect(classifyMeetings([short], '2026-12-07T08:31:00.000Z').past).toEqual([
+      short,
+    ]);
   });
 });
