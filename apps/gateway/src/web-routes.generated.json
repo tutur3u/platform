@@ -4917,6 +4917,11 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/wiki/tuturuuu/[[...path]]"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/workshops/edufest-2026/prep/[[...path]]"
     },
     {
