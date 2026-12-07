@@ -28,7 +28,7 @@ export default async function MeetingsPage({
   await connection();
 
   const { wsId: id } = await params;
-  const { wsId, user } = await getMeetWorkspaceContext(id);
+  const { wsId, user, workspace } = await getMeetWorkspaceContext(id);
 
   const t = await getTranslations('meet.call');
 
@@ -43,6 +43,7 @@ export default async function MeetingsPage({
       <Suspense fallback={<MeetingsSkeleton />}>
         <AuthorizedMeetingsContent
           accountId={user.id}
+          personal={!!workspace.personal}
           wsId={wsId}
           search={search}
         />

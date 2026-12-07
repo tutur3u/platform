@@ -671,6 +671,7 @@ export function assistMeetDocument(
 
 export * from './meet-activity-instances';
 export * from './meet-live-activities';
+export * from './meet-member-meetings';
 export * from './meet-room-mira';
 
 /** A published Parley scenario's public fields: no role briefs or instructions. */

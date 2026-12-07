@@ -25,6 +25,11 @@ export interface ScheduledMeeting {
   createdAt: UtcInstant;
   creatorId: string;
   calendar: MeetingCalendarEvent | null;
+  /**
+   * The owning workspace, set when meetings of several workspaces are listed
+   * together. Absent in a single-workspace list, where the page's workspace owns it.
+   */
+  wsId?: string;
 }
 
 export type CalendarAccess =

@@ -83,6 +83,7 @@ export function MeetingManageDialogs({
   const submitEdit = async (values: EditValues) => {
     if (target.kind !== 'edit' || pending) return;
     const { meeting } = target;
+    const ownerWsId = meeting.wsId ?? wsId;
     // An untitled meeting may stay untitled while its time changes.
     const name =
       values.name.trim() ||
@@ -98,7 +99,7 @@ export function MeetingManageDialogs({
       // live room. An unset time keeps the stored time.
       if (name !== meeting.name) await updateMeetCallTitle(meeting.id, name);
       if (time && time.getTime() !== storedTime(meeting.time)?.getTime())
-        await updateWorkspaceMeeting(wsId, meeting.id, {
+        await updateWorkspaceMeeting(ownerWsId, meeting.id, {
           name,
           time: time.toISOString(),
         });
@@ -121,7 +122,10 @@ export function MeetingManageDialogs({
     if (target.kind !== 'delete' || pending) return;
     setSubmission({ kind: 'pending' });
     try {
-      await deleteWorkspaceMeeting(wsId, target.meeting.id);
+      await deleteWorkspaceMeeting(
+        target.meeting.wsId ?? wsId,
+        target.meeting.id
+      );
       setSubmission({ kind: 'idle' });
       onClose();
       onChanged();

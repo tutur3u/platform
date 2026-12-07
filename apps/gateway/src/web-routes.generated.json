@@ -1812,6 +1812,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/users/me/meetings"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/users/me/password/reauth"
     },
     {
@@ -4913,6 +4918,11 @@
       "family": "web-rest",
       "localized": true,
       "pattern": "/wiki/p/[spaceRef]/[[...path]]"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
+      "pattern": "/wiki/tuturuuu/[[...path]]"
     },
     {
       "family": "web-rest",
