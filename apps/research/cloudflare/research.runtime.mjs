@@ -40,8 +40,9 @@ const SECRET_CANARIES = Object.fromEntries(
     name.endsWith('_URL') ? `https://${CANARY}.invalid` : CANARY,
   ])
 );
-// A Supabase secret key value has this prefix; a canary covers the rest.
-const KEY_SHAPES = /sb_secret_/u;
+// Value shapes of Supabase secret and service-role keys (the same set the
+// SR-3 unit test uses); a canary covers the rest.
+const KEY_SHAPES = /sb_secret_|service_role|eyJhbGciOi/u;
 // NEXT_PUBLIC_* names are public by design (a client chunk may name them);
 // their values, and every name and value of a real secret, may not appear.
 const SECRET_KEY_NAMES = SECRET_NAMES.filter(
@@ -82,14 +83,33 @@ test(
       .map((name) => resolve(root, name))
       .filter((path) => path !== entry)
       .sort();
+    // Everything the Worker prints, and every upstream call it makes.
+    const stdio = [];
+    const outbound = [];
     const runtime = new Miniflare(
       convertV4MiniflareOptions({
+        handleStructuredLogs: ({ level, message }) =>
+          stdio.push(`${level} ${message}`),
         modules: [entry, ...chunks].map((path) => ({ type: 'ESModule', path })),
         modulesRoot: root,
         compatibilityDate: config.compatibility_date,
         compatibilityFlags: config.compatibility_flags,
         bindings: { ...config.vars, ...SECRET_CANARIES },
-        outboundService: () => new Response('Outbound denied', { status: 500 }),
+        // The upstream answers with an error that echoes the request URL and
+        // key, so a Worker that relays upstream errors leaks the canary.
+        outboundService: (request) => {
+          outbound.push(
+            `${request.url} ${request.headers.get('apikey') ?? ''} ${request.headers.get('authorization') ?? ''}`
+          );
+          return Response.json(
+            {
+              code: 'XX000',
+              message: `upstream said ${request.url}`,
+              details: request.headers.get('apikey'),
+            },
+            { status: 500 }
+          );
+        },
         serviceBindings: {
           ASSETS: async (request) => {
             const path = new URL(request.url).pathname;
@@ -214,5 +234,54 @@ test(
       const text = `${[...response.headers].join('\n')}\n${await response.text()}`;
       assert.deepEqual(secretLeaks(text), [], path);
     }
+
+    // Signed-in paths: a Supabase auth cookie and an app-session token make
+    // the Worker read the provisioned secrets and call the upstream, which
+    // fails; neither the response nor the Worker's output may carry them.
+    const ref = new URL(
+      SECRET_CANARIES.NEXT_PUBLIC_SUPABASE_URL
+    ).hostname.split('.')[0];
+    const b64 = (value) =>
+      Buffer.from(JSON.stringify(value)).toString('base64url');
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const accessToken = [
+      b64({ alg: 'HS256', typ: 'JWT' }),
+      b64({
+        sub: '11111111-1111-4111-8111-111111111111',
+        aud: 'authenticated',
+        role: 'authenticated',
+        exp,
+      }),
+      'c2lnbmF0dXJl',
+    ].join('.');
+    const session = `base64-${b64({
+      access_token: accessToken,
+      refresh_token: 'refresh-fixture',
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: exp,
+      user: { id: '11111111-1111-4111-8111-111111111111' },
+    })}`;
+    const signedIn = {
+      Cookie: `sb-${ref}-auth-token=${session}; tuturuuu_app_session=ttr_app_a.b.c`,
+    };
+    for (const [path, headers] of [
+      ['/research', signedIn],
+      ['/research/en/internal', signedIn],
+      ['/research/en/internal/lumen/home', signedIn],
+      ['/research/en/internal', { Authorization: 'Bearer ttr_app_a.b.c' }],
+    ]) {
+      const response = await call(path, { headers });
+      const text = `${[...response.headers].join('\n')}\n${await response.text()}`;
+      assert.deepEqual(secretLeaks(text), [], `${path} response`);
+    }
+    assert.ok(
+      outbound.some((line) =>
+        line.startsWith(`${SECRET_CANARIES.NEXT_PUBLIC_SUPABASE_URL}/`)
+      ),
+      'the signed-in paths reach the upstream with the provisioned URL'
+    );
+    await new Promise((settle) => setTimeout(settle, 250));
+    assert.deepEqual(secretLeaks(stdio.join('')), [], 'Worker output');
   }
 );

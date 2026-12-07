@@ -27,55 +27,22 @@ const CANARY = `canary-${'5a'.repeat(16)}`;
 /** Value shapes of Supabase secret and service-role keys. */
 const KEY_SHAPES = /sb_secret_|service_role|eyJhbGciOi/u;
 
-const state = vi.hoisted(() => ({ fail: false }));
-
+// Source-only stand-in for a package entry that resolves through build output.
 vi.mock('@tuturuuu/internal-api/workspace-config-ids', () => ({
   ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID:
     'ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL',
 }));
 
-vi.mock('@tuturuuu/satellite/auth', () => ({
-  getSatelliteAppSessionUser: async () => null,
+// The internal API client (HTTP helpers, no secret read) has no source
+// entry here; the session reader only reaches it for profile reads.
+vi.mock('@tuturuuu/internal-api', () => ({
+  getCurrentUserProfile: async () => null,
+  withForwardedInternalApiAuth: (_request: unknown, run: () => unknown) =>
+    run(),
 }));
 
-vi.mock('@tuturuuu/supabase/next/server', () => {
-  const answer = (row?: unknown) =>
-    Promise.resolve(
-      state.fail
-        ? {
-            data: null,
-            error: {
-              code: 'XX000',
-              message: 'lookup failed',
-              details: 'lookup failed',
-            },
-          }
-        : { data: row ?? [], error: null }
-    );
-  const builder: Record<string, unknown> = new Proxy(
-    {},
-    {
-      get(_target, prop) {
-        if (prop === 'then')
-          return (resolve: (value: unknown) => unknown) =>
-            answer().then(resolve);
-        if (prop === 'single' || prop === 'maybeSingle')
-          return () =>
-            answer({ id: 'ws', creator_id: 'creator', workspace_members: [] });
-        return () => builder;
-      },
-    }
-  );
-  const client = {
-    from: () => builder,
-    schema: () => client,
-    rpc: () => answer(null),
-  };
-  return {
-    createAdminClient: async () => client,
-    createClient: async () => client,
-  };
-});
+/** Outbound answers: success, auth rejection, server error, network failure. */
+const MODES = ['ok', 401, 500, 'throw'] as const;
 
 function sources(dir: string): string[] {
   return readdirSync(join(APP, dir), { recursive: true, encoding: 'utf8' })
@@ -96,9 +63,9 @@ function leaks(text: string): string[] {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
-  state.fail = false;
 });
 
 describe('SR-3: provisioned secrets stay out of client code, responses and logs', () => {
@@ -120,40 +87,85 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
     expect(found).toEqual([]);
   });
 
-  it('access lookups never print or return a secret, on success or failure', async () => {
-    for (const name of SECRETS)
-      vi.stubEnv(
-        name,
-        name.endsWith('_URL') ? `https://${CANARY}.invalid` : CANARY
-      );
-    const printed: string[] = [];
-    for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const)
-      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
-        printed.push(
-          args
-            .map((arg) =>
-              arg instanceof Error
-                ? `${arg.message} ${arg.stack ?? ''}`
-                : (JSON.stringify(arg) ?? String(arg))
-            )
-            .join(' ')
+  it(
+    'the real secret reader and admin client never print or return a secret, on any outbound result',
+    { timeout: 40_000 },
+    async () => {
+      for (const name of SECRETS)
+        vi.stubEnv(
+          name,
+          name.endsWith('_URL') ? `https://${CANARY}.invalid` : CANARY
         );
-      });
-    const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
-    const access = await import('./access.server');
-    const results: unknown[] = [];
-    for (const fail of [false, true]) {
-      state.fail = fail;
-      results.push(
-        await access.readResearchUser(),
-        await access.readMemberWorkspaceId(WORKSPACE.id, MEMBER.id, MEMBER),
-        await access.listMemberWorkspaceIds(MEMBER.id),
-        await access.readResearchAccess(WORKSPACE.id, MEMBER),
-        await access.readCanManageSettings(WORKSPACE.id, MEMBER)
+      const printed: string[] = [];
+      for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const)
+        vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+          printed.push(
+            args
+              .map((arg) =>
+                arg instanceof Error
+                  ? `${arg.message} ${arg.stack ?? ''}`
+                  : (JSON.stringify(arg) ?? String(arg))
+              )
+              .join(' ')
+          );
+        });
+      const outbound: string[] = [];
+      let mode: (typeof MODES)[number] = 'ok';
+      vi.stubGlobal(
+        'fetch',
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          const request = new Request(input, init);
+          outbound.push(
+            `${request.url} ${[...request.headers].map(([k, v]) => `${k}=${v}`).join(' ')}`
+          );
+          if (mode === 'throw')
+            throw new TypeError(`fetch failed for ${request.url}`);
+          return new Response(
+            mode === 'ok'
+              ? '[]'
+              : JSON.stringify({
+                  code: 'XX000',
+                  message: `upstream said ${request.url}`,
+                  details: request.headers.get('apikey'),
+                }),
+            {
+              status: mode === 'ok' ? 200 : mode,
+              headers: { 'content-type': 'application/json' },
+            }
+          );
+        }
       );
+      const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
+      const access = await import('./access.server');
+      const results: unknown[] = [];
+      for (const next of MODES) {
+        mode = next;
+        results.push(
+          await access
+            .readResearchUser()
+            .catch((error: Error) => error.message),
+          await access.readMemberWorkspaceId(WORKSPACE.id, MEMBER.id, MEMBER),
+          await access.readCanManageSettings(WORKSPACE.id, MEMBER)
+        );
+        // supabase-js retries a network failure with backoff; one Research
+        // query and one shared-helper path above cover that mode.
+        if (next !== 'throw')
+          results.push(
+            await access.listMemberWorkspaceIds(MEMBER.id),
+            await access.readResearchAccess(WORKSPACE.id, MEMBER)
+          );
+      }
+      // The canaries were really read and sent: the key in the request headers
+      // and the URL as the request origin.
+      expect(outbound.some((line) => line.includes(`apikey=${CANARY}`))).toBe(
+        true
+      );
+      expect(
+        outbound.every((line) => line.startsWith(`https://${CANARY}.invalid/`))
+      ).toBe(true);
+      expect(printed.length).toBeGreaterThan(0);
+      expect(printed.flatMap(leaks)).toEqual([]);
+      expect(leaks(JSON.stringify(results))).toEqual([]);
     }
-    expect(printed.length).toBeGreaterThan(0);
-    expect(printed.flatMap(leaks)).toEqual([]);
-    expect(leaks(JSON.stringify(results))).toEqual([]);
-  });
+  );
 });
