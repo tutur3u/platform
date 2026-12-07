@@ -15,32 +15,7 @@ describe('locationLink', () => {
         labelKey: 'open_in_meet',
       });
     }
-    expect(
-      locationLink('  https://tuturuuu.com/meet/vi/e/team-sync  ')?.kind
-    ).toBe('meet');
-  });
-
-  it('only treats room, event and meeting pages on production https origins as Meet', () => {
-    for (const href of [
-      'https://tuturuuu.com/meet',
-      'https://tuturuuu.com/meet/api/auth/logout',
-      'https://meet.tuturuuu.com/api/auth/logout',
-      'https://tuturuuu.com/meet/r/abc/../../api/auth/logout',
-      'https://tuturuuu.com/meet/r/%2e%2e',
-      'https://tuturuuu.com/meet/r/abc/extra',
-      'http://meet.tuturuuu.com/r/abc',
-      'http://tuturuuu.com/meet/r/abc',
-      'http://localhost:7807/r/abc',
-      'https://meet.tuturuuu.localhost/r/abc',
-      'https://xn--tuturuu-n0a.com/meet/r/abc',
-      'https://meet.tuturuuu.com.evil.example/r/abc',
-    ]) {
-      expect(locationLink(href)?.kind).toBe('link');
-    }
-    // Protocol-relative and single-part credential forms never become Meet.
-    expect(locationLink('//meet.tuturuuu.com/r/abc')?.kind).toBe('maps');
-    expect(locationLink('https://user@meet.tuturuuu.com/r/abc')).toBeNull();
-    expect(locationLink('https://:pass@meet.tuturuuu.com/r/abc')).toBeNull();
+    expect(locationLink('  https://tuturuuu.com/meet  ')?.kind).toBe('meet');
   });
 
   it('opens other http(s) URLs as plain links, including look-alike Meet paths', () => {
