@@ -1,0 +1,155 @@
+---
+title: "Roadmap Day plan"
+description: "The staff Day plan on tuturuuu.com/roadmap: Mira's daily request lists (D-lists) as a month calendar with each day's completion and a person filter, for signed-in @tuturuuu.com accounts only."
+updatedAt: "2026-12-07"
+audience: users
+---
+
+The roadmap's sixth tab, **Day plan** (`#dayplan`, "Kế hoạch ngày" in
+Vietnamese), sits after Tech stack. On the public roadmap it shows no plan:
+it says the Day plan is for Tuturuuu staff and links to the staff page,
+`/roadmap/day-plan` (`/roadmap/vi/day-plan` in Vietnamese). The staff page
+shows a month calendar where each planned day carries a completion ring and
+its percentage, the selected day's items, and a person filter.
+
+## Rules
+
+- **Staff only.** Only a signed-in account whose confirmed email is exactly
+  `@tuturuuu.com` sees the plan. The address comes from the current Auth
+  record (never the session claims or a profile), is compared
+  case-insensitively, and must be printable ASCII, so subdomains
+  (`@xwf.tuturuuu.com`), lookalike domains, Unicode lookalikes, QA test
+  accounts and Azure identities from another tenant are refused. The account
+  must also be a member (not a guest) of the Tuturuuu workspace, so removing
+  someone from the workspace ends their access even while the address still
+  exists; membership with another address is not enough. Signed out,
+  the page offers sign-in on tuturuuu.com and returns to the Day plan; with
+  another account it says so and offers to switch accounts.
+- **Public roadmap stays anonymous.** The public roadmap pages never read who
+  is viewing and keep their shared cache. Only the staff page and its server
+  call read the session, and both are served `private, no-store` and kept out
+  of search.
+- **Data minimization.** An item reaches the page with exactly these fields:
+  planned date, title, owner display name and initials, status, progress
+  percentage, promised time, task key and task link. No emails, user ids,
+  descriptions, notes, workspace or board details leave Tasks.
+- **What it shows.** Mira's daily request lists: the requests Tuturuuu staff
+  send to Mira, one list per day (`D-ddmmyy`, written the way the requester
+  writes it, for example `D-071227`), numbered in the order they came in.
+- **What may go on it.** Only Tuturuuu product and operations requests. Every
+  title is shown verbatim to all staff on the next view, so client work,
+  HR or personal matters and security vulnerabilities never go on the board;
+  they stay in the owner's direct messages.
+- **Source.** One board in the Tuturuuu workspace, configured by
+  `ROADMAP_DAY_PLAN_BOARD_ID` on the Tasks app. Each request is a task on
+  that board: its title starts with the request number (`14. ...`), its start
+  date is the request's day, its due date is the promised time, and its
+  assignee is the person who asked. A board that is archived, deleted or in
+  another workspace shows nothing. Cancelled, deleted and undated tasks, and
+  tasks in a deleted or archived list, are left out.
+- **No carry-over.** An item belongs only to the day of its start date in
+  Vietnam time. An unfinished item stays on its own day as unfinished and
+  never moves to a later day.
+- **Order.** A day's items run by their request numbers, compared as
+  numbers, so they match the numbers used in the conversation.
+- **Day percentage.** A day's percentage is the share of that day's own items
+  that are done, rounded to a whole number. Days without items show no ring.
+- **Status and progress.** Status follows the task's board list, so the page
+  never disagrees with the board. The request stages map to lists as
+  follows: pending is Planned (0%), in progress is In progress (50%),
+  security review and fixed-but-not-live are In review (80%), and live is
+  Done (100%). A completed task is Done. A cancelled request (closed list or
+  closed task) is not shown.
+- **Person.** The task's assignee, the person who asked, with a display name;
+  the first in name order when there are several. Unassigned items show as
+  Unassigned.
+- **Promised time.** The task's due date (`end_date`), shown beside the owner
+  as "Promised"/"Hẹn" with date and time in Vietnam time. An unfinished item
+  past its promised time is marked Overdue with the destructive token. No due
+  date shows nothing.
+- **Person filter.** The shared `Select`, defaulting to Everyone. Choosing a
+  person recalculates every ring and the day's list for that person only.
+- **Freshness.** Each view of the staff page reads the board from Tasks; the
+  roadmap keeps no copy. When the read fails the page says Tasks could not be
+  reached.
+
+## How it is wired
+
+- Tasks: `GET /api/v1/roadmap/day-plan` (`apps/tasks`) resolves the session
+  user (401 without one), loads that user's Auth record, applies
+  `canReadDayPlan` (`apps/tasks/src/lib/roadmap-day-plan-access.ts`, which
+  also refuses a banned account) and then requires Tuturuuu workspace
+  membership (403 for either) before it reads the configuration or anything
+  on the board. A failed membership lookup answers 500. It reads only and
+  answers `cache-control: private, no-store`. Without a board id it answers
+  503 to staff.
+- Roadmap: the staff routes (`apps/roadmap/src/routes/day-plan.tsx` and
+  `vi_.day-plan.tsx`) load `loadDayPlan`, a GET server function that passes
+  the viewer's `Cookie` header, unread, to Tasks through the `ROADMAP_TASKS`
+  service binding to the `tuturuuu-tasks` Worker (never through zone routing).
+  The URL must be exactly the mounted
+  `https://tuturuuu.com/tasks/api/v1/roadmap/day-plan`: Tasks' mount boundary
+  reduces that session to its access token, so the read can never refresh or
+  rotate the central session, while a root or staging Tasks host could. An
+  expired access token, or a staff account that still owes its second factor,
+  gets the sign-in prompt. No `Cookie` header means no call. Each read has an
+  8 s timeout, no retries, a redirect counted as a failure, and a reply
+  stream cut at 512 KiB. The roadmap Worker holds no key or secret for it.
+- The Worker re-validates the reply against the same field set
+  (`packages/roadmap-core/src/day-plan/model.ts`) before rendering it.
+- `PRIVATE_SESSION_MODULES` in
+  `packages/roadmap-core/src/public-cache-guard.ts` names the one module that
+  may read the session (`apps/roadmap/src/day-plan-loader.ts`); the public
+  cache guard fails the build on any other session read in the roadmap, and
+  `privateImportViolations` fails it when anything but the two staff routes
+  imports that module, in any import form.
+- The staff pages and every `_serverFn` call carry `nosniff`,
+  `Cross-Origin-Resource-Policy: same-origin` and `X-Robots-Tag: noindex,
+  nofollow`, and the roadmap Worker refuses a server-function call whose
+  `Sec-Fetch-Site` is `cross-site`. A link to the staff page from another site
+  still opens it.
+
+## Operating it
+
+- **Configuration.** `ROADMAP_DAY_PLAN_BOARD_ID` is a Tasks variable.
+  `ROADMAP_DAY_PLAN_URL` is a roadmap Worker variable and the binding is in
+  `apps/roadmap/void.config.ts`. There is no shared secret.
+- **Board setup.** One board in the Tuturuuu workspace with one list per
+  stage: not started, active, review, done and closed (for cancelled
+  requests). `ttr lists create "<name>" --status <status> --board <board>`
+  creates each.
+- **Adding a request.** `ttr tasks create --board <board> --list <not started
+  list> --name "<n>. <title>" --start-date <day>T00:00:00+07:00 --end-date
+  <promised time> --assignees <requester>`; a day label (`ttr labels create
+  D-ddmmyy`) keeps the board easy to scan. Advance it with
+  `ttr tasks status <task> in-progress|review|done`, cancel it with
+  `ttr tasks status <task> cancelled`, and move the promised time with
+  `ttr tasks update <task> --end-date <time>`.
+- **Deploy order.** Tasks deploys before or together with roadmap, each as a
+  staged version with the previous version kept for rollback.
+- **Removing an item.** Cancel or delete the task; the next view no longer
+  shows it. To hide the whole Day plan at once, unset
+  `ROADMAP_DAY_PLAN_BOARD_ID` on Tasks (staff then see Tasks as unreachable).
+
+## Regression coverage
+
+- Exact payload field set, stage mapping, Vietnam-time day and request order:
+  `apps/tasks/src/lib/roadmap-day-plan.test.ts`,
+  `apps/tasks/src/app/api/v1/roadmap/day-plan/route.test.ts`.
+- Staff rule (exact domain, case, lookalikes, unconfirmed, QA, banned, foreign
+  tenant), Tuturuuu membership, and 401/403 before the configuration or any
+  read:
+  `apps/tasks/src/lib/roadmap-day-plan-access.test.ts`,
+  `apps/tasks/src/app/api/v1/roadmap/day-plan/route.test.ts`.
+- Percentage math, no carry-over, overdue and the Worker-side field set:
+  `apps/roadmap/src/day-plan-model.test.ts`.
+- The staff read (cookie only, the exact mounted URL, 401, 403 and
+  second-factor mapping, bounds, stop switches):
+  `apps/roadmap/src/day-plan-read.test.ts`.
+- Public pages stay anonymous and shared; staff pages and server calls stay
+  private, carry the staff headers and refuse cross-site calls; no public
+  module imports the session reader in any form:
+  `apps/roadmap/src/cache-policy.test.ts`.
+- Journey (open the tab, pick a day, filter by person, promised times, the
+  public link, sign-in and refusal):
+  `apps/roadmap/src/pulse/day-plan-journey.test.tsx`.

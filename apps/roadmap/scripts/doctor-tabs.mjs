@@ -6,7 +6,14 @@
  * script runs. The server never selects a tab beyond the default: the
  * fragment picks the visible panel in CSS until the page hydrates.
  */
-export const TABS = ['overview', 'tracks', 'activity', 'releases', 'stack'];
+export const TABS = [
+  'overview',
+  'tracks',
+  'activity',
+  'releases',
+  'stack',
+  'dayplan',
+];
 
 /** Element ids each panel must hold: its sections, by their anchors. */
 export const PANEL_SECTIONS = {
@@ -21,6 +28,7 @@ export const PANEL_SECTIONS = {
   ],
   releases: ['store-releases'],
   stack: ['tech-stack', 'hosting-title', 'migration-title'],
+  dayplan: ['dayplan-title'],
 };
 
 function attr(tag, name) {

@@ -1,13 +1,17 @@
 import { defineConfig } from 'vitest/config';
 
-// Pulse component tests. The package test script runs these after
-// `node --test`. Node test files are not included.
+// Pulse and Day plan tests. The package test script runs these after
+// `node --test`. Node test files are not included. The Day plan journey
+// sets its own jsdom environment.
 export default defineConfig({
   test: {
     environment: 'node',
     include: [
       'src/pulse/pulse-releases.test.tsx',
       'src/pulse/pulse-tech-stack.test.tsx',
+      'src/pulse/day-plan-journey.test.tsx',
+      'src/day-plan-model.test.ts',
+      'src/day-plan-read.test.ts',
     ],
   },
 });

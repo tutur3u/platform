@@ -1,6 +1,7 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   Activity,
+  CalendarCheck,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -27,6 +28,7 @@ const ICONS: Record<TabId, typeof Activity> = {
   activity: Activity,
   releases: Rocket,
   stack: Layers,
+  dayplan: CalendarCheck,
 };
 
 /** The tab whose panel holds the element with this id, if any. */

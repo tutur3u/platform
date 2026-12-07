@@ -279,7 +279,8 @@
     "tracks": "Tracks",
     "activity": "Activity",
     "releases": "Releases",
-    "stack": "Tech stack"
+    "stack": "Tech stack",
+    "dayplan": "Day plan"
   },
   "info": {
     "about": "About {title}",
@@ -549,5 +550,41 @@
   "summary": {
     "commitsWeek": "Commits to main this week",
     "previous": "{count} last week"
+  },
+  "dayPlan": {
+    "title": "Day plan",
+    "filterLabel": "Filter by person",
+    "everyone": "Everyone",
+    "filterPlaceholder": "Choose a person",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "doneOf": "{done} of {total} done",
+    "status": {
+      "done": "Done",
+      "in_progress": "In progress",
+      "review": "In review",
+      "planned": "Planned"
+    },
+    "promised": "Promised",
+    "overdue": "Overdue",
+    "unassigned": "Unassigned",
+    "openTask": "Open {key} in Tasks",
+    "openTaskNoKey": "Open in Tasks",
+    "progress": "{pct} done",
+    "dayAria": "{date}: {pct} done, {count} items",
+    "dayAriaOne": "{date}: {pct} done, 1 item",
+    "dayAriaEmpty": "{date}: no plan",
+    "emptyTitle": "No plan for this day",
+    "emptyAction": "Plan it in Tasks",
+    "unavailableTitle": "Tasks could not be reached",
+    "unavailableBody": "Reload the page to try again.",
+    "lockedTitle": "For Tuturuuu staff",
+    "open": "Open Day plan",
+    "signInTitle": "Sign in with your @tuturuuu.com account",
+    "signIn": "Sign in",
+    "forbiddenTitle": "Only @tuturuuu.com accounts can see the Day plan",
+    "switchAccount": "Use another account",
+    "back": "Roadmap"
   }
 }

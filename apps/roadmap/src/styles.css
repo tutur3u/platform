@@ -33,6 +33,9 @@
 @source '../../../packages/ui/src/components/ui/chart.tsx';
 @source '../../../packages/ui/src/components/ui/chart-bars.tsx';
 @source '../../../packages/ui/src/components/ui/chart-heatmap.tsx';
+@source '../../../packages/roadmap-core/src/components/day-plan';
+@source '../../../packages/ui/src/components/ui/select.tsx';
+@source '../../../packages/ui/src/components/ui/field-focus.ts';
 @source '../../../packages/ui/src/components/ui/custom/hash-tabs.tsx';
 @source '../../../packages/ui/src/components/ui/custom/media-preview-dialog.tsx';
 @source '../../../packages/ui/src/components/ui/custom/media-preview-stage.tsx';

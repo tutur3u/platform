@@ -7,6 +7,7 @@ import {
   isBuildInfoPath,
 } from '@tuturuuu/roadmap-core/build-info.ts';
 import {
+  isCrossSiteServerCall,
   isHashedAssetPath,
   withRoadmapCachePolicy,
 } from '@tuturuuu/roadmap-core/cache-policy.ts';
@@ -107,6 +108,11 @@ export default {
     }
     const asset = await hashedAssetResponse(request, options[0]);
     if (asset) return asset;
+    if (isCrossSiteServerCall(request))
+      return withRoadmapCachePolicy(
+        request,
+        new Response('Forbidden', { status: 403 })
+      );
     const response = await handler.fetch(
       prepareRoadmapRequest(request, basepath),
       ...options

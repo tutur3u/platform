@@ -10,19 +10,32 @@ import {
   withoutEnglishPrefix,
 } from '@tuturuuu/roadmap-core/request-boundary.ts';
 import {
+  isCrossSiteServerCall,
   withRoadmapCachePolicy,
   PUBLIC_DOCUMENT_CACHE,
   PRIVATE_RESPONSE_CACHE,
   IMMUTABLE_ASSET_CACHE,
   isHashedAssetPath,
+  PUBLIC_DOCUMENTS,
 } from '@tuturuuu/roadmap-core/cache-policy.ts';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   assessPublicCacheGuard,
+  moduleSpecifiers,
   personalizationFindings,
+  PRIVATE_SESSION_MODULES,
+  privateImportViolations,
+  STAFF_ROUTE_MODULES,
   scanRoadmapSource,
 } from '@tuturuuu/roadmap-core/public-cache-guard.ts';
 const document = 'https://tuturuuu.com/roadmap';
@@ -308,7 +321,10 @@ test('loopback Host selects the public host contract', () => {
 
 test('roadmap source stays anonymous while the public document is shared', () => {
   const findings = [
-    ...scanRoadmapSource(fileURLToPath(new URL('.', import.meta.url))),
+    ...scanRoadmapSource(
+      fileURLToPath(new URL('.', import.meta.url)),
+      PRIVATE_SESSION_MODULES
+    ),
     ...scanRoadmapSource(
       fileURLToPath(
         new URL('../../../packages/roadmap-core/src/', import.meta.url)
@@ -322,6 +338,123 @@ test('roadmap source stays anonymous while the public document is shared', () =>
   if (findings.length === 0) {
     assert.equal(cacheControl, PUBLIC_DOCUMENT_CACHE);
   }
+});
+
+test('only the private staff Day plan reads the session, and only private routes load it', () => {
+  const src = fileURLToPath(new URL('.', import.meta.url));
+  // Every session read in the app is inside a declared private module.
+  const reads = scanRoadmapSource(src).map((finding) => finding.path);
+  assert.ok(reads.length > 0);
+  for (const path of reads) assert.ok(PRIVATE_SESSION_MODULES.has(path), path);
+  // Only the two staff routes import a private module, in any import form,
+  // and only the generated route tree imports a staff route.
+  assert.deepEqual(privateImportViolations(src), []);
+  const loaders = [...STAFF_ROUTE_MODULES].filter((route) =>
+    moduleSpecifiers(readFileSync(join(src, route), 'utf8')).some((specifier) =>
+      specifier.endsWith('/day-plan-loader')
+    )
+  );
+  assert.deepEqual(loaders, [...STAFF_ROUTE_MODULES]);
+});
+
+test('D79: a public module cannot load the private Day plan by any import form', () => {
+  assert.deepEqual(
+    moduleSpecifiers(
+      [
+        "import { a } from './a';",
+        'import { b } from "./b.ts";',
+        'import {\n  c,\n} from "./c";',
+        "export * from './d.tsx';",
+        "import './e';",
+        'const f = await import("./f");',
+        '// import { g } from "./g";',
+      ].join('\n')
+    ),
+    ['./a', './b.ts', './c', './d.tsx', './e', './f']
+  );
+  const root = mkdtempSync(join(tmpdir(), 'roadmap-private-imports-'));
+  try {
+    mkdirSync(join(root, 'routes'));
+    mkdirSync(join(root, 'pulse'));
+    writeFileSync(join(root, 'day-plan-loader.ts'), 'export const x = 1;\n');
+    writeFileSync(
+      join(root, 'routes/day-plan.tsx'),
+      "import { x } from '../day-plan-loader';\n"
+    );
+    writeFileSync(
+      join(root, 'routes/vi_.day-plan.tsx'),
+      'import { x } from "../day-plan-loader.ts";\n'
+    );
+    writeFileSync(
+      join(root, 'routeTree.gen.ts'),
+      "import { Route } from './routes/day-plan';\n"
+    );
+    const leaks = {
+      'routes/index.tsx': 'import { x } from "../day-plan-loader";\n',
+      'routes/vi.tsx': "import { x } from '../day-plan-loader.ts';\n",
+      'pulse/a.tsx': 'import {\n  x,\n} from "../day-plan-loader";\n',
+      'pulse/b.tsx': "const m = await import('../day-plan-loader');\n",
+      'pulse/c.tsx': "import { Route } from '../routes/day-plan.tsx';\n",
+      'pulse/d.tsx': "export { x } from '@tuturuuu/roadmap/day-plan-loader';\n",
+    };
+    for (const [path, source] of Object.entries(leaks))
+      writeFileSync(join(root, path), source);
+    assert.deepEqual(
+      privateImportViolations(root)
+        .map((violation) => violation.split(' ')[0])
+        .sort(),
+      Object.keys(leaks).sort()
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the staff Day plan pages and their server calls are never shared', () => {
+  for (const path of [
+    '/roadmap/day-plan',
+    '/roadmap/vi/day-plan',
+    '/roadmap/_serverFn/day-plan',
+  ]) {
+    assert.equal(PUBLIC_DOCUMENTS.has(path), false);
+    const request = new Request(`https://tuturuuu.com${path}`, {
+      headers: { cookie: 'sb-x-auth-token=synthetic' },
+    });
+    assert.equal(control(request), PRIVATE_RESPONSE_CACHE);
+    assert.equal(
+      control(
+        request,
+        new Response('{}', { headers: { 'content-type': 'application/json' } })
+      ),
+      PRIVATE_RESPONSE_CACHE
+    );
+    const headers = withRoadmapCachePolicy(request, html()).headers;
+    assert.equal(headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(headers.get('cross-origin-resource-policy'), 'same-origin');
+    assert.equal(headers.get('x-robots-tag'), 'noindex, nofollow');
+  }
+  // The public pages stay indexable and carry none of the staff headers.
+  for (const url of [document, 'https://roadmap.tuturuuu.com/']) {
+    const headers = withRoadmapCachePolicy(new Request(url), html()).headers;
+    assert.equal(headers.get('x-robots-tag'), null);
+    assert.equal(headers.get('cross-origin-resource-policy'), null);
+  }
+});
+
+test('server calls from another site are refused; same-site calls and page links are not', () => {
+  const call = (path: string, site?: string) =>
+    isCrossSiteServerCall(
+      new Request(`https://tuturuuu.com${path}`, {
+        headers: site ? { 'sec-fetch-site': site } : {},
+      })
+    );
+  assert.equal(call('/roadmap/_serverFn/day-plan', 'cross-site'), true);
+  assert.equal(call('/_serverFn/day-plan', 'cross-site'), true);
+  for (const site of ['same-origin', 'same-site', 'none', undefined])
+    assert.equal(call('/roadmap/_serverFn/day-plan', site), false);
+  // A link to the staff page from another site still opens it.
+  assert.equal(call('/roadmap/day-plan', 'cross-site'), false);
+  assert.equal(call('/roadmap', 'cross-site'), false);
 });
 
 test('D79: auth, session, cookie or authorization cannot stay on the public cache', () => {

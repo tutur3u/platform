@@ -66,7 +66,9 @@
     #tab-activity,
   .rm-tabs:not([data-ready]):has(> #releases:target, > #releases :target)
     #tab-releases,
-  .rm-tabs:not([data-ready]):has(> #stack:target, > #stack :target) #tab-stack {
+  .rm-tabs:not([data-ready]):has(> #stack:target, > #stack :target) #tab-stack,
+  .rm-tabs:not([data-ready]):has(> #dayplan:target, > #dayplan :target)
+    #tab-dayplan {
     background: var(--background);
     color: var(--foreground);
     box-shadow: 0 1px 2px

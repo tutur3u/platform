@@ -12,6 +12,7 @@ export const appApiPatterns = [
   "/api/v1/ci/alerts",
   "/api/v1/mira/tasks",
   "/api/v1/mira/tasks/complete",
+  "/api/v1/roadmap/day-plan",
   "/api/v1/shared/task-boards/[code]",
   "/api/v1/shared/tasks/[shareCode]",
   "/api/v1/task-board-status-templates",

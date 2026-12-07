@@ -47,6 +47,11 @@ import { shownState } from '../components/live-label';
 import { FeaturePreviewsSlot } from '../components/feature-previews-slot';
 import { StoreReleases } from '../components/store-releases';
 import { RoadmapTabs, skipToTabs } from '../components/tabs';
+import { DayPlanSection } from '../components/day-plan/day-plan-section';
+import type { DayPlanState } from '../day-plan/model';
+
+/** The public page never reads who is viewing; the tab links to the staff page. */
+const LOCKED: DayPlanState = { kind: 'locked' };
 
 export function RoadmapPage({
   lang,
@@ -83,8 +88,54 @@ export function RoadmapPage({
   const data = scheduled
     ? mergeLiveData(initialData, observation.live)
     : initialData;
-  const shellT = useMemo(() => createTranslator(lang), [lang]);
 
+  return (
+    <RoadmapFrame
+      lang={lang}
+      navCompact={navCompact}
+      onLocaleChange={setLang}
+      skip={
+        <a className="skip-link" href="#sections" onClick={skipToTabs}>
+          {t.skip}
+        </a>
+      }
+    >
+      <RoadmapMain
+        t={t}
+        lang={lang}
+        data={data}
+        now={Date.parse(data.generatedAt)}
+        commits={scheduled ? observation.commits : undefined}
+        onDock={onDock}
+        renderHeader={renderHeader}
+        activityExtras={activityExtras}
+        stackLead={stackLead}
+      />
+    </RoadmapFrame>
+  );
+}
+
+/**
+ * The roadmap's frame, shared with the staff Day plan page: the themed
+ * root, the skip link and the marketing shell.
+ */
+export function RoadmapFrame({
+  lang,
+  navCompact,
+  onLocaleChange,
+  skip,
+  signInHref = 'https://tuturuuu.com/login',
+  children,
+}: {
+  lang: Lang;
+  navCompact: boolean;
+  onLocaleChange: (next: Lang) => void;
+  /** A skip link, first in the page. */
+  skip?: ReactNode;
+  signInHref?: string;
+  children: ReactNode;
+}) {
+  const shellT = useMemo(() => createTranslator(lang), [lang]);
   return (
     <div
       className="roadmap"
@@ -97,39 +148,32 @@ export function RoadmapPage({
         } as CSSProperties
       }
     >
-      <a className="skip-link" href="#sections" onClick={skipToTabs}>
-        {t.skip}
-      </a>
+      {skip}
       <MarketingShell
         locale={lang}
         logoSrc={logo}
-        onLocaleChange={setLang}
+        onLocaleChange={onLocaleChange}
         navCompact={navCompact}
         pathname={pagePath('roadmap', lang)}
-        signInHref="https://tuturuuu.com/login"
+        signInHref={signInHref}
         t={shellT}
       >
-        <RoadmapMain
-          t={t}
-          lang={lang}
-          data={data}
-          now={Date.parse(data.generatedAt)}
-          commits={scheduled ? observation.commits : undefined}
-          onDock={onDock}
-          renderHeader={renderHeader}
-          activityExtras={activityExtras}
-          stackLead={stackLead}
-        />
+        {children}
       </MarketingShell>
     </div>
   );
+}
+
+/** The roadmap's main landmark with its page layout. */
+export function RoadmapPageMain({ children }: { children: ReactNode }) {
+  return <main className="page rm-page">{children}</main>;
 }
 
 /**
  * Every section, memoised: docking the navbar (a scroll-driven state change
  * on the page) re-renders only the shell, never the 8,000-node track list.
  *
- * A compact hero, then four tabs. Every panel renders on the server, so
+ * A compact hero, then six tabs. Every panel renders on the server, so
  * crawlers, no-JS readers and the live refresh see all of them; the URL
  * fragment picks the visible one (components/tabs.tsx).
  */
@@ -248,9 +292,10 @@ const RoadmapMain = memo(function RoadmapMain({
         </Suspense>
       </>
     ),
+    dayplan: <DayPlanSection t={t} lang={lang} state={LOCKED} now={now} />,
   };
   return (
-    <main className="page rm-page">
+    <RoadmapPageMain>
       {renderHeader ? (
         renderHeader(view)
       ) : (
@@ -281,6 +326,6 @@ const RoadmapMain = memo(function RoadmapMain({
         path={ROUTE_PATHS.roadmap[lang]}
       />
       <Footer t={t} liveCheckFailed={false} />
-    </main>
+    </RoadmapPageMain>
   );
 });

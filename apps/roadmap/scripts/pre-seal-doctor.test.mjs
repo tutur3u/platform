@@ -56,6 +56,8 @@ const PANEL_BODY = {
   releases: '<section id="store-releases"></section>',
   stack:
     '<section id="tech-stack"></section><h2 id="hosting-title">Hosting</h2><h2 id="migration-title">Migration</h2>',
+  dayplan:
+    '<section id="dayplan-section"><h2 id="dayplan-title">Day plan</h2></section>',
 };
 const TAB_HTML = `<div dir="ltr" data-slot="tabs" class="flex flex-col gap-2 rm-tabs" id="sections" tabindex="-1"><div role="tablist" aria-label="Roadmap sections" data-slot="tabs-list">${TABS.map(
   (tab, index) =>

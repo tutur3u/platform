@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 
 export type PublicCacheFinding = {
   path: string;
@@ -101,7 +101,20 @@ function includedSource(name: string): boolean {
   return name.endsWith('.ts') || name.endsWith('.tsx');
 }
 
-export function scanRoadmapSource(root: string): PublicCacheFinding[] {
+/**
+ * Modules (paths below the roadmap app's `src`) that read the viewer's
+ * session. Only the private staff Day plan routes import them, and those
+ * routes are served `private, no-store`; cache-policy.test.ts proves both, so
+ * the public documents stay anonymous.
+ */
+export const PRIVATE_SESSION_MODULES: ReadonlySet<string> = new Set([
+  'day-plan-loader.ts',
+]);
+
+export function scanRoadmapSource(
+  root: string,
+  privateModules: ReadonlySet<string> = new Set()
+): PublicCacheFinding[] {
   const findings: PublicCacheFinding[] = [];
   // Directory entries carry their type, so no separate stat precedes the
   // read (no check-then-use race on the path).
@@ -113,6 +126,7 @@ export function scanRoadmapSource(root: string): PublicCacheFinding[] {
         continue;
       }
       if (!entry.isFile() || !includedSource(entry.name)) continue;
+      if (privateModules.has(relative(root, path))) continue;
       findings.push(
         ...personalizationFindings(
           readFileSync(path, 'utf8'),
@@ -123,4 +137,69 @@ export function scanRoadmapSource(root: string): PublicCacheFinding[] {
   };
   walk(root);
   return findings;
+}
+
+/** The staff routes, the only modules that may import a private module. */
+export const STAFF_ROUTE_MODULES: ReadonlySet<string> = new Set([
+  'routes/day-plan.tsx',
+  'routes/vi_.day-plan.tsx',
+]);
+
+const MODULE_SPECIFIER =
+  /\bfrom\s*(['"])([^'"\n]+)\1|\bimport\s*(['"])([^'"\n]+)\3|\b(?:import|require)\s*\(\s*(['"`])([^'"`\n]+)\5\s*\)/g;
+
+/**
+ * Every module specifier in a source file, comments ignored: imports and
+ * re-exports over any number of lines, side-effect imports, and dynamic
+ * import() or require() of a literal, in single, double or back quotes.
+ */
+export function moduleSpecifiers(source: string): string[] {
+  return [...stripComments(source).matchAll(MODULE_SPECIFIER)].map(
+    (match) => match[2] ?? match[4] ?? match[6] ?? ''
+  );
+}
+
+const stem = (path: string) => path.replace(/\.(?:[cm]?[jt]sx?)$/u, '');
+
+/**
+ * Imports that could carry a session read into a public page: a private
+ * module imported anywhere but a staff route, or a staff route imported
+ * anywhere but the generated route tree. A private module is matched by its
+ * resolved path and, for non-relative specifiers, by its file name.
+ */
+export function privateImportViolations(
+  root: string,
+  privateModules: ReadonlySet<string> = PRIVATE_SESSION_MODULES,
+  staffRoutes: ReadonlySet<string> = STAFF_ROUTE_MODULES
+): string[] {
+  const privateStems = new Set([...privateModules].map(stem));
+  const privateNames = new Set([...privateStems].map((path) => basename(path)));
+  const staffStems = new Set([...staffRoutes].map(stem));
+  const violations: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(path);
+        continue;
+      }
+      if (!entry.isFile() || !/\.[cm]?[jt]sx?$/u.test(entry.name)) continue;
+      if (/\.test\.[cm]?[jt]sx?$/u.test(entry.name)) continue;
+      const file = relative(root, path);
+      for (const specifier of moduleSpecifiers(readFileSync(path, 'utf8'))) {
+        const target = specifier.startsWith('.')
+          ? stem(relative(root, resolve(dirname(path), specifier)))
+          : null;
+        const loader = target
+          ? privateStems.has(target)
+          : privateNames.has(basename(stem(specifier)));
+        if (loader && !staffRoutes.has(file))
+          violations.push(`${file} imports ${specifier}`);
+        if (target && staffStems.has(target) && file !== 'routeTree.gen.ts')
+          violations.push(`${file} imports ${specifier}`);
+      }
+    }
+  };
+  walk(root);
+  return violations;
 }

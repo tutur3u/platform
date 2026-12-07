@@ -279,7 +279,8 @@
     "tracks": "Lộ trình",
     "activity": "Hoạt động",
     "releases": "Phát hành",
-    "stack": "Công nghệ"
+    "stack": "Công nghệ",
+    "dayplan": "Kế hoạch ngày"
   },
   "info": {
     "about": "Giải thích về {title}",
@@ -549,5 +550,41 @@
   "summary": {
     "commitsWeek": "Commit vào nhánh chính tuần này",
     "previous": "{count} tuần trước"
+  },
+  "dayPlan": {
+    "title": "Kế hoạch ngày",
+    "filterLabel": "Lọc theo người",
+    "everyone": "Mọi người",
+    "filterPlaceholder": "Chọn người",
+    "prevMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "today": "Hôm nay",
+    "doneOf": "Xong {done}/{total}",
+    "status": {
+      "done": "Xong",
+      "in_progress": "Đang làm",
+      "review": "Đang duyệt",
+      "planned": "Dự kiến"
+    },
+    "promised": "Hẹn",
+    "overdue": "Quá hạn",
+    "unassigned": "Chưa giao",
+    "openTask": "Mở {key} trong Tasks",
+    "openTaskNoKey": "Mở trong Tasks",
+    "progress": "Xong {pct}",
+    "dayAria": "{date}: xong {pct}, {count} việc",
+    "dayAriaOne": "{date}: xong {pct}, 1 việc",
+    "dayAriaEmpty": "{date}: chưa có kế hoạch",
+    "emptyTitle": "Chưa có kế hoạch cho ngày này",
+    "emptyAction": "Lên kế hoạch trong Tasks",
+    "unavailableTitle": "Không kết nối được Tasks",
+    "unavailableBody": "Tải lại trang để thử lại.",
+    "lockedTitle": "Dành cho nhân sự Tuturuuu",
+    "open": "Mở kế hoạch ngày",
+    "signInTitle": "Đăng nhập bằng tài khoản @tuturuuu.com",
+    "signIn": "Đăng nhập",
+    "forbiddenTitle": "Chỉ tài khoản @tuturuuu.com xem được kế hoạch ngày",
+    "switchAccount": "Dùng tài khoản khác",
+    "back": "Lộ trình"
   }
 }

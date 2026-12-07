@@ -27,6 +27,7 @@ const OWNERS: Record<string, string> = {
   'tech-stack': 'stack',
   'hosting-title': 'stack',
   'migration-title': 'stack',
+  'dayplan-title': 'dayplan',
 };
 const panelOf = (id: string) => OWNERS[id] ?? null;
 
@@ -38,6 +39,7 @@ describe('tabs: a fragment selects a tab', () => {
       'activity',
       'releases',
       'stack',
+      'dayplan',
     ]);
     assert.equal(DEFAULT_TAB, 'overview');
     for (const tab of TAB_IDS)

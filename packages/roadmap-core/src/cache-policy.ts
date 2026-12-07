@@ -10,6 +10,22 @@ export const PUBLIC_DOCUMENTS = new Set([
 ]);
 export const IMMUTABLE_ASSET_CACHE = 'public, max-age=31536000, immutable';
 
+/** Signed-in staff pages and server-function calls, on either host. */
+export function isPrivateRoadmapPath(pathname: string): boolean {
+  return (
+    /(?:^|\/)_serverFn(?:\/|$)/.test(pathname) ||
+    /^(?:\/roadmap)?(?:\/vi)?\/day-plan\/?$/.test(pathname)
+  );
+}
+
+/** A server-function call made from another site, which the roadmap refuses. */
+export function isCrossSiteServerCall(request: Request): boolean {
+  return (
+    /(?:^|\/)_serverFn(?:\/|$)/.test(new URL(request.url).pathname) &&
+    request.headers.get('sec-fetch-site') === 'cross-site'
+  );
+}
+
 /** Vite content hashes look like `index-CGgt8iCG.js`. */
 export function isHashedAssetPath(pathname: string): boolean {
   return /^\/roadmap\/assets\/(?:[^/]+\/)*[^/]+-[A-Za-z0-9_-]{8,}\.[A-Za-z0-9]+$/.test(
@@ -72,6 +88,11 @@ export function withRoadmapCachePolicy(
     'cache-control',
     safe && html && document ? PUBLIC_DOCUMENT_CACHE : PRIVATE_RESPONSE_CACHE
   );
+  if (isPrivateRoadmapPath(url.pathname)) {
+    headers.set('x-content-type-options', 'nosniff');
+    headers.set('cross-origin-resource-policy', 'same-origin');
+    headers.set('x-robots-tag', 'noindex, nofollow');
+  }
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

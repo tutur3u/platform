@@ -20,7 +20,16 @@ export default defineConfig({
     routes: [{ pattern: 'tuturuuu.com/roadmap*', zone_name: 'tuturuuu.com' }],
     workers_dev: false,
     preview_urls: false,
-    vars: { ROADMAP_REFRESH_ENABLED: 'true' },
+    // The staff Day plan page reads the Tasks Worker directly, not through
+    // zone routing, with the viewer's own session; Tasks decides access.
+    // Without the binding or the URL the page shows Tasks as unreachable
+    // (src/day-plan-read.ts).
+    services: [{ binding: 'ROADMAP_TASKS', service: 'tuturuuu-tasks' }],
+    vars: {
+      ROADMAP_REFRESH_ENABLED: 'true',
+      ROADMAP_DAY_PLAN_URL:
+        'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan',
+    },
     triggers: { crons: ['17 * * * *'] },
     durable_objects: {
       bindings: [{ name: 'ROADMAP_ACTIVITY', class_name: 'RoadmapActivity' }],

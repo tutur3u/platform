@@ -10,9 +10,12 @@ maps to the physical `dist/client/roadmap/assets/example.js` through the
 `compatibility_date` (`void.config.ts`) stays at or below the newest date the
 locked dev workerd supports, or `vp dev` refuses to start;
 `scripts/dev-runtime.test.mjs` checks it against the workerd that
-`@cloudflare/vite-plugin` resolves through `void` and miniflare. There are no accounts,
-database bindings, analytics, forms, provider credentials or private fleet
-dependencies.
+`@cloudflare/vite-plugin` resolves through `void` and miniflare. The public pages
+read no identity and have no database bindings, analytics or forms. The one
+signed-in page is the staff Day plan (`/roadmap/day-plan`), which passes the
+viewer's session to Tasks through the `ROADMAP_TASKS` service binding; Tasks
+decides access and the Worker holds no credential
+(`apps/docs/platform/features/roadmap-day-plan.mdx`).
 
 The page source (pages, components, content, live data, insights, history,
 changelog, styles, messages and their tests) lives in the shared workspace
@@ -25,24 +28,26 @@ Build-time observations land in the untracked `packages/roadmap-core/.generated/
 
 A compact summary (the live production commit, when the public data was read,
 labelled Snapshot, Live or Snapshot only for the data on screen, and four
-headline figures) sits above five tabs, the shared `@tuturuuu/ui` Tabs:
+headline figures) sits above six tabs, the shared `@tuturuuu/ui` Tabs:
 **Overview** (status bar, every track at a glance, coming soon, the latest
 production updates), **Tracks** (milestones, deliverables and the timeline),
 **Activity** (shipped this week, the shipping pulse, commits per product, the
 product-by-day heatmap, the release train, every production update, patch
-notes), **Releases** (each store's status, dates, listing and screenshots)
-and **Tech stack** (the move to TanStack Start on Cloudflare, hosting and the
-move to tuturuuu.com).
+notes), **Releases** (each store's status, dates, listing and screenshots),
+**Tech stack** (the move to TanStack Start on Cloudflare, hosting and the
+move to tuturuuu.com) and **Day plan** (a link to the staff Day plan page, a month calendar of
+Mira's daily request lists for signed-in @tuturuuu.com accounts; see
+`apps/docs/platform/features/roadmap-day-plan.mdx`).
 
 `packages/ui/src/components/ui/custom/hash-tabs.tsx` (HashTabs) renders every
 panel on the server (`forceMount`), so crawlers, no-JS readers, structured
 data and the live refresh cover all of them. Each trigger is an anchor to
-`#tracks`, `#activity`, `#releases` or `#stack`, so it works as a link before
-hydration; `packages/roadmap-core/src/styles/tabs.css` shows the panel the
-fragment names, or the panel holding the element it names (older links such
-as `#progress`, `#infrastructure`, `#pulse` or `#track-cms` still land), with
-`:target` and `:has()`, and the tab list shows the same selection. Where
-`:has()` is unsupported every panel shows until hydration. After hydration the
+`#tracks`, `#activity`, `#releases`, `#stack` or `#dayplan`, so it works as a
+link before hydration; `packages/roadmap-core/src/styles/tabs.css` shows the
+panel the fragment names, or the panel holding the element it names (older
+links such as `#progress`, `#infrastructure`, `#pulse` or `#track-cms` still
+land), with `:target` and `:has()`, and the tab list shows the same selection.
+Where `:has()` is unsupported every panel shows until hydration. After hydration the
 Tabs root carries `data-ready` and the selected tab is derived on every render
 from the router location and nothing else
 (`packages/roadmap-core/src/components/tab-model.ts`): a tab id (or an alias of
