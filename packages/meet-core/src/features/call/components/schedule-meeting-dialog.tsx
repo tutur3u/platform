@@ -31,7 +31,6 @@ import {
   scheduleWindow,
 } from './schedule-meeting-values';
 import { ScheduleMeetingGuests } from './schedule-meeting-guests';
-import { inviteScheduledGuests } from './schedule-meeting-invites';
 
 type ScheduledMeeting = {
   meeting: { id: string; ws_id?: string };
@@ -161,33 +160,40 @@ function ScheduleMeetingForm({
         schedule: { endTime: slot.endAt },
       });
       // A failed invite never undoes the scheduled meeting.
-      const invites = await inviteScheduledGuests(
-        services.inviteGuests,
-        response,
-        guests.map((guest) => guest.input)
-      );
+      let invitesFailed = false;
+      const calendarEvent = response.calendarEvent;
+      const eventWsId = response.meeting.ws_id;
+      if (guests.length > 0 && calendarEvent && eventWsId) {
+        try {
+          await services.inviteGuests(eventWsId, calendarEvent.id, {
+            guests: guests.map((guest) => guest.input),
+            notify: true,
+            display: {
+              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            },
+          });
+        } catch {
+          invitesFailed = true;
+        }
+      } else if (guests.length > 0) {
+        invitesFailed = true;
+      }
       setSubmission({ kind: 'idle' });
       onScheduled();
-      const calendarUrl = response.calendarEvent?.url;
-      const options = calendarUrl
-        ? {
-            action: {
+      if (invitesFailed) toast.error(t('schedule_invite_failed'));
+      toast.success(t('scheduled'), {
+        action: response.calendarEvent
+          ? {
               label: t('open_calendar'),
               onClick: () =>
-                window.open(calendarUrl, '_blank', 'noopener,noreferrer'),
-            },
-          }
-        : undefined;
-      if (invites.kind === 'failed') {
-        toast.error(t('schedule_invite_failed'), options);
-      } else if (invites.kind === 'unsent') {
-        toast.warning(
-          t('schedule_invite_unsent', { count: invites.count }),
-          options
-        );
-      } else {
-        toast.success(t('scheduled'), options);
-      }
+                window.open(
+                  response.calendarEvent?.url,
+                  '_blank',
+                  'noopener,noreferrer'
+                ),
+            }
+          : undefined,
+      });
     } catch (error) {
       setSubmission({
         kind: 'error',

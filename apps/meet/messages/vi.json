@@ -7427,7 +7427,6 @@
       "schedule_hosting_restricted": "Lên lịch cần tài khoản Plus, Pro, Enterprise hoặc Tuturuuu đã xác minh.",
       "schedule_invalid": "Chọn thời gian hợp lệ và thời lượng ít nhất 15 phút.",
       "schedule_invite_failed": "Đã lên lịch cuộc họp nhưng chưa mời được khách. Hãy thêm khách trong Lịch.",
-      "schedule_invite_unsent": "Đã lên lịch cuộc họp. {count} email mời chưa được gửi.",
       "schedule_later": "Lên lịch",
       "schedule_later_hint": "Thêm vào Lịch Tuturuuu",
       "schedule_title": "Lên lịch cuộc họp",

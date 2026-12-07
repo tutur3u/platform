@@ -7427,7 +7427,6 @@
       "schedule_hosting_restricted": "Scheduling needs a verified Plus, Pro, Enterprise or Tuturuuu account.",
       "schedule_invalid": "Choose a valid time and a duration of at least 15 minutes.",
       "schedule_invite_failed": "Meeting scheduled, but the guests weren't invited. Add them from Calendar.",
-      "schedule_invite_unsent": "Meeting scheduled. {count, plural, one {# invitation email wasn't sent.} other {# invitation emails weren't sent.}}",
       "schedule_later": "Schedule",
       "schedule_later_hint": "Add it to Tuturuuu Calendar",
       "schedule_title": "Schedule a meeting",

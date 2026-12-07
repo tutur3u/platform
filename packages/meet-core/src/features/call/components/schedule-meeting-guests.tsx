@@ -3,7 +3,6 @@
 import {
   GuestAdder,
   type PendingGuest,
-  pendingMemberIds,
 } from '@tuturuuu/ui/legacy/calendar/native-guests/guest-adder';
 import { GuestRow } from '@tuturuuu/ui/legacy/calendar/native-guests/guest-row';
 import { useTranslations } from 'next-intl';
@@ -39,7 +38,6 @@ export function ScheduleMeetingGuests({
       <GuestAdder
         disabled={disabled || guests.length >= SCHEDULE_GUEST_LIMIT}
         excludedEmails={excludedEmails}
-        excludedMemberIds={pendingMemberIds(guests)}
         onAdd={(guest) =>
           onGuestsChange((previous) =>
             previous.some((existing) => existing.key === guest.key)

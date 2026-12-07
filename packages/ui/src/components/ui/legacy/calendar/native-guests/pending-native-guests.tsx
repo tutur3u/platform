@@ -10,7 +10,7 @@ import {
   type SetStateAction,
   useContext,
 } from 'react';
-import { type PendingGuest, GuestAdder, pendingMemberIds } from './guest-adder';
+import { type PendingGuest, GuestAdder } from './guest-adder';
 import { GuestRow } from './guest-row';
 
 type PendingGuestsState = {
@@ -69,7 +69,6 @@ export function PendingNativeGuests({ workspaceId }: { workspaceId: string }) {
         workspaceId={workspaceId}
         disabled={guests.length >= 50}
         excludedEmails={excludedEmails}
-        excludedMemberIds={pendingMemberIds(guests)}
         onAdd={(guest) =>
           setGuests((previous) =>
             previous.some((existing) => existing.key === guest.key)

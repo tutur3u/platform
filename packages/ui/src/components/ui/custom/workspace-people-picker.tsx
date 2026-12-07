@@ -41,7 +41,6 @@ export function WorkspacePeoplePicker({
   excludedPeople = [],
   excludedEmails = [],
   emailRequired = false,
-  memberEmailOptional = false,
   memberOnly = false,
   disabled = false,
 }: {
@@ -51,11 +50,6 @@ export function WorkspacePeoplePicker({
   excludedPeople?: readonly Pick<WorkspacePerson, 'kind' | 'id'>[];
   excludedEmails?: readonly string[];
   emailRequired?: boolean;
-  /**
-   * With emailRequired, still offer members whose email the workspace hides.
-   * They are picked by id, and the server resolves their address.
-   */
-  memberEmailOptional?: boolean;
   memberOnly?: boolean;
   disabled?: boolean;
 }) {
@@ -80,8 +74,10 @@ export function WorkspacePeoplePicker({
       (!memberOnly || person.kind === 'member') &&
       !excluded.has(personKey(person)) &&
       (!emailRequired ||
-        hasEmail(person) ||
-        (memberEmailOptional && person.kind === 'member' && !person.email)) &&
+        Boolean(
+          person.email &&
+          /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(person.email.trim())
+        )) &&
       !excludedAddresses.has(person.email?.trim().toLowerCase() ?? '') &&
       Boolean(person.displayName || person.email)
   );
@@ -117,8 +113,7 @@ export function WorkspacePeoplePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        collisionPadding={16}
-        className="flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-[min(20rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col p-0"
+        className="w-80 max-w-[calc(100vw-2rem)] p-0"
       >
         <Command shouldFilter={false} label={labels.search}>
           <CommandInput
@@ -188,13 +183,6 @@ export function WorkspacePeoplePicker({
         </Command>
       </PopoverContent>
     </Popover>
-  );
-}
-
-function hasEmail(person: WorkspacePerson) {
-  return Boolean(
-    person.email &&
-    /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(person.email.trim())
   );
 }
 

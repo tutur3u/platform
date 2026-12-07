@@ -20,14 +20,6 @@ audience: developers
 - Organizers add guests by workspace member, workspace contact or any email
   address. Member and contact emails are resolved on the server; a client
   cannot attach an arbitrary address to a member or contact.
-- Hidden member emails: when a workspace hides member emails
-  (`HIDE_MEMBER_EMAIL`), members stay pickable by name and are invited by user
-  id. Scope: the guest picker in Calendar event guests (new and saved events)
-  and the Meet schedule dialog. The guest list API returns no address for a
-  guest linked to a Tuturuuu account, except the viewer's own row; invite
-  responses carry counts only. Contacts still need a visible email. The
-  invitation email and `.ics` still list attendee addresses for recipients
-  when "See guest list" is on.
 - Each event has at most 100 guests (database trigger), and a request adds at
   most 50.
 - The organizer is a guest row with `is_organizer` and RSVP `accepted`.
@@ -186,10 +178,3 @@ meeting gets a generic name.
   domains, confirmation, identities and QA markers.
 - `apps/calendar/src/lib/calendar-event-meet-write.test.ts`: Meet write
   admission and the meeting-event check.
-- `apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/guests/route.test.ts`
-  and `guest-visibility.test.ts`: hidden member emails never reach the guest
-  list or invite responses.
-- `packages/ui/src/components/ui/legacy/calendar/native-guests/native-guests.test.tsx`:
-  name-only member selection by user id.
-- `packages/meet-core/src/features/call/components/schedule-meeting-dialog.test.tsx`:
-  the schedule toast reports failed, partly sent and sent invitations.

@@ -9,10 +9,6 @@ import {
   updateInvitationSettings,
 } from '@/lib/calendar/invitations/guests';
 import {
-  hidesMemberEmails,
-  visibleGuestEmail,
-} from '@/lib/calendar/invitations/guest-visibility';
-import {
   eventDecryptor,
   invitationDeps,
   invitationErrorResponse,
@@ -40,12 +36,13 @@ export async function GET(request: Request, { params }: Params) {
   if ('error' in access) return access.error;
   if (!z.guid().safeParse(eventId).success) return invalid('Invalid event ID');
   try {
-    const [{ settings, guests, links, native }, hideMemberEmail] =
-      await Promise.all([
-        getEventInvitation(access.sbAdmin, { wsId: access.wsId, eventId }),
-        hidesMemberEmails(access.sbAdmin, access.wsId),
-      ]);
-    const viewer = { userId: access.userId, hideMemberEmail };
+    const { settings, guests, links, native } = await getEventInvitation(
+      access.sbAdmin,
+      {
+        wsId: access.wsId,
+        eventId,
+      }
+    );
     return NextResponse.json(
       {
         native,
@@ -62,7 +59,7 @@ export async function GET(request: Request, { params }: Params) {
           : null,
         guests: guests.map((guest: GuestRow) => ({
           id: guest.id,
-          email: visibleGuestEmail(guest, viewer),
+          email: guest.email,
           displayName: guest.display_name,
           userId: guest.user_id,
           contactId: guest.contact_id,

@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   rateLimit: vi.fn(),
   getInvitation: vi.fn(),
   updateSettings: vi.fn(),
-  hidesMemberEmails: vi.fn(),
 }));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -30,12 +29,6 @@ vi.mock('@/lib/calendar/invitations/route-support', async (original) => ({
   >()),
   invitationDeps: () => ({ syntheticDeps: true }),
   eventDecryptor: () => async (event: unknown) => event,
-}));
-vi.mock('@/lib/calendar/invitations/guest-visibility', async (original) => ({
-  ...(await original<
-    typeof import('@/lib/calendar/invitations/guest-visibility')
-  >()),
-  hidesMemberEmails: mocks.hidesMemberEmails,
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.rateLimit }));
 
@@ -147,109 +140,5 @@ describe('Meet write admission per method', () => {
       expect.any(Request),
       RAW_WS
     );
-  });
-});
-
-describe('hidden member emails', () => {
-  const HIDDEN = 'hidden.member@example.com';
-  const OWN = 'organizer@example.com';
-  const TYPED = 'typed@example.com';
-  const guestRow = (row: Record<string, unknown>) => ({
-    id: crypto.randomUUID(),
-    display_name: null,
-    user_id: null,
-    contact_id: null,
-    is_organizer: false,
-    is_optional: false,
-    rsvp_status: 'pending',
-    responded_at: null,
-    last_invited_sequence: null,
-    ...row,
-  });
-  const invitation = () => ({
-    native: true,
-    links: { meeting: null, task: null },
-    settings: null,
-    guests: [
-      guestRow({
-        email: OWN,
-        user_id: ACTOR,
-        source: 'member',
-        is_organizer: true,
-      }),
-      guestRow({
-        email: HIDDEN,
-        user_id: '00000000-0000-4000-8000-0000000000dd',
-        display_name: 'Lan',
-        source: 'member',
-      }),
-      guestRow({ email: TYPED, source: 'email' }),
-    ],
-  });
-  const get = () =>
-    GET(new Request('https://calendar.example.invalid/guests'), params());
-
-  it('never returns a hidden member address in the guest list', async () => {
-    mocks.authorize.mockResolvedValue(access());
-    mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.hidesMemberEmails.mockResolvedValue(true);
-    const response = await get();
-    expect(response.status).toBe(200);
-    const text = await response.text();
-    expect(text).not.toContain(HIDDEN);
-    expect(mocks.hidesMemberEmails).toHaveBeenCalledWith(admin, WS);
-    const { guests } = JSON.parse(text) as {
-      guests: Array<{ email: string | null; displayName: string | null }>;
-    };
-    expect(guests.map((guest) => guest.email)).toEqual([OWN, null, TYPED]);
-    expect(guests[1]?.displayName).toBe('Lan');
-  });
-
-  it('keeps member addresses when the workspace shows them', async () => {
-    mocks.authorize.mockResolvedValue(access());
-    mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.hidesMemberEmails.mockResolvedValue(false);
-    const { guests } = (await (await get()).json()) as {
-      guests: Array<{ email: string | null }>;
-    };
-    expect(guests.map((guest) => guest.email)).toEqual([OWN, HIDDEN, TYPED]);
-  });
-
-  it('fails closed when the email policy cannot be read', async () => {
-    mocks.authorize.mockResolvedValue(access());
-    mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.hidesMemberEmails.mockRejectedValue(new Error('unavailable'));
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      const response = await get();
-      expect(response.status).toBe(500);
-      expect(await response.text()).not.toContain(HIDDEN);
-    } finally {
-      error.mockRestore();
-    }
-  });
-
-  it('answers an invite with counts only, never the resolved addresses', async () => {
-    mocks.authorize.mockResolvedValue(access(true));
-    mocks.isMeetingEvent.mockResolvedValue(true);
-    mocks.addGuests.mockResolvedValue({
-      added: [guestRow({ email: HIDDEN, source: 'member' })],
-      delivery: { queued: 1, suppressed: 0, throttled: 0, duplicates: 0 },
-    });
-    const response = await POST(
-      post({
-        guests: [
-          { source: 'member', userId: '00000000-0000-4000-8000-0000000000dd' },
-        ],
-      }).request,
-      params()
-    );
-    expect(response.status).toBe(201);
-    const text = await response.text();
-    expect(text).not.toContain(HIDDEN);
-    expect(JSON.parse(text)).toEqual({
-      added: 1,
-      delivery: { queued: 1, suppressed: 0, throttled: 0, duplicates: 0 },
-    });
   });
 });

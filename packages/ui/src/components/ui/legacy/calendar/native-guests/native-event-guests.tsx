@@ -52,7 +52,6 @@ export function NativeEventGuests({
   allDay?: boolean;
 }) {
   const t = useTranslations('calendar.native_guests');
-  const tPicker = useTranslations('calendar.contact_guests');
   const queryClient = useQueryClient();
   const queryKey = nativeGuestsQueryKey(workspaceId, eventId);
   const query = useQuery({
@@ -175,12 +174,7 @@ export function NativeEventGuests({
       <GuestAdder
         workspaceId={workspaceId}
         disabled={busy || guests.length >= 100}
-        excludedEmails={guests.flatMap((guest) =>
-          guest.email ? [guest.email] : []
-        )}
-        excludedMemberIds={guests.flatMap((guest) =>
-          guest.userId ? [guest.userId] : []
-        )}
+        excludedEmails={guests.map((guest) => guest.email)}
         onAdd={(guest) => add.mutate(guest.input)}
       />
       {guests.length > 0 && (
@@ -188,7 +182,7 @@ export function NativeEventGuests({
           {guests.map((guest) => (
             <GuestRow
               key={guest.id}
-              label={guest.displayName || guest.email || tPicker('member')}
+              label={guest.displayName || guest.email}
               email={guest.email}
               rsvpStatus={guest.rsvpStatus}
               isOrganizer={guest.isOrganizer}
