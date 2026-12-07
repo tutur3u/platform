@@ -195,6 +195,10 @@ export function MeetingAiStatusBar({
   }
 
   const retirementMessage = canManage && retirementTimedOut;
+  // In the call with nobody left to ask, the room is still waiting for a
+  // disconnected device's audio to close.
+  const closingAudio =
+    status.kind === 'paused' && status.pending === 0 && inCall;
   const copy = {
     idle: [
       t(
@@ -216,13 +220,17 @@ export function MeetingAiStatusBar({
       t(
         retirementMessage
           ? 'status_retirement_timeout_title'
-          : 'status_paused_title'
+          : closingAudio
+            ? 'status_paused_audio_title'
+            : 'status_paused_title'
       ),
       retirementMessage
         ? t('status_retirement_timeout')
-        : status.kind === 'paused'
-          ? t('status_paused', { count: status.pending })
-          : '',
+        : closingAudio
+          ? t('status_paused_audio')
+          : status.kind === 'paused'
+            ? t('status_paused', { count: status.pending })
+            : '',
     ],
     detached: [t('status_detached_title'), t('status_detached')],
     processing: [t('status_processing_title'), t('status_processing')],

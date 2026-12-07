@@ -370,6 +370,24 @@ it('reports a transcript start failure as that step, not as Mira failing', async
   expect(room.choice).toBe('on');
 });
 
+it('says someone still has to allow the transcript when the start waits on consent', async () => {
+  const waiting = vi.fn(async () => {
+    throw refused('MEET_TRANSCRIPT_CONSENT_REQUIRED', 409);
+  });
+  fireEvent.click(await startTranscript(waiting));
+  expect(await screen.findByText(ai.enable_start_waiting)).toBeTruthy();
+  expect(screen.queryByText(ai.enable_start_failed)).toBeNull();
+});
+
+it('names a known reason under a transcript start failure', async () => {
+  const unavailable = vi.fn(async () => {
+    throw refused('MEET_AI_NOT_CONFIGURED', 503);
+  });
+  fireEvent.click(await startTranscript(unavailable));
+  expect(await screen.findByText(ai.enable_start_failed)).toBeTruthy();
+  expect(screen.getByText(ai.failure_unavailable)).toBeTruthy();
+});
+
 it('leaves the host choice alone when no action continues after Mira is on', async () => {
   show();
   await waitFor(() => expect(opener).not.toBeNull());

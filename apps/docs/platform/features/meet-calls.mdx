@@ -3770,6 +3770,23 @@ every participant sees a recording indicator. The host clears it when the
 session ends, even after leaving. The older socket `transcription.state` and
 `transcription.consent` messages have no client and do not gate anything.
 
+Decision (7 December 2026): recording a room-capture session needs only the
+starter's own Allow. Participants are offered **Allow** once the session shows,
+so a start that waited for every Allow could never happen with two or more
+people, since turning Mira on in the account flow records no Allow. The session
+stays paused until every admitted account allows it: the room issues no capture
+grant, the server refuses every chunk, and no speech is transcribed. A late
+joiner, a Decline, Mira turned off, or a new room Mira acceptance pauses it
+again. Coverage: `room-transcript-start.test.ts` (`packages/realtime`),
+`transcript-room-refusal.test.ts`, `chunks-fence.test.ts` and
+`use-meeting-ai-consent.test.ts`.
+
+A start the room refuses closes its session at once. That session saved no audio
+and ran no notes, so the notes view leaves it out and the panel offers Start
+instead of waiting for notes. Coverage: `sessions-refused-start.test.ts`.
+A session paused with nobody left to ask says it is waiting for a disconnected
+device's audio to close. Coverage: `meeting-ai-panel.test.tsx`.
+
 Regression coverage: `room-transcript-consent.test.ts` (`packages/realtime`),
 `transcript-consent/route.test.ts`, `meeting-ai-unavailable.test.tsx`,
 `sessions.test.ts`, `sessions-indicator.test.ts`, `transcription-availability.test.ts` (every workspace under the owner acceptance, missing or unreadable acceptance, 18+), `transcript-fence.test.ts`,

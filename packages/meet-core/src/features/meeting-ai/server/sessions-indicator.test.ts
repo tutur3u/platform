@@ -111,13 +111,14 @@ it('shows everyone the indicator when the host starts', async () => {
 });
 
 it('ends a started session whose indicator could not be shown', async () => {
-  const writes = dbWith([result({ id }), result(null)]);
+  const createdAt = '2026-01-01T10:00:00.123456+00:00';
+  const writes = dbWith([result({ id, created_at: createdAt }), result(null)]);
   mocks.indicator.mockRejectedValue(new MeetAiError(503, 'room down'));
   const response = await meetAiResponse(() =>
     changeMeetAi(request({ action: 'start' }), params)
   );
   expect(response.status).toBe(503);
-  expect(writes.at(-1)).toMatchObject({ ended_at: expect.any(String) });
+  expect(writes.at(-1)).toEqual({ ended_at: createdAt });
 });
 
 it('clears the indicator when the host stops', async () => {

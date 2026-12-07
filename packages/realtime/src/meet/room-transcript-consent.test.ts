@@ -177,11 +177,12 @@ describe('meeting transcript all-participant fence', () => {
     const start = { action: 'transcript.session', sessionId, active: true };
     const runStart = (room: RoomServiceState) =>
       applyMeetTranscriptConsent(room, hostToken, start, 1000, connected);
-    expect(runStart(state)).toMatchObject({
-      status: 409,
-      body: { code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED' },
-    });
-    expect(runStart(choose(state, guest, 'decline').state)?.status).toBe(409);
+    // The session is recorded for the starter, but grants nothing.
+    for (const room of [state, choose(state, guest, 'decline').state]) {
+      const body = runStart(room)?.body;
+      expect(body).toMatchObject({ active: true, fence: { ready: false } });
+      expect(body).not.toHaveProperty('captureGrant');
+    }
     expect(runStart(choose(state, guest, 'allow').state)?.body).toMatchObject({
       captureGrant: { participantIds: [host, guest] },
     });

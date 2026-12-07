@@ -85,6 +85,8 @@ export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'MEET_SELF_SESSION_ENDED',
   'MEET_SELF_SESSION_LIVE',
   'MEET_SELF_UNAVAILABLE',
+  // Without it a refused transcript start reads as an unavailable room.
+  'MEET_TRANSCRIPT_CONSENT_REQUIRED',
   'MIRA_PRIVATE_JOIN_REQUIRED',
   'MIRA_PRIVATE_REQUEST_FAILED',
   'MIRA_PRIVATE_REQUEST_PENDING',

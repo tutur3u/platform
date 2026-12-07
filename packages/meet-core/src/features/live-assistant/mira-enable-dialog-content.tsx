@@ -19,8 +19,10 @@ import { MiraWorkspaceTerms } from './mira-workspace-terms';
 import { MeetAiRefusalState } from '../meet-ai-refusal/meet-ai-refusal-state';
 import { MiraAboutLink } from '../call/components/mira-about-link';
 import { RoomMiraRoomNotice } from '../call/components/room-mira-room-notice';
+import { meetingAiRequestFailure } from '../meeting-ai/request-failure';
 import {
   type MiraEnableStep,
+  MiraEnableStepError,
   miraEnableFailedStep,
   useMiraEnableFlow,
 } from './use-mira-enable-flow';
@@ -32,11 +34,31 @@ function failureKey(step: MiraEnableStep, workspaceDone: boolean) {
       return 'enable_account_failed';
     case 'self':
       return 'enable_self_failed';
-    case 'start':
-      return 'enable_start_failed';
     default:
       return workspaceDone ? 'enable_partial_failed' : 'enable_failed';
   }
+}
+
+/**
+ * Why the transcript did not start. A missing Allow replaces the generic
+ * line, since trying again alone cannot clear it; other known reasons follow
+ * it.
+ */
+function StartFailure({ error }: { error: unknown }) {
+  const ai = useTranslations('meet.ai');
+  const { key } = meetingAiRequestFailure(
+    error instanceof MiraEnableStepError ? error.cause : error
+  );
+  if (key === 'failure_transcript_consent')
+    return <p>{ai('enable_start_waiting')}</p>;
+  // Mira is on by now; a Mira refusal here is about this person's choice.
+  const reason = key === 'failure_mira_consent' ? 'failure_mira_self' : key;
+  return (
+    <>
+      <p>{ai('enable_start_failed')}</p>
+      {reason && <p>{ai(reason)}</p>}
+    </>
+  );
 }
 
 /**
@@ -233,9 +255,17 @@ export function MiraEnableDialogContent({
         </div>
       )}
       {enable.isError && (
-        <p className="text-destructive text-sm" role="alert">
-          {ai(failureKey(miraEnableFailedStep(enable.error), workspaceDone))}
-        </p>
+        <div className="space-y-1 text-destructive text-sm" role="alert">
+          {miraEnableFailedStep(enable.error) === 'start' ? (
+            <StartFailure error={enable.error} />
+          ) : (
+            <p>
+              {ai(
+                failureKey(miraEnableFailedStep(enable.error), workspaceDone)
+              )}
+            </p>
+          )}
+        </div>
       )}
       <DialogFooter className="gap-2">
         <Button

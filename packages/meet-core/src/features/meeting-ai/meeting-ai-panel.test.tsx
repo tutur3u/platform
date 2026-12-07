@@ -168,6 +168,17 @@ it('pauses for consent and says how many people it waits for', async () => {
   expect(screen.getByText('1 person declined.')).toBeTruthy();
 });
 
+it('says it waits for audio to close when nobody is left to ask', async () => {
+  f.read.mockResolvedValue({
+    ...consent(false),
+    fence: { ready: false, pending: 0, declined: 0, admitted: 1 },
+  });
+  show(hook({ data: data({ sessions: [session()] }), capturing: true }));
+  expect(await screen.findByText(ai.status_paused_audio_title)).toBeTruthy();
+  expect(screen.getByText(ai.status_paused_audio)).toBeTruthy();
+  expect(screen.queryByText(/Waiting for 0 people/)).toBeNull();
+});
+
 it('offers notes recovery after a failed run', () => {
   const value = hook({
     data: data({

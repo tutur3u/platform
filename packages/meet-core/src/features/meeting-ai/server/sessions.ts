@@ -122,7 +122,7 @@ export async function changeMeetAi(
     const { data, error } = await db
       .from('meet_ai_sessions')
       .insert({ meeting_id: meetingId, user_id: user.id })
-      .select('id')
+      .select('id, created_at')
       .single();
     if (error)
       throw new MeetAiError(
@@ -137,10 +137,12 @@ export async function changeMeetAi(
         active: true,
       });
     } catch (indicatorError) {
-      // Without a visible indicator the session never captures; end it.
+      // Without a visible indicator the session never captures; end it. Ending
+      // at its creation time marks it as never started, however long the room
+      // took to answer.
       await db
         .from('meet_ai_sessions')
-        .update({ ended_at: new Date().toISOString() })
+        .update({ ended_at: data.created_at })
         .eq('id', data.id);
       throw indicatorError;
     }

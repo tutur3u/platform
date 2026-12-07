@@ -19,6 +19,32 @@ type TranscriptOrder = {
   sequence: number;
 };
 
+/**
+ * A refused start ends its session at its creation time; rows closed by the
+ * server clock instead land within this long of it.
+ */
+const REFUSED_START_MS = 2_000;
+
+/**
+ * A session the room refused to record: closed as it was created, with no
+ * audio and no notes run. It has nothing to finish, so the view leaves it
+ * out; listed, it reads as notes still being written and hides Start.
+ */
+const neverStarted = (
+  session: {
+    id: string;
+    created_at: string;
+    ended_at: string | null;
+    notes_status: string;
+  },
+  heard: ReadonlySet<string>
+) =>
+  !!session.ended_at &&
+  session.notes_status === 'pending' &&
+  Date.parse(session.ended_at) - Date.parse(session.created_at) <
+    REFUSED_START_MS &&
+  !heard.has(session.id);
+
 /** The shared Notes view. Per-speaker content comes only from reader-scoped RPCs. */
 export async function readMeetAi(request: Request, params: MeetAiParams) {
   const { db, meetingId, wsId, user, canManage } = await meetAiAccess(
@@ -55,6 +81,8 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
         throw new MeetAiError(413, 'Meeting transcript exceeds display limit');
     }
   }
+  /** Sessions that saved any audio. */
+  const heard = new Set(chunks.map((chunk) => chunk.session_id));
   const [roster, self] = await Promise.all([
     readTranscriptRoster(db, chunks),
     readSelfReview(
@@ -123,28 +151,30 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
         : !!process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     canManage,
     sessions: [
-      ...sessions.map((session) => ({
-        id: session.id,
-        user_id: session.user_id,
-        created_at: session.created_at,
-        ended_at: session.ended_at,
-        notes_started_at: session.notes_started_at,
-        notes_status: session.notes_status,
-        notes_cost_usd: canManage ? session.notes_cost_usd : null,
-        notes:
-          session.notes === null
-            ? null
-            : (() => {
-                const notes = meetNotesSchema.parse(session.notes);
-                return {
-                  ...notes,
-                  actionItems: resolveTranscriptActionOwners(
-                    notes.actionItems,
-                    roster
-                  ),
-                };
-              })(),
-      })),
+      ...sessions
+        .filter((session) => !neverStarted(session, heard))
+        .map((session) => ({
+          id: session.id,
+          user_id: session.user_id,
+          created_at: session.created_at,
+          ended_at: session.ended_at,
+          notes_started_at: session.notes_started_at,
+          notes_status: session.notes_status,
+          notes_cost_usd: canManage ? session.notes_cost_usd : null,
+          notes:
+            session.notes === null
+              ? null
+              : (() => {
+                  const notes = meetNotesSchema.parse(session.notes);
+                  return {
+                    ...notes,
+                    actionItems: resolveTranscriptActionOwners(
+                      notes.actionItems,
+                      roster
+                    ),
+                  };
+                })(),
+        })),
       ...self.sessions,
     ].sort((a, b) => order(a.id) - order(b.id)),
     chunks: [

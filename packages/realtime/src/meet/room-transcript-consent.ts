@@ -359,9 +359,13 @@ export function applyMeetTranscriptConsent(
         body: { error: 'Join an active meeting first' },
         status: 403,
       };
+    // The session needs only its starter's Allow: the others are asked once
+    // it shows, so requiring theirs here would leave no way to give it. A
+    // capture grant, every chunk and notes each require every Allow, so the
+    // session stays paused with nothing captured until then.
     if (
       !connectedUsers ||
-      !meetTranscriptFence(state, meetingId, connectedUsers).ready
+      !isCurrentTranscriptAllow(state, meetingId, accountId)
     )
       return {
         state,

@@ -63,7 +63,11 @@ export function TranscriptConsentDetails({
           <Users aria-hidden className="size-3.5 text-muted-foreground" />
           {fence.ready
             ? t('consent_everyone')
-            : t('consent_waiting', { count: fence.pending })}
+            : fence.blockedReason === 'retirement_timeout'
+              ? t('status_retirement_timeout')
+              : fence.pending === 0
+                ? t('status_paused_audio')
+                : t('consent_waiting', { count: fence.pending })}
           <span className="text-muted-foreground">
             {t('consent_count', {
               allowed: fence.admitted - fence.pending,

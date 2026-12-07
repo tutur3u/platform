@@ -86,3 +86,18 @@ it('shows the recording indicator once everyone allowed and lets anyone decline'
     expect(f.choose).toHaveBeenCalledWith('room', 'decline', 'v1')
   );
 });
+
+it('does not say it waits for zero people while old audio closes', async () => {
+  f.read.mockResolvedValue(
+    view({
+      choice: 'allow',
+      fence: { ready: false, pending: 0, declined: 0, admitted: 1 },
+    })
+  );
+  show();
+  fireEvent.click(
+    await screen.findByRole('button', { name: ai.consent_title })
+  );
+  expect(await screen.findByText(ai.status_paused_audio)).toBeTruthy();
+  expect(screen.queryByText('Waiting for 0 people.')).toBeNull();
+});
