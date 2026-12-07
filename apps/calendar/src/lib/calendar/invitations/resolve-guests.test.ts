@@ -1,10 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { describe, expect, it } from 'vitest';
-import {
-  dedupeGuests,
-  type ResolvedGuest,
-  resolveGuests,
-} from './resolve-guests';
+import { resolveGuests } from './resolve-guests';
 
 const MEMBER = '00000000-0000-4000-8000-000000000001';
 const CONTACT = '00000000-0000-4000-8000-000000000002';
@@ -34,10 +30,7 @@ function admin() {
     from(table: string) {
       calls.push(['from', table]);
       const query = {
-        select: (...args: unknown[]) => (
-          calls.push(['select', ...args]),
-          query
-        ),
+        select: (...args: unknown[]) => (calls.push(['select', ...args]), query),
         eq: (...args: unknown[]) => (calls.push(['eq', table, ...args]), query),
         in: async (...args: unknown[]) => {
           calls.push(['in', table, ...args]);
@@ -59,12 +52,7 @@ describe('resolveGuests contact addresses', () => {
   ])('refuses a contact when %s, before reading it', async (_, policy) => {
     const { client, calls } = admin();
     await expect(
-      resolveGuests(
-        client,
-        'ws',
-        [{ source: 'contact', contactId: CONTACT }],
-        policy
-      )
+      resolveGuests(client, 'ws', [{ source: 'contact', contactId: CONTACT }], policy)
     ).rejects.toMatchObject({ status: 403, code: 'contact_email_hidden' });
     expect(calls.some(([, table]) => table === 'workspace_users')).toBe(false);
   });
@@ -72,12 +60,7 @@ describe('resolveGuests contact addresses', () => {
   it('resolves a contact for a caller who may see contact emails', async () => {
     const { client } = admin();
     await expect(
-      resolveGuests(
-        client,
-        'ws',
-        [{ source: 'contact', contactId: CONTACT }],
-        open
-      )
+      resolveGuests(client, 'ws', [{ source: 'contact', contactId: CONTACT }], open)
     ).resolves.toEqual([
       {
         email: 'dan@example.com',
@@ -105,28 +88,5 @@ describe('resolveGuests contact addresses', () => {
     });
     expect(calls).toContainEqual(['eq', 'workspace_members', 'type', 'MEMBER']);
     expect(calls).toContainEqual(['eq', 'workspace_members', 'ws_id', 'ws']);
-  });
-});
-
-describe('dedupeGuests', () => {
-  const guest = (
-    source: ResolvedGuest['source'],
-    extra: Partial<ResolvedGuest> = {}
-  ): ResolvedGuest => ({
-    email: 'lan@example.com',
-    display_name: null,
-    user_id: null,
-    contact_id: null,
-    source,
-    is_optional: false,
-    ...extra,
-  });
-
-  it('keeps the member entry when a typed or contact copy comes first', () => {
-    const member = guest('member', { user_id: MEMBER, display_name: 'Lan' });
-    const contact = guest('contact', { contact_id: CONTACT });
-    expect(dedupeGuests([guest('email'), contact, member])).toEqual([member]);
-    expect(dedupeGuests([guest('email'), contact])).toEqual([contact]);
-    expect(dedupeGuests([member, guest('email')])).toEqual([member]);
   });
 });

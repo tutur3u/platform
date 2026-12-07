@@ -19,12 +19,7 @@ import {
 } from './delivery';
 import { loadEventLinks } from './meet-link';
 import { type GuestEmailPolicy, hidesMemberEmails } from './guest-visibility';
-import {
-  dedupeGuests,
-  reportedDelivery,
-  reportedGuestCount,
-  resolveGuests,
-} from './resolve-guests';
+import { resolveGuests, type ResolvedGuest } from './resolve-guests';
 import type { InvitationKind } from './snapshot';
 
 export const MAX_GUESTS_PER_EVENT = 100;
@@ -215,7 +210,9 @@ export async function addEventGuests(
     input.body.guests,
     input.emailPolicy
   );
-  const requested = resolved.filter((guest) => guest.email !== organizer.email);
+  const unique = new Map<string, ResolvedGuest>();
+  for (const guest of resolved)
+    if (guest.email !== organizer.email) unique.set(guest.email, guest);
 
   // The organizer is always the first guest row.
   await sbAdmin.schema('private').from('calendar_event_guests').upsert(
@@ -238,7 +235,7 @@ export async function addEventGuests(
     .schema('private')
     .from('calendar_event_guests')
     .upsert(
-      dedupeGuests(requested).map((guest) => ({
+      [...unique.values()].map((guest) => ({
         ...guest,
         ws_id: input.wsId,
         event_id: input.eventId,
@@ -284,17 +281,7 @@ export async function addEventGuests(
       display: input.body.display,
     });
   }
-  // A typed address that matches a hidden guest must report like a new one.
-  const redacted =
-    input.emailPolicy.hideMemberEmail || !input.emailPolicy.canViewPrivateInfo;
-  const addedCount = reportedGuestCount(requested, added.length, redacted);
-  return {
-    added,
-    addedCount,
-    delivery: redacted
-      ? reportedDelivery(delivery, addedCount - added.length, input.body.notify)
-      : delivery,
-  };
+  return { added, delivery };
 }
 
 export async function removeEventGuest(

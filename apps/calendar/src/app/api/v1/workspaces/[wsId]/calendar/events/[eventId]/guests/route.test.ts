@@ -73,11 +73,7 @@ function access(viaMeet?: boolean) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.rateLimit.mockResolvedValue({ allowed: true });
-  mocks.addGuests.mockResolvedValue({
-    added: [{}],
-    addedCount: 1,
-    delivery: 'queued',
-  });
+  mocks.addGuests.mockResolvedValue({ added: [{}], delivery: 'queued' });
   mocks.loadPolicy.mockResolvedValue(policy(false));
 });
 
@@ -269,7 +265,7 @@ describe('hidden member emails', () => {
     }
   });
 
-  it("resolves an invite under the caller's own email policy", async () => {
+  it('resolves an invite under the caller\'s own email policy', async () => {
     mocks.authorize.mockResolvedValue(access());
     mocks.loadPolicy.mockResolvedValue(policy(true, false));
     const response = await POST(post().request, params());
@@ -285,7 +281,6 @@ describe('hidden member emails', () => {
     mocks.isMeetingEvent.mockResolvedValue(true);
     mocks.addGuests.mockResolvedValue({
       added: [guestRow({ email: HIDDEN, source: 'member' })],
-      addedCount: 1,
       delivery: { queued: 1, suppressed: 0, throttled: 0, duplicates: 0 },
     });
     const response = await POST(
