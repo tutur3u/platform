@@ -1,4 +1,3 @@
-import { buildJoinUrl } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { sanitizeMeetingName } from '@tuturuuu/utils/meeting-name';
@@ -31,9 +30,8 @@ const CreateMeetingSchema = z.object({
   schedule: ScheduleSchema.optional(),
 });
 
-/** The meeting's room link: one canonical join URL wherever it is shown. */
-function buildMeetingRoomUrl(meetingId: string) {
-  return buildJoinUrl(getMeetAppOrigin(), meetingId);
+function buildMeetingDetailUrl(workspaceId: string, meetingId: string) {
+  return `${getMeetAppOrigin()}/${encodeURIComponent(workspaceId)}/meetings/${encodeURIComponent(meetingId)}`;
 }
 
 function buildCalendarEventUrl(
@@ -359,12 +357,15 @@ export async function POST(
 
     if (schedule) {
       const meetingId = crypto.randomUUID();
-      const meetingUrl = buildMeetingRoomUrl(meetingId);
+      const meetingUrl = buildMeetingDetailUrl(rawWsId, meetingId);
       const workspaceKey = await getWorkspaceKey(wsId);
-      // The link lives once, in the location (and the scheduling metadata).
       const encryptedFields = await encryptEventForStorage(
         wsId,
-        { title: name, description: '', location: meetingUrl },
+        {
+          title: name,
+          description: meetingUrl,
+          location: meetingUrl,
+        },
         workspaceKey
       );
       const { data: scheduledResult, error: schedulingError } = await admin.rpc(
