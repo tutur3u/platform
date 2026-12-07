@@ -147,3 +147,84 @@ export async function grantManagedMailboxMember(
   const operation = mailAdminRequest.parse({ ...input, operation: 'grant' });
   return mailAdminGrant.parse(await mailAdminOperation(operation, options));
 }
+
+export const mailRedeliverRequest = z
+  .strictObject({
+    address: managedMailAdminAddress,
+    apply: z.boolean().default(false),
+    expected: z.number().int().min(0).max(100).optional(),
+    limit: z.number().int().min(1).max(100).default(50),
+  })
+  // Apply names the count the dry run reported; nothing else may write.
+  .refine((value) => !value.apply || value.expected !== undefined, {
+    path: ['expected'],
+  });
+
+export type MailRedeliverRequest = z.output<typeof mailRedeliverRequest>;
+
+const count = z.number().int().nonnegative();
+const skipReason = z.enum([
+  'attachments_missing',
+  'message_id_conflict',
+  'quarantined',
+  'raw_mismatch',
+  'raw_missing',
+  'resolver_mismatch',
+  'unsupported_provider',
+]);
+export type MailRedeliverSkipReason = z.output<typeof skipReason>;
+
+// Strict on purpose: a report carries counts and shapes only, so any added
+// message field fails to parse instead of reaching an operator's terminal.
+export const mailRedeliverReport = z.strictObject({
+  operationId: z.guid(),
+  dryRun: z.boolean(),
+  targetMailboxId: z.guid(),
+  matched: count,
+  alreadyRecorded: count,
+  scanned: count,
+  actionable: count,
+  wouldRedeliver: count,
+  alreadyPresent: count,
+  skipped: z.partialRecord(skipReason, count),
+  shapes: z.strictObject({
+    providers: z.record(z.string(), count),
+    sourceMailboxes: count,
+    withAttachments: count,
+    firstReceivedOn: z.iso.date().nullable(),
+    lastReceivedOn: z.iso.date().nullable(),
+  }),
+  applied: z
+    .strictObject({
+      redelivered: count,
+      alreadyPresent: count,
+      archivedViews: count,
+      failed: z.record(z.string(), count),
+    })
+    .nullable(),
+});
+
+export type MailRedeliverReport = z.output<typeof mailRedeliverReport>;
+
+/**
+ * Served by the Mail app, which owns inbound routing and stored MIME. Callers
+ * pass options whose base URL is the Mail origin.
+ */
+export async function redeliverCatchAllMail(
+  input: z.input<typeof mailRedeliverRequest>,
+  options: InternalApiClientOptions
+) {
+  const body = mailRedeliverRequest.parse(input);
+  return mailRedeliverReport.parse(
+    await getInternalApiClient(options).json<unknown>(
+      '/api/v1/mail/admin/redeliver',
+      {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify(body),
+        redirect: 'error',
+        cache: 'no-store',
+      }
+    )
+  );
+}

@@ -15538,6 +15538,46 @@ export type Database = {
           },
         ];
       };
+      mail_redelivery_audit: {
+        Row: {
+          actor_id: string;
+          archived_member_ids: string[];
+          created_at: string;
+          id: string;
+          operation_id: string;
+          raw_sha256: string;
+          source_mailbox_id: string;
+          source_message_id: string;
+          target_mailbox_id: string;
+          target_message_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id: string;
+          archived_member_ids?: string[];
+          created_at?: string;
+          id?: string;
+          operation_id: string;
+          raw_sha256: string;
+          source_mailbox_id: string;
+          source_message_id: string;
+          target_mailbox_id: string;
+          target_message_id: string;
+        };
+        Update: {
+          actor_id?: string;
+          archived_member_ids?: string[];
+          created_at?: string;
+          id?: string;
+          operation_id?: string;
+          raw_sha256?: string;
+          source_mailbox_id?: string;
+          source_message_id?: string;
+          target_mailbox_id?: string;
+          target_message_id?: string;
+        };
+        Relationships: [];
+      };
       mail_sender_blocks: {
         Row: {
           contact_id: string | null;
@@ -35508,6 +35548,10 @@ export type Database = {
         Args: { p_mailbox_id: string; p_user_id: string };
         Returns: boolean;
       };
+      mail_redelivery_target: {
+        Args: { p_actor: string; p_address: string };
+        Returns: Json;
+      };
       mail_thread_push_allowed: {
         Args: { p_message_id: string; p_user_id: string };
         Returns: boolean;
@@ -37320,6 +37364,16 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: undefined;
+      };
+      record_mail_redelivery: {
+        Args: {
+          p_actor: string;
+          p_address: string;
+          p_operation_id: string;
+          p_source_message: string;
+          p_target_message: string;
+        };
+        Returns: Json;
       };
       record_meet_ai_self_v1_admission: {
         Args: {

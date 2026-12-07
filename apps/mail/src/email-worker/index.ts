@@ -189,7 +189,7 @@ async function signedPost<T>(env: Env, payload: unknown): Promise<T> {
     : new Error('Mail ingestion endpoint request failed');
 }
 
-function flattenAddresses(addresses: Address[] | undefined) {
+export function flattenAddresses(addresses: Address[] | undefined) {
   return (addresses ?? []).flatMap((address) =>
     address.group
       ? address.group.map((entry) => ({
@@ -207,7 +207,7 @@ function flattenAddresses(addresses: Address[] | undefined) {
   );
 }
 
-function firstAddress(address: Address | undefined) {
+export function firstAddress(address: Address | undefined) {
   if (!address) return null;
   if (address.group) {
     const first = address.group[0];

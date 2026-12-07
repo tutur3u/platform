@@ -37,6 +37,12 @@ export const fixtures = [
     zeroMethods: ['GET'],
   },
   {
+    pattern: '/api/v1/mail/admin/redeliver',
+    methods: ['POST'],
+    params: [],
+    zeroMethods: [],
+  },
+  {
     pattern: '/api/v1/mail/connected/callback',
     methods: ['GET'],
     params: [],

@@ -42,6 +42,11 @@ vi.mock('../app/api/ai/email-draft/route', () =>
     POST: mocks.make('/api/ai/email-draft POST'),
   })
 );
+vi.mock('../app/api/v1/mail/admin/redeliver/route', () =>
+  mocks.module({
+    POST: mocks.make('/api/v1/mail/admin/redeliver POST'),
+  })
+);
 vi.mock('../app/api/auth/logout/route', () =>
   mocks.module({
     GET: mocks.make('/api/auth/logout GET'),
@@ -439,11 +444,11 @@ beforeEach(() => {
 import { fixtures } from './api-registry-fixtures';
 
 describe('Mail API registrations', () => {
-  it('keeps all 45 filesystem endpoints distinct from method helpers', () => {
-    expect(mailEndpoints).toHaveLength(45);
+  it('keeps all 46 filesystem endpoints distinct from method helpers', () => {
+    expect(mailEndpoints).toHaveLength(46);
     expect(
       new Set(mailEndpoints.map((endpoint) => endpoint.pattern)).size
-    ).toBe(45);
+    ).toBe(46);
   });
   for (const fixture of fixtures)
     for (const method of fixture.methods)

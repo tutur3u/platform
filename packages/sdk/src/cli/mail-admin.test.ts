@@ -142,4 +142,97 @@ describe('mail admin CLI', () => {
       expect(getOptions).not.toHaveBeenCalled();
     }
   );
+
+  const report = {
+    operationId: '7a125158-53a2-477d-867f-37a6a404615a',
+    dryRun: true,
+    targetMailboxId: mailboxId,
+    matched: 1,
+    alreadyRecorded: 0,
+    scanned: 1,
+    actionable: 1,
+    wouldRedeliver: 1,
+    alreadyPresent: 0,
+    skipped: {},
+    shapes: {
+      providers: { cloudflare: 1 },
+      sourceMailboxes: 1,
+      withAttachments: 0,
+      firstReceivedOn: '2026-12-01',
+      lastReceivedOn: '2026-12-01',
+    },
+    applied: null,
+  };
+
+  async function redeliver(
+    flags: string[],
+    body: unknown = report,
+    platform = 'https://tuturuuu.com'
+  ) {
+    const args = parseArgs(['admin', 'redeliver', address, ...flags]);
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json(body));
+    const write = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    try {
+      await runMailAdmin(args.positionals, args.flags, (baseUrl) => ({
+        baseUrl: baseUrl ?? platform,
+        fetch,
+      }));
+      return { fetch, output: String(write.mock.calls[0]?.[0]) };
+    } finally {
+      write.mockRestore();
+    }
+  }
+
+  it('previews redelivery against the Mail origin by default', async () => {
+    const { fetch, output } = await redeliver([]);
+
+    expect(String(fetch.mock.calls[0]?.[0])).toBe(
+      'https://mail.tuturuuu.com/api/v1/mail/admin/redeliver'
+    );
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+      method: 'POST',
+      redirect: 'error',
+      body: JSON.stringify({ address, apply: false, limit: 50 }),
+    });
+    expect(JSON.parse(output)).toEqual(report);
+  });
+
+  it('sends the dry-run count with apply', async () => {
+    const { fetch } = await redeliver(['--apply', '--expect', '1']);
+
+    expect(fetch.mock.calls[0]?.[1]).toMatchObject({
+      body: JSON.stringify({ address, apply: true, expected: 1, limit: 50 }),
+    });
+  });
+
+  it.each([
+    ['apply without a count', ['--apply'], undefined],
+    [
+      'apply with dry-run',
+      ['--apply', '--expect', '1', '--dry-run'],
+      undefined,
+    ],
+    ['an unknown platform origin', [], 'https://platform.example.invalid'],
+  ])('sends nothing for %s', async (_label, flags, platform) => {
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    const args = parseArgs(['admin', 'redeliver', address, ...flags]);
+
+    await expect(
+      runMailAdmin(args.positionals, args.flags, (baseUrl) => ({
+        baseUrl: baseUrl ?? platform ?? 'https://tuturuuu.com',
+        fetch,
+      }))
+    ).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects a report that carries message content', async () => {
+    await expect(
+      redeliver([], { ...report, subject: 'synthetic marker' })
+    ).rejects.toThrow();
+  });
 });

@@ -106,6 +106,7 @@ export const argumentFlags: ReadonlySet<string> = new Set([
   'exclude-issues',
   'exec',
   'execution-mode',
+  'expect',
   'expect-stream',
   'expected-revision',
   'expense',

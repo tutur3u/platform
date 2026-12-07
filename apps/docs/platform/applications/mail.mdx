@@ -1259,6 +1259,44 @@ path only for a delegable mailbox outside the employee lifecycle.
 
 Coverage: `mail-admin.test.ts` and `mail-admin-operations.sql`.
 
+### Redeliver from catch-all
+
+Mail that reached the catch-all because its recipient had no active mailbox can
+be moved into that mailbox once normal routing delivers to it. It is never
+forwarded.
+
+```sh
+ttr mail admin redeliver <address>                       # dry run
+ttr mail admin redeliver <address> --apply --expect <n>  # n = actionable
+```
+
+- Scope: inbound `catch_all` messages whose stored envelope recipient equals the
+  address exactly. To/Cc headers and partial matches never select a message.
+- Operator: a `ttr` CLI session of a verified Tuturuuu staff root admin with the
+  required MFA. Apply also needs an MFA proof from the last 600 seconds, or it
+  answers 403 `mfa_step_up_required`: run `ttr auth step-up` first. A dry run
+  does not need a fresh proof.
+- Target: the active personal mailbox at that address, proven by the employee
+  record or by its owner's confirmed login. The run is refused unless the inbound
+  resolver returns it as the exact route. Each message is resolved again and
+  skipped on any other result. Nothing is provisioned or reactivated.
+- Delivery: the stored MIME is verified against its digest and ingested with a
+  delivery id of recipient plus digest, so a repeat run adds nothing. Only a
+  copy with the same digest counts as delivered. A message that shares just the
+  Message-ID, sender or subject is skipped as `message_id_conflict`. The
+  original receive time is kept. The target mailbox's sender blocks, forwarding,
+  automatic labels and new-mail notifications apply as for any delivery.
+- Archive: only after the delivered copy is verified, the catch-all copy is
+  archived for that mailbox's members. Nothing is deleted. `restore` on the
+  message undoes the archive.
+- Audit: one `private.mail_redelivery_audit` row per source message, with actor,
+  operation id, source and target ids, raw digest, archived members and time.
+- Output: counts and shapes only. A run examines up to `--limit` messages
+  (default 50, maximum 100); repeat until `actionable` is 0.
+- The route answers 503 while the database objects are not deployed.
+
+Coverage: `redeliver.test.ts` and `mail-catch-all-redelivery.sql`.
+
 ## CI and deployment
 
 Mail qualification and Cloudflare publication use `mail-cloudflare.yaml` and
