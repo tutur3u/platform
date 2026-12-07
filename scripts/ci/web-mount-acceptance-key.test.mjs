@@ -73,12 +73,16 @@ test('the pinned runner key verifies a matching signed-in receipt', async () => 
   await verify(runner, pinned, reader().read);
 });
 
-test('the unpinned source placeholder refuses every activation before reads', async () => {
-  assert.equal(ACCEPTANCE_KEY_FINGERPRINT, 'UNPINNED');
+test('the pinned source fingerprint rejects placeholders, prefixes, and foreign keys before reads', async () => {
+  assert.equal(
+    ACCEPTANCE_KEY_FINGERPRINT,
+    'sha256:GAq5nvHAI3yOiWXu9AVYerPWrgZdTWqZkaWwxZ5kEjA='
+  );
+  assert.match(ACCEPTANCE_KEY_FINGERPRINT, /^sha256:[A-Za-z0-9+/]{43}=$/u);
   const { calls, read } = reader();
   await assert.rejects(
     verify(runner, undefined, read),
-    /not pinned in source/u
+    /does not match the pinned fingerprint/u
   );
   for (const placeholder of ['', 'UNPINNED', 'sha256:', pinned.slice(0, -2)])
     await assert.rejects(verify(runner, placeholder, read), /not pinned/u);

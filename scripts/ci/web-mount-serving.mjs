@@ -23,10 +23,10 @@ export const WEB_ACTIVE_MOUNTS_BINDING = 'TUTURUUU_WEB_ACTIVE_MOUNTS';
  * GitHub merges environment and repository variables into one `vars`
  * context, so a job cannot prove which scope supplied
  * VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY; this pin binds the key at the exact
- * source SHA instead. Until a reviewed commit pins the minted key, the
- * placeholder refuses every Web mount activation.
+ * source SHA instead.
  */
-export const ACCEPTANCE_KEY_FINGERPRINT = 'UNPINNED';
+export const ACCEPTANCE_KEY_FINGERPRINT =
+  'sha256:GAq5nvHAI3yOiWXu9AVYerPWrgZdTWqZkaWwxZ5kEjA=';
 const FINGERPRINT = /^sha256:[A-Za-z0-9+/]{43}=$/u;
 
 export function acceptanceKeyFingerprint(key) {
