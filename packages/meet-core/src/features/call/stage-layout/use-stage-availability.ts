@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import { useLiveActivities } from '../hooks/use-live-activities';
 import { browsableTools } from '../tools/use-meet-tools';
 import { allowedToolIds, isActivityAvailable } from './availability';
 
@@ -23,6 +24,14 @@ export function useStageAvailability({
   classroom: boolean;
   tools: { available: boolean; activitiesOnly: boolean };
 }) {
+  // Only entries the room lists as live, and kinds granted to this person,
+  // open past the room's tool visibility; the key keeps ids stable between
+  // snapshots that change nothing here.
+  const liveApi = useLiveActivities();
+  const liveKey = liveApi
+    ? [...liveApi.openable, ...liveApi.granted].join('|')
+    : '';
+  const liveIds = useMemo(() => (liveKey ? liveKey.split('|') : []), [liveKey]);
   const [summoned, setSummoned] = useState<readonly string[]>([]);
   const browsable = browsableTools({
     available: tools.available,
@@ -43,8 +52,9 @@ export function useStageAvailability({
         board,
         classroom,
         toolIds,
+        liveIds,
       }),
-    [live, collaboration, board, classroom, toolIds]
+    [live, collaboration, board, classroom, toolIds, liveIds]
   );
   const summon = useCallback(
     (activityId: string) =>

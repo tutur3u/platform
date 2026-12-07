@@ -1,9 +1,10 @@
-import type {
-  MeetLiveActivityStartGrant,
-  MeetLiveActivityStartGrants,
-  MeetLiveRoomActivity,
-  MeetRealtimePresence,
-  MeetRealtimeServerMessage,
+import {
+  type MeetLiveActivityStartGrant,
+  type MeetLiveActivityStartGrants,
+  type MeetLiveRoomActivity,
+  type MeetRealtimePresence,
+  type MeetRealtimeServerMessage,
+  meetLiveActivityIdSchema,
 } from '@tuturuuu/realtime/meet';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
 
@@ -149,4 +150,35 @@ export function liveHereCount(state: LiveActivitiesView, activityId: string) {
       .length,
     total: people.length,
   };
+}
+
+/** Whether `activityId` is one the room can start or list for everyone. */
+export function isLiveActivityId(activityId: string) {
+  return meetLiveActivityIdSchema.safeParse(activityId).success;
+}
+
+/**
+ * The live entries this person may join whatever the room's tool visibility:
+ * everything the room lists, except the Tuturuuu Whiteboard for a guest,
+ * who reaches it only through the guest whiteboard switch.
+ */
+export function openableLiveIds(state: LiveActivitiesView) {
+  const self = state.selfUserId
+    ? state.participants[state.selfUserId]
+    : undefined;
+  const guest = isGuestPresence(self);
+  return selectLiveActivities(state)
+    .map((entry) => entry.id)
+    .filter((id) => !(guest && id === 'board'));
+}
+
+/**
+ * The activity kinds a start grant lets this person start for everyone.
+ * Hosts and co-hosts already see every kind, so they have none here.
+ */
+export function grantedStartIds(state: LiveActivitiesView) {
+  if (!liveActivitiesEnabled(state) || canRunRoomActivities(state)) return [];
+  return Object.keys(state.roomActivities?.grant ?? {}).filter(
+    (id) => isLiveActivityId(id) && canStartActivityKind(state, id)
+  );
 }

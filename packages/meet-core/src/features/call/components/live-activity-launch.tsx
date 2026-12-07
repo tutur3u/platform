@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { LiveActivitiesApi } from '../hooks/use-live-activities';
+import { isLiveActivityId } from '../lib/live-activities-state';
 import { ActivityGrantPopover } from './activity-grant-popover';
 
 /**
@@ -21,6 +22,7 @@ export function LiveActivityLaunch({
   activityId,
   label,
   active,
+  startOnly = false,
   onOpen,
 }: {
   live: LiveActivitiesApi;
@@ -29,13 +31,18 @@ export function LiveActivityLaunch({
   label: string;
   /** The activity is open for this person. */
   active: boolean;
+  /** Reached only through a start grant: it cannot be opened just for this person. */
+  startOnly?: boolean;
   onOpen: () => void;
 }) {
   const t = useTranslations('meet.call.activities');
   const [starting, setStarting] = useState(false);
   const entry = live.entryOf(activityId);
-  const opens = !!entry || active || live.canOpenPersonal;
-  const startable = !entry && live.canStart(activityId);
+  // Classroom entries, such as Breakouts, are not room activities and have
+  // no live entry, start or grant.
+  const roomActivity = isLiveActivityId(activityId);
+  const opens = !!entry || (!startOnly && (active || live.canOpenPersonal));
+  const startable = roomActivity && !entry && live.canStart(activityId);
   const start = () => {
     setStarting(true);
     live
@@ -47,7 +54,7 @@ export function LiveActivityLaunch({
   const openLabel = t('open_named', { name: label });
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {live.runs && (
+      {live.runs && roomActivity && (
         <ActivityGrantPopover
           label={label}
           grant={live.grantOf(activityId)}
@@ -82,7 +89,7 @@ export function LiveActivityLaunch({
         >
           {t(entry ? 'join' : 'open')}
         </Button>
-      ) : (
+      ) : startOnly ? null : (
         <Tooltip>
           <TooltipTrigger asChild>
             {/* A disabled button gets no pointer events; the wrapper keeps the reason reachable. */}

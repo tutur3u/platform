@@ -1,7 +1,7 @@
 'use client';
 
 import type { MeetLiveRoomActivity } from '@tuturuuu/realtime/meet';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { LiveActivityActions } from '../lib/live-activity-actions';
 import {
   activityGrant,
@@ -10,9 +10,11 @@ import {
   canRunRoomActivities,
   canStartActivityKind,
   grantableParticipants,
+  grantedStartIds,
   type LiveActivitiesView,
   liveActivitiesEnabled,
   liveHereCount,
+  openableLiveIds,
   selectLiveActivities,
 } from '../lib/live-activities-state';
 
@@ -55,8 +57,15 @@ export function useLiveActivitiesBridge(
     state;
   const { participants, settings } = state;
   const personalActivities = settings.personalActivities;
+  // The snapshot this hook last published, so only its own is ever cleared.
+  const published = useRef<Snapshot | null>(null);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      if (published.current && current === published.current)
+        syncLiveActivities(null);
+      published.current = null;
+      return;
+    }
     const snapshot: Snapshot = {
       actions,
       view: {
@@ -69,10 +78,8 @@ export function useLiveActivitiesBridge(
         settings: { personalActivities },
       },
     };
+    published.current = snapshot;
     syncLiveActivities(snapshot);
-    return () => {
-      if (current === snapshot) syncLiveActivities(null);
-    };
   }, [
     enabled,
     actions,
@@ -84,6 +91,16 @@ export function useLiveActivitiesBridge(
     participants,
     personalActivities,
   ]);
+  // Snapshot updates replace the store in place; it clears only when the
+  // call unmounts or live activities turn off above.
+  useEffect(
+    () => () => {
+      if (published.current && current === published.current)
+        syncLiveActivities(null);
+      published.current = null;
+    },
+    []
+  );
 }
 
 export type LiveActivitiesApi = LiveActivityActions & {
@@ -91,6 +108,10 @@ export type LiveActivitiesApi = LiveActivityActions & {
   /** Host or co-host: runs every live activity and sets start grants. */
   runs: boolean;
   canOpenPersonal: boolean;
+  /** Live entries this person may join, even where the room hides its tools. */
+  openable: readonly string[];
+  /** Kinds a start grant lets this person start, though they cannot browse them. */
+  granted: readonly string[];
   canStart: (activityId: string) => boolean;
   canRun: (entry: MeetLiveRoomActivity | undefined) => boolean;
   entryOf: (activityId: string) => MeetLiveRoomActivity | undefined;
@@ -120,6 +141,8 @@ export function useLiveActivities(): LiveActivitiesApi | null {
       live,
       runs: canRunRoomActivities(view),
       canOpenPersonal: canOpenPersonalActivities(view),
+      openable: openableLiveIds(view),
+      granted: grantedStartIds(view),
       canStart: (activityId) => canStartActivityKind(view, activityId),
       canRun: (entry) => canRunLiveEntry(view, entry),
       entryOf: (activityId) => live.find((entry) => entry.id === activityId),

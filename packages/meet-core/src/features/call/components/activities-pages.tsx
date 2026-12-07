@@ -48,6 +48,8 @@ export type ActivityTile = {
   page?: (close: () => void) => ReactNode;
   /** Whether the overview grid lists it; its sidebar entry always shows. */
   listed?: boolean;
+  /** Offered only as Start for everyone, through a start grant. */
+  startOnly?: boolean;
 };
 
 function OpenBadge() {
@@ -77,7 +79,7 @@ function LaunchButton({
   const t = useTranslations('meet.call.activities');
   const { legacyAllowed, navigation } = useContext(ActivitiesNavigationContext);
   const live = useLiveActivities();
-  if (!tile.open && !tile.page) return null;
+  if (!tile.open && !tile.page && !tile.startOnly) return null;
   if (live && tile.stageId && !tile.page)
     return (
       <LiveActivityLaunch
@@ -85,6 +87,7 @@ function LaunchButton({
         activityId={tile.stageId}
         label={tile.label}
         active={tile.active}
+        startOnly={tile.startOnly}
         onOpen={() => onLaunch(tile)}
       />
     );

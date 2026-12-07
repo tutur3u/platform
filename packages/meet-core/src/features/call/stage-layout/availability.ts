@@ -17,12 +17,18 @@ export interface ActivityAvailability {
   classroom: boolean;
   /** Ids of the registered tools. */
   toolIds: readonly string[];
+  /**
+   * Activities the room lists as live, or lets this person start through a
+   * grant. They open whatever the room's tool visibility is.
+   */
+  liveIds?: readonly string[];
 }
 
 export function isActivityAvailable(
   activityId: string,
   availability: ActivityAvailability
 ) {
+  if (availability.liveIds?.includes(activityId)) return true;
   if (activityId === BOARD_ACTIVITY)
     return availability.board ?? availability.collaboration;
   if (activityId === PROGRAMMING_ACTIVITY || activityId === DOCUMENT_ACTIVITY)

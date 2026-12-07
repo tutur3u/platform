@@ -23,13 +23,14 @@ import {
   DOCUMENT_ACTIVITY,
   PROGRAMMING_ACTIVITY,
   toolActivityId,
+  toolIdOf,
 } from '../stage-layout/activity-ids';
 import {
   ActivityDockPresence,
   type ActivityPresencePerson,
 } from '../stage-layout/activity-presence';
 import { useActivitiesRequest } from '../stage-layout/activities-request';
-import type { MeetToolDefinition } from '../tools/registry';
+import { findMeetTool, type MeetToolDefinition } from '../tools/registry';
 import { ActivitiesDialog } from './activities-dialog';
 import { mergeActivityTiles } from './activities-merge';
 import type { ActivityNavigation } from './activity-launch-control';
@@ -39,6 +40,7 @@ import {
   type ActivityTile,
 } from './activities-pages';
 import type { ActivityEntry } from './call-activities';
+import { withLiveTiles } from './live-activity-tiles';
 import { controlPillClass } from './control-button';
 
 export type { ActivityTile } from './activities-pages';
@@ -206,9 +208,46 @@ export function ActivitiesMenu({
       icon: Timer,
     },
   };
-  const listed = merged
+  const catalog = merged
     ? mergeActivityTiles(entries, mergedCopy, { penBoardFirst })
     : entries;
+  // Live entries and granted kinds stay listed where the room hides its tools.
+  const listed = withLiveTiles(catalog, liveActivities, (stageId) => {
+    const toolId = toolIdOf(stageId);
+    if (toolId) {
+      const tool = findMeetTool(toolId);
+      return (
+        tool && {
+          label: toolLabel(tool),
+          icon: tool.icon,
+          active: openToolIds.includes(tool.id),
+          open: () => onTool(tool.id),
+        }
+      );
+    }
+    if (stageId === BOARD_ACTIVITY)
+      return {
+        label: collaborationT('board'),
+        icon: Presentation,
+        active: !!boardAction?.active,
+        open: boardAction?.toggle,
+      };
+    if (stageId === PROGRAMMING_ACTIVITY)
+      return {
+        label: programmingT('coding'),
+        icon: CodeXml,
+        active: !!collaboration?.programming.active,
+        open: collaboration?.programming.toggle,
+      };
+    if (stageId === DOCUMENT_ACTIVITY)
+      return {
+        label: collaborationT('document'),
+        icon: FileText,
+        active: !!collaboration?.document.active,
+        open: collaboration?.document.toggle,
+      };
+    return undefined;
+  });
   const tiles = listed.map((tile) => ({
     ...tile,
     description: tile.description ?? describe(tile.id),
