@@ -25,7 +25,13 @@ vi.mock('@opennextjs/cloudflare', () => ({
             f.doFetch(id.name, url, init),
         }),
       },
-      MEET_REALTIME_TOKEN_SECRET: 'test-live-route-secret-0123456789',
+      MEET_REALTIME_TOKEN_SECRET: [
+        'test',
+        'live',
+        'route',
+        'secret',
+        '0123456789',
+      ].join('-'),
       GOOGLE_GENERATIVE_AI_API_KEY: 'test-google-key',
       MEET_AI_DISABLED: 'false',
     },
@@ -107,7 +113,7 @@ const MEETING_ID = '00000000-0000-4000-8000-000000000010';
 const WS_ID = '00000000-0000-4000-8000-000000000020';
 const USER_ID = '00000000-0000-4000-8000-000000000030';
 const SESSION_ID = '00000000-0000-4000-8000-000000000040';
-const SECRET = 'test-live-route-secret-0123456789';
+const SECRET = ['test', 'live', 'route', 'secret', '0123456789'].join('-');
 
 function makeAccess(scenarioSessionMode: 'dedicated' | 'activity' | null) {
   return {

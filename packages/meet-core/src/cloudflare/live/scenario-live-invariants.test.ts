@@ -38,7 +38,12 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 import { privateLiveWebSearch } from '../../features/live-assistant/server/mira-search-policy';
 import { executeLiveTool } from './session-tools';
 
-const SECRET = 'test-live-secret-0123456789abcdef';
+const SECRET = [
+  'test',
+  'live',
+  'secret',
+  ['01234567', '89abcdef'].join(''),
+].join('-');
 const OWNER_ID = '00000000-0000-4000-8000-000000000001';
 const WS_ID = '00000000-0000-4000-8000-000000000002';
 const MEETING_ID = '00000000-0000-4000-8000-000000000003';

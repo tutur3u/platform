@@ -287,3 +287,8 @@ bc96e939a32a89f8ae5fecd76fb279a1bfa80289:apps/web/src/app/api/v1/mastermind/flee
 fc1a6d873a4af88538d59cf78006eecda9a14726:packages/sdk/src/cli/upskii/settings-payload.test.ts:generic-api-key:114
 # Synthetic board-presence test key literal in Meet UX slice-1 (Iris FP IRIS-SEC-FP-20261203-gitleaks-67097f5157; literal replaced by concatenation). Exact fingerprint only.
 67097f5157920c7566cf0145d24864e96dc7a16e:packages/realtime/src/meet/presence-board.test.ts:generic-api-key:94
+
+# IRIS-SEC-FP-20261208-gitleaks-f5b3efe863: synthetic test fixtures in a mocked env
+f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/cloudflare/live/scenario-live-invariants.test.ts:generic-api-key:41
+f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-live/[meetingId]/scenario-route.test.ts:generic-api-key:28
+f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-live/[meetingId]/scenario-route.test.ts:generic-api-key:110
