@@ -149,8 +149,13 @@ ids to prove nothing moved while signing, and prints the receipts object for
 2. Land a commit that pins the new fingerprint in
    `ACCEPTANCE_KEY_FINGERPRINT`. From that merge, receipts signed by the old key
    fail the pin check.
-3. Delete the old key. To revoke without a replacement, delete the secret: the
-   signer answers `misconfigured` and the placeholder pin refuses activation.
+3. Delete the old key. To revoke without a replacement, delete the signer
+   secrets (`MOUNT_ACCEPTANCE_SIGNING_KEY` and `MOUNT_ACCEPTANCE_CALLER_KEY`) so
+   the signer answers `misconfigured` and stops issuing signatures, remove
+   `VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY` from the `web-vinext-production-publish`
+   environment, and/or reset `ACCEPTANCE_KEY_FINGERPRINT` to `'UNPINNED'` by a
+   reviewed commit so the verifier refuses every receipt (including unexpired
+   receipts or receipts signed by a leaked copy of the key).
 
 ## Tests
 
