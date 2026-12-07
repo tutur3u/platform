@@ -98,11 +98,28 @@ describe('Parley live activity', () => {
     expect(result.broadcast).toMatchObject([
       {
         type: 'activity.snapshot',
-        snapshot: { parley: { scenario, scenarioId, claims: [] } },
+        snapshot: {
+          parley: {
+            scenario,
+            scenarioId,
+            phase: 'briefing',
+            source: 'host',
+            claims: [],
+          },
+        },
       },
     ]);
-    const byCohost = send(room(), cohost, { kind: 'parley.present', scenario });
+    const byCohost = send(room(), cohost, {
+      kind: 'parley.present',
+      scenario: { ...scenario, category: null, briefing: '' },
+      source: 'session',
+    });
     expect(refusal(byCohost)).toBeUndefined();
+    expect(byCohost.state.liveActivities?.parley).toMatchObject({
+      phase: 'briefing',
+      source: 'session',
+      scenario: { category: null, briefing: '' },
+    });
   });
 
   it('refuses a participant presenting', () => {
@@ -192,16 +209,36 @@ describe('Parley live activity', () => {
     expect(released.state.liveActivities?.parley?.claims).toEqual([]);
   });
 
-  it('refuses a claim made for an earlier scenario and resets claims on present', () => {
+  it('treats identical re-present as idempotent and resets claims when scenario or role order changes', () => {
     const { state, scenarioId } = presented();
     const claimed = send(state, guest, {
       kind: 'parley.claim',
       scenarioId,
       role: 'Buyer',
     }).state;
-    const again = send(claimed, host, { kind: 'parley.present', scenario });
+    const inLive = send(claimed, host, {
+      kind: 'parley.phase',
+      scenarioId,
+      phase: 'live',
+    }).state;
+    const idempotent = send(inLive, host, { kind: 'parley.present', scenario });
+    expect(idempotent.state.liveActivities?.parley).toMatchObject({
+      scenarioId,
+      phase: 'live',
+      source: 'host',
+      claims: [{ participantId: guest.userId, role: 'Buyer' }],
+    });
+    const reorderedRoles = {
+      ...scenario,
+      roles: [...scenario.roles].reverse(),
+    };
+    const again = send(inLive, host, {
+      kind: 'parley.present',
+      scenario: reorderedRoles,
+    });
     const next = again.state.liveActivities?.parley;
     expect(next?.scenarioId).not.toBe(scenarioId);
+    expect(next?.phase).toBe('briefing');
     expect(next?.claims).toEqual([]);
     expect(
       refusal(
@@ -212,6 +249,125 @@ describe('Parley live activity', () => {
         })
       )
     ).toBe('activity_parley_scenario_changed');
+  });
+
+  it('enforces manager-only parley.phase transitions fenced by scenarioId', () => {
+    expect(
+      refusal(
+        send(room(), host, {
+          kind: 'parley.phase',
+          scenarioId: crypto.randomUUID(),
+          phase: 'live',
+        })
+      )
+    ).toBe('activity_parley_unavailable');
+    const { state, scenarioId } = presented();
+    const claimed = send(state, guest, {
+      kind: 'parley.claim',
+      scenarioId,
+      role: 'Buyer',
+    }).state;
+    expect(
+      refusal(
+        send(claimed, guest, {
+          kind: 'parley.phase',
+          scenarioId,
+          phase: 'live',
+        })
+      )
+    ).toBe('permission_denied');
+    expect(
+      refusal(
+        send(claimed, host, {
+          kind: 'parley.phase',
+          scenarioId: crypto.randomUUID(),
+          phase: 'live',
+        })
+      )
+    ).toBe('activity_parley_scenario_changed');
+    const live = send(claimed, cohost, {
+      kind: 'parley.phase',
+      scenarioId,
+      phase: 'live',
+    });
+    expect(live.state.liveActivities?.parley).toMatchObject({
+      scenarioId,
+      phase: 'live',
+      claims: [{ participantId: guest.userId, role: 'Buyer' }],
+    });
+    const debrief = send(live.state, host, {
+      kind: 'parley.phase',
+      scenarioId,
+      phase: 'debrief',
+    });
+    expect(debrief.state.liveActivities?.parley?.phase).toBe('debrief');
+    const samePhase = send(debrief.state, host, {
+      kind: 'parley.phase',
+      scenarioId,
+      phase: 'debrief',
+    });
+    expect(samePhase.broadcast).toEqual([]);
+  });
+
+  it('fences parley.present(null) clear against stale scenarioId and refuses revoked managers', () => {
+    const { state, scenarioId } = presented();
+    const staleClear = send(state, host, {
+      kind: 'parley.present',
+      scenario: null,
+      scenarioId: crypto.randomUUID(),
+    });
+    expect(refusal(staleClear)).toBe('activity_parley_scenario_changed');
+    expect(staleClear.state.liveActivities?.parley?.scenarioId).toBe(
+      scenarioId
+    );
+    const matchingClear = send(state, host, {
+      kind: 'parley.present',
+      scenario: null,
+      scenarioId,
+    });
+    expect(matchingClear.state.liveActivities?.parley).toEqual({
+      scenario: null,
+      scenarioId: null,
+      claims: [],
+    });
+    const revokedCohost = {
+      ...cohost,
+      scopes: cohost.scopes.filter((scope) => scope !== 'class:cohost'),
+    };
+    expect(
+      refusal(
+        send(state, revokedCohost, {
+          kind: 'parley.phase',
+          scenarioId,
+          phase: 'live',
+        })
+      )
+    ).toBe('permission_denied');
+  });
+
+  it('enforces per-account activity rate limits on parley commands', () => {
+    let state = presented().state;
+    const scenarioId = state.liveActivities?.parley?.scenarioId;
+    expect(scenarioId).toBeDefined();
+    if (!scenarioId) throw new Error('Expected scenarioId');
+    for (let i = 0; i < 20; i++) {
+      const next = send(state, guest, {
+        kind: 'parley.claim',
+        scenarioId,
+        role: i % 2 === 0 ? 'Buyer' : 'Seller',
+      });
+      expect(refusal(next)).toBeUndefined();
+      state = next.state;
+    }
+    expect(
+      refusal(
+        send(state, guest, {
+          kind: 'parley.claim',
+          scenarioId,
+          role: 'Buyer',
+        })
+      )
+    ).toBe('activity_rate_limited');
   });
 
   it('refuses a claim with no scenario and clears on end', () => {

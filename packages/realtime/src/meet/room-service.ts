@@ -162,7 +162,10 @@ const roomCommand = z.union([
     }),
     z.object({ action: z.literal('recording.read'), sessionId: z.uuid() }),
     z.object({ action: z.literal('recording.authorize'), sessionId: z.uuid() }),
-    z.object({ action: activities.activityAction }),
+    z.object({
+      action: activities.activityAction,
+      requireSeated: z.literal(true).optional(),
+    }),
     z.object({
       action: z.literal('ai.reserve'),
       messageId: z.string().max(200),

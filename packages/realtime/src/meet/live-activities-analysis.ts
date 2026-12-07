@@ -322,6 +322,13 @@ export const isActivityAction = <T extends { action: string }>(
 ): message is Extract<T, { action: z.infer<typeof activityAction> }> =>
   activityAction.safeParse(message.action).success;
 
+export const activitiesAuthorizeCommand = z
+  .object({
+    action: z.literal('activities.authorize'),
+    requireSeated: z.literal(true).optional(),
+  })
+  .strict();
+
 const prepareAnalysis = z.object({ requestId: z.uuid() });
 
 /** Analysis needs current presence and participant-management authority. */
@@ -355,10 +362,14 @@ export function activityReply(
     return { state, body: { error: 'Meeting has ended' }, status: 409 };
   const action = activityAction.parse((input as { action?: unknown }).action);
   const forbidden = { state, body: { error: 'Forbidden' }, status: 403 };
-  if (action === 'activities.authorize')
+  if (action === 'activities.authorize') {
+    const parsedAuthorize = activitiesAuthorizeCommand.safeParse(input);
+    if (!parsedAuthorize.success)
+      return { state, body: { error: 'Invalid request' }, status: 400 };
     return admitted && canMeetRealtimeRunActivities(token)
       ? { state, body: { ok: true, admitted: true } }
       : forbidden;
+  }
   if (!manager) return forbidden;
   if (action === 'activities.assessment.analysis.authorize')
     return { state, body: { ok: true, admitted: true } };

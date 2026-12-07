@@ -382,6 +382,7 @@ function applyActivity(
       return { ...state, icebreaker: { ...icebreaker, responses } };
     }
     case 'parley.present':
+    case 'parley.phase':
     case 'parley.claim': {
       const parley = state.parley ?? EMPTY_LIVE_PARLEY;
       const next = applyLiveParley(parley, command, participantId);

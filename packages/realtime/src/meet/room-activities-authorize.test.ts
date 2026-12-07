@@ -115,13 +115,64 @@ describe('roomService activities.authorize', () => {
     expect(res.body).toEqual({ error: 'Forbidden' });
   });
 
+  it('refuses a departed approved co-host when requireSeated is true (INV-14)', () => {
+    const cohostToken = makeToken({
+      userId: COHOST,
+      accountId: COHOST,
+      role: 'speaker',
+      scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
+    });
+    const departedRoom = makeRoom({
+      approvedTokens: [cohostToken],
+      departedIds: [COHOST],
+    });
+    expect(departedRoom.approved?.[COHOST]).toBeDefined();
+    expect(Object.keys(departedRoom.presence)).toHaveLength(0);
+    const res = roomService(departedRoom, cohostToken, {
+      action: 'activities.authorize',
+      requireSeated: true,
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('admits a currently seated co-host when requireSeated is true (INV-14)', () => {
+    const cohostToken = makeToken({
+      userId: COHOST,
+      accountId: COHOST,
+      role: 'speaker',
+      scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
+    });
+    const seatedRoom = makeRoom({
+      approvedTokens: [cohostToken],
+      presentIds: [COHOST],
+    });
+    const res = roomService(seatedRoom, cohostToken, {
+      action: 'activities.authorize',
+      requireSeated: true,
+    });
+    expect(res.status).toBeUndefined();
+    expect(res.body).toEqual({ ok: true, admitted: true });
+  });
+
   it('refuses an approved host who has departed the room', () => {
     const hostToken = makeToken();
-    const res = roomService(
-      makeRoom({ approvedTokens: [hostToken], departedIds: [HOST] }),
-      hostToken,
-      { action: 'activities.authorize' }
-    );
+    const base = makeRoom({ approvedTokens: [hostToken], departedIds: [HOST] });
+    const room: RoomServiceState = {
+      ...base,
+      approved: {
+        ...base.approved,
+        [HOST]: {
+          userId: HOST,
+          displayName: 'Host',
+          admittedAt: Date.parse(NOW),
+        },
+      },
+    };
+    expect(room.approved?.[HOST]).toBeDefined();
+    expect(Object.keys(room.presence)).toHaveLength(0);
+    const res = roomService(room, hostToken, {
+      action: 'activities.authorize',
+    });
     expect(res.status).toBe(403);
   });
 
@@ -142,6 +193,49 @@ describe('roomService activities.authorize', () => {
       { action: 'activities.authorize' }
     );
     expect(res.status).toBe(409);
+  });
+
+  it('refuses a co-host whose prior approval was revoked even when requireSeated is omitted (INV-14)', () => {
+    const cohostToken = makeToken({
+      userId: COHOST,
+      accountId: COHOST,
+      role: 'speaker',
+      scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
+    });
+    const base = makeRoom({ approvedTokens: [cohostToken] });
+    const revoked: RoomServiceState = {
+      ...base,
+      presence: {},
+      deniedAutoAdmission: [COHOST],
+      deniedAt: { [COHOST]: Date.now() + 10_000 },
+    };
+    const res = roomService(revoked, cohostToken, {
+      action: 'activities.authorize',
+    });
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects invalid requireSeated values with 400 (INV-14)', () => {
+    const state = makeRoom({ presentIds: [HOST] });
+    expect(
+      roomService(state, makeToken(), {
+        action: 'activities.authorize',
+        requireSeated: false,
+      }).status
+    ).toBe(400);
+    expect(
+      roomService(state, makeToken(), {
+        action: 'activities.authorize',
+        requireSeated: 'true',
+      }).status
+    ).toBe(400);
+    expect(
+      roomService(state, makeToken(), {
+        action: 'activities.authorize',
+        requireSeated: true,
+        extra: 1,
+      }).status
+    ).toBe(400);
   });
 
   it('returns 409 when the meeting has ended', () => {
