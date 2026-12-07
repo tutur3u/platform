@@ -7,8 +7,10 @@ import {
   type MeetRoomSnapshot,
 } from '../../../packages/realtime/src/meet';
 import { meetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
+import { signMeetRealtimeToken } from '../../../packages/realtime/src/meet/token';
 import { MeetRoomDurableObject, type MeetRoomEnv } from './room-do';
 import { MEET_CLASS_COHOST_SCOPE } from '../../../packages/realtime/src/meet/room-admins';
+import { createMeetRealtimeServer } from './server';
 import {
   getRoom,
   type MeetWebSocket,
@@ -408,6 +410,141 @@ test('the local Bun server projects the full Q&A view for an outside co-host', (
     assert.ok(wires[0]!.includes('"upvoteCount":2'));
   } finally {
     rooms.delete(ROOM);
+    if (previous === undefined) delete process.env.MEET_REALTIME_TOKEN_SECRET;
+    else process.env.MEET_REALTIME_TOKEN_SECRET = previous;
+  }
+});
+
+test('the local Bun server applies withMeetRoomAdmin on open, frames and delivery', async () => {
+  const previous = process.env.MEET_REALTIME_TOKEN_SECRET;
+  process.env.MEET_REALTIME_TOKEN_SECRET = SECRET;
+  const bunRoom = `${ROOM}:bun-admin`;
+  const server = createMeetRealtimeServer({
+    port: 0,
+    mediaCleanupDisabled: true,
+  });
+  const sockets: WebSocket[] = [];
+  const connect = (payload: ReturnType<typeof tokenFor>) =>
+    new Promise<{ ws: WebSocket; frames: MeetRealtimeServerMessage[] }>(
+      (resolve, reject) => {
+        const frames: MeetRealtimeServerMessage[] = [];
+        const signed = signMeetRealtimeToken(payload, SECRET);
+        const ws = new WebSocket(
+          `ws://localhost:${server.port}/realtime?token=${encodeURIComponent(signed)}`
+        );
+        sockets.push(ws);
+        ws.addEventListener('message', (event) => {
+          frames.push(
+            JSON.parse(String(event.data)) as MeetRealtimeServerMessage
+          );
+        });
+        ws.addEventListener('open', () => resolve({ ws, frames }));
+        ws.addEventListener('error', () => reject(new Error('ws error')));
+      }
+    );
+  const waitFor = async (
+    frames: MeetRealtimeServerMessage[],
+    predicate: (frame: MeetRealtimeServerMessage) => boolean
+  ) => {
+    const deadline = Date.now() + 2_000;
+    while (Date.now() < deadline) {
+      const hit = frames.find(predicate);
+      if (hit) return hit;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('Timed out waiting for frame');
+  };
+  try {
+    const hostToken = { ...tokenFor('host'), roomId: bunRoom };
+    const memberToken = { ...tokenFor('member'), roomId: bunRoom };
+    const forgedGuestHost = {
+      ...tokenFor('guest'),
+      roomId: bunRoom,
+      role: 'host' as const,
+      scopes: getMeetRealtimeScopesForRole('host'),
+    };
+    const hostConn = await connect(hostToken);
+    await waitFor(
+      hostConn.frames,
+      (f) => f.type === 'ready' && f.admission === 'admitted'
+    );
+    const memberConn = await connect(memberToken);
+    await waitFor(
+      memberConn.frames,
+      (f) => f.type === 'ready' && f.admission === 'admitted'
+    );
+    const guestConn = await connect(forgedGuestHost);
+    const guestReady = await waitFor(
+      guestConn.frames,
+      (f) => f.type === 'ready'
+    );
+    // Forged guest host is downgraded by withMeetRoomAdmin before admitOrHold.
+    assert.equal(
+      guestReady.type === 'ready' && guestReady.admission,
+      'waiting'
+    );
+
+    // Dynamically appoint member as co-host; handleMessage resolves withMeetRoomAdmin.
+    hostConn.ws.send(
+      JSON.stringify({
+        type: 'participant.roomAdmin',
+        userId: memberToken.userId,
+        admin: true,
+        requestId: 'appoint',
+      })
+    );
+    await waitFor(
+      hostConn.frames,
+      (f) => f.type === 'participant.roomAdmin' && f.requestId === 'appoint'
+    );
+    memberConn.ws.send(
+      JSON.stringify({
+        type: 'room.settings.update',
+        settings: { micsLocked: true },
+        requestId: 'cohost-lock',
+      })
+    );
+    const locked = await waitFor(
+      memberConn.frames,
+      (f) => f.type === 'room.settings' && f.requestId === 'cohost-lock'
+    );
+    assert.equal(
+      locked.type === 'room.settings' && locked.settings.micsLocked,
+      true
+    );
+
+    // Revoke member and verify the next frame is refused.
+    hostConn.ws.send(
+      JSON.stringify({
+        type: 'participant.roomAdmin',
+        userId: memberToken.userId,
+        admin: false,
+        requestId: 'revoke',
+      })
+    );
+    await waitFor(
+      hostConn.frames,
+      (f) => f.type === 'participant.roomAdmin' && f.requestId === 'revoke'
+    );
+    memberConn.ws.send(
+      JSON.stringify({
+        type: 'room.settings.update',
+        settings: { micsLocked: false },
+        requestId: 'revoked-unlock',
+      })
+    );
+    const refused = await waitFor(
+      memberConn.frames,
+      (f) => f.type === 'error' && f.requestId === 'revoked-unlock'
+    );
+    assert.equal(
+      refused.type === 'error' && refused.error,
+      'permission_denied'
+    );
+  } finally {
+    for (const ws of sockets) ws.close();
+    await server.stop(true);
+    rooms.delete(bunRoom);
     if (previous === undefined) delete process.env.MEET_REALTIME_TOKEN_SECRET;
     else process.env.MEET_REALTIME_TOKEN_SECRET = previous;
   }

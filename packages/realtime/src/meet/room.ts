@@ -498,7 +498,7 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
     }
     // Viewers outside the workspace never receive other people's account ids.
     if (isMeetViewerScopedFrame(message)) {
-      const viewer = attachmentOf(socket)?.token;
+      const viewer = tokenOf(socket);
       if (!viewer) return;
       const viewed = meetFrameForViewer(message, viewer, accountAlias);
       if (viewed !== message) wire = viewerWire(message, viewed, viewer);
@@ -605,9 +605,16 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
 
   function sendToManagers(messages: MeetRealtimeServerMessage[]) {
     if (!messages.length) return;
+    const state = read();
+    if (state.ended) return;
     for (const socket of sockets()) {
       const token = tokenOf(socket);
-      if (!token) continue;
+      if (
+        !token ||
+        !state.presence[token.userId] ||
+        state.waiting[token.userId]
+      )
+        continue;
       for (const message of messages)
         if (receivesMeetManagerMessage(token, message)) sendTo(socket, message);
     }

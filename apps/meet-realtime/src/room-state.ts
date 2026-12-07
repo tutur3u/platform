@@ -6,6 +6,7 @@ import {
   type MeetRoomSnapshot,
   receivesMeetManagerMessage,
   receivesMeetToolFrame,
+  withMeetRoomAdmin,
 } from '../../../packages/realtime/src/meet';
 import { createMeetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
 import { meetFrameForViewer } from '../../../packages/realtime/src/meet/room-viewer-identity';
@@ -42,8 +43,8 @@ const accountAlias = createMeetRoomAccountAlias(
 export function send(ws: MeetWebSocket, message: MeetRealtimeServerMessage) {
   // The same rule as the Durable Object: private activity views and the board
   // reach only people admitted at this moment, in a room that has not ended.
-  const { token } = ws.data;
-  const snapshot = rooms.get(token.roomId)?.snapshot ?? NO_ROOM;
+  const snapshot = rooms.get(ws.data.token.roomId)?.snapshot ?? NO_ROOM;
+  const token = withMeetRoomAdmin(snapshot, ws.data.token);
   if (!receivesMeetToolFrame(snapshot, token, message)) return;
   // Viewers outside the workspace never receive other people's account ids.
   ws.send(JSON.stringify(meetFrameForViewer(message, token, accountAlias)));
@@ -108,12 +109,16 @@ export function sendToManagers(
   messages: MeetRealtimeServerMessage[]
 ) {
   if (!messages.length) return;
+  const snapshot = rooms.get(roomId)?.snapshot ?? NO_ROOM;
+  if (snapshot.ended) return;
   // The same rule as the Durable Object: the activity view also reaches
   // workspace co-hosts, and nothing else for managers does.
   eachClient(roomId, (client) => {
+    const token = withMeetRoomAdmin(snapshot, client.data.token);
+    if (!snapshot.presence[token.userId] || snapshot.waiting[token.userId])
+      return;
     for (const message of messages)
-      if (receivesMeetManagerMessage(client.data.token, message))
-        send(client, message);
+      if (receivesMeetManagerMessage(token, message)) send(client, message);
   });
 }
 

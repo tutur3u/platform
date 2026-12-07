@@ -121,6 +121,83 @@ describe('the host stays above co-hosts', () => {
       }
     });
 
+    it(`refuses the ${name} removing or forgetting the host by accountId`, async () => {
+      const hostAccountId = host.accountId!;
+      expect(hostAccountId).not.toBe(host.userId);
+      const base = await room();
+      const state = {
+        ...base,
+        approved: {
+          ...base.approved,
+          [hostAccountId]: { userId: hostAccountId, displayName: 'Host' },
+        },
+      };
+      const removed = await frame(state, coHost, remove(hostAccountId));
+      expect(errorOf(removed)).toBe('permission_denied');
+      expect(removed.state.presence[host.userId]).toBeDefined();
+      expect(removed.disconnect).toEqual([]);
+      expect(removed.state.deniedAutoAdmission ?? []).not.toContain(
+        hostAccountId
+      );
+      expect(
+        removed.state.selfCapture?.revoked?.[hostAccountId]
+      ).toBeUndefined();
+
+      const forgotten = await frame(state, coHost, {
+        type: 'admission.forget',
+        userId: hostAccountId,
+        requestId: 'forget',
+      });
+      expect(errorOf(forgotten)).toBe('permission_denied');
+      expect(forgotten.state.approved?.[hostAccountId]).toBeDefined();
+
+      const settingsOverride = await frame(
+        state,
+        coHost,
+        settingsFrame({ mediaOverrides: { [hostAccountId]: { mic: false } } })
+      );
+      expect(errorOf(settingsOverride)).toBe('permission_denied');
+
+      const hostWaitingId = '7a1c2e3f-4b5d-4e6f-8a9b-000000000099';
+      const withHostWaiter = {
+        ...state,
+        waiting: {
+          ...state.waiting,
+          [hostWaitingId]: {
+            userId: hostWaitingId,
+            accountId: hostAccountId,
+            displayName: 'Host phone',
+            role: 'speaker' as const,
+            requestedAt: now,
+          },
+        },
+      };
+      const deniedWaiter = await frame(withHostWaiter, coHost, {
+        type: 'admission.decide',
+        userId: hostWaitingId,
+        admit: false,
+        requestId: 'deny-host-waiter',
+      });
+      expect(errorOf(deniedWaiter)).toBe('permission_denied');
+      expect(deniedWaiter.state.presence[host.userId]).toBeDefined();
+      expect(deniedWaiter.disconnect).toEqual([]);
+
+      const { [host.userId]: _offlineHost, ...withoutHostPresence } =
+        state.presence;
+      const offlineHostState = {
+        ...state,
+        presence: withoutHostPresence,
+        lifecycle: {
+          version: 1 as const,
+          hadConnection: true,
+          ownerAccountId: hostAccountId,
+        },
+      };
+      expect(
+        errorOf(await frame(offlineHostState, coHost, remove(hostAccountId)))
+      ).toBe('permission_denied');
+    });
+
     it(`refuses the ${name} ending the call for everyone`, async () => {
       const result = await frame(await room(), coHost, endRoom);
       expect(errorOf(result)).toBe('permission_denied');

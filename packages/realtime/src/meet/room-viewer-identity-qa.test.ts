@@ -268,4 +268,43 @@ describe('socket delivery of the full Q&A view', () => {
     expect(wire(other)).toContain(account.otherOutside);
     expect(wire(memberCohost)).toContain(account.otherOutside);
   });
+
+  it('aliases viewer-scoped frames for guest sockets carrying a forged host role claim', () => {
+    const forgedAnonymous = meetRealtimeTokenPayloadSchema.parse({
+      userId: crypto.randomUUID(),
+      guest: true,
+      role: 'host',
+      admission: 'lobby',
+      exp: 2_000_000_000,
+      meetingId: '20000000-0000-4000-8000-000000000001',
+      wsId: '30000000-0000-4000-8000-000000000001',
+      roomId: ROOM,
+      scopes: getMeetRealtimeScopesForRole('host'),
+    });
+    const forgedExternal = meetRealtimeTokenPayloadSchema.parse({
+      ...token(account.outsideCohost, 'lobby', 'host'),
+      participantKind: 'guest',
+    });
+    const { sockets, delivery, wire } = moderatorRoom([
+      forgedAnonymous,
+      forgedExternal,
+    ]);
+    const chatFrame: MeetRealtimeServerMessage = {
+      type: 'chat.message',
+      id: crypto.randomUUID(),
+      body: 'hello',
+      createdAt: '2026-11-28T08:00:00.000Z',
+      displayName: 'Host',
+      accountId: account.host,
+      userId: crypto.randomUUID(),
+    };
+    delivery.sendToSocket(sockets[0]!, [chatFrame]);
+    delivery.sendToSocket(sockets[1]!, [chatFrame]);
+    for (const forged of [forgedAnonymous, forgedExternal]) {
+      expect(realIds(wire(forged), forged.accountId)).toEqual([]);
+      expect(wire(forged)).toContain(
+        meetRoomAccountAlias(SECRET, ROOM, account.host)
+      );
+    }
+  });
 });

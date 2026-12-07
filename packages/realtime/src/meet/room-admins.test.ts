@@ -250,4 +250,94 @@ describe('room admins', () => {
     expect(acting.role).toBe('speaker');
     expect(acting.scopes).not.toContain('participants:manage');
   });
+
+  it('clears roomAdmin and canManageParticipants when a waiting co-host is revoked before admission', () => {
+    let state = assign(room(), creator, member, true).state;
+    state = send(state, creator, {
+      type: 'room.settings.update',
+      settings: { micsLocked: true },
+    }).state;
+    state = send(state, creator, {
+      type: 'admission.forget',
+      userId: member.userId,
+    }).state;
+    const lobbyDevice = {
+      ...token(12, 'speaker'),
+      accountId: member.accountId,
+      admission: 'lobby' as const,
+    };
+    state = admitOrHold(
+      state,
+      withMeetRoomAdmin(state, lobbyDevice),
+      now
+    ).state;
+    expect(state.waiting[lobbyDevice.userId]?.roomAdmin).toBe(true);
+    expect(state.waiting[lobbyDevice.userId]?.canManageParticipants).toBe(true);
+
+    // Revoke by account key while the second device waits in the lobby.
+    state = send(state, creator, {
+      type: 'participant.roomAdmin',
+      key: member.accountId!,
+      admin: false,
+      requestId: 'revoke-lobby',
+    }).state;
+    expect(state.roomAdmins).toEqual([]);
+    expect(state.waiting[lobbyDevice.userId]?.roomAdmin).toBeUndefined();
+    expect(
+      state.waiting[lobbyDevice.userId]?.canManageParticipants
+    ).toBeUndefined();
+
+    state = decideRoomAdmission(
+      state,
+      { type: 'admission.decide', userId: lobbyDevice.userId, admit: true },
+      creator,
+      now
+    ).state;
+    const admitted = state.presence[lobbyDevice.userId]!;
+    expect(admitted.roomAdmin).toBeUndefined();
+    expect(admitted.canManageParticipants).toBeUndefined();
+    expect(isMeetMediaLocked(state.settings, admitted, 'audio')).toBe(true);
+    expect(publishMic(state, lobbyDevice).reply[0]).toMatchObject({
+      error: 'publish_not_allowed',
+    });
+
+    // Even if stale waiting flags existed without roomAdmins, admission derives authority from roomAdmins.
+    const staleDevice = {
+      ...token(13, 'speaker'),
+      accountId: other.accountId,
+      admission: 'lobby' as const,
+    };
+    state = {
+      ...state,
+      waiting: {
+        ...state.waiting,
+        [staleDevice.userId]: {
+          userId: staleDevice.userId,
+          accountId: staleDevice.accountId,
+          displayName: 'Stale',
+          role: 'speaker',
+          requestedAt: now,
+          roomAdmin: true,
+          canManageParticipants: true,
+        },
+      },
+    };
+    state = decideRoomAdmission(
+      state,
+      { type: 'admission.decide', userId: staleDevice.userId, admit: true },
+      creator,
+      now
+    ).state;
+    expect(state.presence[staleDevice.userId]?.roomAdmin).toBeUndefined();
+    expect(
+      state.presence[staleDevice.userId]?.canManageParticipants
+    ).toBeUndefined();
+    expect(
+      isMeetMediaLocked(
+        state.settings,
+        state.presence[staleDevice.userId]!,
+        'audio'
+      )
+    ).toBe(true);
+  });
 });

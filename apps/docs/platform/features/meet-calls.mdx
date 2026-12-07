@@ -350,7 +350,7 @@ root invokes its preload and redirects to the monorepo test suite instead.
   Muting, removing, overriding media for or forgetting the admission of the
   host, or of any device on the host's account or the room owner's account,
   is refused (`targetsHostFromCoHost`, which reads the target from presence,
-  the lobby and the room lifecycle, never from a token). A co-host's Summon or
+  the lobby, the supplied target id and the room lifecycle, never from a token). A co-host's Summon or
   Follow start reaches every host device as an ask, whatever the room's
   auto-accept setting. [Co-host parity regression
   coverage](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-cohost-parity.test.ts).

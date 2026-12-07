@@ -247,10 +247,13 @@ export function applyRoomControl(
     message.type !== 'room.title.update' &&
     !!state.presence[token.userId] &&
     canMeetRealtimeLeadActivities(token);
-  const target =
+  const targets =
     message.type === 'room.mediaOverride' || message.type === 'admission.forget'
-      ? message.userId
-      : undefined;
+      ? [message.userId]
+      : message.type === 'room.settings.update' &&
+          message.settings.mediaOverrides
+        ? Object.keys(message.settings.mediaOverrides)
+        : [];
   if (
     (requiresPresence && (!state.presence[token.userId] || lacksCapability)) ||
     (!requiresPresence &&
@@ -258,7 +261,7 @@ export function applyRoomControl(
       !coHostControl &&
       !renamesAsCoHost &&
       !setsAssistantLanguage) ||
-    (target !== undefined && targetsHostFromCoHost(state, token, target))
+    targets.some((target) => targetsHostFromCoHost(state, token, target))
   )
     return denied(
       state,

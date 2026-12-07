@@ -242,6 +242,30 @@ describe('roomService activities.assessment.analysis', () => {
     }
   });
 
+  it('refuses an outside-workspace co-host (participantKind: guest)', () => {
+    const state = answered([guest.userId]);
+    const outsideCohost = {
+      ...server(cohost),
+      participantKind: 'guest' as const,
+      admission: 'lobby' as const,
+    };
+    for (const action of [
+      'activities.assessment.analysis.authorize',
+      'activities.assessment.analysis',
+      'activities.assessment.analysis.prepare',
+    ]) {
+      const result = roomService(state, outsideCohost, {
+        action,
+        ...(action.endsWith('.prepare')
+          ? { requestId: crypto.randomUUID() }
+          : {}),
+      });
+      expect(result.status).toBe(403);
+      expect(result.state.assessmentAnalysis).toBeUndefined();
+      expect(JSON.stringify(result.body)).not.toContain('private reasoning');
+    }
+  });
+
   it('answers a present host with the current input at prompt preparation', () => {
     const reserved = roomService(answered([guest.userId]), server(host), {
       action: 'activities.assessment.analysis',

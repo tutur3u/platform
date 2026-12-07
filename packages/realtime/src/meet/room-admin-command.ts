@@ -38,14 +38,23 @@ export function applyRoomAdminCommand(
   )
     return denied(state, 'permission_denied', requestId);
   const person = message.userId ? state.presence[message.userId] : undefined;
+  const waiter =
+    !person && !admin && message.userId
+      ? state.waiting[message.userId]
+      : undefined;
+  const waiterKey = waiter ? meetRoomAdminKey(waiter) : undefined;
   // A stored grant can be revoked by its key while its holder is offline.
   const key = person
     ? meetRoomAdminKey(person)
     : !admin && message.key && state.roomAdmins?.includes(message.key)
       ? message.key
-      : undefined;
+      : waiterKey && state.roomAdmins?.includes(waiterKey)
+        ? waiterKey
+        : undefined;
   if (!key) return denied(state, 'participant_not_found', requestId);
   if (person && (!person.accountId || !canReceiveMeetRoomAdmin(person)))
+    return denied(state, 'permission_denied', requestId);
+  if (waiter && !canReceiveMeetRoomAdmin(waiter))
     return denied(state, 'permission_denied', requestId);
   const listed = state.roomAdmins?.includes(key) ?? false;
   if (!admin && person?.roomAdmin && !listed)
@@ -58,7 +67,23 @@ export function applyRoomAdminCommand(
   };
   // The host receives the key needed to revoke an offline grant.
   const reply = [{ ...event, key, ...(requestId ? { requestId } : {}) }];
-  if (listed === admin && (!person || !!person.roomAdmin === admin))
+  const matchesWaiting = (entry: (typeof state.waiting)[string]) =>
+    canReceiveMeetRoomAdmin(entry) &&
+    (entry.accountId === key ||
+      entry.userId === key ||
+      (message.userId !== undefined && entry.userId === message.userId));
+  const hasWaitingUpdate = Object.values(state.waiting).some(
+    (entry) =>
+      matchesWaiting(entry) &&
+      (admin
+        ? !entry.roomAdmin || !entry.canManageParticipants
+        : !!entry.roomAdmin || !!entry.canManageParticipants)
+  );
+  if (
+    listed === admin &&
+    (!person || !!person.roomAdmin === admin) &&
+    !hasWaitingUpdate
+  )
     return outcome(state, { reply });
   const roomAdmins = admin
     ? listed
@@ -73,7 +98,27 @@ export function applyRoomAdminCommand(
     const { roomAdmin: _drop, ...rest } = entry;
     presence[id] = admin ? { ...entry, roomAdmin: true } : rest;
   }
-  const next: MeetRoomSnapshot = { ...state, roomAdmins, presence };
+  const waiting = hasWaitingUpdate ? { ...state.waiting } : state.waiting;
+  if (hasWaitingUpdate) {
+    for (const [id, entry] of Object.entries(state.waiting)) {
+      if (!matchesWaiting(entry)) continue;
+      if (admin) {
+        waiting[id] = {
+          ...entry,
+          roomAdmin: true,
+          canManageParticipants: true,
+        };
+      } else {
+        const {
+          roomAdmin: _dropAdmin,
+          canManageParticipants: _dropManage,
+          ...rest
+        } = entry;
+        waiting[id] = rest;
+      }
+    }
+  }
+  const next: MeetRoomSnapshot = { ...state, roomAdmins, presence, waiting };
   if (admin || !next.settings)
     return outcome(next, {
       reply,

@@ -13,6 +13,7 @@ import { type MeetClassFeatures, meetClassFeatures } from './class-features';
 import { classTimerServerMessage, presentClassTimer } from './class-timer';
 import type { MeetRealtimeClientMessage } from './messages';
 import { canMeetRealtimeManageParticipants } from './permissions';
+import { isMeetRoomAdminGranted, targetsHostFromCoHost } from './room-admins';
 import { roomChatVisibleTo, stampChatFirstJoin } from './room-chat-history';
 import type {
   MeetRealtimePresence,
@@ -99,7 +100,9 @@ function decideParticipant(
   const waiting = { ...state.waiting };
   delete waiting[targetId];
 
-  if (!admit)
+  if (!admit) {
+    if (targetsHostFromCoHost(state, token, targetId))
+      return denied(state, 'permission_denied', requestId);
     return denyLobbyAccount(state, accountId, {
       bansGuest: !!pending.guest && !!state.settings?.skipLobby,
       decidedBy: userId,
@@ -107,6 +110,7 @@ function decideParticipant(
       now,
       features,
     });
+  }
 
   if (state.budget) state = startRoomBudget(state, token, nowMs);
   const role = pending.role;
@@ -116,11 +120,17 @@ function decideParticipant(
   state = startRoomBudget(state, token, nowMs);
   const admittedKind =
     pending.participantKind ?? (pending.guest ? 'guest' : 'member');
+  const roomAdmin =
+    !pending.guest &&
+    (state.eventRoom
+      ? !!pending.roomAdmin
+      : isMeetRoomAdminGranted(state, accountId));
+  const canManageParticipants =
+    roomAdmin ||
+    (!pending.guest && !pending.roomAdmin && !!pending.canManageParticipants);
   const person: MeetRealtimePresence = {
-    ...(pending.canManageParticipants ? { canManageParticipants: true } : {}),
-    ...(pending.roomAdmin && !pending.guest
-      ? { roomAdmin: true as const }
-      : {}),
+    ...(canManageParticipants ? { canManageParticipants: true } : {}),
+    ...(roomAdmin ? { roomAdmin: true as const } : {}),
     ...(pending.participantKind === 'guest'
       ? { participantKind: 'guest' as const }
       : {}),

@@ -69,10 +69,6 @@ describe('Follow & Summon on the client follow the room activity lead', () => {
       role: 'speaker' as const,
       classRole: 'cohost' as const,
     },
-    'participant manager': {
-      role: 'speaker' as const,
-      canManageParticipants: true,
-    },
   };
   for (const [name, rights] of Object.entries(leads))
     it(`allows the ${name} to summon, lead and close an activity`, async () => {
@@ -99,6 +95,10 @@ describe('Follow & Summon on the client follow the room activity lead', () => {
     });
 
   const others = {
+    'participant manager': {
+      role: 'speaker' as const,
+      canManageParticipants: true,
+    },
     participant: { role: 'speaker' as const },
     viewer: { role: 'viewer' as const },
   };

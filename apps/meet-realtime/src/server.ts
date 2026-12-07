@@ -20,6 +20,7 @@ import {
   pruneMeetPresence,
   releaseParticipant,
   remoteMeetTracks,
+  withMeetRoomAdmin,
 } from '../../../packages/realtime/src/meet';
 import { hasMeetMediaContextConflict } from '../../../packages/realtime/src/meet/room-media-role';
 import { publicationCleanupKey } from '../../../packages/realtime/src/meet/room-tracks';
@@ -111,7 +112,7 @@ async function handleMessage(
     {
       message: parsed.data,
       now: new Date().toISOString(),
-      token: ws.data.token,
+      token: withMeetRoomAdmin(room.snapshot, ws.data.token),
       requireAdmission: true,
     },
     {
@@ -276,8 +277,8 @@ export function createMeetRealtimeServer(
         });
       },
       open(ws) {
-        const { token } = ws.data;
-        const room = getRoom(token.roomId);
+        const room = getRoom(ws.data.token.roomId);
+        const token = withMeetRoomAdmin(room.snapshot, ws.data.token);
         room.clients.add(ws);
 
         const outcome = admitOrHold(

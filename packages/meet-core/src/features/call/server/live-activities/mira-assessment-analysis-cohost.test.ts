@@ -306,4 +306,40 @@ describe("a co-host's assessment analysis", () => {
     expect(f.credits).not.toHaveBeenCalled();
     expect(f.billed).not.toHaveBeenCalled();
   });
+
+  it('is refused by the room for an outside-workspace co-host before checking credits', async () => {
+    f.credits.mockImplementation(async () => allowance(100));
+    const outsideId = '00000000-0000-4000-8000-0000000000e5';
+    const outsideToken = {
+      ...token(outsideId),
+      participantKind: 'guest' as const,
+      admission: 'lobby' as const,
+    };
+    room = { ...room, roomAdmins: [coHost, outsideId] };
+    room = admitOrHold(room, outsideToken, new Date().toISOString()).state;
+    f.call.mockImplementation(
+      async (access: { user: { id: string } }, command: unknown) => {
+        const current =
+          access.user.id === outsideId ? outsideToken : token(access.user.id);
+        const result = roomService(room, current, command);
+        room = result.state;
+        if ((result.status ?? 200) >= 400)
+          throw Object.assign(new Error('room refused'), {
+            status: result.status,
+          });
+        return result.body;
+      }
+    );
+    await expect(
+      analyzeMeetAssessment(
+        {
+          ...coHostAccess,
+          user: { id: outsideId },
+        } as never,
+        { locale: 'en' }
+      )
+    ).rejects.toMatchObject({ status: 403 });
+    expect(f.credits).not.toHaveBeenCalled();
+    expect(f.billed).not.toHaveBeenCalled();
+  });
 });

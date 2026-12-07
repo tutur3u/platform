@@ -54,7 +54,7 @@ export function meetRoomAdminKey(
 /** Whether an attendee can receive a meeting-scoped admin grant. */
 export function canReceiveMeetRoomAdmin(person: {
   guest?: boolean;
-  role: string;
+  role?: string;
 }) {
   return !person.guest && person.role !== 'host';
 }
@@ -149,7 +149,7 @@ export function targetsHostFromCoHost(
   if (token.role === 'host') return false;
   const target = state.presence[targetUserId] ?? state.waiting?.[targetUserId];
   if (state.presence[targetUserId]?.role === 'host') return true;
-  const account = target?.accountId;
+  const account = target?.accountId ?? targetUserId;
   if (!account) return false;
   return (
     account === state.lifecycle?.ownerAccountId ||

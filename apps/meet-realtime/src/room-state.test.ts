@@ -20,7 +20,11 @@ const COHOST = [...getMeetRealtimeScopesForRole('speaker'), 'class:cohost'];
 const frame = (value: unknown) => value as MeetRealtimeServerMessage;
 
 /** A connected local socket that records the types of the frames it gets. */
-function connect(role: 'host' | 'speaker', scopes: readonly string[]) {
+function connect(
+  role: 'host' | 'speaker',
+  scopes: readonly string[],
+  guest?: boolean
+) {
   const token = meetRealtimeTokenPayloadSchema.parse({
     roomId: ROOM,
     wsId: crypto.randomUUID(),
@@ -28,6 +32,7 @@ function connect(role: 'host' | 'speaker', scopes: readonly string[]) {
     userId: crypto.randomUUID(),
     role,
     scopes,
+    ...(guest ? { guest: true } : {}),
     exp: 2_000_000_000,
   });
   const frames: string[] = [];
@@ -80,11 +85,18 @@ test('the local transport sends private activity frames only to people admitted 
   const host = connect('host', getMeetRealtimeScopesForRole('host'));
   const cohost = connect('speaker', COHOST);
   const guest = connect('speaker', getMeetRealtimeScopesForRole('speaker'));
+  const forged = connect('speaker', COHOST);
+  const forgedGuestHost = connect(
+    'host',
+    getMeetRealtimeScopesForRole('host'),
+    true
+  );
   // Connected with the co-host scope, but still in the waiting room.
   const waiting = connect('speaker', COHOST);
   const { snapshot } = getRoom(ROOM);
+  snapshot.roomAdmins = [cohost.userId, waiting.userId];
   const presence = snapshot.presence as Record<string, unknown>;
-  for (const person of [host, cohost, guest])
+  for (const person of [host, cohost, guest, forged, forgedGuestHost])
     presence[person.userId] = { userId: person.userId };
   (snapshot.waiting as Record<string, unknown>)[waiting.userId] = {
     userId: waiting.userId,
@@ -94,9 +106,11 @@ test('the local transport sends private activity frames only to people admitted 
   const notice = frame({ type: 'room.title.changed', title: 'Managers' });
   sendToManagers(ROOM, [view, notice]);
   assert.deepEqual(host.frames, ['activity.host', 'room.title.changed']);
-  // A workspace co-host gets the activity view and no other manager notice.
-  assert.deepEqual(cohost.frames, ['activity.host']);
+  // Granted co-hosts receive manager notices; forged tokens without a room grant do not.
+  assert.deepEqual(cohost.frames, ['activity.host', 'room.title.changed']);
   assert.deepEqual(guest.frames, []);
+  assert.deepEqual(forged.frames, []);
+  assert.deepEqual(forgedGuestHost.frames, []);
   // Someone waiting gets nothing, whatever scopes their token carries.
   assert.deepEqual(waiting.frames, []);
   sendToUser(ROOM, waiting.userId, [frame({ type: 'activity.mine' })]);
