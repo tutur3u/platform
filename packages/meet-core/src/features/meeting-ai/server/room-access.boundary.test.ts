@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -99,6 +99,21 @@ function workspaceSources() {
   return { root, files };
 }
 
+/**
+ * A tracked path's contents, or null when the working tree has no file there
+ * (deleted, or a directory such as a submodule). Reads once, with no prior
+ * existence check.
+ */
+function readTrackedSource(full: string) {
+  try {
+    return readFileSync(full, 'utf8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'EISDIR') return null;
+    throw error;
+  }
+}
+
 function isPolicyModule(file: string) {
   return (
     file === POLICY_MODULE ||
@@ -154,11 +169,8 @@ describe('room-state boundary', () => {
     const { root, files } = workspaceSources();
     const found = new Map<string, string[]>();
     for (const file of files) {
-      const full = path.join(root, file);
-      if (statSync(full, { throwIfNoEntry: false })?.isFile() !== true)
-        continue;
-      const source = readFileSync(full, 'utf8');
-      if (!source.includes('room-state')) continue;
+      const source = readTrackedSource(path.join(root, file));
+      if (!source?.includes('room-state')) continue;
       const refs = endpointReferences(source);
       if (refs.length) found.set(file, refs);
     }
