@@ -292,3 +292,5 @@ fc1a6d873a4af88538d59cf78006eecda9a14726:packages/sdk/src/cli/upskii/settings-pa
 f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/cloudflare/live/scenario-live-invariants.test.ts:generic-api-key:41
 f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-live/[meetingId]/scenario-route.test.ts:generic-api-key:28
 f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-live/[meetingId]/scenario-route.test.ts:generic-api-key:110
+# IRIS-SEC-FP-20261208-gitleaks-654a83ca6b: public Worker version id used as a negative parse fixture.
+654a83ca6b2d859f00ac9db017fa4eba0b4fe3c5:scripts/ci/web-vinext-hosted-accept.test.mjs:generic-api-key:103
