@@ -72,6 +72,7 @@ const API_IDENTITY_ROUTES = [
   'api/v1/users/me/full-name/route.ts',
   'api/v1/users/me/hidden-workspaces/route.ts',
   'api/v1/users/me/hive-access/route.ts',
+  'api/v1/users/me/meetings/route.ts',
   'api/v1/users/me/profile/route.ts',
   'api/v1/users/me/workspaces/[wsId]/configs/[configId]/route.ts',
   'api/v1/users/sessions/[sessionId]/route.ts',

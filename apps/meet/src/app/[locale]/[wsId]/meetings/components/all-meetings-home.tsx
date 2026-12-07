@@ -123,21 +123,19 @@ function Controls({
     <div className="flex flex-wrap items-center justify-between gap-3">
       <ToggleGroup
         aria-label={t('tab_label')}
-        className="w-fit gap-0.5 bg-muted p-0.5"
+        className="w-fit"
         onValueChange={(value) => {
           if (value === 'upcoming' || value === 'past') onTabChange(value);
         }}
         size="sm"
         type="single"
         value={tab}
-        variant="default"
+        variant="segmented"
       >
-        <ToggleGroupItem className="px-3" value="upcoming">
+        <ToggleGroupItem value="upcoming">
           {t('section_upcoming')}
         </ToggleGroupItem>
-        <ToggleGroupItem className="px-3" value="past">
-          {t('section_past')}
-        </ToggleGroupItem>
+        <ToggleGroupItem value="past">{t('section_past')}</ToggleGroupItem>
       </ToggleGroup>
       {workspaces.length > 1 && (
         <div className="w-full md:w-64">
