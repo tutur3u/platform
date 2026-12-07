@@ -86,5 +86,90 @@ select is(
   'A late reservation for a cancelled turn leaves the workspace balance unchanged'
 );
 
+-- session_mode default, check constraint, and immutability trigger on private.parley_sessions.
+select ok(
+  not has_function_privilege('authenticated', 'private.parley_sessions_immutable_mode()', 'EXECUTE'),
+  'Immutability trigger function is not callable by authenticated clients'
+);
+insert into auth.users (id, email)
+values ('34000000-0000-4000-8000-000000001002', 'parley-mode-test@example.test')
+on conflict (id) do nothing;
+insert into private.parley_scenarios (
+  id, title, category, briefing, instructions, roles, rubric, enabled, created_by
+) values (
+  '34000000-0000-4000-8000-000000001040',
+  'Mode Test Scenario',
+  'Negotiation',
+  'Public briefing',
+  'Private instructions',
+  '[{"name":"Buyer","brief":"Private brief","controller":"human"}]'::jsonb,
+  'Private rubric',
+  true,
+  '34000000-0000-4000-8000-000000001002'
+);
+insert into private.parley_sessions (
+  meeting_id, scenario_id, scenario_revision, snapshot, created_by
+) values (
+  '34000000-0000-4000-8000-000000001011',
+  '34000000-0000-4000-8000-000000001040',
+  1,
+  '{"title":"Mode Test Scenario"}'::jsonb,
+  '34000000-0000-4000-8000-000000001002'
+);
+select is(
+  (select session_mode from private.parley_sessions where meeting_id = '34000000-0000-4000-8000-000000001011'),
+  'dedicated',
+  'parley_sessions.session_mode defaults to dedicated'
+);
+select throws_ok(
+  $$update private.parley_sessions set session_mode = 'activity' where meeting_id = '34000000-0000-4000-8000-000000001011'$$,
+  'P0001',
+  'parley_sessions mode and snapshot are immutable',
+  'Dedicated session_mode cannot be downgraded to activity'
+);
+select throws_ok(
+  $$update private.parley_sessions set snapshot = '{"title":"Mutated"}'::jsonb where meeting_id = '34000000-0000-4000-8000-000000001011'$$,
+  'P0001',
+  'parley_sessions mode and snapshot are immutable',
+  'parley_sessions snapshot is immutable after insert'
+);
+insert into public.workspace_meetings(id, ws_id, creator_id, name, time)
+values ('34000000-0000-4000-8000-000000001012', '34000000-0000-4000-8000-000000001010', '34000000-0000-4000-8000-000000001001', 'Activity mode fixture', now());
+insert into private.parley_sessions (
+  meeting_id, scenario_id, scenario_revision, snapshot, created_by, session_mode
+) values (
+  '34000000-0000-4000-8000-000000001012',
+  '34000000-0000-4000-8000-000000001040',
+  1,
+  '{"title":"Mode Test Scenario"}'::jsonb,
+  '34000000-0000-4000-8000-000000001002',
+  'activity'
+);
+select is(
+  (select session_mode from private.parley_sessions where meeting_id = '34000000-0000-4000-8000-000000001012'),
+  'activity',
+  'parley_sessions accepts activity session_mode on insert'
+);
+select throws_ok(
+  $$update private.parley_sessions set session_mode = 'dedicated' where meeting_id = '34000000-0000-4000-8000-000000001012'$$,
+  'P0001',
+  'parley_sessions mode and snapshot are immutable',
+  'Activity session_mode cannot be escalated to dedicated'
+);
+insert into public.workspace_meetings(id, ws_id, creator_id, name, time)
+values ('34000000-0000-4000-8000-000000001013', '34000000-0000-4000-8000-000000001010', '34000000-0000-4000-8000-000000001001', 'Invalid mode fixture', now());
+select throws_ok(
+  $$insert into private.parley_sessions (meeting_id, scenario_id, scenario_revision, snapshot, created_by, session_mode) values ('34000000-0000-4000-8000-000000001013', '34000000-0000-4000-8000-000000001040', 1, '{"title":"Mode Test Scenario"}'::jsonb, '34000000-0000-4000-8000-000000001002', 'invalid')$$,
+  '23514',
+  null,
+  'Invalid session_mode values are rejected by check constraint'
+);
+select throws_ok(
+  $$update private.parley_sessions set meeting_id = '34000000-0000-4000-8000-000000001013' where meeting_id = '34000000-0000-4000-8000-000000001011'$$,
+  'P0001',
+  'parley_sessions mode and snapshot are immutable',
+  'parley_sessions meeting_id is immutable after insert'
+);
+
 select * from finish();
 rollback;
