@@ -235,6 +235,32 @@ test(
       assert.deepEqual(secretLeaks(text), [], path);
     }
 
+    // The report sink through the Worker: accepted reports and the wrong
+    // method answer uncached, unindexed and unsniffed.
+    const body = '{"csp-report":{"effective-directive":"trusted-types"}}';
+    for (const [init, status] of [
+      [
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/csp-report',
+            'Content-Length': String(body.length),
+          },
+          body,
+        },
+        204,
+      ],
+      [{ method: 'GET' }, 405],
+    ]) {
+      const response = await call('/research/api/csp-report', init);
+      await response.arrayBuffer();
+      assert.equal(response.status, status, `csp-report ${init.method}`);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      if (status === 405) assert.equal(response.headers.get('allow'), 'POST');
+    }
+
     // Signed-in paths: a Supabase auth cookie and an app-session token make
     // the Worker read the provisioned secrets and call the upstream, which
     // fails; neither the response nor the Worker's output may carry them.
