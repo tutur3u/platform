@@ -3659,13 +3659,27 @@ Summon and the join behavior stay as described above.
   co-host, or a signed-in participant the activity's grant covers. With Just
   for me off, a participant's **Open** is locked for activities that are not
   live; live ones always open.
+  - **Rooms that show tools to hosts only** (the default `advancedTools`
+    value, and showcase rooms). Live entries and granted kinds are listed
+    there too, whoever the viewer is: a guest, an ungranted participant and a
+    granted starter still see and open what is live, and a granted starter
+    still sees **Start for everyone** for the kinds they were granted. For a
+    kind that is not live, a granted starter gets Start only, with no
+    personal **Open**. Nothing else opens: the entry must be in the room's
+    live list, or the kind covered by an active grant.
+  - **Whiteboard exception.** An anonymous guest, a signed-in non-member and
+    anyone whose presence has not reached the room yet reach a live
+    Whiteboard only while the guest whiteboard switch is on, because the
+    server holds them to it. With it off the entry is not listed for them.
+  - **Classroom entries** such as Breakouts are not room activities and show
+    neither **Start for everyone** nor the grant.
 - **Start grant.** Hosts and co-hosts see a settings button on each card that
   opens the activity's grant: **All**, then signed-in participants one by
   one with square checkboxes (a search box appears for longer lists). Guests,
   hosts and co-hosts are never listed. Each change replaces that activity's
   grant at once.
-- **Dock.** The Activities button shows the live count; there is no chip row
-  or banner.
+- **Dock.** The Activities button shows how many live entries the viewer can
+  open; there is no chip row or banner.
 - **Invite.** A Summon for a live activity shows an invite naming who
   started it, with Join and Not now. Not now only dismisses; the entry stays in Live in
   this call. Joining a room opens nothing on its own: the room's invite for
@@ -3673,8 +3687,11 @@ Summon and the join behavior stay as described above.
 - **In the activity.** A live activity's header shows Live and "N of M
   here". Whoever may run it (a host, a co-host or its signed-in starter) also
   gets **Send invite again** and **Close for everyone**, which asks for
-  confirmation; the starter returns to the call once it closes. Back to call
-  closes it for this person only, and the pane has no second close control.
+  confirmation; the starter returns to the call once it closes. Hosts and
+  co-hosts also get **Stop and close for everyone** in the same menu while a
+  poll or attempt runs, which ends it and then closes the activity. Back to
+  call closes it for this person only. A live pane has no window close
+  control, so it never shows a second close.
 - **Close.** People inside see who closed it with **Return now**, and return
   to the call after 10 seconds, unless the activity goes live again first.
 - **Settings.** Hosts and co-hosts get the Just for me switch
@@ -3686,14 +3703,17 @@ outside-workspace guest; a grant per activity; All never covering a guest;
 Just for me; the list replaced on each frame), `live-activities-panel.test.tsx`
 (panel actions per role, the dock count, a declined entry staying until Close
 for everyone, and the unchanged panel without the feature),
-`live-activities-hosts-mode.test.tsx` (guest, ungranted and granted
-participants joining, reopening and starting in a default hosts-only room),
+`live-activities-hosts-mode.test.tsx` (guest, signed-in non-member,
+ungranted and granted participants joining, reopening and starting in a
+default hosts-only room, with the guest whiteboard switch off and on),
 `live-activity-launch.test.tsx` (classroom entries offer no start or grant),
-`live-activity-header.test.tsx` (a starter's close returns them to the call),
+`live-activity-header.test.tsx` and `live-activity-header-stop.test.tsx` (a
+starter's close returns them to the call; a host's stop ends a running poll
+before it closes),
 `pane-chrome-live.test.tsx` (one close and one Back to call),
 `activity-grant-popover.test.tsx`, `use-live-activities.test.tsx`,
-`live-activity-inbox.test.tsx` (the 10 s return, Return now and a restart
-within it), `call-activity-settings-live.test.tsx` and
+`live-activity-inbox.test.tsx` and `use-navigation-inbox-live.test.tsx` (the
+10 s return, Return now and a restart within it), `call-activity-settings-live.test.tsx` and
 `use-join-activity.test.tsx`.
 
 ### Activity layout
