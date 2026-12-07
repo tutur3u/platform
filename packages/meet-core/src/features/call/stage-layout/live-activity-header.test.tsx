@@ -34,7 +34,11 @@ const participants = {
   [MEMBER]: person(MEMBER),
 };
 
-function mount(self: string, activityId = 'tool:polls') {
+function mount(
+  self: string,
+  activityId = 'tool:polls',
+  startedBy: string = HOST
+) {
   const actions = {
     startLiveActivity: vi.fn(() => Promise.resolve()),
     closeLiveActivity: vi.fn(() => Promise.resolve()),
@@ -47,7 +51,7 @@ function mount(self: string, activityId = 'tool:polls') {
       view: {
         settingsFeatures: ['liveActivities'],
         roomActivities: {
-          live: [{ id: 'tool:polls', startedBy: HOST, startedAt: 1 }],
+          live: [{ id: 'tool:polls', startedBy, startedAt: 1 }],
           grant: {},
         },
         selfUserId: self,
@@ -108,4 +112,37 @@ it('asks the host before closing for everyone', async () => {
   await waitFor(() =>
     expect(actions.closeLiveActivity).toHaveBeenCalledWith('tool:polls')
   );
+});
+
+it('returns a granted starter to the call after they close for everyone', async () => {
+  const { actions, onBack } = mount(MEMBER, 'tool:polls', MEMBER);
+  fireEvent.pointerDown(
+    screen.getByRole('button', { name: 'More options for Polls' }),
+    { button: 0, ctrlKey: false }
+  );
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: a.close_for_everyone })
+  );
+  fireEvent.click(screen.getByRole('button', { name: a.close_for_everyone }));
+  await waitFor(() =>
+    expect(actions.closeLiveActivity).toHaveBeenCalledWith('tool:polls')
+  );
+  await waitFor(() => expect(onBack).toHaveBeenCalledOnce());
+});
+
+it('keeps a starter in the pane when the room declines the close', async () => {
+  const { actions, onBack } = mount(MEMBER, 'tool:polls', MEMBER);
+  actions.closeLiveActivity.mockImplementation(() =>
+    Promise.reject(new Error('cooldown'))
+  );
+  fireEvent.pointerDown(
+    screen.getByRole('button', { name: 'More options for Polls' }),
+    { button: 0, ctrlKey: false }
+  );
+  fireEvent.click(
+    await screen.findByRole('menuitem', { name: a.close_for_everyone })
+  );
+  fireEvent.click(screen.getByRole('button', { name: a.close_for_everyone }));
+  await waitFor(() => expect(actions.closeLiveActivity).toHaveBeenCalled());
+  expect(onBack).not.toHaveBeenCalled();
 });

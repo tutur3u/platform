@@ -17,6 +17,7 @@ import {
   type ActivityPresencePerson,
   ActivityPresenceRow,
 } from './activity-presence';
+import { useLiveActivities } from '../hooks/use-live-activities';
 import { PaneWindowActions } from './activity-shell';
 import { useActivityStopControl } from './activity-stop';
 import { activityTone } from './activity-tones';
@@ -108,6 +109,9 @@ export function PaneChrome({
   const t = useTranslations('meet.call.stage_layout');
   const active = meta(pane.active);
   const stopControl = useActivityStopControl(pane.active, active.title);
+  // A live activity's header closes it with a confirmation and a Back to
+  // call, so the window's own close control would repeat both.
+  const liveHeader = !!useLiveActivities()?.entryOf(pane.active);
   const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
   const slotRef = useCallback(
     (element: HTMLElement | null) => onSlot(pane.id, element),
@@ -271,7 +275,7 @@ export function PaneChrome({
         <PaneWindowActions
           title={active.title}
           canMaximize={canMaximize}
-          canClose={!locked}
+          canClose={!locked && !liveHeader}
           maximized={maximized}
           fullscreen={fullscreen}
           onToggleFullscreen={

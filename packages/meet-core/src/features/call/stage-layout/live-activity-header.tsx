@@ -68,6 +68,8 @@ export function LiveActivityHeader({
     setBusy(false);
     setConfirming(false);
     if (accepted === false) toast.error(t('close_failed', { name: title }));
+    // The stage's own close leaves the pane; the starter's close does not.
+    else if (!onCloseForEveryone) onBack();
   };
   return (
     <div className="flex shrink-0 items-center gap-1">
