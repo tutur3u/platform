@@ -14,6 +14,11 @@ import {
 } from './web-vinext-sealed-artifact.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import {
+  acceptLeftoversInput,
+  formatAcceptLeftovers,
+  LEFTOVER_ACCEPT_REFUSED,
+} from './web-vinext-hosted-accept.mjs';
+import {
   loadFailedPublishReceipts,
   loadRollbackPlan,
   onceReceipts,
@@ -102,6 +107,7 @@ export function assertProtectedEnvironment(gh = ghCli) {
 
 export function resolveTriggerAdmission(env, gh = ghCli) {
   if (env.VINEXT_ROLLBACK_RUN_ID) {
+    acceptLeftoversInput(env, VINEXT_FAMILIES);
     const input = rollbackInput(env);
     assertProtectedEnvironment(gh);
     loadRollbackPlan(input, env.RUNNER_TEMP, gh);
@@ -126,6 +132,7 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
     const sha = independent ? env.VINEXT_SOURCE_SHA : env.VINEXT_PRODUCTION_SHA;
     const runId = env.VINEXT_SEAL_RUN_ID;
     const families = selectFamilies(env.VINEXT_FAMILIES).join(',');
+    const accepted = acceptLeftoversInput(env, families.split(','));
     admitPublish({ sha, runId, families, gh, independent });
     if (independent)
       requireAppReleaseCi({ appDir: 'apps/web', source: sha, gh });
@@ -134,6 +141,7 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
       sha,
       runId,
       families,
+      acceptLeftovers: formatAcceptLeftovers(accepted),
       ...(independent && { independent }),
     };
   }
@@ -277,6 +285,7 @@ const FAILURE_CHECKS = new Map([
   ['Version runtime parity failed', 'candidate-runtime'],
   ['Version script parity failed', 'candidate-script'],
   ['Version annotations differ', 'candidate-annotations'],
+  [LEFTOVER_ACCEPT_REFUSED, 'leftover-accept-refused'],
 ]);
 
 async function allOrFail(states, action) {
@@ -288,6 +297,8 @@ async function allOrFail(states, action) {
         state.evidence.failurePhase = state.evidence.status;
         const check = FAILURE_CHECKS.get(error?.message) ?? 'unclassified';
         state.evidence.failureCheck = check;
+        if (error?.leftoverAcceptance)
+          state.evidence.leftoverAcceptance = error.leftoverAcceptance;
         if (check === 'smoke-status') {
           const probe = smokeStatusProbe(state.target.family, error.probe);
           if (probe) state.evidence.failureProbe = probe;
@@ -416,6 +427,8 @@ export async function publishFamilies(
         version: before.version.id,
         deployment: before.deployment.id,
       };
+      if (before.acceptedLeftover)
+        state.evidence.leftoverAcceptance = before.acceptedLeftover;
       if (matchesDigest(state.target, before.version)) {
         await provider.verifyActive(
           state.target,
@@ -549,6 +562,7 @@ async function main(mode, env) {
           `families=${resolved.families}`,
           `independent_release=${resolved.independent === true}`,
           `rollback_run_id=${resolved.rollbackRunId ?? ''}`,
+          `accept_leftovers=${resolved.acceptLeftovers ?? ''}`,
         ].join('\n') + '\n'
       );
     }
@@ -581,11 +595,16 @@ async function main(mode, env) {
   mkdirSync(directory, { mode: 0o700 });
   assert.match(env.GITHUB_RUN_ID ?? '', /^[1-9]\d{0,19}$/u);
   const pinBranch = options.independent ? 'main' : 'production';
+  const acceptLeftovers = acceptLeftoversInput(
+    env,
+    selectFamilies(options.families)
+  );
   return publishFamilies(plan, {
     checkMounts: webMountPublicationCheck(plan, env),
     provider: cloudflareProvider({
       token,
       pinBranch,
+      acceptLeftovers,
       failedReceipts: onceReceipts(() =>
         loadFailedPublishReceipts({
           runnerTemp: env.RUNNER_TEMP,

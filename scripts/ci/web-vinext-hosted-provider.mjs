@@ -23,7 +23,10 @@ import {
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
-import { assertSecretSource } from './web-vinext-hosted-leftover.mjs';
+import {
+  assertLatestSource,
+  readVersionModules,
+} from './web-vinext-hosted-accept.mjs';
 import {
   assertOutputModules,
   readLiveModules,
@@ -34,6 +37,7 @@ import {
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
+const WORKERS_API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/workers/`;
 const ORIGIN = 'https://tuturuuu.com';
 const SHA = /^[0-9a-f]{40}$/u;
 const WRANGLER_VERSION = '4.152.0';
@@ -279,6 +283,7 @@ export function cloudflareProvider({
   smokeDelayMs = 6000,
   smokeWindowMs = SMOKE_WINDOW_MS,
   failedReceipts,
+  acceptLeftovers = {},
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -382,20 +387,24 @@ export function cloudflareProvider({
       settings,
       scriptSettings,
     });
-    // The projection check above compares secret names and types. Establish
-    // provenance from rollback and upload history because values are opaque.
-    if (
-      latestId !== versionId &&
-      current.resources.bindings.some(
-        ({ type }) => type === 'secret_text' || type === 'secret_key'
-      )
-    ) {
-      const recent = await request(family, 'versions?per_page=2');
-      await assertSecretSource(
-        { family, current, projected, projectedSha, history, recent },
-        failedReceipts
-      );
-    }
+    // Secret values are opaque: prove the latest version's secret source.
+    const acceptedLeftover = await assertLatestSource({
+      named: acceptLeftovers[family],
+      target,
+      current,
+      projected,
+      projectedSha,
+      history,
+      failedReceipts,
+      expectedModules: modules(target),
+      recent: () => request(family, 'versions?per_page=2'),
+      readModules: (id) =>
+        readVersionModules({
+          fetcher,
+          headers,
+          url: `${WORKERS_API}${worker(family)}/versions/${id}?include=modules`,
+        }),
+    });
     const before = {
       deployment,
       version: current,
@@ -404,6 +413,7 @@ export function cloudflareProvider({
       settings,
       scriptSettings,
       sha,
+      ...(acceptedLeftover && { acceptedLeftover }),
     };
     return { ...before, config: buildConfig(target, before) };
   }

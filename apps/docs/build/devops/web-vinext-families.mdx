@@ -273,7 +273,9 @@ artifact digest. It accepts the inactive version only if all of these hold:
 
 Each recovery clears one stopped run. A retry that stops again after its own
 upload leaves a second inactive version, and the publisher stops until that
-state is reconciled.
+state is reconciled. A family named in `accept_leftovers` skips this receipt
+path and needs the provider proof described in
+[Accepting named leftovers](#accepting-named-leftovers) instead.
 
 Version and settings parity still require matching secret binding names and
 types.
@@ -287,7 +289,8 @@ candidate IDs, stage and promotion IDs, verified time and rollback status. A
 failed family adds `failurePhase`, `failedAt` and a fixed `failureCheck` name
 (`upload-command`, `upload-retry-blocked`, `upload-receipt`,
 `upload-module-bytes`, `candidate-bindings`, `candidate-runtime`,
-`candidate-script`, `candidate-annotations`, `provider-unconfirmed`,
+`candidate-script`, `candidate-annotations`, `leftover-accept-refused`,
+`provider-unconfirmed`,
 `provider-transport`, `smoke-propagation`, `smoke-status`, `parity-settings`
 and so on, or `unclassified`). A `smoke-status` failure also adds the probe path with its
 expected and observed status. Families that had passed show no failure fields
@@ -297,6 +300,60 @@ CI Register timestamp when available. Treat an interrupted upload or
 `rollback-needs-reconciliation` as a stop. Verify provider state and record
 rollback and audience acceptance before continuing. Keep the other families
 out of a continuation's allowlist.
+
+**Never rerun a failed publish run.** A rerun removes the earlier attempt's
+`web-vinext-publish-receipt` artifact, and the `run_attempt == 1` guard skips
+the publish itself. The stopped run's leftover versions then have no receipt
+to prove them. Start a new `workflow_dispatch` instead.
+
+### Accepting named leftovers
+
+A stopped run whose receipt artifact is unavailable leaves inactive latest
+versions that the receipt path cannot adopt, so every later publish stops at
+`secret-inheritance`. The release authority can accept those exact versions
+in a new dispatch with the `accept_leftovers` input:
+
+1. Read each affected Worker (`deployments` and `versions?per_page=2`) and
+   note the inactive latest version id.
+2. Dispatch the workflow from `main` with the production republish inputs
+   `sha` and `seal_run_id` for the sealed build that uploaded those versions,
+   the `families` allowlist, and `accept_leftovers` as comma-separated
+   `<family>=<full version id>` pairs, for example
+   `api-ops=<version id>,dashboard=<version id>`.
+3. Approve the `web-vinext-production-publish` job only after checking that
+   each named id matches the provider read.
+
+Admission rejects `accept_leftovers` on an independent release, a rollback,
+without both `sha` and `seal_run_id`, with a family outside the allowlist, a
+duplicate family, or an id that is not a full lowercase version UUID.
+`workflow_run` publishes never read it. Each named version needs all of
+these, checked during the preimage read:
+
+- it is the Worker's latest version, `versions?per_page=2` lists it directly
+  above the serving version, and its `number` is the serving version's plus
+  one;
+- no listed deployment references it at any percentage;
+- its `metadata.author_id` equals the serving version's;
+- its `workers/tag` is this seal's digest and its `workers/message` is
+  `vinext <family> <sha>`;
+- its module bytes, read from
+  `GET .../workers/workers/<worker>/versions/<id>?include=modules`
+  (`main_module` must be `index.mjs`), have the same names and sha256 digests
+  as the sealed family's modules.
+
+Any failed check stops the family with `failureCheck:
+leftover-accept-refused`. A named family whose latest version is the
+serving version is refused too, and the named path never falls back to a
+receipt or rollback proof. Unnamed families keep the receipt and rollback
+rules above. The receipt leg records `leftoverAcceptance`: the named
+`version`, `accepted`, and a boolean for each check (`named`, `latest`,
+`directSuccessor`, `undeployed`, `sameUploader`, `sealTag`, `buildMessage`,
+`moduleBytes`). An accepted family then uploads, stages and promotes a new
+candidate as usual, and that upload must directly follow the accepted
+version. The publish token needs version reads on the Workers API path.
+
+Tests: `scripts/ci/web-vinext-hosted-accept.test.mjs` covers input parsing,
+admission, workflow wiring, module decoding, each refusal and the receipt.
 
 ### Build environment
 
@@ -518,6 +575,8 @@ fail-closed (traffic unchanged), so handle each one before the write window.
   version that becomes latest, so the latest == serving fence refuses later
   runs. Record it, and let the release authority accept that exact version id
   by name for the next run (its secrets were inherited while latest == serving).
+  The hosted publisher does this through `accept_leftovers`; see
+  [Accepting named leftovers](#accepting-named-leftovers).
 
 ### Partial round recovery
 

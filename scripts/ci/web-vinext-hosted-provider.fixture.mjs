@@ -18,6 +18,7 @@ export const NEXT = 'd'.repeat(40);
 export const ORPHAN = 'e'.repeat(40);
 export const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
 export const header = (sha) => `/*\n  x-tuturuuu-build: ${sha}\n`;
+export const MODULE_BYTES = 'export default {};\n';
 
 export function version(id, number, sha, annotations) {
   return {
@@ -114,7 +115,12 @@ export function withoutSecrets(source) {
 
 export function providerFixture(
   t,
-  { baseline = current, projected = baseline, providerOptions = {} } = {}
+  {
+    baseline = current,
+    projected = baseline,
+    providerOptions = {},
+    workerVersions = {},
+  } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'vinext-provider-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -141,7 +147,7 @@ export function providerFixture(
     })
   );
 
-  const moduleBytes = 'export default {};\n';
+  const moduleBytes = MODULE_BYTES;
   const digest = 'd'.repeat(64);
   const target = {
     family: FAMILY,
@@ -210,6 +216,13 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
       assert.equal(init.method ?? 'GET', 'GET');
       const prefix = `/workers/scripts/tuturuuu-web-vinext-${FAMILY}/`;
       const request = new URL(url);
+      // Workers API version reads, which include module content.
+      const versionsApi = `/workers/workers/tuturuuu-web-vinext-${FAMILY}/versions/`;
+      if (request.pathname.includes(versionsApi)) {
+        const key = request.pathname.split(versionsApi)[1] + request.search;
+        assert.ok(Object.hasOwn(workerVersions, key), `Unexpected read ${key}`);
+        return Response.json({ success: true, result: workerVersions[key] });
+      }
       const path = request.pathname.split(prefix)[1] + request.search;
       if (path === 'content/v2') return new Response(content);
       const replies = uploadRan() ? afterUpload : beforeUpload;

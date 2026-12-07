@@ -35,6 +35,11 @@ on:
         description: Explicit comma-separated allowlist of Vinext families to publish.
         required: true
         type: string
+      accept_leftovers:
+        description: Comma-separated <family>=<version id> leftovers to accept by provider byte proof. Requires sha and seal_run_id.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -59,6 +64,7 @@ jobs:
       families: ${{ steps.admit.outputs.families }}
       independent_release: ${{ steps.admit.outputs.independent_release }}
       rollback_run_id: ${{ steps.admit.outputs.rollback_run_id }}
+      accept_leftovers: ${{ steps.admit.outputs.accept_leftovers }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -193,6 +199,7 @@ jobs:
           VINEXT_SEAL_RUN_ID: ${{ inputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ inputs.families }}
           VINEXT_ROLLBACK_RUN_ID: ${{ inputs.rollback_run_id }}
+          VINEXT_ACCEPT_LEFTOVERS: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_leftovers || '' }}
 
   publish:
     needs: admission
@@ -234,6 +241,7 @@ jobs:
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
           VINEXT_ROLLBACK_RUN_ID: ${{ needs.admission.outputs.rollback_run_id }}
+          VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
           VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}
