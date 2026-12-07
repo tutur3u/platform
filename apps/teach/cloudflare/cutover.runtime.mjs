@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertApexStopgap } from './apex-stopgap-acceptance.mjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -176,6 +177,14 @@ function probeWorker(publicSeo) {
         assert.equal(response.body, 'Not Found', host);
       }
     }
+    await t.test(
+      'signed-in apex mount pages redirect to teach.tuturuuu.com without loops',
+      () =>
+        assertApexStopgap(
+          call,
+          resolve(dirname(configPath), config.assets.directory, 'assets')
+        )
+    );
     await t.test('every rendered asset loads on both hosts', (t) =>
       assertRenderedAssets(
         t,

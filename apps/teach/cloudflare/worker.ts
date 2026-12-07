@@ -14,6 +14,7 @@ import {
   createBridgeHandler,
 } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
+import { apexStopgapRedirect } from '@tuturuuu/start-bridge/apex-stopgap';
 import { config as proxyConfig, proxy } from '../src/proxy';
 import { configureTeachAbuseGuard } from '../src/runtime/abuse-guard';
 import appConfig from '../start-bridge.config';
@@ -89,12 +90,26 @@ const lmsMounts = {
 } as const;
 const legacyHandler = createHandler(legacyMounts);
 const lmsHandler = createHandler(lmsMounts);
+const TEACH_LEGACY_ORIGIN = 'https://teach.tuturuuu.com';
+const TEACH_APEX_STOPGAP = {
+  basePath: '/teach',
+  destinationOrigin: TEACH_LEGACY_ORIGIN,
+  mode: 'session-only',
+  publicAssets,
+} as const;
 
 export default {
   fetch: withHstsResponsePolicy(
     async (request: Request, env: TeachEnvironment, ctx: WorkerContext) => {
       const url = new URL(request.url);
       const isLms = resolveAppBase(url, lmsMounts) !== null;
+      if (!isLms) {
+        // Remove this stopgap before attaching teach.tuturuuu.com to
+        // tuturuuu-apex-redirect (301 -> tuturuuu.com/teach), or signed-in
+        // browsers will loop.
+        const stopgap = apexStopgapRedirect(request, TEACH_APEX_STOPGAP);
+        if (stopgap) return stopgap;
+      }
       const mounts = isLms ? lmsMounts : legacyMounts;
       const handler = isLms ? lmsHandler : legacyHandler;
       let response: Response;
