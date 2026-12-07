@@ -20,6 +20,39 @@ const FORBIDDEN_BINDINGS = [
   'workflows',
 ];
 
+// SR-3: the provisioned secrets (research-worker-bindings.json) run with
+// canary values; no client asset or response may carry a name or a value.
+const SECRET_NAMES = JSON.parse(
+  await readFile(
+    new URL(
+      '../../../scripts/ci/research-worker-bindings.json',
+      import.meta.url
+    ),
+    'utf8'
+  )
+)
+  .bindings.filter(({ source }) => source === 'provisioned')
+  .map(({ name }) => name);
+const CANARY = `canary-${'5a'.repeat(16)}`;
+const SECRET_CANARIES = Object.fromEntries(
+  SECRET_NAMES.map((name) => [
+    name,
+    name.endsWith('_URL') ? `https://${CANARY}.invalid` : CANARY,
+  ])
+);
+// A Supabase secret key value has this prefix; a canary covers the rest.
+const KEY_SHAPES = /sb_secret_/u;
+// NEXT_PUBLIC_* names are public by design (a client chunk may name them);
+// their values, and every name and value of a real secret, may not appear.
+const SECRET_KEY_NAMES = SECRET_NAMES.filter(
+  (name) => !name.startsWith('NEXT_PUBLIC_')
+);
+const secretLeaks = (text) => [
+  ...SECRET_KEY_NAMES.filter((name) => text.includes(name)),
+  ...(text.includes(CANARY) ? ['canary value'] : []),
+  ...(KEY_SHAPES.test(text) ? ['key-shaped value'] : []),
+];
+
 test(
   'the emitted Research Worker serves only the tuturuuu.com/research mount',
   { timeout: 60000 },
@@ -55,7 +88,7 @@ test(
         modulesRoot: root,
         compatibilityDate: config.compatibility_date,
         compatibilityFlags: config.compatibility_flags,
-        bindings: config.vars,
+        bindings: { ...config.vars, ...SECRET_CANARIES },
         outboundService: () => new Response('Outbound denied', { status: 500 }),
         serviceBindings: {
           ASSETS: async (request) => {
@@ -154,6 +187,32 @@ test(
       const response = await runtime.dispatchFetch(url, { redirect: 'manual' });
       assert.equal(response.status, 404, label);
       await response.text();
+    }
+
+    const clientLeaks = [];
+    for (const name of await readdir(assets, { recursive: true })) {
+      const file = resolve(assets, name);
+      const text = await readFile(file, 'utf8').catch(() => '');
+      for (const leak of secretLeaks(text))
+        clientLeaks.push(`${name}: ${leak}`);
+    }
+    assert.deepEqual(clientLeaks, [], 'client assets carry no secret');
+    for (const [path, init] of [
+      ['/research/api/build-info'],
+      ['/research/login?next=%2Fresearch%2Fen'],
+      ['/research/zz/a/b/c/d/e'],
+      [
+        '/research/api/csp-report',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/csp-report' },
+          body: '{"csp-report":{"effective-directive":"trusted-types"}}',
+        },
+      ],
+    ]) {
+      const response = await call(path, init);
+      const text = `${[...response.headers].join('\n')}\n${await response.text()}`;
+      assert.deepEqual(secretLeaks(text), [], path);
     }
   }
 );
