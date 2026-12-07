@@ -238,7 +238,10 @@ test('readProductionTopology accepts exact legacy zone routes and refuses drift 
     'tuturuuu-apps',
     'Custom Domains none; routes apps.tuturuuu.com/*, 1 unlisted',
   ]);
-  assert.doesNotMatch(JSON.stringify(extraMarks), /secret\.tuturuuu\.com/);
+  assert.equal(
+    JSON.stringify(extraMarks).includes('secret.tuturuuu.com'),
+    false
+  );
 
   await assert.rejects(
     runRead('apps', {
