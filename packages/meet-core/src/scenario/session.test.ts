@@ -168,6 +168,57 @@ describe('scenario session access and privacy invariants (INV-01..04, INV-17)', 
     });
   });
 
+  it('INV-02: 42703 fallback lookup with no legacy row returns null for mode and session', async () => {
+    const modeMock = makeDb({
+      selectQueue: [
+        { data: null, error: { code: '42703' } },
+        { data: null, error: null },
+      ],
+    });
+    expect(
+      await getScenarioSessionMode(MEETING_ID, { db: modeMock.db })
+    ).toBeNull();
+    expect(modeMock.selectCalls).toEqual(['session_mode', 'meeting_id']);
+
+    const sessionMock = makeDb({
+      selectQueue: [
+        { data: null, error: { code: '42703' } },
+        { data: null, error: null },
+      ],
+    });
+    expect(
+      await getScenarioSession(MEETING_ID, { db: sessionMock.db })
+    ).toBeNull();
+    expect(sessionMock.selectCalls).toHaveLength(2);
+    expect(sessionMock.selectCalls[1]).not.toContain('session_mode');
+  });
+
+  it('INV-02: 42703 fallback probe errors fail closed with 503 for mode and session', async () => {
+    const modeMock = makeDb({
+      selectQueue: [
+        { data: null, error: { code: '42703' } },
+        { data: null, error: { code: '57P01' } },
+      ],
+    });
+    const modeError = await getScenarioSessionMode(MEETING_ID, {
+      db: modeMock.db,
+    }).catch((error: unknown) => error);
+    expect(modeError).toBeInstanceOf(ScenarioSessionUnavailableError);
+    expect(modeError).toMatchObject({ status: 503 });
+
+    const sessionMock = makeDb({
+      selectQueue: [
+        { data: null, error: { code: '42703' } },
+        { data: null, error: { code: '42703' } },
+      ],
+    });
+    const sessionError = await getScenarioSession(MEETING_ID, {
+      db: sessionMock.db,
+    }).catch((error: unknown) => error);
+    expect(sessionError).toBeInstanceOf(ScenarioSessionUnavailableError);
+    expect(sessionError).toMatchObject({ status: 503 });
+  });
+
   it('INV-03: duplicate snapshot insert (23505) maps to 409 conflict and unpublished scenario maps to 404', async () => {
     const conflictMock = makeDb({
       selectQueue: [

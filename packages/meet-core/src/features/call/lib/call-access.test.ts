@@ -618,10 +618,9 @@ it('INV-06: preserves ordinary Meet admission for activity-mode scenario rooms a
     allowlist_user_ids: [],
     waiting_room: true,
   });
-  await expect(getMeetCallAccess(meetingId, 'Guest')).resolves.toMatchObject({
-    eventRoom: { meeting_id: meetingId },
-    scenarioRoom: false,
-    scenarioSessionMode: null,
+  await expect(getMeetCallAccess(meetingId, 'Guest')).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_EVENT_ROOM_SCENARIO_CONFLICT',
   });
 });
 

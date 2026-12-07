@@ -36,7 +36,6 @@ function handle(request: Request, meetingId: string) {
         wsId: access.meeting.ws_id,
         userId: access.user.id,
         isHost: true,
-        scenarioRoom: access.scenarioRoom,
       },
       patch?.success ? patch.data : undefined
     );

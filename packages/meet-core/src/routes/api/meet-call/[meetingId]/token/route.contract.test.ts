@@ -14,6 +14,9 @@ vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: vi.fn(),
 }));
+vi.mock('@tuturuuu/meet-core/scenario/session', () => ({
+  getScenarioSessionMode: vi.fn(async () => null),
+}));
 vi.mock('@tuturuuu/meet-core/parley-access', () => ({
   hasParleyAccess: vi.fn(),
 }));

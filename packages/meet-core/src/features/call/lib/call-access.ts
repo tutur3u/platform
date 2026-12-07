@@ -107,6 +107,26 @@ export async function getMeetCallAccessForUser(
   let trustedJoin = false;
   let scenarioRoom = false;
   let scenarioSessionMode: ScenarioSessionMode | null = null;
+  const readScenarioSessionMode =
+    async (): Promise<ScenarioSessionMode | null> =>
+      sources.scenarioSessionMode
+        ? await sources.scenarioSessionMode().catch(() => {
+            throw new MeetCallAccessError(503, 'Scenario access unavailable');
+          })
+        : sources.isParleySession
+          ? (await sources
+              .isParleySession(MEETING_APP === 'parley')
+              .catch(() => {
+                throw new MeetCallAccessError(
+                  503,
+                  'Scenario access unavailable'
+                );
+              }))
+            ? 'dedicated'
+            : null
+          : await getScenarioSessionMode(meeting.id).catch(() => {
+              throw new MeetCallAccessError(503, 'Scenario access unavailable');
+            });
   if (eventRoom) {
     if (MEETING_APP !== 'meet' || eventRoom.ws_id !== meeting.ws_id)
       throw new MeetCallAccessError(404, 'Meeting not found');
@@ -128,24 +148,19 @@ export async function getMeetCallAccessForUser(
         'Event room access denied',
         'access_denied'
       );
+    // Event rooms and dedicated scenario sessions are mutually exclusive.
+    if ((await readScenarioSessionMode()) === 'dedicated')
+      throw new MeetCallAccessError(
+        409,
+        'Scenario sessions are unavailable in event rooms',
+        'MEET_EVENT_ROOM_SCENARIO_CONFLICT'
+      );
     isHost = access === 'host';
     canReadWorkspace = false;
     admission =
       access === 'participant' && eventRoom.waiting_room ? 'lobby' : 'open';
   } else {
-    scenarioSessionMode = sources.scenarioSessionMode
-      ? await sources.scenarioSessionMode().catch(() => {
-          throw new MeetCallAccessError(503, 'Scenario access unavailable');
-        })
-      : sources.isParleySession
-        ? (await sources.isParleySession(MEETING_APP === 'parley').catch(() => {
-            throw new MeetCallAccessError(503, 'Scenario access unavailable');
-          }))
-          ? 'dedicated'
-          : null
-        : await getScenarioSessionMode(meeting.id).catch(() => {
-            throw new MeetCallAccessError(503, 'Scenario access unavailable');
-          });
+    scenarioSessionMode = await readScenarioSessionMode();
     const parleySession = scenarioSessionMode === 'dedicated';
     scenarioRoom = parleySession;
     if (MEETING_APP === 'parley' && !parleySession)

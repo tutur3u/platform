@@ -15,7 +15,6 @@ export async function readMeetingRoomPolicy(
     userId: string;
     isHost?: boolean;
     eventRoom?: EventRoomRow | null;
-    scenarioRoom?: boolean;
   },
   settings?: {
     shareNotes?: boolean;
