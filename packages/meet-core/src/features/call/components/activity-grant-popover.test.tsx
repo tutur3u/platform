@@ -1,0 +1,78 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, expect, it, vi } from 'vitest';
+import messages from '../../../../../../apps/meet/messages/en.json';
+import viMessages from '../../../../../../apps/meet/messages/vi.json';
+import {
+  ActivityGrantPopover,
+  type GrantPerson,
+  type StartGrant,
+  toggleGrantPerson,
+} from './activity-grant-popover';
+
+const a = messages.meet.call.activities;
+const people: GrantPerson[] = [
+  { userId: 'u1', displayName: 'Minh' },
+  { userId: 'u2', displayName: 'Lan' },
+];
+
+afterEach(cleanup);
+
+function open(
+  grant: StartGrant,
+  list: readonly GrantPerson[] = people,
+  locale: 'en' | 'vi' = 'en'
+) {
+  const onChange = vi.fn(() => Promise.resolve());
+  render(
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === 'en' ? messages : viMessages}
+    >
+      <ActivityGrantPopover
+        label="Polls"
+        grant={grant}
+        people={list}
+        onChange={onChange}
+      />
+    </NextIntlClientProvider>
+  );
+  fireEvent.click(screen.getByRole('button'));
+  return onChange;
+}
+
+it('grants All without dropping the people picked one by one', () => {
+  const onChange = open({ all: false, userIds: ['u2'] });
+  fireEvent.click(screen.getByRole('checkbox', { name: a.grant_all }));
+  expect(onChange).toHaveBeenCalledWith({ all: true, userIds: ['u2'] });
+});
+
+it('toggles one person at a time', () => {
+  const onChange = open({ all: false, userIds: ['u2'] });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Minh' }));
+  expect(onChange).toHaveBeenCalledWith({ all: false, userIds: ['u2', 'u1'] });
+  expect(
+    toggleGrantPerson({ all: false, userIds: ['u1', 'u2'] }, 'u1', false)
+  ).toEqual({ all: false, userIds: ['u2'] });
+});
+
+it('covers everyone listed while All is on', () => {
+  open({ all: true, userIds: [] });
+  const minh = screen.getByRole('checkbox', { name: 'Minh' });
+  expect(minh.getAttribute('aria-checked')).toBe('true');
+  expect(minh.hasAttribute('disabled')).toBe(true);
+});
+
+it('searches a long list with a localized placeholder', () => {
+  const many = Array.from({ length: 8 }, (_, n) => ({
+    userId: `p${n}`,
+    displayName: `Person ${n}`,
+  }));
+  open({ all: false, userIds: [] }, many, 'vi');
+  const search = screen.getByPlaceholderText(
+    viMessages.meet.call.activities.grant_search_placeholder
+  );
+  fireEvent.change(search, { target: { value: 'person 3' } });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+});

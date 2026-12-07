@@ -15,6 +15,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useEffect, useRef, useState } from 'react';
+import { useLiveActivities } from '../hooks/use-live-activities';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import {
   BOARD_ACTIVITY,
@@ -104,6 +105,7 @@ export function ActivitiesMenu({
   const collaborationT = useTranslations('meet.collaboration');
   const all = useTranslations();
   const merged = useMeetCallUx();
+  const liveActivities = useLiveActivities();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const afterClose = useRef<(() => void) | undefined>(undefined);
@@ -220,9 +222,10 @@ export function ActivitiesMenu({
     if (hasTiles) setOpen(true);
   }
   if (!hasTiles) return null;
-  // Counts activities open for this person; room-wide live state is not
-  // known for every tool.
-  const openCount = tiles.filter((tile) => tile.active).length;
+  // Counts what is live for the room where it lists live activities, else
+  // the activities open for this person.
+  const openCount =
+    liveActivities?.live.length ?? tiles.filter((tile) => tile.active).length;
   const label = openCount
     ? t('button_open', { count: openCount })
     : t('button');

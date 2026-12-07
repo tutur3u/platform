@@ -4632,6 +4632,12 @@
         "bring_everyone": "Bring everyone here",
         "button": "Activities",
         "button_open": "Activities, {count} open",
+        "cancel": "Cancel",
+        "close_confirm_body": "Everyone goes back to the call in 10 seconds.",
+        "close_confirm_title": "Close {name} for everyone?",
+        "close_failed": "Couldn't close {name} for everyone",
+        "close_for_everyone": "Close for everyone",
+        "closed_toast": "{name} closed {activity} for everyone",
         "descriptions": {
           "board": "Draw together on a Tuturuuu Whiteboard that stays saved",
           "breakouts": "Split people into small groups",
@@ -4656,6 +4662,11 @@
         },
         "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",
+        "grant_all": "All",
+        "grant_failed": "Couldn't update who can start {name}",
+        "grant_nobody": "No one else to choose yet",
+        "grant_search_placeholder": "Search people",
+        "grant_title": "Who can start {name} for everyone",
         "groups": {
           "create": "Create together",
           "engage": "Engage",
@@ -4664,23 +4675,38 @@
           "overview": "Overview",
           "run": "Run the room"
         },
+        "here_count": "{count} of {total} here",
         "hint": "Opens for you; Summon brings others",
+        "invite_again": "Send invite again",
+        "invite_failed": "Couldn't send the invite for {name}",
+        "invite_sent": "Invite sent for {name}",
+        "invite_title": "{name} started {activity}",
+        "join": "Join",
+        "live": "Live",
+        "live_section": "Live in this call",
         "merged": {
           "timer": "Timer",
           "timer_description": "Count down for yourself or the whole room",
           "whiteboard": "Whiteboard",
           "whiteboard_description": "Draw together on a Tuturuuu Whiteboard"
         },
+        "more_named": "More options for {name}",
         "open": "Open",
         "open_count": "{count} open",
         "open_named": "Open {name}",
         "open_now": "Open now",
         "open_state": "Open",
+        "personal_off": "Only live activities open in this call",
+        "return_now": "Return now",
         "search": "Search activities",
         "settings": "Activities",
         "start": "Start",
+        "start_failed": "Couldn't start {name} for everyone",
+        "start_for_everyone": "Start for everyone",
+        "start_for_everyone_named": "Start {name} for everyone",
         "start_named": "Start {name}",
         "start_section": "Start an activity",
+        "started_by": "Started by {name}",
         "title": "Activities"
       },
       "activities_settings": {
@@ -4688,7 +4714,8 @@
         "default_activity_hint": "People who join see this activity already open. Those already here keep what they have open.",
         "default_activity_none": "None",
         "navigation_auto_accept": "Follow & Summon move people at once",
-        "navigation_auto_accept_hint": "Off: people accept first"
+        "navigation_auto_accept_hint": "Off: people accept first",
+        "personal": "Participants can open activities just for themselves"
       },
       "activity_instances": {
         "action_failed": "Could not update activity instance. Try again.",

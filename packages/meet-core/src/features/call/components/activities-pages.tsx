@@ -13,6 +13,7 @@ import {
   useContext,
   useId,
 } from 'react';
+import { useLiveActivities } from '../hooks/use-live-activities';
 import { viewOfActivity } from '../stage-layout/activity-ids';
 import type { ActivityPlacementControl } from '../stage-layout/use-activity-placement-preference';
 import { activityTone } from '../stage-layout/activity-tones';
@@ -21,6 +22,8 @@ import {
   ActivityLaunchControl,
   type ActivityNavigation,
 } from './activity-launch-control';
+import { LiveActivitiesSection } from './live-activities-section';
+import { LiveActivityLaunch } from './live-activity-launch';
 
 export type { ActivityPlacementControl };
 
@@ -73,7 +76,18 @@ function LaunchButton({
 }) {
   const t = useTranslations('meet.call.activities');
   const { legacyAllowed, navigation } = useContext(ActivitiesNavigationContext);
+  const live = useLiveActivities();
   if (!tile.open && !tile.page) return null;
+  if (live && tile.stageId && !tile.page)
+    return (
+      <LiveActivityLaunch
+        live={live}
+        activityId={tile.stageId}
+        label={tile.label}
+        active={tile.active}
+        onOpen={() => onLaunch(tile)}
+      />
+    );
   if (navigation && tile.stageId && !tile.page)
     return (
       <ActivityLaunchControl
@@ -232,6 +246,8 @@ export function AllActivitiesPage({
 }) {
   const t = useTranslations('meet.call.activities');
   const roomT = useTranslations('meet.call.room_tools');
+  const live = useLiveActivities();
+  const liveIds = new Set(live?.live.map((entry) => entry.id));
   return (
     <div className="space-y-8">
       {placementPreference && (
@@ -255,15 +271,29 @@ export function AllActivitiesPage({
           </Button>
         </div>
       )}
+      {live && (
+        <LiveActivitiesSection
+          live={live}
+          tiles={tiles}
+          onOpen={(tile) => onLaunch(tile)}
+        />
+      )}
       <ActivitySection
         live
         title={t('open_now')}
-        tiles={tiles.filter((tile) => tile.active)}
+        tiles={tiles.filter(
+          (tile) => tile.active && !(tile.stageId && liveIds.has(tile.stageId))
+        )}
         onLaunch={onLaunch}
       />
       <ActivitySection
         title={t('start_section')}
-        tiles={tiles.filter((tile) => !tile.active && tile.listed !== false)}
+        tiles={tiles.filter(
+          (tile) =>
+            !tile.active &&
+            tile.listed !== false &&
+            !(tile.stageId && liveIds.has(tile.stageId))
+        )}
         onLaunch={onLaunch}
       />
     </div>

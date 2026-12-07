@@ -4632,6 +4632,12 @@
         "bring_everyone": "Đưa mọi người đến đây",
         "button": "Hoạt động",
         "button_open": "Hoạt động, {count} đang mở",
+        "cancel": "Hủy",
+        "close_confirm_body": "Mọi người sẽ quay lại cuộc gọi sau 10 giây.",
+        "close_confirm_title": "Đóng {name} cho mọi người?",
+        "close_failed": "Không đóng được {name} cho mọi người",
+        "close_for_everyone": "Đóng cho mọi người",
+        "closed_toast": "{name} đã đóng {activity} cho mọi người",
         "descriptions": {
           "board": "Cùng vẽ trên Bảng trắng Tuturuuu và giữ lại sau cuộc họp",
           "breakouts": "Chia mọi người thành nhóm nhỏ",
@@ -4656,6 +4662,11 @@
         },
         "follow_summon_more": "Theo dõi & Triệu tập…",
         "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
+        "grant_all": "Tất cả",
+        "grant_failed": "Không cập nhật được ai có thể bắt đầu {name}",
+        "grant_nobody": "Chưa có ai khác để chọn",
+        "grant_search_placeholder": "Tìm người",
+        "grant_title": "Ai có thể bắt đầu {name} cho mọi người",
         "groups": {
           "create": "Cùng sáng tạo",
           "engage": "Tương tác",
@@ -4664,23 +4675,38 @@
           "overview": "Tổng quan",
           "run": "Điều phối phòng"
         },
+        "here_count": "{count}/{total} người đang tham gia",
         "hint": "Mở cho bạn; Triệu tập để đưa người khác đến",
+        "invite_again": "Gửi lại lời mời",
+        "invite_failed": "Không gửi được lời mời tham gia {name}",
+        "invite_sent": "Đã gửi lời mời tham gia {name}",
+        "invite_title": "{name} đã bắt đầu {activity}",
+        "join": "Tham gia",
+        "live": "Đang diễn ra",
+        "live_section": "Đang diễn ra trong cuộc gọi",
         "merged": {
           "timer": "Hẹn giờ",
           "timer_description": "Đếm ngược cho riêng bạn hoặc cả phòng",
           "whiteboard": "Bảng trắng",
           "whiteboard_description": "Cùng vẽ trên Bảng trắng Tuturuuu"
         },
+        "more_named": "Thêm tùy chọn cho {name}",
         "open": "Mở",
         "open_count": "{count} đang mở",
         "open_named": "Mở {name}",
         "open_now": "Đang mở",
         "open_state": "Đang mở",
+        "personal_off": "Cuộc gọi này chỉ mở các hoạt động đang diễn ra",
+        "return_now": "Quay lại ngay",
         "search": "Tìm hoạt động",
         "settings": "Hoạt động",
         "start": "Bắt đầu",
+        "start_failed": "Không bắt đầu được {name} cho mọi người",
+        "start_for_everyone": "Bắt đầu cho mọi người",
+        "start_for_everyone_named": "Bắt đầu {name} cho mọi người",
         "start_named": "Bắt đầu {name}",
         "start_section": "Bắt đầu hoạt động",
+        "started_by": "{name} đã bắt đầu",
         "title": "Hoạt động"
       },
       "activities_settings": {
@@ -4688,7 +4714,8 @@
         "default_activity_hint": "Người tham gia sau sẽ thấy hoạt động này đã được mở sẵn. Người đang ở trong cuộc gọi giữ nguyên những gì họ đang mở.",
         "default_activity_none": "Không có",
         "navigation_auto_accept": "Theo dõi & Triệu tập chuyển mọi người ngay",
-        "navigation_auto_accept_hint": "Tắt: mọi người cần chấp nhận trước"
+        "navigation_auto_accept_hint": "Tắt: mọi người cần chấp nhận trước",
+        "personal": "Người tham gia có thể mở hoạt động cho riêng mình"
       },
       "activity_instances": {
         "action_failed": "Không thể cập nhật phiên bản hoạt động. Vui lòng thử lại.",
