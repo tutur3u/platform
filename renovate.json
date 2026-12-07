@@ -16,6 +16,11 @@
       "matchCurrentVersion": "!/^0/"
     },
     {
+      "description": "Hold @vitejs/plugin-rsc at its pinned version; the start-bridge asset manifest rewrite depends on its output shape, so an upgrade needs an explicit qualified PR.",
+      "matchPackageNames": ["@vitejs/plugin-rsc"],
+      "enabled": false
+    },
+    {
       "description": "Hold cf prerelease pins until the cf/Void owner qualifies an explicit upgrade PR.",
       "matchPackageNames": ["cf"],
       "matchCurrentVersion": "/-/",
