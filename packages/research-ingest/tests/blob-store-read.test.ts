@@ -43,6 +43,8 @@ const hooks = vi.hoisted(() => ({
   swapParentOnTmpPrefix: '',
   mkdirFailPath: '',
   mkdirFailCode: '',
+  statPaths: [] as string[],
+  lstatPaths: [] as string[],
   openPaths: [] as string[],
 }));
 
@@ -96,6 +98,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       );
     }) as typeof actual.mkdir,
     stat: (async (path: string, ...rest: unknown[]) => {
+      hooks.statPaths.push(String(path));
       const info = await (actual.stat as (...args: unknown[]) => unknown)(
         path,
         ...rest
@@ -104,6 +107,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       return info;
     }) as typeof actual.stat,
     lstat: (async (path: string, ...rest: unknown[]) => {
+      hooks.lstatPaths.push(String(path));
       const info = await (actual.lstat as (...args: unknown[]) => unknown)(
         path,
         ...rest
@@ -166,6 +170,8 @@ afterEach(async () => {
   hooks.swapParentOnTmpPrefix = '';
   hooks.mkdirFailPath = '';
   hooks.mkdirFailCode = '';
+  hooks.statPaths.length = 0;
+  hooks.lstatPaths.length = 0;
   hooks.openPaths.length = 0;
   await Promise.all(
     createdRoots
@@ -574,5 +580,50 @@ test('get refuses non-finite or negative maxBytes', async () => {
     await expect(blobs.get('lumen', 'files/a', bad)).rejects.toThrow(
       RangeError
     );
+  }
+});
+
+test('get rejects invalid maxBytes on missing and existing keys with exact message and zero filesystem access', async () => {
+  const invalidLimits = [
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    2 ** 53,
+  ];
+  const { store: emptyBlobs } = await store();
+  for (const bad of invalidLimits) {
+    hooks.statPaths.length = 0;
+    hooks.lstatPaths.length = 0;
+    hooks.openPaths.length = 0;
+    const err = await emptyBlobs.get('lumen', 'files/missing', bad).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(RangeError);
+    expect((err as Error).message).toBe('Invalid blob read limit');
+    expect(hooks.statPaths).toEqual([]);
+    expect(hooks.lstatPaths).toEqual([]);
+    expect(hooks.openPaths).toEqual([]);
+  }
+
+  const { store: populatedBlobs } = await store();
+  await populatedBlobs.put('lumen', 'files/present', new Uint8Array([1, 2, 3]));
+  for (const key of ['files/missing', 'files/present']) {
+    for (const bad of invalidLimits) {
+      hooks.statPaths.length = 0;
+      hooks.lstatPaths.length = 0;
+      hooks.openPaths.length = 0;
+      const err = await populatedBlobs.get('lumen', key, bad).then(
+        () => null,
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(RangeError);
+      expect((err as Error).message).toBe('Invalid blob read limit');
+      expect(hooks.statPaths).toEqual([]);
+      expect(hooks.lstatPaths).toEqual([]);
+      expect(hooks.openPaths).toEqual([]);
+    }
   }
 });
