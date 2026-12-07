@@ -260,7 +260,23 @@ const FAILURE_CHECKS = new Map([
     'smoke-propagation',
   ],
   ['Cloudflare request failed', 'provider-request'],
+  ['Cloudflare did not confirm the operation', 'provider-unconfirmed'],
+  ['Cloudflare request transport failed', 'provider-transport'],
   ['Production ref changed before write', 'production-ref'],
+  [
+    'Version upload failed; inspect provider state before retry',
+    'upload-command',
+  ],
+  [
+    'Version upload retry blocked; inspect provider state before retry',
+    'upload-retry-blocked',
+  ],
+  ['Missing unique scoped upload receipt', 'upload-receipt'],
+  ['Uploaded module bytes differ from seal', 'upload-module-bytes'],
+  ['Version binding parity failed', 'candidate-bindings'],
+  ['Version runtime parity failed', 'candidate-runtime'],
+  ['Version script parity failed', 'candidate-script'],
+  ['Version annotations differ', 'candidate-annotations'],
 ]);
 
 async function allOrFail(states, action) {

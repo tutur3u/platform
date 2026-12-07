@@ -15,7 +15,7 @@ const WRITE_FIELDS = [
 ];
 
 /** Both versions name the same non-empty Cloudflare uploader. */
-function sameUploader(version, serving) {
+export function sameUploader(version, serving) {
   const author = version.metadata?.author_id;
   return (
     typeof author === 'string' &&

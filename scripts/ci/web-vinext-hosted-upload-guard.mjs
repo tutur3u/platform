@@ -32,11 +32,27 @@ function guard(options) {
     url.searchParams.get('bindings_inherit') === 'strict'
   ) {
     assertProductionGitRef(sha, undefined, process.env.VINEXT_PIN_BRANCH);
-    const fd = openSync(ledger, 'wx', 0o600);
     try {
-      writeFileSync(fd, 'strict version-only upload\n');
-    } finally {
-      closeSync(fd);
+      const fd = openSync(ledger, 'wx', 0o600);
+      try {
+        writeFileSync(fd, 'strict version-only upload\n');
+      } finally {
+        closeSync(fd);
+      }
+    } catch (error) {
+      if (error?.code === 'EEXIST') {
+        try {
+          writeFileSync(
+            `${ledger}.retry-blocked`,
+            'blocked duplicate version upload\n',
+            { flag: 'wx', mode: 0o600 }
+          );
+        } catch {
+          // Already recorded or unwritable; still fail closed.
+        }
+        throw new Error('Duplicate version upload blocked');
+      }
+      throw error;
     }
     return;
   }

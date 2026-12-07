@@ -7,11 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
-import {
-  BUNDLE_DIR,
-  listFiles,
-  sha256,
-} from './web-vinext-sealed-artifact.mjs';
+import { BUNDLE_DIR } from './web-vinext-sealed-artifact.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 import {
   assertCandidate,
@@ -28,6 +24,13 @@ import {
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
 import { assertSecretSource } from './web-vinext-hosted-leftover.mjs';
+import {
+  assertOutputModules,
+  readLiveModules,
+  reconcileLostUpload,
+  retryVersionLag,
+  TRANSPORT_FAILED,
+} from './web-vinext-hosted-upload-reconcile.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
@@ -283,13 +286,18 @@ export function cloudflareProvider({
   );
   const headers = { Authorization: `Bearer ${token}` };
   async function request(family, path, body) {
-    const result = await fetcher(`${API}${worker(family)}/${path}`, {
-      method: body ? 'POST' : 'GET',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      ...(body && { body: JSON.stringify(body) }),
-      redirect: 'error',
-      signal: AbortSignal.timeout(16_000),
-    });
+    let result;
+    try {
+      result = await fetcher(`${API}${worker(family)}/${path}`, {
+        method: body ? 'POST' : 'GET',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        ...(body && { body: JSON.stringify(body) }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(16_000),
+      });
+    } catch {
+      throw new Error(TRANSPORT_FAILED);
+    }
     if (!result.ok) {
       const error = new Error('Cloudflare request failed');
       error.status = result.status;
@@ -298,7 +306,12 @@ export function cloudflareProvider({
       );
       throw error;
     }
-    const data = await result.json();
+    let data;
+    try {
+      data = await result.json();
+    } catch {
+      throw new Error(TRANSPORT_FAILED);
+    }
     assert.equal(
       data.success,
       true,
@@ -413,10 +426,13 @@ export function cloudflareProvider({
     const output = join(folder, 'uploaded');
     const receipt = join(folder, 'wrangler.jsonl');
     const ledger = join(folder, 'upload.ledger');
+    const retryBlocked = `${ledger}.retry-blocked`;
     writeFileSync(config, JSON.stringify(before.config), { mode: 0o600 });
     const guard = fileURLToPath(
       new URL('./web-vinext-hosted-upload-guard.mjs', import.meta.url)
     );
+    const expectedModules = modules(target);
+    const uploadStartedAt = Date.now();
     try {
       await run(
         process.execPath,
@@ -454,9 +470,29 @@ export function cloudflareProvider({
         }
       );
     } catch {
-      throw new Error(
-        'Version upload failed; inspect provider state before retry'
-      );
+      return reconcileLostUpload({
+        target,
+        before,
+        output,
+        expectedModules,
+        ledger,
+        retryBlocked,
+        uploadStartedAt,
+        uploadFinishedAt: Date.now(),
+        active: () => active(target.family),
+        latest: () => latest(target.family),
+        readVersion: (id) => retryVersionLag(() => version(target.family, id)),
+        recentVersions: () => request(target.family, 'versions?per_page=2'),
+        parity: (candidate) => parity(target, before, candidate),
+        readModules: () =>
+          readLiveModules({
+            fetcher,
+            url: `${API}${worker(target.family)}/content/v2`,
+            headers,
+            expectedModules,
+            mismatchMessage: 'Uploaded module bytes differ from seal',
+          }),
+      });
     }
     const ids = readFileSync(receipt, 'utf8')
       .trim()
@@ -473,37 +509,18 @@ export function cloudflareProvider({
       ids.length === 1 && existsSync(ledger),
       'Missing unique scoped upload receipt'
     );
-    const found = Object.fromEntries(
-      listFiles(output)
-        .filter((name) => /\.(?:m?js|wasm)$/u.test(name))
-        .map((name) => [name, sha256(readFileSync(join(output, name)))])
-    );
-    assert.deepEqual(
-      found,
-      modules(target),
-      'Uploaded module bytes differ from seal'
-    );
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        const candidate = await version(target.family, ids[0].version_id);
-        assertCandidate(target, before, candidate);
-        assertUploadedNext(
-          await request(target.family, 'versions?per_page=2'),
-          candidate.id,
-          before.latestId ?? before.version.id
-        );
-        await parity(target, before, candidate);
-        return candidate;
-      } catch (error) {
-        if (
-          attempt >= 3 ||
-          error.status !== 404 ||
-          !error.codes?.includes(100146)
-        )
-          throw error;
-        await delay(2 ** attempt * 1000);
-      }
-    }
+    assertOutputModules(output, expectedModules);
+    return retryVersionLag(async () => {
+      const candidate = await version(target.family, ids[0].version_id);
+      assertCandidate(target, before, candidate);
+      assertUploadedNext(
+        await request(target.family, 'versions?per_page=2'),
+        candidate.id,
+        before.latestId ?? before.version.id
+      );
+      await parity(target, before, candidate);
+      return candidate;
+    });
   }
   async function assign(
     target,
@@ -567,32 +584,12 @@ export function cloudflareProvider({
     );
     assert.deepEqual(versionNow.annotations, candidate.annotations);
     await parity(target, before, candidate);
-    const response = await fetcher(
-      `${API}${worker(target.family)}/content/v2`,
-      {
-        headers,
-        redirect: 'error',
-        signal: AbortSignal.timeout(25_000),
-      }
-    );
-    assert.ok(response.ok, 'Could not read live module content');
-    assert.match(
-      response.headers.get('content-type') ?? '',
-      /^multipart\/form-data;/iu
-    );
-    const found = {};
-    for (const [key, part] of await response.formData()) {
-      const name = typeof part === 'string' ? key : part.name || key;
-      assert.ok(!Object.hasOwn(found, name), 'Duplicate live module name');
-      found[name] = sha256(
-        typeof part === 'string' ? part : Buffer.from(await part.arrayBuffer())
-      );
-    }
-    assert.deepEqual(
-      found,
-      modules(target),
-      'Live module bytes differ from seal'
-    );
+    await readLiveModules({
+      fetcher,
+      url: `${API}${worker(target.family)}/content/v2`,
+      headers,
+      expectedModules: modules(target),
+    });
     assert.equal(
       (await active(target.family)).id,
       deployment.id,

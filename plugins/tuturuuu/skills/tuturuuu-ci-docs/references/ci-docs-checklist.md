@@ -16,8 +16,9 @@ Check both deployment and upload history when the inactive latest version
 would supply retained secrets. A stop during upload is proven by that run's
 publish receipt instead of deployment history.
 Run `node --test scripts/ci/web-vinext-hosted-provider.test.mjs
-scripts/ci/web-vinext-hosted-leftover.test.mjs` when changing the publisher's
-version history, receipt or settings checks.
+scripts/ci/web-vinext-hosted-leftover.test.mjs
+scripts/ci/web-vinext-hosted-upload-hardening.test.mjs` when changing the
+publisher's version history, upload guard, receipt or settings checks.
 
 ## CI
 

@@ -236,8 +236,18 @@ verified no-op.
 
 Wrangler is installed from the trusted workflow checkout's locked dependencies.
 Its in-process transport guard filters writes to the selected Worker's upload
-endpoints. The child receives the Cloudflare credential, so the environment
-token scope is the authorization boundary.
+endpoints and keeps `POST /versions?bindings_inherit=strict` strictly
+single-shot through an exclusive `upload.ledger`. If Wrangler retries after a
+dropped response, the guard blocks the duplicate upload with a sentinel so at
+most one version upload can leave the process. When the upload subprocess exits
+after creating `upload.ledger`, the publisher reconciles the lost response only
+if `--outdir` matches the seal and live Cloudflare readback proves that the
+direct-successor latest version was created inside the upload window by the
+serving uploader (`metadata.author_id`), passes full candidate and settings
+parity, and serves identical sealed module bytes from a bracketed `content/v2`
+readback. Otherwise it fails closed as `upload-retry-blocked` or
+`upload-command`. The child receives the Cloudflare credential, so the
+environment token scope is the authorization boundary.
 
 Wrangler inherits secret bindings from the most recently uploaded version.
 For Workers with retained secrets, the publisher accepts an inactive latest
@@ -275,8 +285,11 @@ the version it verified before upload.
 The `web-vinext-publish-receipt` artifact records per-family preimage and
 candidate IDs, stage and promotion IDs, verified time and rollback status. A
 failed family adds `failurePhase`, `failedAt` and a fixed `failureCheck` name
-(`smoke-propagation`, `smoke-status`, `parity-settings` and so on, or
-`unclassified`). A `smoke-status` failure also adds the probe path with its
+(`upload-command`, `upload-retry-blocked`, `upload-receipt`,
+`upload-module-bytes`, `candidate-bindings`, `candidate-runtime`,
+`candidate-script`, `candidate-annotations`, `provider-unconfirmed`,
+`provider-transport`, `smoke-propagation`, `smoke-status`, `parity-settings`
+and so on, or `unclassified`). A `smoke-status` failure also adds the probe path with its
 expected and observed status. Families that had passed show no failure fields
 and are rolled back with the rest.
 The workflow measures main-push-to-verified time from the exact main push's
