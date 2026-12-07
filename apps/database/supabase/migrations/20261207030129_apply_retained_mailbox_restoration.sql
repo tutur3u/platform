@@ -3,6 +3,7 @@
 -- A project without the account or the mailbox, or one that already holds the
 -- restoration receipt, is left unchanged. Any outcome other than an active
 -- mailbox with its account as the only owner aborts the migration.
+-- tuturuuu: reviewed(dynamic-sql-review): static one-shot data migration invoking private.restore_retained_personal_mailbox for two fixed UUID constants; no EXECUTE, no GRANT/REVOKE.
 do $migration$
 declare
   target_user constant uuid := '5e5a060e-d9e7-4f45-8472-e8315605821a';
