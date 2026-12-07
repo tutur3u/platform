@@ -144,9 +144,16 @@ describe('older clients and live activities', () => {
       'room.activities',
       'room.settings',
     ]);
-    expect(reduceCallState(INITIAL_CALL_STATE, activities, Date.now())).toBe(
-      INITIAL_CALL_STATE
+    // Call state keeps the list on its own; nothing else changes.
+    const { roomActivities, ...rest } = reduceCallState(
+      INITIAL_CALL_STATE,
+      activities,
+      Date.now()
     );
+    expect(rest).toEqual(INITIAL_CALL_STATE);
+    expect(roomActivities?.live.map((entry) => entry.id)).toEqual([
+      'tool:polls',
+    ]);
     signaling.close();
   });
 
