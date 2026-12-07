@@ -8,7 +8,7 @@ const fingerprintPattern = /^[a-f0-9]{64}$/u;
 const ownerPattern = /^[a-z\d][a-z\d-]{0,38}$/u;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
 const productionRepository = 'tutur3u/platform';
-const manualApps = new Set(['drive', 'finance']);
+const manualApps = new Set(['calendar', 'drive', 'finance']);
 
 export const ownerBaselineOutcome = 'owner-publication-baseline';
 

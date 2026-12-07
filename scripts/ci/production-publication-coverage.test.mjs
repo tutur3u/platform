@@ -18,13 +18,14 @@ test('every active production app publishes automatically or has a current exemp
   assert.deepEqual(productionPublicationCoverageProblems({ rootDir }), []);
 });
 
-test('Calendar, Mail, Apps and the serving Workers publish automatically', () => {
+test('Mail, Apps and the serving Workers publish automatically; Calendar waits', () => {
   const routes = Object.fromEntries(
     productionPublicationCoverage(rootDir).map(({ app, route }) => [app, route])
   );
-  for (const app of ['calendar', 'mail', 'apps', 'tasks', 'meet', 'mastermind'])
+  for (const app of ['mail', 'apps', 'tasks', 'meet', 'mastermind'])
     assert.equal(routes[app], 'planner', app);
-  assert.equal(productionPublicationExemptions.calendar, undefined);
+  assert.equal(routes.calendar, null);
+  assert.ok(productionPublicationExemptions.calendar);
   for (const app of ['roadmap', 'learn', 'teach', 'nova', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);
 });
