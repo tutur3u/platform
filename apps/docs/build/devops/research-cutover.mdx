@@ -1,7 +1,7 @@
 ---
 title: 'Research cutover and rollback'
 description: 'How the Research Worker is admitted with routing off, how routing turns on, the readbacks, and the rollback.'
-updatedAt: '2026-12-06'
+updatedAt: '2026-12-07'
 audience: developers
 ---
 
@@ -46,9 +46,12 @@ The cutover commit admits the Worker with routing off:
 | No automatic publisher | `productionPublicationExemptions.research` stays, so the planner never publishes it. No workflow with a push, schedule or chained trigger may publish Research |
 | Manual window | Open through 2026-12-20 (Asia/Ho_Chi_Minh). After it, or with an unreadable clock, the policy and the fleet entry (`scripts/ci/research-publication-window.mjs`) evaluate to held. Renewal needs a Security Desk ACK |
 
-The Worker's bindings are exactly `ASSETS` and the `TUTURUUU_NOINDEX` variable.
-`scripts/ci/research-native-artifact.py` refuses an emitted config with any
-other binding. Adding one needs its own Security Desk ACK.
+The emitted Worker config binds exactly `ASSETS` and the `TUTURUUU_NOINDEX`
+variable. `scripts/ci/research-native-artifact.py` refuses an emitted config
+with any other binding, and refuses one that names a provisioned secret
+anywhere. The full inventory, including the secrets the sign-in path reads, is
+in [Binding packet](#binding-packet). Adding a binding needs its own Security
+Desk ACK.
 
 The Worker is protected by construction rather than by the deny-list:
 `apps/research/void.config.ts` declares no route or custom domain, with
@@ -70,6 +73,55 @@ and package scripts it may run, and fails on any secret, environment, write
 permission, deploy or publish step. Publication is the manual upload in step 2
 below; no code checks that it uses the exact `main` SHA, so its first-publish
 receipt is a STOP gate.
+
+## Binding packet
+
+`scripts/ci/research-worker-bindings.json` is the Worker's complete binding
+inventory. The sealer, the dormancy readback and the live readback all read
+it.
+
+| Name | Type | Set by | Read by |
+| --- | --- | --- | --- |
+| `ASSETS` | assets | emitted config | static assets |
+| `TUTURUUU_NOINDEX` | plain text `1` | emitted config | response policy |
+| `NEXT_PUBLIC_SUPABASE_URL` | secret text | provisioning | session and admin clients |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | secret text | provisioning | shared-session read |
+| `SUPABASE_SECRET_KEY` | secret text | provisioning | admin reads in `access.server.ts` |
+
+The two public Supabase values are secrets only so deploys keep them and the
+repository holds no value. `SUPABASE_SECRET_KEY` is a Supabase secret key
+dedicated to `tuturuuu-research` and never shared with another Worker. The
+Worker binds no app coordination secret: without one, the token verifier uses
+the dedicated key, Web-signed app-session tokens do not verify, and the actor
+comes from the shared Supabase session on `tuturuuu.com`.
+
+Rules the tests hold:
+
+- The admin client is read-only and reached only from four functions in
+  `access.server.ts`: `readMemberWorkspaceId` and `listMemberWorkspaceIds`
+  (membership), `readResearchAccess` (the `research_app` flag) and
+  `readCanManageSettings` (permissions). Each runs after the verified actor
+  resolves and filters by that actor's id. A new admin call site needs a
+  Security Desk ACK.
+- No secret name or value reaches client assets, a response or a log.
+
+Rotation: create a second Research key in Supabase, put it as
+`SUPABASE_SECRET_KEY` on the Worker, read the version back by name, then
+delete the old key. Revocation: delete the Research key in Supabase; only
+Research loses admin reads. Secrets are provisioned by the gated path and read
+back by name and type only, never by value.
+
+## CSP report sink
+
+`/research/api/csp-report` is public. `apps/research/cloudflare/csp-report.ts`
+admits a report only with a declared `Content-Length` of at most 8 KiB, reads
+at most that many bytes, accepts only CSP and Reporting API media types, and
+passes at most 30 reports per minute per isolate to the shared collector,
+which logs one fixed line per entry. The sink takes no `env` and makes no
+subrequest, binding, storage or queue call; everything else answers `204`
+unread. The per-isolate limit bounds CPU and log volume, not request count:
+each report still costs one gateway and one Research invocation, and a zone
+rate-limit rule on that path is the request-count control.
 
 ## Order of operations
 
@@ -117,8 +169,9 @@ node scripts/ci/research-dormancy-readback.mjs \
   --out research-dormancy.json
 ```
 
-It checks that the Worker's bindings are exactly `ASSETS` and
-`TUTURUUU_NOINDEX`; that the built gateway config holds
+It checks that the Worker's bindings are inside the inventory (`ASSETS` and
+`TUTURUUU_NOINDEX` required, each provisioned secret absent or of its
+inventory type); that the built gateway config holds
 `RESEARCH_ROUTING_ENABLED` at `"false"` with no `/research` mount and no
 binding to `tuturuuu-research` (the deploy keeps the committed switch over any
 live override and refuses it as a secret); that Web's constant is `false`; and
@@ -146,7 +199,8 @@ The cookies are QA sessions from `ttr` (a staff member of a workspace with
 `research_app` on, and a signed-in account without it). It checks:
 
 - `/research/api/build-info` names the promoted SHA;
-- the Worker's bindings are exactly `ASSETS` and `TUTURUUU_NOINDEX`;
+- the Worker's bindings are exactly the [binding packet](#binding-packet)
+  inventory;
 - the `en` and `vi` documents for staff load with a per-response CSP nonce on
   every script, `'strict-dynamic'`, no unsafe script keywords, the Trusted
   Types directives, and `noindex` in both `X-Robots-Tag` and the robots meta;
@@ -198,5 +252,8 @@ back first and fixes forward after.
 | No route, custom domain, `workers.dev` or preview URL; the admission names only the Worker, artifact and dispatch workflow; no serving-worker entry or gateway mount | `scripts/ci/research-admission.test.mjs` |
 | The manual window holds Research after 2026-12-20 or with an unreadable clock; only `workflow_dispatch` publishes | `scripts/ci/research-publication-window.test.mjs` |
 | Readback checks: nonce, Trusted Types, noindex, cookie attributes, bindings, redirects, legacy-host cases | `scripts/ci/research-cutover-readback.test.mjs` |
-| The sealed Worker has only `ASSETS` and `TUTURUUU_NOINDEX`, no route or `workers_dev` | `scripts/ci/research-native-artifact.test.py` |
+| The sealed Worker has only `ASSETS` and `TUTURUUU_NOINDEX`, no route or `workers_dev`, and no provisioned secret in its emitted config; the inventory is exactly the binding packet | `scripts/ci/research-native-artifact.test.py`, `scripts/ci/research-cutover-readback.test.mjs` |
+| The admin client is read-only and limited to the four access lookups, each bound to the actor | `apps/research/src/lib/access-admin-boundary.test.ts` |
+| No secret name or value in Research source, logs, client assets or responses | `apps/research/src/lib/secret-exposure.test.ts`, `apps/research/cloudflare/research.runtime.mjs` (CI) |
+| The report sink's size cap, rate limit and absence of fan-out | `apps/research/cloudflare/csp-report.test.ts` |
 | The emitted Worker answers only the mount, keeps the sign-in return inside `/research`, and serves the nonce CSP and noindex | `apps/research/cloudflare/research.runtime.mjs` (CI, after the build) |
