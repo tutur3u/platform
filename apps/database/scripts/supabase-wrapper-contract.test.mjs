@@ -56,6 +56,7 @@ const RUN_COMMAND_IMPORTERS = [
   'verify-tutoring-absence-credit-contract.mjs',
   'verify-tutoring-teacher-hours-contract.mjs',
   'verify-workspace-permission-scope-contract.mjs',
+  'verify-workspace-resource-grants-contract.mjs',
 ].map((name) => 'apps/database/scripts/' + name);
 const HOSTED_WRITE_SCRIPTS = new Set([
   'sb:linkpush',
