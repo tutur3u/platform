@@ -10,7 +10,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const APP = fileURLToPath(new URL('../../', import.meta.url));
+const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
+/** The app and every research-* package it ships (the SR-6 guard pins the list). */
+const ROOTS = [
+  'apps/research/src',
+  'apps/research/cloudflare',
+  'packages/research-core/src',
+  'packages/research-ui/src',
+];
 const INVENTORY = JSON.parse(
   readFileSync(
     new URL(
@@ -23,7 +30,13 @@ const INVENTORY = JSON.parse(
 const SECRETS = INVENTORY.bindings
   .filter(({ source }) => source === 'provisioned')
   .map(({ name }) => name);
-const CANARY = `canary-${'5a'.repeat(16)}`;
+/** One distinct canary per provisioned secret, so each is proven read. */
+const CANARIES: Record<string, string> = {
+  NEXT_PUBLIC_SUPABASE_URL: `canary-url-${'5a'.repeat(12)}`,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: `canary-pub-${'6b'.repeat(12)}`,
+  SUPABASE_SECRET_KEY: `canary-sec-${'7c'.repeat(12)}`,
+};
+const ORIGIN = `https://${CANARIES.NEXT_PUBLIC_SUPABASE_URL}.invalid`;
 /** Value shapes of Supabase secret and service-role keys. */
 const KEY_SHAPES = /sb_secret_|service_role|eyJhbGciOi/u;
 
@@ -45,11 +58,11 @@ vi.mock('@tuturuuu/internal-api', () => ({
 const MODES = ['ok', 401, 500, 'throw'] as const;
 
 function sources(dir: string): string[] {
-  return readdirSync(join(APP, dir), { recursive: true, encoding: 'utf8' })
+  return readdirSync(join(REPO, dir), { recursive: true, encoding: 'utf8' })
     .map((name) => join(dir, name))
     .filter(
       (path) =>
-        /\.(?:ts|tsx|mts|mjs|css|json)$/u.test(path) &&
+        /\.(?:[cm]?[jt]sx?|css|json)$/u.test(path) &&
         !/\.test\.|\.runtime\.|\/testing\//u.test(path)
     );
 }
@@ -57,7 +70,9 @@ function sources(dir: string): string[] {
 function leaks(text: string): string[] {
   return [
     ...SECRETS.filter((name) => text.includes(name)),
-    ...(text.includes(CANARY) ? ['canary value'] : []),
+    ...Object.values(CANARIES)
+      .filter((canary) => text.includes(canary))
+      .map(() => 'canary value'),
     ...(KEY_SHAPES.test(text) ? ['key-shaped value'] : []),
   ];
 }
@@ -78,23 +93,22 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
   });
 
   it('no Research source names a secret or holds a key-shaped value', () => {
-    const found = [...sources('src'), ...sources('cloudflare')].flatMap(
-      (path) =>
-        leaks(readFileSync(join(APP, path), 'utf8')).map(
-          (leak) => `${path}: ${leak}`
-        )
+    const found = ROOTS.flatMap(sources).flatMap((path) =>
+      leaks(readFileSync(join(REPO, path), 'utf8')).map(
+        (leak) => `${path}: ${leak}`
+      )
     );
     expect(found).toEqual([]);
   });
 
   it(
     'the real secret reader and admin client never print or return a secret, on any outbound result',
-    { timeout: 40_000 },
+    { timeout: 60_000 },
     async () => {
       for (const name of SECRETS)
         vi.stubEnv(
           name,
-          name.endsWith('_URL') ? `https://${CANARY}.invalid` : CANARY
+          name.endsWith('_URL') ? ORIGIN : String(CANARIES[name])
         );
       const printed: string[] = [];
       for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const)
@@ -109,8 +123,21 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
               .join(' ')
           );
         });
+      const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
+      /** Rows a successful PostgREST read answers with, by table or RPC. */
+      const ROWS: Record<string, unknown[]> = {
+        workspaces: [{ id: WORKSPACE.id, creator_id: 'someone-else' }],
+        workspace_members: [{ ws_id: WORKSPACE.id, type: 'MEMBER' }],
+        workspace_secrets: [{ name: 'research_app', value: 'true' }],
+        workspace_active_role_permissions: [],
+        workspace_default_permissions: [],
+      };
       const outbound: string[] = [];
+      const flagReads = new Set<string>();
       let mode: (typeof MODES)[number] = 'ok';
+      // Membership answers with the workspace row so the flag lookup after
+      // it runs under every outbound result.
+      let memberAlways = false;
       vi.stubGlobal(
         'fetch',
         async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -118,24 +145,33 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
           outbound.push(
             `${request.url} ${[...request.headers].map(([k, v]) => `${k}=${v}`).join(' ')}`
           );
-          if (mode === 'throw')
+          const target = new URL(request.url).pathname.split('/').at(-1) ?? '';
+          if (target === 'workspace_secrets') flagReads.add(String(mode));
+          const answer =
+            mode === 'ok' || (memberAlways && target === 'workspaces')
+              ? 'ok'
+              : mode;
+          if (answer === 'throw')
             throw new TypeError(`fetch failed for ${request.url}`);
+          const rows = ROWS[target] ?? [];
+          const single = request.headers
+            .get('accept')
+            ?.includes('vnd.pgrst.object');
           return new Response(
-            mode === 'ok'
-              ? '[]'
+            answer === 'ok'
+              ? JSON.stringify(single ? rows[0] : rows)
               : JSON.stringify({
                   code: 'XX000',
                   message: `upstream said ${request.url}`,
                   details: request.headers.get('apikey'),
                 }),
             {
-              status: mode === 'ok' ? 200 : mode,
+              status: answer === 'ok' ? 200 : answer,
               headers: { 'content-type': 'application/json' },
             }
           );
         }
       );
-      const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
       const access = await import('./access.server');
       const results: unknown[] = [];
       for (const next of MODES) {
@@ -147,22 +183,35 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
           await access.readMemberWorkspaceId(WORKSPACE.id, MEMBER.id, MEMBER),
           await access.readCanManageSettings(WORKSPACE.id, MEMBER)
         );
-        // supabase-js retries a network failure with backoff; one Research
-        // query and one shared-helper path above cover that mode.
+        memberAlways = true;
+        results.push(await access.readResearchAccess(WORKSPACE.id, MEMBER));
+        memberAlways = false;
+        // supabase-js retries a network failure with backoff; the Research
+        // queries and the shared-helper path above cover that mode.
         if (next !== 'throw')
-          results.push(
-            await access.listMemberWorkspaceIds(MEMBER.id),
-            await access.readResearchAccess(WORKSPACE.id, MEMBER)
-          );
+          results.push(await access.listMemberWorkspaceIds(MEMBER.id));
       }
+      // The flag lookup ran under every outbound result, and on success the
+      // permission paths past membership ran too.
+      expect([...flagReads].sort()).toEqual(MODES.map(String).sort());
+      for (const path of [
+        'workspace_active_role_permissions',
+        'workspace_default_permissions',
+      ])
+        expect(
+          outbound.some((line) => line.includes(path)),
+          path
+        ).toBe(true);
       // The canaries were really read and sent: the key in the request headers
       // and the URL as the request origin.
-      expect(outbound.some((line) => line.includes(`apikey=${CANARY}`))).toBe(
+      expect(
+        outbound.some((line) =>
+          line.includes(`apikey=${CANARIES.SUPABASE_SECRET_KEY}`)
+        )
+      ).toBe(true);
+      expect(outbound.every((line) => line.startsWith(`${ORIGIN}/`))).toBe(
         true
       );
-      expect(
-        outbound.every((line) => line.startsWith(`https://${CANARY}.invalid/`))
-      ).toBe(true);
       expect(printed.length).toBeGreaterThan(0);
       expect(printed.flatMap(leaks)).toEqual([]);
       expect(leaks(JSON.stringify(results))).toEqual([]);
