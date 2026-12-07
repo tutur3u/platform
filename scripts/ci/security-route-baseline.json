@@ -3532,6 +3532,11 @@
     "digest": "28433b96449d3dce189e849bc40b01fda525ae750ad4f7986e335aa3f5f81ec7"
   },
   {
+    "file": "apps/tasks/src/app/api/v1/roadmap/day-plan/route.ts",
+    "digest": "1355cc41b1b87534e72f88e843c19d0f531a33c188c2f24b13d18cafb942d4c6",
+    "reason": "Staff gate without a listed helper: session user (401), then the Auth record by id with the admin client, then canReadDayPlan (unbanned, exact @tuturuuu.com, verified staff session) and Tuturuuu MEMBER membership (403) before any read."
+  },
+  {
     "file": "apps/tasks/src/app/api/v1/shared/task-boards/[code]/route.ts",
     "digest": "3d461641776449e1e6d789526623a39a36775fb2b0a1745b9f2919933fdcdc1f"
   },

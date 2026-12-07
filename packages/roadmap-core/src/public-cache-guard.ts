@@ -1,5 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
 
 export type PublicCacheFinding = {
   path: string;
@@ -22,8 +29,12 @@ function specifierOf(match: RegExpMatchArray): string {
   return match[2] ?? match[4] ?? match[6] ?? '';
 }
 
-/** The module path without a ?query or #hash suffix, which bundlers ignore. */
-const bare = (specifier: string) => specifier.replace(/[?#].*$/su, '');
+/**
+ * The module path without a ?query or #hash suffix, which bundlers ignore. A
+ * leading `#` starts a package subpath import ("#app/session"), so it stays.
+ */
+const bare = (specifier: string) =>
+  specifier.slice(0, 1) + specifier.slice(1).replace(/[?#].*$/su, '');
 
 function stripComments(source: string): string {
   return source
@@ -177,14 +188,18 @@ function endsWithStem(path: string, stems: ReadonlySet<string>) {
 
 /**
  * Imports that could carry a session read into a public page: a private
- * module imported anywhere but a staff route, or a staff route imported
- * anywhere but the generated route tree. A private module is matched by its
- * resolved path and, for non-relative specifiers, by its file name.
+ * module imported anywhere but an allowed importer (the staff routes), or a
+ * staff route imported anywhere but the generated route tree. A private module
+ * is matched by its resolved path; a non-relative specifier, or a relative
+ * one that climbs out of `root`, is matched by its file name, and a staff
+ * route by its path suffix. Scanning a tree that holds no staff route, pass
+ * no importers, so nothing in it may import a private module.
  */
 export function privateImportViolations(
   root: string,
   privateModules: ReadonlySet<string> = PRIVATE_SESSION_MODULES,
-  staffRoutes: ReadonlySet<string> = STAFF_ROUTE_MODULES
+  staffRoutes: ReadonlySet<string> = STAFF_ROUTE_MODULES,
+  importers: ReadonlySet<string> = staffRoutes
 ): string[] {
   const privateStems = new Set([...privateModules].map(stem));
   const privateNames = new Set([...privateStems].map((path) => basename(path)));
@@ -203,13 +218,20 @@ export function privateImportViolations(
       for (const specifier of moduleSpecifiers(readFileSync(path, 'utf8'))) {
         // A ?query or #hash suffix loads the same module.
         const modulePath = bare(specifier);
-        const target = modulePath.startsWith('.')
+        const resolved = modulePath.startsWith('.')
           ? stem(relative(root, resolve(dirname(path), modulePath)))
           : null;
+        // A target outside the root has no root-relative path to compare.
+        const target =
+          resolved &&
+          !isAbsolute(resolved) &&
+          !/^\.\.(?:[/\\]|$)/u.test(resolved)
+            ? resolved
+            : null;
         const loader = target
           ? privateStems.has(target)
           : privateNames.has(basename(stem(modulePath)));
-        if (loader && !staffRoutes.has(file))
+        if (loader && !importers.has(file))
           violations.push(`${file} imports ${specifier}`);
         // Aliases and package paths ("~/routes/day-plan") count as well.
         const staff = target

@@ -349,12 +349,15 @@ test('only the private staff Day plan reads the session, and only private routes
   // Only the two staff routes import a private module, in any import form,
   // and only the generated route tree imports a staff route.
   assert.deepEqual(privateImportViolations(src), []);
-  // The shared package imports no staff route or private module either.
+  // roadmap-core holds no staff route, so it may import no private module.
   assert.deepEqual(
     privateImportViolations(
       fileURLToPath(
         new URL('../../../packages/roadmap-core/src/', import.meta.url)
-      )
+      ),
+      PRIVATE_SESSION_MODULES,
+      STAFF_ROUTE_MODULES,
+      new Set()
     ),
     []
   );
