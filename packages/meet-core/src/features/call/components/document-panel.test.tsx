@@ -144,7 +144,12 @@ it('pads the writing surface itself, fills the panel and drops the focus ring', 
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\bpb-\d+\b/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\boutline-none\b/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\bborder-0!/);
-  // Wide panes center the text at a reading measure, by pane width only.
+  // Wide panes keep a flush-left reading measure, by pane width only.
+  // Exact tokens: a `\bw-full\b` pattern also matches `max-w-full`.
+  const tokens = DOCUMENT_SURFACE_CLASS_NAME.split(/\s+/);
+  expect(tokens).toContain('w-full');
+  expect(tokens).toContain('@5xl:max-w-4xl');
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/@5xl:max-w-4xl/);
+  expect(DOCUMENT_SURFACE_CLASS_NAME).not.toMatch(/mx-auto/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).not.toMatch(/(^|\s)(sm|md|lg|xl):/);
 });

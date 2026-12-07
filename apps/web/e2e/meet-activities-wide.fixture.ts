@@ -60,7 +60,7 @@ test('a phone pane stacks the board above the standings, and a running question 
   expect(revealBox!.y).toBeLessThan(foldedBox!.y);
 });
 
-test('a maximized document pane centers the text at a reading measure', async ({
+test('a maximized document pane keeps the text flush-left at a reading measure', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1732, height: 1000 });
@@ -80,10 +80,9 @@ test('a maximized document pane centers the text at a reading measure', async ({
     .toBeGreaterThan(1200);
   const pane = (await scroll.boundingBox())!;
   const text = (await surface.boundingBox())!;
+  expect(text.x - pane.x).toBeLessThan(1);
+  expect(text.width).toBeGreaterThanOrEqual(890);
   expect(text.width).toBeLessThanOrEqual(900);
-  const left = text.x - pane.x;
-  const right = pane.x + pane.width - (text.x + text.width);
-  expect(Math.abs(left - right)).toBeLessThan(24);
 });
 
 test('whiteboard boards become cards three to a row on a wide pane and one per row on a phone', async ({

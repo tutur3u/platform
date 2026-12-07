@@ -36,11 +36,12 @@ import { DocumentStatus } from './document-status';
 
 /**
  * Exported so the layout contract can be asserted; jsdom computes no layout.
- * Padding follows the document pane's width, and a wide pane centers the text
- * at a readable line length instead of running it edge to edge.
+ * Padding follows the document pane's width. The surface is full-width and
+ * flush-left with the toolbar, and a wide pane caps the line length at a
+ * readable measure.
  */
 export const DOCUMENT_SURFACE_CLASS_NAME =
-  'rounded-none! border-0! px-6 pb-12 outline-none @lg:px-8 @5xl:mx-auto @5xl:max-w-4xl';
+  'w-full rounded-none! border-0! px-6 pb-12 outline-none @lg:px-8 @5xl:max-w-4xl';
 export type DocumentEditorRef = ComponentProps<
   typeof RichTextEditor
 >['editorRef'];
