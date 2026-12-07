@@ -292,6 +292,7 @@ export class MeetSignaling {
         message.type === 'recording.state' ||
         message.type === 'navigation' ||
         message.type === 'participant.roomAdmin' ||
+        message.type === 'room.activities' ||
         message.type === 'chat.cleared') &&
       message.requestId
     ) {

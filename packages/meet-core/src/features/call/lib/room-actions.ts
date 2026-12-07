@@ -22,6 +22,8 @@ import type {
 } from '@tuturuuu/realtime/meet';
 import { DISPLAY_NAME_LOCKED } from '@tuturuuu/realtime/meet';
 import { sendRecoverableChat } from './chat-delivery';
+import { useLiveActivitiesBridge } from '../hooks/use-live-activities';
+import { createLiveActivityActions } from './live-activity-actions';
 import { createMediaPolicy } from './media-policy';
 import { prepareParticipantName } from './participant-name';
 import type { MeetSignaling } from './signaling';
@@ -85,6 +87,7 @@ export function createRoomActions(
   const mediaPolicy = createMediaPolicy();
   return {
     mediaPolicy,
+    ...createLiveActivityActions(signaling),
     sendLiveQa: (message: LiveQaCommand) => signaling.current?.send(message),
     sendSharedTool: (message: MeetRealtimeClientMessage) => {
       const connection = signaling.current;
@@ -434,6 +437,7 @@ export function useRoomControlBridge(
 ) {
   const locks = localMediaLocks(state);
   const exempt = localMediaLockExemptions(state);
+  useLiveActivitiesBridge(actions, state);
   useEffect(() => {
     if (state.admission !== 'admitted' || state.ended) return;
     syncRoomControls({

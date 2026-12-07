@@ -25,6 +25,10 @@ import {
   meetClassRole,
 } from '@tuturuuu/realtime/meet';
 import { reduceRoomChat } from './call-chat-state';
+import {
+  type CallRoomActivities,
+  reduceRoomActivities,
+} from './live-activities-state';
 
 export type CallAdmission = 'connecting' | 'waiting' | 'admitted' | 'denied';
 
@@ -125,6 +129,8 @@ export interface CallState {
   settings: MeetRoomSettings;
   /** Settings features the room announced; older rooms announce none. */
   settingsFeatures?: readonly string[];
+  /** Live activities and start grants, from rooms that list the feature. */
+  roomActivities?: CallRoomActivities;
   /**
    * Milliseconds to add to this device's clock to read the room's clock,
    * measured when the room's settings arrived.
@@ -251,6 +257,8 @@ export function reduceCallState(
         settingsClockSkew:
           clockSkew(message.serverNow, receivedAt) ?? state.settingsClockSkew,
       };
+    case 'room.activities':
+      return { ...state, roomActivities: reduceRoomActivities(message) };
     case 'admission.approved':
       return { ...state, approved: message.participants };
     case 'reaction':

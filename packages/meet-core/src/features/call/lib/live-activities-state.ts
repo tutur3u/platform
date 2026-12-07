@@ -1,0 +1,152 @@
+import type {
+  MeetLiveActivityStartGrant,
+  MeetLiveActivityStartGrants,
+  MeetLiveRoomActivity,
+  MeetRealtimePresence,
+  MeetRealtimeServerMessage,
+} from '@tuturuuu/realtime/meet';
+import { runsRoomActivities } from '../tools/live-activities/activity-manager';
+
+/** The `room.settings` feature a room lists while live activities are on. */
+export const LIVE_ACTIVITIES_FEATURE = 'liveActivities';
+
+const NO_GRANT: MeetLiveActivityStartGrant = { all: false, userIds: [] };
+
+/** The room's live activities and start grants, as it last reported them. */
+export type CallRoomActivities = {
+  live: MeetLiveRoomActivity[];
+  grant: MeetLiveActivityStartGrants;
+};
+
+type RoomActivitiesMessage = Extract<
+  MeetRealtimeServerMessage,
+  { type: 'room.activities' }
+>;
+
+/** The state a `room.activities` frame replaces. */
+export function reduceRoomActivities(
+  message: RoomActivitiesMessage
+): CallRoomActivities {
+  return {
+    live: Array.isArray(message.live) ? message.live : [],
+    grant:
+      message.grant && typeof message.grant === 'object' ? message.grant : {},
+  };
+}
+
+/** What the selectors read from call state. */
+export type LiveActivitiesView = {
+  settingsFeatures?: readonly string[];
+  roomActivities?: CallRoomActivities;
+  selfUserId: string | null;
+  role?: string | null;
+  classRole?: string | null;
+  participants: Record<string, MeetRealtimePresence>;
+  settings: { personalActivities?: boolean };
+};
+
+/**
+ * Whether the room lists live activities. Without it the client keeps the
+ * activity flows rooms had before and sends none of the new frames.
+ */
+export function liveActivitiesEnabled(state: LiveActivitiesView) {
+  return !!state.settingsFeatures?.includes(LIVE_ACTIVITIES_FEATURE);
+}
+
+/** The room's live activities, oldest first; empty without the feature. */
+export function selectLiveActivities(state: LiveActivitiesView) {
+  return liveActivitiesEnabled(state) ? (state.roomActivities?.live ?? []) : [];
+}
+
+export function isGuestPresence(
+  person: Pick<MeetRealtimePresence, 'guest' | 'participantKind'> | undefined
+) {
+  return !!person?.guest || person?.participantKind === 'guest';
+}
+
+/** Host and co-hosts run every room activity and set start grants. */
+export function canRunRoomActivities(state: LiveActivitiesView) {
+  return runsRoomActivities(state);
+}
+
+/** One activity's start grant; no one when it has none. */
+export function activityGrant(
+  state: LiveActivitiesView,
+  activityId: string
+): MeetLiveActivityStartGrant {
+  return state.roomActivities?.grant[activityId] ?? NO_GRANT;
+}
+
+/**
+ * Whether this person may start `activityId` for the whole room, mirroring
+ * the room: a host or co-host, or an admitted signed-in participant the
+ * activity's grant covers. A guest is never covered.
+ */
+export function canStartActivityKind(
+  state: LiveActivitiesView,
+  activityId: string
+) {
+  if (!liveActivitiesEnabled(state)) return false;
+  if (canRunRoomActivities(state)) return true;
+  const self = state.selfUserId
+    ? state.participants[state.selfUserId]
+    : undefined;
+  if (!self || isGuestPresence(self)) return false;
+  const grant = activityGrant(state, activityId);
+  return grant.all || grant.userIds.includes(self.userId);
+}
+
+/**
+ * Whether this person may open an activity that is not live, just for
+ * themselves. Hosts and co-hosts always may; others unless the room turned
+ * `personalActivities` off. A live activity opens for anyone admitted.
+ */
+export function canOpenPersonalActivities(state: LiveActivitiesView) {
+  return (
+    !liveActivitiesEnabled(state) ||
+    canRunRoomActivities(state) ||
+    state.settings.personalActivities !== false
+  );
+}
+
+/**
+ * Whether this person may invite people to, or close for everyone, a live
+ * entry: a host or co-host, or the signed-in participant who started it.
+ */
+export function canRunLiveEntry(
+  state: LiveActivitiesView,
+  entry: MeetLiveRoomActivity | undefined
+) {
+  if (!entry || !liveActivitiesEnabled(state)) return false;
+  if (canRunRoomActivities(state)) return true;
+  const self = state.selfUserId
+    ? state.participants[state.selfUserId]
+    : undefined;
+  return !!self && !isGuestPresence(self) && entry.startedBy === self.userId;
+}
+
+/**
+ * Everyone a host or co-host may grant: admitted signed-in participants who
+ * do not already run activities. Guests are never grantable.
+ */
+export function grantableParticipants(state: LiveActivitiesView) {
+  return Object.values(state.participants)
+    .filter(
+      (person) =>
+        !isGuestPresence(person) &&
+        person.role !== 'host' &&
+        !person.roomAdmin &&
+        person.userId !== state.selfUserId
+    )
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** How many admitted people have `activityId` open, and how many there are. */
+export function liveHereCount(state: LiveActivitiesView, activityId: string) {
+  const people = Object.values(state.participants);
+  return {
+    count: people.filter((person) => person.activeActivityId === activityId)
+      .length,
+    total: people.length,
+  };
+}
