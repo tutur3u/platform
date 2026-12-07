@@ -108,7 +108,7 @@ export function ActivityResultsView({
           <Skeleton className="h-6 w-40" />
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[0, 1, 2, 3].map((index) => (
-              <Skeleton className="h-24 rounded-xl" key={index} />
+              <Skeleton className="h-24" key={index} />
             ))}
           </div>
         </section>

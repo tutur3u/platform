@@ -56,13 +56,12 @@ export function ActivityResultsTable({
       title={t('participants_count', { count: overview.participants })}
     >
       <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
           <Input
             aria-label={t('search')}
-            className="pl-9"
             onChange={(event) => setSearch(event.target.value)}
             placeholder={t('search')}
+            startAdornment={<Search />}
             value={search}
           />
         </div>
@@ -89,11 +88,8 @@ export function ActivityResultsTable({
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell
-                  className="text-center text-muted-foreground"
-                  colSpan={4}
-                >
-                  {t('no_match')}
+                <TableCell className="text-center" colSpan={4}>
+                  <span className="text-muted-foreground">{t('no_match')}</span>
                 </TableCell>
               </TableRow>
             )}
@@ -104,20 +100,24 @@ export function ActivityResultsTable({
                   data-state={row.alias === selected ? 'selected' : undefined}
                   key={row.alias}
                 >
-                  <TableCell className="font-medium">
+                  <TableCell>
                     <Button
-                      className="h-auto p-0 font-medium"
                       onClick={() => setSelected(row.alias)}
+                      size="xs"
                       variant="link"
                     >
                       {row.name ?? t('guest')}
                     </Button>
                   </TableCell>
-                  <TableCell className="tabular-nums max-sm:hidden">
-                    {row.attempts}/{overview.activities}
+                  <TableCell className="max-sm:hidden">
+                    <span className="tabular-nums">
+                      {row.attempts}/{overview.activities}
+                    </span>
                   </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">
-                    {row.average === null ? '—' : `${row.average}%`}
+                  <TableCell className="text-right">
+                    <span className="font-semibold tabular-nums">
+                      {row.average === null ? '—' : `${row.average}%`}
+                    </span>
                   </TableCell>
                   <TableCell className="text-right">
                     {toMark ? (
