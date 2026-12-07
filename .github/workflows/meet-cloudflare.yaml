@@ -197,7 +197,7 @@ jobs:
           node --test scripts/check-meet-ai-containment.test.js scripts/check-meet-ai-containment-env.test.js
           node scripts/check-meet-ai-containment.js
       - name: Test build identity and workflow ordering
-        run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs
+        run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs scripts/ci/meet-release-gates.test.mjs scripts/ci/meet-release-gates-evidence.test.mjs scripts/ci/meet-release-admission.test.mjs
       - name: Test Meet public callback and current account assurance
         working-directory: apps/meet
         run: bun x --no-install vitest run --config vitest.native-auth.config.ts --maxWorkers=1
@@ -567,7 +567,7 @@ jobs:
         run: GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js verify apps/meet apps/meet/meet-artifact.json
   production-policy:
     name: Evaluate Meet production publication and exact-source CI
-    permissions: { contents: read, actions: read }
+    permissions: { contents: read, actions: read, deployments: read }
     needs: affected-gate
     if: (inputs.realtime_only != true && (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
@@ -710,10 +710,17 @@ jobs:
         run: |
           policy="$RUNNER_TEMP/meet-release-policy"
           mkdir -p "$policy"
-          for file in meet-standalone-release.mjs release-relevant-ci.mjs; do
+          for file in meet-standalone-release.mjs meet-release-gates.mjs release-relevant-ci.mjs; do
             git show "$POLICY_SHA:scripts/ci/$file" > "$policy/$file"
           done
           node "$policy/meet-standalone-release.mjs"
+      - name: Re-check the main release gates
+        if: inputs.realtime_only == true
+        # The realtime-only source is the dispatch head (see the job condition),
+        # so this checkout carries the same gate scripts that qualified it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/meet-main-release-gates.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: steps.admission.outputs.superseded != 'true'
         with:

@@ -3,16 +3,20 @@ title: Meet standalone Cloudflare release
 description: Qualify and publish an exact main commit with a captured rollback pair.
 ---
 
-The supported way to release Meet is the normal `production`-ref promotion: the
-`production` `meet-cloudflare.yaml` `deploy` job deploys signaling
-(`meet-realtime`) before the frontend (`tuturuuu-meet`) in the same job.
+Meet reaches production by one of two routes. Both run the same `deploy` job in
+`meet-cloudflare.yaml`, which deploys signaling (`meet-realtime`) before the
+frontend (`tuturuuu-meet`), and both upload and verify a version before assigning it traffic.
 
-`meet-cloudflare.yaml` also defines a standalone `main` release dispatch
-(`--ref main -f release=true -f source_sha=<40-char SHA>`). The workflow rejects
-a mismatch between `source_sha` and `github.sha` so a moving branch cannot
-silently select another release candidate. That standalone dispatch is
-**unavailable for publishing** while the active production environments allow
-only the `production` branch (see [Dispatch and approve](#dispatch-and-approve)).
+| Route | Dispatch | What guards it |
+| --- | --- | --- |
+| Planner | `production`-ref promotion through the Production Deployment Planner | The fast-forward of `production`, the exact promotion-range review, migration ordering and the Planner's CodeQL coverage gate |
+| Main standalone | `gh workflow run meet-cloudflare.yaml --ref main -f release=true -f source_sha=<40-char SHA>` | The [main release gates](#main-release-gates) in `scripts/ci/meet-standalone-release.mjs`, plus one required reviewer on the environment |
+
+A main dispatch publishes the pinned `source_sha`, which must be a commit on
+main and need not be main's tip (`github.sha` is the dispatch head, which also
+supplies the admission scripts). Prefer the route that
+reaches production fastest while its gates are green; a main standalone release
+that a gate refuses ships through the Planner instead.
 
 Build identity acceptance requires the Meet app name, exact source SHA, production
 environment, and production ref name. A mismatch reports only allowlisted identity
@@ -27,23 +31,22 @@ release authorization before another dispatch or rerun.
 Repository variable `MEET_DEDICATED_PRODUCTION_ENV_READY` is `true`, so the
 Meet `deploy` job uses the dedicated `meet-cloudflare-production` GitHub
 environment instead of `meet-production` (which Parley also deploys through).
-Both `meet-cloudflare-production` and `meet-production` currently enforce a
-custom deployment branch policy allowing **only** the `production` branch, with
-no required reviewers.
+`meet-cloudflare-production` has a custom deployment branch policy and requires
+one reviewer. The Main standalone route needs the exact branch name `main` (no
+wildcard and no tag pattern) on that policy beside `production`, and
+`prevent_self_review` on, so that whoever dispatches cannot also approve. While
+the policy lists only `production`, a main dispatch stops at the environment
+approval with no runner and Meet ships through the Planner. `meet-production`
+stays `production`-only.
+The `meet-cloudflare-production` environment holds
+`MEET_DEDICATED_CLOUDFLARE_API_TOKEN`, `MEET_REALTIME_TOKEN_SECRET` and
+`PRODUCTION_SUPABASE_SECRET_KEY`; the dedicated path has no shared or
+account-level Cloudflare token fallback.
 
-Because both environments are `production`-only, only a normal `production`-ref
-promotion can run the `deploy` job today. The `meet-cloudflare-production`
-environment holds `MEET_DEDICATED_CLOUDFLARE_API_TOKEN`,
-`MEET_REALTIME_TOKEN_SECRET` and `PRODUCTION_SUPABASE_SECRET_KEY`; the dedicated
-path has no shared or account-level Cloudflare token fallback.
-
-Historically, standalone `main` dispatches assumed an environment permitting
-both `production` and `main` with `vhpx` as a required reviewer. The release
-authority decided not to widen either environment to `main`. Enabling standalone
-`main` dispatches later would require the release authority's policy change and
-execution plus policy readback verification by the credential custodian; a
-missing environment must never be auto-created by a release run. Never copy
-secret values into logs, command arguments, review packets or run artifacts.
+Changing either environment's branch policy or reviewers is a release-authority
+decision executed by the credential custodian with a policy readback; a missing
+environment must never be auto-created by a release run. Never copy secret
+values into logs, command arguments, review packets or run artifacts.
 
 Record the exact candidate, live-to-candidate source-range review, current release
 holds and provider authorization. The candidate must include the accepted startup
@@ -72,55 +75,135 @@ checking the whole tree on main pushes even when the CI planner
 `scripts/ci/release-relevant-ci-plan.test.mjs` fails if a main push could
 narrow Type Check, Test shards or Oxc.
 
-CodeQL is not a release gate. Its diff-scoped main push scan and the nightly
-full scan surface new high or critical results without holding a release; an
-open high or critical finding still holds the release under the security
-default. The gate excludes the current release run. A successful Meet workflow
-whose `validate` job was skipped by the affected-path gate counts as green for
-this historical CI predicate. It is not an emitted-artifact qualification
-receipt: the release dispatch must execute its own validation, restored-artifact
-checks and production-input provenance.
+CodeQL's diff-scoped main push scan and the nightly full scan surface new high
+or critical results. An open high or critical finding holds the release under
+the security default. A `production`-ref release does not re-check CodeQL
+here (the Planner owns that gate); a main standalone release does, see
+[Main release gates](#main-release-gates). The gate excludes the current
+release run. A successful Meet workflow whose `validate` job was skipped by the
+affected-path gate counts as green for this historical CI predicate. It is not
+an emitted-artifact qualification receipt: the release dispatch must execute
+its own validation, restored-artifact checks and production-input provenance.
+
+## Main release gates
+
+A main-ref dispatch skips what the `production` fast-forward gives the Planner
+route: the exact promotion-range review, migration ordering and CodeQL
+coverage. `scripts/ci/meet-standalone-release.mjs` (with
+`scripts/ci/meet-release-gates.mjs`) therefore re-establishes each one from
+GitHub evidence during admission, in the `production-policy` job and again in
+the `deploy` job. Admission loads these scripts from main's dispatch head, so a
+pinned source cannot carry its own rules. Any gate that is missing, unreadable
+or red stops the release with its own code, and the stop and every receipt are
+written to the run summary (and to `meet-release-admission.json`). The
+`production`-ref route skips these gates.
+
+| Gate | Passes when | Stop codes |
+| --- | --- | --- |
+| EP-4 source is on main | The source SHA is an ancestor of `origin/main` at dispatch time | `MEET_RELEASE_NOT_ON_MAIN` |
+| EP-2 CodeQL | The newest `codeql.yml` run on the exact source completed successfully **and its analysis ran** (scope job and every `Analyze (...)` job succeeded), or the nearest ancestor with such a run, at most 200 commits back, differs from the source only in allowlisted non-executable files | `MEET_RELEASE_CODEQL_FAILED`, `MEET_RELEASE_CODEQL_INCOMPLETE`, `MEET_RELEASE_CODEQL_MISSING` |
+| EP-3 migrations confirmed | No file under any `supabase/migrations/` directory differs between the production migration marker and the source (a source behind the marker passes when the marker only adds migrations) | `MEET_RELEASE_MIGRATIONS_PENDING`, `MEET_RELEASE_MIGRATION_MARKER_MISSING`, `MEET_RELEASE_MIGRATION_MARKER_UNKNOWN`, `MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED`, `MEET_RELEASE_MIGRATION_DIVERGENT` |
+
+Exact-source and ancestor CodeQL evidence follow the same rules as the other
+exact-source checks. A failed or unfinished exact-source run is a stop, never a
+reason to fall back to an ancestor. A run whose scope selected nothing skips
+every analysis job and concludes green without scanning, so it does not count.
+The allowlist is the five generated route registries
+(`apps/gateway/src/api-path-families.generated.json`,
+`apps/gateway/src/web-routes.generated.json` and the three
+`.../seo/public-routes.generated.json` files) and `.md` or `.mdx` files in the
+repository root, `apps/docs`, `docs-internal` and `docs`. Only added, modified
+or deleted regular files qualify; renames, type changes, symlinks, executables
+and submodules never do, and every other file (including any other JSON) forces
+the exact-source analysis. The receipt records the ancestor, its distance and
+the changed files. A run counts as executed only when its scope job and every
+`Analyze (<language>)` job completed successfully on that commit and attempt,
+and each analysis job completed both `Perform CodeQL analysis` and `Fail on
+new high or critical results`, the same coverage rule as the Planner. A run
+of `main` dispatched by hand analyses every language, so it must have
+executed all three; the diff-scoped runs of other refs may analyse fewer.
+
+The production migration marker is the deployment that the gated
+`supabase-production.yaml` migration job records, after it applies migrations,
+in the `supabase-production` deployment environment with
+`workflowName: supabase-production.yaml`, `markerKind: deployment` and
+`refName: production`. Admission reads it with the same predicate as
+`findLastSuccessfulDeploymentSha` in
+`scripts/ci/github-deployment-markers.ts`: the newest such deployment whose
+newest status is a success. That is also the base from which the production
+migration job computes its own pending diff, so it is the one source of truth.
+The marker must look like the recorder's: the deployment and its newest
+status are both created by `github-actions[bot]`, in the `supabase-production`
+environment, with the deployment ref and payload SHA equal and the status log
+URL pointing at the named run. That run is a `supabase-production.yaml` run of
+this repository, triggered by a Planner or staging completion on `main` or
+`production` or dispatched on `production` (a dispatch of any other branch runs
+that branch's copy of the workflow and does not count), whose `Migrate
+production database` job (a complete listing,
+for the named attempt) completed `Deploy migrations to production` and `Record
+successful production migration marker`, and the deployment and status were
+created within two minutes of the recorder step's own start and end, so a
+status re-posted later on an old marker does not count. A lookalike stops the
+release with
+`MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED`. The Deployments API cannot bind the
+marker SHA to that run, so a holder of a repository write token can still
+forge the base that the production migration job itself reads; the gate is no
+stronger than that existing trust. A source behind the marker passes only when
+the marker still carries the source's migrations: a migration the source
+added and a later commit edited or deleted was never applied as the source
+expects it, and migrations added after the source are harmless. A
+migration that merged to main but has not yet been applied and recorded keeps
+the release stopped until the marker advances; applying it out of band through
+`supabase-production-migration-only.yaml` records no marker, so such a release
+ships through the Planner or waits for the next recorded marker. Meet code never
+reaches production ahead of its schema.
+
+The realtime-only dispatch (`meet-realtime-cloudflare.yaml`, `release=true`)
+also publishes from main, through the same `meet-cloudflare-production`
+environment but without this admission. Its `qualify` job runs the same three
+gates with `scripts/ci/meet-main-release-gates.mjs` before it builds and seals
+the Worker, with the same stop codes and run summary. The `deploy` job runs
+them again after the environment approval, so evidence that changed while the
+approval was pending (a failed CodeQL run, an invalidated marker) still stops
+the release.
+
+A new gate added to these scripts must keep failing closed, print its receipt in
+the run summary and carry a test that fails when the gate is removed.
 
 ## Dispatch and approve
 
-**Current status: unavailable for publishing.** With
-`MEET_DEDICATED_PRODUCTION_ENV_READY=true`, the Meet `deploy` job targets
-`meet-cloudflare-production`. Both `meet-cloudflare-production` and
-`meet-production` have a custom deployment branch policy allowing only the
-`production` branch, with no required reviewers. A standalone `main` dispatch
-passes `validate` and `restored-artifact` acceptance, but GitHub Actions rejects
-its `deploy` job before any step runs (`Branch main is not allowed to deploy to
-meet-cloudflare-production due to environment protection rules`).
-
-**Supported release path:** promote Meet through normal `production`-ref
-promotion. The `production` Meet `deploy` job runs under the `production` branch
-policy and deploys signaling (`meet-realtime`) before the frontend
-(`tuturuuu-meet`) in the same job.
-
-The standalone `main` dispatch procedure below remains documented as unavailable
-until the release authority changes the environment branch policy (and adds any
-required reviewer):
-
 ```sh
-# Unavailable while meet-cloudflare-production and meet-production are production-only:
 gh workflow run meet-cloudflare.yaml --ref main \
   -f release=true -f source_sha="$SOURCE_SHA"
 ```
 
-If the release authority later widens the active environment to allow `main`
-with a required reviewer, record the resulting run ID, confirm its `head_sha`
-matches the approved candidate, and approve only that run's pending environment
-deployment after the release authority issues a provider ACK naming that run ID
-and the reviewer checks the candidate. If `main` advances before dispatch, the
-SHA equality guard stops the run; qualify the new candidate instead of changing
-the input silently.
+Qualify the candidate first: it is on main, its exact-source Test, Type Check,
+Oxc, Security Checks and Meet Cloudflare runs are green (or covered as
+described in [Prepare the release](#prepare-the-release)), and no release hold
+applies. Record the resulting run ID. The run summary names the `Source` SHA
+that will publish, and it must equal the candidate. Admission also requires the
+live Meet commit to be an ancestor of the source, so a stale pin stops with
+`MEET_RELEASE_STALE` rather than replacing a newer release.
+
+The `deploy` job waits for the `meet-cloudflare-production` reviewer. Before
+approving, the reviewer opens the `production-policy` job summary and approves
+only when it shows `All main release gates passed`, its `Source` SHA is the
+candidate, and the EP-2, EP-3 and EP-4 receipts name the expected commits.
+Never approve from automation or in bulk: no fleet approve loop may approve
+`meet-cloudflare-production` deployments without reading those receipts, and a
+dispatcher should not approve their own dispatch. A refused gate means the
+Planner route; do not widen an allowlist or an exception to force a main
+release.
+
+The Planner route takes no dispatch input: a normal `production`-ref promotion
+runs the same `deploy` job under the `production` branch policy.
 
 Both release paths use the fixed `meet-cloudflare-production-deploy` concurrency
 group. Admission repeats inside that group before provider operations. For a
 `production`-ref run, live equal to or descended from the source is a successful
 no-op with `MEET_RELEASE_SUPERSEDED`; it performs no deployment or success-marker
 write. Divergent sources stop with `MEET_RELEASE_DIVERGENT`. A stale standalone
-dispatch (when enabled) stops rather than replacing a newer live release.
+dispatch stops rather than replacing a newer live release.
 
 ## Frontend version upload conflicts
 

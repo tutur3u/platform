@@ -323,13 +323,17 @@ Meet's paths has no run on it and admission refuses it. Dispatch the workflow on
 and deploys nothing.
 
 A standalone `main` release dispatch (`--ref main -f release=true -f source_sha=...`)
-cannot publish while `MEET_DEDICATED_PRODUCTION_ENV_READY=true` targets
-`meet-cloudflare-production` and both `meet-cloudflare-production` and
-`meet-production` enforce a `production`-only deployment branch policy with no
-required reviewers: it passes `validate` and `restored-artifact`, then GitHub
-Actions rejects its `deploy` job before any step runs. Release Meet through the
-normal `production`-ref promotion instead (see
-[Meet standalone Cloudflare release](/build/devops/meet-standalone-release#dispatch-and-approve)).
+publishes through `meet-cloudflare-production`, which needs `main` on its
+deployment branch policy (otherwise the dispatch stops at environment approval)
+and requires one reviewer. Because it skips the
+`production` fast-forward, admission also requires, and prints in the run
+summary: a successful CodeQL analysis on the exact source (or on a nearby
+ancestor that differs only in allowlisted non-executable files), no
+`supabase/migrations` file beyond the last production migration marker, and a
+source that is an ancestor of `origin/main`. The reviewer approves only after
+reading those receipts. See
+[Meet standalone Cloudflare release](/build/devops/meet-standalone-release#main-release-gates)
+for both routes and the stop codes.
 
 The `production`-ref Meet `deploy` job deploys Realtime (`meet-realtime`)
 before it stages, verifies and assigns the frontend in the same job. Restore
@@ -374,7 +378,10 @@ Web marker follow their separate workflows.
 ### Independent Meet Realtime releases
 
 Dispatch `meet-realtime-cloudflare.yaml` with `release=true` and the
-exact main tip in `source_sha`. It qualifies the realtime closure, seals
+exact main tip in `source_sha`. It requires the same CodeQL, migration-marker
+and `origin/main` ancestry receipts as a main standalone Meet release
+(`scripts/ci/meet-main-release-gates.mjs`, receipts in the run summary), then
+qualifies the realtime closure, seals
 and restores its Worker, and shares the Meet deploy queue with full
 Meet releases. The protected production environment and enforced
 coordinator lease must be enabled. The workflow verifies the provider

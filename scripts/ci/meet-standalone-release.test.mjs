@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   admissionOutputs,
-  admitRelease,
+  admitRelease as admitWithGates,
   releaseException,
   MAX_READ_BYTES,
   admitWorkflowRuns,
@@ -30,6 +30,9 @@ import {
 } from './meet-realtime-release.mjs';
 import workflowHelper from './workflow-yaml-test-helper.js';
 
+// The main-ref release gates have their own suite (meet-release-admission.test.mjs).
+const admitRelease = (options) =>
+  admitWithGates({ mainGates: async () => {}, ...options });
 const source = 'a'.repeat(40);
 const live = 'b'.repeat(40);
 const env = {

@@ -12,11 +12,18 @@ import {
   readWorkspaceManifests,
   workspaceClosure,
 } from './release-relevant-ci.mjs';
+import {
+  SHA,
+  admitMainRelease,
+  latestWorkflowRun,
+  stop,
+  writeSummary,
+} from './meet-release-gates.mjs';
 
-const SHA = /^[a-f0-9]{40}$/;
+export { latestWorkflowRun };
 // Meet's own validation and the security checks must be green on the exact
-// source. CodeQL is not a release gate: the push scan and the nightly full
-// scan surface new results without holding a release.
+// source. CodeQL is checked separately, and only for main-ref releases
+// (meet-release-gates.mjs); the Planner owns it for production-ref releases.
 const exactWorkflows = ['security-checks.yaml', 'meet-cloudflare.yaml'];
 // Repository-wide checks also accept a green run on a nearby main commit
 // when Meet's workspace closure is identical (release-relevant-ci.mjs).
@@ -244,10 +251,6 @@ const MAX_EXECUTION_READS = 3;
 export const MAX_READ_BYTES = 2 * 1024 * 1024;
 const workflows = [...sharedWorkflows, ...exactWorkflows];
 
-function stop(code) {
-  throw Object.assign(new Error(code), { guardCode: code });
-}
-
 /**
  * A production push publishes its own head. A main dispatch publishes its
  * pinned `source_sha`, which need not be main's head: admission still
@@ -335,30 +338,6 @@ export function admissionOutputs(result) {
   return `superseded=${result.guardCode === 'MEET_RELEASE_SUPERSEDED'}\n${live}`;
 }
 
-/**
- * The newest run of a workflow on the exact source: a main push or dispatch,
- * or a dispatch on the source's release-candidate ref, which keeps evidence
- * for a pinned commit whose superseding main runs were cancelled.
- */
-export function latestWorkflowRun(payload, source, currentRun) {
-  if (!Array.isArray(payload?.workflow_runs)) stop('MEET_RELEASE_CI_RESPONSE');
-  return payload.workflow_runs
-    .filter(
-      (run) =>
-        run.head_sha === source &&
-        String(run.id) !== String(currentRun) &&
-        run.repository?.full_name === 'tutur3u/platform' &&
-        run.head_repository?.full_name === 'tutur3u/platform' &&
-        ((run.head_branch === 'main' &&
-          ['push', 'workflow_dispatch'].includes(run.event)) ||
-          (run.head_branch === `release-candidate/${source}` &&
-            run.event === 'workflow_dispatch'))
-    )
-    .sort(
-      (a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt
-    )[0];
-}
-
 export function admitWorkflowRuns(payload, source, currentRun) {
   const latest = latestWorkflowRun(payload, source, currentRun);
   if (
@@ -370,7 +349,7 @@ export function admitWorkflowRuns(payload, source, currentRun) {
   return { id: latest.id, attempt: latest.run_attempt };
 }
 
-async function readJson(url, token, fetcher) {
+export async function readJson(url, token, fetcher) {
   const response = await fetcher(url, {
     headers: token
       ? {
@@ -393,6 +372,7 @@ export async function admitRelease({
   fetcher = fetch,
   now = Date.now,
   exceptions = RELEASE_EXCEPTIONS,
+  mainGates = admitMainRelease,
   receipt = (value) => {
     if (env.RUNNER_TEMP)
       writeFileSync(
@@ -402,6 +382,8 @@ export async function admitRelease({
   },
 } = {}) {
   let phase = 'invocation';
+  // Receipts of the gates that apply to a main-ref release only.
+  const gates = {};
   try {
     validateInvocation(env);
     if (!env.GH_TOKEN) stop('MEET_RELEASE_CI_CREDENTIAL');
@@ -421,8 +403,19 @@ export async function admitRelease({
         stop('MEET_RELEASE_CHECKOUT');
       git(['cat-file', '-e', `${env.SOURCE_SHA}^{commit}`]);
     }
-    git(['fetch', '--no-tags', 'origin', 'main']);
-    git(['merge-base', '--is-ancestor', env.SOURCE_SHA, 'FETCH_HEAD']);
+    git(['fetch', '--no-tags', 'origin', 'refs/heads/main']);
+    try {
+      git(['merge-base', '--is-ancestor', env.SOURCE_SHA, 'FETCH_HEAD']);
+    } catch (error) {
+      if (error.status === 1 && env.GITHUB_REF === 'refs/heads/main')
+        stop('MEET_RELEASE_NOT_ON_MAIN');
+      throw error;
+    }
+    if (env.GITHUB_REF === 'refs/heads/main')
+      gates.ancestry = {
+        source: env.SOURCE_SHA,
+        originMain: git(['rev-parse', 'FETCH_HEAD']),
+      };
     phase = 'live-identity';
     const live = liveSource(
       await readJson('https://meet.tuturuuu.com/api/build-info', null, fetcher)
@@ -553,12 +546,28 @@ export async function admitRelease({
         expires: exception.expires,
       };
     }
+    if (env.GITHUB_REF === 'refs/heads/main') {
+      // A main dispatch skips the Planner's promotion-range, migration and
+      // CodeQL holds, so each is established here from exact evidence.
+      await mainGates({
+        source: env.SOURCE_SHA,
+        runId: env.GITHUB_RUN_ID,
+        git,
+        readJson: (url) => readJson(url, env.GH_TOKEN, fetcher),
+        gates,
+        setPhase: (next) => {
+          phase = next;
+        },
+      });
+    }
+    phase = 'complete';
     const result = {
       guardCode: 'MEET_RELEASE_ADMITTED',
-      phase: 'complete',
+      phase,
       source: env.SOURCE_SHA,
       live,
       checks,
+      ...(Object.keys(gates).length > 0 ? { gates } : {}),
     };
     receipt(result);
     return result;
@@ -566,6 +575,8 @@ export async function admitRelease({
     const result = {
       guardCode: error.guardCode ?? 'MEET_RELEASE_OPERATION_FAILED',
       phase,
+      ...(error.detail === undefined ? {} : { detail: error.detail }),
+      ...(Object.keys(gates).length > 0 ? { gates } : {}),
     };
     receipt(result);
     throw Object.assign(new Error(`${result.guardCode}:${phase}`), result);
@@ -579,10 +590,23 @@ if (
   const action = ['bind', 'verify'].includes(process.argv[2])
     ? Promise.resolve().then(() => bindProductionIntent(process.argv[2]))
     : admitRelease();
+  const summarize = (result) => {
+    if (
+      process.env.GITHUB_REF === 'refs/heads/main' &&
+      process.argv[2] !== 'bind' &&
+      process.argv[2] !== 'verify'
+    )
+      writeSummary(process.env, {
+        source: process.env.SOURCE_SHA,
+        gates: {},
+        ...result,
+      });
+  };
   action
     .then((result) => {
       if (process.env.GITHUB_OUTPUT && result)
         appendFileSync(process.env.GITHUB_OUTPUT, admissionOutputs(result));
+      summarize(result);
       console.log(result?.guardCode ?? 'MEET_RELEASE_ADMITTED');
     })
     .catch((error) => {
@@ -590,6 +614,11 @@ if (
         guardCode: error.guardCode ?? 'MEET_RELEASE_OPERATION_FAILED',
         phase: error.phase ?? 'provenance',
       };
+      summarize({
+        ...result,
+        detail: error.detail,
+        gates: error.gates ?? {},
+      });
       if (process.env.RUNNER_TEMP)
         writeFileSync(
           join(process.env.RUNNER_TEMP, 'meet-release-stop.json'),

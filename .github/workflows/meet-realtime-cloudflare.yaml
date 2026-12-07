@@ -20,6 +20,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
     outputs:
       artifact-sha256: ${{ steps.seal.outputs.sha256 }}
     env:
@@ -46,6 +47,10 @@ jobs:
           if (hold) throw new Error(hold);
           requireAppReleaseCi({ appDir: 'apps/meet-realtime', source: process.env.SOURCE_SHA });
           JS
+      - name: Require the main release gates (CodeQL, migrations, ancestry)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/meet-main-release-gates.mjs
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4

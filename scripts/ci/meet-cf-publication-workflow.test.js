@@ -290,7 +290,7 @@ test("deploy admission runs the release policy from main's dispatch head", () =>
   );
   assert.match(
     admit.run,
-    /for file in meet-standalone-release\.mjs release-relevant-ci\.mjs; do/
+    /for file in meet-standalone-release\.mjs meet-release-gates\.mjs release-relevant-ci\.mjs; do/
   );
   assert.match(admit.run, /node "\$policy\/meet-standalone-release\.mjs"/);
 });

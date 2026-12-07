@@ -420,6 +420,9 @@ function admission({ red, nearDiff, grep = '', skippedChecks = false }) {
     receipts,
     urls,
     result: admitRelease({
+      // The main-ref release gates have their own suite
+      // (meet-release-gates.test.mjs); this one covers shared-check CI.
+      mainGates: async () => {},
       env,
       run: git,
       fetcher,
@@ -428,7 +431,7 @@ function admission({ red, nearDiff, grep = '', skippedChecks = false }) {
   };
 }
 
-test('Meet admission ignores CodeQL and accepts an equivalent green run for shared checks', async () => {
+test('Meet admission accepts an equivalent green run for shared checks without reading CodeQL', async () => {
   const clean = admission({ nearDiff: [] });
   const admitted = await clean.result;
   assert.equal(admitted.guardCode, 'MEET_RELEASE_ADMITTED');
