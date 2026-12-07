@@ -129,7 +129,7 @@ export async function POST(request: Request, { params }: Params) {
     );
     return NextResponse.json(
       {
-        added: result.added.length,
+        added: result.addedCount,
         delivery: result.delivery,
       },
       { status: 201, headers: NO_STORE }
