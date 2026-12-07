@@ -354,6 +354,24 @@ export const productionServingTopology = {
     customDomains: ['calendar.tuturuuu.com'],
     routes: [],
   },
+  apps: {
+    reason:
+      'apps.tuturuuu.com/* is a zone route on tuturuuu-apps with no Custom Domains; staged releases smoke at 0% before switching',
+    customDomains: [],
+    routes: ['apps.tuturuuu.com/*'],
+  },
+  finance: {
+    reason:
+      'finance.tuturuuu.com/* is a zone route on tuturuuu-finance with no Custom Domains on this Worker; staged releases smoke at 0% before switching',
+    customDomains: [],
+    routes: ['finance.tuturuuu.com/*'],
+  },
+  tools: {
+    reason:
+      'tools.tuturuuu.com/* is a zone route on tuturuuu-tools with no Custom Domains; serving-worker releases smoke at 0% before switching',
+    customDomains: [],
+    routes: ['tools.tuturuuu.com/*'],
+  },
 } satisfies ProductionServingTopology;
 
 // Every active production app publishes automatically on a production push
