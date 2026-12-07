@@ -171,7 +171,23 @@ test('the Worker routes the report path through the Research sink', () => {
   );
   assert.match(
     worker,
-    /if \(path === CSP_REPORT_PATH\) return cspReport\(request\);/u
+    /if \(path === CSP_REPORT_PATH\) return cspReport\(routed\);/u
   );
   assert.doesNotMatch(worker, /return collectDocumentSecurityReport\(/u);
+});
+
+test('every sink answer is uncached, unindexed and unsniffed', async () => {
+  const { sink } = harness();
+  const answers = [
+    await sink(new Request(URL_, { method: 'GET' })),
+    await sink(report(REPORT)),
+    await sink(report('x'.repeat(CSP_REPORT_MAX_BYTES + 1))),
+  ];
+  for (const answer of answers) {
+    assert.equal(answer.headers.get('cache-control'), 'no-store');
+    assert.equal(answer.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.equal(answer.headers.get('x-content-type-options'), 'nosniff');
+  }
+  assert.equal(answers[0]?.status, 405);
+  assert.equal(answers[0]?.headers.get('allow'), 'POST');
 });

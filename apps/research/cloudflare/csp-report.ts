@@ -20,10 +20,25 @@ const REPORT_TYPES = new Set([
 
 type Collect = (request: Request) => Promise<Response>;
 
+/** Every sink answer: never cached, never indexed, never sniffed. */
+const SINK_HEADERS = {
+  'Cache-Control': 'no-store',
+  'X-Robots-Tag': 'noindex, nofollow',
+  'X-Content-Type-Options': 'nosniff',
+} as const;
+
 function accepted(): Response {
-  return new Response(null, {
-    status: 204,
-    headers: { 'Cache-Control': 'no-store' },
+  return new Response(null, { status: 204, headers: SINK_HEADERS });
+}
+
+function withSinkHeaders(response: Response): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(SINK_HEADERS))
+    headers.set(name, value);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
   });
 }
 
@@ -76,7 +91,10 @@ export function createCspReportSink(
   let admitted = 0;
   return async (request) => {
     if (request.method !== 'POST')
-      return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+      return new Response(null, {
+        status: 405,
+        headers: { ...SINK_HEADERS, Allow: 'POST' },
+      });
     const declared = request.headers.get('content-length');
     const size = declared && /^\d{1,6}$/u.test(declared) ? Number(declared) : 0;
     const type = (request.headers.get('content-type') ?? '')
@@ -98,12 +116,14 @@ export function createCspReportSink(
     admitted += 1;
     const body = await readBounded(request.body, CSP_REPORT_MAX_BYTES);
     if (!body) return accepted();
-    return collect(
-      new Request(request.url, {
-        method: 'POST',
-        headers: { 'Content-Type': type ?? 'application/json' },
-        body,
-      })
+    return withSinkHeaders(
+      await collect(
+        new Request(request.url, {
+          method: 'POST',
+          headers: { 'Content-Type': type ?? 'application/json' },
+          body,
+        })
+      )
     );
   };
 }

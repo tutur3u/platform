@@ -62,7 +62,8 @@ async function handleRequest(
 
   const build = workerBuildInfo(routed, 'research');
   const path = new URL(routed.url).pathname;
-  if (path === CSP_REPORT_PATH) return cspReport(request);
+  // The routed request owns the body stream once the mount is stripped.
+  if (path === CSP_REPORT_PATH) return cspReport(routed);
   const nonce = createNonce();
   const response = policy(build ?? (await renderApp()), {
     request,
