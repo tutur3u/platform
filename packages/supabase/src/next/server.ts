@@ -143,6 +143,30 @@ async function readIncomingHeaderStore() {
   }
 }
 
+/** "No request scope" errors thrown by `cookies()` in Next.js and vinext. */
+const MISSING_REQUEST_SCOPE =
+  /`cookies` was called outside a request scope|cookies\(\) can only be called from/u;
+
+/**
+ * Service-role clients read no cookies. `cookies()` still runs so a rendered
+ * route stays dynamic, but a streamed response body can outlive the request
+ * scope (vinext releases it when the handler returns its Response), and the
+ * client must stay usable there.
+ */
+async function markDynamicWithinRequest(
+  cookies: () => Promise<unknown>
+): Promise<undefined> {
+  try {
+    await cookies();
+  } catch (error) {
+    if (
+      !(error instanceof Error && MISSING_REQUEST_SCOPE.test(error.message))
+    ) {
+      throw error;
+    }
+  }
+}
+
 async function createGenericClient<T = Database>(
   isAdmin: boolean,
   requestUrl?: string | URL | null,
@@ -154,7 +178,10 @@ async function createGenericClient<T = Database>(
   // Lazy `next/headers` import — see getRequestUrlFromHeaders above. Keeps the
   // static module graph clean so middleware/proxy consumers build under Turbopack.
   const { cookies } = await import('next/headers');
-  const cookieStore = await cookies();
+  // Only the session client reads the store; it has no credential without one.
+  const cookieStore = isAdmin
+    ? await markDynamicWithinRequest(cookies)
+    : await cookies();
   const incomingHeaders = headerStore ?? (await readIncomingHeaderStore());
   if (
     !isAdmin &&
@@ -172,15 +199,15 @@ async function createGenericClient<T = Database>(
   return createServerClient<T>(url, key, {
     ...(sessionHeaders ? { global: { headers: sessionHeaders } } : {}),
     cookieOptions,
-    cookies: isAdmin
-      ? {
+    cookies: cookieStore
+      ? createCookieHandler(cookieStore, url, cookieOptions)
+      : {
           getAll() {
             return [] as SupabaseCookie[];
           },
 
           setAll(_: SupabaseCookie[]) {},
-        }
-      : createCookieHandler(cookieStore, url, cookieOptions),
+        },
   });
 }
 

@@ -651,6 +651,14 @@ nothing populates the R2 store yet.
   `bun run --cwd apps/web test:vinext:runtime` checks both in workerd, and
   that a secret no config declares reaches `process.env` as a whole object
   and by a dynamic key.
+- vinext releases the request context when a route handler returns its
+  `Response`. Code that runs inside a streamed body, such as the native Chat
+  reply that calls the AI route, has no `cookies()` or `after()`.
+  `createAdminClient()` stays usable there because a service-role client reads
+  no cookies. A session client does not: build it before returning the
+  response. A failure here reaches Mira as a saved message with no reply.
+  `native-ai-detached-stream.test.ts` releases vinext's context before the AI
+  route runs.
 - Workers send no User-Agent on subrequests, and the proxy answers 400 to a
   sessionless API request without one. `@tuturuuu/internal-api` therefore
   sends `User-Agent: tuturuuu-<service>/1.0` on server requests that set none,
