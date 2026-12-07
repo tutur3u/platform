@@ -18,6 +18,7 @@ import {
   queueInvitationDeliveries,
 } from './delivery';
 import { loadEventLinks } from './meet-link';
+import { hidesMemberEmails } from './guest-visibility';
 import type { InvitationKind } from './snapshot';
 
 export const MAX_GUESTS_PER_EVENT = 100;
@@ -282,6 +283,7 @@ async function queueAndDispatch(
     guests,
     organizer,
     display: input.display,
+    hideMemberEmail: await hidesMemberEmails(sbAdmin, input.event.ws_id),
   });
   const summary = await queueInvitationDeliveries(deps, {
     snapshot,
