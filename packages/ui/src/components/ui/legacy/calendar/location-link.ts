@@ -19,17 +19,30 @@ export type LocationLink = {
 const SCHEME = /^[a-z][a-z\d+.-]*:/iu;
 const MAX_LOCATION_LENGTH = 2048;
 
+// A room (`/r/<code>`), public event (`/e/<slug>`) or workspace meeting page
+// (`/<ws>/meetings/<id>`), with an optional locale prefix. Segments are plain
+// identifiers, so encoded or dotted look-alikes never qualify.
+const SEGMENT = '[A-Za-z0-9_-]{1,128}';
+const MEET_PAGE_PATH = new RegExp(
+  `^(?:/(?:en|vi))?/(?:r/${SEGMENT}|e/${SEGMENT}|${SEGMENT}/meetings/${SEGMENT})/?$`,
+  'u'
+);
+
+/**
+ * Tuturuuu Meet room, event and meeting pages, over https on the production
+ * Meet origins only. Development hosts are never treated as Meet, so a stored
+ * location can't route a click to a local service.
+ */
 function isMeetUrl(url: URL) {
-  if (url.origin === MEET_LEGACY_ORIGIN) return true;
-  if (url.origin === MEET_CANONICAL_ORIGIN)
-    return (
-      url.pathname === MEET_BASE_PATH ||
-      url.pathname.startsWith(`${MEET_BASE_PATH}/`)
-    );
-  return (
-    url.hostname === 'meet.tuturuuu.localhost' ||
-    (url.hostname === 'localhost' && url.port === '7807')
-  );
+  // Both origins are https, so comparing origins also rejects http.
+  if (url.origin === MEET_LEGACY_ORIGIN)
+    return MEET_PAGE_PATH.test(url.pathname);
+  if (
+    url.origin === MEET_CANONICAL_ORIGIN &&
+    url.pathname.startsWith(`${MEET_BASE_PATH}/`)
+  )
+    return MEET_PAGE_PATH.test(url.pathname.slice(MEET_BASE_PATH.length));
+  return false;
 }
 
 /**
