@@ -182,8 +182,6 @@ export function buildInvitationSnapshot(input: {
   guests: GuestRow[];
   organizer: { userId: string; email: string; name: string | null };
   display?: { allDay?: boolean; timeZone?: string | null };
-  /** The workspace hides member email addresses (HIDE_MEMBER_EMAIL). */
-  hideMemberEmail?: boolean;
 }): InvitationSnapshot {
   const { event, settings, guests, organizer, display } = input;
   return {
@@ -213,11 +211,6 @@ export function buildInvitationSnapshot(input: {
       status:
         guest.rsvp_status as InvitationSnapshot['attendees'][number]['status'],
       optional: guest.is_optional,
-      ...(input.hideMemberEmail === true &&
-      !guest.is_organizer &&
-      (guest.source === 'member' || guest.user_id !== null)
-        ? { hidden: true }
-        : {}),
     })),
   };
 }

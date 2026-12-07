@@ -45,11 +45,6 @@ export const InvitationSnapshotSchema = z.object({
         name: z.string().max(200).nullable(),
         status: GuestRsvpStatusSchema,
         optional: z.boolean(),
-        /**
-         * A Tuturuuu account in a workspace that hides member emails. Other
-         * recipients see this guest by name only.
-         */
-        hidden: z.boolean().optional(),
       })
     )
     .max(101),
@@ -71,34 +66,15 @@ export function deliveryIdempotencyKey(input: {
   ].join(':');
 }
 
-export type VisibleAttendee = {
-  /** Null when the guest's address is hidden from this recipient. */
-  email: string | null;
-  name: string | null;
-  status: GuestRsvpStatus;
-  optional: boolean;
-};
-
-/**
- * The attendees a given recipient may see in their copy. A hidden guest
- * keeps their address only on their own copy and as the organizer.
- */
+/** The attendees a given recipient may see in their copy. */
 export function attendeesVisibleTo(
   snapshot: InvitationSnapshot,
   recipientEmail: string
-): VisibleAttendee[] {
-  const listed = snapshot.guestsCanSeeGuestList
-    ? snapshot.attendees
-    : snapshot.attendees.filter(
-        (attendee) =>
-          attendee.email === recipientEmail ||
-          attendee.email === snapshot.organizer.email
-      );
-  return listed.map(({ hidden, ...attendee }) =>
-    hidden &&
-    attendee.email !== recipientEmail &&
-    attendee.email !== snapshot.organizer.email
-      ? { ...attendee, email: null }
-      : attendee
+) {
+  if (snapshot.guestsCanSeeGuestList) return snapshot.attendees;
+  return snapshot.attendees.filter(
+    (attendee) =>
+      attendee.email === recipientEmail ||
+      attendee.email === snapshot.organizer.email
   );
 }

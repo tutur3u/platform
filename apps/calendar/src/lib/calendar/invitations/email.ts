@@ -1,8 +1,4 @@
-import type {
-  InvitationKind,
-  InvitationSnapshot,
-  VisibleAttendee,
-} from './snapshot';
+import type { InvitationKind, InvitationSnapshot } from './snapshot';
 
 export type InvitationLocale = 'en' | 'vi';
 
@@ -29,7 +25,6 @@ const COPY = {
     where: 'Where',
     join: 'Join with Tuturuuu Meet',
     guests: 'Guests',
-    guest: 'Guest',
     organizer: 'organizer',
     optional: 'optional',
     going: 'Going?',
@@ -58,7 +53,6 @@ const COPY = {
     where: 'Địa điểm',
     join: 'Tham gia bằng Tuturuuu Meet',
     guests: 'Khách mời',
-    guest: 'Khách mời',
     organizer: 'người tổ chức',
     optional: 'không bắt buộc',
     going: 'Bạn sẽ tham gia?',
@@ -153,7 +147,7 @@ export function buildInvitationEmail(input: {
   kind: InvitationKind;
   locale: InvitationLocale;
   recipientEmail: string;
-  attendees: VisibleAttendee[];
+  attendees: InvitationSnapshot['attendees'];
   links: InvitationEmailLinks;
 }) {
   const { snapshot, kind, locale, recipientEmail, attendees, links } = input;
@@ -170,12 +164,9 @@ export function buildInvitationEmail(input: {
 
   const guestItems = attendees
     .map((attendee) => {
-      const name = attendee.name?.trim();
-      const label = !attendee.email
-        ? name || copy.guest
-        : name
-          ? `${name} <${attendee.email}>`
-          : attendee.email;
+      const label = attendee.name?.trim()
+        ? `${attendee.name.trim()} <${attendee.email}>`
+        : attendee.email;
       const tags = [
         attendee.email === snapshot.organizer.email ? copy.organizer : null,
         attendee.optional ? copy.optional : null,
