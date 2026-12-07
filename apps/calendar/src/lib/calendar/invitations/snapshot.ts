@@ -46,8 +46,8 @@ export const InvitationSnapshotSchema = z.object({
         status: GuestRsvpStatusSchema,
         optional: z.boolean(),
         /**
-         * A Tuturuuu account in a workspace that hides member emails. Other
-         * recipients see this guest by name only.
+         * A member, contact or account-linked guest in a workspace that
+         * hides member emails. Other recipients see this guest by name only.
          */
         hidden: z.boolean().optional(),
       })

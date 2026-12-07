@@ -215,7 +215,7 @@ export function buildInvitationSnapshot(input: {
       optional: guest.is_optional,
       ...(input.hideMemberEmail === true &&
       !guest.is_organizer &&
-      (guest.source === 'member' || guest.user_id !== null)
+      (guest.source !== 'email' || guest.user_id !== null)
         ? { hidden: true }
         : {}),
     })),
