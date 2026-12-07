@@ -3,6 +3,7 @@ import {
   callRoomService,
   roomRoute,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/server/room-access';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import {
@@ -12,6 +13,7 @@ import {
   ScenarioSnapshotConflictError,
   scenarioPublicCard,
 } from '@tuturuuu/meet-core/scenario/session';
+import { SCENARIO_SHARING_OFF } from '@tuturuuu/meet-core/scenario/sharing-policy';
 import { MEET_LIVE_PARLEY_ENABLED } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 
@@ -23,6 +25,14 @@ const snapshotBodySchema = z.strictObject({
  * Write-once lock storing an `'activity'` scenario snapshot for an ordinary
  * Meet room. Restricted to the seated meeting host with live Parley access,
  * never available in event rooms, and never downgrades an existing session.
+ *
+ * Lock epoch: before the session row is inserted, the room stores notes
+ * sharing and the public preview as off, and the lock refuses with 503 unless
+ * the room accepted that write. Turning them on is refused while the session
+ * exists, so if it ever ends they stay off until the host turns them on again.
+ * The committed row also makes the room policy read them as off. A second
+ * write after the commit covers a concurrent enable between the epoch and the
+ * commit; its failure does not undo the lock.
  */
 export async function POST(
   request: Request,
@@ -60,11 +70,37 @@ export async function POST(
         'Scenario access required',
         'MEET_PARLEY_ACCESS_REQUIRED'
       );
+    const room = {
+      meetingId: access.meeting.id,
+      wsId: access.meeting.ws_id,
+      userId: access.user.id,
+      isHost: true,
+      eventRoom: null,
+    };
+    await readMeetingRoomPolicy(
+      { ...room, scenarioSessionMode: null },
+      SCENARIO_SHARING_OFF
+    ).catch(() => {
+      throw new MeetCallAccessError(
+        503,
+        'Scenario snapshot unavailable',
+        'MEET_SCENARIO_UNAVAILABLE'
+      );
+    });
     try {
       const { session } = await createActivityScenarioSnapshot({
         meetingId: access.meeting.id,
         scenarioId: parsed.data.scenarioId,
         userId: access.user.id,
+      });
+      await readMeetingRoomPolicy(
+        { ...room, scenarioSessionMode: 'activity' },
+        SCENARIO_SHARING_OFF
+      ).catch((error) => {
+        console.warn(
+          'Scenario lock could not clear stored room sharing',
+          error
+        );
       });
       return Response.json(
         { card: scenarioPublicCard(session) },

@@ -39,6 +39,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () => adminClient(),
 }));
+vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
+  readMeetingRoomPolicy: async () => ({ ended: true, canReadNotes: true }),
+}));
 vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
   readMeetEventRoomForCall: async () => null,
 }));

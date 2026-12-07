@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Route, test } from '@playwright/test';
+import type { ScenarioSessionMode } from '../../../packages/meet-core/src/scenario/session';
+import {
+  applyScenarioSharingPolicy,
+  assertScenarioSharingChange,
+  SCENARIO_SHARING_OFF,
+  ScenarioSharingRefusedError,
+  type ScenarioSharingSettings,
+} from '../../../packages/meet-core/src/scenario/sharing-policy';
 import { createLiveRoom } from './meet-live-room-harness';
 
 // Scenario practice in a dedicated scenario room: one host and one signed-in
@@ -116,4 +124,99 @@ test('a host shows the session briefing, moves its phases, a participant takes a
     await one.page.content(),
   ].join('\n');
   for (const marker of PRIVATE_MARKERS) expect(surfaces).not.toContain(marker);
+});
+
+/**
+ * The room's stored sharing flags and the meeting's scenario session, served
+ * at /public-info the way the route answers: writes pass the real scenario
+ * sharing check, reads pass the real scenario sharing policy.
+ */
+function sharingRoom() {
+  let stored: Required<ScenarioSharingSettings> = { ...SCENARIO_SHARING_OFF };
+  let mode: ScenarioSessionMode | null = null;
+  const body = () => ({
+    title: 'Supplier negotiation',
+    publicLinkPreview:
+      applyScenarioSharingPolicy(
+        { canReadNotes: false, settings: stored },
+        mode,
+        true
+      ).settings?.publicLinkPreview === true,
+  });
+  return {
+    async serve(route: Route) {
+      const request = route.request();
+      if (request.method() === 'PATCH') {
+        const patch = request.postDataJSON() as { publicLinkPreview: boolean };
+        try {
+          assertScenarioSharingChange(mode, patch);
+        } catch (error) {
+          if (!(error instanceof ScenarioSharingRefusedError)) throw error;
+          await route.fulfill({
+            status: error.status,
+            json: { error: error.message, code: error.code },
+          });
+          return;
+        }
+        stored = { ...stored, ...patch };
+      }
+      await route.fulfill({ json: body() });
+    },
+    /** The write-once lock: the epoch write, then the committed session. */
+    lock() {
+      stored = { ...stored, ...SCENARIO_SHARING_OFF };
+      mode = 'activity';
+    },
+    /** The session row is gone; the meeting is ordinary again. */
+    end() {
+      mode = null;
+    },
+    get stored() {
+      return stored;
+    },
+  };
+}
+
+test('a scenario lock keeps the public preview off after the session ends until the host turns it on', async ({
+  browser,
+}) => {
+  const room = createLiveRoom(1, { parley: true });
+  const sharing = sharingRoom();
+  const host = await room.join(browser, 0, {
+    tool: 'parley',
+    publicSettings: true,
+  });
+  await host.page.route('**/api/meet-call/*/public-info', (route) =>
+    sharing.serve(route)
+  );
+  await host.page.reload();
+  const preview = host.page.getByRole('switch', {
+    name: 'Public meeting details',
+  });
+
+  await preview.click();
+  await expect(preview).toBeChecked();
+  expect(sharing.stored.publicLinkPreview).toBe(true);
+
+  // Locked: the preview reads off and turning it on is refused.
+  sharing.lock();
+  await host.page.reload();
+  await expect(preview).not.toBeChecked();
+  await preview.click();
+  await expect(
+    host.page.getByText('Could not update public details. Please try again.')
+  ).toBeVisible();
+  await expect(preview).not.toBeChecked();
+  expect(sharing.stored.publicLinkPreview).toBe(false);
+
+  // The session ends: what was stored before the lock stays off.
+  sharing.end();
+  await host.page.reload();
+  await expect(preview).toBeEnabled();
+  await expect(preview).not.toBeChecked();
+
+  // The host turns it on again explicitly.
+  await preview.click();
+  await expect(preview).toBeChecked();
+  expect(sharing.stored.publicLinkPreview).toBe(true);
 });

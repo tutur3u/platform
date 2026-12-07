@@ -538,6 +538,8 @@
     "./parley/database.ts": "./src/parley/database.ts",
     "./scenario/session": "./src/scenario/session.ts",
     "./scenario/session.ts": "./src/scenario/session.ts",
+    "./scenario/sharing-policy": "./src/scenario/sharing-policy.ts",
+    "./scenario/sharing-policy.ts": "./src/scenario/sharing-policy.ts",
     "./scenario/participant-prompt": "./src/scenario/participant-prompt.ts",
     "./scenario/participant-prompt.ts": "./src/scenario/participant-prompt.ts",
     "./features/call/server/scenario-card": "./src/features/call/server/scenario-card.ts",

@@ -339,6 +339,7 @@ export function createLiveRoom(
         height = 900,
         pane = 'side',
         scenario = '',
+        publicSettings = false,
       } = {}
     ) {
       const context = await browser.newContext({
@@ -352,7 +353,7 @@ export function createLiveRoom(
       const person = { page, n, reachable: true };
       people.push(person);
       await page.goto(
-        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet&pane=${pane}${scenario ? `&scenario=${scenario}` : ''}`
+        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet&pane=${pane}${scenario ? `&scenario=${scenario}` : ''}${publicSettings ? '&public=1' : ''}`
       );
       return person;
     },

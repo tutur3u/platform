@@ -17,6 +17,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
   readMeetEventRoomForCall: mocks.eventRoom,
 }));
+vi.mock('../../../scenario/session', () => ({
+  getScenarioSessionMode: async () => null,
+}));
 
 import {
   canReadSharedMeetingNotes,

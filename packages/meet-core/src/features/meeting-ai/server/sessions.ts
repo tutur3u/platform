@@ -4,6 +4,7 @@ import {
   resolveTranscriptActionOwners,
 } from '@tuturuuu/ai/meetings/transcript';
 import { MEETING_APP } from '../../../runtime';
+import { ScenarioSharingRefusedError } from '../../../scenario/sharing-policy';
 import { generateRoutedMeetNotes } from './routed-notes';
 import { draftMeetAiNotes } from './draft-notes';
 import { readMeetingRoomPolicy } from './room-access';
@@ -67,17 +68,34 @@ export async function changeMeetAi(
 ) {
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
   const finishing = parsed.success && parsed.data.action === 'finish';
-  const { db, meetingId, wsId, user, meetingStartedAt, checkAvailability } =
-    await meetAiAccess(request, params, finishing ? 'finish' : true);
+  const {
+    db,
+    meetingId,
+    wsId,
+    user,
+    meetingStartedAt,
+    checkAvailability,
+    scenarioMode,
+  } = await meetAiAccess(request, params, finishing ? 'finish' : true);
   if (!parsed.success) throw new MeetAiError(400, 'Invalid request');
   if (parsed.data.action === 'sharing') {
     await readMeetingRoomPolicy(
-      { meetingId, wsId, userId: user.id, isHost: true },
+      {
+        meetingId,
+        wsId,
+        userId: user.id,
+        isHost: true,
+        scenarioSessionMode: scenarioMode,
+      },
       {
         shareNotes: parsed.data.shareNotes,
         shareNotesAfterMeeting: parsed.data.shareNotesAfterMeeting,
       }
-    );
+    ).catch((error) => {
+      if (error instanceof ScenarioSharingRefusedError)
+        throw new MeetAiError(error.status, error.message, error.code);
+      throw error;
+    });
     return { updated: true };
   }
   const checkConfigured = () => {

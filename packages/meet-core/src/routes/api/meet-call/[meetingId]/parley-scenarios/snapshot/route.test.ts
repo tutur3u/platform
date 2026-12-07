@@ -11,6 +11,7 @@ const f = vi.hoisted(() => ({
   callRoomService: vi.fn(),
   hasParleyAccess: vi.fn(),
   createActivityScenarioSnapshot: vi.fn(),
+  readPolicy: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -20,6 +21,9 @@ vi.mock('@tuturuuu/realtime/meet', () => ({
   },
 }));
 vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
+vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
+  readMeetingRoomPolicy: f.readPolicy,
+}));
 vi.mock('@tuturuuu/meet-core/parley-access', () => ({
   hasParleyAccess: f.hasParleyAccess,
 }));
@@ -107,6 +111,7 @@ describe('POST /api/meet-call/[meetingId]/parley-scenarios/snapshot (INV-02, INV
       eventRoom: undefined,
     };
     f.callRoomService.mockResolvedValue({ ok: true, admitted: true });
+    f.readPolicy.mockResolvedValue({ ended: false, canReadNotes: true });
     f.hasParleyAccess.mockResolvedValue(true);
     f.createActivityScenarioSnapshot.mockResolvedValue({
       created: true,
@@ -157,6 +162,64 @@ describe('POST /api/meet-call/[meetingId]/parley-scenarios/snapshot (INV-02, INV
       action: 'activities.authorize',
       requireSeated: true,
     });
+  });
+
+  it('writes the lock epoch before the session row and clears again after it commits', async () => {
+    expect((await post()).status).toBe(201);
+    const off = {
+      shareNotes: false,
+      shareNotesAfterMeeting: false,
+      publicLinkPreview: false,
+    };
+    expect(f.readPolicy).toHaveBeenCalledTimes(2);
+    expect(f.readPolicy).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        meetingId: MEETING_ID,
+        userId: USER_ID,
+        isHost: true,
+        scenarioSessionMode: null,
+      }),
+      off
+    );
+    expect(f.readPolicy).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ scenarioSessionMode: 'activity' }),
+      off
+    );
+    const [epoch, after] = f.readPolicy.mock.invocationCallOrder;
+    const insert = f.createActivityScenarioSnapshot.mock
+      .invocationCallOrder[0] as number;
+    expect(epoch).toBeLessThan(insert);
+    expect(insert).toBeLessThan(after as number);
+  });
+
+  it('refuses the lock with 503 and inserts nothing when the epoch write fails', async () => {
+    f.readPolicy.mockRejectedValue(new Error('meet_room_policy_unavailable'));
+    const res = await post();
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      code: 'MEET_SCENARIO_UNAVAILABLE',
+    });
+    expect(f.createActivityScenarioSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('keeps the lock when the clear after the commit fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    f.readPolicy
+      .mockResolvedValueOnce({ ended: false, canReadNotes: true })
+      .mockRejectedValueOnce(new Error('meet_room_policy_unavailable'));
+    expect((await post()).status).toBe(201);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('keeps sharing off but skips the second clear when the lock is refused', async () => {
+    f.createActivityScenarioSnapshot.mockRejectedValue(
+      new ScenarioSnapshotConflictError('Scenario session already exists')
+    );
+    expect((await post()).status).toBe(409);
+    expect(f.readPolicy).toHaveBeenCalledOnce();
   });
 
   it('refuses event rooms (INV-03) and non-hosts / co-hosts (INV-15)', async () => {

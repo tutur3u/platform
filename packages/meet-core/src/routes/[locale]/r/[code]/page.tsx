@@ -167,6 +167,8 @@ export default async function RoomPage({
     userId: user.id,
     eventRoom: access.eventRoom,
     isHost,
+    scenarioSessionMode:
+      'scenarioSessionMode' in access ? access.scenarioSessionMode : undefined,
   });
   const scenarioRoom = 'scenarioRoom' in access && access.scenarioRoom === true;
   const scenario = {

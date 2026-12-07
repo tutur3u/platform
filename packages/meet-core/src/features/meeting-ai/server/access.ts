@@ -160,6 +160,7 @@ export async function meetAiAccess(
         meetingId: canonicalMeetingId,
         wsId,
         userId: user.id,
+        scenarioSessionMode: scenarioMode,
       });
     } catch {
       throw new MeetAiError(503, 'Meeting sharing settings are unavailable');
@@ -178,6 +179,7 @@ export async function meetAiAccess(
     canManage,
     meetingStartedAt: meeting.time,
     checkAvailability,
+    scenarioMode,
   };
 }
 

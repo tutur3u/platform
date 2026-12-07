@@ -1,11 +1,10 @@
-import { MEET_REALTIME_SERVICE_USER_AGENT } from '@tuturuuu/meet-core/realtime-service-headers';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { meetNotesSchema } from '@tuturuuu/ai/meetings/gemini';
 import {
   readTranscriptChunk,
   resolveTranscriptActionOwners,
 } from '@tuturuuu/ai/meetings/transcript';
-import { isMeetingNotesAdmin } from '@tuturuuu/meet-core/features/meeting-ai/server/notes-admin';
+import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/server/room-access';
 import { readSelfReview } from '@tuturuuu/meet-core/features/meeting-ai/server/self-v1-review';
 import { readTranscriptRoster } from '@tuturuuu/meet-core/features/meeting-ai/server/transcript-roster';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -16,10 +15,6 @@ import {
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
-import {
-  getMeetRealtimeUrl,
-  signMeetJoinToken,
-} from '@/lib/meet/realtime-token';
 
 type Params = {
   params: Promise<{ meetingId: string; wsId: string }>;
@@ -78,45 +73,16 @@ export async function GET(request: Request, { params }: Params) {
         { error: 'not_found' },
         { status: 404, headers }
       );
-    const signed = signMeetJoinToken({
-      accountId: auth.user.id,
+    // The room policy applies host sharing, scenario sessions and the
+    // workspace-admin fallback; this route never reads room flags itself.
+    const room = await readMeetingRoomPolicy({
       meetingId,
-      mode: 'call',
-      role: canManage ? 'host' : 'speaker',
-      admission: 'lobby',
-      userId: auth.user.id,
       wsId,
+      userId: auth.user.id,
+      isHost: canManage,
+      eventRoom: null,
     });
-    const endpoint = new URL(getMeetRealtimeUrl());
-    endpoint.protocol =
-      endpoint.protocol === 'wss:' || endpoint.protocol === 'https:'
-        ? 'https:'
-        : 'http:';
-    endpoint.pathname = '/room-state';
-    endpoint.search = '';
-    const roomResponse = await fetch(endpoint, {
-      headers: {
-        Authorization: `Bearer ${signed.token}`,
-        'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
-      },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!roomResponse.ok) throw new Error('room_state_unavailable');
-    const room = (await roomResponse.json()) as {
-      ended: boolean;
-      canReadNotes: boolean;
-    };
-    // Notes are readable only by call participants (room policy, narrowed by
-    // the host's sharing settings) and workspace admins of this workspace.
-    const canReadNotes =
-      room.canReadNotes ||
-      canManage ||
-      (await isMeetingNotesAdmin({
-        supabase: auth.supabase,
-        wsId,
-        userId: auth.user.id,
-      }));
+    const canReadNotes = room.canReadNotes || canManage;
     if (!room.ended || !canReadNotes) {
       return NextResponse.json(
         { ended: room.ended, canReadNotes, canManage },

@@ -4,24 +4,50 @@ import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  getScenarioSessionMode,
+  type ScenarioSessionMode,
+} from '../../../scenario/session';
+import {
+  applyScenarioSharingPolicy,
+  assertScenarioSharingChange,
+  hostOnlyNotes,
+  type ScenarioSharingScope,
+  type ScenarioSharingSettings,
+} from '../../../scenario/sharing-policy';
 import { isMeetingNotesAdmin } from './notes-admin';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
 
-/** Read-only, signed room policy lookup. No room is joined and no media is opened. */
+/**
+ * Read-only, signed room policy lookup. No room is joined and no media is opened.
+ * This is the only server reader of the room's sharing and preview flags.
+ * A scenario session keeps sharing and the public preview off: writes that turn
+ * them on are refused, and reads report them off. Pass `scenarioSessionMode`
+ * when the caller already read it; otherwise it is read here. A failed lookup
+ * reads the flags as off, gives notes to the host only, and refuses turning
+ * sharing on.
+ */
 export async function readMeetingRoomPolicy(
-  input: {
+  {
+    scenarioSessionMode,
+    ...input
+  }: {
     meetingId: string;
     wsId: string;
     userId: string;
     isHost?: boolean;
     eventRoom?: EventRoomRow | null;
+    scenarioSessionMode?: ScenarioSessionMode | null;
   },
-  settings?: {
-    shareNotes?: boolean;
-    shareNotesAfterMeeting?: boolean;
-    publicLinkPreview?: boolean;
-  }
+  settings?: ScenarioSharingSettings
 ) {
+  const mode: ScenarioSharingScope =
+    scenarioSessionMode === undefined
+      ? await getScenarioSessionMode(input.meetingId).catch(
+          () => 'unknown' as const
+        )
+      : scenarioSessionMode;
+  assertScenarioSharingChange(mode, settings);
   const eventRoom =
     settings && input.eventRoom === undefined
       ? await readMeetEventRoomForCall(input.meetingId)
@@ -54,7 +80,7 @@ export async function readMeetingRoomPolicy(
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) throw new Error('meet_room_policy_unavailable');
-  const policy = (await response.json()) as {
+  const stored = (await response.json()) as {
     canReadNotes: boolean;
     /** Host, or an approved account while the host shares recordings. */
     canReadRecordings?: boolean;
@@ -62,14 +88,13 @@ export async function readMeetingRoomPolicy(
     memberCanReadRecordings?: boolean;
     ended: boolean;
     lifecycleVersion?: number;
-    settings?: {
-      shareNotes?: boolean;
-      shareNotesAfterMeeting?: boolean;
-      publicLinkPreview?: boolean;
-    };
+    settings?: ScenarioSharingSettings;
   };
+  const isHost = input.isHost ?? false;
+  const policy = applyScenarioSharingPolicy(stored, mode, isHost);
+  if (hostOnlyNotes(mode) && !isHost) return policy;
   // Sharing only narrows participant access; it never gates workspace admins.
-  if (settings || policy.canReadNotes || input.isHost) return policy;
+  if (settings || policy.canReadNotes || isHost) return policy;
   try {
     const canRead = await isMeetingNotesAdmin({
       supabase: await createAdminClient({ noCookie: true }),
@@ -86,6 +111,7 @@ export async function canReadSharedMeetingNotes(input: {
   meetingId: string;
   wsId: string;
   userId: string;
+  scenarioSessionMode?: ScenarioSessionMode | null;
 }) {
   const eventRoom = await readMeetEventRoomForCall(input.meetingId);
   if (eventRoom && eventRoom.ws_id !== input.wsId) return false;

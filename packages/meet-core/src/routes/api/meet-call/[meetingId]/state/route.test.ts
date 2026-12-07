@@ -46,6 +46,7 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
   readMeetingRoomPolicy: mocks.policy,
 }));
 
+import { applyScenarioSharingPolicy } from '@tuturuuu/meet-core/scenario/sharing-policy';
 import { GET, POST } from './route';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -92,6 +93,44 @@ it('returns a private fresh lifecycle version without joining', async () => {
   expect(response.headers.get('Cache-Control')).toBe('private, no-store');
   expect(mocks.session).not.toHaveBeenCalled();
 });
+it.each([
+  ['dedicated', false, false],
+  ['dedicated', true, true],
+  ['activity', false, false],
+  [null, false, true],
+] as const)(
+  'reports notes access for a %s session to host=%s as %s',
+  async (mode, isHost, canReadNotes) => {
+    mocks.access.mockResolvedValue({
+      user: { id: actor },
+      meeting: { id: meetingId, ws_id: 'workspace' },
+      isHost,
+      eventRoom: null,
+      scenarioSessionMode: mode,
+    });
+    // The real room policy narrows notes access for scenario sessions.
+    mocks.policy.mockImplementation(
+      async (input: {
+        scenarioSessionMode?: 'dedicated' | 'activity' | null;
+        isHost?: boolean;
+      }) =>
+        applyScenarioSharingPolicy(
+          { ended: false, canReadNotes: true, lifecycleVersion: 3 },
+          input.scenarioSessionMode ?? null,
+          input.isHost ?? false
+        )
+    );
+    const response = await GET(new Request('https://meet.example'), params);
+    expect(await response.json()).toEqual({
+      ended: false,
+      canReadNotes,
+      lifecycleVersion: 3,
+    });
+    expect(mocks.policy).toHaveBeenCalledWith(
+      expect.objectContaining({ scenarioSessionMode: mode, isHost })
+    );
+  }
+);
 it('uses actual same-origin roomRoute and server-signed owner service session', async () => {
   const response = await POST(
     request({ expectedVersion: 7, expectedActorId: actor }),

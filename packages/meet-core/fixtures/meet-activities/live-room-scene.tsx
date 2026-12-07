@@ -4,6 +4,7 @@ import type {
   MeetRealtimeServerMessage,
 } from '@tuturuuu/realtime/meet';
 import { useState } from 'react';
+import { MeetingPublicSettings } from '../../src/features/call/components/meeting-public-settings';
 import { QuizArenaPanel } from '../../src/features/call/components/quiz-arena-panel';
 import { useCallQuizArena } from '../../src/features/call/lib/quiz-arena-client';
 import { ActivityPaneContext } from '../../src/features/call/stage-layout/activity-pane-context';
@@ -18,6 +19,8 @@ import { meetRoomTools } from '../../src/features/call/tools/room-tool-messages'
 // Mounts the real Quiz Arena, Polls, Assessment or Scenario practice panel
 // with its real hooks. `scenario=dedicated` mounts it in a dedicated scenario
 // room, whose locked card the test serves at /api/meet-call/<id>/scenario.
+// `public=1` adds the host's public preview setting, read and written through
+// /api/meet-call/<id>/public-info.
 // Quiz Arena and Polls read and act over HTTP to /api/meet-call/<id>/…, which
 // the e2e test answers with the real room-service reducer; room pushes arrive
 // through the real room message handler via `window.__roomMessage`. The
@@ -65,8 +68,8 @@ function Assessment({ manager }: { manager: boolean }) {
 
 function Parley({ manager }: { manager: boolean }) {
   useActivitiesSocket(manager);
-  const dedicated =
-    new URLSearchParams(location.search).get('scenario') === 'dedicated';
+  const search = new URLSearchParams(location.search);
+  const dedicated = search.get('scenario') === 'dedicated';
   return (
     <ScenarioRoomProvider
       scenarioRoom={dedicated}
@@ -75,6 +78,9 @@ function Parley({ manager }: { manager: boolean }) {
       canReadNotes={false}
     >
       <ParleyPanel onClose={noop} />
+      {manager && search.get('public') === '1' && (
+        <MeetingPublicSettings meetingId={MEETING_ID} />
+      )}
     </ScenarioRoomProvider>
   );
 }

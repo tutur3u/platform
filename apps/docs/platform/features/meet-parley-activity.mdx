@@ -88,7 +88,8 @@ The room page model exposes `scenarioRoom`, `scenarioSessionMode` and
 | Opens Scenario practice on join | Yes, unless a host leads another activity | No | No; it is never offered as a saved default activity |
 | Presenting | Hosts and seated co-hosts select **Show briefing**, which loads the locked card from `GET /api/meet-call/[meetingId]/scenario` | Same as a dedicated room | Hosts and co-hosts present a library scenario; the meeting's host may **Lock and present**, a write-once snapshot (`409` once locked) |
 | Mira avatar | Live avatar driven by Mira's playback level only | Live avatar | Mira mark |
-| Search, proactive Mira, public preview, notes sharing | Hidden, and refused by the server | Hidden, and refused by the server | Shown |
+| Search and proactive Mira | Hidden, and refused by the server | Hidden, and refused by the server | Shown |
+| Public preview and notes sharing | Hidden and off; turning either on is refused | Hidden and off; turning either on is refused | Shown |
 | Facilitator notes | Meeting host only, when the room policy allows notes | Meeting host only | None |
 
 The room keeps a phase per presented scenario (`briefing`, `live`,
@@ -103,6 +104,85 @@ when they differ.
 Facilitator notes (observations, decisions and debrief, up to 8,000
 characters) are stored in `private.parley_observations`, never in shared meeting
 notes, and the panel does not request them for anyone else.
+
+### Notes sharing and public preview
+
+Decision: a scenario session keeps notes sharing (`shareNotes`,
+`shareNotesAfterMeeting`) and the public link preview (`publicLinkPreview`)
+off.
+
+- **Scope:** every meeting with a `private.parley_sessions` row, in both
+  modes.
+- **Default:** off. The flags live in the room Durable Object, not in
+  Postgres, so the lock cannot clear them in its own transaction. Instead:
+  1. **Lock epoch.** Before the session row is inserted, the lock route stores
+     every flag as off in the room. If the room does not accept that write,
+     the lock answers `503 MEET_SCENARIO_UNAVAILABLE` and inserts nothing.
+  2. **Commit.** The committed session row is the switch: from that
+     transaction on, `readMeetingRoomPolicy` reports the flags as off,
+     whatever the room stored.
+  3. **Clear again.** A second off write after the commit covers a host who
+     turned a flag on between the epoch and the commit. If it fails, the lock
+     stands and reads still report off.
+- **End of a session:** the app has no unlock. A session row ends only with
+  its meeting or through a reviewed rollback. Flags stored before the lock
+  epoch stay off after that, until the host turns them on again. While the
+  session exists, turning them on is refused.
+- **Writes:** turning either on is refused with
+  `403 MEET_SCENARIO_SHARING_REFUSED`. Turning them off is always accepted, for
+  the host, in every mode. A dedicated room has no public details, so
+  `/public-info` answers `404` except to the host's off write.
+- **Reads:** a dedicated room gives notes only to the meeting host; `/state`,
+  the room page, Meet AI and the meeting review report `canReadNotes: false`
+  to everyone else, including workspace admins. In an activity session,
+  attendees lose shared-notes access, and workspace admins keep it, as they
+  do in any meeting with sharing off.
+- **One reader:** `readMeetingRoomPolicy` is the only server reader and writer
+  of the room's `/room-state`. The meeting review route in `apps/web` reads
+  through it too. Only the realtime service that owns the endpoint (its
+  routing, its Durable Object, its probes and their tests) calls `/room-state`
+  directly, and a workspace-wide guard test fails on any other caller.
+- **Surfaces:** `PATCH /api/meet-call/[meetingId]/public-info`, Meet AI
+  `action: 'sharing'`, `GET /api/meet-call/[meetingId]/state`, the room page,
+  Meet AI notes reads, the meeting review
+  (`/api/v1/workspaces/[wsId]/meetings/[meetingId]/review`) and the public
+  link preview.
+- **Fail closed:** if the session lookup fails, the policy treats the meeting
+  as a dedicated room: the flags read as off, notes go to the host only, and
+  turning sharing on is refused as unavailable. Turning them off still works.
+- **Exceptions:** ordinary meetings keep host-controlled sharing and preview.
+  A host who turns a flag on in the moment between the lock epoch and the
+  commit, while the second clear also fails, leaves that flag stored on. It
+  still reads as off for the life of the session.
+
+Regression coverage: `sharing-policy.test.ts`, `room-access.scenario.test.ts`
+(refusals, off writes and the failed-lookup reads),
+`room-access.boundary.test.ts` (the `/room-state` guard),
+`public-info/route.scenario.test.ts`, `sessions-scenario-sharing.test.ts`,
+`state/route.test.ts` (notes access per mode),
+`parley-scenarios/snapshot/route.test.ts` (epoch before the insert, `503`
+without it, clear after the commit),
+`parley-scenarios/snapshot/lock-epoch.test.ts` (lock, failed clear, session
+end, flags off, host turns them on), the `apps/web` review route tests, and
+the Playwright journey in `apps/web/e2e/meet-activities-scenario.fixture.ts`.
+
+### Rolling back the session mode
+
+Rollback `apps/database/rollbacks/20261207081756_parley_sessions_mode.rollback.sql`
+drops `session_mode`. Every remaining session then reads as `'dedicated'`, so
+ordinary rooms with a locked activity become dedicated scenario rooms. That
+fails closed: non-Parley participants are refused, guests are blocked, and
+notes become facilitator-only. Re-applying the migration does not restore the
+mode.
+
+1. Export the activity meeting ids first:
+   `select meeting_id from private.parley_sessions where session_mode = 'activity'`.
+   Keep the export with the incident record.
+2. Run the rollback through the gated migration workflow.
+3. To restore activity sessions after re-applying the migration, use a reviewed
+   migration that sets `session_mode = 'activity'` for the exported ids. The
+   immutable-mode trigger refuses a plain `UPDATE`, so the restore needs the
+   release authority.
 
 When the access or scenario lookup is unavailable (`503`), Meet and Parley
 render a room-unavailable page with retry, sign-in and home actions. It names no

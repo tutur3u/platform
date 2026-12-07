@@ -19,16 +19,16 @@ export async function GET(
   const headers = { 'Cache-Control': 'private, no-store' };
   try {
     const { meetingId } = await params;
-    const { user, meeting, isHost, eventRoom } = await getMeetCallAccess(
-      meetingId,
-      'Participant'
-    );
+    const { user, meeting, isHost, eventRoom, scenarioSessionMode } =
+      await getMeetCallAccess(meetingId, 'Participant');
+    // A scenario session limits notes to the host in a dedicated room.
     const policy = await readMeetingRoomPolicy({
       meetingId,
       wsId: meeting.ws_id,
       userId: user.id,
       isHost,
       eventRoom,
+      scenarioSessionMode,
     });
     return Response.json(
       {
