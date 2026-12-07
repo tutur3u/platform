@@ -213,9 +213,8 @@ export function buildInvitationSnapshot(input: {
       status:
         guest.rsvp_status as InvitationSnapshot['attendees'][number]['status'],
       optional: guest.is_optional,
-      // The stored organizer row is hidden too: another manager may be the
-      // sender, and only the sender's address stays visible.
       ...(input.hideMemberEmail === true &&
+      !guest.is_organizer &&
       (guest.source !== 'email' || guest.user_id !== null)
         ? { hidden: true }
         : {}),

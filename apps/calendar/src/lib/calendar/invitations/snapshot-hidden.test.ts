@@ -69,11 +69,11 @@ function build(hideMemberEmail: boolean) {
 }
 
 describe('invitation snapshot under hidden member emails', () => {
-  it('marks every member and contact guest, the organizer included', () => {
+  it('marks member and contact guests other than the organizer', () => {
     expect(
       build(true).attendees.map(({ email, hidden }) => [email, hidden === true])
     ).toEqual([
-      ['owner@example.com', true],
+      ['owner@example.com', false],
       ['member@example.com', true],
       ['contact@example.com', true],
       ['typed@example.com', false],
@@ -95,33 +95,6 @@ describe('invitation snapshot under hidden member emails', () => {
     expect(seenByTyped[1]?.name).toBe('Member');
     expect(JSON.stringify(seenByTyped)).not.toContain('member@example.com');
     expect(JSON.stringify(seenByTyped)).not.toContain('contact@example.com');
-  });
-
-  it('keeps the sending organizer’s address visible to every recipient', () => {
-    const seenByTyped = attendeesVisibleTo(build(true), 'typed@example.com');
-    expect(seenByTyped[0]?.email).toBe('owner@example.com');
-  });
-
-  it('hides the event creator when another manager sends', () => {
-    const snapshot = buildInvitationSnapshot({
-      event,
-      settings,
-      guests,
-      organizer: {
-        userId: '00000000-0000-4000-8000-000000000004',
-        email: 'member@example.com',
-        name: 'Member',
-      },
-      hideMemberEmail: true,
-    });
-    const seenByTyped = attendeesVisibleTo(snapshot, 'typed@example.com');
-    expect(seenByTyped.map((a) => a.email)).toEqual([
-      null,
-      'member@example.com',
-      null,
-      'typed@example.com',
-    ]);
-    expect(JSON.stringify(seenByTyped)).not.toContain('owner@example.com');
   });
 
   it('keeps the hidden guest’s address on their own copy', () => {

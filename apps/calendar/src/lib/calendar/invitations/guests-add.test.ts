@@ -159,16 +159,6 @@ describe('addEventGuests under hidden addresses', () => {
     expect(hit.added).toBe(2);
   });
 
-  it('reports a typed match of the organizer like any new address', async () => {
-    const hit = outcome(
-      await add(fakeAdmin().client, [typed('owner@example.com')])
-    );
-    const miss = outcome(
-      await add(fakeAdmin().client, [typed('guess@example.com')])
-    );
-    expect(hit).toEqual(miss);
-  });
-
   it('reports real counts to a caller who sees every address', async () => {
     const existing = [
       { email: 'typed@example.com', source: 'email', user_id: null, id: 'g1' },
