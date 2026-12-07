@@ -335,6 +335,23 @@ Focus rings and outlines are for keyboard navigation only:
 - `focus-modality.test.tsx` compiles the real variant and checks that the Input
   ring matches after Tab and not after a pointer press.
 
+Search and text fields must tolerate Vietnamese input methods. UniKey (Telex)
+rewrites a word with backspaces and replacement characters and sends no
+composition events, so a field whose displayed value follows parent state that
+is committed late or re-created garbles the word ("hoàng" becomes
+"h aơhơ àng"). `CommandInput` owns its displayed text through
+`useLocalTextInput`: the text updates synchronously from the DOM, every change
+(including the interim updates of a composing IME such as macOS Telex or a
+mobile keyboard) is reported to the parent, and a parent value that echoes one
+already reported is never written back. Any other parent value is a reset and
+replaces the text, so callers keep the raw text as the field state and
+transform (trim, lowercase) only the query derived from it. Debounce that
+query, never the text, and never key or remount the field on the search value.
+A parent whose re-render is expensive should apply the update in
+`startTransition`, as the invoice customer select does.
+`command-input-ime.test.tsx` covers the backspace-and-replace sequence,
+composition and resets.
+
 ## Navigation, forms, and states
 
 Settings sidebar groups are fixed labels that never collapse, and a label that

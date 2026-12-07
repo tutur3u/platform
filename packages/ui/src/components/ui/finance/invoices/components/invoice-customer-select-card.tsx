@@ -30,7 +30,14 @@ import {
   resolveUserFullName,
 } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 interface InvoiceCustomerSelectCardProps {
   title: string;
@@ -239,7 +246,9 @@ export function InvoiceCustomerSelectCard({
                 <div className="border-border/70 border-b bg-muted/30 px-3 py-2">
                   <CommandInput
                     value={searchValue}
-                    onValueChange={onSearchChange}
+                    onValueChange={(next) =>
+                      startTransition(() => onSearchChange(next))
+                    }
                     placeholder={t('ws-invoices.search_customers')}
                     className="border-none focus-visible:ring-0"
                   />

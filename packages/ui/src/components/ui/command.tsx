@@ -4,6 +4,7 @@ import { SearchIcon } from '@tuturuuu/icons/lucide-static';
 import { cn } from '@tuturuuu/utils/format';
 import { Command as CommandPrimitive } from 'cmdk';
 import type * as React from 'react';
+import { useLocalTextInput } from '../../hooks/use-local-text-input';
 import {
   Dialog,
   DialogContent,
@@ -70,8 +71,15 @@ function CommandDialog({
 
 function CommandInput({
   className,
+  value,
+  onValueChange,
+  onCompositionStart,
+  onCompositionEnd,
+  onBlur,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  const input = useLocalTextInput({ value, onValueChange });
+
   return (
     <div
       data-slot="command-input-wrapper"
@@ -85,6 +93,20 @@ function CommandInput({
           className
         )}
         {...props}
+        value={input.value}
+        onValueChange={input.onValueChange}
+        onCompositionStart={(event) => {
+          input.onCompositionStart?.();
+          onCompositionStart?.(event);
+        }}
+        onCompositionEnd={(event) => {
+          input.onCompositionEnd?.(event);
+          onCompositionEnd?.(event);
+        }}
+        onBlur={(event) => {
+          input.onBlur?.(event);
+          onBlur?.(event);
+        }}
       />
     </div>
   );
