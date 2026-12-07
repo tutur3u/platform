@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { basename, dirname, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { esmExternalRequirePlugin } from 'vite';
 
@@ -160,6 +160,146 @@ const BINARY_REFERENCE = new RegExp(
 const binaryReference = (file: string) =>
   `${BINARY_MARKER}${file}${BINARY_MARKER}`;
 
+const BUILD_ASSETS_MANIFEST_NAME = '__vite_rsc_assets_manifest.js';
+const RSC_CSS_VIRTUAL_PREFIX = '\0virtual:vite-rsc/css?';
+const RSC_MANIFEST_WRAPPER_MARKER = 'const __ttrWrapManifest =';
+const CACHED_RESOURCES_START = /\bconst\s+element\s*=\s*/u;
+const CACHED_RESOURCES_END =
+  /\breturn\s+function\s+Resources\s*\(\s*\)\s*\{\s*return\s+element;\s*\};?/u;
+
+function normalizeViteBasePath(base: string | undefined): string {
+  const trimmed = (base ?? '').trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47) end--;
+  return trimmed.slice(0, end);
+}
+
+/**
+ * Runtime asset URL resolver matching `startBridgePreset`: client chunks read
+ * `globalThis.__tuturuuuAppBase` at runtime while SSR/RSC manifest entries stay
+ * static strings for per-request wrapping in `wrapRscAssetsManifestSource`.
+ */
+function createRuntimeRenderBuiltUrl(fallbackBase: string) {
+  return (
+    filename: string,
+    { hostType, ssr }: { hostType: 'js' | 'css' | 'html'; ssr?: boolean }
+  ): { runtime: string } | { relative: true } | undefined => {
+    if (hostType === 'css') return { relative: true };
+    if (hostType !== 'js' || ssr) return undefined;
+    const global = 'globalThis.__tuturuuuAppBase';
+    return {
+      runtime: `((typeof ${global}==='function'?${global}():${global})??${JSON.stringify(fallbackBase)})+${JSON.stringify(`/${filename}`)}`,
+    };
+  };
+}
+
+/**
+ * Wraps `@vitejs/plugin-rsc`'s emitted `__vite_rsc_assets_manifest.js` so every
+ * asset URL resolves against the current request's `globalThis.__tuturuuuAppBase`.
+ * Getters on each `{ js, css }` dependency object ensure memoized client
+ * references in a shared Worker isolate reflect each mount (`''`, `/<app>`,
+ * `/lms/<app>`).
+ */
+export function wrapRscAssetsManifestSource(
+  source: string,
+  fallbackBase = ''
+): string {
+  if (source.includes(RSC_MANIFEST_WRAPPER_MARKER)) return source;
+  const trimmed = source.trim();
+  const match = /^export\s+default\s+([\s\S]+?);?\s*$/u.exec(trimmed);
+  if (!match)
+    throw new Error(
+      `[start-bridge] Unexpected ${BUILD_ASSETS_MANIFEST_NAME} format`
+    );
+  const fallback = normalizeViteBasePath(fallbackBase);
+  return [
+    `const __ttrFallback = ${JSON.stringify(fallback)};`,
+    'const __ttrBase = () => {',
+    '  const g = globalThis.__tuturuuuAppBase;',
+    "  const v = typeof g === 'function' ? g() : g;",
+    "  const raw = typeof v === 'string' ? v : __ttrFallback;",
+    '  let end = raw.length;',
+    '  while (end > 0 && raw.charCodeAt(end - 1) === 47) end--;',
+    '  return raw.slice(0, end);',
+    '};',
+    'const __ttrPrefix = (url, base) => {',
+    "  if (typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) return url;",
+    "  const path = __ttrFallback && url.startsWith(__ttrFallback + '/') ? url.slice(__ttrFallback.length) : url;",
+    '  if (!base) return path;',
+    "  if (path === base || path.startsWith(base + '/')) return path;",
+    '  return base + path;',
+    '};',
+    'const __ttrDeps = (deps) => {',
+    '  if (!deps) return deps;',
+    '  const js = deps.js ?? [];',
+    '  const css = deps.css ?? [];',
+    '  return {',
+    '    get js() {',
+    '      const base = __ttrBase();',
+    '      return !base && !__ttrFallback ? js : js.map((url) => __ttrPrefix(url, base));',
+    '    },',
+    '    get css() {',
+    '      const base = __ttrBase();',
+    '      return !base && !__ttrFallback ? css : css.map((url) => __ttrPrefix(url, base));',
+    '    },',
+    '  };',
+    '};',
+    'const __ttrDepsMap = (map) => {',
+    '  if (!map) return map;',
+    '  const out = Object.create(null);',
+    '  for (const key of Object.keys(map)) out[key] = __ttrDeps(map[key]);',
+    '  return out;',
+    '};',
+    `${RSC_MANIFEST_WRAPPER_MARKER} (raw) => {`,
+    '  const clientEntryDeps = __ttrDeps(raw.clientEntryDeps);',
+    '  const clientReferenceDeps = __ttrDepsMap(raw.clientReferenceDeps);',
+    '  const serverResources = __ttrDepsMap(raw.serverResources);',
+    '  return {',
+    '    ...raw,',
+    '    get clientEntryUrl() {',
+    '      const base = __ttrBase();',
+    '      return !base && !__ttrFallback ? raw.clientEntryUrl : __ttrPrefix(raw.clientEntryUrl, base);',
+    '    },',
+    '    clientEntryDeps,',
+    '    clientReferenceDeps,',
+    '    serverResources,',
+    '  };',
+    '};',
+    `export default __ttrWrapManifest(${match[1]});`,
+    '',
+  ].join('\n');
+}
+
+/**
+ * Rewrites `@vitejs/plugin-rsc`'s generated `virtual:vite-rsc/css?` module so
+ * `Resources` reads `deps.css` on each render instead of freezing `<link>`
+ * elements at module initialization before any request context exists.
+ */
+export function makeRscCssResourcesPerRequest(code: string): string {
+  if (!code.includes('__vite_rsc_assets_manifest__.serverResources'))
+    return code;
+  if (!CACHED_RESOURCES_START.test(code) || !CACHED_RESOURCES_END.test(code)) {
+    throw new Error(
+      '[start-bridge] Could not make RSC CSS Resources per-request; inspect @vitejs/plugin-rsc generateResourcesCode'
+    );
+  }
+  return code
+    .replace(CACHED_RESOURCES_START, 'return function Resources() { return ')
+    .replace(CACHED_RESOURCES_END, '};');
+}
+
+interface BuildAppBuilder {
+  config: { base?: string };
+  environments?: Record<
+    string,
+    { config?: { build?: { outDir?: string; write?: boolean } } } | undefined
+  >;
+}
+
+interface TransformContext {
+  environment?: { name: string; mode?: string };
+}
+
 export function startBridgeRscPlugin(
   options: StartBridgeRscPluginOptions = {}
 ) {
@@ -167,6 +307,19 @@ export function startBridgeRscPlugin(
   return {
     name: 'tuturuuu-start-bridge:rsc',
     enforce: 'pre' as const,
+    config(userConfig: {
+      base?: string;
+      experimental?: { renderBuiltUrl?: unknown };
+    }) {
+      if (userConfig.experimental?.renderBuiltUrl) return null;
+      return {
+        experimental: {
+          renderBuiltUrl: createRuntimeRenderBuiltUrl(
+            normalizeViteBasePath(userConfig.base)
+          ),
+        },
+      };
+    },
     // plugin-rsc imports the rsc entry as `<name>.js` from SSR, while Void's
     // Cloudflare output names server entries `.mjs`; pin the rsc naming.
     configEnvironment(name: string) {
@@ -265,6 +418,35 @@ export function startBridgeRscPlugin(
         const path = relative(dirname(chunk.fileName), emitted);
         return path.startsWith('.') ? path : `./${path}`;
       });
+    },
+    transform(this: TransformContext, code: string, id: string) {
+      if (
+        this.environment?.name !== 'rsc' ||
+        this.environment?.mode !== 'build' ||
+        !id.startsWith(RSC_CSS_VIRTUAL_PREFIX)
+      )
+        return null;
+      const rewritten = makeRscCssResourcesPerRequest(code);
+      return rewritten === code ? null : { code: rewritten, map: null };
+    },
+    buildApp: {
+      order: 'post' as const,
+      handler(builder: BuildAppBuilder) {
+        const outDirs = new Set<string>();
+        for (const name of ['ssr', 'rsc']) {
+          const build = builder.environments?.[name]?.config?.build;
+          if (build?.outDir && build.write !== false) outDirs.add(build.outDir);
+        }
+        for (const outDir of outDirs) {
+          const manifestPath = join(outDir, BUILD_ASSETS_MANIFEST_NAME);
+          if (!existsSync(manifestPath)) continue;
+          const source = readFileSync(manifestPath, 'utf8');
+          writeFileSync(
+            manifestPath,
+            wrapRscAssetsManifestSource(source, builder.config.base)
+          );
+        }
+      },
     },
     load(id: string) {
       if (!id.startsWith(FONT_PREFIX)) return null;

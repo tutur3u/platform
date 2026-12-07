@@ -1,12 +1,20 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   fontModule,
   importedNames,
+  makeRscCssResourcesPerRequest,
   startBridgeNodeBuiltinsPlugin,
   startBridgeRscPlugin,
+  wrapRscAssetsManifestSource,
 } from './rsc';
 
 describe('RSC plugin', () => {
@@ -172,6 +180,306 @@ describe('RSC plugin', () => {
       );
       expect(code).toBe('import font from "./noto.ttf-abc.bin";');
       expect([...(emitted[0]?.source ?? [])]).toEqual([0, 159, 255]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('wraps __vite_rsc_assets_manifest for per-request app base across mounts', () => {
+    const raw = `export default ${JSON.stringify(
+      {
+        clientEntryUrl: '/assets/index-abc.js',
+        clientEntryDeps: {
+          js: ['/assets/index-abc.js', '/assets/shared-123.js'],
+          css: ['/assets/root-123.css'],
+        },
+        clientReferenceDeps: {
+          ref1: {
+            js: ['/assets/chunk-1.js', 'https://cdn.example.com/ext.js'],
+            css: ['/assets/layout-1.css', '//cdn.example.com/ext.css'],
+          },
+          ref2: {
+            js: ['/finance/assets/already.js'],
+            css: [],
+          },
+        },
+        serverResources: {
+          'src/app/[locale]/layout.tsx': {
+            js: [],
+            css: ['/assets/layout-1.css'],
+          },
+        },
+        cssLinkPrecedence: true,
+      },
+      null,
+      2
+    )}`;
+
+    const wrapped = wrapRscAssetsManifestSource(raw);
+    expect(wrapRscAssetsManifestSource(wrapped)).toBe(wrapped);
+
+    const evaluateManifest = new Function(
+      wrapped.replace(/^export default /mu, 'return ')
+    ) as () => {
+      clientEntryUrl: string;
+      clientEntryDeps: { js: string[]; css: string[] };
+      clientReferenceDeps: Record<string, { js: string[]; css: string[] }>;
+      serverResources: Record<string, { js: string[]; css: string[] }>;
+      cssLinkPrecedence: boolean;
+    };
+    const manifest = evaluateManifest();
+    const saved = (globalThis as Record<string, unknown>).__tuturuuuAppBase;
+    try {
+      // Capture deps reference during a root request (as plugin-rsc's memoized
+      // wrapResourceProxy does) and confirm later mounts read their own base.
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = () => '';
+      const cachedRef1 = manifest.clientReferenceDeps.ref1;
+      expect(manifest.clientEntryUrl).toBe('/assets/index-abc.js');
+      expect(manifest.clientEntryDeps.js).toEqual([
+        '/assets/index-abc.js',
+        '/assets/shared-123.js',
+      ]);
+      expect(cachedRef1?.js).toEqual([
+        '/assets/chunk-1.js',
+        'https://cdn.example.com/ext.js',
+      ]);
+      expect(cachedRef1?.css).toEqual([
+        '/assets/layout-1.css',
+        '//cdn.example.com/ext.css',
+      ]);
+      expect(
+        manifest.serverResources['src/app/[locale]/layout.tsx']?.css
+      ).toEqual(['/assets/layout-1.css']);
+      expect(manifest.cssLinkPrecedence).toBe(true);
+
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = () =>
+        '/finance';
+      expect(manifest.clientEntryUrl).toBe('/finance/assets/index-abc.js');
+      expect(manifest.clientEntryDeps.js).toEqual([
+        '/finance/assets/index-abc.js',
+        '/finance/assets/shared-123.js',
+      ]);
+      expect(manifest.clientEntryDeps.css).toEqual([
+        '/finance/assets/root-123.css',
+      ]);
+      expect(cachedRef1?.js).toEqual([
+        '/finance/assets/chunk-1.js',
+        'https://cdn.example.com/ext.js',
+      ]);
+      expect(cachedRef1?.css).toEqual([
+        '/finance/assets/layout-1.css',
+        '//cdn.example.com/ext.css',
+      ]);
+      expect(manifest.clientReferenceDeps.ref2?.js).toEqual([
+        '/finance/assets/already.js',
+      ]);
+      expect(
+        manifest.serverResources['src/app/[locale]/layout.tsx']?.css
+      ).toEqual(['/finance/assets/layout-1.css']);
+
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = () =>
+        '/lms/learn/';
+      expect(manifest.clientEntryUrl).toBe('/lms/learn/assets/index-abc.js');
+      expect(cachedRef1?.js).toEqual([
+        '/lms/learn/assets/chunk-1.js',
+        'https://cdn.example.com/ext.js',
+      ]);
+      expect(
+        manifest.serverResources['src/app/[locale]/layout.tsx']?.css
+      ).toEqual(['/lms/learn/assets/layout-1.css']);
+    } finally {
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = saved;
+    }
+  });
+
+  it('re-bases manifests built with a non-root fallback base', () => {
+    const raw = `export default ${JSON.stringify({
+      clientEntryUrl: '/finance/assets/index-abc.js',
+      clientEntryDeps: { js: ['/finance/assets/index-abc.js'], css: [] },
+      clientReferenceDeps: {},
+      serverResources: {},
+    })}`;
+    const wrapped = wrapRscAssetsManifestSource(raw, '/finance/');
+    const manifest = new Function(
+      wrapped.replace(/^export default /mu, 'return ')
+    )() as { clientEntryUrl: string };
+    const saved = (globalThis as Record<string, unknown>).__tuturuuuAppBase;
+    try {
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = undefined;
+      expect(manifest.clientEntryUrl).toBe('/finance/assets/index-abc.js');
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = () => '';
+      expect(manifest.clientEntryUrl).toBe('/assets/index-abc.js');
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = () =>
+        '/lms/finance';
+      expect(manifest.clientEntryUrl).toBe('/lms/finance/assets/index-abc.js');
+    } finally {
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = saved;
+    }
+  });
+
+  it('makes plugin-rsc virtual CSS Resources evaluate deps per render', () => {
+    const generated = `
+import __vite_rsc_assets_manifest__ from "virtual:vite-rsc/assets-manifest";
+
+import __vite_rsc_react__ from "react";
+
+const RemoveDuplicateServerCss = undefined;
+
+export const Resources = ((React, deps, RemoveDuplicateServerCss, precedence) => {
+  const element = React.createElement(React.Fragment, null, [...deps.css.map((href) => React.createElement("link", {
+    key: "css:" + href,
+    rel: "stylesheet",
+    crossOrigin: "anonymous",
+    ...precedence ? { precedence } : {},
+    href,
+    "data-rsc-css-href": href
+  })), RemoveDuplicateServerCss && React.createElement(RemoveDuplicateServerCss, { key: "remove-duplicate-css" })]);
+  return function Resources() {
+    return element;
+  };
+})(
+  __vite_rsc_react__,
+  __vite_rsc_assets_manifest__.serverResources["src/app/[locale]/layout.tsx"],
+  RemoveDuplicateServerCss,
+  "vite-rsc/importer-resources",
+);
+`;
+    const rewritten = makeRscCssResourcesPerRequest(generated);
+    let activeBase = '';
+    const manifest = {
+      serverResources: {
+        'src/app/[locale]/layout.tsx': {
+          get css() {
+            return [`${activeBase}/assets/layout-1.css`];
+          },
+        },
+      },
+    };
+    const fakeReact = {
+      Fragment: 'Fragment',
+      createElement: (
+        type: unknown,
+        props: Record<string, unknown> | null,
+        ...children: unknown[]
+      ) => ({ type, props, children }),
+    };
+    const body = rewritten
+      .replace(/^import .*$/gmu, '')
+      .replace('export const Resources =', 'return');
+    const Resources = new Function(
+      '__vite_rsc_react__',
+      '__vite_rsc_assets_manifest__',
+      body
+    )(fakeReact, manifest) as () => {
+      children: [{ props: { href: string; 'data-rsc-css-href': string } }[]];
+    };
+
+    expect(Resources().children[0]?.[0]?.props.href).toBe(
+      '/assets/layout-1.css'
+    );
+    activeBase = '/learn';
+    expect(Resources().children[0]?.[0]?.props.href).toBe(
+      '/learn/assets/layout-1.css'
+    );
+    expect(Resources().children[0]?.[0]?.props['data-rsc-css-href']).toBe(
+      '/learn/assets/layout-1.css'
+    );
+    activeBase = '/lms/learn';
+    expect(Resources().children[0]?.[0]?.props.href).toBe(
+      '/lms/learn/assets/layout-1.css'
+    );
+
+    expect(() =>
+      makeRscCssResourcesPerRequest(
+        '__vite_rsc_assets_manifest__.serverResources["x"]; export const Resources = () => null;'
+      )
+    ).toThrow(/RSC CSS Resources/u);
+
+    const plugin = startBridgeRscPlugin();
+    const cssId = '\0virtual:vite-rsc/css?type=rsc&id=src/app/layout.tsx';
+    expect(
+      plugin.transform.call(
+        { environment: { name: 'rsc', mode: 'build' } },
+        generated,
+        cssId
+      )
+    ).toEqual({ code: rewritten, map: null });
+    expect(
+      plugin.transform.call(
+        { environment: { name: 'rsc', mode: 'dev' } },
+        generated,
+        cssId
+      )
+    ).toBeNull();
+    expect(
+      plugin.transform.call(
+        { environment: { name: 'ssr', mode: 'build' } },
+        generated,
+        cssId
+      )
+    ).toBeNull();
+    expect(
+      plugin.transform.call(
+        { environment: { name: 'rsc', mode: 'build' } },
+        generated,
+        '/src/app/layout.tsx'
+      )
+    ).toBeNull();
+  });
+
+  it('supplies runtime renderBuiltUrl for client chunks when omitted and rewrites emitted manifests in buildApp', () => {
+    const plugin = startBridgeRscPlugin();
+    const provided = plugin.config({});
+    expect(provided?.experimental.renderBuiltUrl).toBeTypeOf('function');
+    const render = provided!.experimental.renderBuiltUrl;
+    expect(render('assets/a.png', { hostType: 'css' })).toEqual({
+      relative: true,
+    });
+    expect(
+      render('assets/a.js', { hostType: 'js', ssr: true })
+    ).toBeUndefined();
+    const runtime = render('assets/a.js', { hostType: 'js' }) as {
+      runtime: string;
+    };
+    const saved = (globalThis as Record<string, unknown>).__tuturuuuAppBase;
+    try {
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = '/finance';
+      expect(new Function(`return ${runtime.runtime}`)()).toBe(
+        '/finance/assets/a.js'
+      );
+    } finally {
+      (globalThis as Record<string, unknown>).__tuturuuuAppBase = saved;
+    }
+    expect(
+      plugin.config({ experimental: { renderBuiltUrl: () => undefined } })
+    ).toBeNull();
+
+    const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-manifest-'));
+    try {
+      const ssrDir = join(dir, 'ssr');
+      const rscDir = join(dir, 'rsc');
+      mkdirSync(ssrDir, { recursive: true });
+      mkdirSync(rscDir, { recursive: true });
+      const raw =
+        'export default {"clientEntryUrl":"/assets/index.js","clientReferenceDeps":{},"serverResources":{}}';
+      writeFileSync(join(ssrDir, '__vite_rsc_assets_manifest.js'), raw);
+      writeFileSync(join(rscDir, '__vite_rsc_assets_manifest.js'), raw);
+      expect(plugin.buildApp.order).toBe('post');
+      plugin.buildApp.handler({
+        config: { base: '/' },
+        environments: {
+          ssr: { config: { build: { outDir: ssrDir } } },
+          rsc: { config: { build: { outDir: rscDir } } },
+        },
+      });
+      for (const outDir of [ssrDir, rscDir]) {
+        const content = readFileSync(
+          join(outDir, '__vite_rsc_assets_manifest.js'),
+          'utf8'
+        );
+        expect(content).toContain('__ttrWrapManifest');
+        expect(content).toContain('globalThis.__tuturuuuAppBase');
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
