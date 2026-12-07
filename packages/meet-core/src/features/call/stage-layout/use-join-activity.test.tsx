@@ -319,3 +319,25 @@ it('INV-26: an ordinary room never opens Scenario practice, even as a saved defa
     false
   );
 });
+
+it('opens nothing on join in a room with live activities; its invite does', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const { open, onSummoned, onBroughtIn } = mount(
+    room([me, host('tool:polls')], {
+      settings,
+      settingsFeatures: ['liveActivities'],
+    })
+  );
+  expect(open).not.toHaveBeenCalled();
+  expect(onSummoned).not.toHaveBeenCalled();
+  expect(onBroughtIn).not.toHaveBeenCalled();
+});
+
+it('INV-26: a dedicated scenario room with live activities still opens Scenario practice', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const { open } = mountIn(
+    true,
+    room([me, host()], { settings, settingsFeatures: ['liveActivities'] })
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-parley');
+});

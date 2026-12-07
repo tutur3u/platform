@@ -7,6 +7,7 @@ import {
   type RoomViewAccess,
 } from '../components/room-navigation-policy';
 import type { CallState } from '../lib/call-state';
+import { LIVE_ACTIVITIES_FEATURE } from '../lib/live-activities-state';
 import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { findMeetTool } from '../tools/registry';
 import {
@@ -91,6 +92,8 @@ export function leadActivityId(
  * opens. Later changes never move people already in the call, and closing it
  * is the person's own choice. The host keeps their own arrangement. A
  * dedicated scenario room opens Scenario practice in place of the default.
+ * In a room with live activities nothing opens; the room's invite does
+ * instead.
  */
 export function useJoinActivity({
   live,
@@ -128,6 +131,14 @@ export function useJoinActivity({
       board: joinBoardAccess(board, latest.current.access),
     };
     const { settings, role } = state;
+    // A room with live activities moves nobody on join: it sends the live
+    // list and an invite to the newest entry instead. A dedicated scenario
+    // room still opens Scenario practice.
+    if (
+      state.settingsFeatures?.includes(LIVE_ACTIVITIES_FEATURE) &&
+      !latest.current.scenarioRoom
+    )
+      return;
     const lead =
       role !== 'host' && settings.navigationAutoAccept !== false
         ? leadActivityId(state)

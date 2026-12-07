@@ -92,6 +92,8 @@ export function CallSettings({
     onNavigationAutoAccept: (enabled: boolean) => void;
     defaultActivity?: string | null;
     onDefaultActivity?: (activityId: string | null) => void;
+    personalActivities?: boolean;
+    onPersonalActivities?: (enabled: boolean) => void;
   };
   room: MeetRoomController;
   meetingId: string;
@@ -338,16 +340,7 @@ export function CallSettings({
                 variant="card"
               />
             )}
-            {activities && (
-              <CallActivitySettings
-                mode={activities.mode}
-                onMode={activities.onMode}
-                navigationAutoAccept={activities.navigationAutoAccept}
-                onNavigationAutoAccept={activities.onNavigationAutoAccept}
-                defaultActivity={activities.defaultActivity}
-                onDefaultActivity={activities.onDefaultActivity}
-              />
-            )}
+            {activities && <CallActivitySettings {...activities} />}
           </MeetSettingsStack>
         )}
         {activeTab === 'connection' && (

@@ -18,6 +18,12 @@ import {
   targetCount,
 } from '../components/room-navigation-policy';
 import type { MeetRoomController } from '../lib/room-controller';
+import {
+  canRunLiveEntry,
+  liveActivitiesEnabled,
+  selectLiveActivities,
+} from '../lib/live-activities-state';
+import { activityOfView } from '../stage-layout/activity-ids';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
 import { findMeetTool } from '../tools/registry';
 import { useAutoFollow } from './use-auto-follow';
@@ -223,6 +229,10 @@ export function useRoomNavigation({
     closeActivity: (closed) => hooks.current.onCloseActivity?.(closed),
     nameOf,
     label,
+    liveActivities: {
+      enabled: liveActivitiesEnabled(state),
+      liveIds: selectLiveActivities(state).map((entry) => entry.id),
+    },
   });
 
   // Give feedback when a targeted request is paced or has nobody to reach.
@@ -340,6 +350,16 @@ export function useRoomNavigation({
       );
     },
     closeForEveryone: async (destination: MeetRoomView): Promise<boolean> => {
+      // A live activity closes through the room's list, which also returns
+      // the people inside.
+      const entry = selectLiveActivities(state).find(
+        ({ id }) => id === activityOfView(destination)
+      );
+      if (entry && canRunLiveEntry(state, entry))
+        return room.closeLiveActivity(entry.id).then(
+          () => true,
+          () => false
+        );
       if (!canManage) return false;
       // Alone, there is nobody to tell, so the broadcast cooldown does not apply.
       if (!otherIds.length) return true;

@@ -4,6 +4,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { useTranslations } from 'next-intl';
 import { type ComponentProps, useId } from 'react';
+import { LIVE_ACTIVITIES_FEATURE } from '../lib/live-activities-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { SCENARIO_TOOL_ID } from '../stage-layout/use-join-activity';
 import { meetTools } from '../tools/registry';
@@ -31,6 +32,8 @@ export function CallActivitySettings({
   onNavigationAutoAccept,
   defaultActivity,
   onDefaultActivity,
+  personalActivities,
+  onPersonalActivities,
 }: {
   mode?: RoomToolsMode;
   onMode: (mode: RoomToolsMode) => void;
@@ -40,6 +43,9 @@ export function CallActivitySettings({
   /** The activity that opens for everyone who joins (`tool:<id>`). */
   defaultActivity?: string | null;
   onDefaultActivity?: (activityId: string | null) => void;
+  /** Rooms with live activities: participants may open one just for them. */
+  personalActivities?: boolean;
+  onPersonalActivities?: (enabled: boolean) => void;
 }) {
   const t = useTranslations('meet.call.room_tools');
   const settingsT = useTranslations('meet.call.activities_settings');
@@ -93,6 +99,16 @@ export function CallActivitySettings({
           />
         </MeetSettingsCard>
       )}
+      {onPersonalActivities && (
+        <MeetSettingsCard>
+          <MeetSettingsToggle
+            id={`${id}-personal`}
+            label={settingsT('personal')}
+            checked={personalActivities !== false}
+            onCheckedChange={onPersonalActivities}
+          />
+        </MeetSettingsCard>
+      )}
       {onDefaultActivity && (
         <DefaultActivitySetting
           value={defaultActivity}
@@ -119,5 +135,12 @@ export function roomActivitySettings(room: MeetRoomController): ComponentProps<
     defaultActivity: room.state.settings.defaultActivity,
     onDefaultActivity: (defaultActivity) =>
       room.updateSettings({ defaultActivity }),
+    ...(room.state.settingsFeatures?.includes(LIVE_ACTIVITIES_FEATURE)
+      ? {
+          personalActivities: room.state.settings.personalActivities !== false,
+          onPersonalActivities: (personalActivities: boolean) =>
+            room.updateSettings({ personalActivities }),
+        }
+      : {}),
   };
 }

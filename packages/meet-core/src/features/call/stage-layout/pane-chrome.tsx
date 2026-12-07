@@ -21,6 +21,7 @@ import { PaneWindowActions } from './activity-shell';
 import { useActivityStopControl } from './activity-stop';
 import { activityTone } from './activity-tones';
 import type { PaneNode } from './layout-model';
+import { LiveActivityHeader } from './live-activity-header';
 
 export const PANE_HEADER_HEIGHT = 44;
 export const PANE_DRAG_TYPE = 'application/x-meet-stage-pane';
@@ -260,6 +261,12 @@ export function PaneChrome({
           className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-hidden"
         />
         {headerExtra}
+        <LiveActivityHeader
+          activityId={pane.active}
+          title={active.title}
+          onBack={() => onClose(pane.active)}
+          onCloseForEveryone={onCloseForEveryone}
+        />
         <ActivityPresenceRow activityId={pane.active} people={presence} />
         <PaneWindowActions
           title={active.title}
