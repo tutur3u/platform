@@ -1,7 +1,11 @@
 {
   "worker": "tuturuuu-research",
   "bindings": [
-    { "name": "ASSETS", "type": "assets", "source": "emitted" },
+    {
+      "name": "ASSETS",
+      "type": "assets",
+      "source": "emitted"
+    },
     {
       "name": "TUTURUUU_NOINDEX",
       "type": "plain_text",
@@ -22,6 +26,11 @@
       "name": "SUPABASE_SECRET_KEY",
       "type": "secret_text",
       "source": "provisioned"
+    },
+    {
+      "name": "CF_VERSION_METADATA",
+      "type": "version_metadata",
+      "source": "stamped"
     }
   ]
 }

@@ -126,7 +126,10 @@ export async function dormancyReadback({
     'worker-bindings',
     readVersion
       ? async () =>
-          checkWorkerBindings(await readVersion(), { provisioned: 'optional' })
+          checkWorkerBindings(await readVersion(), {
+            provisioned: 'optional',
+            stamped: 'optional',
+          })
       : async () => ['missing input --version-json']
   );
   await run(

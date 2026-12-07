@@ -1,8 +1,10 @@
 """Validate and seal the route-free Research artifact without publishing it.
 
 The Worker's binding inventory (research-worker-bindings.json, Security Desk
-SR-4) is exactly ASSETS, the TUTURUUU_NOINDEX var, and three provisioned
-secret_text bindings the sign-in path reads. The emitted config may declare
+SR-4) is exactly ASSETS, the TUTURUUU_NOINDEX var, three provisioned
+secret_text bindings the sign-in path reads, and CF_VERSION_METADATA, the
+non-secret version_metadata binding the serving-worker build stamp adds after
+sealing (so it may never appear in the emitted config). The emitted config may declare
 only the emitted two: no service, D1, R2, KV, Queue, Vectorize, AI or Durable
 Object binding is admitted (the exact normalizer contract in
 apps-native-artifact.py), and the sealer refuses an emitted config that names
@@ -27,9 +29,12 @@ if INVENTORY["worker"] != "tuturuuu-research" or BINDINGS != [
     ("NEXT_PUBLIC_SUPABASE_URL", "secret_text", "provisioned"),
     ("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "secret_text", "provisioned"),
     ("SUPABASE_SECRET_KEY", "secret_text", "provisioned"),
+    ("CF_VERSION_METADATA", "version_metadata", "stamped"),
 ]:
     raise ValueError("Research binding inventory drift")
 PROVISIONED_SECRETS = tuple(name for name, _, source in BINDINGS if source == "provisioned")
+# Added only by the serving-worker build stamp after sealing; never emitted.
+STAMPED_BINDINGS = tuple(name for name, _, source in BINDINGS if source == "stamped")
 EMITTED_VARS = {b["name"]: b["text"] for b in INVENTORY["bindings"] if b["source"] == "emitted" and b["type"] == "plain_text"}
 
 artifact.IDENTITY = {
@@ -64,6 +69,8 @@ def validate_output(directory, source=None):
         emitted = config_path.read_text() if config_path.is_file() else ""
         for name in PROVISIONED_SECRETS:
             artifact.require(name not in emitted, "provisioned secret named in emitted config: " + name)
+        for name in STAMPED_BINDINGS:
+            artifact.require(name not in emitted, "stamped binding named in emitted config: " + name)
     return base_validate_output(directory, source)
 
 

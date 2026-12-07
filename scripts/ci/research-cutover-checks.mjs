@@ -292,11 +292,20 @@ export const RESEARCH_WORKER_BINDINGS = Object.freeze(
  * (`NAME:type`). Emitted bindings are always required. Provisioned secrets
  * are required when `provisioned` is `required` (the live readback); before
  * provisioning (`optional`, the dormancy readback) each may be absent but
- * never of another type. Accepts the versions API envelope or its result.
+ * never of another type. Stamped bindings (CF_VERSION_METADATA, added by the
+ * serving-worker build stamp, never in the sealed emitted config) follow
+ * `stamped`: `required` after serving-worker republication (the live
+ * readback), `optional` for a hand publication of the sealed artifact.
+ * Accepts the versions API envelope or its result.
  */
 export function checkWorkerBindings(
   version,
-  { trustedTypes = 'report-only', allowed = [], provisioned = 'required' } = {}
+  {
+    trustedTypes = 'report-only',
+    allowed = [],
+    provisioned = 'required',
+    stamped = 'required',
+  } = {}
 ) {
   const result = version?.result ?? version;
   const bindings = result?.resources?.bindings ?? result?.bindings;
@@ -307,7 +316,10 @@ export function checkWorkerBindings(
       {
         type,
         text,
-        required: source === 'emitted' || provisioned === 'required',
+        required:
+          source === 'emitted' ||
+          (source === 'provisioned' && provisioned === 'required') ||
+          (source === 'stamped' && stamped === 'required'),
       },
     ])
   );

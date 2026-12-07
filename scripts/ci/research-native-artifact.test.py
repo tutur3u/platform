@@ -120,8 +120,10 @@ class ResearchArtifactTest(unittest.TestCase):
                 ("NEXT_PUBLIC_SUPABASE_URL", "secret_text", "provisioned"),
                 ("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "secret_text", "provisioned"),
                 ("SUPABASE_SECRET_KEY", "secret_text", "provisioned"),
+                ("CF_VERSION_METADATA", "version_metadata", "stamped"),
             ],
         )
+        self.assertEqual(wrapper.STAMPED_BINDINGS, ("CF_VERSION_METADATA",))
         self.assertEqual(wrapper.PROVISIONED_SECRETS, ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"))
         self.assertEqual(wrapper.EMITTED_VARS, artifact.IDENTITY["vars"])
         self.assertIs(artifact.validate_output, wrapper.validate_output)
@@ -138,6 +140,18 @@ class ResearchArtifactTest(unittest.TestCase):
                     self.save(app, {**config, key: value})
                     with self.assertRaisesRegex(ValueError, "provisioned secret named in emitted config: " + name):
                         artifact.validate_output(app)
+
+    def test_the_stamped_binding_never_ships_in_the_emitted_config(self):
+        for key, value in (
+            ("version_metadata", {"binding": "CF_VERSION_METADATA"}),
+            ("unsafe", {"bindings": [{"name": "CF_VERSION_METADATA", "type": "version_metadata"}]}),
+            ("vars", {"TUTURUUU_NOINDEX": "1", "CF_VERSION_METADATA": "x"}),
+        ):
+            with self.subTest(field=key):
+                app, config = self.fixture()
+                self.save(app, {**config, key: value})
+                with self.assertRaisesRegex(ValueError, "stamped binding named in emitted config: CF_VERSION_METADATA"):
+                    artifact.validate_output(app)
 
 
 if __name__ == "__main__":

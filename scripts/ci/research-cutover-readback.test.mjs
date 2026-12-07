@@ -254,6 +254,10 @@ describe('Research Worker bindings readback', () => {
     'SUPABASE_SECRET_KEY',
   ].map((name) => ({ name, type: 'secret_text' }));
   const base = [...emitted, ...secrets];
+  const stampedBase = [
+    ...base,
+    { name: 'CF_VERSION_METADATA', type: 'version_metadata' },
+  ];
 
   it('names exactly the SR-4 inventory', () => {
     assert.deepEqual(
@@ -268,23 +272,41 @@ describe('Research Worker bindings readback', () => {
         ['NEXT_PUBLIC_SUPABASE_URL', 'secret_text', 'provisioned'],
         ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'secret_text', 'provisioned'],
         ['SUPABASE_SECRET_KEY', 'secret_text', 'provisioned'],
+        ['CF_VERSION_METADATA', 'version_metadata', 'stamped'],
       ]
     );
   });
 
   it('accepts exactly the inventory', () => {
-    assert.deepEqual(checkWorkerBindings(version(base)), []);
+    assert.deepEqual(checkWorkerBindings(version(stampedBase)), []);
+  });
+
+  it('requires the serving-worker stamp binding live, and only as version_metadata', () => {
+    assert.deepEqual(checkWorkerBindings(version(base)), [
+      'missing binding CF_VERSION_METADATA',
+    ]);
+    assert.deepEqual(
+      checkWorkerBindings(
+        version([...base, { name: 'CF_VERSION_METADATA', type: 'secret_text' }])
+      ),
+      ['CF_VERSION_METADATA is secret_text, expected version_metadata']
+    );
+    const hand = { provisioned: 'optional', stamped: 'optional' };
+    assert.deepEqual(checkWorkerBindings(version(base), hand), []);
+    assert.deepEqual(checkWorkerBindings(version(stampedBase), hand), []);
   });
 
   it('refuses any extra, missing or changed binding', () => {
     assert.deepEqual(
-      checkWorkerBindings(version([...base, { name: 'DB', type: 'd1' }])),
+      checkWorkerBindings(
+        version([...stampedBase, { name: 'DB', type: 'd1' }])
+      ),
       ['unexpected binding DB (d1)']
     );
     assert.deepEqual(
       checkWorkerBindings(
         version([
-          ...base,
+          ...stampedBase,
           { name: 'TUTURUUU_APP_COORDINATION_SECRET', type: 'secret_text' },
         ])
       ),
@@ -292,20 +314,22 @@ describe('Research Worker bindings readback', () => {
     );
     assert.deepEqual(
       checkWorkerBindings(
-        version(base.filter(({ name }) => name !== 'TUTURUUU_NOINDEX'))
+        version(stampedBase.filter(({ name }) => name !== 'TUTURUUU_NOINDEX'))
       ),
       ['missing binding TUTURUUU_NOINDEX']
     );
     assert.deepEqual(
       checkWorkerBindings(
-        version(base.filter(({ name }) => name !== 'SUPABASE_SECRET_KEY'))
+        version(
+          stampedBase.filter(({ name }) => name !== 'SUPABASE_SECRET_KEY')
+        )
       ),
       ['missing binding SUPABASE_SECRET_KEY']
     );
     assert.deepEqual(
       checkWorkerBindings(
         version(
-          base.map((binding) =>
+          stampedBase.map((binding) =>
             binding.name === 'SUPABASE_SECRET_KEY'
               ? { ...binding, type: 'plain_text', text: 'x' }
               : binding
@@ -317,7 +341,7 @@ describe('Research Worker bindings readback', () => {
     assert.deepEqual(
       checkWorkerBindings(
         version(
-          base.map((b) =>
+          stampedBase.map((b) =>
             b.name === 'TUTURUUU_NOINDEX' ? { ...b, text: '0' } : b
           )
         )
@@ -328,7 +352,7 @@ describe('Research Worker bindings readback', () => {
   });
 
   it('before provisioning, secrets may be absent but never mistyped', () => {
-    const optional = { provisioned: 'optional' };
+    const optional = { provisioned: 'optional', stamped: 'optional' };
     assert.deepEqual(checkWorkerBindings(version(emitted), optional), []);
     assert.deepEqual(checkWorkerBindings(version(base), optional), []);
     assert.deepEqual(checkWorkerBindings(version([emitted[0]]), optional), [
@@ -344,7 +368,12 @@ describe('Research Worker bindings readback', () => {
       ),
       ['SUPABASE_SECRET_KEY is plain_text, expected secret_text']
     );
-    assert.equal(checkWorkerBindings(version(emitted)).length, 3);
+    assert.deepEqual(checkWorkerBindings(version(emitted)), [
+      'missing binding NEXT_PUBLIC_SUPABASE_URL',
+      'missing binding NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+      'missing binding SUPABASE_SECRET_KEY',
+      'missing binding CF_VERSION_METADATA',
+    ]);
   });
 
   it('admits the Trusted Types switch and acknowledged extras only when named', () => {
@@ -354,14 +383,19 @@ describe('Research Worker bindings readback', () => {
       text: 'enforce',
     };
     assert.deepEqual(
-      checkWorkerBindings(version([...base, tt]), { trustedTypes: 'enforce' }),
+      checkWorkerBindings(version([...stampedBase, tt]), {
+        trustedTypes: 'enforce',
+      }),
       []
     );
-    assert.equal(checkWorkerBindings(version([...base, tt])).length, 1);
+    assert.equal(checkWorkerBindings(version([...stampedBase, tt])).length, 1);
     assert.deepEqual(
-      checkWorkerBindings(version([...base, { name: 'DB', type: 'd1' }]), {
-        allowed: ['DB:d1'],
-      }),
+      checkWorkerBindings(
+        version([...stampedBase, { name: 'DB', type: 'd1' }]),
+        {
+          allowed: ['DB:d1'],
+        }
+      ),
       []
     );
   });
@@ -413,6 +447,7 @@ describe('Research readback plan', () => {
               type: 'secret_text',
             },
             { name: 'SUPABASE_SECRET_KEY', type: 'secret_text' },
+            { name: 'CF_VERSION_METADATA', type: 'version_metadata' },
           ],
         },
       }),
