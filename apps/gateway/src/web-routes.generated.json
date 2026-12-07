@@ -1812,6 +1812,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/users/me/meetings"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/users/me/password/reauth"
     },
     {

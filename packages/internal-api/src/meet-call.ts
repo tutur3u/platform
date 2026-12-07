@@ -671,5 +671,6 @@ export function assistMeetDocument(
 
 export * from './meet-activity-instances';
 export * from './meet-live-activities';
+export * from './meet-member-meetings';
 export * from './meet-parley-scenarios';
 export * from './meet-room-mira';

@@ -9,6 +9,7 @@ export async function AuthorizedMeetingsContent(props: {
   accountId: string;
   wsId: string;
   search: string;
+  personal?: boolean;
 }) {
   const admin = await createAdminClient({ noCookie: true });
   const { data: identity, error: identityError } =
