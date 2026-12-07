@@ -13,6 +13,8 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import React, { type ReactNode } from 'react';
+import { LOCATION_LINK_ICON } from './location-link-icon';
+import { locationLink } from './location-link';
 import { ColorPicker, colorMap } from './settings/color-picker';
 
 // Color options aligned with SupportedColor type
@@ -323,18 +325,9 @@ export const EventLocationInput = ({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) => {
-  // function to open Google Maps with the entered address
-  const openGoogleMaps = () => {
-    if (value) {
-      // encode the address to be used in the URL
-      const encodedAddress = encodeURIComponent(value);
-      // open Google Maps in a new tab
-      window.open(
-        `https://www.google.com/maps/search/?api=1&query=${encodedAddress}`,
-        '_blank'
-      );
-    }
-  };
+  const t = useTranslations('calendar.event_dialog');
+  const target = locationLink(value);
+  const Icon = LOCATION_LINK_ICON[target?.kind ?? 'maps'];
 
   return (
     <div className="space-y-2">
@@ -343,33 +336,30 @@ export const EventLocationInput = ({
         className="flex items-center gap-2 font-medium text-sm"
       >
         <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-        Location
+        {t('location_label')}
       </Label>
       <div className="relative">
         <Input
           id="location"
-          placeholder="Add location"
+          placeholder={t('location_placeholder')}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className="border-none bg-muted/50 pr-10 focus-visible:ring-0 focus-visible:ring-offset-0"
           disabled={disabled}
         />
-        {value && (
-          <button
-            type="button"
-            onClick={openGoogleMaps}
+        {target && (
+          <a
+            href={target.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t(target.labelKey)}
+            title={t(target.labelKey)}
             className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            title="Open in Google Maps"
           >
-            <MapPin className="h-4 w-4" />
-          </button>
+            <Icon className="h-4 w-4" />
+          </a>
         )}
       </div>
-      {value && (
-        <div className="flex items-center text-muted-foreground text-xs">
-          <span>Click the map icon to view in Google Maps</span>
-        </div>
-      )}
     </div>
   );
 };

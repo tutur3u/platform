@@ -1742,6 +1742,8 @@
       "new_title": "Sự kiện mới",
       "next_event": "Sự kiện tiếp theo",
       "open_in_maps": "Mở trong Google Maps",
+      "open_in_meet": "Mở trong Tuturuuu Meet",
+      "open_link": "Mở liên kết",
       "overlap_description": "{count, plural, other {Sự kiện này trùng với # sự kiện khác.}}",
       "overlap_more": "{count, plural, other {và # sự kiện khác}}",
       "overlap_title": "Trùng lịch",

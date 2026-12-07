@@ -18,6 +18,8 @@ import { cn } from '@tuturuuu/utils/format';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { COLOR_OPTIONS, OverlapWarning } from '../event-form-components';
+import { locationLink } from '../location-link';
+import { LOCATION_LINK_ICON } from '../location-link-icon';
 import { EventDialogBody, EventDialogFooter } from './event-dialog-frame';
 
 export interface EventAiPreviewProps {
@@ -52,6 +54,8 @@ export function EventAiPreview({
 }: EventAiPreviewProps) {
   const t = useTranslations('calendar.event_dialog');
   const event = events[index];
+  const locationTarget = locationLink(event?.location);
+  const LocationIcon = LOCATION_LINK_ICON[locationTarget?.kind ?? 'maps'];
   const count = events.length;
   const timePattern = timeFormat === '24h' ? 'HH:mm' : 'h:mm a';
   const colorKey = (event?.color ?? 'BLUE').toUpperCase();
@@ -114,17 +118,23 @@ export function EventAiPreview({
                   {format(new Date(event.start_at || ''), timePattern)} –{' '}
                   {format(new Date(event.end_at || ''), timePattern)}
                 </span>
-                {event.location && (
+                {locationTarget ? (
                   <a
+                    aria-label={`${event.location} (${t(locationTarget.labelKey)})`}
                     className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline"
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
-                    rel="noreferrer"
+                    href={locationTarget.href}
+                    rel="noopener noreferrer"
                     target="_blank"
                   >
-                    <MapPin aria-hidden="true" className="size-3.5" />
+                    <LocationIcon aria-hidden="true" className="size-3.5" />
                     {event.location}
                   </a>
-                )}
+                ) : event.location ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin aria-hidden="true" className="size-3.5" />
+                    {event.location}
+                  </span>
+                ) : null}
               </div>
               {event.description && (
                 <p className="whitespace-pre-wrap text-muted-foreground text-sm">
