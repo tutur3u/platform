@@ -356,7 +356,7 @@ export const EventLocationInput = ({
             title={t(target.labelKey)}
             className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
-            <Icon aria-hidden="true" className="h-4 w-4" />
+            <Icon className="h-4 w-4" />
           </a>
         )}
       </div>

@@ -195,7 +195,7 @@ export function EventQuickEntry({
             <div className="relative min-w-0">
               <Input
                 aria-label={t('location_label')}
-                className={cn(locationTarget && 'pr-10')}
+                className={cn(event.location && 'pr-10')}
                 onChange={(change) =>
                   setEvent((previous) => ({
                     ...previous,
