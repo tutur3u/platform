@@ -118,7 +118,7 @@ export function WorkspacePeoplePicker({
       <PopoverContent
         align="start"
         collisionPadding={16}
-        className="flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-[min(20rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col p-0"
+        className="flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) max-w-[calc(100vw-2rem)] flex-col p-0"
       >
         <Command shouldFilter={false} label={labels.search}>
           <CommandInput
