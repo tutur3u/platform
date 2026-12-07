@@ -10,6 +10,7 @@ import {
   storedRefreshToken,
   encryptCalls,
   cookieWrites,
+  verifyFixtureToken,
 } from './vault-test-fixture';
 
 describe('switchWebAccount', () => {
@@ -257,6 +258,9 @@ describe('saveCurrentWebAccount account cap', () => {
     ];
     store.profiles = [];
     store.sessions = [];
+    store.queried = [];
+    store.rejectUpserts = false;
+    auth.getClaims.mockReset().mockImplementation(verifyFixtureToken);
   });
 
   it('saves 10 synthetic accounts and refuses the 11th before encrypting it', async () => {
@@ -307,6 +311,118 @@ describe('saveCurrentWebAccount account cap', () => {
     expect(result).toMatchObject({ accountId: 'legacy-0', success: true });
     expect(result.accounts.map((account) => account.id)).toEqual(['legacy-0']);
     expect(storedRefreshToken('legacy-0')).toBe('fresh-refresh');
+  });
+
+  it.each([
+    ['a token nothing signed', () => 'unsigned'],
+    [
+      'a token for another account',
+      () => session('user-2', 'own').access_token,
+    ],
+  ])('refuses a session cookie with %s', async (_case, accessToken) => {
+    store.devices = [];
+    store.profiles = [
+      { id: 'user-z', display_name: 'Profile Z', avatar_url: '/z.png' },
+    ];
+    auth.getSession.mockResolvedValue({
+      data: {
+        session: {
+          ...session('user-z', 'forged-z'),
+          access_token: accessToken(),
+        },
+      },
+    });
+
+    const { saveCurrentWebAccount } = await import('./vault');
+    const result = await saveCurrentWebAccount(request());
+
+    expect(result).toMatchObject({
+      errorCode: 'session_missing',
+      success: false,
+    });
+    expect(JSON.stringify(result)).not.toContain('Profile Z');
+    expect(store.queried).toEqual([]);
+    expect(store.devices).toEqual([]);
+    expect(store.sessions).toEqual([]);
+    expect(encryptCalls.n).toBe(0);
+  });
+
+  it.each([
+    ['no claims', { data: null, error: null }],
+    [
+      'claims without a subject',
+      { data: { claims: { role: 'anon' } }, error: null },
+    ],
+  ])(
+    'refuses a session without a user id when verification returns %s',
+    async (_case, claims) => {
+      store.devices = [];
+      auth.getClaims.mockResolvedValueOnce(claims);
+      auth.getSession.mockResolvedValue({
+        data: { session: { ...session('user-z', 'forged-z'), user: {} } },
+      });
+
+      const { saveCurrentWebAccount } = await import('./vault');
+
+      expect(await saveCurrentWebAccount(request())).toMatchObject({
+        errorCode: 'session_missing',
+        success: false,
+      });
+      expect(store.queried).toEqual([]);
+      expect(store.devices).toEqual([]);
+      expect(encryptCalls.n).toBe(0);
+    }
+  );
+
+  it('does not verify a session without an access token', async () => {
+    auth.getSession.mockResolvedValue({
+      data: { session: { ...session('user-z', 'forged-z'), access_token: '' } },
+    });
+
+    const { saveCurrentWebAccount } = await import('./vault');
+
+    expect(await saveCurrentWebAccount(request())).toMatchObject({
+      errorCode: 'session_missing',
+    });
+    expect(auth.getClaims).not.toHaveBeenCalled();
+    expect(store.queried).toEqual([]);
+  });
+
+  it('refuses a session returned with an error', async () => {
+    auth.getSession.mockResolvedValue({
+      data: { session: session('user-2', 'refresh-2') },
+      error: { message: 'session error' },
+    });
+
+    const { saveCurrentWebAccount } = await import('./vault');
+
+    expect(await saveCurrentWebAccount(request())).toMatchObject({
+      errorCode: 'session_missing',
+    });
+    expect(store.queried).toEqual([]);
+  });
+
+  it('refuses a session cookie it cannot read', async () => {
+    auth.getSession.mockRejectedValue(new TypeError('malformed session'));
+
+    const { saveCurrentWebAccount } = await import('./vault');
+
+    expect(await saveCurrentWebAccount(request())).toMatchObject({
+      errorCode: 'session_missing',
+    });
+    expect(store.queried).toEqual([]);
+  });
+
+  it('does not make an account active when its entry was not written', async () => {
+    store.rejectUpserts = true;
+    auth.getSession.mockResolvedValue({
+      data: { session: session('user-2', 'refresh-2') },
+    });
+
+    const { saveCurrentWebAccount } = await import('./vault');
+
+    await expect(saveCurrentWebAccount(request())).rejects.toThrow();
+    expect(store.devices[0]!.active_user_id).toBe('user-1');
   });
 });
 

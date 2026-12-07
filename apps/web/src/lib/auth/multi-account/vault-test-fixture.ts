@@ -46,11 +46,17 @@ export const store: {
   devices: DeviceRow[];
   profiles: ProfileRow[];
   sessions: SessionRow[];
+  /** Tables read or written, in order. */
+  queried: string[];
+  /** Upserts fail, as a constraint or connection error would. */
+  rejectUpserts: boolean;
   vaultConfigured: boolean;
 } = {
   devices: [],
   profiles: [],
   sessions: [],
+  queried: [],
+  rejectUpserts: false,
   vaultConfigured: true,
 };
 
@@ -61,7 +67,9 @@ const TABLES: Record<string, () => Row[]> = {
 };
 
 /** Just enough of the postgrest builder for the calls the vault makes. */
-class FakeQuery implements PromiseLike<{ count?: number; error: null }> {
+type QueryResult = { count?: number; error: { message: string } | null };
+
+class FakeQuery implements PromiseLike<QueryResult> {
   private readonly rows: Row[];
   private readonly filters: Array<[string, unknown]> = [];
   private readonly inclusions: Array<[string, readonly unknown[]]> = [];
@@ -74,6 +82,7 @@ class FakeQuery implements PromiseLike<{ count?: number; error: null }> {
 
   constructor(table: string) {
     const rows = TABLES[table];
+    store.queried.push(table);
 
     if (!rows) {
       throw new Error(`Unexpected table: ${table}`);
@@ -132,10 +141,7 @@ class FakeQuery implements PromiseLike<{ count?: number; error: null }> {
   // how the vault writes, so the stand-in must be awaitable mid-chain too.
   then<TResult1, TResult2 = never>(
     onFulfilled?:
-      | ((value: {
-          count?: number;
-          error: null;
-        }) => TResult1 | PromiseLike<TResult1>)
+      | ((value: QueryResult) => TResult1 | PromiseLike<TResult1>)
       | null,
     onRejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null
   ) {
@@ -153,6 +159,10 @@ class FakeQuery implements PromiseLike<{ count?: number; error: null }> {
   }
 
   private run() {
+    if (this.mode === 'upsert' && store.rejectUpserts) {
+      return { data: null, error: { message: 'rejected' } };
+    }
+
     const affected = this.matches();
     if (this.mode === 'update' && this.payload) {
       for (const row of this.matches()) {
@@ -195,7 +205,25 @@ class FakeQuery implements PromiseLike<{ count?: number; error: null }> {
 
 export const NOW = '2026-07-26T00:00:00.000Z';
 
+type FixtureClaims = {
+  data: { claims: Record<string, unknown> } | null;
+  error: { message: string } | null;
+};
+
+/** Who each fixture access token proves its holder to be. */
+const tokenOwners = vi.hoisted(() => new Map<string, string>());
+/** getClaims for fixture tokens: a token minted by session() proves its user. */
+const verifyFixtureToken = vi.hoisted(
+  () =>
+    async (accessToken: string): Promise<FixtureClaims> => {
+      const sub = tokenOwners.get(accessToken);
+      return sub
+        ? { data: { claims: { sub } }, error: null }
+        : { data: null, error: { message: 'invalid token' } };
+    }
+);
 const auth = vi.hoisted(() => ({
+  getClaims: vi.fn(verifyFixtureToken),
   getSession: vi.fn(),
   getUser: vi.fn(),
   setSession: vi.fn(),
@@ -279,6 +307,7 @@ vi.mock('./crypto', () => ({
 }));
 
 export function session(userId: string, refreshToken: string) {
+  tokenOwners.set(`access-${refreshToken}`, userId);
   return {
     access_token: `access-${refreshToken}`,
     expires_at: 1_800_000_000,
@@ -317,4 +346,4 @@ export function request(origin: string | null = new URL(BASE_URL).origin) {
   });
 }
 
-export { auth, encryptCalls, cookieWrites, rpc };
+export { auth, encryptCalls, cookieWrites, rpc, verifyFixtureToken };

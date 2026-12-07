@@ -374,7 +374,7 @@ async function upsertStoredSession(
     displayName: getSessionDisplayName(session),
   });
 
-  await db.from('web_account_sessions').upsert(
+  const saved = await db.from('web_account_sessions').upsert(
     {
       avatar_url: identity.avatar_url,
       device_id: deviceId,
@@ -390,10 +390,14 @@ async function upsertStoredSession(
     },
     { onConflict: 'device_id,user_id' }
   );
+  if (saved.error) throw new Error('Saved accounts unavailable');
   await updateDeviceActiveUser(deviceId, userId);
 
   return { accountId: userId };
 }
+
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0;
 
 export async function saveCurrentWebAccount(
   request: Request,
@@ -402,12 +406,23 @@ export async function saveCurrentWebAccount(
   if (!resolveMultiAccountSecret()) return unavailableDevice();
 
   const supabase = await createClient(request);
-  const {
-    data: { session },
-    error,
-  } = await supabase.auth.getSession();
+  // getSession() decodes the cookie unchecked (and throws on some malformed ones).
+  // Only a session whose access token verifies as its own user is used.
+  let session: SupabaseSession | null = null;
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    const candidate = error ? null : data.session;
+    const userId = candidate?.user?.id;
+    if (candidate && isText(candidate.access_token) && isText(userId)) {
+      const claims = await supabase.auth.getClaims(candidate.access_token);
+      const verifiedSub = claims.data?.claims?.sub;
+      if (!claims.error && verifiedSub === userId) session = candidate;
+    }
+  } catch {
+    // Unreadable or unverifiable: treated as no session.
+  }
 
-  if (error || !session) {
+  if (!session) {
     return {
       ...(await listAccountsForDevice(null)),
       error: 'session_missing',
