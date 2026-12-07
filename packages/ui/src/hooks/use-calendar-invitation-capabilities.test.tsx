@@ -162,7 +162,7 @@ it('recovers an expired capability inside the same dialog without losing guests,
   await flush();
   expect(screen.getByRole('button', { name: 'add' })).toBeEnabled();
   expect(api.get).toHaveBeenCalledExactlyOnceWith('ws', source);
-  fireEvent.change(screen.getByPlaceholderText('location_placeholder'), {
+  fireEvent.change(screen.getByPlaceholderText('Add location'), {
     target: { value: 'Edited room' },
   });
   await act(async () => {
@@ -193,7 +193,7 @@ it('recovers an expired capability inside the same dialog without losing guests,
   await flush();
   expect(screen.getByRole('button', { name: 'add' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'retry' })).toBeNull();
-  expect(screen.getByPlaceholderText('location_placeholder')).toHaveValue(
+  expect(screen.getByPlaceholderText('Add location')).toHaveValue(
     'Edited room'
   );
   fireEvent.click(screen.getByRole('button', { name: 'add' }));

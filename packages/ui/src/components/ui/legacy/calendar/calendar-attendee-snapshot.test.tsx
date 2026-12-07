@@ -127,7 +127,7 @@ it.each(['google', 'microsoft'] as const)(
     expect(screen.getByText('read_only')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'add' })).toBeNull();
     expect(screen.queryByRole('button', { name: /remove/ })).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText('location_placeholder'), {
+    fireEvent.change(screen.getByPlaceholderText('Add location'), {
       target: { value: 'Other room' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'save' }));

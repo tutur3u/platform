@@ -118,13 +118,7 @@ Tuturuuu all-day events do not require that provider path.
 
 A calendar event's `location` is the meeting place. It is separate from the
 working-location strip (Home, Office, School). Web reads and edits the string
-on the event, and a non-empty value opens one destination. Scope: the event
-dialog, the AI event preview and the guest editor's location field. A
-Tuturuuu Meet URL (`tuturuuu.com/meet/...` or `meet.tuturuuu.com`, room or
-meeting page) opens in Meet with a video icon; any other http(s) URL opens as
-a link; a plain address searches Google Maps. Values with another scheme
-(`javascript:`, `data:`, `mailto:`) or with URL credentials get no link.
-Coverage: `packages/ui/src/components/ui/legacy/calendar/location-link.test.ts`.
+on the event, and a non-empty value can open Google Maps.
 
 Mobile uses that same field. The agenda, the timed event card, and the event
 detail show it. Create and update send it, including an empty string when the
