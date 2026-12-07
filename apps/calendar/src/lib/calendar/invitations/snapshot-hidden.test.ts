@@ -25,10 +25,7 @@ const settings = {
   guests_can_see_guest_list: true,
 } as unknown as InvitationSettingsRow;
 
-const guest = (
-  email: string,
-  fields: Partial<GuestRow> = {}
-): GuestRow =>
+const guest = (email: string, fields: Partial<GuestRow> = {}): GuestRow =>
   ({
     email,
     display_name: null,
@@ -72,13 +69,13 @@ function build(hideMemberEmail: boolean) {
 }
 
 describe('invitation snapshot under hidden member emails', () => {
-  it('marks only account-linked guests other than the organizer', () => {
+  it('marks member and contact guests other than the organizer', () => {
     expect(
       build(true).attendees.map(({ email, hidden }) => [email, hidden === true])
     ).toEqual([
       ['owner@example.com', false],
       ['member@example.com', true],
-      ['contact@example.com', false],
+      ['contact@example.com', true],
       ['typed@example.com', false],
     ]);
   });
@@ -92,11 +89,12 @@ describe('invitation snapshot under hidden member emails', () => {
     expect(seenByTyped.map((a) => a.email)).toEqual([
       'owner@example.com',
       null,
-      'contact@example.com',
+      null,
       'typed@example.com',
     ]);
     expect(seenByTyped[1]?.name).toBe('Member');
     expect(JSON.stringify(seenByTyped)).not.toContain('member@example.com');
+    expect(JSON.stringify(seenByTyped)).not.toContain('contact@example.com');
   });
 
   it('keeps the hidden guest’s address on their own copy', () => {
