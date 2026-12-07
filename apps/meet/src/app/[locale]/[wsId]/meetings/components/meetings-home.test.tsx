@@ -474,10 +474,9 @@ describe('Meetings home journey: a meeting that has started', () => {
       />
     );
     return {
-      upcoming: document.querySelector(
-        'section[aria-labelledby="meetings-upcoming"]'
-      ),
-      past: document.querySelector('section[aria-labelledby$="-heading"]'),
+      upcoming: screen.getByRole('region', { name: /^Upcoming/ }),
+      // Past is absent until it has a meeting.
+      past: screen.queryByRole('region', { name: /^Past/ }),
     };
   }
 
@@ -485,7 +484,7 @@ describe('Meetings home journey: a meeting that has started', () => {
     const later = meeting('later', '2026-12-07T10:00:00.000Z');
     const at1504 = renderAt('2026-12-07T08:04:00.000Z', [later, planning]);
     expect(screen.queryByText('Nothing scheduled')).toBeNull();
-    const rows = at1504.upcoming?.querySelectorAll('li') ?? [];
+    const rows = at1504.upcoming.querySelectorAll('li') ?? [];
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain('Strategic planning');
     expect(rows[0]?.textContent).toContain('Now');
@@ -493,9 +492,34 @@ describe('Meetings home journey: a meeting that has started', () => {
     cleanup();
 
     const at1601 = renderAt('2026-12-07T09:01:00.000Z', [later, planning]);
-    expect(at1601.upcoming?.textContent).not.toContain('Strategic planning');
-    expect(at1601.upcoming?.textContent).not.toContain('Now');
+    expect(at1601.upcoming.textContent).not.toContain('Strategic planning');
+    expect(at1601.upcoming.textContent).not.toContain('Now');
     expect(at1601.past?.textContent).toContain('Strategic planning');
+  });
+
+  it('lists a meeting still running from yesterday under Today with its date', () => {
+    const overnight: ScheduledMeeting = {
+      ...meeting('overnight', '2026-12-06T22:00:00.000Z'),
+      name: 'Overnight launch',
+      calendar: {
+        id: 'event-3',
+        startAt: '2026-12-06T22:00:00.000Z',
+        endAt: '2026-12-07T09:00:00.000Z',
+      },
+    };
+    const { upcoming } = renderAt('2026-12-07T08:04:00.000Z', [
+      planning,
+      overnight,
+    ]);
+    const headings = upcoming.querySelectorAll('h3');
+    expect(headings).toHaveLength(1);
+    expect(headings[0]?.textContent).toBe('Today');
+    const rows = upcoming.querySelectorAll('li');
+    expect(rows[0]?.textContent).toContain('Overnight launch');
+    expect(rows[0]?.textContent).toContain('Now');
+    // Its start date, start and end, against start and end for today's row.
+    expect(rows[0]?.querySelectorAll('time')).toHaveLength(3);
+    expect(rows[1]?.querySelectorAll('time')).toHaveLength(2);
   });
 
   it('uses the default duration when the meeting has no Calendar end', () => {

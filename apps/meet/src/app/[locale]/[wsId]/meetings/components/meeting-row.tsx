@@ -75,7 +75,11 @@ export function MeetingRow({
     >
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
-          {inProgress && <Badge className="shrink-0">{t('now')}</Badge>}
+          {inProgress && (
+            <Badge className="shrink-0" size="sm">
+              {t('now')}
+            </Badge>
+          )}
           <p className="truncate font-medium text-sm">{name}</p>
         </div>
         <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-sm">

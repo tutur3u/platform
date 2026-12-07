@@ -20,6 +20,7 @@ import type {
   PastFilter,
   PastResults,
 } from './components/types';
+import { useClock } from './components/use-clock';
 import {
   meetingsQueryPrefix,
   scheduleFromMeetings,
@@ -86,13 +87,18 @@ function WorkspaceMeetingsContent({
     wsId,
   });
 
-  const updatedAt = base.query.dataUpdatedAt;
+  // Sections follow the clock between fetches, never a time before the data.
+  const clock = useClock();
+  const evaluatedMs = Math.max(base.query.dataUpdatedAt, clock);
   const schedule = useMemo(
     () =>
       base.meetings
-        ? scheduleFromMeetings(base.meetings, new Date(updatedAt).toISOString())
+        ? scheduleFromMeetings(
+            base.meetings,
+            new Date(evaluatedMs).toISOString()
+          )
         : null,
-    [base.meetings, updatedAt]
+    [base.meetings, evaluatedMs]
   );
 
   const state: MeetingsHomeState = schedule
@@ -115,9 +121,15 @@ function WorkspaceMeetingsContent({
     if (!matches.meetings) return undefined;
     return classifyMeetings(
       matches.meetings,
-      new Date(matches.query.dataUpdatedAt).toISOString()
+      new Date(Math.max(matches.query.dataUpdatedAt, clock)).toISOString()
     ).past;
-  }, [searching, schedule, matches.meetings, matches.query.dataUpdatedAt]);
+  }, [
+    searching,
+    schedule,
+    matches.meetings,
+    matches.query.dataUpdatedAt,
+    clock,
+  ]);
   const results: PastResults = pastMeetings
     ? { kind: 'ready', meetings: pastMeetings, older: pastSource.older }
     : pastSource.query.isError

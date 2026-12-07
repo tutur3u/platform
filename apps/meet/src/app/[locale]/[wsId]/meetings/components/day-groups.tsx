@@ -4,8 +4,18 @@ import { useLocale, useTranslations } from 'next-intl';
 import { MeetingRow } from './meeting-row';
 import { isMeetingInProgress } from '@/lib/meeting-schedule/meeting-window';
 import { formatDay } from './meeting-time';
-import type { PastDay, UpcomingDay } from './section-rules';
-import type { MeetingManagement } from './types';
+import {
+  dayKey,
+  meetingStart,
+  type PastDay,
+  type UpcomingDay,
+} from './section-rules';
+import type { MeetingManagement, ScheduledMeeting } from './types';
+
+function startsOn(meeting: ScheduledMeeting, timeZone: string) {
+  const start = meetingStart(meeting);
+  return start ? dayKey(start, timeZone) : null;
+}
 
 /** Upcoming meetings under one header per calendar day, soonest first. */
 export function UpcomingDayGroups({
@@ -44,7 +54,9 @@ export function UpcomingDayGroups({
                 management={management}
                 meeting={meeting}
                 timeZone={timeZone}
-                withDate={false}
+                // A meeting listed under a day it did not start on shows its
+                // start date.
+                withDate={startsOn(meeting, timeZone) !== group.key}
                 wsId={wsId}
               />
             ))}

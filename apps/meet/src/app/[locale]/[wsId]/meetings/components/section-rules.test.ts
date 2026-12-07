@@ -113,6 +113,28 @@ describe('Meetings home section rules', () => {
     ]);
   });
 
+  it('lists a meeting still running from an earlier day under today', () => {
+    const overnight = meeting('overnight', '2026-03-09T16:00:00.000Z', {
+      calendar: {
+        endAt: '2026-03-10T14:00:00.000Z',
+        id: 'event-1',
+        startAt: '2026-03-09T16:00:00.000Z',
+      },
+    });
+    const { upcoming } = classifyMeetings(
+      [meeting('later', '2026-03-10T15:00:00.000Z'), overnight],
+      NOW
+    );
+    const groups = groupUpcomingByDay(upcoming, 'UTC', NOW);
+    expect(
+      groups.map((group) => [
+        group.key,
+        group.relative,
+        group.meetings.map((entry) => entry.id),
+      ])
+    ).toEqual([['2026-03-10', 'today', ['overnight', 'later']]]);
+  });
+
   it('filters Past to meetings the viewer created', () => {
     const mine = meeting('mine', NOW);
     const theirs = meeting('theirs', NOW, { creatorId: 'account-b' });

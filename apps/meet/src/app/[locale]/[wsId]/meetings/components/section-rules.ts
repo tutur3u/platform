@@ -1,4 +1,4 @@
-import { isMeetingUpcoming } from '@/lib/meeting-schedule/meeting-window';
+import { meetingWindow } from '@/lib/meeting-schedule/meeting-window';
 import type {
   CurrentMeetings,
   LiveMeeting,
@@ -55,13 +55,13 @@ export function classifyMeetings(
   const upcoming: { meeting: ScheduledMeeting; at: number }[] = [];
   const past: { meeting: ScheduledMeeting; at: number }[] = [];
   for (const meeting of meetings) {
-    const start = instantMs(meetingStart(meeting));
-    if (start !== null && isMeetingUpcoming(meeting, nowMs))
-      upcoming.push({ meeting, at: start });
+    const window = meetingWindow(meeting);
+    if (window && window.endMs > nowMs)
+      upcoming.push({ meeting, at: window.startMs });
     else
       past.push({
         meeting,
-        at: start ?? instantMs(meeting.createdAt) ?? 0,
+        at: window?.startMs ?? instantMs(meeting.createdAt) ?? 0,
       });
   }
   upcoming.sort((a, b) => a.at - b.at);
@@ -101,16 +101,20 @@ export type PastDay =
       meetings: ScheduledMeeting[];
     };
 
-/** Groups consecutive meetings that start on the same calendar day. */
+/**
+ * Groups consecutive meetings that start on the same calendar day.
+ * `dayOf` maps a meeting's start day to the day it is listed under.
+ */
 function groupAdjacentByDay(
   meetings: ScheduledMeeting[],
-  timeZone: string
+  timeZone: string,
+  dayOf: (startDay: string) => string = (startDay) => startDay
 ): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const meeting of meetings) {
     const start = meetingStart(meeting);
     if (!start) continue;
-    const key = dayKey(start, timeZone);
+    const key = dayOf(dayKey(start, timeZone));
     const last = groups.at(-1);
     if (last?.key === key) {
       last.meetings.push(meeting);
@@ -128,7 +132,11 @@ function offsetDayKey(now: UtcInstant, timeZone: string, days: number) {
   );
 }
 
-/** Groups soonest-first upcoming meetings by calendar day in `timeZone`. */
+/**
+ * Groups soonest-first upcoming meetings by calendar day in `timeZone`. A
+ * meeting that started on an earlier day and is still running is listed
+ * under today.
+ */
 export function groupUpcomingByDay(
   meetings: ScheduledMeeting[],
   timeZone: string,
@@ -136,7 +144,9 @@ export function groupUpcomingByDay(
 ): UpcomingDay[] {
   const today = dayKey(now, timeZone);
   const tomorrow = offsetDayKey(now, timeZone, 1);
-  return groupAdjacentByDay(meetings, timeZone).map((group) => ({
+  return groupAdjacentByDay(meetings, timeZone, (startDay) =>
+    startDay < today ? today : startDay
+  ).map((group) => ({
     ...group,
     relative:
       group.key === today
