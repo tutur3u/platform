@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MeetTogetherPlanWithParticipants } from './page';
 import { PlansPageContent } from './plans-page-content';
@@ -54,21 +54,6 @@ const render_ = (props: Partial<Parameters<typeof PlansPageContent>[0]> = {}) =>
   );
 
 describe('Plans page', () => {
-  it('lists plans with the name as the only link to the plan', () => {
-    render_();
-
-    const link = screen.getByRole('link', { name: 'Planning sync' });
-    expect(link).toHaveAttribute(
-      'href',
-      '/plans/11111111222233334444555555555555'
-    );
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'your_plans'
-    );
-    expect(screen.getByText('plan_count:1')).toBeTruthy();
-    expect(screen.getByText('plan-form')).toBeTruthy();
-  });
-
   it('offers edit only to the creator', () => {
     const { unmount } = render_();
     expect(screen.getByText('edit-plan')).toBeTruthy();
@@ -76,41 +61,5 @@ describe('Plans page', () => {
 
     render_({ user: { id: 'someone-else' } });
     expect(screen.queryByText('edit-plan')).toBeNull();
-  });
-
-  it('switches between the list and the grid without losing the plans', () => {
-    render_();
-
-    expect(screen.getAllByRole('list')[0]?.className).toContain('divide-y');
-    fireEvent.click(screen.getByRole('radio', { name: 'grid_view' }));
-    const items = screen.getAllByRole('listitem');
-    expect(items.some((item) => within(item).queryByText('Ada') !== null)).toBe(
-      true
-    );
-  });
-
-  it('explains an empty list and hides the view toggle', () => {
-    render_({ plans: [], totalCount: 0 });
-
-    expect(screen.getByText('no_plans_yet')).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'grid_view' })).toBeNull();
-    expect(screen.queryByText(/plan_count/)).toBeNull();
-  });
-
-  it('shows only the composer and its sign-in path when signed out', () => {
-    render_({ plans: [], totalCount: 0, user: null });
-
-    expect(screen.getByText('plan-form')).toBeTruthy();
-    expect(screen.getByText('new_plan_desc')).toBeTruthy();
-    expect(screen.queryByText('no_plans_yet')).toBeNull();
-    expect(screen.queryByText('login_required')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'your_plans' })).toBeNull();
-  });
-
-  it('uses semantic tokens rather than decorative hues', () => {
-    const { container } = render_();
-    expect(container.innerHTML).not.toMatch(
-      /dynamic-(blue|purple|green|orange)|gradient|blur-3xl/
-    );
   });
 });

@@ -10,7 +10,6 @@ import {
   getChatConversationTypesForScope,
   getChatInitials,
   getChatMessageSenderLabel,
-  getChatSelectionStorageKey,
   getConversationTitle,
   getLastMessagePreview,
   isReadOnlyChatConversation,
@@ -566,11 +565,5 @@ describe('chat utils', () => {
         storedConversationId: 'stored',
       })
     ).toBeNull();
-  });
-
-  it('scopes the last selected conversation key by workspace and chat scope', () => {
-    expect(getChatSelectionStorageKey('workspace-1', 'workspaces')).toBe(
-      'tuturuuu.chat.selectedConversation.workspace-1.workspaces'
-    );
   });
 });

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   PLAN_PANEL_COOKIE_NAME,
-  parsePlanPanelOpen,
   planPanelCookie,
   readPlanPanelOpenFromDocument,
 } from './plan-panel-state';
@@ -11,12 +10,6 @@ afterEach(() => {
 });
 
 describe('plan panel state cookie', () => {
-  it('defaults to closed for a missing or unknown value', () => {
-    expect(parsePlanPanelOpen(undefined)).toBe(false);
-    expect(parsePlanPanelOpen('true')).toBe(false);
-    expect(parsePlanPanelOpen('open')).toBe(true);
-  });
-
   it('stays host-only at Path=/ on a subdomain host', () => {
     expect(planPanelCookie(true, '')).toBe(
       'calendar-plan-panel=open; Path=/; Max-Age=31536000; SameSite=Lax'

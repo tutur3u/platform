@@ -11,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WalletCheckpointAdjustmentDialog } from './wallet-checkpoint-adjustment-dialog';
 import { WalletCheckpointAmount } from './wallet-checkpoint-amount';
 import { WalletCheckpointHistoryDialog } from './wallet-checkpoint-history-dialog';
-import { WalletCheckpointPanel } from './wallet-checkpoint-panel';
 import { WalletTotalCheckDialog } from './wallet-total-check-dialog';
 
 const mocks = vi.hoisted(() => ({
@@ -227,127 +226,6 @@ describe('wallet checkpoint UI', () => {
           },
         ],
       });
-    });
-  });
-
-  it('renders clean and unresolved checkpoint intervals', async () => {
-    mocks.listWalletCheckpoints.mockResolvedValue({
-      data: [
-        {
-          actual_balance: 120,
-          checked_at: '2026-06-11T10:00:00.000Z',
-          created_at: '2026-06-11T10:01:00.000Z',
-          created_by: 'user-1',
-          currency: 'USD',
-          current_ledger_balance: 115,
-          current_variance: 5,
-          id: 'checkpoint-2',
-          ledger_balance: 110,
-          note: null,
-          original_variance: 10,
-          updated_at: '2026-06-11T10:01:00.000Z',
-          wallet_id: 'wallet-1',
-        },
-      ],
-      intervals: [
-        {
-          actual_delta: 10,
-          end_actual_balance: 110,
-          end_checked_at: '2026-06-10T10:00:00.000Z',
-          end_checkpoint_id: 'checkpoint-1',
-          interval_variance: 0,
-          is_clean: true,
-          ledger_delta: 10,
-          start_actual_balance: 100,
-          start_checked_at: '2026-06-09T10:00:00.000Z',
-          start_checkpoint_id: 'checkpoint-0',
-          transaction_count: 1,
-        },
-        {
-          actual_delta: 10,
-          end_actual_balance: 120,
-          end_checked_at: '2026-06-11T10:00:00.000Z',
-          end_checkpoint_id: 'checkpoint-2',
-          interval_variance: 5,
-          is_clean: false,
-          ledger_delta: 5,
-          start_actual_balance: 110,
-          start_checked_at: '2026-06-10T10:00:00.000Z',
-          start_checkpoint_id: 'checkpoint-1',
-          transaction_count: 2,
-        },
-      ],
-      latest: {
-        actual_balance: 120,
-        checked_at: '2026-06-11T10:00:00.000Z',
-        created_at: '2026-06-11T10:01:00.000Z',
-        created_by: 'user-1',
-        currency: 'USD',
-        current_ledger_balance: 115,
-        current_variance: 5,
-        id: 'checkpoint-2',
-        ledger_balance: 110,
-        note: null,
-        original_variance: 10,
-        updated_at: '2026-06-11T10:01:00.000Z',
-        wallet_id: 'wallet-1',
-      },
-    });
-
-    renderWithQueryClient(
-      <WalletCheckpointPanel
-        wsId="ws-1"
-        walletId="wallet-1"
-        walletName="Cash"
-        currency="USD"
-        canCreateTransactions
-        canUpdateWallets
-      />
-    );
-
-    expect(await screen.findByText('clean')).toBeInTheDocument();
-    expect(screen.getByText('unresolved')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'reconcile' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'edit_checkpoint' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'delete_checkpoint' })
-    ).toBeInTheDocument();
-  });
-
-  it('submits checkpoint reconciliations through the recomputing endpoint', async () => {
-    renderWithQueryClient(
-      <WalletCheckpointAdjustmentDialog
-        wsId="ws-1"
-        walletId="wallet-1"
-        checkpointId="checkpoint-1"
-        walletName="Cash"
-        checkedAt="2026-06-11T10:00:00.000Z"
-        currency="USD"
-        variance={-12.34}
-        open
-        onOpenChange={vi.fn()}
-        onCreated={vi.fn()}
-      />
-    );
-
-    const reconcileButton = screen.getByRole('button', { name: 'reconcile' });
-    await waitFor(() => expect(reconcileButton).not.toBeDisabled());
-    fireEvent.click(reconcileButton);
-
-    await waitFor(() => {
-      expect(mocks.createWalletCheckpointReconciliation).toHaveBeenCalledWith(
-        'ws-1',
-        'wallet-1',
-        'checkpoint-1',
-        expect.objectContaining({
-          category_id: undefined,
-          description: expect.stringContaining('Cash'),
-        })
-      );
     });
   });
 

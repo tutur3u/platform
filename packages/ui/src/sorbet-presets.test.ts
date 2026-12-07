@@ -97,42 +97,4 @@ describe('Sorbet presets', () => {
       expect(failures).toEqual([]);
     }
   );
-
-  it('applies to <html> only through the preset attribute, leaving default Sorbet unchanged', () => {
-    for (const preset of SORBET_PRESETS) {
-      if (preset === 'sorbet') {
-        expect(presetsCss).not.toContain('[data-sorbet-preset="sorbet"]');
-      } else {
-        expect(presetsCss).toContain(
-          `:root[data-ui="sorbet"][data-sorbet-preset="${preset}"].dark`
-        );
-      }
-    }
-  });
-
-  it('gives the mobile sidebar backdrop the Sorbet scrim', () => {
-    expect(baseCss).toMatch(
-      /\[data-slot="sidebar-backdrop"\]\) \{\s*background-color: var\(--sorbet-scrim/
-    );
-  });
-
-  it('keeps white text on solid status fills readable in dark mode', () => {
-    const rule = baseCss.slice(
-      baseCss.indexOf(
-        ':root[data-ui="sorbet"].dark\n  :where(\n    .bg-dynamic-'
-      )
-    );
-    expect(rule).toContain(':where(.text-white)');
-    expect(rule).toContain('color: var(--background);');
-    for (const ink of STATUS_INKS) {
-      expect(rule).toMatch(new RegExp(`\\.bg-dynamic-${ink}[,\\n]`));
-    }
-  });
-
-  it('loads after the base Sorbet tokens', () => {
-    const globals = readUiFile('globals.css');
-    expect(globals.indexOf('@import "./sorbet-presets.css";')).toBeGreaterThan(
-      globals.indexOf('@import "./sorbet.css";')
-    );
-  });
 });

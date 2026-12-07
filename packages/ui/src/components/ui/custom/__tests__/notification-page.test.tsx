@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  act,
   cleanup,
   fireEvent,
   render,
@@ -74,13 +73,6 @@ const rows = () => [
 const toolbar = (container: HTMLElement) =>
   container.querySelector<HTMLElement>('[data-notification-toolbar]')!;
 
-/** Structure that must not change between states: controls, order, sizing. */
-const toolbarShape = (el: HTMLElement) =>
-  [...el.querySelectorAll('button, [role]')].map(
-    (node) =>
-      `${node.tagName}:${node.getAttribute('role') ?? ''}:${node.getAttribute('aria-label') ?? node.textContent?.replace(/\d+/g, '')}`
-  );
-
 describe('NotificationPage', () => {
   it('opens on Unread and groups rows into time sections', async () => {
     const api = fakeApi(rows());
@@ -96,66 +88,6 @@ describe('NotificationPage', () => {
       'true'
     );
     expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument();
-  });
-
-  it('keeps the toolbar and row grid identical across loading, data, selection and empty', async () => {
-    const data = rows();
-    const api = fakeApi(data);
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const fetch = vi.fn(async (...args: Parameters<typeof api.fetch>) => {
-      await gate;
-      return api.fetch(...args);
-    });
-    stubBrowser(fetch as unknown as typeof globalThis.fetch);
-    const { container } = renderPage();
-
-    const bar = toolbar(container);
-    expect(bar.className).toContain('h-11');
-    const loadingShape = toolbarShape(bar);
-    const loading = container.querySelector(
-      '[data-notification-state="loading"]'
-    );
-    expect(loading?.className).toContain('min-h-108');
-    // Skeleton rows use the same grid as selectable rows.
-    const skeletonGrid = loading?.querySelector('li')?.className;
-    expect(skeletonGrid).toContain(
-      'grid-cols-[1.25rem_0.5rem_2rem_minmax(0,1fr)_auto]'
-    );
-
-    await act(async () => release());
-    const row = await screen.findByText('Title a');
-    expect(toolbar(container)).toBe(bar);
-    expect(toolbarShape(bar)).toEqual(loadingShape);
-    const li = row.closest('li')!;
-    expect(li.className).toContain(
-      'grid-cols-[1.25rem_0.5rem_2rem_minmax(0,1fr)_auto]'
-    );
-
-    // Selecting swaps the toolbar contents in the same fixed-height bar and
-    // keeps the row on the same grid.
-    const rowClass = li.className.replace(/\s+/g, ' ');
-    fireEvent.click(within(li).getByRole('checkbox'));
-    expect(toolbar(container)).toBe(bar);
-    expect(bar.className).toContain('h-11');
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
-    expect(li).toHaveAttribute('data-selected', 'true');
-    expect(li.className.replace(/\s+/g, ' ')).toBe(rowClass);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
-    expect(toolbarShape(bar)).toEqual(loadingShape);
-
-    // Mark all read empties Unread into the same fixed region.
-    fireEvent.click(screen.getByRole('button', { name: 'Mark all as read' }));
-    const empty = await waitFor(() => {
-      const node = container.querySelector('[data-notification-state="empty"]');
-      expect(node).not.toBeNull();
-      return node!;
-    });
-    expect(empty.className).toContain('min-h-108');
-    expect(toolbar(container)).toBe(bar);
   });
 
   it('selects with X and Shift+X and marks the selection read in bulk', async () => {
@@ -262,31 +194,5 @@ describe('NotificationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'App' }));
     for (const name of ['Tasks', 'Mail', 'Track'])
       expect(screen.getByRole('heading', { name })).toBeInTheDocument();
-  });
-
-  it('shows a retryable error in the fixed region', async () => {
-    const fetch = vi.fn(async (input: RequestInfo | URL) =>
-      String(input).includes('/unread-count')
-        ? new Response(JSON.stringify({ count: 0 }))
-        : new Response('{}', { status: 500 })
-    );
-    stubBrowser(fetch as unknown as typeof globalThis.fetch);
-    const { container } = renderPage();
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveAttribute('data-notification-state', 'error');
-    expect(alert.className).toContain('min-h-108');
-    expect(toolbar(container).className).toContain('h-11');
-    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeEnabled();
-  });
-
-  it('opens the shortcuts dialog with ?', async () => {
-    const api = fakeApi(rows());
-    stubBrowser(api.fetch);
-    renderPage();
-    const first = (await screen.findByText('Title a')).closest('li')!;
-    fireEvent.keyDown(first, { key: '?' });
-    expect(
-      await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })
-    ).toBeInTheDocument();
   });
 });

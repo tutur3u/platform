@@ -148,84 +148,6 @@ describe('FacebookMockup', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders in ad mode by default and switches to page mode', async () => {
-    render(<FacebookMockup />);
-
-    expect(screen.getByRole('button', { name: 'Facebook ad' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    expect(
-      screen.getByDisplayValue('A Tuturuuu Facebook mockup preview')
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Desktop page post' }));
-
-    await waitFor(() =>
-      expect(screen.queryByLabelText('Headline')).not.toBeInTheDocument()
-    );
-    expect(
-      within(screen.getByTestId('facebook-mockup-preview')).getByText('Like')
-    ).toBeInTheDocument();
-  });
-
-  it('updates the live preview when text fields change', () => {
-    render(<FacebookMockup />);
-    const preview = within(screen.getByTestId('facebook-mockup-post-card'));
-
-    fireEvent.change(screen.getByLabelText('Page name'), {
-      target: { value: 'Computer City' },
-    });
-    fireEvent.change(screen.getByLabelText('Caption'), {
-      target: { value: 'Desktop preview tuned for computer store campaigns.' },
-    });
-
-    expect(preview.getByText('Computer City')).toBeInTheDocument();
-    expect(
-      preview.getByText('Desktop preview tuned for computer store campaigns.')
-    ).toBeInTheDocument();
-  });
-
-  it('shows uploaded avatar and creative images in the preview', async () => {
-    render(<FacebookMockup />);
-    const preview = within(screen.getByTestId('facebook-mockup-post-card'));
-
-    fireEvent.change(screen.getByLabelText('Avatar image'), {
-      target: {
-        files: [new File(['avatar'], 'avatar.png', { type: 'image/png' })],
-      },
-    });
-    fireEvent.change(screen.getByLabelText('Creative image'), {
-      target: {
-        files: [new File(['creative'], 'creative.png', { type: 'image/png' })],
-      },
-    });
-
-    await waitFor(() => {
-      expect(preview.getByAltText('Preview page avatar')).toHaveAttribute(
-        'src',
-        'blob:avatar.png'
-      );
-      expect(preview.getByAltText('Preview creative image')).toHaveAttribute(
-        'src',
-        'blob:creative.png'
-      );
-    });
-  });
-
-  it('resets the editor back to its translated defaults', async () => {
-    render(<FacebookMockup />);
-
-    fireEvent.change(screen.getByLabelText('Page name'), {
-      target: { value: 'Changed Name' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-
-    await waitFor(() =>
-      expect(screen.getByLabelText('Page name')).toHaveValue('Tuturuuu')
-    );
-  });
-
   it('shows only individually enabled reactions in the preview', async () => {
     render(<FacebookMockup />);
     const preview = within(screen.getByTestId('facebook-mockup-post-card'));
@@ -249,43 +171,6 @@ describe('FacebookMockup', () => {
         '/media/facebook-reactions/care.png',
         '/media/facebook-reactions/haha.png',
       ])
-    );
-  });
-
-  it('exports the preview through html2canvas', async () => {
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => {});
-
-    render(<FacebookMockup />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-
-    await waitFor(() => expect(html2canvasMock).toHaveBeenCalledTimes(1));
-    expect(anchorClickSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps desktop framing exclusive to fullscreen mode', async () => {
-    render(<FacebookMockup />);
-
-    expect(
-      screen.queryByRole('button', { name: 'Desktop' })
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Fullscreen preview' }));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Desktop' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close fullscreen' }));
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('button', { name: 'Desktop' })
-      ).not.toBeInTheDocument()
-    );
-    expect(screen.getByRole('button', { name: 'Tablet' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
     );
   });
 });

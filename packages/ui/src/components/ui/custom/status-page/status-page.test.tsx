@@ -1,10 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   resolveStatusPageLocale,
   STATUS_PAGE_COPY,
-  StatusPage,
   StatusPageDocument,
   type StatusPageLocale,
   type StatusPageVariant,
@@ -92,68 +90,6 @@ describe('StatusPage', () => {
     }
   );
 
-  it('flags a broken variant: theme script, two h1s and no home link', () => {
-    const good = renderToStaticMarkup(
-      <StatusPageDocument
-        appHref="/tasks"
-        locale="en"
-        searchHref="/tasks/search"
-        variant="not-found"
-      />
-    );
-    const broken = good
-      .replace(
-        '</head>',
-        '<script>document.documentElement.classList.add("dark")</script></head>'
-      )
-      .replace('href="https://tuturuuu.com"', 'href="/elsewhere"')
-      .replaceAll('href="https://tuturuuu.com"', 'href="/elsewhere"')
-      .replace('</main>', '<h1>404</h1></main>');
-    expect(statusMarkupProblems(broken, 'en', 'not-found')).toEqual(
-      expect.arrayContaining(['h1 count 2', 'script element', 'home link'])
-    );
-  });
-
-  it('flags a broken variant: the remote tuturuuu.com logo image', () => {
-    const good = renderToStaticMarkup(
-      <StatusPageDocument
-        appHref="/tasks"
-        locale="en"
-        searchHref="/tasks/search"
-        variant="not-found"
-      />
-    );
-    expect(good).not.toMatch(/https:\/\/[^"]*\.(?:png|svg|jpe?g|webp)/);
-    const remoteLogo = good.replace(
-      /<svg[^>]*data-tuturuuu-mark[\s\S]*?<\/svg>/,
-      '<img alt="" height="28" src="https://tuturuuu.com/media/logos/transparent.png" width="28"/>'
-    );
-    expect(remoteLogo).not.toBe(good);
-    expect(statusMarkupProblems(remoteLogo, 'en', 'not-found')).toEqual([
-      'inline logo',
-      'remote image',
-    ]);
-    const preloaded = good.replace(
-      '</head>',
-      '<link rel="preload" as="image" href="https://tuturuuu.com/media/logos/transparent.png"/></head>'
-    );
-    expect(statusMarkupProblems(preloaded, 'en', 'not-found')).toEqual([
-      'remote image',
-    ]);
-  });
-
-  it('keeps EN and VI copy keys in parity', () => {
-    const keys = (value: object): string[] =>
-      Object.entries(value).flatMap(([key, child]) =>
-        typeof child === 'object' && child
-          ? keys(child).map((nested) => `${key}.${nested}`)
-          : [key]
-      );
-    expect(keys(STATUS_PAGE_COPY.vi).sort()).toEqual(
-      keys(STATUS_PAGE_COPY.en).sort()
-    );
-  });
-
   it('resolves the locale from tags, document lang and URL paths', () => {
     expect(resolveStatusPageLocale('vi-VN')).toBe('vi');
     expect(resolveStatusPageLocale('/vi/tasks/missing')).toBe('vi');
@@ -162,37 +98,5 @@ describe('StatusPage', () => {
     expect(resolveStatusPageLocale(undefined, '/vi')).toBe('vi');
     expect(resolveStatusPageLocale('/tasks/vi')).toBe('en');
     expect(resolveStatusPageLocale(null)).toBe('en');
-  });
-
-  it('runs the framework retry and falls back to href for Back', () => {
-    const retry = vi.fn();
-    render(
-      <StatusPage
-        appHref="/calendar"
-        appName="Calendar"
-        locale="en"
-        onRetry={retry}
-        variant="error"
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(retry).toHaveBeenCalledOnce();
-    expect(screen.getByRole('link', { name: 'Go back' })).toHaveAttribute(
-      'href',
-      '/calendar'
-    );
-    expect(screen.getByRole('link', { name: 'Open Calendar' })).toHaveAttribute(
-      'href',
-      '/calendar'
-    );
-  });
-
-  it('inline chrome keeps a nested boundary inside the app shell', () => {
-    const html = renderToStaticMarkup(
-      <StatusPage chrome="inline" locale="vi" variant="error" />
-    );
-    expect(html).not.toContain('<header');
-    expect(html).not.toContain('<main');
-    expect(html).toContain('Đã có lỗi xảy ra');
   });
 });

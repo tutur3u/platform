@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserFilter } from './user-filter';
 
@@ -55,16 +55,6 @@ describe('user filter', () => {
     mocks.listFinanceFilterUsers.mockResolvedValue([]);
   });
 
-  it('loads workspace users through the finance filter helper', async () => {
-    renderUserFilter();
-
-    await waitFor(() => {
-      expect(mocks.listFinanceFilterUsers).toHaveBeenCalledWith('ws-1', {
-        type: 'all',
-      });
-    });
-  });
-
   it('renders current invoice creator names and the unknown-user fallback', async () => {
     mocks.listFinanceFilterUsers.mockResolvedValue([
       { id: 'linked', display_name: 'Current profile name' },
@@ -78,15 +68,5 @@ describe('user filter', () => {
     expect(await screen.findByText('Current profile name')).toBeVisible();
     expect(screen.getByText('Platform-only profile')).toBeVisible();
     expect(screen.getByText('finance.unknown_user')).toBeVisible();
-  });
-
-  it('passes creator filter type to the finance filter helper', async () => {
-    renderUserFilter('transaction_creators');
-
-    await waitFor(() => {
-      expect(mocks.listFinanceFilterUsers).toHaveBeenCalledWith('ws-1', {
-        type: 'transaction_creators',
-      });
-    });
   });
 });

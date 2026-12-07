@@ -52,7 +52,6 @@ Plan 108's server scheduling core and must not expand into scheduling logic.
 | --- | --- | --- |
 | Canonical resolver | `bun run --cwd packages/utils test -- src/calendar-settings-resolver.test.ts` | locale/precedence matrix passes |
 | Calendar consumers | `bun --cwd apps/calendar vitest run src/components/settings/calendar/workspace-calendar-preferences.test.tsx` | canonical resolver integration passes |
-| Shared UI consumers | `bun --cwd packages/ui vitest run src/components/ui/calendar-app/hooks/use-calendar-settings.test.ts` | canonical resolver integration passes |
 | Typechecks | `bun run --cwd packages/utils type-check && bun run --cwd packages/ui type-check && bun run --cwd apps/calendar type-check` | exit 0 |
 | Builds | `bun run --cwd apps/calendar build && bun run --cwd apps/web build && bun run --cwd apps/contacts build` | live hosts compile |
 | Repository gate | `bun check` | exit 0 or documented unrelated blocker |

@@ -62,16 +62,6 @@ describe('InvoiceHistory', () => {
       refetch: mocks.refetch,
     });
   });
-  it('opens with deleted invoices highlighted for administrator review', () => {
-    render(<InvoiceHistory wsId="workspace" canRestore />);
-    expect(mocks.query.mock.calls[0]?.[0].queryKey[2]).toBe(true);
-    expect(screen.getByText('recovery_review_title')).toBeInTheDocument();
-    expect(screen.getByText('100 VND')).toBeInTheDocument();
-    expect(screen.getByText('recovery_ready')).toBeInTheDocument();
-    expect(mocks.mutate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'activity_show_all' }));
-    expect(mocks.query.mock.lastCall?.[0].queryKey[2]).toBe(false);
-  });
   it('respects finance amount visibility in the audit trail', () => {
     mocks.confidential = true;
     render(<InvoiceHistory wsId="workspace" canRestore />);

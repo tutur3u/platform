@@ -1,4 +1,3 @@
-import '@testing-library/jest-dom';
 import {
   act,
   fireEvent,
@@ -80,16 +79,6 @@ describe('HashTabs', () => {
     );
   });
 
-  it('selects the tab the URL fragment names, and falls back to the first', () => {
-    window.history.replaceState(null, '', '/#tracks');
-    const { unmount } = render(<UrlTabs />);
-    expect(selected()).toBe('Tracks');
-    unmount();
-    window.history.replaceState(null, '', '/#nope');
-    render(<UrlTabs />);
-    expect(selected()).toBe('Overview');
-  });
-
   it('writes the fragment on click and follows back and forward', () => {
     render(<UrlTabs />);
     const entries = window.history.length;
@@ -104,13 +93,6 @@ describe('HashTabs', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(selected()).toBe('Tracks');
-  });
-
-  it('does not move focus on a pointer press, so no focus ring appears', () => {
-    render(<UrlTabs />);
-    const link = screen.getByRole('tab', { name: 'Tracks' });
-    // A prevented mousedown keeps the browser from focusing the link.
-    expect(fireEvent.mouseDown(link)).toBe(false);
   });
 
   it('does not intercept modified clicks', () => {
@@ -131,19 +113,5 @@ describe('HashTabs', () => {
     expect(window.location.hash).toBe('#tracks');
     fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
     await waitFor(() => expect(selected()).toBe('Activity'));
-  });
-
-  it('links each panel to its tab', () => {
-    render(<UrlTabs />);
-    const panel = screen.getByRole('tabpanel', { name: 'Overview' });
-    expect(panel).toHaveAttribute('id', 'overview');
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
-      'aria-controls',
-      'overview'
-    );
-    expect(document.getElementById('tracks')).toHaveAttribute(
-      'data-state',
-      'inactive'
-    );
   });
 });

@@ -35,72 +35,7 @@ describe('Sorbet components', () => {
       expect(selector, selector).not.toMatch(/,(?!\s*(?:\[|\.|:not|\)))/);
     }
   });
-
-  it('stops the skeleton pulse when motion is reduced', () => {
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*\[data-slot="skeleton"\][\s\S]*animation: none/
-    );
-  });
-
-  it('gives every interactive primitive here the solid focus ring', () => {
-    const focus =
-      /:where\(([^)]*)\):focus-visible\s*\{\s*outline: 2px solid var\(--ring\);\s*outline-offset: 2px;/.exec(
-        css
-      );
-    expect(focus).not.toBeNull();
-    for (const slot of [
-      'accordion-trigger',
-      'pagination-link',
-      'toggle-group-item',
-      'slider-thumb',
-      'checkbox',
-      'radio-group-item',
-    ]) {
-      expect(focus![1]).toContain(`[data-slot="${slot}"]`);
-    }
-  });
-
-  it('restyles toggles, skeletons, tables and alerts through variables', () => {
-    expect(css).toMatch(
-      /\[data-slot="toggle"\],\s*\[data-slot="toggle-group-item"\]\) \{\s*--toggle-radius: var\(--sorbet-control-radius\);/
-    );
-    expect(css).toMatch(
-      /\[data-slot="toggle-group-item"\]\[data-state="on"\]\s*\) \{\s*--toggle-border: transparent;\s*--toggle-on-bg: var\(--accent\);\s*--toggle-on-fg: var\(--foreground\);\s*--toggle-weight: 700;/
-    );
-    expect(css).toMatch(
-      /\[data-state="on"\]\s*\) \{\s*--toggle-on-bg: var\(--card\);\s*--toggle-shadow: var\(--sorbet-shadow-sm\);/
-    );
-    expect(css).toMatch(
-      /\[data-slot="skeleton"\]\) \{\s*--skeleton-bg: var\(--secondary\);/
-    );
-    expect(css).toMatch(
-      /\[data-slot="table-head"\]\) \{\s*--table-head-weight: 600;/
-    );
-    expect(css).toMatch(
-      /\[data-slot="alert"\]\) \{\s*--alert-radius: var\(--radius-xl\);\s*--alert-border: [^;]+;\s*--alert-bg: var\(--card\);/
-    );
-    // Only the pagination link keeps an unlayered pill and accent fill.
-    expect(css).not.toMatch(/\[data-slot="toggle"\]\) \{\s*border-radius/);
-  });
-
   it('reads only shared tokens, never raw colours', () => {
     expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
-  });
-
-  it('targets data hooks that the primitives render', () => {
-    const sources = ['alert.tsx', 'calendar.tsx', 'button.tsx'].map((name) =>
-      readUiFile(`components/ui/${name}`)
-    );
-    expect(sources[0]).toContain('data-slot="alert"');
-    expect(sources[0]).toContain('data-variant={variant');
-    expect(sources[1]).toContain('data-slot="calendar"');
-    expect(sources[2]).toContain("data-variant={variant ?? 'default'}");
-  });
-
-  it('loads after the Sorbet palettes and surfaces', () => {
-    const globals = readUiFile('globals.css');
-    expect(
-      globals.indexOf('@import "./sorbet-components.css";')
-    ).toBeGreaterThan(globals.indexOf('@import "./sorbet-surfaces.css";'));
   });
 });

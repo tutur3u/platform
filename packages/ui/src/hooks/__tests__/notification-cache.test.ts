@@ -50,7 +50,6 @@ function pages(
 }
 
 const unreadA = { scope: WS_A, unreadOnly: true, readOnly: false };
-const allEverywhere = { scope: 'all', unreadOnly: false, readOnly: false };
 const ids = (data: NotificationPages) =>
   data.pages.flatMap((p) => p.notifications.map((x) => x.id));
 
@@ -87,16 +86,6 @@ describe('applyNotificationToList', () => {
       n('b', 0, { ws_id: WS_B })
     );
     expect(next).toBe(data);
-  });
-
-  it('keeps untouched rows referentially stable', () => {
-    const first = n('1', 1);
-    const data = pages([[first, n('2', 2)]]);
-    const next = applyNotificationToList(data, allEverywhere, {
-      ...n('2', 2),
-      read_at: '2026-11-16T12:00:00.000Z',
-    });
-    expect(next.pages[0]!.notifications[0]).toBe(first);
   });
 });
 

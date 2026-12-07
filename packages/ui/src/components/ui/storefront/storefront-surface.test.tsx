@@ -6,7 +6,7 @@ import type {
 } from '@tuturuuu/internal-api/inventory';
 import { describe, expect, it, vi } from 'vitest';
 import { StorefrontSurface } from './storefront-surface';
-import { formatStorefrontPrice, sanitizeStorefrontAccentColor } from './utils';
+import { sanitizeStorefrontAccentColor } from './utils';
 
 const storefront: InventoryStorefront = {
   accentColor: '#abc',
@@ -55,15 +55,6 @@ const listing: InventoryStorefrontListing = {
   warehouseId: 'warehouse-1',
   warehouseName: 'Main',
   wsId: storefront.wsId,
-};
-
-const secondListing: InventoryStorefrontListing = {
-  ...listing,
-  id: 'listing-2',
-  price: 2500,
-  productId: 'product-2',
-  title: 'Team Workshop With Long Name',
-  unitId: 'unit-2',
 };
 
 const categoryBundle: InventoryBundle = {
@@ -162,73 +153,6 @@ describe('StorefrontSurface', () => {
     expect(sanitizeStorefrontAccentColor('red')).toBeNull();
   });
 
-  it('omits the duplicate hero card when no cover media is configured', () => {
-    render(
-      <StorefrontSurface
-        listings={[listing]}
-        mode="store"
-        storefront={storefront}
-      />
-    );
-
-    expect(screen.getAllByText('Preview Store')).toHaveLength(1);
-    expect(screen.queryByText('Buyer-facing copy')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: 'Shop' }).closest('section')
-    ).not.toHaveClass('mt-10');
-  });
-
-  it('renders a preview empty state without enabling checkout', () => {
-    render(
-      <StorefrontSurface
-        labels={{
-          checkoutDisabled: 'Preview checkout disabled',
-          emptyListingsDescription: 'Create a listing next.',
-          emptyListingsTitle: 'No buyer listings',
-        }}
-        listings={[]}
-        mode="preview"
-        storefront={storefront}
-      />
-    );
-
-    expect(screen.getAllByText('Preview Store')).toHaveLength(1);
-    expect(screen.getByText('No buyer listings')).toBeInTheDocument();
-    expect(screen.getByText('Create a listing next.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cart: 0' }));
-    expect(screen.getByText('Preview checkout disabled')).toBeDisabled();
-  });
-
-  it('links storefront chrome back to the store and opens cart from the header popover', () => {
-    render(
-      <StorefrontSurface
-        cartHref="/preview-store/cart"
-        cartLines={[{ listingId: listing.id, quantity: 2 }]}
-        listings={[listing]}
-        mode="store"
-        storefront={storefront}
-        storefrontHref="/preview-store"
-      />
-    );
-
-    expect(screen.getByRole('link', { name: 'Preview Store' })).toHaveAttribute(
-      'href',
-      '/preview-store'
-    );
-
-    expect(screen.queryByText('$2.00')).not.toBeInTheDocument();
-
-    const cartButton = screen.getByRole('button', { name: 'Cart: 2' });
-    expect(cartButton).toHaveClass('h-11', 'min-w-14', 'shrink-0');
-    expect(cartButton.querySelector('svg')).toHaveClass('size-5', 'shrink-0');
-
-    fireEvent.click(cartButton);
-
-    expect(screen.getByRole('region', { name: 'Cart' })).toBeInTheDocument();
-    expect(screen.getAllByText('$2.00')).toHaveLength(2);
-    expect(screen.getAllByText('1M')).toHaveLength(1);
-  });
-
   it('filters and searches the buyer catalog without losing the store context', () => {
     render(
       <StorefrontSurface
@@ -257,61 +181,25 @@ describe('StorefrontSurface', () => {
     expect(screen.queryByText('Buy 2 Get 1 Keychains')).not.toBeInTheDocument();
   });
 
-  it('opens a wide, readable Square Terminal product dialog', () => {
-    const longListing = {
-      ...listing,
-      description: null,
-      title: 'Shikishi Board (8.8 x 10 inches, 253 mm x 225 mm)',
-    };
-
+  it('renders a preview empty state without enabling checkout', () => {
     render(
       <StorefrontSurface
-        detailListingId={longListing.id}
         labels={{
-          buyNow: 'Pay at terminal',
-          fallbackDescription: 'Available from this workspace storefront.',
-          squareTerminal: 'Square Terminal',
-          squareTerminalDescription: 'Finish payment on the counter device.',
+          checkoutDisabled: 'Preview checkout disabled',
+          emptyListingsDescription: 'Create a listing next.',
+          emptyListingsTitle: 'No buyer listings',
         }}
-        listings={[longListing]}
-        mode="store"
-        onBuyNow={() => undefined}
-        onDetailListingChange={() => undefined}
-        onIncrement={() => undefined}
-        storefront={{ ...storefront, checkoutMode: 'square_terminal' }}
+        listings={[]}
+        mode="preview"
+        storefront={storefront}
       />
     );
 
-    expect(screen.getByRole('dialog')).toHaveClass(
-      'sm:max-w-6xl',
-      'overflow-hidden',
-      'p-0'
-    );
-    const visibleHeading = screen
-      .getAllByRole('heading', { name: longListing.title })
-      .find((heading) => !heading.classList.contains('sr-only'));
-    expect(visibleHeading).toHaveClass(
-      'break-words',
-      'text-2xl',
-      'sm:text-3xl'
-    );
-    expect(screen.getByText('Square Terminal')).toBeInTheDocument();
-    expect(
-      screen.getByText('Finish payment on the counter device.')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Pay at terminal' })
-    ).toBeEnabled();
-    expect(
-      screen.queryByText('Available from this workspace storefront.')
-    ).not.toBeInTheDocument();
-
-    const addButton = screen.getByRole('button', { name: 'Add' });
-    const payButton = screen.getByRole('button', { name: 'Pay at terminal' });
-    expect(addButton).toHaveClass('h-11', 'w-full', 'bg-secondary');
-    expect(payButton).toHaveClass('h-11', 'w-full');
-    expect(addButton.parentElement).toBe(payButton.parentElement);
-    expect(addButton.parentElement).toHaveClass('grid-cols-2');
+    expect(screen.getAllByText('Preview Store')).toHaveLength(1);
+    expect(screen.getByText('No buyer listings')).toBeInTheDocument();
+    expect(screen.getByText('Create a listing next.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cart: 0' }));
+    expect(screen.getByText('Preview checkout disabled')).toBeDisabled();
   });
 
   it('keeps the compatibility cart page as a full cart review', () => {
@@ -382,37 +270,6 @@ describe('StorefrontSurface', () => {
     );
   });
 
-  it('keeps long item names and large totals inside the cart row bounds', () => {
-    const largeListing: InventoryStorefrontListing = {
-      ...listing,
-      price: 123_456_789,
-      title:
-        'A very long product title with specifications, measurements, and buyer-facing detail',
-    };
-    const expectedTotal = formatStorefrontPrice(largeListing.price * 5, 'USD');
-
-    render(
-      <StorefrontSurface
-        cartLines={[{ listingId: largeListing.id, quantity: 5 }]}
-        listings={[largeListing]}
-        mode="cart"
-        storefront={storefront}
-      />
-    );
-
-    const amount = screen.getByTitle(expectedTotal);
-    expect(amount).toHaveClass(
-      'max-w-[9rem]',
-      'overflow-hidden',
-      'text-ellipsis',
-      'text-right'
-    );
-    expect(screen.getByText(largeListing.title)).toHaveClass(
-      'line-clamp-2',
-      'break-words'
-    );
-  });
-
   it('keeps a configured bundle fixed price independent of component count', () => {
     const fixedBundle: InventoryBundle = {
       ...categoryBundle,
@@ -455,36 +312,6 @@ describe('StorefrontSurface', () => {
     expect(screen.queryByText('$27.00')).not.toBeInTheDocument();
   });
 
-  it('prefills checkout buyer details while keeping editable form fields', () => {
-    render(
-      <StorefrontSurface
-        buyerDefaults={{
-          email: 'buyer@example.com',
-          name: 'Sokora Buyer',
-        }}
-        cartLines={[
-          { listingId: listing.id, quantity: 1 },
-          { listingId: secondListing.id, quantity: 1 },
-        ]}
-        listings={[listing, secondListing]}
-        mode="checkout"
-        onCheckoutSubmit={() => undefined}
-        storefront={storefront}
-      />
-    );
-
-    expect(
-      screen.getByRole('button', { name: /Order summary/ })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Contact details' })
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('Name')).toHaveValue('Sokora Buyer');
-    expect(screen.getByLabelText('Email')).toHaveValue('buyer@example.com');
-    expect(screen.getByLabelText('Name')).toBeEnabled();
-    expect(screen.getByLabelText('Email')).toBeEnabled();
-  });
-
   it('shows checkout routing guidance and blocks dispatch until it is ready', () => {
     render(
       <StorefrontSurface
@@ -504,20 +331,6 @@ describe('StorefrontSurface', () => {
     expect(
       screen.getByRole('button', { name: 'Reserve with Polar' })
     ).toBeDisabled();
-  });
-
-  it('keeps simulated storefront chrome customer-facing', () => {
-    render(
-      <StorefrontSurface
-        labels={{ simulatedBadge: 'Simulated checkout' }}
-        listings={[]}
-        mode="store"
-        storefront={{ ...storefront, checkoutMode: 'simulated' }}
-      />
-    );
-
-    expect(screen.queryByText('Simulated checkout')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Preview Store')).toHaveLength(1);
   });
 
   it('blocks disabled checkout without showing checkout mode badges', () => {

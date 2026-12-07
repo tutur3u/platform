@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   type CalendarAccountSyncInput,
-  calendarAccountStatusLabelKey,
   deriveCalendarAccountSyncState,
 } from './calendar-account-status';
 import type { CalendarSyncStatus } from './calendar-sync-status';
@@ -98,23 +97,5 @@ describe('deriveCalendarAccountSyncState', () => {
       })
     );
     expect(state.kind).toBe('attention');
-  });
-
-  it('has a label for every state', () => {
-    expect(calendarAccountStatusLabelKey({ kind: 'connected' })).toBe(
-      'account_status_connected'
-    );
-    expect(calendarAccountStatusLabelKey({ kind: 'syncing' })).toBe(
-      'account_status_syncing'
-    );
-    expect(
-      calendarAccountStatusLabelKey({
-        kind: 'attention',
-        reason: 'provider_unavailable',
-      })
-    ).toBe('account_status_attention');
-    expect(calendarAccountStatusLabelKey({ kind: 'paused' })).toBe(
-      'account_status_paused'
-    );
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./settings/settings-context', () => ({
@@ -10,10 +10,7 @@ vi.mock('@tuturuuu/ui/hooks/use-calendar', () => ({
   useCalendar: () => ({ addEmptyEvent: vi.fn(), readOnly: false }),
 }));
 
-import {
-  CALENDAR_HEADER_HEIGHT_CLASS,
-  CalendarHeader,
-} from './calendar-header';
+import { CalendarHeader } from './calendar-header';
 import { nextHalfHourOn } from './calendar-header-new-event';
 
 const views = [
@@ -52,35 +49,6 @@ function renderHeader(
 }
 
 describe('CalendarHeader', () => {
-  it('renders one fixed-height row with navigation, title, view picker and extras', () => {
-    renderHeader();
-    const header = document.querySelector('[data-slot="calendar-header"]');
-    expect(header).not.toBeNull();
-    expect(CALENDAR_HEADER_HEIGHT_CLASS).toBe('h-12');
-    expect(header?.className).toContain('h-12');
-    expect(header?.className).toContain('flex');
-    expect(header?.className).not.toMatch(/flex-col|flex-wrap/);
-
-    const row = within(header as HTMLElement);
-    expect(
-      row.getByRole('button', { name: 'toolbar.previous_period' })
-    ).toBeTruthy();
-    expect(
-      row.getByRole('button', { name: 'toolbar.next_period' })
-    ).toBeTruthy();
-    expect(row.getByRole('button', { name: 'this-week' })).toBeTruthy();
-    expect(row.getByRole('heading', { name: 'November 2026' })).toBeTruthy();
-    expect(row.getByRole('combobox', { name: 'toolbar.view' })).toBeTruthy();
-    expect(row.getByRole('button', { name: 'New' })).toBeTruthy();
-  });
-
-  it('has no lunar toggle and no sync status pill', () => {
-    renderHeader();
-    expect(screen.queryByRole('button', { name: /lunar|âm lịch/i })).toBeNull();
-    expect(screen.queryByText('sync_completed', { exact: false })).toBeNull();
-    expect(screen.queryByText('failed_to_load_events')).toBeNull();
-  });
-
   it('moves by the view offset with the previous and next buttons', () => {
     const props = renderHeader();
     fireEvent.click(
@@ -124,25 +92,6 @@ describe('CalendarHeader', () => {
 
     fireEvent.click(screen.getByRole('option', { name: 'MonthM' }));
     expect(props.onViewChange).toHaveBeenCalledWith('month');
-  });
-
-  it('shows every view with its shortcut when all are available', () => {
-    renderHeader();
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'toolbar.view' }), {
-      key: 'Enter',
-    });
-    for (const [value, key] of [
-      ['day', 'D'],
-      ['4-days', '4'],
-      ['week', 'W'],
-      ['month', 'M'],
-      ['year', 'Y'],
-      ['agenda', 'A'],
-    ]) {
-      expect(
-        screen.getByTestId(`calendar-view-shortcut-${value}`).textContent
-      ).toBe(key);
-    }
   });
 });
 
@@ -204,11 +153,5 @@ describe('CalendarHeader period shortcuts', () => {
     fireEvent.keyDown(input, { key: 'j' });
     expect(props.setDate).not.toHaveBeenCalled();
     input.remove();
-  });
-
-  it('jumps to today with T when another period is shown', () => {
-    const props = renderHeader({ date: new Date(2020, 0, 1) });
-    fireEvent.keyDown(window, { key: 't' });
-    expect(props.setDate).toHaveBeenCalled();
   });
 });

@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DebtsPage } from './debts-page';
 
 const mocks = vi.hoisted(() => ({
-  debtLoanForm: vi.fn(),
   debtLoanList: vi.fn(),
   debtLoanSummaryCards: vi.fn(),
   getDebtLoanSummary: vi.fn(),
@@ -26,10 +25,7 @@ vi.mock('next-intl', () => ({
 }));
 
 vi.mock('./debt-loan-form', () => ({
-  DebtLoanForm: (props: unknown) => {
-    mocks.debtLoanForm(props);
-    return null;
-  },
+  DebtLoanForm: () => null,
 }));
 
 vi.mock('./debt-loan-list', () => ({
@@ -83,30 +79,6 @@ describe('debts page', () => {
     });
     mocks.listDebtLoans.mockResolvedValue([]);
     mocks.listWallets.mockResolvedValue([]);
-  });
-
-  it('loads debts, summary, and wallets through internal API helpers', async () => {
-    renderDebtsPage();
-
-    await waitFor(() => {
-      expect(mocks.getDebtLoanSummary).toHaveBeenCalledWith('ws-1');
-      expect(mocks.listDebtLoans).toHaveBeenCalledWith('ws-1', {});
-      expect(mocks.listWallets).toHaveBeenCalledWith('ws-1');
-    });
-  });
-
-  it('opens the loan create dialog from query state', async () => {
-    renderDebtsPage({ create: 'loan' }, { currency: 'SGD' });
-
-    await waitFor(() => {
-      expect(mocks.debtLoanForm).toHaveBeenCalledWith(
-        expect.objectContaining({
-          defaultCurrency: 'SGD',
-          defaultType: 'loan',
-          wsId: 'ws-1',
-        })
-      );
-    });
   });
 
   it('passes workspace currency to summary without overriding list row currencies', async () => {

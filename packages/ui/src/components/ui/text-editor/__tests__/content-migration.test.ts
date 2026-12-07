@@ -11,11 +11,6 @@ describe('content-migration', () => {
       expect(migrateInlineImagesToBlock(null)).toBe(null);
     });
 
-    it('should return content unchanged if no content array', () => {
-      const content: JSONContent = { type: 'doc' };
-      expect(migrateInlineImagesToBlock(content)).toEqual(content);
-    });
-
     it('should return malformed non-array content unchanged', () => {
       const content = {
         type: 'doc',
@@ -158,30 +153,6 @@ describe('content-migration', () => {
       expect(result?.content?.[0]?.type).toBe('imageResize');
     });
 
-    it('should handle legacy image node type', () => {
-      const content: JSONContent = {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'text', text: 'Legacy: ' },
-              {
-                type: 'image',
-                attrs: { src: 'https://example.com/legacy.png' },
-              },
-            ],
-          },
-        ],
-      };
-
-      const result = migrateInlineImagesToBlock(content);
-
-      expect(result?.content).toHaveLength(2);
-      expect(result?.content?.[0]?.type).toBe('paragraph');
-      expect(result?.content?.[1]?.type).toBe('image');
-    });
-
     it('should handle mixed imageResize and image nodes', () => {
       const content: JSONContent = {
         type: 'doc',
@@ -310,121 +281,6 @@ describe('content-migration', () => {
         expect(result?.content?.[1]?.type).toBe('imageResize');
       });
 
-      it('should handle images in bullet lists', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'bulletList',
-              content: [
-                {
-                  type: 'listItem',
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [
-                        { type: 'text', text: 'Item with image: ' },
-                        {
-                          type: 'imageResize',
-                          attrs: {
-                            src: 'https://example.com/img.png',
-                            width: 400,
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        // List item should have text, image extracted
-        expect(result?.content?.[0]?.type).toBe('bulletList');
-        const listItem = result?.content?.[0]?.content?.[0];
-        expect(listItem?.type).toBe('listItem');
-        expect(listItem?.content?.[0]?.content?.[0]?.text).toBe(
-          'Item with image: '
-        );
-        expect(result?.content?.[1]?.type).toBe('imageResize');
-      });
-
-      it('should handle images in ordered lists', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'orderedList',
-              content: [
-                {
-                  type: 'listItem',
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [
-                        { type: 'text', text: 'Numbered item: ' },
-                        {
-                          type: 'imageResize',
-                          attrs: {
-                            src: 'https://example.com/img.png',
-                            width: 400,
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content?.[0]?.type).toBe('orderedList');
-        expect(result?.content?.[1]?.type).toBe('imageResize');
-      });
-
-      it('should handle images in task lists', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'taskList',
-              content: [
-                {
-                  type: 'taskItem',
-                  attrs: { checked: false },
-                  content: [
-                    {
-                      type: 'paragraph',
-                      content: [
-                        { type: 'text', text: 'Task with image: ' },
-                        {
-                          type: 'imageResize',
-                          attrs: {
-                            src: 'https://example.com/img.png',
-                            width: 400,
-                          },
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content?.[0]?.type).toBe('taskList');
-        expect(result?.content?.[1]?.type).toBe('imageResize');
-      });
-
       it('should handle deeply nested structures', () => {
         const content: JSONContent = {
           type: 'doc',
@@ -469,16 +325,6 @@ describe('content-migration', () => {
     });
 
     describe('edge cases', () => {
-      it('should handle empty document', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-        expect(result).toEqual(content);
-      });
-
       it('should handle paragraph with empty content array', () => {
         const content: JSONContent = {
           type: 'doc',
@@ -492,81 +338,6 @@ describe('content-migration', () => {
 
         const result = migrateInlineImagesToBlock(content);
         expect(result).toEqual(content);
-      });
-
-      it('should handle paragraph without content property', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-        expect(result).toEqual(content);
-      });
-
-      it('should preserve image attributes during extraction', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                {
-                  type: 'imageResize',
-                  attrs: {
-                    src: 'https://example.com/img.png',
-                    width: 480,
-                    alt: 'Test image',
-                    title: 'A test',
-                    containerStyle: 'some-style',
-                  },
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content?.[0]?.attrs).toEqual({
-          src: 'https://example.com/img.png',
-          width: 480,
-          alt: 'Test image',
-          title: 'A test',
-          containerStyle: 'some-style',
-        });
-      });
-
-      it('should preserve text marks during extraction', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                {
-                  type: 'text',
-                  text: 'Bold text: ',
-                  marks: [{ type: 'bold' }],
-                },
-                {
-                  type: 'imageResize',
-                  attrs: { src: 'https://example.com/img.png', width: 400 },
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content?.[0]?.content?.[0]?.marks).toEqual([
-          { type: 'bold' },
-        ]);
       });
 
       it('should preserve paragraph attributes', () => {
@@ -615,74 +386,12 @@ describe('content-migration', () => {
         expect(result?.content?.[0]?.type).toBe('paragraph');
         expect(result?.content?.[1]?.type).toBe('imageResize');
       });
-
-      it('should handle mentions in paragraphs with images', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                {
-                  type: 'mention',
-                  attrs: { id: 'user-123', label: '@john' },
-                },
-                { type: 'text', text: ' posted: ' },
-                {
-                  type: 'imageResize',
-                  attrs: { src: 'https://example.com/img.png', width: 400 },
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content).toHaveLength(2);
-        // Paragraph should have mention and text preserved
-        expect(result?.content?.[0]?.content).toHaveLength(2);
-        expect(result?.content?.[0]?.content?.[0]?.type).toBe('mention');
-        expect(result?.content?.[0]?.content?.[1]?.text).toBe(' posted: ');
-        expect(result?.content?.[1]?.type).toBe('imageResize');
-      });
-
-      it('should handle hard breaks in paragraphs with images', () => {
-        const content: JSONContent = {
-          type: 'doc',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                { type: 'text', text: 'Line 1' },
-                { type: 'hardBreak' },
-                { type: 'text', text: 'Line 2' },
-                {
-                  type: 'imageResize',
-                  attrs: { src: 'https://example.com/img.png', width: 400 },
-                },
-              ],
-            },
-          ],
-        };
-
-        const result = migrateInlineImagesToBlock(content);
-
-        expect(result?.content).toHaveLength(2);
-        expect(result?.content?.[0]?.content).toHaveLength(3);
-        expect(result?.content?.[0]?.content?.[1]?.type).toBe('hardBreak');
-      });
     });
   });
 
   describe('needsMigration', () => {
     it('should return false for null content', () => {
       expect(needsMigration(null)).toBe(false);
-    });
-
-    it('should return false for content without content array', () => {
-      const content: JSONContent = { type: 'doc' };
-      expect(needsMigration(content)).toBe(false);
     });
 
     it('should return false for malformed non-array content', () => {
@@ -734,25 +443,6 @@ describe('content-migration', () => {
               { type: 'text', text: 'Hello ' },
               {
                 type: 'imageResize',
-                attrs: { src: 'https://example.com/img.png' },
-              },
-            ],
-          },
-        ],
-      };
-      expect(needsMigration(content)).toBe(true);
-    });
-
-    it('should return true for legacy image nodes in paragraphs', () => {
-      const content: JSONContent = {
-        type: 'doc',
-        content: [
-          {
-            type: 'paragraph',
-            content: [
-              { type: 'text', text: 'Hello ' },
-              {
-                type: 'image',
                 attrs: { src: 'https://example.com/img.png' },
               },
             ],

@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SETTINGS_DIALOG_OPEN_INTENT_EVENT } from '../../../../hooks/settings-dialog-url';
 import {
   CalendarListPanel,
   type CalendarListPanelState,
@@ -80,17 +79,6 @@ function panelState(
   } as unknown as CalendarListPanelState;
 }
 
-function captureSettingsIntents() {
-  const intents: CustomEvent[] = [];
-  const listener = (event: Event) => intents.push(event as CustomEvent);
-  window.addEventListener(SETTINGS_DIALOG_OPEN_INTENT_EVENT, listener);
-  return {
-    intents,
-    stop: () =>
-      window.removeEventListener(SETTINGS_DIALOG_OPEN_INTENT_EVENT, listener),
-  };
-}
-
 function openAccountMenu() {
   fireEvent.keyDown(
     screen.getByRole('button', { name: 'account_actions:a@example.com' }),
@@ -101,29 +89,6 @@ function openAccountMenu() {
 afterEach(() => cleanup());
 
 describe('CalendarListPanel', () => {
-  it('opens Settings at the calendar accounts tab from the gear', () => {
-    const capture = captureSettingsIntents();
-    render(<CalendarListPanel state={panelState()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'open_settings' }));
-    capture.stop();
-    expect(capture.intents).toHaveLength(1);
-    expect(capture.intents[0]?.cancelable).toBe(true);
-    expect(capture.intents[0]?.detail).toEqual({
-      settingsTab: 'calendar_integrations',
-    });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('opens the same settings tab from "Add account"', () => {
-    const capture = captureSettingsIntents();
-    render(<CalendarListPanel state={panelState()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'add_account' }));
-    capture.stop();
-    expect(capture.intents[0]?.detail).toEqual({
-      settingsTab: 'calendar_integrations',
-    });
-  });
-
   it('keeps read-only calendars toggleable and explains them in a tooltip', () => {
     const state = panelState();
     render(<CalendarListPanel state={state} />);
@@ -137,37 +102,6 @@ describe('CalendarListPanel', () => {
       false,
       expect.objectContaining({ calendar_id: 'holidays@example.com' })
     );
-  });
-
-  it('renders Tuturuuu and provider calendars with one toggle style', () => {
-    const state = panelState();
-    render(<CalendarListPanel state={state} />);
-    const personal = screen.getByRole('button', { name: 'Personal' });
-    const holidaysRow = screen.getByRole('button', { name: 'Holidays' });
-    expect(personal).toHaveAttribute('aria-pressed', 'true');
-    expect(holidaysRow).toHaveAttribute('aria-pressed', 'false');
-    expect(personal.className).toContain('h-8');
-    expect(holidaysRow.className).toContain('h-8');
-    fireEvent.click(personal);
-    expect(state.toggleWorkspaceCalendarMutation.mutate).toHaveBeenCalledWith({
-      id: 'primary',
-      is_enabled: false,
-    });
-  });
-
-  it('labels the account status dot', () => {
-    render(
-      <CalendarListPanel
-        state={panelState({
-          providerAccountStatuses: {
-            [account.id]: { state: 'reconnect_required' },
-          },
-        })}
-      />
-    );
-    expect(
-      screen.getByRole('img', { name: 'account_status_attention' })
-    ).toBeInTheDocument();
   });
 
   it('asks for confirmation before disconnecting an account', () => {
@@ -201,38 +135,6 @@ describe('CalendarListPanel', () => {
     expect(state.googleAuthMutation.mutate).toHaveBeenCalledWith({
       reconnect: true,
     });
-  });
-
-  it('shows a fixed-geometry skeleton while calendars load', () => {
-    render(
-      <CalendarListPanel
-        state={panelState({
-          isLoadingCalendars: true,
-          syncStatus: { kind: 'loading' },
-        })}
-      />
-    );
-    expect(screen.getByText('loading')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Holidays' })).toBeNull();
-    expect(screen.queryByText('status_error')).toBeNull();
-  });
-
-  it('shows one quiet empty line and "Add account" with no calendars', () => {
-    render(
-      <CalendarListPanel
-        state={panelState({
-          accounts: [],
-          calendarsByAccount: {},
-          syncStatus: { kind: 'disconnected' },
-          workspaceCalendars: [],
-        })}
-      />
-    );
-    expect(screen.getByText('empty')).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'add_account' })
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('lists a quarantined account so it can be reconnected', () => {

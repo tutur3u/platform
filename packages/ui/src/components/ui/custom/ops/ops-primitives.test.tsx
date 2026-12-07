@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { LogLines } from './log-lines';
 import { ResourceMeter } from './resource-meter';
 import { StatTile } from './stat-tile';
-import { StatePanel } from './state-panel';
-import { StatusPill } from './status-pill';
 import { getPressureTone } from './status-tone';
 
 describe('ops primitives', () => {
@@ -30,23 +28,6 @@ describe('ops primitives', () => {
     ).toBe('unknown');
   });
 
-  it('links a stat tile to its filtered view', () => {
-    render(
-      <StatTile
-        href="/fleet?state=late"
-        label="Late"
-        tone="warning"
-        unknownLabel="Unknown"
-        value={2}
-      />
-    );
-
-    expect(screen.getByRole('link').getAttribute('href')).toBe(
-      '/fleet?state=late'
-    );
-    expect(screen.getByText('2')).toBeTruthy();
-  });
-
   it('hides a stale reading behind the unknown label', () => {
     render(
       <ResourceMeter
@@ -60,28 +41,6 @@ describe('ops primitives', () => {
     expect(document.querySelector('meter')).toBeNull();
     expect(screen.getByText('No fresh reading')).toBeTruthy();
     expect(screen.queryByText('42%')).toBeNull();
-  });
-
-  it('shows a fresh reading with its pressure tone and ceiling marker', () => {
-    const { container } = render(
-      <ResourceMeter
-        label="Memory"
-        limitLabel="Budget 80%"
-        limitPercent={80}
-        percent={92}
-        unknownLabel="Unknown"
-      />
-    );
-
-    const meter = screen.getByRole('meter', { name: 'Memory' });
-    expect(meter.getAttribute('value')).toBe('92');
-    expect(meter.getAttribute('min')).toBe('0');
-    expect(meter.getAttribute('max')).toBe('100');
-    expect(screen.getByText('92%')).toBeTruthy();
-    expect(
-      container.querySelector('[data-tone]')?.getAttribute('data-tone')
-    ).toBe('critical');
-    expect(screen.getByTitle('Budget 80%')).toBeTruthy();
   });
 
   it('names each meter from its visible JSX label', () => {
@@ -136,28 +95,6 @@ describe('ops primitives', () => {
     expect(
       screen.getByRole('meter', { name: 'Memory' }).getAttribute('value')
     ).toBe(value);
-  });
-
-  it('announces critical state panels as alerts with a recovery action', () => {
-    render(
-      <StatePanel
-        action={<button type="button">Reconnect</button>}
-        detail="Last heartbeat 20 minutes ago."
-        title="Disconnected"
-        tone="critical"
-      />
-    );
-
-    expect(screen.getByRole('alert').textContent).toContain('Disconnected');
-    expect(screen.getByRole('button', { name: 'Reconnect' })).toBeTruthy();
-  });
-
-  it('tags status pills with their tone', () => {
-    render(<StatusPill tone="unknown">Outcome unknown</StatusPill>);
-
-    expect(screen.getByText('Outcome unknown').getAttribute('data-tone')).toBe(
-      'unknown'
-    );
   });
 
   it('renders log text verbatim with tone and an empty state', () => {

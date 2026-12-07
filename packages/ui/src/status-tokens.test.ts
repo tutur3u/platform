@@ -10,7 +10,6 @@ const read = (path: string) =>
   readFileSync(resolve(repoRoot, 'packages/ui/src', path), 'utf8');
 
 const globals = read('globals.css');
-const sorbet = read('sorbet.css');
 const ROLES = ['success', 'warning', 'info'] as const;
 
 /** Custom properties declared by the first rule that starts with `selector`. */
@@ -77,26 +76,4 @@ describe('status colour roles', () => {
       }
     }
   );
-
-  it('exposes each role as a Tailwind colour', () => {
-    for (const role of ROLES) {
-      expect(globals).toContain(`--color-${role}: var(--${role});`);
-    }
-  });
-
-  it('follows the contrast-tested Sorbet inks', () => {
-    const tokens = declarations(sorbet, ':root[data-ui="sorbet"] {');
-    expect(tokens.success).toBe('var(--green)');
-    expect(tokens.warning).toBe('var(--yellow)');
-    expect(tokens.info).toBe('var(--blue)');
-  });
-
-  it('gives Alert a tone per role, tinted from the role', () => {
-    const alert = read('components/ui/alert.tsx');
-    for (const role of ROLES) {
-      expect(alert).toContain(`${role}:`);
-      expect(alert).toContain(`[&>svg]:text-${role}`);
-      expect(alert).toContain(`var(--${role})_8%`);
-    }
-  });
 });

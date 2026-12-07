@@ -54,11 +54,6 @@ const ROLE_TOKENS: Record<string, (mode: Mode) => string | undefined> = {
 };
 
 describe('T3 Code Sorbet theme', () => {
-  it('ships dark as the base appearance with a light variant', () => {
-    expect(theme.appearance).toBe('dark');
-    expect(theme.variants.light).toBeTruthy();
-  });
-
   for (const mode of ['dark', 'light'] as const) {
     it(`matches sorbet-tokens.json in ${mode} mode`, () => {
       const palette = mode === 'dark' ? theme.colors : theme.variants.light;

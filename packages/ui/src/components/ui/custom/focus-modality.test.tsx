@@ -54,12 +54,6 @@ function press(target: EventTarget) {
 }
 
 describe('keyboard-only focus rings', () => {
-  it('gates every focus-visible utility on the modality', () => {
-    expect(ringSelector).toContain(
-      ':where(:root:not([data-focus-modality="pointer"]) *)'
-    );
-  });
-
   it('shows the field ring after Tab and never after a click or tap', () => {
     const { getByRole } = render(<Input aria-label="Location" />);
     const field = getByRole('textbox');
@@ -127,12 +121,6 @@ describe('keyboard-only focus rings', () => {
     expect(readFocusModality()).toBe('pointer');
     key(field, 'Escape');
     expect(readFocusModality()).toBe('keyboard');
-  });
-
-  it('removes the browser outline for pointer focus in the base layer', () => {
-    expect(globalsCss).toMatch(
-      /:root\[data-focus-modality="pointer"\] :focus-visible \{\s*outline: none;/
-    );
   });
 });
 

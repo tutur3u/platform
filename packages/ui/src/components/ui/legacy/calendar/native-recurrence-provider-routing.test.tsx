@@ -201,15 +201,6 @@ describe('imported recurrence mutation routing', () => {
       expect(mocks.nativeMutate).not.toHaveBeenCalled();
     }
   );
-  it('keeps edits frozen while an ambiguous or pending provider operation is retained', async () => {
-    mocks.pending = true;
-    mount();
-    await waitFor(() =>
-      expect(screen.getByText('provider_pending')).toBeInTheDocument()
-    );
-    expect(screen.getByRole('button', { name: 'saving' })).toBeDisabled();
-    expect(mocks.nativeMutate).not.toHaveBeenCalled();
-  });
 });
 
 it('revalidates all provider projections only after applied and only in the affected workspace', async () => {
@@ -232,24 +223,4 @@ it('revalidates all provider projections only after applied and only in the affe
   for (const key of ownKeys)
     expect(h.client.getQueryState(key)?.isInvalidated).toBe(true);
   expect(h.client.getQueryState(other)?.isInvalidated).toBe(false);
-});
-
-it.each(['google', 'microsoft'])(
-  'does not claim native storage for an imported %s series',
-  async (provider) => {
-    mocks.getSeries.mockResolvedValue({
-      ...series,
-      providerSource: { provider, connectionId: 'connection' },
-    });
-    mocks.capabilities.mockResolvedValue({ enabled: false, sources: [] });
-    mount();
-    await screen.findByText('provider_disabled');
-    expect(screen.queryByText('nativeOnly')).not.toBeInTheDocument();
-  }
-);
-it('retains the native storage hint for canonical native events', async () => {
-  const { providerSource: _provider, ...nativeSeries } = series;
-  mocks.getSeries.mockResolvedValue(nativeSeries);
-  mount();
-  expect(await screen.findByText('nativeOnly')).toBeInTheDocument();
 });

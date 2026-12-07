@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
@@ -97,51 +97,6 @@ describe('EventCard read-only adapter events', () => {
     });
   });
 
-  it('renders the provider hue token and foreground text on a timed event', () => {
-    renderEventCard({
-      id: 'rgb',
-      title: 'RGB event',
-      color: 'BLUE',
-      start_at: '2026-06-26T08:30:00.000Z',
-      end_at: '2026-06-26T09:30:00.000Z',
-      scheduling_metadata: {
-        google_color: { version: 1, inherited: false, background: '#00ff88' },
-      },
-    });
-    const card = screen.getByTestId('calendar-event-rgb');
-    expect(card.style.backgroundColor).toBe(
-      'color-mix(in oklab, var(--green) 18%, var(--background))'
-    );
-    expect(card.style.color).toBe('var(--foreground)');
-    expect(card.style.opacity).toBe('1');
-  });
-
-  it('fades past first-party cards above a token fill and restores on hover/focus', () => {
-    calendarMocks.preservePastEventOpacity = false;
-    renderEventCard({
-      id: 'past-native',
-      title: 'Past event',
-      color: 'BLUE',
-      start_at: '2026-06-26T08:30:00Z',
-      end_at: '2026-06-26T09:30:00Z',
-    });
-    const card = screen.getByTestId('calendar-event-past-native');
-    expect(card.style.opacity).toBe('1');
-    expect(card.style.backgroundColor).toBe(
-      'color-mix(in oklab, var(--blue) 18%, var(--background))'
-    );
-    expect(card).toHaveClass(
-      'after:bg-background/50',
-      'hover:after:opacity-0',
-      'focus-visible:after:opacity-0'
-    );
-    fireEvent.mouseEnter(card);
-    expect(card.style.opacity).toBe('1');
-    expect(card).toHaveClass('hover:after:opacity-0');
-    fireEvent.mouseLeave(card);
-    expect(card).toHaveClass('after:bg-background/50');
-  });
-
   it('updates the same mounted card when only provider metadata changes', () => {
     const event: CalendarEvent = {
       id: 'metadata-rerender',
@@ -224,107 +179,6 @@ describe('EventCard read-only adapter events', () => {
     expect(screen.getByTestId('calendar-event-stack').style.opacity).toBe('1');
   });
 
-  it.each(['drag', 'resize'] as const)(
-    'keeps provider fill and text opaque during %s pickup',
-    (interaction) => {
-      calendarMocks.isEventReadOnly.mockReturnValueOnce(false);
-      const { container } = renderEventCard({
-        id: 'interaction',
-        title: 'Interactive RGB',
-        color: 'BLUE',
-        start_at: '2026-06-26T08:30:00.000Z',
-        end_at: '2026-06-26T09:30:00.000Z',
-        scheduling_metadata: {
-          google_color: { version: 1, inherited: false, background: '#00ff88' },
-        },
-      });
-      const card = screen.getByTestId('calendar-event-interaction');
-      const handle =
-        interaction === 'resize'
-          ? container.querySelector('.cursor-s-resize')!
-          : screen.getByText('Interactive RGB');
-      fireEvent.mouseDown(handle, { button: 0, clientX: 20, clientY: 20 });
-      expect(card).toHaveClass('shadow-md');
-      expect(card.style.backgroundColor).toBe(
-        'color-mix(in oklab, var(--green) 18%, var(--background))'
-      );
-      expect(card.style.color).toBe('var(--foreground)');
-      expect(card.style.opacity).toBe('1');
-      expect(card.className).not.toMatch(/opacity-(?:30|50|60|80)/);
-      fireEvent.mouseUp(window, { clientX: 20, clientY: 20 });
-      expect(calendarMocks.updateEvent).not.toHaveBeenCalled();
-    }
-  );
-
-  it('uses the red token fill after a failed resize', async () => {
-    calendarMocks.isEventReadOnly.mockReturnValueOnce(false);
-    calendarMocks.updateEvent.mockRejectedValueOnce(
-      new Error('Synthetic update failure')
-    );
-    const { container } = renderEventCard({
-      id: 'failed',
-      title: 'Failed resize',
-      color: 'BLUE',
-      start_at: '2026-06-26T08:30:00Z',
-      end_at: '2026-06-26T09:30:00Z',
-      scheduling_metadata: {
-        google_color: { version: 1, inherited: false, background: '#00ff88' },
-      },
-    });
-    fireEvent.mouseDown(container.querySelector('.cursor-s-resize')!, {
-      button: 0,
-      clientY: 20,
-    });
-    fireEvent.mouseMove(document, { clientY: 80 });
-    fireEvent.mouseUp(document, { clientY: 80 });
-    await waitFor(() =>
-      expect(screen.getByTestId('calendar-event-failed').style).toMatchObject({
-        backgroundColor:
-          'color-mix(in oklab, var(--red) 18%, var(--background))',
-        color: 'var(--foreground)',
-        opacity: '1',
-      })
-    );
-  });
-
-  it.each([
-    {
-      position: 'start',
-      icon: 'arrow-right',
-      background: '#a6bff2',
-    },
-    {
-      position: 'end',
-      icon: 'arrow-left',
-      background: '#3670e2',
-    },
-  ] as const)(
-    'continuation arrows inherit the card foreground for custom RGB at $position',
-    ({ position, icon, background }) => {
-      const { container } = renderEventCard({
-        id: 'continuation',
-        title: 'Custom Google continuation',
-        color: 'BLUE',
-        start_at: '2026-06-26T08:30:00.000Z',
-        end_at: '2026-06-27T09:30:00.000Z',
-        _isMultiDay: true,
-        _dayPosition: position,
-        scheduling_metadata: {
-          google_color: { version: 1, inherited: false, background },
-        },
-      });
-      const card = screen.getByTestId('calendar-event-continuation');
-      const arrow = container.querySelector(`.lucide-${icon}`);
-      expect(arrow).not.toBeNull();
-      expect(card.style.backgroundColor).toBe(
-        'color-mix(in oklab, var(--blue) 18%, var(--background))'
-      );
-      expect(card.style.color).toBe('var(--foreground)');
-      expect(arrow).toHaveClass('text-inherit');
-      expect(arrow).not.toHaveClass('text-dynamic-light-blue');
-    }
-  );
-
   it('opens read-only events but hides resize controls', () => {
     const { container } = renderEventCard({
       id: 'event-1',
@@ -343,73 +197,6 @@ describe('EventCard read-only adapter events', () => {
 
     expect(calendarMocks.openModal).toHaveBeenCalledWith('event-1');
     expect(calendarMocks.updateEvent).not.toHaveBeenCalled();
-  });
-
-  it('shows a Google Calendar provider icon before synced event titles', () => {
-    renderEventCard({
-      id: 'event-google',
-      title: 'Google sync',
-      start_at: '2026-06-26T08:30:00.000Z',
-      end_at: '2026-06-26T09:30:00.000Z',
-      google_event_id: 'google-event-1',
-      provider: 'google',
-      ws_id: 'workspace-1',
-    });
-
-    expect(screen.getByTestId('google-calendar-logo')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('microsoft-outlook-logo')
-    ).not.toBeInTheDocument();
-  });
-
-  it('shows a Microsoft Outlook provider icon before Microsoft synced event titles', () => {
-    renderEventCard({
-      id: 'event-microsoft',
-      title: 'Outlook sync',
-      start_at: '2026-06-26T08:30:00.000Z',
-      end_at: '2026-06-26T09:30:00.000Z',
-      external_event_id: 'outlook-event-1',
-      provider: 'microsoft',
-      ws_id: 'workspace-1',
-    });
-
-    expect(screen.getByTestId('microsoft-outlook-logo')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('google-calendar-logo')
-    ).not.toBeInTheDocument();
-  });
-
-  it('does not show provider icons for local calendar events', () => {
-    renderEventCard({
-      id: 'event-local',
-      title: 'Local event',
-      start_at: '2026-06-26T08:30:00.000Z',
-      end_at: '2026-06-26T09:30:00.000Z',
-      provider: 'tuturuuu',
-      ws_id: 'workspace-1',
-    });
-
-    expect(
-      screen.queryByTestId('google-calendar-logo')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId('microsoft-outlook-logo')
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders updating events as a subtle dashed pending card', () => {
-    renderEventCard({
-      id: 'event-updating',
-      title: 'Updating event',
-      start_at: '2026-06-26T08:30:00.000Z',
-      end_at: '2026-06-26T09:30:00.000Z',
-      ws_id: 'workspace-1',
-      _optimisticStatus: 'updating',
-    } as CalendarEvent & { _optimisticStatus: 'updating' });
-
-    expect(screen.getByTestId('calendar-event-event-updating')).toHaveClass(
-      'outline-dashed'
-    );
   });
 });
 

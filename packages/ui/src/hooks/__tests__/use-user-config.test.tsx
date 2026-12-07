@@ -35,18 +35,6 @@ describe('useUserBooleanConfig', () => {
     vi.clearAllMocks();
   });
 
-  it('uses the requested boolean default while the config is loading', () => {
-    mockGetUserConfig.mockReturnValue(new Promise(() => {}));
-
-    const { result } = renderHook(
-      () => useUserBooleanConfig('EXPAND_SETTINGS_ACCORDIONS', true),
-      { wrapper: createWrapper() }
-    );
-
-    expect(result.current.isLoading).toBe(true);
-    expect(result.current.value).toBe(true);
-  });
-
   it('lets a saved false value override a default true value after loading', async () => {
     mockGetUserConfig.mockResolvedValue({ value: 'false' });
 

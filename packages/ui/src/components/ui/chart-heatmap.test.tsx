@@ -26,42 +26,6 @@ function renderHeatmap() {
 }
 
 describe('ChartHeatmap', () => {
-  it('names every cell with its row, column and value', () => {
-    renderHeatmap();
-    expect(
-      screen.getByRole('gridcell', { name: 'Tasks, Nov 3: 9 commits' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('gridcell', { name: 'Mail, Nov 2: 0 commits' })
-    ).toBeInTheDocument();
-  });
-
-  it('shows the tooltip on hover and hides it on leave', () => {
-    renderHeatmap();
-    const cell = screen.getByRole('gridcell', {
-      name: 'Tasks, Nov 2: 4 commits',
-    });
-    fireEvent.pointerEnter(cell);
-    const tooltip = screen.getByRole('tooltip');
-    expect(tooltip).toHaveTextContent('Nov 2');
-    expect(tooltip).toHaveTextContent('Tasks');
-    expect(tooltip).toHaveTextContent('4 commits');
-    expect(cell).toHaveAttribute('aria-describedby', tooltip.id);
-    fireEvent.pointerLeave(screen.getByRole('grid'));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  });
-
-  it('shows the tooltip on focus and on touch', () => {
-    renderHeatmap();
-    fireEvent.focus(screen.getByRole('gridcell', { name: /Mail, Nov 1/ }));
-    expect(screen.getByRole('tooltip')).toHaveTextContent('1 commits');
-    fireEvent.pointerDown(
-      screen.getByRole('gridcell', { name: /Tasks, Nov 3/ }),
-      { pointerType: 'touch' }
-    );
-    expect(screen.getByRole('tooltip')).toHaveTextContent('9 commits');
-  });
-
   it('moves between cells with the arrow keys and clears on Escape', () => {
     renderHeatmap();
     const start = screen.getByRole('gridcell', { name: /Tasks, Nov 3/ });

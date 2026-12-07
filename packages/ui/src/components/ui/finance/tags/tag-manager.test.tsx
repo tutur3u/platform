@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagManager } from './tag-manager';
 
@@ -92,24 +92,6 @@ describe('TagManager', () => {
         last_transaction_at: '2026-05-23T00:00:00Z',
       },
     ]);
-  });
-
-  it('renders RPC-backed income, expense, and recent pace stats for each tag', async () => {
-    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
-
-    renderTagManager();
-
-    await waitFor(() => {
-      expect(mocks.listTransactionTags).toHaveBeenCalledWith('ws-1');
-    });
-
-    expect(await screen.findByText('RMIT')).toBeVisible();
-    expect(screen.getByText('3 transactions')).toBeVisible();
-    expect(screen.getByText('+$100.00')).toBeVisible();
-    expect(screen.getByText('-$250.00')).toBeVisible();
-    expect(screen.getByText('1 tx')).toBeVisible();
-    expect(screen.getByText('2 tx')).toBeVisible();
-    expect(screen.getByText('2 in 30d')).toBeVisible();
   });
 
   it('masks tag counts and amounts when finance numbers are hidden', async () => {

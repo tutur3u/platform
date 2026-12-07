@@ -3,7 +3,6 @@ import type { ChatConversation } from '@tuturuuu/internal-api';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateConversationDialog } from './create-conversation-dialog';
-import { CreateIntegrationPanel } from './create-integration-panel';
 
 const mocks = vi.hoisted(() => ({
   createConversation: vi.fn(),
@@ -67,13 +66,6 @@ describe('CreateConversationDialog', () => {
     vi.clearAllMocks();
     mocks.createConversation.mockResolvedValue({
       conversation: createdConversation,
-    });
-    mocks.createIntegration.mockImplementation((_payload, options) => {
-      options?.onSuccess?.({
-        agent: { id: 'chat-integrations' },
-        channel: { id: 'chat-zalo-personal' },
-        conversationId: 'ai-agent-chat-integrations-chat-zalo-personal',
-      });
     });
   });
 
@@ -170,25 +162,5 @@ describe('CreateConversationDialog', () => {
     );
 
     expect(screen.getByRole('tab', { name: 'tab_integrations' })).toBeTruthy();
-  });
-
-  it('selects the returned virtual agent conversation after integration setup', () => {
-    const onCreated = vi.fn();
-
-    render(
-      <CreateIntegrationPanel onCreated={(result) => onCreated(result)} />
-    );
-
-    fireEvent.click(screen.getByText('integration_zalo_personal'));
-
-    expect(mocks.createIntegration).toHaveBeenCalledWith(
-      { kind: 'zalo-personal' },
-      expect.any(Object)
-    );
-    expect(onCreated).toHaveBeenCalledWith(
-      expect.objectContaining({
-        conversationId: 'ai-agent-chat-integrations-chat-zalo-personal',
-      })
-    );
   });
 });

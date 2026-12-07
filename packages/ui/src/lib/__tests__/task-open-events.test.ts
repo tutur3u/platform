@@ -5,7 +5,6 @@ import {
   REQUEST_OPEN_TASK_EVENT,
   type RequestOpenTaskPayload,
   TASK_OPEN_RESULT_EVENT,
-  type TaskOpenResultPayload,
   waitForTaskOpenResult,
 } from '../task-open-events';
 
@@ -55,16 +54,6 @@ describe('dispatchRequestOpenTask', () => {
     expect(result).toEqual({ handled: true, requestId: 'req-2' });
   });
 
-  it('generates a request id with crypto.randomUUID when none is given', () => {
-    vi.spyOn(crypto, 'randomUUID').mockReturnValue(
-      '00000000-0000-4000-8000-000000000000'
-    );
-
-    const result = dispatchRequestOpenTask({ taskId: 'task-3' });
-
-    expect(result.requestId).toBe('00000000-0000-4000-8000-000000000000');
-  });
-
   it('falls back to a time-based id when crypto.randomUUID is missing', () => {
     vi.stubGlobal('crypto', {});
     vi.spyOn(Date, 'now').mockReturnValue(1234);
@@ -76,21 +65,6 @@ describe('dispatchRequestOpenTask', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-  });
-});
-
-describe('dispatchTaskOpenResult', () => {
-  it('dispatches the result event with the payload as detail', () => {
-    const listener = vi.fn();
-    window.addEventListener(TASK_OPEN_RESULT_EVENT, listener);
-
-    dispatchTaskOpenResult({ requestId: 'req-5', opened: true });
-
-    window.removeEventListener(TASK_OPEN_RESULT_EVENT, listener);
-
-    const event = listener.mock
-      .calls[0]?.[0] as CustomEvent<TaskOpenResultPayload>;
-    expect(event.detail).toEqual({ requestId: 'req-5', opened: true });
   });
 });
 

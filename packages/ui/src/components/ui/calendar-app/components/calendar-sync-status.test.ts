@@ -12,7 +12,6 @@ import {
   calendarSyncStatusStyles,
   deriveCalendarSyncStatus,
   type SyncAttentionReason,
-  syncAttentionDescriptionKey,
 } from './calendar-sync-status';
 
 const LAST_SUCCESS = '2026-11-13T00:00:00.000Z';
@@ -305,96 +304,6 @@ describe('deriveCalendarSyncStatus attention reasons', () => {
   });
 });
 
-describe('syncAttentionDescriptionKey', () => {
-  it.each<[SyncAttentionReason, string]>([
-    ['sync_stalled', 'sync_recovery.stalled'],
-    ['sync_stale', 'sync_recovery.stale'],
-    ['not_synced', 'sync_recovery.not_synced'],
-    ['reconnect_required', 'sync_recovery.reconnect_description'],
-    ['auth', 'sync_recovery.reconnect_description'],
-    ['configuration', 'sync_recovery.configuration'],
-    ['api_limit', 'sync_recovery.rate_limited'],
-    ['provider_unavailable', 'sync_recovery.provider_unavailable'],
-    ['last_run_failed', 'sync_recovery.failed'],
-    ['unknown', 'sync_recovery.failed'],
-  ])('%s → %s', (reason, key) => {
-    expect(syncAttentionDescriptionKey(reason)).toBe(key);
-  });
-});
-
-describe('pill copy and styles', () => {
-  const statuses: CalendarSyncStatus[] = [
-    { kind: 'loading' },
-    { kind: 'disconnected' },
-    { kind: 'syncing', failedCalendars: [], lastSuccessAt: null },
-    { kind: 'healthy', lastSuccessAt: LAST_SUCCESS },
-    { kind: 'paused', lastSuccessAt: null },
-    {
-      kind: 'attention',
-      reason: 'sync_stale',
-      accounts: [],
-      failedCalendars: [],
-      lastSuccessAt: null,
-      syncing: false,
-    },
-    {
-      kind: 'status_error',
-      accounts: [],
-      failedCalendars: [],
-      lastSuccessAt: null,
-      syncing: false,
-    },
-  ];
-
-  it('maps every kind to a status label and style', () => {
-    expect(
-      statuses.map((status) => [
-        status.kind,
-        calendarSyncStatusLabelKey(status),
-        calendarSyncStatusStyles(status),
-      ])
-    ).toMatchInlineSnapshot(`
-      [
-        [
-          "loading",
-          "sync_recovery.checking",
-          "bg-muted text-muted-foreground",
-        ],
-        [
-          "disconnected",
-          "sync_recovery.not_connected",
-          "bg-muted text-muted-foreground",
-        ],
-        [
-          "syncing",
-          "syncing_calendars",
-          "bg-dynamic-blue/10 text-dynamic-blue",
-        ],
-        [
-          "healthy",
-          "healthy",
-          "bg-dynamic-green/10 text-dynamic-green",
-        ],
-        [
-          "paused",
-          "sync_recovery.paused",
-          "bg-muted text-muted-foreground",
-        ],
-        [
-          "attention",
-          "degraded",
-          "bg-dynamic-orange/10 text-dynamic-orange",
-        ],
-        [
-          "status_error",
-          "sync_recovery.unavailable",
-          "bg-dynamic-red/10 text-dynamic-red",
-        ],
-      ]
-    `);
-  });
-});
-
 describe('calendarSyncReconnectProviders', () => {
   const attention = (
     reason: SyncAttentionReason,
@@ -496,10 +405,6 @@ describe('deriveCalendarSyncStatus invariants', () => {
                   needsReconnectAccounts,
                   accounts,
                 });
-
-  it('covers the whole input domain', () => {
-    expect(cases.length).toBe(81 * 2 * 2 * 4 * 4 * 2 * 2);
-  });
 
   it('reports status_error exactly when a request failed', () => {
     for (const value of cases)

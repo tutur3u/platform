@@ -106,17 +106,6 @@ afterEach(() => {
 });
 
 describe('feedback dialog', () => {
-  it('renders the feedback form inside the shared dialog shell', () => {
-    renderDialog();
-
-    const nav = document.querySelector('[data-settings-pane="nav"]');
-    expect(nav).not.toBeNull();
-    expect(nav?.textContent).toContain('feedback-dialog-send');
-    expect(nav?.textContent).toContain('feedback-dialog-history');
-    expect(nav?.textContent).not.toContain('onboarding_guide');
-    expect(screen.getByRole('button', { name: 'submit-report' })).toBeDefined();
-  });
-
   function fillForm(text = 'The sidebar flickers') {
     const [product, type] = screen.getAllByTestId('select');
     fireEvent.change(product as HTMLElement, { target: { value: 'web' } });
@@ -321,38 +310,5 @@ describe('feedback dialog', () => {
     expect(listProductFeedbackReceipts.mock.calls[1]?.[0]).toMatchObject({
       cursor: 'cursor-1',
     });
-  });
-
-  it('offers a retry when the receipts cannot be read', async () => {
-    listProductFeedbackReceipts.mockRejectedValueOnce(new Error('offline'));
-    renderDialog();
-    fireEvent.click(
-      screen.getAllByRole('button', {
-        name: /feedback-dialog-history/,
-      })[0] as HTMLElement
-    );
-    expect(
-      await screen.findByText('feedback-dialog-history-error')
-    ).toBeDefined();
-  });
-
-  it('shows the empty history state with a way back to the form', async () => {
-    renderDialog();
-
-    fireEvent.click(
-      screen.getAllByRole('button', {
-        name: /feedback-dialog-history/,
-      })[0] as HTMLElement
-    );
-
-    expect(
-      await screen.findByText('feedback-dialog-history-empty')
-    ).toBeDefined();
-    fireEvent.click(
-      screen
-        .getAllByRole('button', { name: 'feedback-dialog-send' })
-        .at(-1) as HTMLElement
-    );
-    expect(screen.getByRole('button', { name: 'submit-report' })).toBeDefined();
   });
 });

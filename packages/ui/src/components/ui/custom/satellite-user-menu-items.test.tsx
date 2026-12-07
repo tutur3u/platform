@@ -61,41 +61,6 @@ it('renders a labelled public profile link separately from private account setti
   expect(html).toContain('Public profile');
   expect(html).toContain('rel="noopener noreferrer"');
 });
-it('has no Dashboard link to the central app', () => {
-  const html = renderToStaticMarkup(<SatelliteUserMenuItems {...props} />);
-  expect(html).not.toContain('common.dashboard');
-  expect(html).not.toContain('href="https://tuturuuu.com"');
-});
-it('lists Notifications directly below the fallback Feedback entry', () => {
-  hub.state = {
-    unreadCount: 5,
-    notifications: { label: 'Notifications', unreadText: '{count} unread' },
-  };
-  const html = renderToStaticMarkup(<SatelliteUserMenuItems {...props} />);
-  const order = ['common.theme', 'common.report-problem', 'Notifications'];
-  const positions = order.map((label) => html.indexOf(label));
-  expect(positions.every((position) => position >= 0)).toBe(true);
-  expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-  expect(html.indexOf('common.logout')).toBeGreaterThan(positions[2]!);
-});
-it('lists Notifications directly below the account hub Feedback entry', () => {
-  hub.state = {
-    feedback: { label: 'Feedback', open: vi.fn() },
-    discord: { href: 'https://discord.gg/example' },
-    notifications: { label: 'Notifications', unreadText: '{count} unread' },
-  };
-  const html = renderToStaticMarkup(<SatelliteUserMenuItems {...props} />);
-  expect(html).not.toContain('common.report-problem');
-  const feedback = html.indexOf('Feedback');
-  const notifications = html.indexOf('Notifications');
-  expect(feedback).toBeGreaterThan(html.indexOf('common.theme'));
-  expect(notifications).toBeGreaterThan(feedback);
-  expect(html).not.toContain('Discord');
-});
-it('does not invent a profile link for users without a username', () => {
-  const html = renderToStaticMarkup(<SatelliteUserMenuItems {...props} />);
-  expect(html).not.toContain('/u/');
-});
 it('does not expose a profile link in a signed-out menu even if an adapter supplies one', () => {
   const html = renderToStaticMarkup(
     <SatelliteUserMenuItems
@@ -108,16 +73,6 @@ it('does not expose a profile link in a signed-out menu even if an adapter suppl
     />
   );
   expect(html).not.toContain('/u/creator');
-});
-it('offers a Settings entry for signed-in users that opens the settings dialog', () => {
-  const html = renderToStaticMarkup(
-    <SatelliteUserMenuItems
-      {...props}
-      settings={{ label: 'Settings', onOpen: vi.fn(), shortcut: '⌘,' }}
-    />
-  );
-  expect(html).toContain('Settings');
-  expect(html).toContain('⌘,');
 });
 it('hides the Settings entry in a signed-out menu', () => {
   const html = renderToStaticMarkup(

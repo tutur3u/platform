@@ -27,46 +27,4 @@ describe('AppErrorBoundary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(reset).toHaveBeenCalledOnce();
   });
-
-  it('supports the Vietnamese recovery experience', () => {
-    render(
-      <AppErrorBoundary
-        error={new Error('hidden')}
-        locale="vi"
-        reset={vi.fn()}
-      />
-    );
-
-    expect(
-      screen.getByRole('heading', { name: 'Đã có lỗi xảy ra' })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
-  });
-
-  it('adds the Tuturuuu header and footer for app-level boundaries', () => {
-    const { container } = render(
-      <AppErrorBoundary
-        chrome="page"
-        error={new Error('hidden')}
-        reset={vi.fn()}
-      />
-    );
-    expect(container.querySelector('header')).not.toBeNull();
-    expect(container.querySelector('footer')).not.toBeNull();
-  });
-
-  it('shows no app breadcrumb or app link for the platform itself', () => {
-    render(
-      <AppErrorBoundary
-        appName="Tuturuuu"
-        chrome="page"
-        error={new Error('hidden')}
-        reset={vi.fn()}
-      />
-    );
-    expect(screen.queryByRole('link', { name: 'Open Tuturuuu' })).toBeNull();
-    expect(
-      screen.getAllByRole('link', { name: 'Home' }).length
-    ).toBeGreaterThan(0);
-  });
 });

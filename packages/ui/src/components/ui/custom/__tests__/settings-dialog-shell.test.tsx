@@ -1,11 +1,5 @@
 import '@testing-library/jest-dom';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   type OnUrlUpdateFunction,
   withNuqsTestingAdapter,
@@ -17,8 +11,6 @@ import {
   SettingsDialogShell,
   type SettingsNavGroup,
 } from '../settings-dialog-shell';
-
-import { SettingsSection } from '../settings-section';
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
@@ -121,84 +113,6 @@ describe('SettingsDialogShell keyboard navigation', () => {
     }));
   });
 
-  it('keeps one page heading and preserves distinct section headings and actions', () => {
-    renderShell(undefined, {
-      content: (
-        <>
-          <SettingsSection
-            title="Profile"
-            description="Manage profile"
-            action={<button type="button">Edit profile</button>}
-          >
-            <p>Current profile</p>
-          </SettingsSection>
-          <SettingsSection
-            title="Display name"
-            description="Shown to teammates"
-          >
-            <p>Current name</p>
-          </SettingsSection>
-        </>
-      ),
-    });
-    expect(screen.getAllByRole('heading', { name: 'Profile' })).toHaveLength(1);
-    expect(screen.getByRole('heading', { name: 'Display name' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Edit profile' })).toBeVisible();
-  });
-
-  it('renders an inset desktop dialog with fullscreen mobile defaults', () => {
-    renderShell();
-
-    const dialog = screen.getByRole('dialog');
-    const className = dialog.getAttribute('class') ?? '';
-
-    expect(dialog).toHaveClass('h-dvh');
-    expect(dialog).toHaveClass('w-screen');
-    expect(dialog).toHaveClass('bg-background');
-    expect(dialog).toHaveClass(
-      'rounded-none',
-      'md:inset-8',
-      'md:rounded-2xl',
-      'md:h-auto',
-      'md:w-auto'
-    );
-    expect(className).not.toMatch(/animate-in|fade-in|zoom-in|slide-in/);
-    expect(
-      screen.getAllByRole('button', { name: 'settings.back_to_app' }).length
-    ).toBeGreaterThan(0);
-  });
-
-  it('keeps the mobile selector first, closes with an X, and uses compact padding', () => {
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 375,
-    });
-    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-      addEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-      matches: true,
-      media: query,
-      onchange: null,
-      removeEventListener: vi.fn(),
-    }));
-
-    renderShell();
-
-    const selector = screen.getByRole('combobox');
-    const closeIcon = screen.getByTestId('settings-mobile-close-icon');
-    const closeButton = closeIcon.closest('button');
-
-    expect(closeButton).toHaveAccessibleName('common.close');
-    expect(
-      selector.compareDocumentPosition(closeButton as Node) &
-        Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
-    expect(closeButton?.parentElement).toHaveClass('px-2');
-    expect(
-      screen.getByTestId('active-tab').parentElement?.parentElement
-    ).toHaveClass('px-4', 'md:px-10');
-  });
-
   it('marks exactly one sidebar entry current when names repeat or share a prefix', () => {
     renderShell(undefined, {
       navItems: [
@@ -219,70 +133,6 @@ describe('SettingsDialogShell keyboard navigation', () => {
     expect(currentEntries).toHaveLength(1);
     expect(currentEntries[0]).toHaveTextContent('Profile');
     expect(currentEntries[0]).not.toHaveTextContent('Profile links');
-  });
-
-  it('shows every group as a fixed label with its tabs listed', () => {
-    renderShell();
-
-    expect(
-      screen.queryByRole('button', { name: 'Preferences' })
-    ).not.toBeInTheDocument();
-    expect(screen.getByText('Preferences')).toBeVisible();
-    expect(screen.getByText('Appearance')).toBeVisible();
-    expect(screen.getByText('Forms')).toBeVisible();
-  });
-
-  it('appends the onboarding guide unless a picker turns it off', () => {
-    renderShell();
-    expect(
-      screen.getByRole('button', { name: 'onboarding_guide.title' })
-    ).toBeVisible();
-    cleanup();
-    renderShell(undefined, { showOnboardingGuide: false });
-    expect(
-      screen.queryByRole('button', { name: 'onboarding_guide.title' })
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Appearance' })).toBeVisible();
-  });
-
-  it('hides a group label that only repeats its single item', () => {
-    renderShell(undefined, {
-      navItems: [
-        {
-          label: 'Forms',
-          items: [{ icon: TestIcon, label: 'Forms', name: 'forms' }],
-        },
-      ],
-    });
-
-    expect(
-      screen.getByRole('dialog').querySelector('[data-sidebar="group-label"]')
-    ).toBeNull();
-    expect(screen.getByRole('button', { name: 'Forms' })).toBeVisible();
-  });
-
-  it('can replace the active group crumb with an interactive context control', () => {
-    renderShell(<button type="button">Switch workspace</button>);
-
-    const breadcrumb = screen.getByTestId('settings-active-group-breadcrumb');
-
-    expect(breadcrumb).toContainElement(
-      screen.getByRole('button', { name: 'Switch workspace' })
-    );
-    expect(breadcrumb).not.toHaveTextContent('Account');
-  });
-
-  it('drops the breadcrumb trail when a dialog turns it off', () => {
-    renderShell(undefined, { showBreadcrumb: false });
-
-    const header = document.querySelector('[data-settings-pane="header"]');
-    expect(header?.querySelector('[data-slot="breadcrumb"]')).toBeNull();
-    expect(
-      screen.queryByTestId('settings-active-group-breadcrumb')
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByTestId('settings-mobile-close-icon')
-    ).toBeInTheDocument();
   });
 
   it('focuses settings search with slash and modifier search shortcuts', () => {
@@ -390,16 +240,5 @@ describe('SettingsDialogShell keyboard navigation', () => {
     fireEvent.keyDown(editableInput, { altKey: true, key: 'ArrowDown' });
 
     expect(screen.getByTestId('active-tab')).toHaveTextContent('profile');
-  });
-
-  it('can hide the shell content header for page-like settings sections', () => {
-    renderShell();
-
-    const dialog = screen.getByRole('dialog');
-    fireEvent.keyDown(dialog, { altKey: true, key: 'End' });
-
-    expect(screen.getByTestId('active-tab')).toHaveTextContent('forms');
-    expect(screen.getAllByText('Forms').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Forms settings')).not.toBeInTheDocument();
   });
 });

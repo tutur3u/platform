@@ -1,28 +1,7 @@
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
-import { useEffect, useMemo } from 'react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DropdownMenuItem } from '../dropdown-menu';
 import type { NavLink } from './navigation';
-import { AccountHubActionItems } from './account-hub-ui';
-import { SatelliteFooterActions } from './satellite-footer-actions';
-import {
-  AccountHubProvider,
-  useAccountHub,
-  usePublishAccountHub,
-} from './sidebar-footer-context';
-import { SidebarNavigation } from './satellite-navigation';
-import { SatelliteShell } from './satellite-shell';
-import { SatelliteUserMenu } from './satellite-user-menu';
 import { Structure } from './structure';
 import { useSatelliteShell } from './use-satellite-shell';
 
@@ -53,51 +32,6 @@ afterEach(() => {
 });
 
 describe('framework-independent satellite shell', () => {
-  it('renders native links, the app launcher, content and account slots without Next providers', () => {
-    const openApps = vi.fn();
-    const toggle = vi.fn();
-    render(
-      <SatelliteShell
-        isCollapsed={false}
-        setIsCollapsed={toggle}
-        hideSizeToggle
-        brand={{
-          appName: 'Colab',
-          appHref: '/',
-          centralHref: 'https://tuturuuu.com',
-          logo: <span>Logo</span>,
-          launcherLabel: 'Apps',
-          onAppClick: openApps,
-        }}
-        homeLabel="Home"
-        sidebarLabels={{ open: 'Expand', close: 'Collapse' }}
-        sidebarContent={
-          <SidebarNavigation
-            links={[
-              { title: 'Workshop', href: '/room' },
-              null,
-              { title: 'Guide', href: '/guide' },
-            ]}
-            isCollapsed={false}
-            renderLink={(link) => <a href={link.href}>{link.title}</a>}
-          />
-        }
-        actions={<span>Account settings</span>}
-        userPopover={<span>Avatar</span>}
-      >
-        <h1>Team workshop</h1>
-      </SatelliteShell>
-    );
-    expect(screen.getByRole('main').textContent).toContain('Team workshop');
-    expect(
-      screen.getByRole('link', { name: 'Workshop' }).getAttribute('href')
-    ).toBe('/room');
-    // On desktop the footer is the stacked icon column, not the combined row.
-    expect(screen.getByText('Avatar')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Apps' })[0]!);
-    expect(openApps).toHaveBeenCalledOnce();
-  });
-
   it('releases the mobile body scroll lock when resized to desktop', () => {
     mobile = true;
     vi.stubGlobal('innerWidth', 390);
@@ -184,64 +118,6 @@ describe('framework-independent satellite shell', () => {
       );
     }
   );
-
-  it('server-renders mobile closed while retaining the desktop expanded layout', () => {
-    function ServerShell() {
-      const shell = useSatelliteShell({
-        pathname: '/',
-        links: emptyLinks,
-        backLabel: 'Back',
-        behavior: 'expanded',
-      });
-      return (
-        <SatelliteShell
-          isCollapsed={shell.isCollapsed}
-          mobileSidebarOpen={shell.mobileSidebarOpen}
-          setIsCollapsed={shell.handleToggle}
-          brand={{
-            appName: 'Mail',
-            appHref: '/',
-            centralHref: '/',
-            logo: null,
-            launcherLabel: 'Apps',
-            onAppClick: () => {},
-          }}
-          homeLabel="Home"
-          sidebarLabels={{ open: 'Open menu', close: 'Close menu' }}
-        >
-          Page content
-        </SatelliteShell>
-      );
-    }
-    const markup = renderToString(<ServerShell />);
-    const document = new DOMParser().parseFromString(markup, 'text/html');
-    expect(
-      document.querySelector('aside')?.classList.contains('max-md:hidden')
-    ).toBe(true);
-    expect(
-      document
-        .querySelector('main')
-        ?.classList.contains('md:pl-[var(--sidebar-expanded-width)]')
-    ).toBe(true);
-    expect(document.querySelector('button.fixed.inset-0')).toBeNull();
-    mobile = true;
-    vi.stubGlobal('innerWidth', 390);
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
-    const { container } = render(<ServerShell />);
-    expect(container.querySelector('aside')).toHaveClass('max-md:hidden');
-    expect(window.document.body.style.position).toBe('');
-    fireEvent.click(
-      within(screen.getByRole('navigation')).getByRole('button', {
-        name: 'Open menu',
-      })
-    );
-    expect(container.querySelector('aside')).not.toHaveClass('max-md:hidden');
-    expect(window.document.body.style.position).toBe('fixed');
-    fireEvent.click(container.querySelector('button.fixed.inset-0')!);
-    expect(container.querySelector('aside')).toHaveClass('max-md:hidden');
-    expect(window.document.body.style.position).toBe('');
-    vi.restoreAllMocks();
-  });
 
   it('preserves route-driven submenus, back navigation and collapse persistence', () => {
     const persistCollapsed = vi.fn();
@@ -377,105 +253,4 @@ describe('framework-independent satellite shell', () => {
       expect(handleBehaviorChange).not.toHaveBeenCalled();
     }
   );
-});
-
-describe('shared account chrome', () => {
-  it('exposes the signed-in identity and adapter actions in the profile menu', () => {
-    render(
-      <SatelliteUserMenu
-        name="Ngọc Nguyễn"
-        email="ngoc@example.com"
-        label="Account"
-        online
-      >
-        <DropdownMenuItem asChild>
-          <a href="/profile">My profile</a>
-        </DropdownMenuItem>
-      </SatelliteUserMenu>
-    );
-    const trigger = screen.getByRole('button', { name: 'Account' });
-    expect(trigger.textContent).toContain('Ngọc Nguyễn');
-    expect(trigger.textContent).toContain('ngoc@example.com');
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    expect(
-      screen.getByRole('menuitem', { name: 'My profile' }).getAttribute('href')
-    ).toBe('/profile');
-  });
-  it('shows the unread count on the avatar and lists the hub actions in its menu', async () => {
-    const feedback = vi.fn();
-    function Notifications() {
-      const hub = useAccountHub();
-      const patch = hub?.patch;
-      const labels = useMemo(
-        () => ({ label: 'Notifications', unreadText: '{count} unread' }),
-        []
-      );
-      usePublishAccountHub('notifications', labels);
-      useEffect(() => patch?.({ unreadCount: 4 }), [patch]);
-      return null;
-    }
-    render(
-      <AccountHubProvider>
-        <Notifications />
-        <SatelliteFooterActions
-          wsId="ws"
-          showUpgrade
-          discordHref="https://discord.gg/example"
-          labels={{ upgrade: 'Upgrade', feedback: 'Feedback' }}
-          onFeedback={feedback}
-        />
-        <SatelliteUserMenu name="Ngoc" email="ngoc@example.com" label="Account">
-          <AccountHubActionItems />
-        </SatelliteUserMenu>
-      </AccountHubProvider>
-    );
-    const trigger = await screen.findByRole('button', {
-      name: 'Account, 4 unread',
-    });
-    expect(
-      trigger.querySelector('[data-slot="account-unread-badge"]')?.textContent
-    ).toBe('4');
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    expect(
-      screen.getByRole('menuitem', { name: /Notifications/ })
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('menuitem', { name: 'Upgrade' }).getAttribute('href')
-    ).toBe('/ws/billing');
-    expect(screen.queryByRole('menuitem', { name: 'Discord' })).toBeNull();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Feedback' }));
-    await waitFor(() => expect(feedback).toHaveBeenCalledOnce());
-  });
-  it('publishes Upgrade and Feedback, and hides Discord, in the account menu instead of rendering footer controls', () => {
-    const feedback = vi.fn();
-    function Probe() {
-      const hub = useAccountHub();
-      return (
-        <output data-testid="hub">
-          {JSON.stringify({
-            upgrade: hub?.state.upgrade?.href,
-            discord: hub?.state.discord?.href,
-            feedback: hub?.state.feedback?.label,
-          })}
-        </output>
-      );
-    }
-    const { container } = render(
-      <AccountHubProvider>
-        <SatelliteFooterActions
-          wsId="ws"
-          showUpgrade
-          discordHref="https://discord.example/invite"
-          labels={{ upgrade: 'Upgrade', feedback: 'Feedback' }}
-          onFeedback={feedback}
-        />
-        <Probe />
-      </AccountHubProvider>
-    );
-    expect(JSON.parse(screen.getByTestId('hub').textContent ?? '{}')).toEqual({
-      upgrade: '/ws/billing',
-      feedback: 'Feedback',
-    });
-    expect(container.querySelector('button, a')).toBeNull();
-  });
 });

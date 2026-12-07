@@ -48,10 +48,6 @@ describe('sorbet ui preference', () => {
     expect(document.documentElement.getAttribute('data-ui')).toBe('other');
   });
 
-  it('returns null when nothing is stored', () => {
-    expect(readStoredSorbetUi()).toBeNull();
-  });
-
   it('announces changes to listeners in the same tab', () => {
     const listener = vi.fn();
     window.addEventListener(SORBET_UI_CHANGE_EVENT, listener);

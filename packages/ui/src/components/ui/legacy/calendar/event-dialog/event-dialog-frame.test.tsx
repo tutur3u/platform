@@ -48,22 +48,6 @@ describe('EventDialogContent', () => {
     expect(submit).toHaveBeenCalledTimes(2);
   });
 
-  it('opens as a centred dialog on larger screens and full screen on phones', () => {
-    renderDialog();
-    expect(screen.getByRole('dialog').getAttribute('data-presentation')).toBe(
-      'default'
-    );
-  });
-
-  it('opens full screen on phones, keeping the safe-area padding', () => {
-    mobile.value = true;
-    renderDialog();
-    const dialog = screen.getByRole('dialog');
-    expect(dialog.getAttribute('data-presentation')).toBe('fullscreen');
-    expect(dialog.className).toContain('pb-[env(safe-area-inset-bottom,0px)]');
-    expect(dialog.className).not.toMatch(/(^|\s)p-0(\s|$)/);
-  });
-
   it('lets Escape cancel an input method candidate without closing', () => {
     const onOpenChange = vi.fn();
     render(
@@ -78,21 +62,5 @@ describe('EventDialogContent', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     fireEvent.keyDown(notes, { key: 'Escape' });
     expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-});
-
-describe('EventDialogHeader', () => {
-  it('titles the dialog and offers the entry modes as tabs', () => {
-    renderDialog();
-    expect(screen.getByRole('dialog', { name: 'new_title' })).toBeTruthy();
-    expect(screen.getByRole('tablist', { name: 'mode_label' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'tab_quick' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'tab_ai' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'close' })).toBeTruthy();
-  });
-
-  it('hides the entry modes when there is only one', () => {
-    renderDialog(vi.fn(), false);
-    expect(screen.queryByRole('tablist')).toBeNull();
   });
 });

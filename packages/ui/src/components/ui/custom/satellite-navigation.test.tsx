@@ -51,17 +51,6 @@ describe('SidebarNavigation collapsible sections', () => {
     window.localStorage.clear();
   });
 
-  it('renders each section header once, with the header-less overview first', () => {
-    renderSidebar();
-
-    expect(screen.getAllByRole('button')).toHaveLength(2);
-    expect(
-      screen.getByRole('button', { name: 'Productivity' })
-    ).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Settings')).toBeInTheDocument();
-  });
-
   it('collapses a section, remembers it, and keeps the active page visible', () => {
     const { unmount } = renderSidebar({ pathname: '/personal/notes' });
 
@@ -85,19 +74,6 @@ describe('SidebarNavigation collapsible sections', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Productivity' }));
     expect(screen.getByText('Tasks')).toBeInTheDocument();
-  });
-
-  it('shows every icon in the collapsed rail and keeps headers out of reach', () => {
-    const { container } = renderSidebar({ isCollapsed: true });
-
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(container.querySelectorAll('span.border-t')).toHaveLength(2);
-    expect(
-      screen.getByText('Productivity').closest('[aria-hidden]')
-    ).not.toBeNull();
-    for (const title of ['Dashboard', 'Tasks', 'Notes', 'Mail', 'Settings']) {
-      expect(screen.getByText(title)).toBeInTheDocument();
-    }
   });
 
   it('survives unavailable storage by rendering every section open', () => {

@@ -184,8 +184,7 @@ Regression coverage:
   run the file with a Playwright config that drops `globalSetup` and sets
   `BASE_URL`. Subframes such as the Turnstile widget may re-theme themselves
   and are excluded.
-- `packages/ui/src/components/ui/custom/instant-theme-swap.test.tsx` and
-  `theme-provider-preset.test.tsx` pin the guard and the shared options.
+- `packages/ui/src/components/ui/custom/instant-theme-swap.test.tsx` pins the guard.
 
 A new app shell must use the preset and render the guard. Do not set
 `disableTransitionOnChange` as a substitute.

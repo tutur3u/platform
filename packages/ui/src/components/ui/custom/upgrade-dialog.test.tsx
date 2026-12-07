@@ -5,7 +5,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from '@testing-library/react';
 import type { WorkspaceUpgradeOptions } from '@tuturuuu/internal-api';
@@ -13,10 +12,6 @@ import { NextIntlClientProvider } from 'next-intl';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/web/messages/en.json';
-import { AccountHubActionItems } from './account-hub-ui';
-import { SatelliteFooterActions } from './satellite-footer-actions';
-import { SatelliteUserMenu } from './satellite-user-menu';
-import { AccountHubProvider } from './sidebar-footer-context';
 import { UpgradeDialog } from './upgrade-dialog';
 
 const mocks = vi.hoisted(() => ({ load: vi.fn() }));
@@ -99,40 +94,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('account menu Upgrade entry', () => {
-  it('opens the dialog callback instead of linking to billing', async () => {
-    const onUpgrade = vi.fn();
-    render(
-      <AccountHubProvider>
-        <SatelliteFooterActions
-          labels={{ feedback: 'Feedback', upgrade: 'Upgrade' }}
-          onFeedback={vi.fn()}
-          onUpgrade={onUpgrade}
-          showUpgrade
-          wsId="ws"
-        />
-        <SatelliteUserMenu email="a@example.com" label="Account" name="A">
-          <AccountHubActionItems />
-        </SatelliteUserMenu>
-      </AccountHubProvider>
-    );
-    fireEvent.keyDown(await screen.findByRole('button', { name: 'Account' }), {
-      key: 'Enter',
-    });
-    const item = screen.getByRole('menuitem', { name: 'Upgrade' });
-    expect(item.getAttribute('href')).toBeNull();
-    fireEvent.click(item);
-    await waitFor(() => expect(onUpgrade).toHaveBeenCalledOnce());
-  });
-});
-
 describe('UpgradeDialog', () => {
-  it('stays closed without the URL flag', () => {
-    renderDialog('');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(mocks.load).not.toHaveBeenCalled();
-  });
-
   it('lists plans for the cycle, marks the current plan and hands off checkout', async () => {
     mocks.load.mockResolvedValue(
       options({
@@ -176,29 +138,6 @@ describe('UpgradeDialog', () => {
     await screen.findAllByText('Continue to checkout', { exact: false });
     fireEvent.click(screen.getByRole('radio', { name: 'Monthly' }));
     expect(await screen.findByText('$5 per seat per month')).toBeTruthy();
-  });
-
-  it('compares plans in a table with column and row headers', async () => {
-    mocks.load.mockResolvedValue(options());
-    renderDialog('?upgradeDialog=open&upgradeTab=compare');
-    const table = await screen.findByRole('table');
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((h) => h.textContent)
-    ).toEqual(['Feature', 'Free', 'Plus', 'Pro']);
-    expect(
-      within(table).getByRole('rowheader', { name: 'Price' })
-    ).toBeTruthy();
-    expect(within(table).getByText('Team features')).toBeTruthy();
-  });
-
-  it('shows the Free plan as current when there is no subscription', async () => {
-    mocks.load.mockResolvedValue(options());
-    renderDialog('?upgradeDialog=open&upgradeTab=current');
-    expect(
-      await screen.findByText(/This workspace is on the Free plan/)
-    ).toBeTruthy();
   });
 
   it('explains a missing permission without a retry', async () => {

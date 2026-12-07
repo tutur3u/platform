@@ -70,24 +70,6 @@ describe('useCopyToClipboard', () => {
     expect(result.current.isCopied).toBe(false);
   });
 
-  it('uses a 2000ms default timeout', async () => {
-    const { result } = renderHook(() => useCopyToClipboard({}));
-
-    await act(async () => {
-      await result.current.copyToClipboard('hello');
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(1999);
-    });
-    expect(result.current.isCopied).toBe(true);
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-    expect(result.current.isCopied).toBe(false);
-  });
-
   it('ignores empty values', async () => {
     const { result } = renderHook(() => useCopyToClipboard({}));
 

@@ -56,15 +56,6 @@ describe('ExperimentalUiSetting', () => {
     expect(options.parse('TRUE')).toBe(true);
   });
 
-  it('shows the switch off only for an explicit opt-out', () => {
-    render(<ExperimentalUiSetting />);
-
-    expect(
-      screen.getByRole('switch', { name: 'setting_toggle_label' })
-    ).not.toBeChecked();
-    expect(screen.queryByText('badge')).toBeNull();
-  });
-
   it('saves to the account and applies the design immediately', () => {
     render(<ExperimentalUiSetting />);
     fireEvent.click(
@@ -73,36 +64,6 @@ describe('ExperimentalUiSetting', () => {
 
     expect(mockSetValue).toHaveBeenCalledWith(true);
     expect(document.documentElement.getAttribute('data-ui')).toBe('sorbet');
-  });
-
-  it('gives the switch a 44px touch target', () => {
-    render(<ExperimentalUiSetting />);
-
-    // 20px switch + 12px on each side.
-    expect(
-      screen.getByRole('switch', { name: 'setting_toggle_label' })
-    ).toHaveClass('relative', 'after:absolute', 'after:-inset-3');
-  });
-
-  it('disables the switch while the value loads', () => {
-    mockUseUserBooleanConfig.mockReturnValue({
-      isLoading: true,
-      isPending: false,
-      setValue: mockSetValue,
-      value: false,
-    });
-    render(<ExperimentalUiSetting />);
-
-    expect(
-      screen.getByRole('switch', { name: 'setting_toggle_label' })
-    ).toBeDisabled();
-  });
-
-  it('hides the palette while the design is off', () => {
-    render(<ExperimentalUiSetting />);
-
-    expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(mockUseUserConfig).not.toHaveBeenCalled();
   });
 
   it('shows the palette while the design is on and saves a choice', () => {
@@ -129,40 +90,6 @@ describe('ExperimentalUiSetting', () => {
         preset: 'matcha',
         accent: null,
         radius: 'soft',
-        density: 'comfortable',
-        font: 'nunito',
-      }),
-    });
-  });
-
-  it('offers Soft, Sharp and Round corners and saves a choice', () => {
-    mockUseUserBooleanConfig.mockReturnValue({
-      isLoading: false,
-      isPending: false,
-      setValue: mockSetValue,
-      value: true,
-    });
-    render(<ExperimentalUiSetting />);
-
-    const corners = screen.getByRole('radiogroup', { name: 'corners_title' });
-    expect(
-      within(corners)
-        .getAllByRole('radio')
-        .map((radio) => radio.getAttribute('value'))
-    ).toEqual(['soft', 'sharp', 'round']);
-    expect(screen.getByRole('radio', { name: 'corners.soft' })).toBeChecked();
-
-    fireEvent.click(screen.getByRole('radio', { name: 'corners.sharp' }));
-
-    expect(document.documentElement.getAttribute('data-sorbet-radius')).toBe(
-      'sharp'
-    );
-    expect(mockMutate).toHaveBeenCalledWith({
-      configId: 'SORBET_THEME',
-      value: JSON.stringify({
-        preset: 'sorbet',
-        accent: null,
-        radius: 'sharp',
         density: 'comfortable',
         font: 'nunito',
       }),

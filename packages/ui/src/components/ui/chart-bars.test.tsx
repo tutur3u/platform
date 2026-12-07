@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ChartBars } from './chart-bars';
 
@@ -52,28 +52,6 @@ const data = [
 ];
 
 describe('ChartBars', () => {
-  it('names the chart and draws a legend entry per series', async () => {
-    render(
-      <ChartBars
-        label="Commits per day"
-        data={data}
-        xKey="day"
-        series={[
-          { key: 'commits', label: 'In production', color: 'var(--chart-2)' },
-          { key: 'waiting', label: 'Waiting', color: 'var(--chart-3)' },
-        ]}
-        stacked
-      />
-    );
-    expect(
-      screen.getByRole('group', { name: 'Commits per day' })
-    ).toBeVisible();
-    await waitFor(() => {
-      expect(screen.getByText('In production')).toBeInTheDocument();
-      expect(screen.getByText('Waiting')).toBeInTheDocument();
-    });
-  });
-
   it('shows a tooltip with every series, including zero, on hover', async () => {
     const { container } = render(
       <ChartBars

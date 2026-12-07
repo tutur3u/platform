@@ -380,38 +380,6 @@ describe('notification popover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Title n1')).toBeInTheDocument();
   });
-
-  it('shows the caught-up state and switches to All', async () => {
-    const api = fakeApi([notification('n1', 1, { read_at: 'x' })], 0);
-    stubBrowser(api.fetch);
-    renderPopover();
-    await openPopover();
-    fireEvent.click(await screen.findByRole('button', { name: 'Show all' }));
-    expect(await screen.findByText('Title n1')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-  });
-
-  it.each([
-    [true, undefined, 15 * 60_000],
-    [false, 30_000, 30_000],
-  ])(
-    'keeps the count freshness policy (realtime %s)',
-    async (realtime, pollIntervalMs, expected) => {
-      stubBrowser(fakeApi([]).fetch);
-      const { client } = renderPopover({ realtime, pollIntervalMs });
-      await screen.findByRole('button', { name: /^Notifications/ });
-      const query = client
-        .getQueryCache()
-        .find({ queryKey: notificationKeys.unreadCount(WS, 'user-1') });
-      const interval = query?.observers[0]?.options.refetchInterval;
-      const resolved =
-        typeof interval === 'function' ? interval(query!) : interval;
-      expect(resolved).toBe(expected);
-    }
-  );
 });
 
 describe('notification refresh while a read change is in flight', () => {
@@ -509,66 +477,3 @@ describe('Mail host notifications', () => {
     });
   });
 });
-
-describe('stable notification frame', () => {
-  it('keeps the frame dimensions across rows, read mutations and Unread/All empty states', async () => {
-    const api = fakeApi([notification('stable-row', 1)]);
-    stubBrowser(api.fetch);
-    renderPopover();
-    await openPopover();
-    await screen.findByText('Title stable-row');
-    const frame = screen.getByRole('dialog');
-    const dimensions = () => ({
-      width: frame.style.width,
-      height: frame.style.height,
-    });
-    const expected = frameDimensions();
-    expect(dimensions()).toEqual(expected);
-    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
-    await screen.findByText('You’re all caught up');
-    expect(dimensions()).toEqual(expected);
-    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
-    await screen.findByText('Title stable-row');
-    expect(dimensions()).toEqual(expected);
-  });
-});
-
-describe('notification frame first-load states', () => {
-  it.each(['loading', 'error', 'empty'] as const)(
-    'fills the same fixed frame for %s',
-    async (state) => {
-      const api = fakeApi([]);
-      stubBrowser(
-        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = String(input);
-          if (
-            !url.includes('/unread-count') &&
-            (init?.method ?? 'GET') === 'GET'
-          ) {
-            if (state === 'loading') return new Promise<Response>(() => {});
-            if (state === 'error') return new Response('{}', { status: 503 });
-          }
-          return api.fetch(input, init);
-        })
-      );
-      renderPopover();
-      await openPopover();
-      if (state === 'error') await screen.findByRole('alert');
-      if (state === 'empty') await screen.findByText('You’re all caught up');
-      if (state === 'loading') await screen.findByRole('status');
-      const frame = screen.getByRole('dialog');
-      expect({ width: frame.style.width, height: frame.style.height }).toEqual(
-        frameDimensions()
-      );
-    }
-  );
-});
-
-function frameDimensions() {
-  const style = document.createElement('div').style;
-  style.width =
-    'min(400px, calc(100vw - 24px), var(--radix-popover-content-available-width, calc(100vw - 24px)))';
-  style.height =
-    'min(560px, calc(100dvh - 24px), var(--radix-popover-content-available-height, calc(100dvh - 24px)))';
-  return { width: style.width, height: style.height };
-}

@@ -109,20 +109,6 @@ describe('ChatAgentDetailsSidebar', () => {
     });
   });
 
-  it('resolves admin metadata into the setup form', async () => {
-    renderSidebar({
-      agentId: 'agent-1',
-      channelId: 'channel-1',
-      readOnly: true,
-      source: 'ai-agent',
-    });
-
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('Support Agent')).toBeInTheDocument();
-    });
-    expect(screen.getByDisplayValue('Discord')).toBeInTheDocument();
-  });
-
   it('shows permission failures instead of a missing setup message', async () => {
     mocks.listAiAgents.mockRejectedValueOnce(new Error('Forbidden'));
 

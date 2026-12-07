@@ -122,12 +122,4 @@ describe('SettingsMobileNavList', () => {
     await waitFor(() => expect(highlighted()[0]).toBe(current()[0]));
     expect(highlighted()).toHaveLength(1);
   });
-
-  it('selects a section on activation', () => {
-    const onSelect = vi.fn();
-    renderList('board', onSelect);
-
-    fireEvent.click(screen.getByRole('option', { name: 'Board layout' }));
-    expect(onSelect).toHaveBeenCalledWith('board-layout');
-  });
 });

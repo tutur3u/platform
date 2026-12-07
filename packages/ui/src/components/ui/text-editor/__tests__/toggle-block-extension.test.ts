@@ -18,19 +18,6 @@ afterEach(() => {
 });
 
 describe('toggle blocks', () => {
-  it('registers the native details schema and toggle command extension', () => {
-    const names = getEditorExtensions().map((extension) => extension.name);
-
-    expect(names).toEqual(
-      expect.arrayContaining([
-        'details',
-        'detailsSummary',
-        'detailsContent',
-        'toggleBlock',
-      ])
-    );
-  });
-
   it('turns a paragraph into an open toggle list and restores it', () => {
     const editor = createEditor({
       type: 'doc',

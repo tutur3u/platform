@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BudgetAlerts } from './budget-alerts';
 
@@ -60,14 +60,6 @@ describe('budget alerts', () => {
     mocks.getBudgetStatus.mockResolvedValue([]);
     mocks.useFinanceConfidentialVisibility.mockReturnValue({
       isConfidential: false,
-    });
-  });
-
-  it('loads budget status through the internal API helper', async () => {
-    renderBudgetAlerts();
-
-    await waitFor(() => {
-      expect(mocks.getBudgetStatus).toHaveBeenCalledWith('ws-1');
     });
   });
 

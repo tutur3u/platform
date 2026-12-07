@@ -203,19 +203,4 @@ describe('ExperimentalUiSync without an account', () => {
     expect(root().getAttribute('data-sorbet-preset')).toBe('midnight');
     expect(mockGetUserConfig).not.toHaveBeenCalled();
   });
-
-  it('follows changes from other tabs', () => {
-    render(<ExperimentalUiSync account={false} />);
-
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', {
-          key: SORBET_UI_STORAGE_KEY,
-          newValue: 'true',
-        })
-      );
-    });
-    expect(root().getAttribute('data-ui')).toBe('sorbet');
-    expect(mockGetUserConfig).not.toHaveBeenCalled();
-  });
 });

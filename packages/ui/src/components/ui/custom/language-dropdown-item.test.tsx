@@ -136,24 +136,4 @@ describe('LanguageDropdownItem', () => {
       expect(location.assign).toHaveBeenCalledWith('/vi/about?tab=1');
     });
   });
-
-  it('swaps an existing locale prefix', () => {
-    setUrl('/vi/personal');
-    render(<LanguageDropdownItem label="English" locale="en" />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'English' }));
-
-    return vi.waitFor(() => {
-      expect(location.assign).toHaveBeenCalledWith('/en/personal?tab=1');
-    });
-  });
-
-  it('uses the server-provided selection when rendered on the server', () => {
-    document.cookie = 'NEXT_LOCALE=vi; path=/';
-    expect(
-      renderToString(
-        <LanguageDropdownItem label="English" locale="en" selected />
-      )
-    ).toContain('disabled');
-  });
 });

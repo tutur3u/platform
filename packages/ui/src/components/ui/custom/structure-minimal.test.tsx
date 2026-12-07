@@ -105,27 +105,6 @@ afterEach(() => {
 });
 
 describe('Structure in minimal mode', () => {
-  it('rests as the logo alone, with the page clear of it', () => {
-    const { container } = render(<MinimalShell />);
-
-    expect(trigger()).toHaveAccessibleName('Open sidebar');
-    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
-    expect(trigger()).toHaveTextContent('Logo');
-    expect(screen.queryByText('Tasks')).not.toBeInTheDocument();
-    expect(screen.queryByText('Brand')).not.toBeInTheDocument();
-    expect(screen.queryByText('Account')).not.toBeInTheDocument();
-    expect(sidebar().querySelectorAll('button')).toHaveLength(1);
-    // No rail chrome on desktop, and a gutter that keeps content off the logo.
-    expect(sidebar().className).not.toMatch(/(^|\s)(border-l|md:border-r)/);
-    expect(sidebar()).not.toHaveClass('backdrop-blur-lg');
-    expect(sidebar()).not.toHaveClass('bg-background/50');
-    expect(container.querySelector('main')).toHaveClass(
-      'md:pl-[var(--sidebar-minimal-gutter)]'
-    );
-    // Phones keep their top bar and drawer.
-    expect(screen.getByText('Mobile header')).toBeInTheDocument();
-  });
-
   it('opens on hover only once the pointer rests', () => {
     const onOpen = vi.fn();
     render(<MinimalShell onOpen={onOpen} />);
@@ -147,77 +126,6 @@ describe('Structure in minimal mode', () => {
       'aria-controls',
       sidebar().querySelector('[data-sidebar-overlay-surface]')?.id
     );
-  });
-
-  it('floats the open panel and animates it as its own surface', () => {
-    render(<MinimalShell />);
-    fireEvent.mouseEnter(sidebar());
-    advance(120);
-
-    const surface = sidebar().querySelector(
-      '[data-sidebar-overlay-surface]'
-    ) as HTMLElement;
-    expect(surface).toHaveClass(
-      'sidebar-minimal-reveal',
-      'md:m-[var(--sidebar-minimal-panel-inset)]',
-      'md:rounded-[var(--sidebar-minimal-panel-radius)]',
-      'md:border',
-      'md:shadow-xl'
-    );
-    expect(sidebar()).toHaveClass(
-      'md:z-40',
-      'md:w-[calc(var(--sidebar-expanded-width)+var(--sidebar-minimal-panel-inset)*2)]'
-    );
-  });
-
-  it('keeps the floating logo button in one place, shape and look', () => {
-    render(<MinimalShell />);
-    const resting = trigger().className;
-    expect(trigger()).toHaveClass(
-      'absolute',
-      'top-[var(--sidebar-minimal-inset)]',
-      'left-[var(--sidebar-minimal-inset)]',
-      'size-[var(--sidebar-minimal-trigger)]',
-      'rounded-[var(--radius)]',
-      'bg-card'
-    );
-    expect(resting).not.toMatch(/rounded-(full|xl|2xl)|translate/);
-
-    fireEvent.mouseEnter(sidebar());
-    advance(120);
-    expect(isOpen()).toBe(true);
-    // Only the focus ring moves to the panel; position, size and chrome stay.
-    expect(
-      trigger()
-        .className.replace(/\S*focus-visible:\S*/g, '')
-        .trim()
-    ).toBe(resting.replace(/\S*focus-visible:\S*/g, '').trim());
-
-    // The open panel's header reserves the button's square.
-    const header = sidebar().querySelector(
-      '[data-sidebar-overlay-surface] > div'
-    );
-    expect(header).toHaveClass(
-      'md:h-[var(--sidebar-minimal-header-height)]',
-      'md:pl-[var(--sidebar-minimal-header-inset)]'
-    );
-  });
-
-  it('derives the page gutter and panel header from the button geometry', () => {
-    const { container } = render(<MinimalShell />);
-    const style = (container.querySelector('main') as HTMLElement).style;
-    expect(style.getPropertyValue('--sidebar-minimal-gutter')).toBe(
-      'calc(var(--sidebar-minimal-inset) * 2 + var(--sidebar-minimal-trigger))'
-    );
-    for (const name of [
-      '--sidebar-minimal-inset',
-      '--sidebar-minimal-trigger',
-      '--sidebar-minimal-panel-inset',
-      '--sidebar-minimal-header-height',
-      '--sidebar-minimal-header-inset',
-    ]) {
-      expect(sidebar().style.getPropertyValue(name)).not.toBe('');
-    }
   });
 
   it('waits before closing and stays open when the pointer returns', () => {

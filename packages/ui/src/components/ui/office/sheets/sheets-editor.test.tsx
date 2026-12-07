@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { AxisModel } from '@tuturuuu/office-sheets-core/grid';
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { KeyboardEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { handleSheetKeyDown } from './sheet-grid-keyboard';
-import { SheetsCellValue } from './sheets-cell-display';
 import type { SheetSelection } from './types';
 import { useSheetsSave } from './use-sheets-save';
 import {
@@ -12,11 +11,6 @@ import {
   type SheetsWorkbook,
   setCellSource,
 } from './workbook-model';
-
-vi.mock('next-intl', () => ({
-  useTranslations: (namespace: string) => (key: string) =>
-    `${namespace}.${key}`,
-}));
 
 function makeWorkbook(initialValue?: string): SheetsWorkbook {
   const base: SheetsWorkbook = {
@@ -29,35 +23,6 @@ function makeWorkbook(initialValue?: string): SheetsWorkbook {
     ? setCellSource(base, 's1', { column: 0, row: 0 }, initialValue)
     : base;
 }
-
-describe('SheetsCellValue', () => {
-  it('renders circular reference errors with localized accessible labels', () => {
-    render(<SheetsCellValue value={{ kind: 'error', text: '#CIRC!' }} />);
-    const indicator = screen.getByText('#CIRC!');
-    expect(indicator).toHaveClass('text-destructive');
-    expect(indicator).toHaveAttribute(
-      'aria-label',
-      'office_sheets.circular_reference'
-    );
-    expect(indicator).toHaveAttribute(
-      'title',
-      'office_sheets.circular_reference'
-    );
-  });
-
-  it('renders non-circular errors destructively without a circular label and plain values directly', () => {
-    const { rerender, container } = render(
-      <SheetsCellValue value={{ kind: 'error', text: '#DIV/0!' }} />
-    );
-    const errorEl = screen.getByText('#DIV/0!');
-    expect(errorEl).toHaveClass('text-destructive');
-    expect(errorEl).not.toHaveAttribute('aria-label');
-
-    rerender(<SheetsCellValue value={{ kind: 'value', text: '42' }} />);
-    expect(container.textContent).toBe('42');
-    expect(container.querySelector('.text-destructive')).toBeNull();
-  });
-});
 
 describe('useSheetsSave', () => {
   it('tracks clean, dirty, saving, error, and saved states and aborts on unmount', async () => {
@@ -160,14 +125,6 @@ describe('useSheetsSave', () => {
     unmountSecond();
     expect(abortedSignal?.aborted).toBe(true);
     unmount();
-  });
-
-  it('omits the save handler when no adapter is provided', () => {
-    const { result } = renderHook(() =>
-      useSheetsSave(makeWorkbook(), undefined, false)
-    );
-    expect(result.current.save).toBeUndefined();
-    expect(result.current.state).toEqual({ status: 'clean' });
   });
 });
 

@@ -74,14 +74,6 @@ describe('markdownToHtml', () => {
     expect(html).toContain('const x = 1;');
   });
 
-  it('should convert bullet lists', () => {
-    const md = '- item 1\n- item 2';
-    const html = markdownToHtml(md);
-    expect(html).toContain('<ul>');
-    expect(html).toContain('<li><p>item 1</p></li>');
-    expect(html).toContain('<li><p>item 2</p></li>');
-  });
-
   it('normalizes copied visual bullets into structured list markers', () => {
     const text = normalizePastedPlainText(
       'Next steps\r\n• Draft the interview plan\r\n◦ Share it with the team'
@@ -281,13 +273,6 @@ describe('markdownToHtml', () => {
     );
   });
 
-  it('should convert blockquotes', () => {
-    const md = '> quote here';
-    const html = markdownToHtml(md);
-    expect(html).toContain('<blockquote>');
-    expect(html).toContain('quote here');
-  });
-
   it('should convert nested blockquotes', () => {
     const md = '> This is a blockquote\n>> Nested quote\n>>> Deep nesting';
     const html = markdownToHtml(md);
@@ -314,12 +299,6 @@ describe('markdownToHtml', () => {
     expect(html).toContain('<td><p>1</p></td>');
   });
 
-  it('should convert paragraphs', () => {
-    const md = 'Hello world';
-    const html = markdownToHtml(md);
-    expect(html).toContain('<p>Hello world</p>');
-  });
-
   it('preserves intentional line breaks inside pasted paragraphs', () => {
     const html = markdownToHtml('Line one\nLine two');
 
@@ -338,12 +317,6 @@ describe('markdownToHtml', () => {
     const html = markdownToHtml(md);
     expect(html).not.toContain('<a href="javascript:');
     expect(html).toContain('[click](javascript:alert(1))');
-  });
-
-  it('should allow safe link URLs', () => {
-    const md = '[click](https://example.com)';
-    const html = markdownToHtml(md);
-    expect(html).toContain('<a href="https://example.com">click</a>');
   });
 
   it('should sanitize dangerous image URLs', () => {

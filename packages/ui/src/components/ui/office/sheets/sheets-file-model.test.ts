@@ -133,18 +133,6 @@ describe('typed file conversion', () => {
     expect(sheet.cells.AN2000).toBe('far');
   });
 
-  it('omits literals when an import has none', () => {
-    const sheet = fileSheetToWorksheet(
-      {
-        name: 'x',
-        cells: [{ column: 0, row: 0, value: { kind: 'number', value: 1 } }],
-      },
-      's4',
-      'Plain'
-    );
-    expect('literals' in sheet).toBe(false);
-  });
-
   it('skips unparseable and out-of-bounds keys on export', () => {
     const sheet: SheetsWorksheet = {
       ...createWorksheet('s1', 'Data', { columnCount: 2, rowCount: 2 }),

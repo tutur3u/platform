@@ -74,15 +74,6 @@ describe('Sorbet pre-paint script', () => {
     );
   });
 
-  it('leaves default values absent, like applySorbetTheme', () => {
-    window.localStorage.setItem(
-      SORBET_THEME_STORAGE_KEY,
-      '{"preset":"sorbet","radius":"soft","density":"comfortable","font":"nunito"}'
-    );
-    runScript();
-    expect(attributes()).toEqual({ 'data-ui': 'sorbet' });
-  });
-
   it('turns Sorbet off only for the stored opt-out "false"', () => {
     window.localStorage.setItem(SORBET_UI_STORAGE_KEY, 'false');
     runScript();

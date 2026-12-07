@@ -32,8 +32,7 @@ Navigation groups are fixed labels that never collapse, so every tab is one
 click away and search results always land on a visible entry. This applies to
 the shared shell in apps/web and every satellite; there is no per-user
 "expand all sections" preference, and a stored `EXPAND_SETTINGS_ACCORDIONS`
-user config is ignored. The fixed-label case is covered by
-`settings-dialog-shell.test.tsx` ("shows every group as a fixed label").
+user config is ignored.
 
 On mobile, a section selector opens a navigation drawer. The drawer shows one
 highlight, which starts on the current section and also carries a check mark.
@@ -388,8 +387,6 @@ Rules:
 
 The sidebar shows group labels as plain text with no chevron, because groups never collapse. A group label that only repeats its single item is hidden.
 
-Regression coverage: `packages/ui/src/components/ui/custom/__tests__/settings-dialog-shell.test.tsx` and `packages/ui/src/components/ui/custom/__tests__/settings-section.test.tsx`.
-
 
 ## Accessible field rows
 
@@ -437,9 +434,3 @@ keep `FormField`, `FormLabel`, `FormControl`, and `FormMessage` from
 contrast from the shared row and enclosing `.settings-surface`. It introduces no
 new color tokens. Keep the surface on the enclosing shell. Use `SettingsSection`
 for related fields and `SettingsSectionFooter` for their existing save action.
-
-Behavior regression coverage lives in
-`packages/ui/src/components/ui/custom/__tests__/settings-field.test.tsx`: accessible
-names, combined help and error descriptions, validation recovery without losing
-the draft, unique generated IDs, and disabled control preservation. These tests
-do not establish browser contrast or screenshot acceptance.

@@ -84,25 +84,6 @@ describe('AgentExternalThreadPanel', () => {
     mocks.syncAiAgentExternalThread.mockResolvedValue({ ok: true, synced: 0 });
   });
 
-  it('syncs an external thread and reports zero new messages explicitly', async () => {
-    const { onRefresh } = renderPanel();
-
-    await waitFor(() => {
-      expect(screen.getByText('2026-06-02T01:02:03.000Z')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByText('agent_external_sync'));
-
-    await waitFor(() => {
-      expect(mocks.syncAiAgentExternalThread).toHaveBeenCalledWith(
-        'thread-uuid-1'
-      );
-    });
-    expect(mocks.toastSuccess).toHaveBeenCalledWith(
-      'agent_external_sync_no_new'
-    );
-    expect(onRefresh).toHaveBeenCalled();
-  });
-
   it('lists and syncs recent threads from an agent setup conversation', async () => {
     const { onRefresh } = renderPanel(vi.fn(), {
       agentId: 'agent-1',

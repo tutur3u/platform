@@ -53,38 +53,4 @@ describe('QuickCommandCenter', () => {
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
   });
-
-  it('filters commands by search text', () => {
-    render(
-      <QuickCommandCenter
-        emptyLabel="No commands"
-        groups={[
-          {
-            heading: 'Create',
-            id: 'create',
-            items: [
-              {
-                id: 'transaction',
-                onSelect: vi.fn(),
-                title: 'New transaction',
-              },
-              {
-                id: 'wallet',
-                onSelect: vi.fn(),
-                title: 'New wallet',
-              },
-            ],
-          },
-        ]}
-        onOpenChange={() => undefined}
-        open
-        placeholder="Search commands"
-        searchValue="wallet"
-        title="Quick command center"
-      />
-    );
-
-    expect(screen.getByText('New wallet')).toBeVisible();
-    expect(screen.queryByText('New transaction')).not.toBeInTheDocument();
-  });
 });

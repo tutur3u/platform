@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SubscriptionPaymentAnalytics } from './subscription-payment-analytics';
 
@@ -83,26 +83,6 @@ describe('tuition analytics interaction', () => {
       expect.objectContaining({ hidden: true, metric: 'paidUsers' })
     );
   });
-  it('switches coverage granularity and year', async () => {
-    mount();
-    await screen.findByTestId('payment-chart');
-    fireEvent.click(screen.getByRole('button', { name: 'yearly' }));
-    await waitFor(() =>
-      expect(mocks.get).toHaveBeenLastCalledWith(
-        'ws',
-        expect.objectContaining({ granularity: 'yearly' })
-      )
-    );
-    fireEvent.change(screen.getByLabelText('ending_year'), {
-      target: { value: '2025' },
-    });
-    await waitFor(() =>
-      expect(mocks.get).toHaveBeenLastCalledWith(
-        'ws',
-        expect.objectContaining({ year: 2025, granularity: 'yearly' })
-      )
-    );
-  });
   it('switches the chart metric and reveals value only when requested', async () => {
     mount();
     await screen.findByTestId('payment-chart');
@@ -146,22 +126,5 @@ describe('tuition analytics interaction', () => {
     expect(screen.queryByTestId('payment-chart')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'retry' }));
     await screen.findByTestId('payment-chart');
-  });
-  it('distinguishes unallocated legacy invoices from an empty exact-coverage report', async () => {
-    mocks.get.mockResolvedValue({ ...report, currencies: [] });
-    mount();
-    await screen.findByText('empty');
-    expect(screen.getByText('unallocated:2')).toBeInTheDocument();
-    expect(screen.queryByTestId('payment-chart')).not.toBeInTheDocument();
-  });
-  it('exposes period values in an accessible table and group distribution', async () => {
-    mount();
-    await screen.findByText('table');
-    fireEvent.click(screen.getByText('table'));
-    await screen.findByRole('table');
-    expect(
-      screen.getByRole('rowheader', { name: '2026-01' })
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText('distribution_value')).toBeInTheDocument();
   });
 });

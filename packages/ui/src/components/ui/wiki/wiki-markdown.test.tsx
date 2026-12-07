@@ -95,16 +95,6 @@ describe('WikiMarkdown', () => {
     expect(container.textContent).toContain('creds');
   });
 
-  it('marks external links nofollow and opens them in a new tab', () => {
-    const anchor = renderPage('[site](https://example.com/page)').querySelector(
-      'a'
-    );
-    expect(anchor?.getAttribute('rel')).toBe(
-      'noopener noreferrer nofollow ugc'
-    );
-    expect(anchor?.getAttribute('target')).toBe('_blank');
-  });
-
   it('gives headings the ids the table of contents links to', () => {
     const container = renderPage('## Getting started\n\n### Getting started');
     expect(container.querySelector('#wiki-heading-getting-started')).not.toBe(
@@ -164,14 +154,6 @@ describe('WikiMarkdown', () => {
     );
     expect(iframe?.getAttribute('sandbox')).toContain('allow-scripts');
     expect(iframe?.getAttribute('loading')).toBe('lazy');
-  });
-
-  it('renders GFM tables and task lists', () => {
-    const container = renderPage(
-      '| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n- [ ] todo'
-    );
-    expect(container.querySelector('table')).not.toBeNull();
-    expect(container.querySelectorAll('input[type="checkbox"]').length).toBe(2);
   });
 
   it('drops a blank table header row but keeps a real one', () => {

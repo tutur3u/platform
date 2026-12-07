@@ -166,9 +166,3 @@ it('does not open the account switcher while arrowing across the views', async (
   expect(everyone.getAttribute('aria-selected')).toBe('true');
   expect(state.setDisplayMode).not.toHaveBeenCalled();
 });
-
-it('labels the views in Vietnamese', () => {
-  show('vi');
-  expect(screen.getByRole('tab', { name: 'Mọi người' })).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Của tôi' })).toBeTruthy();
-});

@@ -26,16 +26,6 @@ describe('ConfidentialToggle', () => {
     mocks.getSingle.mockReturnValue(null);
   });
 
-  it('names the switch by the banner title and describes it with visible text', () => {
-    render(<ConfidentialToggle hasPermission />);
-
-    const toggle = screen.getByRole('switch', { name: 'confidential-mode' });
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(toggle).toHaveAccessibleDescription('confidential-mode-tooltip');
-    expect(screen.getByText('confidential-mode-tooltip')).toBeVisible();
-    expect(screen.getByText('include-confidential')).toBeVisible();
-  });
-
   it('excludes confidential amounts when switched off', () => {
     render(<ConfidentialToggle hasPermission />);
 

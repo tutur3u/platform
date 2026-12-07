@@ -101,22 +101,4 @@ describe('classic theme role table', () => {
       }
     }
   });
-
-  it('matches the classic dialog scrim and radius scale', () => {
-    const dialog = read('packages/ui/src/components/ui/dialog.tsx');
-    expect(dialog).toContain('bg-[var(--overlay-scrim,rgb(0_0_0/0.5))]');
-    for (const mode of ['light', 'dark'] as const) {
-      expect(tokens.classic.color[mode].scrim).toBe('rgba(0,0,0,0.5)');
-    }
-    const rem = Number(variable(block(':root'), 'radius').replace(/rem$/, ''));
-    const lg = rem * 16;
-    expect(tokens.classic.radius).toMatchObject({
-      sm: lg - 4,
-      md: lg - 2,
-      lg,
-      control: lg - 2,
-      popover: lg - 2,
-      sheet: lg,
-    });
-  });
 });

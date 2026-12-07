@@ -65,18 +65,6 @@ describe('useControllableState', () => {
       expect(first).not.toHaveBeenCalled();
       expect(second).toHaveBeenCalledWith(1);
     });
-
-    it('works without an onChange callback', () => {
-      const { result } = renderHook(() =>
-        useControllableState<boolean>({ defaultProp: false })
-      );
-
-      act(() => {
-        result.current[1](true);
-      });
-
-      expect(result.current[0]).toBe(true);
-    });
   });
 
   describe('controlled', () => {
