@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { assertApexStopgap } from './apex-stopgap-acceptance.mjs';
 import { readdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -196,6 +197,14 @@ function probeWorker(publicSeo) {
     await t.test(
       'the nested LMS mount qualifies for signed-in acceptance',
       () => assertLmsMount(call, egress, source)
+    );
+    await t.test(
+      'signed-in apex mount pages redirect to learn.tuturuuu.com without loops',
+      () =>
+        assertApexStopgap(
+          call,
+          resolve(dirname(configPath), config.assets.directory, 'assets')
+        )
     );
     await t.test('every rendered asset loads on both hosts', (t) =>
       assertRenderedAssets(
