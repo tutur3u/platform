@@ -117,11 +117,21 @@ function specifiers(program: { body: Node[] }) {
   return found;
 }
 
+/** An `access.server` module specifier, with or without a source extension. */
+const ACCESS_SERVER = /(?:^|\/)access\.server(?:\.[cm]?[jt]sx?)?(?:[?#]|$)/u;
+
+/** Admin names used as identifiers or as string-literal import/export names. */
 const identifiers = (node: unknown) => {
   const names: string[] = [];
   walk(node, (child) => {
     if (child.type === 'Identifier' && ADMIN_NAME.test(String(child.name)))
       names.push(String(child.name));
+    if (child.type === 'ImportSpecifier' || child.type === 'ExportSpecifier')
+      for (const key of ['imported', 'exported', 'local']) {
+        const name = child[key] as Node | undefined;
+        if (name?.type === 'Literal' && ADMIN_NAME.test(String(name.value)))
+          names.push(String(name.value));
+      }
   });
   return names;
 };
@@ -151,7 +161,8 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
           ...specifiers(program)
             .filter(
               ({ value }) =>
-                value?.endsWith('access.server') &&
+                value !== null &&
+                ACCESS_SERVER.test(value) &&
                 path !== `${APP}/src/lib/server-fns.ts`
             )
             .map(() => `${path}: imports access.server`),
@@ -178,9 +189,21 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
       const declaration = node.declaration as Node | undefined;
       if (node.type === 'ImportDeclaration') {
         const source = String((node.source as Node).value);
-        imports[source] = (node.specifiers as Node[])
-          .map((s) => String((s.local as Node).name))
-          .sort();
+        if (source in imports) other.push(`duplicate import ${source}`);
+        const names: string[] = [];
+        for (const s of node.specifiers as Node[]) {
+          const imported = s.imported as Node | undefined;
+          const local = String((s.local as Node).name);
+          // Only `{ name }`: no alias, string name, namespace or default.
+          if (
+            s.type !== 'ImportSpecifier' ||
+            imported?.type !== 'Identifier' ||
+            imported.name !== local
+          )
+            other.push(`${s.type} ${local} from ${source}`);
+          names.push(local);
+        }
+        imports[source] = names.sort();
       } else if (
         node.type === 'ExportNamedDeclaration' &&
         declaration?.type === 'FunctionDeclaration'
@@ -228,12 +251,21 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
         WRITE_NAME.test(String(property?.name))
       )
         offenders.push(`.${String(property?.name)} @${node.start}`);
+      if (node.type === 'Property' && node.computed)
+        offenders.push(`computed property @${node.start}`);
       if (node.type === 'Property' && node.key) {
         const key = node.key as Node;
         if (WRITE_NAME.test(String(key.name ?? key.value)))
           offenders.push(`property ${String(key.name ?? key.value)}`);
       }
       if (node.type === 'ImportExpression') offenders.push('dynamic import');
+      const callee = node.callee as Node | undefined;
+      if (
+        node.type === 'CallExpression' &&
+        callee?.type === 'Identifier' &&
+        callee.name === 'require'
+      )
+        offenders.push(`require @${node.start}`);
     });
     expect(offenders).toEqual([]);
   });
@@ -294,7 +326,14 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
   beforeAll(async () => {
     access = await import('./access.server');
   });
-  const { ACTOR, OTHER_MEMBER, UNRELATED_SECRET, WS } = ROWS;
+  const {
+    ACTOR,
+    ACTOR_PERSONAL,
+    OTHER_MEMBER,
+    OTHER_PERSONAL,
+    UNRELATED_SECRET,
+    WS,
+  } = ROWS;
   const actor = { id: ACTOR, email: 'actor@example.invalid' } as never;
 
   it('membership: one query, the workspace id only, joined to the actor row', async () => {
@@ -304,6 +343,26 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
     expect(result.value).toBe(WS);
     expect(result.queries).toEqual(adminQueries.membership(ACTOR, WS));
     expect(result.returned).not.toContain(OTHER_MEMBER);
+    expect(db.violations).toEqual([]);
+  });
+
+  it('membership by handle and of the personal workspace: same single query, actor-joined', async () => {
+    const byHandle = await run(() =>
+      access.readMemberWorkspaceId('labs', ACTOR, actor)
+    );
+    expect(byHandle.value).toBe(WS);
+    expect(byHandle.queries).toEqual(
+      adminQueries.membershipByHandle(ACTOR, 'labs')
+    );
+    const personal = await run(() =>
+      access.readMemberWorkspaceId('personal', ACTOR, actor)
+    );
+    expect(personal.value).toBe(ACTOR_PERSONAL);
+    expect(personal.queries).toEqual(adminQueries.membershipPersonal(ACTOR));
+    for (const result of [byHandle, personal]) {
+      expect(result.returned).not.toContain(OTHER_MEMBER);
+      expect(result.returned).not.toContain(OTHER_PERSONAL);
+    }
     expect(db.violations).toEqual([]);
   });
 
@@ -334,7 +393,8 @@ describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () =
 
   it('landing: the actor membership rows only', async () => {
     const result = await run(() => access.listMemberWorkspaceIds(ACTOR));
-    expect(result.value).toEqual([WS]);
+    expect(result.value).toEqual([WS, ACTOR_PERSONAL]);
+    expect(result.returned).not.toContain(OTHER_PERSONAL);
     expect(result.queries).toEqual(adminQueries.landing(ACTOR));
     expect(db.violations).toEqual([]);
   });

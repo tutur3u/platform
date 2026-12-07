@@ -18,10 +18,20 @@ export const ROWS = {
   OTHER_MEMBER: '55555555-5555-4555-8555-555555555555',
   CREATOR: '44444444-4444-4444-8444-444444444444',
   WS: '33333333-3333-4333-8333-333333333333',
+  ACTOR_PERSONAL: '66666666-6666-4666-8666-666666666666',
+  OTHER_PERSONAL: '77777777-7777-4777-8777-777777777777',
   UNRELATED_SECRET: `unrelated-secret-${'7c'.repeat(12)}`,
 } as const;
 
-const { ACTOR, OTHER_MEMBER, CREATOR, WS, UNRELATED_SECRET } = ROWS;
+const {
+  ACTOR,
+  OTHER_MEMBER,
+  CREATOR,
+  WS,
+  ACTOR_PERSONAL,
+  OTHER_PERSONAL,
+  UNRELATED_SECRET,
+} = ROWS;
 type Row = Record<string, unknown>;
 
 const MEMBERS: Row[] = [
@@ -32,6 +42,19 @@ const MEMBERS: Row[] = [
     type: 'MEMBER',
     created_at: '2026-01-02',
   },
+  // Personal workspaces sort after WS so the landing order stays WS first.
+  {
+    ws_id: ACTOR_PERSONAL,
+    user_id: ACTOR,
+    type: 'MEMBER',
+    created_at: '2026-02-01',
+  },
+  {
+    ws_id: OTHER_PERSONAL,
+    user_id: OTHER_MEMBER,
+    type: 'MEMBER',
+    created_at: '2026-02-02',
+  },
 ];
 const TABLES: Record<string, Row[]> = {
   workspaces: [
@@ -41,6 +64,22 @@ const TABLES: Record<string, Row[]> = {
       name: 'Labs',
       personal: false,
       creator_id: CREATOR,
+    },
+    // The other member's personal workspace comes first, so a personal
+    // lookup without the actor filter returns it.
+    {
+      id: OTHER_PERSONAL,
+      handle: null,
+      name: 'Other',
+      personal: true,
+      creator_id: OTHER_MEMBER,
+    },
+    {
+      id: ACTOR_PERSONAL,
+      handle: null,
+      name: 'Mine',
+      personal: true,
+      creator_id: ACTOR,
     },
   ],
   workspace_members: MEMBERS,
@@ -207,6 +246,12 @@ export function recordingClient(db: DbState, schema = 'public'): unknown {
 export const adminQueries = {
   membership: (actor: string, ws: string) => [
     `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(id, ${ws}) limit(1)`,
+  ],
+  membershipByHandle: (actor: string, handle: string) => [
+    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(handle, ${handle}) limit(1)`,
+  ],
+  membershipPersonal: (actor: string) => [
+    `workspaces select(id, workspace_members!inner()) eq(workspace_members.user_id, ${actor}) eq(personal, true) limit(1)`,
   ],
   flag: (_actor: string, ws: string) => [
     `workspace_secrets select(name, value) eq(ws_id, ${ws}) in(name, [research_app]) order(created_at)`,
