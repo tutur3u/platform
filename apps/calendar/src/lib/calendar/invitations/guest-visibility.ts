@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { readWorkspaceSecretValues } from '@tuturuuu/utils/workspace-secrets/read';
 import type { GuestRow } from './context';
 
 /**
@@ -9,15 +10,12 @@ export async function hidesMemberEmails(
   sbAdmin: TypedSupabaseClient,
   wsId: string
 ) {
-  const { data, error } = await sbAdmin
-    .from('workspace_secrets')
-    .select('name')
-    .eq('ws_id', wsId)
-    .eq('name', 'HIDE_MEMBER_EMAIL')
-    .eq('value', 'true')
-    .limit(1);
-  if (error) throw error;
-  return (data?.length ?? 0) > 0;
+  // The shared reader throws on a failed read or an empty workspace ID, so
+  // callers fail closed.
+  const rows = await readWorkspaceSecretValues(sbAdmin, wsId, [
+    'HIDE_MEMBER_EMAIL',
+  ]);
+  return rows.some((row) => row.value === 'true');
 }
 
 /** What a caller may see of member and contact addresses in a workspace. */

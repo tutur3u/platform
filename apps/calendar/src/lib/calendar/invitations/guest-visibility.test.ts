@@ -6,13 +6,17 @@ import {
   visibleGuestEmail,
 } from './guest-visibility';
 
-function secrets(rows: Array<{ name: string }>, error: unknown = null) {
+function secrets(
+  rows: Array<{ name: string; value: string }>,
+  error: unknown = null
+) {
   const calls: unknown[][] = [];
   const query = {
     select: (...args: unknown[]) => (calls.push(['select', ...args]), query),
     eq: (...args: unknown[]) => (calls.push(['eq', ...args]), query),
-    limit: async (...args: unknown[]) => {
-      calls.push(['limit', ...args]);
+    in: (...args: unknown[]) => (calls.push(['in', ...args]), query),
+    order: async (...args: unknown[]) => {
+      calls.push(['order', ...args]);
       return { data: error ? null : rows, error };
     },
   };
@@ -23,26 +27,39 @@ function secrets(rows: Array<{ name: string }>, error: unknown = null) {
 }
 
 describe('hidesMemberEmails', () => {
-  it('reads only the enabled HIDE_MEMBER_EMAIL secret of the workspace', async () => {
-    const { client, calls } = secrets([{ name: 'HIDE_MEMBER_EMAIL' }]);
+  it('reads the workspace HIDE_MEMBER_EMAIL secret through the shared reader', async () => {
+    const { client, calls } = secrets([
+      { name: 'HIDE_MEMBER_EMAIL', value: 'true' },
+    ]);
     await expect(hidesMemberEmails(client, 'ws')).resolves.toBe(true);
     expect(calls).toEqual([
       ['from', 'workspace_secrets'],
-      ['select', 'name'],
+      ['select', 'name, value'],
       ['eq', 'ws_id', 'ws'],
-      ['eq', 'name', 'HIDE_MEMBER_EMAIL'],
-      ['eq', 'value', 'true'],
-      ['limit', 1],
+      ['in', 'name', ['HIDE_MEMBER_EMAIL']],
+      ['order', 'created_at', { ascending: false }],
     ]);
   });
 
-  it('shows addresses without the secret and throws on a failed read', async () => {
+  it('hides addresses only when the secret is true', async () => {
     await expect(hidesMemberEmails(secrets([]).client, 'ws')).resolves.toBe(
       false
     );
     await expect(
+      hidesMemberEmails(
+        secrets([{ name: 'HIDE_MEMBER_EMAIL', value: 'false' }]).client,
+        'ws'
+      )
+    ).resolves.toBe(false);
+  });
+
+  it('throws on a failed read or an empty workspace ID', async () => {
+    await expect(
       hidesMemberEmails(secrets([], new Error('down')).client, 'ws')
     ).rejects.toThrow('down');
+    const { client, calls } = secrets([]);
+    await expect(hidesMemberEmails(client, ' ')).rejects.toThrow();
+    expect(calls).toEqual([]);
   });
 });
 
@@ -53,7 +70,7 @@ describe('loadGuestEmailPolicy', () => {
   ) {
     const rpc = vi.fn(async () => permission);
     const { client: base } = secrets(
-      hidden ? [{ name: 'HIDE_MEMBER_EMAIL' }] : []
+      hidden ? [{ name: 'HIDE_MEMBER_EMAIL', value: 'true' }] : []
     );
     return {
       rpc,
