@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Ellipsis, Send, Users } from '@tuturuuu/icons';
+import { ArrowLeft, Ellipsis, Send, Square, Users } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
@@ -21,14 +21,16 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { LiveBadge } from '../components/live-activities-section';
 import { useLiveActivities } from '../hooks/use-live-activities';
+import { useActivityStopControl } from './activity-stop';
 
 const iconButton = 'size-8 shrink-0 rounded-full pointer-coarse:size-11';
 
 /**
  * A live activity's header: Live, how many people are in it, and for whoever
- * runs it, Send invite again and Close for everyone behind a confirmation.
- * Back to call closes it for this person only; it stays live. Renders
- * nothing for an activity that is not live.
+ * runs it, Send invite again and Close for everyone behind a confirmation. A
+ * host or co-host also gets Stop and close for everyone while a poll or
+ * attempt runs, which ends it first. Back to call closes it for this person
+ * only; it stays live. Renders nothing for an activity that is not live.
  */
 export function LiveActivityHeader({
   activityId,
@@ -43,7 +45,9 @@ export function LiveActivityHeader({
   onCloseForEveryone?: (activityId: string) => void | Promise<boolean>;
 }) {
   const t = useTranslations('meet.call.activities');
+  const stageT = useTranslations('meet.call.stage_layout');
   const live = useLiveActivities();
+  const stop = useActivityStopControl(activityId, title);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const entry = live?.entryOf(activityId);
@@ -112,6 +116,16 @@ export function LiveActivityHeader({
               <Users aria-hidden="true" />
               {t('close_for_everyone')}
             </DropdownMenuItem>
+            {onCloseForEveryone && stop.stopAndClose && (
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={stop.stopping}
+                onSelect={stop.stopAndClose}
+              >
+                <Square aria-hidden="true" />
+                {stageT('stop_and_close_for_everyone')}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
