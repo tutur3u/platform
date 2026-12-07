@@ -33,6 +33,11 @@ audience: developers
   member emails; otherwise the request fails with `contact_email_hidden`. The
   guest list API shows a contact's address under the same condition, matching
   the people search.
+- One guest per address: a member entry wins over a contact, and a contact
+  over a typed address. When any address is hidden from the caller, an add
+  reports the number of distinct guests asked for and counts a match with an
+  existing guest as queued, so a typed address that equals a hidden guest's
+  address answers like a new one (`guests-add.test.ts`).
 - Each event has at most 100 guests (database trigger), and a request adds at
   most 50.
 - The organizer is a guest row with `is_organizer` and RSVP `accepted`.
