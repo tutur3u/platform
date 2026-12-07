@@ -65,6 +65,7 @@ export const WORKSPACE_SECRETS_DIRECT_READERS = [
   'packages/education-core/src/education/access.ts',
   'packages/education-core/src/tulearn/access.ts',
   'packages/email-service/src/workspace-rate-limits.ts',
+  'packages/internal-api/src/resource-grants-flags.ts',
   'packages/internal-api/src/workspace-configs.ts',
   'packages/inventory-core/src/lib/rate-limit.ts',
   'packages/meet-core/src/features/meeting-ai/server/followup-members.ts',

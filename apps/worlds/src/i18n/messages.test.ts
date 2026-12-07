@@ -49,6 +49,7 @@ describe('Worlds message bundles', () => {
       'hub',
       'labs',
       'mind',
+      'share-with-workspace',
       'shell',
       'studio',
     ]);
