@@ -16,6 +16,7 @@ import {
 } from '@tuturuuu/start-bridge/start/app-config';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
+import { createCspReportSink } from './csp-report';
 import {
   ownsResearchPath,
   RESEARCH_BASE,
@@ -38,6 +39,7 @@ const mounts = {
   unknownHost: 'reject',
 } as const;
 const render = createBridgeStartHandler();
+const cspReport = createCspReportSink(collectDocumentSecurityReport);
 // Research is staff and partner only: never indexed.
 const policy = createRootResponsePolicy<ResearchEnvironment>({
   seo: () => 'noindex, nofollow',
@@ -60,7 +62,7 @@ async function handleRequest(
 
   const build = workerBuildInfo(routed, 'research');
   const path = new URL(routed.url).pathname;
-  if (path === CSP_REPORT_PATH) return collectDocumentSecurityReport(request);
+  if (path === CSP_REPORT_PATH) return cspReport(request);
   const nonce = createNonce();
   const response = policy(build ?? (await renderApp()), {
     request,
