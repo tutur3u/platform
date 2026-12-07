@@ -1,0 +1,27 @@
+{
+  "worker": "tuturuuu-research",
+  "bindings": [
+    { "name": "ASSETS", "type": "assets", "source": "emitted" },
+    {
+      "name": "TUTURUUU_NOINDEX",
+      "type": "plain_text",
+      "text": "1",
+      "source": "emitted"
+    },
+    {
+      "name": "NEXT_PUBLIC_SUPABASE_URL",
+      "type": "secret_text",
+      "source": "provisioned"
+    },
+    {
+      "name": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "type": "secret_text",
+      "source": "provisioned"
+    },
+    {
+      "name": "SUPABASE_SECRET_KEY",
+      "type": "secret_text",
+      "source": "provisioned"
+    }
+  ]
+}

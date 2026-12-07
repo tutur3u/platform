@@ -11,6 +11,7 @@ import {
   checkSignInRedirect,
   checkWorkerBindings,
   LEGACY_HOST_CASES,
+  RESEARCH_WORKER_BINDINGS,
   UNRELATED_HOST_PATHS,
 } from './research-cutover-checks.mjs';
 import { readback } from './research-cutover-readback.mjs';
@@ -243,12 +244,35 @@ describe('Research build identity readback', () => {
 
 describe('Research Worker bindings readback', () => {
   const version = (bindings) => ({ result: { resources: { bindings } } });
-  const base = [
+  const emitted = [
     { name: 'ASSETS', type: 'assets' },
     { name: 'TUTURUUU_NOINDEX', type: 'plain_text', text: '1' },
   ];
+  const secrets = [
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+    'SUPABASE_SECRET_KEY',
+  ].map((name) => ({ name, type: 'secret_text' }));
+  const base = [...emitted, ...secrets];
 
-  it('accepts exactly ASSETS and TUTURUUU_NOINDEX', () => {
+  it('names exactly the SR-4 inventory', () => {
+    assert.deepEqual(
+      RESEARCH_WORKER_BINDINGS.map(({ name, type, source }) => [
+        name,
+        type,
+        source,
+      ]),
+      [
+        ['ASSETS', 'assets', 'emitted'],
+        ['TUTURUUU_NOINDEX', 'plain_text', 'emitted'],
+        ['NEXT_PUBLIC_SUPABASE_URL', 'secret_text', 'provisioned'],
+        ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'secret_text', 'provisioned'],
+        ['SUPABASE_SECRET_KEY', 'secret_text', 'provisioned'],
+      ]
+    );
+  });
+
+  it('accepts exactly the inventory', () => {
     assert.deepEqual(checkWorkerBindings(version(base)), []);
   });
 
@@ -257,14 +281,70 @@ describe('Research Worker bindings readback', () => {
       checkWorkerBindings(version([...base, { name: 'DB', type: 'd1' }])),
       ['unexpected binding DB (d1)']
     );
-    assert.deepEqual(checkWorkerBindings(version([base[0]])), [
-      'missing binding TUTURUUU_NOINDEX',
-    ]);
     assert.deepEqual(
-      checkWorkerBindings(version([base[0], { ...base[1], text: '0' }])),
+      checkWorkerBindings(
+        version([
+          ...base,
+          { name: 'TUTURUUU_APP_COORDINATION_SECRET', type: 'secret_text' },
+        ])
+      ),
+      ['unexpected binding TUTURUUU_APP_COORDINATION_SECRET (secret_text)']
+    );
+    assert.deepEqual(
+      checkWorkerBindings(
+        version(base.filter(({ name }) => name !== 'TUTURUUU_NOINDEX'))
+      ),
+      ['missing binding TUTURUUU_NOINDEX']
+    );
+    assert.deepEqual(
+      checkWorkerBindings(
+        version(base.filter(({ name }) => name !== 'SUPABASE_SECRET_KEY'))
+      ),
+      ['missing binding SUPABASE_SECRET_KEY']
+    );
+    assert.deepEqual(
+      checkWorkerBindings(
+        version(
+          base.map((binding) =>
+            binding.name === 'SUPABASE_SECRET_KEY'
+              ? { ...binding, type: 'plain_text', text: 'x' }
+              : binding
+          )
+        )
+      ),
+      ['SUPABASE_SECRET_KEY is plain_text, expected secret_text']
+    );
+    assert.deepEqual(
+      checkWorkerBindings(
+        version(
+          base.map((b) =>
+            b.name === 'TUTURUUU_NOINDEX' ? { ...b, text: '0' } : b
+          )
+        )
+      ),
       ['TUTURUUU_NOINDEX is not 1']
     );
     assert.deepEqual(checkWorkerBindings({}), ['version has no bindings list']);
+  });
+
+  it('before provisioning, secrets may be absent but never mistyped', () => {
+    const optional = { provisioned: 'optional' };
+    assert.deepEqual(checkWorkerBindings(version(emitted), optional), []);
+    assert.deepEqual(checkWorkerBindings(version(base), optional), []);
+    assert.deepEqual(checkWorkerBindings(version([emitted[0]]), optional), [
+      'missing binding TUTURUUU_NOINDEX',
+    ]);
+    assert.deepEqual(
+      checkWorkerBindings(
+        version([
+          ...emitted,
+          { name: 'SUPABASE_SECRET_KEY', type: 'plain_text' },
+        ]),
+        optional
+      ),
+      ['SUPABASE_SECRET_KEY is plain_text, expected secret_text']
+    );
+    assert.equal(checkWorkerBindings(version(emitted)).length, 3);
   });
 
   it('admits the Trusted Types switch and acknowledged extras only when named', () => {
@@ -327,6 +407,12 @@ describe('Research readback plan', () => {
           bindings: [
             { name: 'ASSETS', type: 'assets' },
             { name: 'TUTURUUU_NOINDEX', type: 'plain_text', text: '1' },
+            { name: 'NEXT_PUBLIC_SUPABASE_URL', type: 'secret_text' },
+            {
+              name: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+              type: 'secret_text',
+            },
+            { name: 'SUPABASE_SECRET_KEY', type: 'secret_text' },
           ],
         },
       }),

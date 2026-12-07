@@ -109,6 +109,36 @@ class ResearchArtifactTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     artifact.validate_output(app)
 
+    def test_binding_inventory_is_the_sr4_list(self):
+        inventory = json.loads(SCRIPT.with_name("research-worker-bindings.json").read_text())
+        self.assertEqual(inventory["worker"], "tuturuuu-research")
+        self.assertEqual(
+            [(b["name"], b["type"], b["source"]) for b in inventory["bindings"]],
+            [
+                ("ASSETS", "assets", "emitted"),
+                ("TUTURUUU_NOINDEX", "plain_text", "emitted"),
+                ("NEXT_PUBLIC_SUPABASE_URL", "secret_text", "provisioned"),
+                ("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "secret_text", "provisioned"),
+                ("SUPABASE_SECRET_KEY", "secret_text", "provisioned"),
+            ],
+        )
+        self.assertEqual(wrapper.PROVISIONED_SECRETS, ("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"))
+        self.assertEqual(wrapper.EMITTED_VARS, artifact.IDENTITY["vars"])
+        self.assertIs(artifact.validate_output, wrapper.validate_output)
+
+    def test_a_provisioned_secret_never_ships_in_the_emitted_config(self):
+        for name in wrapper.PROVISIONED_SECRETS:
+            for key, value in (
+                ("vars", {"TUTURUUU_NOINDEX": "1", name: "x"}),
+                ("define", {"process.env." + name: '"x"'}),
+                ("secrets", {"required": [name]}),
+            ):
+                with self.subTest(secret=name, field=key):
+                    app, config = self.fixture()
+                    self.save(app, {**config, key: value})
+                    with self.assertRaisesRegex(ValueError, "provisioned secret named in emitted config: " + name):
+                        artifact.validate_output(app)
+
 
 if __name__ == "__main__":
     unittest.main()

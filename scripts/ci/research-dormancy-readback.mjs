@@ -3,7 +3,8 @@
 // (RESEARCH_ROUTING_ENABLED is not "true"). It proves the dormant state after
 // the first publication and after every promotion: no Research surface,
 // legacy host or workspace path reaches the Research Worker or redirects into
-// it, and the Worker's bindings stay exactly ASSETS and TUTURUUU_NOINDEX. It
+// it, and the Worker's bindings stay inside the SR-4 inventory
+// (research-worker-bindings.json; provisioned secrets may still be absent). It
 // sends only signed-out GET requests and reads a Workers version JSON the
 // operator captured, so it never holds a token. With --gateway-config it also
 // reads the gateway deploy config the CI deploy built (the `write` output of
@@ -124,7 +125,8 @@ export async function dormancyReadback({
   await run(
     'worker-bindings',
     readVersion
-      ? async () => checkWorkerBindings(await readVersion())
+      ? async () =>
+          checkWorkerBindings(await readVersion(), { provisioned: 'optional' })
       : async () => ['missing input --version-json']
   );
   await run(

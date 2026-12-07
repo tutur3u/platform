@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 // Pure checks for the Research cutover readback (research-cutover-readback.mjs).
 // Each check takes a recorded response and returns a list of problems; an
 // empty list passes. Nothing here touches the network, so the expectations are
@@ -274,29 +276,50 @@ export function checkLandingRedirect({ status, location }) {
 }
 
 /**
- * The Worker's bindings: exactly ASSETS and TUTURUUU_NOINDEX="1", plus the
- * Trusted Types switch when it is enforced and any separately acknowledged
- * extra (`NAME:type`). Accepts the versions API envelope or its result.
+ * The Worker's binding inventory (Security Desk SR-4): ASSETS and
+ * TUTURUUU_NOINDEX from the emitted config, and the provisioned secrets the
+ * sign-in path reads. Names and types only; values never leave the provider.
+ */
+export const RESEARCH_WORKER_BINDINGS = Object.freeze(
+  JSON.parse(
+    readFileSync(new URL('./research-worker-bindings.json', import.meta.url))
+  ).bindings.map((binding) => Object.freeze(binding))
+);
+
+/**
+ * The Worker's bindings: exactly the SR-4 inventory, plus the Trusted Types
+ * switch when it is enforced and any separately acknowledged extra
+ * (`NAME:type`). Emitted bindings are always required. Provisioned secrets
+ * are required when `provisioned` is `required` (the live readback); before
+ * provisioning (`optional`, the dormancy readback) each may be absent but
+ * never of another type. Accepts the versions API envelope or its result.
  */
 export function checkWorkerBindings(
   version,
-  { trustedTypes = 'report-only', allowed = [] } = {}
+  { trustedTypes = 'report-only', allowed = [], provisioned = 'required' } = {}
 ) {
   const result = version?.result ?? version;
   const bindings = result?.resources?.bindings ?? result?.bindings;
   if (!Array.isArray(bindings)) return ['version has no bindings list'];
-  const expected = new Map([
-    ['ASSETS', { type: 'assets' }],
-    ['TUTURUUU_NOINDEX', { type: 'plain_text', text: '1' }],
-  ]);
+  const expected = new Map(
+    RESEARCH_WORKER_BINDINGS.map(({ name, type, text, source }) => [
+      name,
+      {
+        type,
+        text,
+        required: source === 'emitted' || provisioned === 'required',
+      },
+    ])
+  );
   if (trustedTypes === 'enforce')
     expected.set('TTR_TRUSTED_TYPES_RESEARCH', {
       type: 'plain_text',
       text: 'enforce',
+      required: true,
     });
   for (const entry of allowed) {
     const [name, type] = entry.split(':');
-    expected.set(name, { type });
+    expected.set(name, { type, required: true });
   }
   const problems = [];
   const names = new Set();
@@ -314,8 +337,8 @@ export function checkWorkerBindings(
     if (want.text !== undefined && binding.text !== want.text)
       problems.push(`${binding.name} is not ${want.text}`);
   }
-  for (const name of expected.keys())
-    if (!names.has(name)) problems.push(`missing binding ${name}`);
+  for (const [name, { required }] of expected)
+    if (required && !names.has(name)) problems.push(`missing binding ${name}`);
   return problems;
 }
 

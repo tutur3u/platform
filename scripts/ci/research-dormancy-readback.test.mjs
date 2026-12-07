@@ -111,6 +111,32 @@ describe('Research dormancy readback', () => {
       assert.ok(DORMANT_URLS.includes(`https://research.tuturuuu.com${path}`));
   });
 
+  it('accepts the provisioned SR-4 secrets before routing turns on', async () => {
+    const receipt = await dormancyReadback({
+      read: web,
+      ...inputs,
+      readVersion: async () => ({
+        result: {
+          resources: {
+            bindings: [
+              ...version.result.resources.bindings,
+              { name: 'NEXT_PUBLIC_SUPABASE_URL', type: 'secret_text' },
+              {
+                name: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+                type: 'secret_text',
+              },
+              { name: 'SUPABASE_SECRET_KEY', type: 'secret_text' },
+            ],
+          },
+        },
+      }),
+    });
+    assert.deepEqual(
+      receipt.checks.filter((check) => !check.ok).map((check) => check.name),
+      []
+    );
+  });
+
   it('fails when the Worker gains a binding', async () => {
     const receipt = await dormancyReadback({
       read: web,
