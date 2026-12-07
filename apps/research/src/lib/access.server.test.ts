@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import type { LookupStandIns } from './testing/access-harness';
 
 const mocks = vi.hoisted(() => ({
   getSatelliteAppSessionUser: vi.fn(),
@@ -30,8 +32,17 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.getFeatureFlag,
 }));
 
+// The access adapter's membership and flag queries are answered from the
+// getWorkspace and getFeatureFlag stand-ins; other tables reach the test's
+// own admin fake.
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: mocks.createAdminClient,
+  createAdminClient: async (...args: unknown[]) => {
+    const { lookupAdminClient } = await import('./testing/access-harness');
+    return lookupAdminClient(
+      mocks as unknown as LookupStandIns,
+      await mocks.createAdminClient(...args)
+    );
+  },
 }));
 
 vi.mock('@tanstack/react-router', () => ({
@@ -139,9 +150,10 @@ describe('readResearchAccess (server membership adapter)', () => {
       user: MEMBER_USER,
     });
     expect(mocks.getSatelliteAppSessionUser).toHaveBeenCalledWith('research');
-    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+    // 'internal' resolves to the root workspace id; only the actor id is sent.
+    expect(mocks.getWorkspace).toHaveBeenCalledWith(ROOT_WORKSPACE_ID, {
       useAdmin: true,
-      user: MEMBER_USER,
+      user: { id: MEMBER_USER.id },
     });
     expect(mocks.getFeatureFlag).toHaveBeenCalledWith(
       'ws-uuid-1',
@@ -160,9 +172,10 @@ describe('readResearchAccess (server membership adapter)', () => {
       access: { kind: 'not-found' },
       user: OUTSIDER_USER,
     });
-    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+    // 'internal' resolves to the root workspace id; only the actor id is sent.
+    expect(mocks.getWorkspace).toHaveBeenCalledWith(ROOT_WORKSPACE_ID, {
       useAdmin: true,
-      user: OUTSIDER_USER,
+      user: { id: OUTSIDER_USER.id },
     });
     expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
   });
@@ -236,9 +249,10 @@ describe('readResearchAccess (server membership adapter)', () => {
       workspaceId: 'ws-uuid-1',
     });
     expect(mocks.getSatelliteAppSessionUser).not.toHaveBeenCalled();
-    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+    // 'internal' resolves to the root workspace id; only the actor id is sent.
+    expect(mocks.getWorkspace).toHaveBeenCalledWith(ROOT_WORKSPACE_ID, {
       useAdmin: true,
-      user: MEMBER_USER,
+      user: { id: MEMBER_USER.id },
     });
   });
 });

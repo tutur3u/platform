@@ -1,122 +1,245 @@
 /**
- * The Research Worker holds a dedicated Supabase secret key. Its admin client
- * is read-only and limited to three access lookups (membership, the
- * research_app flag, permissions), reached only from four functions in
- * access.server.ts, each bound to the verified actor. A new admin call site
- * needs its own Security Desk ACK and fails here first.
+ * SR-2 / SR-6: the Research Worker holds a dedicated Supabase secret key. Its
+ * admin client is read-only and limited to three access lookups
+ * (membership, the research_app flag, permissions), reached only from four
+ * functions in access.server.ts, each bound to the verified actor. The
+ * static half parses every Research source (the app and the research-*
+ * packages it ships) with a real parser; the dynamic half runs the real
+ * lookups over a recording database and pins every query they issue. A new
+ * admin call site, column, filter or query needs its own Security Desk ACK
+ * and fails here first.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { parseSync } from 'vite';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { adminQueries, type DbState, ROWS } from './testing/admin-recorder';
 
-const APP = fileURLToPath(new URL('../../', import.meta.url));
-const ACCESS = 'src/lib/access.server.ts';
+const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
+const APP = 'apps/research';
+const ACCESS = `${APP}/src/lib/access.server.ts`;
+const ROOTS = [
+  `${APP}/src`,
+  `${APP}/cloudflare`,
+  'packages/research-core/src',
+  'packages/research-ui/src',
+];
 
 /** Function -> the admin-reaching names it alone may use. */
 const ADMIN_FUNCTIONS: Record<string, readonly string[]> = {
-  readResearchAccess: ['getFeatureFlag'],
-  readMemberWorkspaceId: ['getWorkspace', 'useAdmin'],
+  readResearchAccess: ['createAdminClient', 'readWorkspaceSecretValues'],
+  readMemberWorkspaceId: ['createAdminClient'],
   listMemberWorkspaceIds: ['createAdminClient'],
   readCanManageSettings: ['getPermissions'],
 };
 const ACCESS_EXPORTS = ['readResearchUser', ...Object.keys(ADMIN_FUNCTIONS)];
+const ACCESS_IMPORTS: Record<string, readonly string[]> = {
+  '@tuturuuu/satellite/auth': ['getSatelliteAppSessionUser'],
+  '@tuturuuu/supabase/next/server': ['createAdminClient'],
+  '@tuturuuu/utils/constants': [
+    'PERSONAL_WORKSPACE_SLUG',
+    'resolveWorkspaceId',
+  ],
+  '@tuturuuu/utils/workspace-helper': ['getPermissions'],
+  '@tuturuuu/utils/workspace-secrets/read': ['readWorkspaceSecretValues'],
+  './access': ['ResearchAccess', 'resolveResearchAccess'],
+  './landing': ['canManageResearchSettings', 'LANDING_CANDIDATE_LIMIT'],
+};
+/** Modules that create or reach a privileged Supabase client. */
+const ADMIN_MODULE =
+  /^(?:@tuturuuu\/supabase\/(?:next\/(?:server|secret-env)|request\/server)|@supabase\/(?:supabase-js|ssr)|@tuturuuu\/utils\/(?:workspace-helper|feature-flags|workspace-secrets))(?:\/|$)/u;
+/** Identifiers that create or reach a privileged client or its key. */
+const ADMIN_NAME =
+  /^(?:createAdminClient|createDynamicAdminClient|createClient|createServerClient|createBrowserClient|useAdmin|forceAdmin|getWorkspace|getWorkspaces|getWorkspaceUser|getPermissions|getFeatureFlags?|requireFeatureFlags|isAnyFeatureFlagEnabled|areFeatureFlagsEnabled|verifySecret|verifyHasSecrets|getSecrets?|readWorkspaceSecretValues|getWorkspaceConfig|getWorkspaceTier|SUPABASE_SECRET_KEY|checkSecretEnvVariables)$/u;
+/** Member names that write, call an RPC, reach storage or an unverified session. */
+const WRITE_NAME =
+  /^(?:insert|update|upsert|delete|rpc|storage|functions|auth|schema|getSession)$/u;
 
-/** Names that reach the admin client directly or through a shared helper. */
-const ADMIN_REACH =
-  /\b(?:createAdminClient|useAdmin|forceAdmin|getWorkspace|getWorkspaces|getPermissions|getFeatureFlags?|areFeatureFlagsEnabled|verifySecret|getSecrets?|SUPABASE_SECRET_KEY|checkSecretEnvVariables)\b|@tuturuuu\/supabase\/next\/(?:server|secret-env)|@tuturuuu\/utils\/(?:workspace-helper|feature-flags|workspace-secrets)/gu;
-const reachesAdmin = (line: string) =>
-  new RegExp(ADMIN_REACH.source, 'u').test(line);
-const ALLOWED_IMPORTS = [
-  "import { createAdminClient } from '@tuturuuu/supabase/next/server';",
-  "import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';",
-  "import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';",
-];
-const WRITES =
-  /\.(?:insert|update|upsert|delete|rpc)\s*\(|\.(?:storage|functions|auth\.admin)\b|getSession\s*\(/u;
+type Node = { type: string; start: number; [key: string]: unknown };
 
-function sources(dir: string): string[] {
-  return readdirSync(join(APP, dir), { recursive: true, encoding: 'utf8' })
-    .map((name) => join(dir, name))
-    .filter(
-      (path) =>
-        /\.(?:ts|tsx|mts|mjs)$/u.test(path) &&
-        !/\.test\.|\.runtime\.|\/testing\//u.test(path) &&
-        !path.endsWith('.d.mts')
-    );
+function walk(node: unknown, visit: (node: Node) => void) {
+  if (Array.isArray(node)) for (const item of node) walk(item, visit);
+  else if (node && typeof node === 'object') {
+    if (typeof (node as Node).type === 'string') visit(node as Node);
+    for (const value of Object.values(node)) walk(value, visit);
+  }
 }
 
-/** Top-level function bodies of access.server.ts, by name. */
-function functionBodies(source: string): Map<string, string> {
-  const starts = [
-    ...source.matchAll(/^export (?:async )?function (\w+)\(/gmu),
-  ].map((match) => ({ name: match[1] as string, index: match.index ?? 0 }));
-  return new Map(
-    starts.map(({ name, index }, i) => [
-      name,
-      source.slice(index, starts[i + 1]?.index ?? source.length),
-    ])
+function parse(path: string) {
+  const result = parseSync(path, readFileSync(join(REPO, path), 'utf8'));
+  expect(result.errors, path).toEqual([]);
+  return result.program as unknown as { body: Node[] };
+}
+
+function sources(): string[] {
+  return ROOTS.flatMap((root) =>
+    readdirSync(join(REPO, root), { recursive: true, encoding: 'utf8' })
+      .map((name) => `${root}/${name}`)
+      .filter(
+        (path) =>
+          /\.(?:[cm]?[jt]sx?)$/u.test(path) &&
+          !/\.d\.[cm]?ts$|\.test\.|\.runtime\.|\/testing\//u.test(path)
+      )
   );
 }
 
+/** Module specifiers a file loads: static, re-exported, dynamic or required. */
+function specifiers(program: { body: Node[] }) {
+  const found: { value: string | null; node: Node }[] = [];
+  walk(program, (node) => {
+    const source = node.source as Node | undefined;
+    if (
+      (node.type === 'ImportDeclaration' ||
+        node.type === 'ExportNamedDeclaration' ||
+        node.type === 'ExportAllDeclaration') &&
+      source
+    )
+      found.push({ value: String(source.value), node });
+    if (node.type === 'ImportExpression')
+      found.push({
+        value: source?.type === 'Literal' ? String(source.value) : null,
+        node,
+      });
+    const callee = node.callee as Node | undefined;
+    if (
+      node.type === 'CallExpression' &&
+      callee?.type === 'Identifier' &&
+      callee.name === 'require'
+    ) {
+      const arg = (node.arguments as Node[])[0];
+      found.push({
+        value: arg?.type === 'Literal' ? String(arg.value) : null,
+        node,
+      });
+    }
+  });
+  return found;
+}
+
+const identifiers = (node: unknown) => {
+  const names: string[] = [];
+  walk(node, (child) => {
+    if (child.type === 'Identifier' && ADMIN_NAME.test(String(child.name)))
+      names.push(String(child.name));
+  });
+  return names;
+};
+
 describe('SR-6: the admin client is reachable only from the allowlisted access lookups', () => {
-  it('no other Research source names an admin-reaching API', () => {
-    const offenders = [...sources('src'), ...sources('cloudflare')]
+  it('scans the app and every research-* package it ships', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(REPO, APP, 'package.json'), 'utf8')
+    ) as { dependencies: Record<string, string> };
+    const shipped = Object.keys(pkg.dependencies)
+      .filter((name) => name.startsWith('@tuturuuu/research-'))
+      .map((name) => `packages/${name.slice('@tuturuuu/'.length)}/src`);
+    expect(ROOTS).toEqual(expect.arrayContaining(shipped));
+    expect(sources().length).toBeGreaterThan(20);
+  });
+
+  it('no other Research source loads an admin module or names an admin API', () => {
+    const offenders = sources()
       .filter((path) => path !== ACCESS)
-      .flatMap((path) =>
-        [...readFileSync(join(APP, path), 'utf8').matchAll(ADMIN_REACH)].map(
-          (match) => `${relative(APP, join(APP, path))}: ${match[0]}`
-        )
-      );
+      .flatMap((path) => {
+        const program = parse(path);
+        return [
+          ...specifiers(program)
+            .filter(({ value }) => value === null || ADMIN_MODULE.test(value))
+            .map(({ value }) => `${path}: loads ${value ?? '(computed)'}`),
+          ...identifiers(program).map((name) => `${path}: ${name}`),
+          ...specifiers(program)
+            .filter(
+              ({ value }) =>
+                value?.endsWith('access.server') &&
+                path !== `${APP}/src/lib/server-fns.ts`
+            )
+            .map(() => `${path}: imports access.server`),
+        ];
+      });
     expect(offenders).toEqual([]);
   });
 
-  it('access.server.ts uses each admin-reaching name only inside its allowlisted function', () => {
-    const source = readFileSync(join(APP, ACCESS), 'utf8');
-    const imports = source.split('\n').filter(reachesAdmin);
-    expect(imports.filter((line) => line.startsWith('import ')).sort()).toEqual(
-      [...ALLOWED_IMPORTS].sort()
+  it('no shipped source imports a test-only module', () => {
+    const offenders = sources().flatMap((path) =>
+      specifiers(parse(path))
+        .filter(({ value }) => value !== null && /\/testing\//u.test(value))
+        .map(({ value }) => `${relative(REPO, path)}: ${value}`)
     );
+    expect(offenders).toEqual([]);
+  });
 
-    const bodies = functionBodies(source);
-    expect([...bodies.keys()].sort()).toEqual([...ACCESS_EXPORTS].sort());
-    const preamble = source.slice(0, source.search(/^export /mu));
-    expect(
-      preamble
-        .split('\n')
-        .filter((line) => !line.startsWith('import ') && reachesAdmin(line))
-    ).toEqual([]);
-    for (const [name, body] of bodies) {
-      const used = [...body.matchAll(ADMIN_REACH)].map((match) => match[0]);
+  it('access.server.ts has only the allowlisted imports, constants and functions', () => {
+    const program = parse(ACCESS);
+    const imports: Record<string, string[]> = {};
+    const functions = new Map<string, Node>();
+    const other: string[] = [];
+    for (const node of program.body) {
+      const declaration = node.declaration as Node | undefined;
+      if (node.type === 'ImportDeclaration') {
+        const source = String((node.source as Node).value);
+        imports[source] = (node.specifiers as Node[])
+          .map((s) => String((s.local as Node).name))
+          .sort();
+      } else if (
+        node.type === 'ExportNamedDeclaration' &&
+        declaration?.type === 'FunctionDeclaration'
+      )
+        functions.set(String((declaration.id as Node).name), declaration);
+      else if (node.type === 'TSTypeAliasDeclaration') continue;
+      else if (
+        node.type === 'VariableDeclaration' &&
+        node.kind === 'const' &&
+        (node.declarations as Node[]).every(
+          (d) => (d.init as Node | undefined)?.type === 'Literal'
+        )
+      )
+        continue;
+      else other.push(`${node.type}@${node.start}`);
+    }
+    expect(other).toEqual([]);
+    expect(imports).toEqual(
+      Object.fromEntries(
+        Object.entries(ACCESS_IMPORTS).map(([key, names]) => [
+          key,
+          [...names].sort(),
+        ])
+      )
+    );
+    expect([...functions.keys()].sort()).toEqual([...ACCESS_EXPORTS].sort());
+    for (const [name, fn] of functions)
       expect(
-        used.filter((token) => !(ADMIN_FUNCTIONS[name] ?? []).includes(token)),
+        identifiers(fn.body).filter(
+          (id) => !(ADMIN_FUNCTIONS[name] ?? []).includes(id)
+        ),
         name
       ).toEqual([]);
-    }
   });
 
-  it('access.server.ts never writes, calls an RPC, touches storage or reads an unverified session', () => {
-    expect(readFileSync(join(APP, ACCESS), 'utf8')).not.toMatch(WRITES);
+  it('access.server.ts never writes, calls an RPC, touches storage, computes a member or reads an unverified session', () => {
+    const offenders: string[] = [];
+    walk(parse(ACCESS), (node) => {
+      const property = node.property as Node | undefined;
+      if (node.type === 'MemberExpression' && node.computed) {
+        if (property?.type !== 'Literal' || typeof property.value !== 'number')
+          offenders.push(`computed member @${node.start}`);
+      } else if (
+        node.type === 'MemberExpression' &&
+        WRITE_NAME.test(String(property?.name))
+      )
+        offenders.push(`.${String(property?.name)} @${node.start}`);
+      if (node.type === 'Property' && node.key) {
+        const key = node.key as Node;
+        if (WRITE_NAME.test(String(key.name ?? key.value)))
+          offenders.push(`property ${String(key.name ?? key.value)}`);
+      }
+      if (node.type === 'ImportExpression') offenders.push('dynamic import');
+    });
+    expect(offenders).toEqual([]);
   });
 
-  it('SR-2: each admin lookup is bound to the verified actor', () => {
-    const bodies = functionBodies(readFileSync(join(APP, ACCESS), 'utf8'));
-    expect(bodies.get('readResearchUser')).toContain(
-      "getSatelliteAppSessionUser('research')"
-    );
-    expect(bodies.get('readMemberWorkspaceId')).toContain(
-      'if (!actor || actor.id !== userId) return null;'
-    );
-    expect(bodies.get('readMemberWorkspaceId')).toContain(
-      'getWorkspace(wsId, { useAdmin: true, user: actor })'
-    );
-    expect(bodies.get('listMemberWorkspaceIds')).toContain(
-      ".eq('user_id', userId)"
-    );
-    expect(bodies.get('readCanManageSettings')).toContain(
-      'getPermissions({ user, wsId: workspaceId })'
-    );
-    const fns = readFileSync(join(APP, 'src/lib/server-fns.ts'), 'utf8');
+  it('SR-2: access.server.ts is called only after the verified actor resolves', () => {
+    const fns = readFileSync(join(REPO, APP, 'src/lib/server-fns.ts'), 'utf8');
     expect(fns).toMatch(
       /const user = await readResearchUser\(\);\s+if \(!user\) return SIGNED_OUT;[\s\S]*listMemberWorkspaceIds\(user\.id\)/u
     );
@@ -126,149 +249,108 @@ describe('SR-6: the admin client is reachable only from the allowlisted access l
   });
 });
 
-// ---- Dynamic proof through the real shared helpers --------------------
+// ---- Dynamic proof over a recording database ----------------------------
 
-const recorded = vi.hoisted(() => ({
-  calls: [] as string[],
-  violations: [] as string[],
-  userFilters: [] as unknown[],
+const db = vi.hoisted((): DbState => ({
+  queries: [],
+  returned: [],
+  violations: [],
 }));
 
-// Source-only stand-in for a package entry that resolves through build output.
 vi.mock('@tuturuuu/internal-api/workspace-config-ids', () => ({
   ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID:
     'ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL',
 }));
-
-// The actor is passed in; the session reader is never reached here.
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: async () => {
-    recorded.violations.push('session read');
+    db.violations.push('session read');
     return null;
   },
 }));
-
-vi.mock('@tuturuuu/supabase/next/server', () => {
-  const ACTOR = '11111111-1111-4111-8111-111111111111';
-  const CREATOR = '44444444-4444-4444-8444-444444444444';
-  const WS = '33333333-3333-4333-8333-333333333333';
-  const READS = new Set([
-    'select',
-    'eq',
-    'neq',
-    'in',
-    'is',
-    'or',
-    'not',
-    'filter',
-    'match',
-    'order',
-    'limit',
-    'range',
-    'ilike',
-  ]);
-  const RPCS: Record<string, unknown> = {
-    'private.workspace_active_role_permissions': ['manage_workspace_settings'],
-    'public.has_workspace_permission': true,
-    'public._resolve_workspace_tier': 'FREE',
-  };
-  const rows: Record<string, Record<string, unknown>[]> = {
-    workspaces: [
-      {
-        id: WS,
-        handle: 'labs',
-        name: 'Labs',
-        personal: false,
-        creator_id: CREATOR,
-        workspace_members: [{ user_id: ACTOR }],
-      },
-    ],
-    workspace_members: [{ ws_id: WS, user_id: ACTOR, type: 'MEMBER' }],
-    workspace_secrets: [{ ws_id: WS, name: 'research_app', value: 'true' }],
-    workspace_default_permissions: [],
-    workspace_role_members: [],
-  };
-  const answer = (data: unknown) => Promise.resolve({ data, error: null });
-  const query = (table: string) => {
-    const builder: Record<string, unknown> = new Proxy(
-      {},
-      {
-        get(_target, prop) {
-          if (prop === 'then')
-            return (resolve: (value: unknown) => unknown) =>
-              answer(rows[table] ?? null).then(resolve);
-          if (prop === 'single' || prop === 'maybeSingle')
-            return () => answer(rows[table]?.[0] ?? null);
-          const name = String(prop);
-          return (...args: unknown[]) => {
-            recorded.calls.push(`${table}.${name}`);
-            if (!READS.has(name)) recorded.violations.push(`${table}.${name}`);
-            if (name === 'eq' && args[0] === 'user_id')
-              recorded.userFilters.push(args[1]);
-            return builder;
-          };
-        },
-      }
-    );
-    if (!(table in rows)) recorded.violations.push(`table ${table}`);
-    return builder;
-  };
-  const client = (schema: string): unknown =>
-    new Proxy(
-      {},
-      {
-        get(_target, prop) {
-          if (prop === 'from') return (table: string) => query(table);
-          if (prop === 'schema') return (next: string) => client(next);
-          if (prop === 'rpc')
-            return (name: string, args: Record<string, unknown>) => {
-              const key = `${schema}.${name}`;
-              recorded.calls.push(`rpc ${key}`);
-              if (!(key in RPCS)) recorded.violations.push(`rpc ${key}`);
-              if ('p_user_id' in args)
-                recorded.userFilters.push(args.p_user_id);
-              return answer(RPCS[key] ?? null);
-            };
-          if (prop === 'then') return undefined;
-          recorded.violations.push(`client.${String(prop)}`);
-          return undefined;
-        },
-      }
-    );
+vi.mock('@tuturuuu/supabase/next/server', async () => {
+  const { recordingClient } = await import('./testing/admin-recorder');
   return {
-    createAdminClient: async () => client('public'),
+    createAdminClient: async (options?: { noCookie?: boolean }) => {
+      if (!options?.noCookie) db.violations.push('admin client with cookies');
+      return recordingClient(db);
+    },
     createClient: async () => {
-      recorded.violations.push('session client');
-      return client('public');
+      db.violations.push('session client');
+      return recordingClient(db);
     },
   };
 });
 
-describe('SR-6: the real lookups issue only reads and stable functions', () => {
-  it('membership, flag and permission reads stay read-only and actor-scoped', async () => {
-    const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
-    const access = await import('./access.server');
-    recorded.calls.length = 0;
-    recorded.violations.length = 0;
-    recorded.userFilters.length = 0;
+async function run<T>(call: () => Promise<T>) {
+  db.queries.length = 0;
+  db.returned.length = 0;
+  db.violations.length = 0;
+  const value = await call();
+  return { value, queries: [...db.queries], returned: db.returned.join('\n') };
+}
 
-    expect(
-      await access.readMemberWorkspaceId(WORKSPACE.id, MEMBER.id, MEMBER)
-    ).toBe(WORKSPACE.id);
-    expect(await access.listMemberWorkspaceIds(MEMBER.id)).toEqual([
-      WORKSPACE.id,
-    ]);
-    expect(
-      (await access.readResearchAccess(WORKSPACE.id, MEMBER)).access
-    ).toMatchObject({ kind: 'allowed', workspaceId: WORKSPACE.id });
-    expect(await access.readCanManageSettings(WORKSPACE.id, MEMBER)).toBe(true);
+describe('SR-2 / SR-6: each real lookup issues exactly its pinned queries', () => {
+  let access: typeof import('./access.server');
+  beforeAll(async () => {
+    access = await import('./access.server');
+  });
+  const { ACTOR, OTHER_MEMBER, UNRELATED_SECRET, WS } = ROWS;
+  const actor = { id: ACTOR, email: 'actor@example.invalid' } as never;
 
-    expect(recorded.violations).toEqual([]);
-    expect(recorded.calls).toContain('workspace_secrets.select');
-    expect(recorded.calls).toContain(
-      'rpc private.workspace_active_role_permissions'
+  it('membership: one query, the workspace id only, joined to the actor row', async () => {
+    const result = await run(() =>
+      access.readMemberWorkspaceId(WS, ACTOR, actor)
     );
-    expect(recorded.userFilters.length).toBeGreaterThan(0);
-    expect(new Set(recorded.userFilters)).toEqual(new Set([MEMBER.id]));
+    expect(result.value).toBe(WS);
+    expect(result.queries).toEqual(adminQueries.membership(ACTOR, WS));
+    expect(result.returned).not.toContain(OTHER_MEMBER);
+    expect(db.violations).toEqual([]);
+  });
+
+  it('membership of a workspace the actor is not in returns nothing', async () => {
+    const result = await run(() =>
+      access.readMemberWorkspaceId(WS, OTHER_MEMBER + 'x', {
+        id: OTHER_MEMBER + 'x',
+      } as never)
+    );
+    expect(result.value).toBeNull();
+    expect(result.returned).not.toContain(OTHER_MEMBER);
+  });
+
+  it('flag: the research_app row only; an unrelated secret never reaches Research', async () => {
+    const result = await run(() => access.readResearchAccess(WS, actor));
+    expect(result.returned).not.toContain(UNRELATED_SECRET);
+    expect(result.value.access).toMatchObject({
+      kind: 'allowed',
+      workspaceId: WS,
+    });
+    expect(result.queries).toEqual([
+      ...adminQueries.membership(ACTOR, WS),
+      ...adminQueries.flag(ACTOR, WS),
+    ]);
+    expect(result.returned).not.toContain(OTHER_MEMBER);
+    expect(db.violations).toEqual([]);
+  });
+
+  it('landing: the actor membership rows only', async () => {
+    const result = await run(() => access.listMemberWorkspaceIds(ACTOR));
+    expect(result.value).toEqual([WS]);
+    expect(result.queries).toEqual(adminQueries.landing(ACTOR));
+    expect(db.violations).toEqual([]);
+  });
+
+  it('permissions: getPermissions({ user }) issues exactly its listed queries, none selecting *', async () => {
+    const result = await run(() => access.readCanManageSettings(WS, actor));
+    expect(result.value).toBe(true);
+    expect(result.queries).toEqual(adminQueries.permissions(ACTOR, WS));
+    expect(result.returned).not.toContain(UNRELATED_SECRET);
+    expect(db.violations).toEqual([]);
+  });
+
+  it('no lookup ever selects *', () => {
+    const all = Object.values(adminQueries).flatMap((build) =>
+      build(ACTOR, WS)
+    );
+    expect(all.filter((query) => /select\([^)]*\*/u.test(query))).toEqual([]);
   });
 });

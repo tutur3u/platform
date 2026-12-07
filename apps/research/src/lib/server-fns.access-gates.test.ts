@@ -222,7 +222,10 @@ describe('readMemberWorkspaceId', () => {
     await expect(
       readMemberWorkspaceId('nowhere', MEMBER.id, MEMBER)
     ).resolves.toBeNull();
-    expect(world.workspaceReads).toContainEqual({ handle: 'nowhere' });
+    expect(world.workspaceReads).toContainEqual({
+      'workspace_members.user_id': MEMBER.id,
+      handle: 'nowhere',
+    });
   });
 });
 

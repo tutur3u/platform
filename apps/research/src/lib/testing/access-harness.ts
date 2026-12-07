@@ -1,9 +1,9 @@
 /**
  * Test-only world for the Research access boundary: a verified actor, the
  * `research_app` flag per workspace, the incoming request, the cookies the
- * server sets, and an admin client over a tiny workspace table. The real
- * access adapter (`access.server.ts`) and the real `getWorkspace` run on top
- * of it, so membership is decided by the same `joined` read production uses.
+ * server sets, and an admin client over tiny workspace, membership and
+ * secret tables. The real access adapter (`access.server.ts`) runs on top of
+ * it, so membership is decided by the same actor-joined row production reads.
  */
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import { expect } from 'vitest';
@@ -77,65 +77,158 @@ export async function readFlag(workspaceId: string, key: string) {
 }
 
 type Filters = Array<[string, unknown]>;
+type Result = {
+  data: unknown;
+  error: { code: string; details: string } | null;
+};
 
-function workspaceRow(filters: Filters) {
-  if (filters.some(([column]) => column === 'personal')) return null;
-  const match = filters.every(
-    ([column, value]) =>
-      (column === 'id' && value === WORKSPACE.id) ||
-      (column === 'handle' && value === WORKSPACE.handle)
+const filter = (filters: Filters, column: string) =>
+  filters.find(([name]) => name === column)?.[1];
+
+/** The admin query surface of the access adapter: select, eq, in, order, limit. */
+function queryBuilder(run: (filters: Filters) => Promise<Result>) {
+  const filters: Filters = [];
+  const builder = {
+    select: () => builder,
+    order: () => builder,
+    limit: () => builder,
+    eq(column: string, value: unknown) {
+      filters.push([column, value]);
+      return builder;
+    },
+    in(column: string, value: unknown) {
+      filters.push([column, value]);
+      return builder;
+    },
+    single: () => run(filters),
+    maybeSingle: () => run(filters),
+    then<T>(resolve: (value: Result) => T, reject?: (reason: unknown) => T) {
+      return run(filters).then(resolve, reject);
+    },
+  };
+  return builder;
+}
+
+/** The workspace id row when the actor's own membership row joins, else none. */
+async function workspaceRows(filters: Filters): Promise<Result> {
+  world.workspaceReads.push(Object.fromEntries(filters));
+  const userId = filter(filters, 'workspace_members.user_id');
+  const id = filter(filters, 'id');
+  const handle = filter(filters, 'handle');
+  const named =
+    filter(filters, 'personal') === undefined &&
+    (id === WORKSPACE.id || handle === WORKSPACE.handle);
+  const joined = (world.members.get(WORKSPACE.id) ?? []).includes(
+    String(userId)
   );
-  if (!match) return null;
+  return { data: named && joined ? [{ id: WORKSPACE.id }] : [], error: null };
+}
+
+/** The research_app row of the named workspace, and only rows named in `name`. */
+async function secretRows(filters: Filters): Promise<Result> {
+  const wsId = String(filter(filters, 'ws_id'));
+  const names = filter(filters, 'name') as readonly string[] | undefined;
+  if (!names?.includes('research_app')) return { data: [], error: null };
+  const on = await readFlag(wsId, 'research_app');
   return {
-    id: WORKSPACE.id,
-    handle: WORKSPACE.handle,
-    name: 'Labs',
-    personal: false,
-    workspace_members: (world.members.get(WORKSPACE.id) ?? []).map(
-      (user_id) => ({ user_id })
-    ),
+    data: [{ name: 'research_app', value: on ? 'true' : 'false' }],
+    error: null,
   };
 }
 
-function rows(table: string, filters: Filters) {
-  if (table === 'workspaces') {
-    world.workspaceReads.push(Object.fromEntries(filters));
-    const row = workspaceRow(filters);
-    return row
-      ? { data: row, error: null }
-      : { data: null, error: { code: 'PGRST116', details: 'no rows' } };
-  }
-  if (table === 'workspace_members') {
-    const userId = filters.find(([column]) => column === 'user_id')?.[1];
-    const data = [...world.members.entries()]
-      .filter(([, users]) => users.includes(String(userId)))
-      .map(([ws_id]) => ({ ws_id }));
-    return { data, error: null };
-  }
-  return { data: null, error: { code: 'unexpected-table', details: table } };
+async function memberRows(filters: Filters): Promise<Result> {
+  const userId = filter(filters, 'user_id');
+  const data = [...world.members.entries()]
+    .filter(([, users]) => users.includes(String(userId)))
+    .map(([ws_id]) => ({ ws_id }));
+  return { data, error: null };
 }
 
-/** The admin client surface the access adapter and getWorkspace use. */
+const TABLES: Record<string, (filters: Filters) => Promise<Result>> = {
+  workspaces: workspaceRows,
+  workspace_secrets: secretRows,
+  workspace_members: memberRows,
+};
+
+/** The admin client surface the access adapter uses, over the test world. */
 export function fakeAdminClient() {
   return {
     rpc: async () => ({ data: null, error: null }),
     from(table: string) {
-      const filters: Filters = [];
-      const builder = {
-        select: () => builder,
-        order: () => builder,
-        limit: () => builder,
-        eq(column: string, value: unknown) {
-          filters.push([column, value]);
-          return builder;
-        },
-        single: async () => rows(table, filters),
-        maybeSingle: async () => rows(table, filters),
-        then<T>(resolve: (value: ReturnType<typeof rows>) => T) {
-          return Promise.resolve(rows(table, filters)).then(resolve);
-        },
-      };
-      return builder;
+      return queryBuilder(
+        TABLES[table] ??
+          (async () => ({
+            data: null,
+            error: { code: 'unexpected-table', details: table },
+          }))
+      );
+    },
+  };
+}
+
+/** Membership and flag stand-ins in the shape of the shared helpers. */
+export interface LookupStandIns {
+  getWorkspace: (
+    id: string,
+    options: { useAdmin: true; user: { id: string } }
+  ) => Promise<{ id: string; joined?: boolean } | null | undefined>;
+  getFeatureFlag: (wsId: string, flag: 'research_app') => Promise<boolean>;
+}
+
+/**
+ * An admin client that answers the access adapter's membership and flag
+ * queries from stand-ins (the workspace is named by its resolved id, handle
+ * or `personal`), and sends every other table to `fallback`.
+ */
+export function lookupAdminClient(
+  lookups: LookupStandIns,
+  fallback?: { from: (table: string) => unknown }
+) {
+  const answer = async (read: () => Promise<unknown>) => {
+    try {
+      return { data: await read(), error: null };
+    } catch {
+      return { data: null, error: { code: 'XX000', details: 'stand-in' } };
+    }
+  };
+  return {
+    from(table: string): unknown {
+      if (table === 'workspaces')
+        return queryBuilder((filters) =>
+          answer(async () => {
+            const id =
+              filter(filters, 'personal') !== undefined
+                ? 'personal'
+                : String(filter(filters, 'id') ?? filter(filters, 'handle'));
+            const userId = String(filter(filters, 'workspace_members.user_id'));
+            const workspace = await lookups.getWorkspace(id, {
+              useAdmin: true,
+              user: { id: userId },
+            });
+            return workspace?.joined === true ? [{ id: workspace.id }] : [];
+          })
+        );
+      if (table === 'workspace_secrets')
+        return queryBuilder(async (filters) => {
+          const names = filter(filters, 'name') as readonly string[];
+          if (!names?.includes('research_app'))
+            return { data: [], error: null };
+          const result = await answer(() =>
+            lookups.getFeatureFlag(
+              String(filter(filters, 'ws_id')),
+              'research_app'
+            )
+          );
+          if (result.error) return result;
+          return {
+            data: [
+              { name: 'research_app', value: result.data ? 'true' : 'false' },
+            ],
+            error: null,
+          };
+        });
+      if (fallback) return fallback.from(table);
+      throw new Error(`unexpected table ${table}`);
     },
   };
 }

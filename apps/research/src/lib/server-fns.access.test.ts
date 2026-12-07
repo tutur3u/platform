@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LookupStandIns } from './testing/access-harness';
 
 const mocks = vi.hoisted(() => ({
   serverFnTag: Symbol.for('tuturuuu.research.test.serverFn'),
@@ -31,8 +32,17 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
   getFeatureFlag: mocks.getFeatureFlag,
 }));
 
+// The access adapter's membership and flag queries are answered from the
+// getWorkspace and getFeatureFlag stand-ins; other tables reach the test's
+// own admin fake.
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: mocks.createAdminClient,
+  createAdminClient: async (...args: unknown[]) => {
+    const { lookupAdminClient } = await import('./testing/access-harness');
+    return lookupAdminClient(
+      mocks as unknown as LookupStandIns,
+      await mocks.createAdminClient(...args)
+    );
+  },
 }));
 
 vi.mock('@tanstack/react-router', () => ({
