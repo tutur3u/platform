@@ -53,7 +53,9 @@ workspace's own meetings home is unchanged.
   (even when that is under an hour), otherwise one hour after it starts. The
   server applies the same rule when it splits the list, using the Calendar
   event only when the event sits in the meeting's own workspace. Meetings that
-  started more than 24 hours ago are past.
+  started more than 24 hours ago are past. The split uses the Calendar end
+  even for a viewer without `manage_calendar`; it only decides which tab a
+  meeting appears in and returns no Calendar event fields.
 - Grouping: Personal first, then one collapsible section per workspace ordered
   by next start (Upcoming) or most recent start (Past). A workspace without
   meetings in the tab is hidden. When more than one workspace has meetings, a
