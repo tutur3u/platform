@@ -35,42 +35,6 @@ require their existing consent, and Mira uses the existing payer rules.
 The personal-room regression in `packages/meet-core/src/features/call/lib/call-access.test.ts`
 covers the external account's lobby admission and lack of workspace access.
 
-## Meetings across workspaces
-
-Product decision (7 December 2026): the meetings home of a viewer's Personal
-workspace lists the meetings of every workspace the viewer belongs to. A
-workspace's own meetings home is unchanged.
-
-- Scope: only workspaces where the viewer is a `MEMBER`. `GUEST` memberships,
-  other people's workspaces and deleted workspaces never contribute rows. The
-  list comes from `GET /api/v1/users/me/meetings`. Meet's app session reads
-  through an admin client there, so the handler loads the viewer's `MEMBER`
-  workspace ids first and bounds every meeting read by them. A viewer without
-  memberships gets an empty list, and a failed membership lookup is an error,
-  never an empty list.
-- Tabs: **Upcoming** (soonest first) and **Past** (newest first). A meeting
-  stays upcoming until it ends: at its Calendar event's end when it has one
-  (even when that is under an hour), otherwise one hour after it starts. The
-  server applies the same rule when it splits the list, using the Calendar
-  event only when the event sits in the meeting's own workspace. Meetings that
-  started more than 24 hours ago are past.
-- Grouping: Personal first, then one collapsible section per workspace ordered
-  by next start (Upcoming) or most recent start (Past). A workspace without
-  meetings in the tab is hidden. When more than one workspace has meetings, a
-  workspace select narrows the list to one workspace; a selection whose
-  workspace has no meetings returns the list to every workspace.
-- Actions: each row's Calendar link, **Edit** and **Delete** act on the
-  workspace that owns the meeting. The Calendar link appears only in
-  workspaces where the viewer has `manage_calendar`. **New meeting** and
-  **Schedule** still create in the Personal workspace.
-- Exceptions: the Past search and the **Created by me** filter exist only in a
-  workspace's own meetings home.
-
-Regression coverage: `apps/web/src/app/api/v1/users/me/meetings/member-meetings.test.ts`
-(scoping, Calendar permission, upcoming and past split) and
-`apps/meet/src/app/[locale]/[wsId]/meetings/personal-meetings-content.test.tsx`
-(grouped list, tab switch, workspace filter, row actions).
-
 ## Preview resource budgets
 
 Hosting defaults to verified @tuturuuu.com accounts. External verified Plus, Pro, and Enterprise accounts are eligible only when the server flag `MEET_PAID_TIER_HOSTING_ENABLED` is exactly `true`; unset or any other value keeps external hosting disabled. Eligibility uses the current confirmed authentication email and the host’s personal subscription; session claims cannot override it. Other accounts can join by invitation. Workspace membership and Calendar permissions still apply when creating or scheduling a meeting.

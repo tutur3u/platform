@@ -25,7 +25,6 @@ import {
   scheduleFromMeetings,
   useMeetingPages,
 } from './components/use-meeting-pages';
-import { PersonalMeetingsContent } from './personal-meetings-content';
 
 interface MeetingsContentProps {
   accountId: string;
@@ -39,26 +38,9 @@ interface MeetingsContentProps {
   search: string;
   /** Saved Past collapse choice for this account and workspace. */
   initialPastChoice?: PastCollapseChoice;
-  /** The viewer's personal workspace, which lists meetings of every workspace. */
-  personal?: boolean;
 }
 
-/** The personal workspace lists every workspace's meetings; others list their own. */
-export function MeetingsContent({ personal, ...props }: MeetingsContentProps) {
-  return personal ? (
-    <PersonalMeetingsContent
-      accountId={props.accountId}
-      canCreate={props.canCreate}
-      hostName={props.hostName}
-      instantLobby={props.instantLobby}
-      wsId={props.wsId}
-    />
-  ) : (
-    <WorkspaceMeetingsContent {...props} />
-  );
-}
-
-function WorkspaceMeetingsContent({
+export function MeetingsContent({
   accountId,
   canCreate,
   hostName,
@@ -66,7 +48,7 @@ function WorkspaceMeetingsContent({
   wsId,
   search: initialSearch,
   initialPastChoice = DEFAULT_PAST_CHOICE,
-}: Omit<MeetingsContentProps, 'personal'>) {
+}: MeetingsContentProps) {
   const queryClient = useQueryClient();
   const [pastChoice, setPastChoice] = useState<PastCollapseChoice>(
     initialSearch ? 'expanded' : initialPastChoice

@@ -7402,7 +7402,6 @@
       "join_submit": "Join",
       "join_title": "Join a meeting",
       "load_failed": "Could not load meetings.",
-      "load_more": "Load more meetings",
       "load_older": "Load older meetings",
       "load_older_failed": "Could not load older meetings.",
       "loading_older": "Loading…",
@@ -7417,7 +7416,6 @@
       "open_calendar": "Open Calendar",
       "past_empty": "No past meetings",
       "past_no_results": "No past meetings match",
-      "personal_workspace": "Personal",
       "refresh_failed": "Showing saved results. Refresh to try again.",
       "refreshing": "Updating meetings…",
       "rejoin": "Rejoin",
@@ -7439,7 +7437,6 @@
       "section_past": "Past",
       "section_upcoming": "Upcoming",
       "start_time": "Start time",
-      "tab_label": "Meeting time",
       "time": "Date and time",
       "time_placeholder": "Pick a time",
       "times_in": "Times in {zone}",
@@ -7449,9 +7446,6 @@
       "upcoming_empty": "Nothing scheduled",
       "update_failed": "Could not update the meeting. Please try again.",
       "update_forbidden": "Only the meeting host or a workspace admin can change this meeting.",
-      "workspace_filter_all": "All workspaces",
-      "workspace_filter_label": "Filter by workspace",
-      "workspace_unnamed": "Untitled workspace",
       "yesterday": "Yesterday"
     },
     "mira_adults": {

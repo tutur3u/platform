@@ -46,11 +46,7 @@ function children(result: unknown) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.context.mockResolvedValue({
-    user: { id: 'actor' },
-    workspace: { personal: false },
-    wsId: 'workspace',
-  });
+  mocks.context.mockResolvedValue({ user: { id: 'actor' }, wsId: 'workspace' });
   mocks.identity.mockResolvedValue({
     data: { user: { email: 'test@example.com', email_confirmed_at: 'now' } },
     error: null,
@@ -67,24 +63,6 @@ test('workspace heading resolves without waiting for hosting identity network re
   expect(mocks.context).toHaveBeenCalledWith('workspace');
   expect(mocks.identity).not.toHaveBeenCalled();
 });
-test.each([true, false])(
-  'the page tells the content whether the workspace is personal (%s)',
-  async (personal) => {
-    mocks.context.mockResolvedValue({
-      user: { id: 'actor' },
-      workspace: { personal },
-      wsId: 'workspace',
-    });
-    const page = await MeetingsPage({
-      params: Promise.resolve({ wsId: 'workspace' }),
-      searchParams: Promise.resolve({}),
-    });
-    const suspense = children(page)[1] as {
-      props: { children: { props: { personal: boolean } } };
-    };
-    expect(suspense.props.children.props.personal).toBe(personal);
-  }
-);
 test('workspace denial still aborts the page before streaming protected content', async () => {
   mocks.context.mockRejectedValue(new Error('workspace_denied'));
   await expect(

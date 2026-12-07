@@ -62,16 +62,6 @@ vi.mock('@tuturuuu/ui/alert-dialog', () => {
     AlertDialogTitle: Part,
   };
 });
-vi.mock('@tuturuuu/ui/custom/date-time-field', () => ({
-  DateTimeField: ({ onChange }: { onChange: (value: Date) => void }) => (
-    <button
-      onClick={() => onChange(new Date('2030-01-02T03:00:00.000Z'))}
-      type="button"
-    >
-      Pick time
-    </button>
-  ),
-}));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 
 import { MeetingManageDialogs } from './meeting-manage-dialogs';
@@ -137,26 +127,4 @@ it('explains a refused rename', async () => {
   expect((await screen.findByRole('alert')).textContent).toBe(
     'Only the meeting host or a workspace admin can change this meeting.'
   );
-});
-
-it('moves a meeting in the workspace that owns it, not the page workspace', async () => {
-  const onChanged = open({ ...meeting, wsId: 'owner-ws' });
-  fireEvent.click(screen.getByRole('button', { name: 'Pick time' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
-  expect(api.update).toHaveBeenCalledWith('owner-ws', 'meeting', {
-    name: 'Standup',
-    time: '2030-01-02T03:00:00.000Z',
-  });
-});
-
-it('moves a meeting in the page workspace when no owner is set', async () => {
-  const onChanged = open();
-  fireEvent.click(screen.getByRole('button', { name: 'Pick time' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
-  expect(api.update).toHaveBeenCalledWith('ws', 'meeting', {
-    name: 'Standup',
-    time: '2030-01-02T03:00:00.000Z',
-  });
 });

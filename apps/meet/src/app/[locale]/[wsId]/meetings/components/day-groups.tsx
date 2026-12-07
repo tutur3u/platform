@@ -2,58 +2,9 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import { MeetingRow } from './meeting-row';
-import { isMeetingInProgress } from '@/lib/meeting-schedule/meeting-window';
 import { formatDay } from './meeting-time';
-import type { PastDay, UpcomingDay } from './section-rules';
+import type { PastDay } from './section-rules';
 import type { MeetingManagement } from './types';
-
-/** Upcoming meetings under one header per calendar day, soonest first. */
-export function UpcomingDayGroups({
-  groups,
-  now,
-  timeZone,
-  accountId,
-  wsId,
-  management,
-}: {
-  groups: UpcomingDay[];
-  now: string;
-  timeZone: string;
-  accountId: string;
-  wsId: string;
-  management: MeetingManagement;
-}) {
-  const t = useTranslations('meet.meetings');
-  const locale = useLocale();
-  const nowMs = Date.parse(now);
-  return (
-    <>
-      {groups.map((group) => (
-        <div className="border-t first:border-t-0" key={group.key}>
-          <h3 className="border-b bg-muted/40 px-4 py-1.5 font-medium text-muted-foreground text-xs md:px-5">
-            {group.relative
-              ? t(group.relative)
-              : formatDay(group.anchor, locale, timeZone)}
-          </h3>
-          <ul className="divide-y">
-            {group.meetings.map((meeting) => (
-              <MeetingRow
-                accountId={accountId}
-                inProgress={isMeetingInProgress(meeting, nowMs)}
-                key={meeting.id}
-                management={management}
-                meeting={meeting}
-                timeZone={timeZone}
-                withDate={false}
-                wsId={wsId}
-              />
-            ))}
-          </ul>
-        </div>
-      ))}
-    </>
-  );
-}
 
 /**
  * Past meetings under one header per calendar day. The day header carries the

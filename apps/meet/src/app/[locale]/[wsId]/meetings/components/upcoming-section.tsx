@@ -5,9 +5,8 @@ import { CalendarClock } from '@tuturuuu/icons/lucide-static';
 import { Button } from '@tuturuuu/ui/button';
 import { useLocale, useTranslations } from 'next-intl';
 import { CALENDAR_URL } from '@/constants/common';
-import { UpcomingDayGroups } from './day-groups';
 import { MeetingRow } from './meeting-row';
-import { formatZoneName } from './meeting-time';
+import { formatDay, formatZoneName } from './meeting-time';
 import { isMeetingInProgress } from '@/lib/meeting-schedule/meeting-window';
 import { groupUpcomingByDay } from './section-rules';
 import type {
@@ -91,14 +90,29 @@ export function UpcomingSection({
             )}
           </div>
         ) : timeZone ? (
-          <UpcomingDayGroups
-            accountId={accountId}
-            groups={groups}
-            management={management}
-            now={now}
-            timeZone={timeZone}
-            wsId={wsId}
-          />
+          groups.map((group) => (
+            <div className="border-t first:border-t-0" key={group.key}>
+              <h3 className="border-b bg-muted/40 px-4 py-1.5 font-medium text-muted-foreground text-xs md:px-5">
+                {group.relative
+                  ? t(group.relative)
+                  : formatDay(group.anchor, locale, timeZone)}
+              </h3>
+              <ul className="divide-y">
+                {group.meetings.map((meeting) => (
+                  <MeetingRow
+                    accountId={accountId}
+                    inProgress={isMeetingInProgress(meeting, nowMs)}
+                    key={meeting.id}
+                    management={management}
+                    meeting={meeting}
+                    timeZone={timeZone}
+                    withDate={false}
+                    wsId={wsId}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))
         ) : (
           <ul className="divide-y">
             {meetings.map((meeting) => (

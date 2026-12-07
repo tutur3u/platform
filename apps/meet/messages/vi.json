@@ -7402,7 +7402,6 @@
       "join_submit": "Tham gia",
       "join_title": "Tham gia cuộc họp",
       "load_failed": "Không thể tải cuộc họp.",
-      "load_more": "Tải thêm cuộc họp",
       "load_older": "Tải cuộc họp cũ hơn",
       "load_older_failed": "Không thể tải cuộc họp cũ hơn.",
       "loading_older": "Đang tải…",
@@ -7417,7 +7416,6 @@
       "open_calendar": "Mở Lịch",
       "past_empty": "Chưa có cuộc họp đã qua",
       "past_no_results": "Không có cuộc họp đã qua phù hợp",
-      "personal_workspace": "Cá nhân",
       "refresh_failed": "Đang hiển thị kết quả đã lưu. Tải lại để thử lại.",
       "refreshing": "Đang cập nhật cuộc họp…",
       "rejoin": "Tham gia lại",
@@ -7439,7 +7437,6 @@
       "section_past": "Đã qua",
       "section_upcoming": "Sắp tới",
       "start_time": "Giờ bắt đầu",
-      "tab_label": "Thời gian cuộc họp",
       "time": "Ngày và giờ",
       "time_placeholder": "Chọn giờ",
       "times_in": "Giờ theo {zone}",
@@ -7449,9 +7446,6 @@
       "upcoming_empty": "Chưa có lịch họp",
       "update_failed": "Không thể cập nhật cuộc họp. Vui lòng thử lại.",
       "update_forbidden": "Chỉ người tổ chức cuộc họp hoặc quản trị viên không gian làm việc mới có thể thay đổi cuộc họp này.",
-      "workspace_filter_all": "Tất cả không gian làm việc",
-      "workspace_filter_label": "Lọc theo không gian làm việc",
-      "workspace_unnamed": "Không gian làm việc chưa đặt tên",
       "yesterday": "Hôm qua"
     },
     "mira_adults": {
