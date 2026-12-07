@@ -9,7 +9,7 @@ import {
   updateInvitationSettings,
 } from '@/lib/calendar/invitations/guests';
 import {
-  loadGuestEmailPolicy,
+  hidesMemberEmails,
   visibleGuestEmail,
 } from '@/lib/calendar/invitations/guest-visibility';
 import {
@@ -40,11 +40,12 @@ export async function GET(request: Request, { params }: Params) {
   if ('error' in access) return access.error;
   if (!z.guid().safeParse(eventId).success) return invalid('Invalid event ID');
   try {
-    const [{ settings, guests, links, native }, policy] = await Promise.all([
-      getEventInvitation(access.sbAdmin, { wsId: access.wsId, eventId }),
-      loadGuestEmailPolicy(access.sbAdmin, access.wsId, access.userId),
-    ]);
-    const viewer = { userId: access.userId, ...policy };
+    const [{ settings, guests, links, native }, hideMemberEmail] =
+      await Promise.all([
+        getEventInvitation(access.sbAdmin, { wsId: access.wsId, eventId }),
+        hidesMemberEmails(access.sbAdmin, access.wsId),
+      ]);
+    const viewer = { userId: access.userId, hideMemberEmail };
     return NextResponse.json(
       {
         native,
@@ -119,11 +120,6 @@ export async function POST(request: Request, { params }: Params) {
         eventId,
         actorUserId: access.userId,
         body: body.data,
-        emailPolicy: await loadGuestEmailPolicy(
-          access.sbAdmin,
-          access.wsId,
-          access.userId
-        ),
         decrypt: eventDecryptor(access.wsId),
       }
     );

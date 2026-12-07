@@ -25,14 +25,9 @@ audience: developers
   id. Scope: the guest picker in Calendar event guests (new and saved events)
   and the Meet schedule dialog. The guest list API returns no address for a
   guest linked to a Tuturuuu account, except the viewer's own row; invite
-  responses carry counts only. Invitation emails list member and contact
-  guests by name only to every other recipient, and their `.ics` leaves those
-  guests out; each guest's own copy and the organizer row keep their address.
-- Contact emails: a contact guest is resolved to its stored address only for a
-  caller with `view_users_private_info` in a workspace that does not hide
-  member emails; otherwise the request fails with `contact_email_hidden`. The
-  guest list API shows a contact's address under the same condition, matching
-  the people search.
+  responses carry counts only. Contacts still need a visible email. The
+  invitation email and `.ics` still list attendee addresses for recipients
+  when "See guest list" is on.
 - Each event has at most 100 guests (database trigger), and a request adds at
   most 50.
 - The organizer is a guest row with `is_organizer` and RSVP `accepted`.
@@ -192,11 +187,8 @@ meeting gets a generic name.
 - `apps/calendar/src/lib/calendar-event-meet-write.test.ts`: Meet write
   admission and the meeting-event check.
 - `apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/guests/route.test.ts`
-  `guest-visibility.test.ts` and `resolve-guests.test.ts`: hidden member and
-  contact emails never reach the guest list or invite responses, and a contact
-  resolves only for a caller who may see its address.
-- `snapshot-hidden.test.ts` and `delivery.test.ts`: other recipients' email
-  and `.ics` list hidden guests by name only.
+  and `guest-visibility.test.ts`: hidden member emails never reach the guest
+  list or invite responses.
 - `packages/ui/src/components/ui/legacy/calendar/native-guests/native-guests.test.tsx`:
   name-only member selection by user id.
 - `packages/meet-core/src/features/call/components/schedule-meeting-dialog.test.tsx`:

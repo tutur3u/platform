@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   rateLimit: vi.fn(),
   getInvitation: vi.fn(),
   updateSettings: vi.fn(),
-  loadPolicy: vi.fn(),
+  hidesMemberEmails: vi.fn(),
 }));
 vi.mock('next/server', async (original) => ({
   ...(await original<typeof import('next/server')>()),
@@ -35,7 +35,7 @@ vi.mock('@/lib/calendar/invitations/guest-visibility', async (original) => ({
   ...(await original<
     typeof import('@/lib/calendar/invitations/guest-visibility')
   >()),
-  loadGuestEmailPolicy: mocks.loadPolicy,
+  hidesMemberEmails: mocks.hidesMemberEmails,
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.rateLimit }));
 
@@ -74,12 +74,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.rateLimit.mockResolvedValue({ allowed: true });
   mocks.addGuests.mockResolvedValue({ added: [{}], delivery: 'queued' });
-  mocks.loadPolicy.mockResolvedValue(policy(false));
 });
-
-function policy(hideMemberEmail: boolean, canViewPrivateInfo = true) {
-  return { hideMemberEmail, canViewPrivateInfo };
-}
 
 describe('POST guests from Meet', () => {
   it('refuses a non-meeting event before reading the body or the quota', async () => {
@@ -197,12 +192,12 @@ describe('hidden member emails', () => {
   it('never returns a hidden member address in the guest list', async () => {
     mocks.authorize.mockResolvedValue(access());
     mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.loadPolicy.mockResolvedValue(policy(true));
+    mocks.hidesMemberEmails.mockResolvedValue(true);
     const response = await get();
     expect(response.status).toBe(200);
     const text = await response.text();
     expect(text).not.toContain(HIDDEN);
-    expect(mocks.loadPolicy).toHaveBeenCalledWith(admin, WS, ACTOR);
+    expect(mocks.hidesMemberEmails).toHaveBeenCalledWith(admin, WS);
     const { guests } = JSON.parse(text) as {
       guests: Array<{ email: string | null; displayName: string | null }>;
     };
@@ -213,48 +208,17 @@ describe('hidden member emails', () => {
   it('keeps member addresses when the workspace shows them', async () => {
     mocks.authorize.mockResolvedValue(access());
     mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.loadPolicy.mockResolvedValue(policy(false));
+    mocks.hidesMemberEmails.mockResolvedValue(false);
     const { guests } = (await (await get()).json()) as {
       guests: Array<{ email: string | null }>;
     };
     expect(guests.map((guest) => guest.email)).toEqual([OWN, HIDDEN, TYPED]);
   });
 
-  it('redacts a contact guest for a viewer who may not see contact emails', async () => {
-    const CONTACT = 'dan.contact@example.com';
-    const withContact = () => {
-      const value = invitation();
-      value.guests.push(
-        guestRow({
-          email: CONTACT,
-          source: 'contact',
-          contact_id: '00000000-0000-4000-8000-0000000000ee',
-          display_name: 'Dan',
-        })
-      );
-      return value;
-    };
-    for (const [hide, canView] of [
-      [true, true],
-      [false, false],
-      [true, false],
-    ] as const) {
-      mocks.authorize.mockResolvedValue(access());
-      mocks.getInvitation.mockResolvedValue(withContact());
-      mocks.loadPolicy.mockResolvedValue(policy(hide, canView));
-      const text = await (await get()).text();
-      expect(text).not.toContain(CONTACT);
-      expect(text).toContain('Dan');
-    }
-    mocks.getInvitation.mockResolvedValue(withContact());
-    mocks.loadPolicy.mockResolvedValue(policy(false, true));
-    expect(await (await get()).text()).toContain(CONTACT);
-  });
-
   it('fails closed when the email policy cannot be read', async () => {
     mocks.authorize.mockResolvedValue(access());
     mocks.getInvitation.mockResolvedValue(invitation());
-    mocks.loadPolicy.mockRejectedValue(new Error('unavailable'));
+    mocks.hidesMemberEmails.mockRejectedValue(new Error('unavailable'));
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const response = await get();
@@ -263,17 +227,6 @@ describe('hidden member emails', () => {
     } finally {
       error.mockRestore();
     }
-  });
-
-  it('resolves an invite under the caller\'s own email policy', async () => {
-    mocks.authorize.mockResolvedValue(access());
-    mocks.loadPolicy.mockResolvedValue(policy(true, false));
-    const response = await POST(post().request, params());
-    expect(response.status).toBe(201);
-    expect(mocks.loadPolicy).toHaveBeenCalledWith(admin, WS, ACTOR);
-    expect(mocks.addGuests.mock.calls[0]?.[1]).toMatchObject({
-      emailPolicy: policy(true, false),
-    });
   });
 
   it('answers an invite with counts only, never the resolved addresses', async () => {
