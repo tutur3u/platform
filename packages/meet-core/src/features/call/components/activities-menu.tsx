@@ -40,6 +40,7 @@ import {
   type ActivityTile,
 } from './activities-pages';
 import type { ActivityEntry } from './call-activities';
+import { liveActivityTiles } from './live-activities-section';
 import { withLiveTiles } from './live-activity-tiles';
 import { controlPillClass } from './control-button';
 
@@ -261,10 +262,11 @@ export function ActivitiesMenu({
     if (hasTiles) setOpen(true);
   }
   if (!hasTiles) return null;
-  // Counts what is live for the room where it lists live activities, else
-  // the activities open for this person.
-  const openCount =
-    liveActivities?.live.length ?? tiles.filter((tile) => tile.active).length;
+  // Counts what is live and listed for this person where the room lists live
+  // activities, else the activities open for this person.
+  const openCount = liveActivities
+    ? liveActivityTiles(liveActivities.live, tiles).length
+    : tiles.filter((tile) => tile.active).length;
   const label = openCount
     ? t('button_open', { count: openCount })
     : t('button');

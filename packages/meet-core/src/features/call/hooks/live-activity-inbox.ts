@@ -64,9 +64,7 @@ export function useLiveCloseCountdown() {
   const cancel = (liveIds: readonly string[]) => {
     for (const activityId of liveIds) {
       const id = `meet-live-close:${activityId}`;
-      const timer = timers.current.get(id);
-      if (timer === undefined) continue;
-      clearTimeout(timer);
+      clearTimeout(timers.current.get(id));
       timers.current.delete(id);
       toast.dismiss(id);
     }

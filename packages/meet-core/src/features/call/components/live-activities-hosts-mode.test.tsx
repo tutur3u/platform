@@ -28,6 +28,7 @@ const a = messages.meet.call.activities;
 const HOST = '00000000-0000-4000-8000-000000000001';
 const MEMBER = '00000000-0000-4000-8000-000000000002';
 const GUEST = '00000000-0000-4000-8000-000000000003';
+const EXTERNAL = '00000000-0000-4000-8000-000000000004';
 const person = (
   userId: string,
   extra: Partial<MeetRealtimePresence> = {}
@@ -44,6 +45,7 @@ const participants = {
   [HOST]: person(HOST, { role: 'host' }),
   [MEMBER]: person(MEMBER),
   [GUEST]: person(GUEST, { guest: true }),
+  [EXTERNAL]: person(EXTERNAL, { external: true }),
 };
 
 let stageRef: ReturnType<typeof useStageLayout>;
@@ -53,11 +55,18 @@ let stageRef: ReturnType<typeof useStageLayout>;
  * `hosts`: what a person who is not a host gets for tools, collaboration and
  * the board, with the real availability and stage layout behind it.
  */
-function Room({ guest }: { guest: boolean }) {
+function Room({
+  guest,
+  guestWhiteboard = false,
+}: {
+  /** Outside the workspace: an anonymous guest or a signed-in non-member. */
+  guest: boolean;
+  guestWhiteboard?: boolean;
+}) {
   const roomTools = useRoomTools('hosts', false, false);
   const whiteboard = whiteboardPolicy({
     merged: true,
-    guestWhiteboard: false,
+    guestWhiteboard,
     requiresAccount: guest,
     guestsPresent: true,
   });
@@ -108,7 +117,8 @@ const live = (...ids: string[]) =>
 function publish(
   self: string,
   ids: string[],
-  grant: Record<string, { all: boolean; userIds: string[] }> = {}
+  grant: Record<string, { all: boolean; userIds: string[] }> = {},
+  settings: { personalActivities?: boolean } = {}
 ) {
   const actions = {
     startLiveActivity: vi.fn(() => Promise.resolve()),
@@ -126,18 +136,18 @@ function publish(
         role: participants[self]?.role,
         classRole: 'participant',
         participants,
-        settings: {},
+        settings,
       },
     })
   );
   return actions;
 }
 
-function mount(guest = false) {
+function mount(guest = false, guestWhiteboard = false) {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <NuqsTestingAdapter>
-        <Room guest={guest} />
+        <Room guest={guest} guestWhiteboard={guestWhiteboard} />
       </NuqsTestingAdapter>
     </NextIntlClientProvider>
   );
@@ -257,4 +267,66 @@ it('keeps a surface unavailable once the room closes it for everyone', () => {
   expect(stageRef.openIds).toContain('tool:live-qa');
   publish(MEMBER, []);
   expect(stageRef.openIds).not.toContain('tool:live-qa');
+});
+
+it('keeps a live Whiteboard from a signed-in non-member while the guest switch is off', () => {
+  publish(EXTERNAL, ['board']);
+  mount(true);
+  expect(screen.queryByRole('button', { name: /^Activities/ })).toBeNull();
+  expect(stageRef.openIds).not.toContain('board');
+});
+
+it('lists a live Whiteboard for a signed-in non-member once the guest switch is on', () => {
+  publish(EXTERNAL, ['board']);
+  mount(true, true).openMenu();
+  expect(screen.getByText(a.live_section)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Open Whiteboard/ }));
+  expect(stageRef.openIds).toContain('board');
+});
+
+it('still lists the other live surfaces for a signed-in non-member', () => {
+  publish(EXTERNAL, ['board', 'tool:live-qa']);
+  mount(true).openMenu();
+  expect(screen.getByRole('button', { name: 'Open Q&A' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Open Whiteboard/ })).toBeNull();
+});
+
+it('never lets a guest start, even under All', () => {
+  publish(GUEST, ['tool:live-qa'], {
+    'tool:live-qa': { all: true, userIds: [] },
+  });
+  mount(true).openMenu();
+  expect(screen.queryByRole('button', { name: /for everyone$/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Open Q&A' })).toBeTruthy();
+});
+
+it('opens what is live for a participant while opening just for me is off', () => {
+  publish(MEMBER, ['tool:live-qa'], {}, { personalActivities: false });
+  mount().openMenu();
+  const join = screen.getByRole('button', { name: 'Open Q&A' });
+  expect((join as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(join);
+  expect(stageRef.openIds).toContain('tool:live-qa');
+});
+
+it('counts on the dock only what this person can open', () => {
+  publish(GUEST, ['board', 'tool:live-qa']);
+  mount(true);
+  expect(
+    screen.getByRole('button', { name: `${a.button}, 1 open` })
+  ).toBeTruthy();
+});
+
+it('gives a granted starter no personal Open for a kind that is not live', () => {
+  publish(
+    MEMBER,
+    [],
+    { 'tool:live-qa': { all: true, userIds: [] } },
+    { personalActivities: false }
+  );
+  mount().openMenu();
+  expect(
+    screen.getByRole('button', { name: 'Start Q&A for everyone' })
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open Q&A' })).toBeNull();
 });

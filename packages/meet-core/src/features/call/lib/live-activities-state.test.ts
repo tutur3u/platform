@@ -10,8 +10,10 @@ import {
   canRunRoomActivities,
   canStartActivityKind,
   grantableParticipants,
+  grantedStartIds,
   type LiveActivitiesView,
   liveHereCount,
+  openableLiveIds,
   selectLiveActivities,
 } from './live-activities-state';
 
@@ -170,5 +172,81 @@ describe('room.activities in call state', () => {
       count: 2,
       total: 6,
     });
+  });
+});
+
+describe('openableLiveIds and grantedStartIds', () => {
+  const live = (ids: string[]) =>
+    ids.map((id, index) => ({ id, startedBy: 'host', startedAt: index + 1 }));
+  const view = (
+    self: string | null,
+    people: Record<string, Partial<MeetRealtimePresence>>,
+    extra: Partial<LiveActivitiesView> = {}
+  ): LiveActivitiesView => ({
+    settingsFeatures: ['liveActivities'],
+    roomActivities: { live: live(['board', 'tool:live-qa']), grant: {} },
+    selfUserId: self,
+    classRole: 'participant',
+    participants: Object.fromEntries(
+      Object.entries(people).map(([id, extra]) => [
+        id,
+        {
+          userId: id,
+          displayName: id,
+          joinedAt: '2026-12-07T00:00:00.000Z',
+          lastSeenAt: '2026-12-07T00:00:00.000Z',
+          media: {
+            audioEnabled: false,
+            videoEnabled: false,
+            screenEnabled: false,
+          },
+          role: 'speaker',
+          ...extra,
+        } as MeetRealtimePresence,
+      ])
+    ),
+    settings: {},
+    ...extra,
+  });
+
+  it('lists the live board only for a signed-in member', () => {
+    expect(openableLiveIds(view('m', { m: {} }))).toEqual([
+      'board',
+      'tool:live-qa',
+    ]);
+    for (const outside of [{ guest: true }, { external: true }] as const)
+      expect(openableLiveIds(view('o', { o: outside }))).toEqual([
+        'tool:live-qa',
+      ]);
+  });
+
+  it('holds the live board back while this person is not in the room yet', () => {
+    expect(openableLiveIds(view('m', {}))).toEqual(['tool:live-qa']);
+    expect(openableLiveIds(view(null, {}))).toEqual(['tool:live-qa']);
+  });
+
+  it('lists nothing without the feature', () => {
+    expect(
+      openableLiveIds(view('m', { m: {} }, { settingsFeatures: [] }))
+    ).toEqual([]);
+  });
+
+  it('lists the granted kinds of a participant, never of a guest or a host', () => {
+    const grant = {
+      'tool:live-qa': { all: true, userIds: [] },
+      breakouts: { all: true, userIds: [] },
+    };
+    const roomActivities = { live: [], grant };
+    expect(grantedStartIds(view('m', { m: {} }, { roomActivities }))).toEqual([
+      'tool:live-qa',
+    ]);
+    expect(
+      grantedStartIds(view('g', { g: { guest: true } }, { roomActivities }))
+    ).toEqual([]);
+    expect(
+      grantedStartIds(
+        view('h', { h: { role: 'host' } }, { roomActivities, role: 'host' })
+      )
+    ).toEqual([]);
   });
 });

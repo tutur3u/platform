@@ -159,17 +159,19 @@ export function isLiveActivityId(activityId: string) {
 
 /**
  * The live entries this person may join whatever the room's tool visibility:
- * everything the room lists, except the Tuturuuu Whiteboard for a guest,
- * who reaches it only through the guest whiteboard switch.
+ * everything the room lists, except the Tuturuuu Whiteboard for anyone the
+ * server holds to the guest whiteboard switch (an anonymous guest or a
+ * signed-in non-member, see `whiteboardPolicy`), or whose presence is not in
+ * the room yet. They reach it only through that switch.
  */
 export function openableLiveIds(state: LiveActivitiesView) {
   const self = state.selfUserId
     ? state.participants[state.selfUserId]
     : undefined;
-  const guest = isGuestPresence(self);
+  const outside = !self || isGuestPresence(self) || !!self.external;
   return selectLiveActivities(state)
     .map((entry) => entry.id)
-    .filter((id) => !(guest && id === 'board'));
+    .filter((id) => !(outside && id === 'board'));
 }
 
 /**
