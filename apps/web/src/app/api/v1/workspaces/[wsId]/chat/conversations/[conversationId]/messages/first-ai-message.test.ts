@@ -41,7 +41,8 @@ function strictNativeReceiptError(raw: Record<string, unknown>) {
     !uuidPattern.test(raw.conversationId)
   )
     return 'conversationId';
-  if (!['user', 'assistant', 'system'].includes(String(raw.kind))) return 'kind';
+  if (!['user', 'assistant', 'system'].includes(String(raw.kind)))
+    return 'kind';
   if (typeof raw.content !== 'string') return 'content';
   if (
     typeof raw.createdAt !== 'string' ||
