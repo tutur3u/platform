@@ -326,16 +326,40 @@ test('a superseded mobile commit releases the production head instead', () => {
     dispatch.run,
     /mobile-deploy-stores\.yaml\/dispatches -f ref=production -f 'inputs\[mode\]=release'/
   );
-  for (const [jobId, name] of [
-    ['publish-ios-testflight', 'Upload iOS IPA to TestFlight'],
-    ['publish-macos-app-store', 'Upload macOS package to App Store Connect'],
-  ]) {
-    const upload = workflow.jobs[jobId].steps.find(
-      (step) => step.name === name
-    );
-    assert.match(upload.if, /steps\.recheck\.outputs\.present != 'true'/);
-  }
+  const iosUpload = workflow.jobs['publish-ios-testflight'].steps.find(
+    (step) => step.name === 'Upload iOS IPA to TestFlight'
+  );
+  assert.match(iosUpload.if, /steps\.recheck\.outputs\.present != 'true'/);
+
+  // The macOS upload reaches its version and build only through the
+  // credentials preflight, which a superseded commit skips. The macOS job
+  // runs only when that preflight succeeded, so it is skipped with it.
+  const credentials = workflow.jobs['mobile-credentials-preflight'];
+  assert.ok(credentials.needs.includes('allocate-app-version'));
+  assert.match(
+    credentials.if,
+    /needs\.allocate-app-version\.outputs\.superseded == 'false'/
+  );
+  const macos = workflow.jobs['publish-macos-app-store'];
+  assert.ok(macos.needs.includes('mobile-credentials-preflight'));
+  assert.match(
+    macos.if,
+    /needs\.mobile-credentials-preflight\.result == 'success'/
+  );
+  assert.equal(macos.env.LEDGER_VERSION, macosLedger('build_name'));
+  assert.equal(macos.env.LEDGER_BUILD, macosLedger('build_number'));
+  const macosUpload = macos.steps.find(
+    (step) => step.name === 'Sign and upload macOS package to App Store Connect'
+  );
+  assert.match(
+    macosUpload.if,
+    /steps\.preflight\.outputs\.ready == 'true' && steps\.preflight\.outputs\.present != 'true'/
+  );
 });
+
+function macosLedger(output) {
+  return `\${{ needs.mobile-credentials-preflight.outputs.${output} }}`;
+}
 
 test('a stale review retry releases the production head once', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');

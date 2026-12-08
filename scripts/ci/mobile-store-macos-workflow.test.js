@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 
@@ -155,4 +156,91 @@ test('prepare-macos-store-listing runs production-only with least privilege, dry
       .if,
     'always()'
   );
+});
+
+const uploadScriptPath = path.join(
+  repoRoot,
+  'scripts/desktop-deployment/mac-app-store-upload.sh'
+);
+
+// The upload script stops a superseded commit and an already-delivered build
+// before it hands the package to Apple. Each re-check must stay between the
+// package step and the upload, in this order, under errexit.
+function assertUploadRechecks(source) {
+  const lines = source.split('\n');
+  const at = (pattern) => lines.findIndex((line) => pattern.test(line));
+  const packaged = at(/^esac$/u);
+  const superseded = at(
+    /^node scripts\/app-version\/allocate\.mjs --assert-current$/u
+  );
+  const delivered = at(
+    /^GITHUB_OUTPUT="\$recheck_output" node scripts\/app-version\/apple-guard\.mjs MAC_OS "\$build_name" "\$build_number"$/u
+  );
+  const skipUpload = at(/^if ! grep -qx 'present=true' "\$recheck_output"/u);
+  const upload = at(/^\s+xcrun altool --upload-app\b/u);
+  for (const [name, index] of Object.entries({
+    packaged,
+    superseded,
+    delivered,
+    skipUpload,
+    upload,
+  })) {
+    assert.ok(index >= 0, `the upload script keeps its ${name} step`);
+  }
+  assert.ok(
+    packaged < superseded && superseded < delivered,
+    'the superseded check runs first, then the already-delivered check'
+  );
+  assert.ok(
+    delivered < skipUpload && skipUpload < upload,
+    'the upload runs only after both checks and only when not delivered'
+  );
+  assert.match(source, /^set -euo pipefail$/mu);
+}
+
+test('the macOS upload re-checks supersession and delivery before uploading', () => {
+  assertUploadRechecks(fs.readFileSync(uploadScriptPath, 'utf8'));
+});
+
+test('the macOS upload guard fails when a re-check is removed or reordered', () => {
+  const source = fs.readFileSync(uploadScriptPath, 'utf8');
+  const lines = source.split('\n');
+  const dropped = [
+    [
+      'the superseded check',
+      /^node scripts\/app-version\/allocate\.mjs --assert-current$/u,
+    ],
+    [
+      'the already-delivered check',
+      /^GITHUB_OUTPUT="\$recheck_output" node scripts\/app-version\/apple-guard\.mjs/u,
+    ],
+    ['the upload skip guard', /^if ! grep -qx 'present=true'/u],
+    ['errexit', /^set -euo pipefail$/u],
+  ];
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-upload-guard-'));
+  try {
+    const mutate = (name, edit) => {
+      const file = path.join(scratch, `${name}.sh`);
+      fs.writeFileSync(file, edit([...lines]).join('\n'));
+      return fs.readFileSync(file, 'utf8');
+    };
+    for (const [label, pattern] of dropped) {
+      const mutated = mutate(label.replaceAll(' ', '-'), (copy) =>
+        copy.filter((line) => !pattern.test(line))
+      );
+      assert.notEqual(mutated, source, `${label} was found to remove`);
+      assert.throws(() => assertUploadRechecks(mutated), label);
+    }
+    const swapped = mutate('swapped', (copy) => {
+      const first = copy.findIndex((line) => /--assert-current$/u.test(line));
+      const second = copy.findIndex((line) =>
+        /apple-guard\.mjs MAC_OS/u.test(line)
+      );
+      [copy[first], copy[second]] = [copy[second], copy[first]];
+      return copy;
+    });
+    assert.throws(() => assertUploadRechecks(swapped), 'swapped checks');
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 });
