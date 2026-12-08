@@ -1644,14 +1644,18 @@ counts.
 ### Workspace items in the room
 
 The **Workspace** activity shares one item from the meeting's workspace with the
-room: a task, a calendar event or the workspace agenda. Hosts, co-hosts and
+room: a sheet, a slide deck, a task, a calendar event or the workspace agenda.
+Hosts, co-hosts and
 anyone else who runs the room's activities open it from the Activities menu
 (group **Create**) and choose the item in a picker with one tab per app and a
 localized search. The picker lists only the meeting's workspace, through the
 Meet route `GET /api/meet-call/{meetingId}/workspace-items`, and shares the
-chosen item with the instances route (`link`, then `switch`). Every tab names
-one reason when it has nothing to list: not available yet (the server or the
-app's flag is off), not allowed, rate limited, or no matches.
+chosen item with the instances route (`link`, then `switch`). The picker asks
+each app for its first page when it opens and hides the tab of any app the
+route answers with `workspace_item_unavailable` (Sheets or Slides switched off
+for the workspace through `ENABLE_SHEETS` or `ENABLE_SLIDES`). When no app is
+left it shows that one reason instead of an empty picker. A tab with nothing to
+list names one reason: not allowed, rate limited, or no matches.
 
 - Each viewer renders only the card the server resolved for them. A full card
   shows the title, the app and the kind, and **Open** opens the item in its own
@@ -1667,13 +1671,26 @@ app's flag is off), not allowed, rate limited, or no matches.
 - The card list refetches every 15 seconds and on focus with no long-lived
   cache, so a viewer who loses access sees the generic card on the next read.
 - Tasks shares single tasks only; boards are not offered.
+- Sheets and Slides open the office item in the Web app
+  (`/<wsId>/office/sheets/<id>`, `/<wsId>/office/slides/<id>`); Docs opens a
+  workspace document (`/<wsId>/documents/<id>`). The server builds these links.
+- Docs is held while `WORKSPACE_ITEM_DOCS_ENABLED` in
+  `workspace-items/constants.ts` is `false`. Docs autosave keeps the last
+  write, so two people editing one shared document lose edits. The registry
+  then leaves Docs out of the picker, and the server refuses Docs with the same
+  constant. Flipping it is a one-line change shipped with a normal Meet
+  release.
+- No card, label or description claims co-editing or live collaboration. The
+  card only opens the item in its own app.
 
 Apps plug in through one adapter file each under
 `packages/meet-core/src/features/call/workspace-items/adapters/` plus one line
 in `workspaceItemAdapters`. The client shapes live in `workspace-items/types.ts`.
-Regression coverage: `adapters.test.ts`, `workspace-item-card.test.tsx` and
-`workspace-item-panel.test.tsx` in that folder, and `use-meet-tools.test.tsx`
-for the registry order and the co-host tool list.
+Regression coverage: `adapters.test.ts`, `adapters-docs-enabled.test.ts`,
+`workspace-item-card.test.tsx`, `workspace-item-panel.test.tsx`,
+`workspace-item-picker.test.tsx` and `workspace-item-picker-docs.test.tsx` in
+that folder, and `use-meet-tools.test.tsx` for the registry order and the
+co-host tool list.
 
 ## Viewer admission for large classes
 
