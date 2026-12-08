@@ -1641,6 +1641,40 @@ On narrow panes the sort tabs span their own row above **Moderate**, with 44 px
 targets on touch screens, and the phone header drops the open and answered
 counts.
 
+### Workspace items in the room
+
+The **Workspace** activity shares one item from the meeting's workspace with the
+room: a task, a calendar event or the workspace agenda. Hosts, co-hosts and
+anyone else who runs the room's activities open it from the Activities menu
+(group **Create**) and choose the item in a picker with one tab per app and a
+localized search. The picker lists only the meeting's workspace, through the
+Meet route `GET /api/meet-call/{meetingId}/workspace-items`, and shares the
+chosen item with the instances route (`link`, then `switch`). Every tab names
+one reason when it has nothing to list: not available yet (the server or the
+app's flag is off), not allowed, rate limited, or no matches.
+
+- Each viewer renders only the card the server resolved for them. A full card
+  shows the title, the app and the kind, and **Open** opens the item in its own
+  app in a new tab (`target="_blank"`, `rel="noopener noreferrer"`). Every
+  other viewer, and every signed-out guest, gets the generic card with no
+  title, workspace, item id or link. The client never builds a link from the
+  stored reference and opens only an absolute http(s) link.
+- Nothing from the item is embedded: no iframe and no item content. Access is
+  decided by the owning app when the item opens.
+- Only people who run activities, and whom the server also lets manage the
+  instances, see the picker and the **Switch item** and **Stop sharing**
+  controls. Participants see the card alone.
+- The card list refetches every 15 seconds and on focus with no long-lived
+  cache, so a viewer who loses access sees the generic card on the next read.
+- Tasks shares single tasks only; boards are not offered.
+
+Apps plug in through one adapter file each under
+`packages/meet-core/src/features/call/workspace-items/adapters/` plus one line
+in `workspaceItemAdapters`. The client shapes live in `workspace-items/types.ts`.
+Regression coverage: `adapters.test.ts`, `workspace-item-card.test.tsx` and
+`workspace-item-panel.test.tsx` in that folder, and `use-meet-tools.test.tsx`
+for the registry order and the co-host tool list.
+
 ## Viewer admission for large classes
 
 Meet hosts with a signed allowance of at least 50 publisher slots can enable
