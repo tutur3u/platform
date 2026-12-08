@@ -55,6 +55,7 @@ def load(profile="staging"):
                 "TUTURUUU_REQUIRE_SECRETS": "1",
                 "NEXT_PUBLIC_APP_URL": "https://tasks.tuturuuu.com",
                 "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
+                "ROADMAP_DAY_PLAN_BOARD_ID": "1cbd3a7e-0578-4c75-a717-4c2203f5412c",
             },
         }
         module.NORMALIZED_DEFAULTS = {
