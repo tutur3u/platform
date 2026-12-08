@@ -171,7 +171,6 @@ export const PRODUCTION_FLEET = {
   'workspace-secrets': manual('S6', S6),
   'playground-execution': manual('S6', S6),
   'sso-signer': manual('S6', S6),
-  'mount-acceptance-signer': manual('S6', S6),
   'cms-renderer': manual('S6', S6),
   'storage-unzip-proxy': manual('S6', S6),
 

@@ -80,7 +80,6 @@
   "@tuturuuu/shortener": 3,
   "@tuturuuu/slides": 2,
   "@tuturuuu/sso": 3,
-  "@tuturuuu/mount-acceptance-signer-worker": 10,
   "@tuturuuu/sso-signer-worker": 15,
   "@tuturuuu/start-bridge": 15,
   "@tuturuuu/storage-core": 8,

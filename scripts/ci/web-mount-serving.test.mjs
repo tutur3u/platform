@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { gatewayConfigPath } from '../active-app-mounts.mjs';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 import { verifyGatewayWebRemoval } from './gateway-web-removal.mjs';
 import {
@@ -9,14 +9,10 @@ import {
 } from './web-mount-publication.mjs';
 import {
   acceptanceKeyFingerprint,
+  mountAcceptancePayload,
   verifyWebMountActivation,
   WEB_ACTIVE_MOUNTS_BINDING,
 } from './web-mount-serving.mjs';
-import {
-  ancestry,
-  receiptFor,
-  signReceipt,
-} from './web-mount-test-fixture.mjs';
 
 const GATEWAY = 'tuturuuu-gateway';
 const DRIVE = 'tuturuuu-drive';
@@ -63,8 +59,21 @@ function fixture() {
     [GATEWAY]: { deployment: deployment(gateway), bindings: binds },
     [DRIVE]: { deployment: deployment(satellite), bindings: [] },
   };
-  const receipt = receiptFor({ gateway, satellite });
-  const signed = (content = receipt) => signReceipt(content, keys.privateKey);
+  const receipt = {
+    app: 'drive',
+    callback,
+    gateway,
+    satellite,
+    verifiedAt: '2026-12-01T10:01:00Z',
+  };
+  const signed = (content = receipt) => ({
+    ...content,
+    signature: sign(
+      null,
+      mountAcceptancePayload(content),
+      keys.privateKey
+    ).toString('base64'),
+  });
   const read = async (name, path) => {
     const { deployment, bindings } = workers[name];
     if (path === 'deployments')
@@ -84,7 +93,6 @@ test('requires current 100%-serving app and gateway plus matching signed-in acce
     keyFingerprint,
     read,
     now,
-    ...ancestry,
   });
 });
 
@@ -99,7 +107,6 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
       keyFingerprint,
       read,
       now,
-      ...ancestry,
     });
   await assert.rejects(verify(undefined), /missing signed-in/u);
   await assert.rejects(
@@ -115,18 +122,11 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
     /different serving gateway/u
   );
   await assert.rejects(
-    verify(
-      signed({
-        ...receipt,
-        qaStartedAt: '2026-11-30T10:00:30.000Z',
-        verifiedAt: '2026-11-30T10:01:00.000Z',
-        expiresAt: '2026-11-30T11:01:00.000Z',
-      })
-    ),
-    /expired|stale/u
+    verify(signed({ ...receipt, verifiedAt: '2026-11-30T10:01:00Z' })),
+    /stale/u
   );
   await assert.rejects(
-    verify({ ...signed(), signature: `${'A'.repeat(86)}==` }),
+    verify({ ...signed(), signature: 'A'.repeat(86) + '==' }),
     /signature/u
   );
 
@@ -251,57 +251,4 @@ test('Web removal verifies the launcher, callback and fallback artifacts before 
   }
   workers[families.at(-1).worker].bindings = [];
   await assert.rejects(check(), /binding is missing/u);
-});
-
-test('refuses Cloudflare deployment responses not ordered newest first', async () => {
-  const { signed } = fixture();
-  const makeRead = (driveDeployments) => async (name, path) => {
-    if (path === 'deployments') {
-      return {
-        deployments: name === DRIVE ? driveDeployments : [deployment(gateway)],
-      };
-    }
-    return {
-      id: path.split('/')[1],
-      resources: { bindings: name === GATEWAY ? binds : [] },
-    };
-  };
-  const verify = (driveDeployments) =>
-    verifyWebMountActivation({
-      app: 'drive',
-      config,
-      receipt: signed(),
-      publicKey,
-      keyFingerprint,
-      read: makeRead(driveDeployments),
-      now,
-      ...ancestry,
-    });
-
-  // Newest-first (strictly decreasing and equal timestamps) is accepted.
-  const older = {
-    ...deployment(status(DRIVE, 7, 8)),
-    created_on: '2026-12-01T09:55:00Z',
-  };
-  const equal = {
-    ...deployment(status(DRIVE, 9, 10)),
-    created_on: created,
-  };
-  await verify([deployment(satellite), equal, older]);
-
-  // Out-of-order (a newer deployment appears after deployments[0]) is refused.
-  const newer = {
-    ...deployment(status(DRIVE, 7, 8)),
-    created_on: '2026-12-01T10:05:00Z',
-  };
-  await assert.rejects(
-    verify([deployment(satellite), newer]),
-    /not ordered newest first/u
-  );
-
-  // Unparseable timestamp on a subsequent deployment is also refused.
-  await assert.rejects(
-    verify([deployment(satellite), { ...older, created_on: 'not-a-date' }]),
-    /deployment timestamp is invalid/u
-  );
 });

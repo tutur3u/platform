@@ -41,7 +41,6 @@ COPY apps/rewise/package.json ./apps/rewise/package.json
 COPY apps/sheets/package.json ./apps/sheets/package.json
 COPY apps/shortener/package.json ./apps/shortener/package.json
 COPY apps/slides/package.json ./apps/slides/package.json
-COPY apps/mount-acceptance-signer/package.json ./apps/mount-acceptance-signer/package.json
 COPY apps/sso-signer/package.json ./apps/sso-signer/package.json
 COPY apps/storage-unzip-proxy/package.json ./apps/storage-unzip-proxy/package.json
 COPY apps/storefront/package.json ./apps/storefront/package.json

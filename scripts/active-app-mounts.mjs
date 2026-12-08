@@ -357,22 +357,14 @@ async function main(argv) {
         '--verify-mount needs /<app> and --receipt <signed.json>'
       );
     }
-    const shaIndex = argv.indexOf('--source-sha');
-    const sourceSha = argv[shaIndex + 1];
-    if (shaIndex === -1 || !/^[a-f0-9]{40}$/u.test(sourceSha ?? '')) {
-      throw new Error('--verify-mount needs --source-sha <published sha>');
-    }
     const { verifyWebMountActivation, cloudflareMountRead } =
       await import('./ci/web-mount-serving.mjs');
-    const { githubAncestry } = await import('./ci/web-mount-publication.mjs');
     await verifyWebMountActivation({
       app,
       config,
       receipt: JSON.parse(readFileSync(argv[receiptIndex + 1], 'utf8')),
       publicKey: process.env.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY,
       read: cloudflareMountRead(process.env.VINEXT_MOUNT_READ_TOKEN),
-      sourceSha,
-      isAncestor: githubAncestry(),
     });
     return;
   }

@@ -1,16 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { verifyMountBindings } from '../active-app-mounts.mjs';
-import {
-  assertReceiptFields,
-  mountAcceptancePayload,
-} from './web-mount-receipt.mjs';
-
-export {
-  assertReceiptSet,
-  MOUNT_ACCEPTANCE_DOMAIN,
-  mountAcceptancePayload,
-} from './web-mount-receipt.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const GATEWAY = 'tuturuuu-gateway';
@@ -23,10 +13,10 @@ export const WEB_ACTIVE_MOUNTS_BINDING = 'TUTURUUU_WEB_ACTIVE_MOUNTS';
  * GitHub merges environment and repository variables into one `vars`
  * context, so a job cannot prove which scope supplied
  * VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY; this pin binds the key at the exact
- * source SHA instead.
+ * source SHA instead. Until a reviewed commit pins the minted key, the
+ * placeholder refuses every Web mount activation.
  */
-export const ACCEPTANCE_KEY_FINGERPRINT =
-  'sha256:GAq5nvHAI3yOiWXu9AVYerPWrgZdTWqZkaWwxZ5kEjA=';
+export const ACCEPTANCE_KEY_FINGERPRINT = 'UNPINNED';
 const FINGERPRINT = /^sha256:[A-Za-z0-9+/]{43}=$/u;
 
 export function acceptanceKeyFingerprint(key) {
@@ -79,29 +69,12 @@ export function cloudflareMountRead(token, fetcher = fetch) {
 }
 
 async function servingDeployment(worker, read) {
-  const deployments = (await read(worker, 'deployments'))?.deployments;
-  assert.ok(
-    Array.isArray(deployments) && deployments.length > 0,
-    `${worker}: expected one version serving 100%`
-  );
-  const created = (row) => Date.parse(row?.created_on);
-  assert.ok(
-    deployments.every((row) => Number.isFinite(created(row))),
-    `${worker}: deployment timestamp is invalid`
-  );
-  // Cloudflare returns deployments newest first, including equal timestamps.
-  assert.ok(
-    deployments.every(
-      (row, index) =>
-        index === 0 || created(row) <= created(deployments[index - 1])
-    ),
-    `${worker}: deployments are not ordered newest first`
-  );
-  const deployment = deployments[0];
+  const deployment = (await read(worker, 'deployments'))?.deployments?.[0];
   const versions = deployment?.versions ?? [];
   const serving = versions.filter(({ percentage }) => percentage === 100);
   assert.ok(
     UUID.test(deployment?.id ?? '') &&
+      Number.isFinite(Date.parse(deployment.created_on)) &&
       serving.length === 1 &&
       UUID.test(serving[0].version_id ?? '') &&
       versions.every(
@@ -137,6 +110,29 @@ export async function readServingWorker(worker, read) {
   return { serving, version };
 }
 
+export function mountAcceptancePayload({
+  app,
+  callback,
+  gateway,
+  satellite,
+  verifiedAt,
+}) {
+  return Buffer.from(
+    JSON.stringify([
+      'tuturuuu.web-mount.signed-in-acceptance/v1',
+      app,
+      callback,
+      gateway.worker,
+      gateway.deploymentId,
+      gateway.versionId,
+      satellite.worker,
+      satellite.deploymentId,
+      satellite.versionId,
+      verifiedAt,
+    ])
+  );
+}
+
 export async function verifyWebMountActivation({
   app,
   config,
@@ -145,8 +141,6 @@ export async function verifyWebMountActivation({
   read,
   now = Date.now(),
   keyFingerprint = ACCEPTANCE_KEY_FINGERPRINT,
-  sourceSha,
-  isAncestor,
 }) {
   const base = `/${app}`;
   const bindingName = `MOUNT_${app.toUpperCase()}`;
@@ -162,17 +156,6 @@ export async function verifyWebMountActivation({
     `${base}: missing signed-in acceptance receipt or verification key`
   );
   const key = pinnedAcceptanceKey(publicKey, keyFingerprint);
-  assertReceiptFields(receipt, app, now);
-  assert.match(
-    sourceSha ?? '',
-    /^[a-f0-9]{40}$/u,
-    `${base}: the published source SHA is required`
-  );
-  assert.equal(
-    typeof isAncestor,
-    'function',
-    `${base}: a source ancestry check is required`
-  );
   const [gateway, satellite] = await Promise.all([
     readServingWorker(GATEWAY, read),
     readServingWorker(expected.service, read),
@@ -192,27 +175,21 @@ export async function verifyWebMountActivation({
       `${app}: acceptance receipt names a different serving ${name} deployment or version`
     );
   }
-  const started = Date.parse(receipt.qaStartedAt);
   const accepted = Date.parse(receipt.verifiedAt);
   assert.ok(
-    started <= accepted &&
-      accepted <= now &&
-      started >= Date.parse(gateway.serving.deployedAt) &&
-      started >= Date.parse(satellite.serving.deployedAt),
+    accepted <= now &&
+      accepted >= Date.parse(gateway.serving.deployedAt) &&
+      accepted >= Date.parse(satellite.serving.deployedAt),
     `${base}: acceptance receipt is stale`
   );
   assert.ok(
-    verify(
-      null,
-      mountAcceptancePayload(receipt),
-      key,
-      Buffer.from(receipt.signature, 'base64')
-    ),
+    /^[A-Za-z0-9+/]{86}==$/u.test(receipt.signature ?? '') &&
+      verify(
+        null,
+        mountAcceptancePayload(receipt),
+        key,
+        Buffer.from(receipt.signature, 'base64')
+      ),
     `${base}: acceptance signature did not verify`
-  );
-  assert.equal(
-    await isAncestor(receipt.gitSha, sourceSha),
-    true,
-    `${base}: receipt source is not an ancestor of the published source`
   );
 }

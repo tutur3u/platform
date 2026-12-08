@@ -262,11 +262,12 @@ checks the receipt against live deployments before promoting an artifact
 that advertises the mount. Sessionless apps have no Web activation record.
 
 The receipt signer's Ed25519 key is pinned by fingerprint in source
-(`ACCEPTANCE_KEY_FINGERPRINT` in `scripts/ci/web-mount-serving.mjs`, pinned to
-`sha256:GAq5nvHAI3yOiWXu9AVYerPWrgZdTWqZkaWwxZ5kEjA=`). Actions `vars` merge environment and repository values, so the
-publish job cannot prove which scope supplied
-`VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY`; any key whose SPKI SHA-256 differs from
-the pin (or any unpinned placeholder) is refused before any readback.
+(`ACCEPTANCE_KEY_FINGERPRINT` in `scripts/ci/web-mount-serving.mjs`). Actions
+`vars` merge environment and repository values, so the publish job cannot
+prove which scope supplied `VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY`; any key whose
+SPKI SHA-256 differs from the pin is refused before any readback. The
+`UNPINNED` placeholder refuses every activation until a reviewed commit pins
+the minted key.
 
 Forms and Git use their app Worker's one-origin mode as the SEO cutover.
 Shadow serves the legacy public canonical and keeps the apex private. The

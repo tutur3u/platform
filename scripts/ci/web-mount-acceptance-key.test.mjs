@@ -1,20 +1,21 @@
 // The acceptance key is bound by a fingerprint pinned in source, so a key
 // supplied from the wrong Actions scope cannot authorize a Web mount.
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 import {
   ACCEPTANCE_KEY_FINGERPRINT,
   acceptanceKeyFingerprint,
+  mountAcceptancePayload,
   verifyWebMountActivation,
 } from './web-mount-serving.mjs';
-import {
-  ancestry,
-  identity,
-  receiptFor,
-  signReceipt,
-} from './web-mount-test-fixture.mjs';
 
+const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+const identity = (worker, deployment, version) => ({
+  worker,
+  deploymentId: uuid(deployment),
+  versionId: uuid(version),
+});
 const gateway = identity('tuturuuu-gateway', 1, 2);
 const satellite = identity('tuturuuu-drive', 3, 4);
 const service = { binding: 'MOUNT_DRIVE', service: satellite.worker };
@@ -51,7 +52,21 @@ function reader() {
 
 const pem = (keys) => keys.publicKey.export({ type: 'spki', format: 'pem' });
 function receiptFrom(keys) {
-  return signReceipt(receiptFor({ gateway, satellite }), keys.privateKey);
+  const receipt = {
+    app: 'drive',
+    callback: 'https://tuturuuu.com/drive/verify-token',
+    gateway,
+    satellite,
+    verifiedAt: '2026-12-01T10:01:00Z',
+  };
+  return {
+    ...receipt,
+    signature: sign(
+      null,
+      mountAcceptancePayload(receipt),
+      keys.privateKey
+    ).toString('base64'),
+  };
 }
 
 const runner = generateKeyPairSync('ed25519');
@@ -64,7 +79,6 @@ const verify = (keys, keyFingerprint, read) =>
     publicKey: pem(keys),
     read,
     now: Date.parse('2026-12-01T10:10:00Z'),
-    ...ancestry,
     ...(keyFingerprint === undefined ? {} : { keyFingerprint }),
   });
 
@@ -73,16 +87,12 @@ test('the pinned runner key verifies a matching signed-in receipt', async () => 
   await verify(runner, pinned, reader().read);
 });
 
-test('the pinned source fingerprint rejects placeholders, prefixes, and foreign keys before reads', async () => {
-  assert.equal(
-    ACCEPTANCE_KEY_FINGERPRINT,
-    'sha256:GAq5nvHAI3yOiWXu9AVYerPWrgZdTWqZkaWwxZ5kEjA='
-  );
-  assert.match(ACCEPTANCE_KEY_FINGERPRINT, /^sha256:[A-Za-z0-9+/]{43}=$/u);
+test('the unpinned source placeholder refuses every activation before reads', async () => {
+  assert.equal(ACCEPTANCE_KEY_FINGERPRINT, 'UNPINNED');
   const { calls, read } = reader();
   await assert.rejects(
     verify(runner, undefined, read),
-    /does not match the pinned fingerprint/u
+    /not pinned in source/u
   );
   for (const placeholder of ['', 'UNPINNED', 'sha256:', pinned.slice(0, -2)])
     await assert.rejects(verify(runner, placeholder, read), /not pinned/u);
@@ -107,44 +117,8 @@ test('a key from another scope fails the pinned fingerprint before reads', async
       publicKey: pem(rsa),
       read,
       keyFingerprint: acceptanceKeyFingerprint(rsa.publicKey),
-      ...ancestry,
     }),
     /Ed25519/u
   );
   assert.deepEqual(calls, []);
-});
-
-test('after a re-pin, receipts signed by the retired key are refused', async () => {
-  // Rotation: a new key is minted, its fingerprint replaces the pin, and the
-  // old key is deleted. Every receipt the old key signed must stop verifying,
-  // whichever public key the caller presents with it.
-  const rotated = generateKeyPairSync('ed25519');
-  const repinned = acceptanceKeyFingerprint(rotated.publicKey);
-  assert.notEqual(repinned, pinned);
-
-  await verify(rotated, repinned, reader().read);
-
-  const oldKeyOldReceipt = reader();
-  await assert.rejects(
-    verify(runner, repinned, oldKeyOldReceipt.read),
-    /does not match the pinned fingerprint/u
-  );
-  assert.deepEqual(oldKeyOldReceipt.calls, []);
-
-  // The new public key with a receipt the old private key signed: the pin
-  // matches, the signature does not.
-  const forged = reader();
-  await assert.rejects(
-    verifyWebMountActivation({
-      app: 'drive',
-      config,
-      receipt: receiptFrom(runner),
-      publicKey: pem(rotated),
-      read: forged.read,
-      now: Date.parse('2026-12-01T10:10:00Z'),
-      keyFingerprint: repinned,
-      ...ancestry,
-    }),
-    /did not verify/u
-  );
 });
