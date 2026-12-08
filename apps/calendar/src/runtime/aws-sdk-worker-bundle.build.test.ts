@@ -122,7 +122,9 @@ describe('SES client in a Worker server bundle', () => {
     const response = await send();
 
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatch(/^https:\/\/email\.us-east-1\.amazonaws\.com/u);
+    const url = new URL(requests[0] ?? '');
+    expect(url.protocol).toBe('https:');
+    expect(url.hostname).toBe('email.us-east-1.amazonaws.com');
     expect(response.MessageId).toBe('0100fixture-message-id-000000');
     expect(response.$metadata.httpStatusCode).toBe(200);
   }, 120_000);
