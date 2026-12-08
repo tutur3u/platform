@@ -35,6 +35,7 @@ import {
   retryVersionLag,
   TRANSPORT_FAILED,
 } from './web-vinext-hosted-upload-reconcile.mjs';
+import { withUploadFailure } from './web-vinext-hosted-upload-failure.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
@@ -478,8 +479,8 @@ export function cloudflareProvider({
           },
         }
       );
-    } catch {
-      return reconcileLostUpload({
+    } catch (uploadError) {
+      return withUploadFailure(uploadError, reconcileLostUpload, {
         target,
         before,
         output,

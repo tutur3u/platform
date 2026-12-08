@@ -33,6 +33,7 @@ import {
   sealedWebActiveMounts,
   webMountPublicationCheck,
 } from './web-mount-publication.mjs';
+import { recordUploadFailure } from './web-vinext-hosted-upload-failure.mjs';
 import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
@@ -312,6 +313,7 @@ async function allOrFail(states, action) {
         state.evidence.failurePhase = state.evidence.status;
         const check = FAILURE_CHECKS.get(error?.message) ?? 'unclassified';
         state.evidence.failureCheck = check;
+        recordUploadFailure(state, error);
         if (error?.leftoverAcceptance)
           state.evidence.leftoverAcceptance = error.leftoverAcceptance;
         if (check === 'smoke-status') {
