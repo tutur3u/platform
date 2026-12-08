@@ -27,12 +27,14 @@ export type AwsWorkerImport = {
   conditions: readonly string[];
 };
 
+// Importers must sit under a `node_modules/@aws-sdk/<package>` directory, so a
+// source tree that merely mimics the layout is never rewritten.
 const awsXmlBuilderEntry =
-  /[/\\]@aws-sdk[/\\]xml-builder[/\\]dist-es[/\\]index\.js$/u;
+  /[/\\]node_modules[/\\]@aws-sdk[/\\]xml-builder[/\\]dist-es[/\\]index\.js$/u;
 const awsSdkRuntimeConfigImporter =
-  /[/\\]@aws-sdk[/\\](?:client-[^/\\]+[/\\]dist-es[/\\][^/\\]+\.js|nested-clients[/\\]dist-es[/\\]submodules[/\\][^/\\]+[/\\][^/\\]+\.js)$/u;
+  /[/\\]node_modules[/\\]@aws-sdk[/\\](?:client-[^/\\]+[/\\]dist-es[/\\][^/\\]+\.js|nested-clients[/\\]dist-es[/\\]submodules[/\\][^/\\]+[/\\][^/\\]+\.js)$/u;
 const awsS3Throw200Importer =
-  /[/\\]@aws-sdk[/\\]middleware-sdk-s3[/\\]dist-es[/\\]submodules[/\\]s3[/\\]middleware-throw-200-exceptions[/\\]throw-200-exceptions\.js$/u;
+  /[/\\]node_modules[/\\]@aws-sdk[/\\]middleware-sdk-s3[/\\]dist-es[/\\]submodules[/\\]s3[/\\]middleware-throw-200-exceptions[/\\]throw-200-exceptions\.js$/u;
 
 /** Specifiers the resolver inspects; used as the plugin's cheap pre-filter. */
 export const AWS_WORKER_ENTRY_SOURCE_FILTER =

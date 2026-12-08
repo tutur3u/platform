@@ -21,6 +21,11 @@ describe('AWS SDK Worker entries', () => {
       `${sdk}/client-ses/dist-es/runtimeConfig.browser.js`,
     ],
     [
+      './runtimeConfig',
+      '/repo/node_modules/.bun/@aws-sdk+client-ses@3.1154.0/node_modules/@aws-sdk/client-ses/dist-es/SESClient.js',
+      '/repo/node_modules/.bun/@aws-sdk+client-ses@3.1154.0/node_modules/@aws-sdk/client-ses/dist-es/runtimeConfig.browser.js',
+    ],
+    [
       './runtimeConfig.js',
       `${sdk}/client-s3/dist-es/S3Client.js`,
       `${sdk}/client-s3/dist-es/runtimeConfig.browser.js`,
@@ -63,6 +68,13 @@ describe('AWS SDK Worker entries', () => {
 
   it.each([
     ['./runtimeConfig', '/repo/src/some-app/runtimeConfig-user.js'],
+    ['./runtimeConfig', '/repo/src/@aws-sdk/client-ses/dist-es/SESClient.js'],
+    ['./xml-parser', '/repo/src/@aws-sdk/xml-builder/dist-es/index.js'],
+    [
+      '../to-stream/toStream',
+      '/repo/src/@aws-sdk/middleware-sdk-s3/dist-es/submodules/s3/middleware-throw-200-exceptions/throw-200-exceptions.js',
+    ],
+    ['./runtimeConfig', 'node_modules/@aws-sdk/client-ses/dist-es/SESClient.js'],
     ['./runtimeConfig', `${sdk}/client-ses/dist-cjs/index.js`],
     ['./runtimeConfig', `/repo/node_modules/other/client-ses/dist-es/A.js`],
     ['./xml-parser', `${sdk}/core/dist-es/index.js`],

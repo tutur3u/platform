@@ -83,6 +83,17 @@ async function buildWorkerBundle(withPlugin: boolean, outDir: string) {
 }
 
 const realFetch = globalThis.fetch;
+
+// Every case runs against a stub: no request ever reaches a real endpoint.
+function stubFetch(requests: string[]) {
+  globalThis.fetch = (async (input: Request | string | URL) => {
+    requests.push(input instanceof Request ? input.url : String(input));
+    return new Response(SES_RESPONSE, {
+      status: 200,
+      headers: { 'content-type': 'text/xml' },
+    });
+  }) as typeof fetch;
+}
 afterEach(() => {
   globalThis.fetch = realFetch;
 });
@@ -92,23 +103,20 @@ describe('SES client in a Worker server bundle', () => {
   it('fails to send without the Worker entries', async () => {
     const bundle = await buildWorkerBundle(false, 'without');
     expect(readFileSync(bundle, 'utf8')).toContain('node-only');
+    const requests: string[] = [];
+    stubFetch(requests);
     const attempt = async () => {
       const { send } = await import(pathToFileURL(bundle).href);
       return send();
     };
     await expect(attempt()).rejects.toThrow();
+    expect(requests).toEqual([]);
   }, 120_000);
 
   it('sends and parses the SES response with the Worker entries', async () => {
     const bundle = await buildWorkerBundle(true, 'with');
     const requests: string[] = [];
-    globalThis.fetch = (async (input: Request | string | URL) => {
-      requests.push(input instanceof Request ? input.url : String(input));
-      return new Response(SES_RESPONSE, {
-        status: 200,
-        headers: { 'content-type': 'text/xml' },
-      });
-    }) as typeof fetch;
+    stubFetch(requests);
 
     const { send } = await import(pathToFileURL(bundle).href);
     const response = await send();
