@@ -24,7 +24,7 @@ export default defineConfig({
     ? undefined
     : {
         command:
-          'bunx --no-install vite --config ../../packages/meet-core/fixtures/meet-activities/vite.config.ts',
+          'bun x --no-install vite --config ../../packages/meet-core/fixtures/meet-activities/vite.config.ts',
         url: 'http://127.0.0.1:5213',
         reuseExistingServer: false,
         timeout: 60_000,
