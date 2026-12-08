@@ -57,7 +57,11 @@ const parleyOf = (state: unknown) =>
 test('a host shows the session briefing, moves its phases, a participant takes a role, and a late hide is refused', async ({
   browser,
 }) => {
-  const room = createLiveRoom(1, { parley: true, scenarioCard: lockedCard });
+  const room = createLiveRoom(1, {
+    parley: true,
+    scenarioCard: lockedCard,
+    hostPresent: true,
+  });
   const host = await room.join(browser, 0, {
     tool: 'parley',
     scenario: 'dedicated',
