@@ -5428,7 +5428,8 @@
           "room-activities": "Lối tắt trực tiếp, công cụ cá nhân và ai được mở hoạt động",
           "timers": "Đếm ngược riêng trên thiết bị này",
           "upskii": "Trình bày bài học hoặc bài kiểm tra từ Upskii",
-          "whiteboard": "Vẽ và giải thích trên bảng chung"
+          "whiteboard": "Vẽ và giải thích trên bảng chung",
+          "workspace-item": "Chia sẻ công việc hoặc mục lịch từ không gian làm việc"
         },
         "follow_summon_more": "Theo dõi & Triệu tập…",
         "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
@@ -6341,7 +6342,56 @@
       "update_available": "Một phần của Meet chưa tải được. Hãy tải lại khi thuận tiện.",
       "update_reload": "Tải lại",
       "startup_event_scenario_conflict": "Phòng sự kiện này gắn với một phiên tình huống nên không thể mở. Hãy xin chủ phòng đường liên kết mới.",
-      "mira_proactive_scenario_off": "Mira trả lời chủ động luôn tắt trong buổi luyện tập tình huống."
+      "mira_proactive_scenario_off": "Mira trả lời chủ động luôn tắt trong buổi luyện tập tình huống.",
+      "workspace_items": {
+        "title": "Không gian làm việc",
+        "close_panel": "Đóng bảng Không gian làm việc",
+        "close": "Đóng",
+        "picker_title": "Chia sẻ từ không gian làm việc",
+        "picker_description": "Chọn một mục để chia sẻ với phòng.",
+        "search_label": "Tìm mục",
+        "search_placeholder": {
+          "docs": "Tìm tài liệu",
+          "sheets": "Tìm bảng tính",
+          "slides": "Tìm bản trình chiếu",
+          "tasks": "Tìm công việc",
+          "calendar": "Tìm sự kiện"
+        },
+        "apps": {
+          "docs": "Tài liệu",
+          "sheets": "Bảng tính",
+          "slides": "Trình chiếu",
+          "tasks": "Công việc",
+          "calendar": "Lịch"
+        },
+        "kinds": {
+          "doc": "Tài liệu",
+          "sheet": "Bảng tính",
+          "deck": "Bản trình chiếu",
+          "board": "Bảng",
+          "task": "Công việc",
+          "event": "Sự kiện",
+          "agenda": "Lịch trình"
+        },
+        "loading": "Đang tải các mục",
+        "empty": "Chưa có mục nào để chia sẻ",
+        "no_matches": "Không có mục nào khớp với tìm kiếm",
+        "retry": "Thử lại",
+        "load_more": "Tải thêm",
+        "errors": {
+          "unavailable": "Chưa thể chia sẻ từ ứng dụng này",
+          "forbidden": "Bạn không thể chia sẻ mục từ ứng dụng này",
+          "rate_limited": "Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
+          "failed": "Không tải được các mục"
+        },
+        "nothing_shared": "Chưa chia sẻ mục nào",
+        "share": "Chia sẻ một mục",
+        "switch": "Đổi mục",
+        "close_item": "Dừng chia sẻ",
+        "open": "Mở",
+        "generic_title": "Một mục trong không gian làm việc đã được chia sẻ",
+        "card_source": "{app} · {kind}"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

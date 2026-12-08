@@ -30,6 +30,7 @@ const GROUP_OF: Readonly<Record<string, ActivityGroup>> = {
   programming: 'create',
   document: 'create',
   board: 'create',
+  'workspace-item': 'create',
   'class-timer': 'run',
   // Meet UX v2's one Timer, for the room or just this person.
   timer: 'run',

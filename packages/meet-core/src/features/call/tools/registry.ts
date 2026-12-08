@@ -15,6 +15,7 @@ import { quizTool } from './quiz';
 import { timersTool } from './timers';
 import { upskiiTool } from './upskii/definition';
 import { whiteboardTool } from './whiteboard/definition';
+import { workspaceItemTool } from '../workspace-items/definition';
 
 /** What the hub passes every tool panel; `useMeetTool()` has the rest. */
 export type { MeetToolPanelProps };
@@ -59,6 +60,7 @@ export function meetToolsFor(features: {
     ...(features.parley ? [liveParleyTool] : []),
     whiteboardTool,
     upskiiTool,
+    workspaceItemTool,
   ].filter((tool) => features.assessment || tool !== liveAssessmentTool);
 }
 

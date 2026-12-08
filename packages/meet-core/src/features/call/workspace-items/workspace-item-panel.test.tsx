@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { InternalApiError } from '@tuturuuu/internal-api';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import enMessages from '../../../../../../apps/meet/messages/en.json';
+import { MeetToolProvider } from '../tools/context';
+import { workspaceItemTool } from './definition';
+import type { WorkspaceItemInstance } from './types';
+import { WorkspaceItemPanel } from './workspace-item-panel';
+
+const api = vi.hoisted(() => ({
+  listMeetActivityInstances: vi.fn(),
+  updateMeetActivityInstances: vi.fn(),
+  listMeetWorkspaceItems: vi.fn(),
+}));
+vi.mock('@tuturuuu/internal-api/meet-call', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...api,
+}));
+
+const meetingId = 'm1';
+const wsId = '11111111-1111-4111-8111-111111111111';
+const taskId = '22222222-2222-4222-8222-222222222222';
+const instance = (card: WorkspaceItemInstance['card']) =>
+  ({
+    id: 'i1',
+    seriesKey: 's',
+    meetingId,
+    activityKind: 'workspace-item',
+    title: 'Ship v1',
+    externalResourceId: `tasks:${taskId}`,
+    metadata: {},
+    isActive: true,
+    createdAt: '',
+    updatedAt: '',
+    lastUsedAt: '',
+    card,
+  }) as WorkspaceItemInstance;
+const fullCard = {
+  access: 'full' as const,
+  app: 'tasks' as const,
+  itemKind: 'task' as const,
+  title: 'Ship v1',
+  href: `https://tasks.example.test/ws/tasks/${taskId}`,
+};
+const listed = (
+  canManage: boolean,
+  active: WorkspaceItemInstance | null = null
+) => ({
+  canManage,
+  seriesKey: 's',
+  activeInstanceId: active?.id ?? null,
+  instances: active ? [active] : [],
+});
+
+function renderPanel(
+  role: { canManage?: boolean; runs?: boolean; guest?: boolean } = {}
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider
+        locale="en"
+        messages={enMessages}
+        onError={(error) => {
+          throw error;
+        }}
+      >
+        <MeetToolProvider
+          value={{
+            meetingId,
+            accountId: 'self',
+            requiresAccount: role.guest === true,
+            enabled: true,
+            canManage: role.canManage === true,
+            canRunActivities: role.runs === true,
+            close: () => undefined,
+          }}
+        >
+          <WorkspaceItemPanel meetingId={meetingId} />
+        </MeetToolProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(api)) fn.mockReset();
+});
+afterEach(cleanup);
+
+it('registers as the Workspace tool', () => {
+  expect(workspaceItemTool).toMatchObject({
+    id: 'workspace-item',
+    label: 'meet.call.workspace_items.title',
+  });
+});
+
+it('shows a participant the card and never the picker or host controls', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(false, instance(fullCard))
+  );
+  renderPanel();
+  expect(await screen.findByRole('link', { name: 'Open' })).toBeTruthy();
+  expect(api.listMeetActivityInstances).toHaveBeenCalledWith(
+    meetingId,
+    'workspace-item'
+  );
+  expect(screen.queryByRole('button', { name: 'Switch item' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Stop sharing' })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.listMeetWorkspaceItems).not.toHaveBeenCalled();
+});
+
+it('offers no share action to a non-runner even when the server would', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  renderPanel();
+  expect(await screen.findByText('No item shared')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Share an item' })).toBeNull();
+  cleanup();
+  // A runner the server does not let manage gets no picker either.
+  api.listMeetActivityInstances.mockResolvedValue(listed(false));
+  renderPanel({ canManage: true });
+  expect(await screen.findByText('No item shared')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Share an item' })).toBeNull();
+});
+
+it('shows a signed-out guest only the generic card without asking the server', () => {
+  renderPanel({ guest: true, canManage: true });
+  expect(screen.getByText('A workspace item was shared')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(api.listMeetActivityInstances).not.toHaveBeenCalled();
+});
+
+it('names the reason when the Workspace activity is not available yet', async () => {
+  api.listMeetActivityInstances.mockRejectedValue(
+    new InternalApiError('Unavailable', 503, 'workspace_item_unavailable')
+  );
+  renderPanel({ runs: true });
+  expect(
+    await screen.findByText('Sharing from this app is not available yet')
+  ).toBeTruthy();
+});
+
+it('lets a runner pick a task, then links and switches to it', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  api.listMeetWorkspaceItems.mockResolvedValue({
+    wsId,
+    rows: [{ itemId: taskId, title: 'Ship v1', subtitle: 'Launch board' }],
+  });
+  api.updateMeetActivityInstances
+    .mockResolvedValueOnce({ instance: instance(fullCard) })
+    .mockResolvedValueOnce({ instance: instance(fullCard) });
+  renderPanel({ runs: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Tasks' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Calendar' })).toBeTruthy();
+  expect(
+    screen
+      .getByRole('textbox', { name: 'Search items' })
+      .getAttribute('placeholder')
+  ).toBe('Search tasks');
+  expect(await screen.findByText('Launch board')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Ship v1/ }));
+  await waitFor(() =>
+    expect(api.updateMeetActivityInstances).toHaveBeenCalledTimes(2)
+  );
+  expect(api.updateMeetActivityInstances.mock.calls[0]).toEqual([
+    meetingId,
+    {
+      action: 'link',
+      activityKind: 'workspace-item',
+      title: 'Ship v1',
+      externalResourceId: `tasks:${taskId}`,
+      metadata: { app: 'tasks', itemKind: 'task', wsId, itemId: taskId },
+    },
+  ]);
+  expect(api.updateMeetActivityInstances.mock.calls[1]).toEqual([
+    meetingId,
+    { action: 'switch', instanceId: 'i1' },
+  ]);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('gives the picker one reason for each empty or refused list', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  api.listMeetWorkspaceItems.mockResolvedValue({ wsId, rows: [] });
+  renderPanel({ canManage: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
+  expect(await screen.findByText('Nothing to share here yet')).toBeTruthy();
+  api.listMeetWorkspaceItems.mockRejectedValue(
+    new InternalApiError('Forbidden', 403, 'workspace_item_forbidden')
+  );
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Calendar' }));
+  expect(
+    await screen.findByText("You can't share items from this app")
+  ).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+it('lists the calendar agenda before events and shares it as the workspace', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  api.listMeetWorkspaceItems.mockResolvedValue({ wsId, rows: [] });
+  api.updateMeetActivityInstances.mockResolvedValue({
+    instance: instance(fullCard),
+  });
+  renderPanel({ canManage: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Calendar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Agenda' }));
+  await waitFor(() =>
+    expect(api.updateMeetActivityInstances.mock.calls[0]?.[1]).toMatchObject({
+      externalResourceId: `calendar:${wsId}`,
+      metadata: { app: 'calendar', itemKind: 'agenda', wsId, itemId: wsId },
+    })
+  );
+});

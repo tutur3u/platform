@@ -4631,7 +4631,8 @@
           "room-activities": "Live shortcuts, personal tools and who can open activities",
           "timers": "Private countdown on this device",
           "upskii": "Present a lesson or assessment from Upskii",
-          "whiteboard": "Draw and explain on a shared board"
+          "whiteboard": "Draw and explain on a shared board",
+          "workspace-item": "Share a task or calendar item from your workspace"
         },
         "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",
@@ -7037,6 +7038,55 @@
       "waiting_for_host": "Waiting for host approval",
       "waiting_media": "Waiting for media — recovery runs automatically",
       "waiting_room": "Waiting to join ({count})",
+      "workspace_items": {
+        "apps": {
+          "calendar": "Calendar",
+          "docs": "Docs",
+          "sheets": "Sheets",
+          "slides": "Slides",
+          "tasks": "Tasks"
+        },
+        "card_source": "{app} · {kind}",
+        "close": "Close",
+        "close_item": "Stop sharing",
+        "close_panel": "Close Workspace panel",
+        "empty": "Nothing to share here yet",
+        "errors": {
+          "failed": "Couldn't load items",
+          "forbidden": "You can't share items from this app",
+          "rate_limited": "Too many requests. Wait a moment, then try again.",
+          "unavailable": "Sharing from this app is not available yet"
+        },
+        "generic_title": "A workspace item was shared",
+        "kinds": {
+          "agenda": "Agenda",
+          "board": "Board",
+          "deck": "Slide deck",
+          "doc": "Document",
+          "event": "Event",
+          "sheet": "Sheet",
+          "task": "Task"
+        },
+        "load_more": "Load more",
+        "loading": "Loading items",
+        "no_matches": "No items match your search",
+        "nothing_shared": "No item shared",
+        "open": "Open",
+        "picker_description": "Choose an item to share with the room.",
+        "picker_title": "Share from your workspace",
+        "retry": "Try again",
+        "search_label": "Search items",
+        "search_placeholder": {
+          "calendar": "Search events",
+          "docs": "Search documents",
+          "sheets": "Search sheets",
+          "slides": "Search slide decks",
+          "tasks": "Search tasks"
+        },
+        "share": "Share an item",
+        "switch": "Switch item",
+        "title": "Workspace"
+      },
       "workspace_tier": {
         "ai_features": "AI features",
         "assessments": "Live assessments",

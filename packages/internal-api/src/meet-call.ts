@@ -664,3 +664,4 @@ export * from './meet-member-meetings';
 export * from './meet-parley-scenarios';
 export * from './meet-room-mira';
 export * from './meet-rename';
+export * from './meet-workspace-items';

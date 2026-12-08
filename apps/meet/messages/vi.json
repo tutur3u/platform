@@ -4631,7 +4631,8 @@
           "room-activities": "Lối tắt trực tiếp, công cụ cá nhân và ai được mở hoạt động",
           "timers": "Đếm ngược riêng trên thiết bị này",
           "upskii": "Trình bày bài học hoặc bài kiểm tra từ Upskii",
-          "whiteboard": "Vẽ và giải thích trên bảng chung"
+          "whiteboard": "Vẽ và giải thích trên bảng chung",
+          "workspace-item": "Chia sẻ công việc hoặc mục lịch từ không gian làm việc"
         },
         "follow_summon_more": "Theo dõi & Triệu tập…",
         "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
@@ -7037,6 +7038,55 @@
       "waiting_for_host": "Đang chờ chủ phòng phê duyệt",
       "waiting_media": "Đang chờ phương tiện — tự động khôi phục kết nối",
       "waiting_room": "Đang chờ vào ({count})",
+      "workspace_items": {
+        "apps": {
+          "calendar": "Lịch",
+          "docs": "Tài liệu",
+          "sheets": "Bảng tính",
+          "slides": "Trình chiếu",
+          "tasks": "Công việc"
+        },
+        "card_source": "{app} · {kind}",
+        "close": "Đóng",
+        "close_item": "Dừng chia sẻ",
+        "close_panel": "Đóng bảng Không gian làm việc",
+        "empty": "Chưa có mục nào để chia sẻ",
+        "errors": {
+          "failed": "Không tải được các mục",
+          "forbidden": "Bạn không thể chia sẻ mục từ ứng dụng này",
+          "rate_limited": "Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
+          "unavailable": "Chưa thể chia sẻ từ ứng dụng này"
+        },
+        "generic_title": "Một mục trong không gian làm việc đã được chia sẻ",
+        "kinds": {
+          "agenda": "Lịch trình",
+          "board": "Bảng",
+          "deck": "Bản trình chiếu",
+          "doc": "Tài liệu",
+          "event": "Sự kiện",
+          "sheet": "Bảng tính",
+          "task": "Công việc"
+        },
+        "load_more": "Tải thêm",
+        "loading": "Đang tải các mục",
+        "no_matches": "Không có mục nào khớp với tìm kiếm",
+        "nothing_shared": "Chưa chia sẻ mục nào",
+        "open": "Mở",
+        "picker_description": "Chọn một mục để chia sẻ với phòng.",
+        "picker_title": "Chia sẻ từ không gian làm việc",
+        "retry": "Thử lại",
+        "search_label": "Tìm mục",
+        "search_placeholder": {
+          "calendar": "Tìm sự kiện",
+          "docs": "Tìm tài liệu",
+          "sheets": "Tìm bảng tính",
+          "slides": "Tìm bản trình chiếu",
+          "tasks": "Tìm công việc"
+        },
+        "share": "Chia sẻ một mục",
+        "switch": "Đổi mục",
+        "title": "Không gian làm việc"
+      },
       "workspace_tier": {
         "ai_features": "Tính năng AI",
         "assessments": "Đánh giá trực tiếp",

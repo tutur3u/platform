@@ -5428,7 +5428,8 @@
           "room-activities": "Live shortcuts, personal tools and who can open activities",
           "timers": "Private countdown on this device",
           "upskii": "Present a lesson or assessment from Upskii",
-          "whiteboard": "Draw and explain on a shared board"
+          "whiteboard": "Draw and explain on a shared board",
+          "workspace-item": "Share a task or calendar item from your workspace"
         },
         "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",
@@ -6341,7 +6342,56 @@
       "update_available": "Part of Meet could not load. Reload when convenient.",
       "update_reload": "Reload",
       "startup_event_scenario_conflict": "This event room is linked to a scenario session, so it cannot open. Ask the host for a new link.",
-      "mira_proactive_scenario_off": "Proactive Mira stays off during scenario practice."
+      "mira_proactive_scenario_off": "Proactive Mira stays off during scenario practice.",
+      "workspace_items": {
+        "title": "Workspace",
+        "close_panel": "Close Workspace panel",
+        "close": "Close",
+        "picker_title": "Share from your workspace",
+        "picker_description": "Choose an item to share with the room.",
+        "search_label": "Search items",
+        "search_placeholder": {
+          "docs": "Search documents",
+          "sheets": "Search sheets",
+          "slides": "Search slide decks",
+          "tasks": "Search tasks",
+          "calendar": "Search events"
+        },
+        "apps": {
+          "docs": "Docs",
+          "sheets": "Sheets",
+          "slides": "Slides",
+          "tasks": "Tasks",
+          "calendar": "Calendar"
+        },
+        "kinds": {
+          "doc": "Document",
+          "sheet": "Sheet",
+          "deck": "Slide deck",
+          "board": "Board",
+          "task": "Task",
+          "event": "Event",
+          "agenda": "Agenda"
+        },
+        "loading": "Loading items",
+        "empty": "Nothing to share here yet",
+        "no_matches": "No items match your search",
+        "retry": "Try again",
+        "load_more": "Load more",
+        "errors": {
+          "unavailable": "Sharing from this app is not available yet",
+          "forbidden": "You can't share items from this app",
+          "rate_limited": "Too many requests. Wait a moment, then try again.",
+          "failed": "Couldn't load items"
+        },
+        "nothing_shared": "No item shared",
+        "share": "Share an item",
+        "switch": "Switch item",
+        "close_item": "Stop sharing",
+        "open": "Open",
+        "generic_title": "A workspace item was shared",
+        "card_source": "{app} · {kind}"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",
