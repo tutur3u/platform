@@ -71,6 +71,22 @@ const authProxy = createCentralizedAuthProxy({
 });
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
 
+// Invitation links are opened by guests who may have no Tuturuuu session, so
+// these two exact paths skip the session gate. Matching is exact on the
+// basePath-relative pathname; a prefix, suffix, case or encoding variant stays
+// behind the gate.
+const PUBLIC_INVITATION_LINK_PATHS = new Set([
+  '/api/v1/calendar/invitations/rsvp',
+  '/api/v1/calendar/invitations/unsubscribe',
+]);
+
+function isPublicInvitationLinkRequest(req: NextRequest) {
+  return (
+    (req.method === 'GET' || req.method === 'POST') &&
+    PUBLIC_INVITATION_LINK_PATHS.has(req.nextUrl.pathname)
+  );
+}
+
 const mountedAuth = createMountedAppAuth({ targetApp: 'calendar' });
 
 async function handleProxy(req: NextRequest): Promise<NextResponse> {
@@ -85,6 +101,19 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
 async function routeProxy(req: NextRequest): Promise<NextResponse> {
   const mounted = mountedAuth.isMounted(req);
+  if (isPublicInvitationLinkRequest(req)) {
+    // The handler authenticates by link token only. Drop any credential before
+    // the guard and the handler see the request, and set no cookie.
+    req.headers.delete('cookie');
+    req.headers.delete('authorization');
+    const guardResponse = await guardApiProxyRequest(req, {
+      prefixBase: 'proxy:calendar:api',
+    });
+    return (
+      guardResponse ??
+      NextResponse.next({ request: { headers: new Headers(req.headers) } })
+    );
+  }
   if (req.nextUrl.pathname.startsWith('/api')) {
     const isLocalAuthApi = req.nextUrl.pathname.startsWith(
       LOCAL_AUTH_API_PREFIX
