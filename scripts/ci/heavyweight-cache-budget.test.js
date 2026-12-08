@@ -323,14 +323,13 @@ function pausedExport(file, job, step, group) {
   return entry;
 }
 
-// SOURCE APPROVE 5817616989 reviewed these exact main-schedule input writers.
-// They still pass the same ref/event guard checks; this is not an exemption.
-const scheduledGitleaksWriters = new Set([
-  'security-checks.yaml:secrets: Save verified Gitleaks archive',
-  'security-checks.yaml:secrets: Save verified Gitleaks image binary',
-  'security-scan.yaml:secrets-diff: Save verified Gitleaks archive',
-  'security-scan.yaml:secrets-diff: Save verified Gitleaks image binary',
-]);
+// Reviewed main-schedule cache writers. They still pass the same ref/event
+// guard checks; this is not an exemption.
+const scheduledWriters = require('./fixtures/scheduled-cache-writers.json');
+const scheduledGitleaksWriters = new Set(scheduledWriters.gitleaks.labels);
+const scheduledMainWriters = new Set(
+  Object.values(scheduledWriters).flatMap((group) => group.labels)
+);
 
 function savePolicy(step, label) {
   const mobileDependencies = /gradle|CocoaPods/i.test(
@@ -340,7 +339,7 @@ function savePolicy(step, label) {
     refs: ['refs/heads/main'],
     events: mobileDependencies
       ? ['push']
-      : scheduledGitleaksWriters.has(label)
+      : scheduledMainWriters.has(label)
         ? ['push', 'workflow_dispatch', 'schedule']
         : ['push', 'workflow_dispatch'],
   };
@@ -518,15 +517,14 @@ test('every workflow/composite cache writer is trusted or has an exact documente
           continue;
         }
         const label = `${file}:${job}: ${step.name || step.uses}`;
-        if (scheduledGitleaksWriters.has(label))
-          seenScheduledWriters.add(label);
+        if (scheduledMainWriters.has(label)) seenScheduledWriters.add(label);
         assertWriterPolicy(step, label, savePolicy(step, label));
       }
     }
   }
   assert.deepEqual(
     [...seenScheduledWriters].sort(),
-    [...scheduledGitleaksWriters].sort(),
+    [...scheduledMainWriters].sort(),
     'remove stale reviewed schedule writer classifications'
   );
   assert.equal(

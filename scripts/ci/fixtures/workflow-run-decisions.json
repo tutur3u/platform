@@ -51,7 +51,7 @@
   "drive-cloudflare-artifact.yaml": ["path-filters"],
   "e2e-fixture-smoke-report-only.yaml": ["path-filters"],
   "e2e-framework-report-only.yaml": ["path-filters"],
-  "e2e-smoke-report-only.yaml": ["path-filters"],
+  "e2e-smoke-report-only.yaml": ["always"],
   "e2e-tests.yaml": ["path-filters"],
   "employee-schema-contract.yaml": ["always"],
   "external-cloudflare.yaml": ["path-filters", "planner-affected-gate"],

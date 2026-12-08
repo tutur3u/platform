@@ -96,7 +96,7 @@ test('only bounded cache misses from main pushes may write', () => {
               assert.equal(
                 evaluate({ ref, event_name, actor }, outputs),
                 ref === 'refs/heads/main' &&
-                  event_name === 'push' &&
+                  (event_name === 'push' || event_name === 'schedule') &&
                   actor !== 'dependabot[bot]' &&
                   hit === 'false' &&
                   bounded === 'true'

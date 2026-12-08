@@ -1,32 +1,6 @@
 name: Web E2E report-only
 
 on:
-  push:
-    branches: [main]
-    paths:
-      # Include unknown inputs; omit only known non-runtime changes.
-      - "**"
-      - "!*.md"
-      - "!**/AGENTS.md"
-      - "!apps/docs/**"
-      - "!apps/mobile/**"
-      - "!apps/backend/**"
-      - "!apps/tanstack-web/**"
-      - "!docs/**"
-      - "!plans/**"
-      - "!plugins/**"
-      - "!skills/**"
-      - "!conductor/**"
-      - "!.agents/**"
-      - "!.agent/**"
-      - "!.claude/**"
-      - "!.codex/**"
-      - "!.cursor/**"
-      - "!.gemini/**"
-      - "!.opencode/**"
-      - "!.vscode/**"
-      - "!.windsurf/**"
-      - "!.zed/**"
   schedule:
     - cron: '17 19 * * *'
   workflow_dispatch:
@@ -107,13 +81,13 @@ jobs:
           bound_cache bun "$HOME/.bun/install/cache" 524288
           bound_cache chromium "$HOME/.cache/ms-playwright" 1048576
       - name: Save exact trusted E2E Bun packages
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.bun-packages.outputs.cache-hit != 'true' && steps.cache-budget.outputs.bun == 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.bun-packages.outputs.cache-hit != 'true' && steps.cache-budget.outputs.bun == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: web-e2e-bun-v1-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'patches/**') }}
       - name: Save exact trusted E2E Chromium
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.chromium.outputs.cache-hit != 'true' && steps.cache-budget.outputs.chromium == 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.chromium.outputs.cache-hit != 'true' && steps.cache-budget.outputs.chromium == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -139,7 +113,7 @@ jobs:
           IMAGE_CACHE_HIT: ${{ steps.supabase-images.outputs.cache-hit }}
         run: node scripts/ci/web-e2e-supabase-cache.js prepare
       - name: Save exact trusted E2E Supabase images
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.supabase-images.outputs.cache-hit != 'true' && steps.supabase-images-prepare.outputs.archive-ready == 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.supabase-images.outputs.cache-hit != 'true' && steps.supabase-images-prepare.outputs.archive-ready == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/web-e2e-supabase-images/images.tar

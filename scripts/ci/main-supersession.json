@@ -9,7 +9,6 @@
   "contacts-cloudflare.yaml",
   "e2e-fixture-smoke-report-only.yaml",
   "e2e-framework-report-only.yaml",
-  "e2e-smoke-report-only.yaml",
   "external-project-storage-analytics-contract.yaml",
   "finance-cloudflare.yaml",
   "forms-cloudflare.yaml",

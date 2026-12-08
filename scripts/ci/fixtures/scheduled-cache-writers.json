@@ -1,0 +1,19 @@
+{
+  "gitleaks": {
+    "reason": "SOURCE APPROVE 5817616989 reviewed these exact main-schedule input writers.",
+    "labels": [
+      "security-checks.yaml:secrets: Save verified Gitleaks archive",
+      "security-checks.yaml:secrets: Save verified Gitleaks image binary",
+      "security-scan.yaml:secrets-diff: Save verified Gitleaks archive",
+      "security-scan.yaml:secrets-diff: Save verified Gitleaks image binary"
+    ]
+  },
+  "webE2eSmoke": {
+    "reason": "The Web E2E smoke runs on the nightly main schedule and on dispatch, so its scheduled run is the only producer that keeps these input caches warm.",
+    "labels": [
+      "e2e-smoke-report-only.yaml:e2e: Save exact trusted E2E Bun packages",
+      "e2e-smoke-report-only.yaml:e2e: Save exact trusted E2E Chromium",
+      "e2e-smoke-report-only.yaml:e2e: Save exact trusted E2E Supabase images"
+    ]
+  }
+}
