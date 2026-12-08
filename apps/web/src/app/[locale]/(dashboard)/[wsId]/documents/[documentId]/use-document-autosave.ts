@@ -1,8 +1,10 @@
 'use client';
 import type { JSONContent } from '@tiptap/react';
 import {
+  createWorkspaceDocumentWriter,
   InternalApiError,
-  updateWorkspaceDocument as updateDocument,
+  type UpdateWorkspaceDocumentPayload,
+  WorkspaceDocumentConflictError,
 } from '@tuturuuu/internal-api';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { useTranslations } from 'next-intl';
@@ -15,7 +17,9 @@ export function useDocumentAutosave(
   documentId: string | undefined,
   initialDocument: Partial<WorkspaceDocument> | null,
   flushPendingRef: RefObject<(() => JSONContent | null) | undefined>,
-  updateSyncStatus: (status: SyncStatus) => void
+  updateSyncStatus: (status: SyncStatus) => void,
+  /** A live room owns the body; title and visibility stay unconditional. */
+  realtime = false
 ) {
   const t = useTranslations();
   const [content, setContent] = useState<JSONContent | null>(() => {
@@ -46,9 +50,58 @@ export function useDocumentAutosave(
     }
     return null;
   });
+  // Every write from this editor (body, name, visibility) goes through one
+  // writer, so each carries the version the previous one produced.
+  const [writer] = useState(() =>
+    documentId
+      ? createWorkspaceDocumentWriter({
+          workspaceId: wsId,
+          documentId,
+          baseUpdatedAt: initialDocument?.updated_at,
+          conditional: !realtime,
+        })
+      : null
+  );
+  const [conflict, setConflict] = useState(false);
+
+  const reportConflict = useCallback(() => {
+    setConflict(true);
+    updateSyncStatus({
+      type: 'error',
+      message: t('docs-conflict.status'),
+      timestamp: Date.now(),
+      retryable: false,
+    });
+  }, [t, updateSyncStatus]);
+
+  /**
+   * Saves document fields through the shared writer. Resolves `conflict`
+   * when the document changed elsewhere; other failures reject.
+   */
+  const saveFields = useCallback(
+    async (
+      payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>
+    ): Promise<'saved' | 'conflict'> => {
+      if (!writer) return 'saved';
+      try {
+        await writer.save(payload);
+        return 'saved';
+      } catch (error) {
+        if (error instanceof WorkspaceDocumentConflictError) {
+          reportConflict();
+          return 'conflict';
+        }
+        throw error;
+      }
+    },
+    [reportConflict, writer]
+  );
+
   const saveContentToDatabase = useCallback(
     async (newContent: JSONContent | null) => {
       if (!documentId) return;
+      // The body is only kept locally once the document changed elsewhere.
+      if (writer?.conflicted) return;
 
       updateSyncStatus({
         type: 'saving',
@@ -58,9 +111,8 @@ export function useDocumentAutosave(
 
       try {
         const contentString = newContent ? JSON.stringify(newContent) : null;
-        await updateDocument(wsId, documentId, {
-          content: contentString,
-        });
+        if ((await saveFields({ content: contentString })) === 'conflict')
+          return;
 
         updateSyncStatus({
           type: 'saved',
@@ -90,7 +142,7 @@ export function useDocumentAutosave(
         });
       }
     },
-    [documentId, t, updateSyncStatus, wsId]
+    [documentId, saveFields, t, updateSyncStatus, writer]
   );
 
   const handleContentChange = useCallback(
@@ -102,7 +154,7 @@ export function useDocumentAutosave(
   );
 
   const handleRetrySave = useCallback(() => {
-    if (flushPendingRef.current) {
+    if (flushPendingRef.current && !writer?.conflicted) {
       const currentContent = flushPendingRef.current();
       updateSyncStatus({
         type: 'saving',
@@ -111,7 +163,13 @@ export function useDocumentAutosave(
       });
       void saveContentToDatabase(currentContent);
     }
-  }, [t, saveContentToDatabase, updateSyncStatus]);
+  }, [t, saveContentToDatabase, updateSyncStatus, writer]);
 
-  return { content, handleContentChange, handleRetrySave };
+  return {
+    content,
+    conflict,
+    handleContentChange,
+    handleRetrySave,
+    saveFields,
+  };
 }

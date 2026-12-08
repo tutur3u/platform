@@ -2,7 +2,8 @@
 import type { JSONContent } from '@tiptap/react';
 import {
   InternalApiError,
-  updateWorkspaceDocument as updateDocument,
+  WorkspaceDocumentConflictError,
+  type WorkspaceDocumentWriter,
 } from '@tuturuuu/internal-api';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { useTranslations } from 'next-intl';
@@ -16,7 +17,9 @@ export function useDocumentAutosave(
   documentId: string | undefined,
   initialDocument: Partial<WorkspaceDocument> | null,
   flushPendingRef: RefObject<(() => JSONContent | null) | undefined>,
-  updateSyncStatus: (status: SyncStatus) => void
+  updateSyncStatus: (status: SyncStatus) => void,
+  writer: WorkspaceDocumentWriter,
+  onConflict: () => void
 ) {
   const t = useTranslations();
   const [content, setContent] = useState<JSONContent | null>(() => {
@@ -50,6 +53,8 @@ export function useDocumentAutosave(
   const saveContentToDatabase = useCallback(
     async (newContent: JSONContent | null) => {
       if (!documentId) return;
+      // The body is only kept locally once the document changed elsewhere.
+      if (writer.conflicted) return;
 
       updateSyncStatus({
         type: 'saving',
@@ -59,9 +64,7 @@ export function useDocumentAutosave(
 
       try {
         const contentString = newContent ? JSON.stringify(newContent) : null;
-        await updateDocument(wsId, documentId, {
-          content: contentString,
-        });
+        await writer.save({ content: contentString });
 
         updateSyncStatus({
           type: 'saved',
@@ -71,6 +74,10 @@ export function useDocumentAutosave(
 
         return true;
       } catch (error) {
+        if (error instanceof WorkspaceDocumentConflictError) {
+          onConflict();
+          return;
+        }
         if (
           error instanceof InternalApiError &&
           error.code === 'DOCS_ROOM_ACTIVE'
@@ -93,7 +100,7 @@ export function useDocumentAutosave(
         });
       }
     },
-    [documentId, t, updateSyncStatus, wsId]
+    [documentId, onConflict, t, updateSyncStatus, writer]
   );
 
   const handleContentChange = useCallback(
@@ -105,7 +112,7 @@ export function useDocumentAutosave(
   );
 
   const handleRetrySave = useCallback(() => {
-    if (flushPendingRef.current) {
+    if (flushPendingRef.current && !writer.conflicted) {
       const currentContent = flushPendingRef.current();
       updateSyncStatus({
         type: 'saving',
@@ -114,7 +121,7 @@ export function useDocumentAutosave(
       });
       void saveContentToDatabase(currentContent);
     }
-  }, [t, saveContentToDatabase, updateSyncStatus]);
+  }, [t, saveContentToDatabase, updateSyncStatus, writer]);
 
   return { content, handleContentChange, handleRetrySave };
 }

@@ -4,6 +4,7 @@ import {
   getInternalApiClient,
   type InternalApiClientOptions,
 } from './client';
+import { InternalApiError } from './internal-api-error';
 
 /** Display name of a document owner; Web never returns an owner's email. */
 export type WorkspaceDocumentOwner = {
@@ -199,9 +200,23 @@ export function deleteWorkspaceDocument(
   );
 }
 
-export type UpdateWorkspaceDocumentPayload = { is_public?: boolean } & Partial<
+export type UpdateWorkspaceDocumentPayload = {
+  is_public?: boolean;
+  /**
+   * The `updated_at` this copy last read or wrote. Web then applies the
+   * update only while the document still carries it, and answers 409
+   * `DOCUMENT_VERSION_CONFLICT` otherwise.
+   */
+  base_updated_at?: string;
+} & Partial<
   Pick<WorkspaceDocument, 'name' | 'content' | 'parent_id' | 'position'>
 >;
+
+export type UpdateWorkspaceDocumentResponse = {
+  message: string;
+  /** The document version after this update; absent from older builds. */
+  updated_at?: string;
+};
 
 export function updateWorkspaceDocument(
   workspaceId: string,
@@ -209,7 +224,7 @@ export function updateWorkspaceDocument(
   payload: UpdateWorkspaceDocumentPayload,
   options?: InternalApiClientOptions
 ) {
-  return getInternalApiClient(options).json<{ message: string }>(
+  return getInternalApiClient(options).json<UpdateWorkspaceDocumentResponse>(
     workspaceDocumentPath(workspaceId, documentId),
     {
       method: 'PATCH',
@@ -218,6 +233,88 @@ export function updateWorkspaceDocument(
       headers: { 'Content-Type': 'application/json' },
     }
   );
+}
+
+/** Another copy of the document was saved after this one was loaded. */
+export class WorkspaceDocumentConflictError extends Error {
+  constructor() {
+    super('The document changed after this copy was loaded');
+    this.name = 'WorkspaceDocumentConflictError';
+  }
+}
+
+export type WorkspaceDocumentWriter = {
+  save(
+    payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>
+  ): Promise<void>;
+  readonly conflicted: boolean;
+};
+
+export type WorkspaceDocumentWriterOptions = {
+  workspaceId: string;
+  documentId: string;
+  /** The `updated_at` the editor loaded. */
+  baseUpdatedAt: string | null | undefined;
+  /**
+   * `false` sends writes without a version, for an editor whose body a live
+   * co-editing room owns: the room's publications move the version, and only
+   * title and visibility go through this API.
+   */
+  conditional?: boolean;
+  update?: typeof updateWorkspaceDocument;
+};
+
+/**
+ * Sends one editor's writes to a document in order, each with the version
+ * the previous write returned. Once Web reports a conflict, this writer
+ * refuses every later write, so a stale copy never overwrites newer text and
+ * the caller keeps its own text.
+ */
+export function createWorkspaceDocumentWriter({
+  workspaceId,
+  documentId,
+  baseUpdatedAt,
+  conditional = true,
+  update = updateWorkspaceDocument,
+}: WorkspaceDocumentWriterOptions): WorkspaceDocumentWriter {
+  let base = (conditional && baseUpdatedAt) || undefined;
+  let conflicted = false;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const write = async (
+    payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>
+  ) => {
+    if (conflicted) throw new WorkspaceDocumentConflictError();
+    try {
+      const result = await update(
+        workspaceId,
+        documentId,
+        base ? { ...payload, base_updated_at: base } : payload
+      );
+      if (conditional && result?.updated_at) base = result.updated_at;
+    } catch (error) {
+      if (
+        error instanceof InternalApiError &&
+        error.status === 409 &&
+        error.code === 'DOCUMENT_VERSION_CONFLICT'
+      ) {
+        conflicted = true;
+        throw new WorkspaceDocumentConflictError();
+      }
+      throw error;
+    }
+  };
+
+  return {
+    save(payload) {
+      const run = queue.then(() => write(payload));
+      queue = run.catch(() => undefined);
+      return run;
+    },
+    get conflicted() {
+      return conflicted;
+    },
+  };
 }
 
 export function joinWorkspaceDocumentRoom(

@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createWorkspaceDocument,
+  createWorkspaceDocumentWriter,
   deleteWorkspaceDocument,
   getWorkspaceDocument,
   listAllWorkspaceDocuments,
   listWorkspaceDocuments,
+  type updateWorkspaceDocument,
+  WorkspaceDocumentConflictError,
 } from './documents';
+import { InternalApiError } from './internal-api-error';
 
 function createJsonResponse(payload: unknown) {
   return {
@@ -144,5 +148,113 @@ describe('documents internal API helpers', () => {
         method: 'DELETE',
       })
     );
+  });
+});
+
+describe('workspace document writer', () => {
+  const V1 = '2026-12-08T04:00:00.000001+00:00';
+  const V2 = '2026-12-08T04:00:01.000002+00:00';
+  const V3 = '2026-12-08T04:00:02.000003+00:00';
+
+  it('sends writes one at a time, each with the version the last one returned', async () => {
+    const calls: unknown[] = [];
+    let release: () => void = () => {};
+    const update = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockImplementationOnce(async (_ws, _doc, payload) => {
+        calls.push(payload);
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return { message: 'ok', updated_at: V2 };
+      })
+      .mockImplementationOnce(async (_ws, _doc, payload) => {
+        calls.push(payload);
+        return { message: 'ok', updated_at: V3 };
+      });
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'doc',
+      baseUpdatedAt: V1,
+      update,
+    });
+
+    const first = writer.save({ content: 'a' });
+    const second = writer.save({ name: 'Plan' });
+    await Promise.resolve();
+    // The second write waits for the first so it never races its own base.
+    expect(calls).toEqual([{ content: 'a', base_updated_at: V1 }]);
+    release();
+    await Promise.all([first, second]);
+    expect(calls).toEqual([
+      { content: 'a', base_updated_at: V1 },
+      { name: 'Plan', base_updated_at: V2 },
+    ]);
+  });
+
+  it('stops every later write once Web reports a version conflict', async () => {
+    const update = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockRejectedValueOnce(
+        new InternalApiError('stale', 409, 'DOCUMENT_VERSION_CONFLICT')
+      );
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'doc',
+      baseUpdatedAt: V1,
+      update,
+    });
+
+    await expect(writer.save({ content: 'stale' })).rejects.toBeInstanceOf(
+      WorkspaceDocumentConflictError
+    );
+    expect(writer.conflicted).toBe(true);
+    await expect(writer.save({ content: 'more' })).rejects.toBeInstanceOf(
+      WorkspaceDocumentConflictError
+    );
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the base after other failures so a retry stays conditional', async () => {
+    const update = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockRejectedValueOnce(new InternalApiError('busy', 503))
+      .mockRejectedValueOnce(
+        new InternalApiError('room', 409, 'DOCS_ROOM_ACTIVE')
+      )
+      .mockResolvedValueOnce({ message: 'ok', updated_at: V2 });
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'doc',
+      baseUpdatedAt: V1,
+      update,
+    });
+
+    await expect(writer.save({ content: 'a' })).rejects.toThrow('busy');
+    await expect(writer.save({ content: 'a' })).rejects.toThrow('room');
+    await writer.save({ content: 'a' });
+    expect(writer.conflicted).toBe(false);
+    for (const [, , payload] of update.mock.calls)
+      expect(payload).toEqual({ content: 'a', base_updated_at: V1 });
+  });
+
+  it('sends no version for an editor whose body a live room owns', async () => {
+    const update = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockResolvedValue({ message: 'ok', updated_at: V2 });
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'doc',
+      baseUpdatedAt: V1,
+      conditional: false,
+      update,
+    });
+
+    await writer.save({ name: 'One' });
+    await writer.save({ is_public: false });
+    expect(update.mock.calls.map(([, , payload]) => payload)).toEqual([
+      { name: 'One' },
+      { is_public: false },
+    ]);
   });
 });

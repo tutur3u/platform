@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { connection } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -49,7 +50,7 @@ export async function PATCH(req: Request, { params }: Params) {
       { message: 'Invalid document payload' },
       { status: 400 }
     );
-  const data = parsed.data;
+  const { base_updated_at: baseUpdatedAt, ...data } = parsed.data;
   if (
     hasHierarchyFields(data) &&
     !(await getFeatureFlag(auth.wsId, 'ENABLE_DOCUMENT_HIERARCHY'))
@@ -60,12 +61,16 @@ export async function PATCH(req: Request, { params }: Params) {
     );
   }
 
-  const { data: document, error } = await sbAdmin
+  // One conditional UPDATE: with a base version, a row another editor has
+  // since written no longer matches, so a stale copy never overwrites it.
+  let update = sbAdmin
     .from('workspace_documents')
     .update(data)
     .eq('id', documentId)
-    .eq('ws_id', auth.wsId)
-    .select('id')
+    .eq('ws_id', auth.wsId);
+  if (baseUpdatedAt) update = update.eq('updated_at', baseUpdatedAt);
+  const { data: document, error } = await update
+    .select('id, updated_at')
     .maybeSingle();
 
   if (error?.code === 'TD001') {
@@ -84,12 +89,50 @@ export async function PATCH(req: Request, { params }: Params) {
   }
 
   if (!document) {
+    if (baseUpdatedAt) return staleOrMissing(sbAdmin, auth.wsId, documentId);
     return NextResponse.json({ error: 'Document not found' }, { status: 404 });
   }
 
   return NextResponse.json(
-    { message: 'Document updated successfully' },
+    {
+      message: 'Document updated successfully',
+      updated_at: document.updated_at,
+    },
     { status: 200 }
+  );
+}
+
+/**
+ * A conditional update matched no row: the document is either gone (404, as
+ * for any other miss) or was written after the caller's base (409 with the
+ * current version, so the editor can stop saving and keep its text).
+ */
+async function staleOrMissing(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  documentId: string
+) {
+  const { data: current, error } = await sbAdmin
+    .from('workspace_documents')
+    .select('updated_at')
+    .eq('id', documentId)
+    .eq('ws_id', wsId)
+    .maybeSingle();
+  if (error) {
+    console.error('Error reading document version:', error.message);
+    return NextResponse.json(
+      { error: 'Error updating document' },
+      { status: 500 }
+    );
+  }
+  if (!current) return notFound();
+  return NextResponse.json(
+    {
+      code: 'DOCUMENT_VERSION_CONFLICT',
+      message: 'The document changed after this copy was loaded',
+      updated_at: current.updated_at,
+    },
+    { status: 409 }
   );
 }
 

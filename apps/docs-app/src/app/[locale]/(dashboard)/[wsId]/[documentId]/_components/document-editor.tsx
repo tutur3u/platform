@@ -2,18 +2,22 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { getCurrentUserProfile } from '@tuturuuu/internal-api';
+import {
+  createWorkspaceDocumentWriter,
+  getCurrentUserProfile,
+} from '@tuturuuu/internal-api';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
 import {
   ToolbarLabelsProvider,
   toolbarLabelsFrom,
 } from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../../_components/document-share-dialog';
 import { useDocumentTitleText } from '../../_components/use-document-meta';
 import { useDocumentCitations } from '../_citations/use-document-citations';
 import { collaboratorName } from './collaborator-name';
+import { DocsConflictNotice } from './docs-conflict-notice';
 import { DocsRealtimeStatus } from './docs-realtime-status';
 import {
   DocumentEditorToolbar,
@@ -59,18 +63,35 @@ export function DocumentEditor({
   const titleOf = useDocumentTitleText();
   const [shareOpen, setShareOpen] = useState(false);
   const citations = useDocumentCitations(wsId);
+  // Body, name and visibility saves share one writer, so each carries the
+  // version the previous one produced and a stale copy cannot overwrite.
+  // A live room owns the body, so its title and visibility writes carry no
+  // version.
+  const [writer] = useState(() =>
+    createWorkspaceDocumentWriter({
+      workspaceId: wsId,
+      documentId,
+      baseUpdatedAt: initialDocument.updated_at,
+      conditional: !realtime,
+    })
+  );
+  const [conflict, setConflict] = useState(false);
+  const onConflict = useCallback(() => setConflict(true), []);
   const actions = useDocumentActions({
     wsId,
-    documentId,
     document,
     setDocument,
+    writer,
+    onConflict,
   });
   const { content, handleContentChange, handleRetrySave } = useDocumentAutosave(
     wsId,
     document.id,
     initialDocument,
     flushPendingRef,
-    actions.updateSyncStatus
+    actions.updateSyncStatus,
+    writer,
+    actions.reportConflict
   );
   const room = useDocsRealtime(realtime, wsId, documentId);
   const readOnly = realtime && (!room?.loaded || room.status === 'unavailable');
@@ -125,6 +146,7 @@ export function DocumentEditor({
           <h1 className="mb-6 hidden font-bold text-3xl print:block">
             {titleOf(document)}
           </h1>
+          {conflict && <DocsConflictNotice editorRef={editorRef} />}
           {realtime && (
             <DocsRealtimeStatus
               status={room?.status ?? 'connecting'}

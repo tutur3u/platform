@@ -15,6 +15,15 @@
     "actions": "Actions for {name}",
     "cancel": "Cancel",
     "collaborator": "Collaborator",
+    "conflict": {
+      "copied": "Your text is copied",
+      "copy": "Copy my text",
+      "copy_failed": "Could not copy your text",
+      "description": "Someone saved this doc after you opened it. Saving is paused so neither version is overwritten. Copy your text, then reload to see theirs.",
+      "reload": "Reload",
+      "status": "Not saved: changed elsewhere",
+      "title": "This doc changed elsewhere"
+    },
     "copy_link": "Copy public link",
     "created": "Created {time}",
     "delete": "Delete document",

@@ -7,7 +7,6 @@ import { ChevronLeft, Globe2, Lock, Share2 } from '@tuturuuu/icons';
 import {
   uploadWorkspaceStorageFile,
   deleteWorkspaceDocument as deleteDocument,
-  updateWorkspaceDocument as updateDocument,
 } from '@tuturuuu/internal-api';
 import { buildWorkspaceStorageShareUrl } from '@tuturuuu/storage-core/signed-url-policy';
 import type { WorkspaceDocument } from '@tuturuuu/types';
@@ -38,6 +37,7 @@ import {
   DocumentSyncIndicator,
   type SyncStatus,
 } from './document-sync-indicator';
+import { DocsConflictNotice } from './docs-conflict-notice';
 import { DocsMarkdownActions } from './docs-markdown-actions';
 import { useDocumentAutosave } from './use-document-autosave';
 import { useDocsRealtime } from './use-docs-realtime';
@@ -97,12 +97,19 @@ export function DocumentEditor({
     };
   }, [updateSyncStatus]);
 
-  const { content, handleContentChange, handleRetrySave } = useDocumentAutosave(
+  const {
+    content,
+    conflict,
+    handleContentChange,
+    handleRetrySave,
+    saveFields,
+  } = useDocumentAutosave(
     wsId,
     document?.id,
     initialDocument,
     flushPendingRef,
-    updateSyncStatus
+    updateSyncStatus,
+    realtime
   );
   const room = useDocsRealtime(realtime && !!document, wsId, documentId);
   const readOnly = realtime && (!room?.loaded || room.status === 'unavailable');
@@ -135,7 +142,7 @@ export function DocumentEditor({
       });
 
       try {
-        await updateDocument(wsId, documentId, { is_public });
+        if ((await saveFields({ is_public })) === 'conflict') return;
         setDocument((prevDoc) => ({ ...prevDoc, is_public }));
 
         updateSyncStatus({
@@ -174,7 +181,7 @@ export function DocumentEditor({
       try {
         if (!document.id) return;
 
-        await updateDocument(wsId, document.id, { name: newName });
+        if ((await saveFields({ name: newName })) === 'conflict') return;
         void queryClient.invalidateQueries({
           queryKey: documentHierarchyQueryKey(wsId),
         });
@@ -354,6 +361,7 @@ export function DocumentEditor({
         <h1 className="mb-6 hidden font-bold text-3xl print:block">
           {document.name}
         </h1>
+        {conflict && <DocsConflictNotice editorRef={editorRef} />}
         {realtime && (
           <DocsRealtimeStatus
             status={room?.status ?? 'connecting'}

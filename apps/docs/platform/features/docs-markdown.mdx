@@ -122,6 +122,33 @@ column under the sticky formatting toolbar. A doc with three or more level 1–3
 outline: a rail at extra-large widths and an Outline button below that. Choosing
 a heading scrolls to it, and the section in view is marked.
 
+### Concurrent edits
+
+A save from one copy of a doc never replaces text that another copy saved
+after the first copy was loaded. This applies to every standalone editor
+(the satellite and Web's `/{wsId}/documents/{documentId}`) and to all of its
+writes: body autosave, title and visibility. It is on by default and has no
+setting.
+
+- **Version.** `workspace_documents.updated_at`, bumped by its update trigger,
+  is the version. The editor sends the value it last read or wrote as
+  `base_updated_at` on `PATCH /api/v1/workspaces/{wsId}/documents/{documentId}`.
+  Web applies the update in one conditional `UPDATE` and returns the new
+  `updated_at`, or answers `409 DOCUMENT_VERSION_CONFLICT` with the current
+  one when the row moved on. A missing document stays a plain 404.
+- **Order.** One editor's writes go out one at a time through
+  `createWorkspaceDocumentWriter` (`@tuturuuu/internal-api`), each with the
+  version the previous write returned, so a tab never conflicts with itself.
+- **Conflict.** The editor stops saving and keeps its text. A warning names
+  the conflict and offers **Copy my text** (Markdown) and **Reload**. Nothing
+  is merged or overwritten in either direction.
+- **Exceptions.** Writes without `base_updated_at` (the list's rename and the
+  hierarchy's moves) stay last-write-wins. A rename or move from elsewhere
+  still advances the version, so an open editor reports a conflict on its next
+  save. In a live co-editing room the room owns the body and its publications
+  move the version, so that editor's title and visibility writes carry no
+  version; see [Docs co-editing](/platform/features/docs-realtime).
+
 Sorbet styling comes from the shared satellite providers, as in other
 satellites; these screens use the shared toggle group, select, badge, avatar,
 empty state and elevation tokens.
@@ -195,6 +222,10 @@ Codec, sanitization and round-trip tests are in
 Admission and not-found mapping are in `apps/docs-app/src/lib/docs-api.test.ts`;
 the Web context, app-session and suspension gates in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.test.ts`;
+concurrent edits in `apps/web/e2e/docs-concurrent-edit.noauth.spec.ts` (two
+sessions; the stale copy gets the notice and the saved text survives), the
+`409` precondition in the document `route.test.ts` below, and the writer's
+ordering and conflict fence in `packages/internal-api/src/documents.test.ts`;
 unknown handles and non-UUID IDs in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.test.ts`
 and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;

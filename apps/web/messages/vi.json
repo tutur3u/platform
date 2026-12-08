@@ -7825,6 +7825,15 @@
     },
     "title": "Điều khiển Devbox"
   },
+  "docs-conflict": {
+    "copied": "Đã sao chép nội dung của bạn",
+    "copy": "Sao chép nội dung của tôi",
+    "copy_failed": "Không thể sao chép nội dung của bạn",
+    "description": "Có người đã lưu tài liệu này sau khi bạn mở. Việc lưu đã tạm dừng để không phiên bản nào bị ghi đè. Hãy sao chép nội dung của bạn, rồi tải lại để xem bản của họ.",
+    "reload": "Tải lại",
+    "status": "Chưa lưu: tài liệu đã thay đổi ở nơi khác",
+    "title": "Tài liệu này đã thay đổi ở nơi khác"
+  },
   "docs-list": {
     "actions": "Thao tác cho {name}",
     "badge_meeting": "Cuộc họp",

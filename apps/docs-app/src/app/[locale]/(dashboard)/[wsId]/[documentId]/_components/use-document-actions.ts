@@ -4,8 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { documentHierarchyQueryKey } from '@tuturuuu/docs-core/hierarchy';
 import {
   deleteWorkspaceDocument,
-  updateWorkspaceDocument,
   uploadWorkspaceStorageFile,
+  WorkspaceDocumentConflictError,
+  type WorkspaceDocumentWriter,
 } from '@tuturuuu/internal-api';
 import { buildWorkspaceStorageShareUrl } from '@tuturuuu/storage-core/signed-url-policy';
 import type { WorkspaceDocument } from '@tuturuuu/types';
@@ -28,16 +29,20 @@ type EditableDocument = Partial<WorkspaceDocument>;
 /** Name, visibility, delete and image upload for the open document. */
 export function useDocumentActions({
   wsId,
-  documentId,
   document,
   setDocument,
+  writer,
+  onConflict,
 }: {
   wsId: string;
-  documentId: string;
   document: EditableDocument;
   setDocument: Dispatch<SetStateAction<EditableDocument>>;
+  /** Shared with autosave so every write carries the latest version. */
+  writer: WorkspaceDocumentWriter;
+  onConflict: () => void;
 }) {
   const t = useTranslations('common');
+  const tDocs = useTranslations('docs-app');
   const router = useRouter();
   const queryClient = useQueryClient();
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({
@@ -57,6 +62,16 @@ export function useDocumentActions({
 
   const report = (type: SyncStatus['type'], key: string) =>
     updateSyncStatus({ type, message: t(key), timestamp: Date.now() });
+  /** Saving stopped because another copy saved first; nothing retries. */
+  const reportConflict = useCallback(() => {
+    onConflict();
+    updateSyncStatus({
+      type: 'error',
+      message: tDocs('conflict.status'),
+      timestamp: Date.now(),
+      retryable: false,
+    });
+  }, [onConflict, tDocs, updateSyncStatus]);
   const invalidateLists = () => {
     void queryClient.invalidateQueries({ queryKey: docsKeys.all(wsId) });
     void queryClient.invalidateQueries({
@@ -78,10 +93,12 @@ export function useDocumentActions({
   const updateVisibility = async (is_public: boolean) => {
     report('saving', 'updating');
     try {
-      await updateWorkspaceDocument(wsId, documentId, { is_public });
+      await writer.save({ is_public });
       setDocument((previous) => ({ ...previous, is_public }));
       report('saved', 'visibility_updated');
     } catch (error) {
+      if (error instanceof WorkspaceDocumentConflictError)
+        return reportConflict();
       console.error(error);
       report('error', 'error_updating_visibility');
     }
@@ -91,11 +108,13 @@ export function useDocumentActions({
     if (!name || !document.id) return;
     report('saving', 'saving');
     try {
-      await updateWorkspaceDocument(wsId, document.id, { name });
+      await writer.save({ name });
       invalidateLists();
       setDocument((previous) => ({ ...previous, name }));
       report('saved', 'name_updated');
     } catch (error) {
+      if (error instanceof WorkspaceDocumentConflictError)
+        return reportConflict();
       console.error(error);
       report('error', 'error_updating_name');
     }
@@ -125,6 +144,7 @@ export function useDocumentActions({
   return {
     syncStatus,
     updateSyncStatus,
+    reportConflict,
     markSaving: () => report('saving', 'saving'),
     remove,
     updateVisibility,

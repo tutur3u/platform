@@ -267,3 +267,102 @@ describe('Docs document route identifiers', () => {
     expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', WORKSPACE_ID);
   });
 });
+
+describe('Docs document PATCH version precondition', () => {
+  const BASE = '2026-12-08T04:00:00.123456+00:00';
+  const NEWER = '2026-12-08T04:00:05.654321+00:00';
+
+  it('writes only while the row still carries the base version', async () => {
+    mocks.query.maybeSingle.mockResolvedValueOnce({
+      data: { id: DOCUMENT_ID, updated_at: NEWER },
+      error: null,
+    });
+
+    const response = await PATCH(
+      jsonRequest({ content: 'mine', base_updated_at: BASE }),
+      params
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      message: 'Document updated successfully',
+      updated_at: NEWER,
+    });
+    expect(mocks.query.update).toHaveBeenCalledWith({ content: 'mine' });
+    expect(mocks.query.eq).toHaveBeenCalledWith('updated_at', BASE);
+    expect(mocks.query.eq).toHaveBeenCalledWith('ws_id', WORKSPACE_ID);
+  });
+
+  it('answers 409 with the current version when another save landed first', async () => {
+    mocks.query.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: { updated_at: NEWER }, error: null });
+
+    const response = await PATCH(
+      jsonRequest({ content: 'stale', base_updated_at: BASE }),
+      params
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'DOCUMENT_VERSION_CONFLICT',
+      message: 'The document changed after this copy was loaded',
+      updated_at: NEWER,
+    });
+    // The stale body was offered to one conditional UPDATE and nothing else.
+    expect(mocks.query.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a missing document a plain 404 when a base version is sent', async () => {
+    mocks.query.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+
+    const response = await PATCH(
+      jsonRequest({ content: 'gone', base_updated_at: BASE }),
+      params
+    );
+
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Document not found',
+    });
+  });
+
+  it('fails closed when the version read errors', async () => {
+    mocks.query.maybeSingle
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'offline' } });
+
+    const response = await PATCH(
+      jsonRequest({ content: 'x', base_updated_at: BASE }),
+      params
+    );
+    expect(response.status).toBe(500);
+  });
+
+  it('leaves writes without a base version unconditional', async () => {
+    expect((await PATCH(jsonRequest({ name: 'Plan' }), params)).status).toBe(
+      200
+    );
+    expect(mocks.query.eq).not.toHaveBeenCalledWith(
+      'updated_at',
+      expect.anything()
+    );
+  });
+
+  it('rejects a malformed base version and a base with no fields', async () => {
+    expect(
+      (
+        await PATCH(
+          jsonRequest({ content: 'x', base_updated_at: 'yesterday' }),
+          params
+        )
+      ).status
+    ).toBe(400);
+    expect(
+      (await PATCH(jsonRequest({ base_updated_at: BASE }), params)).status
+    ).toBe(400);
+    expect(mocks.query.update).not.toHaveBeenCalled();
+  });
+});

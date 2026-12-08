@@ -18,10 +18,15 @@ export const documentCreateSchema = z.strictObject({
 });
 
 export const documentPatchSchema = z
-  .strictObject(documentFields)
+  .strictObject({
+    ...documentFields,
+    // The `updated_at` the editor last read or wrote. When present, the
+    // update applies only while the row still carries it.
+    base_updated_at: z.iso.datetime({ offset: true }),
+  })
   .partial()
   .refine(
-    (data) => Object.keys(data).length > 0,
+    ({ base_updated_at: _base, ...fields }) => Object.keys(fields).length > 0,
     'At least one document field is required'
   );
 
