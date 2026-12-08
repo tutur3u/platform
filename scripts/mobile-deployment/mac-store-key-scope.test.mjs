@@ -102,7 +102,10 @@ test('only the Mac job reads MAC_STORE_ASC_*, and only in the three macos steps'
     // Anything outside a step (job-level env, if:) would expose the secret to
     // every step of the job.
     const outsideSteps = job.lines
-      .slice(0, job.lines.findIndex((line) => /^ {6}- /u.test(line)))
+      .slice(
+        0,
+        job.lines.findIndex((line) => /^ {6}- /u.test(line))
+      )
       .join('\n');
     assert.equal(KEY.test(outsideSteps), false, 'no job-level reference');
   }
