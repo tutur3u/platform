@@ -4977,6 +4977,7 @@
       "exit_browser_fullscreen": "Exit full screen",
       "exit_focus_view": "Exit focus",
       "exit_fullscreen": "Exit fullscreen",
+      "file_blocked": "A security filter blocked this file. Nothing was sent.",
       "file_cancel": "Cancel upload",
       "file_join": "Join the meeting before sharing a file.",
       "file_limits": "Up to 5 files, 25 MB each.",

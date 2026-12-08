@@ -28,6 +28,7 @@ import {
 
 type Translate = (
   key:
+    | 'file_blocked'
     | 'file_cancel'
     | 'file_join'
     | 'file_quota'

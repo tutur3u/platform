@@ -66,6 +66,12 @@ describe('chat upload state', () => {
       chatUploadErrorKey(new InternalApiError('type', 415, 'file_type'))
     ).toBe('file_type');
     expect(chatUploadErrorKey(new Error('offline'))).toBe('file_retry');
+    expect(
+      chatUploadErrorKey(new InternalApiError('edge', 403, 'edge_blocked'))
+    ).toBe('file_blocked');
+    expect(chatUploadErrorKey(new InternalApiError('join', 403))).toBe(
+      'file_join'
+    );
     expect(chatUploadsBlockSend(failed)).toBe(false);
     expect(readyChatUploadIds(failed)).toEqual([]);
     const retried = patchChatUpload(removeChatUpload(failed, 'missing'), 'a', {

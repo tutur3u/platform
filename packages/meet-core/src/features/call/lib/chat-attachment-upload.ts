@@ -3,6 +3,7 @@ export type ChatUploadErrorKey =
   | 'file_type'
   | 'file_quota'
   | 'file_join'
+  | 'file_blocked'
   | 'file_retry';
 
 export type ChatUploadItem = {
@@ -29,6 +30,9 @@ export function chatUploadErrorKey(error: unknown): ChatUploadErrorKey {
   if (status === 413 || code === 'file_too_large') return 'file_too_large';
   if (status === 415 || code === 'file_type') return 'file_type';
   if (status === 429 || code === 'file_quota') return 'file_quota';
+  // A non-JSON 403 comes from the edge security filter, not from Meet's
+  // participant check, so it must not tell a joined person to join.
+  if (code === 'edge_blocked') return 'file_blocked';
   if (status === 403 || code === 'file_join') return 'file_join';
   return 'file_retry';
 }
