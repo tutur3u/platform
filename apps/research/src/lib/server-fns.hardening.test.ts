@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LookupStandIns } from './testing/access-harness';
+import type { LookupStandIns } from './testing/access-harness-fake';
 
 const mocks = vi.hoisted(() => ({
   serverFnTag: Symbol.for('tuturuuu.research.test.hardeningServerFn'),
@@ -45,7 +45,7 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
 // own admin fake.
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async (...args: unknown[]) => {
-    const { lookupAdminClient } = await import('./testing/access-harness');
+    const { lookupAdminClient } = await import('./testing/access-harness-fake');
     return lookupAdminClient(
       mocks as unknown as LookupStandIns,
       await mocks.createAdminClient(...args)

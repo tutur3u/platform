@@ -123,7 +123,8 @@ describe('SR-3: provisioned secrets stay out of client code, responses and logs'
               .join(' ')
           );
         });
-      const { MEMBER, WORKSPACE } = await import('./testing/access-harness');
+      const { MEMBER, WORKSPACE } =
+        await import('./testing/access-harness-fake');
       /** Rows a successful PostgREST read answers with, by table or RPC. */
       const ROWS: Record<string, unknown[]> = {
         workspaces: [{ id: WORKSPACE.id, creator_id: 'someone-else' }],

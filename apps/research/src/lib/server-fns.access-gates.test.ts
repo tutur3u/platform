@@ -24,7 +24,7 @@ vi.mock('@tanstack/react-start', () => ({
   },
 }));
 vi.mock('@tanstack/react-start/server', async () => {
-  const { readCookie, world } = await import('./testing/access-harness');
+  const { readCookie, world } = await import('./testing/access-harness-fake');
   return {
     getRequest: () => world.request,
     getCookie: (name: string) => readCookie(name),
@@ -33,22 +33,22 @@ vi.mock('@tanstack/react-start/server', async () => {
   };
 });
 vi.mock('@tuturuuu/satellite/auth', async () => {
-  const { world } = await import('./testing/access-harness');
+  const { world } = await import('./testing/access-harness-fake');
   return { getSatelliteAppSessionUser: async () => world.actor };
 });
 vi.mock('@tuturuuu/utils/feature-flags/core', async () => {
-  const { readFlag } = await import('./testing/access-harness');
+  const { readFlag } = await import('./testing/access-harness-fake');
   return { getFeatureFlag: readFlag };
 });
 vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => {
-  const { fakeAdminClient } = await import('./testing/access-harness');
+  const { fakeAdminClient } = await import('./testing/access-harness-fake');
   return {
     ...(await importOriginal<object>()),
     createAdminClient: async () => fakeAdminClient(),
   };
 });
 vi.mock('@tuturuuu/utils/workspace-helper', async (importOriginal) => {
-  const { fakePermissions } = await import('./testing/access-harness');
+  const { fakePermissions } = await import('./testing/access-harness-fake');
   return {
     ...(await importOriginal<object>()),
     getPermissions: async () => fakePermissions(),
@@ -72,7 +72,7 @@ import {
   resetWorld,
   WORKSPACE,
   world,
-} from './testing/access-harness';
+} from './testing/access-harness-fake';
 
 type Call = (input?: { data?: unknown }) => Promise<unknown>;
 

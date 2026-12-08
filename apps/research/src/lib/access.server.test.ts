@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import type { LookupStandIns } from './testing/access-harness';
+import type { LookupStandIns } from './testing/access-harness-fake';
 
 const mocks = vi.hoisted(() => ({
   getSatelliteAppSessionUser: vi.fn(),
@@ -37,7 +37,7 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
 // own admin fake.
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async (...args: unknown[]) => {
-    const { lookupAdminClient } = await import('./testing/access-harness');
+    const { lookupAdminClient } = await import('./testing/access-harness-fake');
     return lookupAdminClient(
       mocks as unknown as LookupStandIns,
       await mocks.createAdminClient(...args)

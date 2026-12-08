@@ -4,7 +4,7 @@
  * each gated handler to start with `requireAccess`. A server function in no
  * class fails both tests.
  */
-import { PROJECT_ID } from './access-harness';
+import { PROJECT_ID } from './access-harness-fake';
 
 /**
  * Every gated server function with the input that names a workspace. A new
