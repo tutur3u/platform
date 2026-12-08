@@ -1,4 +1,4 @@
--- Meet activity instances (20261130050103): per workspace + meeting series
+-- Meet activity instances (20261130050103, 20261208110000): per workspace + meeting series
 -- persistence with workspace-membership RLS and actor-bound service RPCs.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -309,6 +309,154 @@ select throws_ok(
   'P0002',
   null,
   'foreign workspace host cannot activate another workspace instance'
+);
+
+-- Workspace item kind (20261208110000): reference-only metadata allowlist.
+-- Host '...02' manages meeting b3 in workspace a1.
+create temp table mai_wi_args (label text primary key, meta jsonb, ext uuid);
+insert into mai_wi_args (label, meta, ext) values
+  ('docs', '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201"}', '4c0b0000-0000-4000-8000-000000000201'),
+  ('sheets', '{"app":"sheets","itemKind":"sheet","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000202"}', '4c0b0000-0000-4000-8000-000000000202'),
+  ('slides', '{"app":"slides","itemKind":"deck","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000203"}', '4c0b0000-0000-4000-8000-000000000203'),
+  ('tasks', '{"app":"tasks","itemKind":"task","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000204"}', '4c0b0000-0000-4000-8000-000000000204'),
+  ('event', '{"app":"calendar","itemKind":"event","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000205"}', '4c0b0000-0000-4000-8000-000000000205'),
+  ('agenda', '{"app":"calendar","itemKind":"agenda","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-0000000000a1"}', '4c0b0000-0000-4000-8000-0000000000a1');
+
+select is(
+  (select count(*)::integer from mai_wi_args a
+   cross join lateral private.upsert_meet_activity_instance(
+     '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000b3',
+     'workspace-item', 'Shared item', a.ext, a.meta, 'link_or_activate') r
+   where r.activity_kind = 'workspace-item' and r.external_resource_id = a.ext and r.metadata = a.meta),
+  6,
+  'host links one valid workspace item per allowed app and kind pair'
+);
+select is(
+  (select count(*)::integer from private.meet_activity_instances
+   where meeting_id = '4c0b0000-0000-4000-8000-0000000000b3' and activity_kind = 'workspace-item' and is_active),
+  1,
+  'only the latest linked workspace item is active'
+);
+select is(
+  (select r.id
+   from (select * from mai_wi_args where label = 'docs') a
+   cross join lateral private.upsert_meet_activity_instance(
+     '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000b3',
+     'workspace-item', 'Shared item', a.ext, a.meta, 'link_or_activate') r),
+  (select id from private.meet_activity_instances
+   where activity_kind = 'workspace-item' and external_resource_id = '4c0b0000-0000-4000-8000-000000000201'),
+  're-linking the same item reuses its instance'
+);
+
+create function pg_temp.mai_wi_link(p_actor uuid, p_meta jsonb, p_ext uuid, p_mode text default 'link_or_activate')
+returns void language sql as $$
+  select null::void from private.upsert_meet_activity_instance(
+    p_actor, '4c0b0000-0000-4000-8000-0000000000b3', 'workspace-item', 'Shared item', p_ext, p_meta, p_mode);
+$$;
+
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"drive","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'unknown app is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"sheet","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'app and kind outside the allowed pairs is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"tasks","itemKind":"board","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'task boards are not shareable');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"not-a-uuid"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'malformed item id is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4C0B0000-0000-4000-8000-0000000000A1","itemId":"4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'non-canonical workspace id is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000299')$$, '22023', null, 'item id must equal the external resource id');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201","title":"Q4 plan"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'an extra metadata key is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'a missing metadata key is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"https://evil.example/4c0b0000-0000-4000-8000-000000000201"}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'a URL-like value is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  jsonb_build_object('app','docs','itemKind','doc','wsId','4c0b0000-0000-4000-8000-0000000000a1',
+    'itemId','4c0b0000-0000-4000-8000-000000000201','pad', repeat('x', 600)),
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'oversize metadata is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":["4c0b0000-0000-4000-8000-000000000201"]}',
+  '4c0b0000-0000-4000-8000-000000000201')$$, '22023', null, 'a non-string value is rejected');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"calendar","itemKind":"agenda","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000205"}',
+  '4c0b0000-0000-4000-8000-000000000205')$$, '22023', null, 'an agenda must reference its own workspace');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  (select meta from mai_wi_args where label = 'docs'), (select ext from mai_wi_args where label = 'docs'),
+  'create_fresh')$$, '22023', null, 'workspace items only link (create_fresh is rejected)');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  (select meta from mai_wi_args where label = 'docs'), (select ext from mai_wi_args where label = 'docs'),
+  'reuse_or_create')$$, '22023', null, 'workspace items only link (reuse_or_create is rejected)');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000003',
+  (select meta from mai_wi_args where label = 'docs'), (select ext from mai_wi_args where label = 'docs'))$$,
+  '42501', null, 'a non-manager member cannot link a workspace item');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000006',
+  (select meta from mai_wi_args where label = 'docs'), (select ext from mai_wi_args where label = 'docs'))$$,
+  '42501', null, 'a workspace guest cannot link a workspace item');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000005',
+  (select meta from mai_wi_args where label = 'docs'), (select ext from mai_wi_args where label = 'docs'))$$,
+  '42501', null, 'an outsider cannot link a workspace item');
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000002',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a2","itemId":"4c0b0000-0000-4000-8000-000000000209"}',
+  '4c0b0000-0000-4000-8000-000000000209')$$, '22023', 'Invalid workspace item reference',
+  'an item in another workspace is rejected (same refusal as a malformed reference)');
+select is(
+  (select count(*)::integer from private.meet_activity_instances
+   where external_resource_id = '4c0b0000-0000-4000-8000-000000000209'),
+  0, 'nothing is stored for an item in another workspace'
+);
+select throws_ok($$select pg_temp.mai_wi_link('4c0b0000-0000-4000-8000-000000000003',
+  '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a2","itemId":"4c0b0000-0000-4000-8000-000000000209"}',
+  '4c0b0000-0000-4000-8000-000000000209')$$, '42501', null,
+  'a non-manager gets the manager refusal first, whatever the workspace');
+
+select throws_ok(
+  $$select private.update_meet_activity_instance_state(
+    '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000b3',
+    (select id from private.meet_activity_instances where external_resource_id = '4c0b0000-0000-4000-8000-000000000201'),
+    null,
+    '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000201","href":"https://evil.example"}')$$,
+  '23514', null, 'a state update cannot add a key to a workspace item'
+);
+select throws_ok(
+  $$select private.update_meet_activity_instance_state(
+    '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000b3',
+    (select id from private.meet_activity_instances where external_resource_id = '4c0b0000-0000-4000-8000-000000000201'),
+    null,
+    '{"app":"docs","itemKind":"doc","wsId":"4c0b0000-0000-4000-8000-0000000000a1","itemId":"4c0b0000-0000-4000-8000-000000000299"}')$$,
+  '23514', null, 'a state update cannot repoint a workspace item'
+);
+select throws_ok(
+  $$insert into private.meet_activity_instances (ws_id, series_key, activity_kind, title, metadata)
+    values ('4c0b0000-0000-4000-8000-0000000000a1', 'meeting:direct', 'workspace-item', 'Shared item', '{}')$$,
+  '23514', null, 'a direct insert cannot store an empty workspace item reference'
+);
+select throws_ok(
+  $$select private.upsert_meet_activity_instance(
+    '4c0b0000-0000-4000-8000-000000000002', '4c0b0000-0000-4000-8000-0000000000b3',
+    'workspace-items', 'Shared item', null, '{}'::jsonb, 'reuse_or_create')$$,
+  '22023', null, 'unknown kinds are still rejected'
+);
+select ok(
+  not has_function_privilege('authenticated', 'private.meet_workspace_item_metadata_is_valid(jsonb,uuid)', 'execute')
+  and not has_function_privilege('anon', 'private.meet_workspace_item_metadata_is_valid(jsonb,uuid)', 'execute'),
+  'the workspace item validator is not callable by client roles'
+);
+select is(
+  (select array_agg(policyname::text order by policyname) from pg_policies
+   where schemaname = 'private' and tablename = 'meet_activity_instances'),
+  array['meet_activity_instances_member_select', 'meet_activity_instances_service'],
+  'meet_activity_instances policies are unchanged'
 );
 
 -- Verify workspace-membership RLS directly under authenticated role (inside rolled-back tx).
