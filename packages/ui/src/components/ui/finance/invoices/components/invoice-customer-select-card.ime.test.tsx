@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InvoiceCustomerSelectCard } from './invoice-customer-select-card';
 
 vi.mock('next-intl', () => ({
@@ -79,21 +79,30 @@ describe('InvoiceCustomerSelectCard search input', () => {
   });
 });
 
+function renderCard(onSearchChange: (value: string) => void) {
+  render(
+    <InvoiceCustomerSelectCard
+      customers={[]}
+      description="description"
+      onSearchChange={onSearchChange}
+      onSelect={() => {}}
+      searchValue=""
+      selectedUserId=""
+      title="Customer"
+    />
+  );
+  return openCustomerSearch();
+}
+
 describe('InvoiceCustomerSelectCard search during an IME composition', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('does not send the half-composed word to the customer search', () => {
+    vi.useFakeTimers();
     const onSearchChange = vi.fn();
-    render(
-      <InvoiceCustomerSelectCard
-        customers={[]}
-        description="description"
-        onSearchChange={onSearchChange}
-        onSelect={() => {}}
-        searchValue=""
-        selectedUserId=""
-        title="Customer"
-      />
-    );
-    const input = openCustomerSearch();
+    const input = renderCard(onSearchChange);
 
     // macOS Telex keeps "hoàng" as marked text until the word is committed.
     fireEvent.compositionStart(input);
@@ -107,5 +116,24 @@ describe('InvoiceCustomerSelectCard search during an IME composition', () => {
 
     expect(input.value).toBe('hoàng');
     expect(onSearchChange.mock.calls).toEqual([['hoàng']]);
+  });
+
+  it('searches a Gboard word after an idle pause, with no space or blur', () => {
+    vi.useFakeTimers();
+    const onSearchChange = vi.fn();
+    const input = renderCard(onSearchChange);
+
+    fireEvent.compositionStart(input);
+    for (const step of ['L', 'La', 'Lan']) {
+      fireEvent.change(input, { target: { value: step } });
+    }
+    expect(onSearchChange).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(input.value).toBe('Lan');
+    expect(onSearchChange.mock.calls).toEqual([['Lan']]);
   });
 });

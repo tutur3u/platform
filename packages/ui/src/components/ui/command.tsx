@@ -76,9 +76,23 @@ function CommandInput({
   onCompositionStart,
   onCompositionEnd,
   onBlur,
+  onCommittedValueChange,
+  committedValueIdleMs,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input>) {
-  const input = useLocalTextInput({ value, onValueChange });
+}: React.ComponentProps<typeof CommandPrimitive.Input> & {
+  /**
+   * Opt-in: receives committed text only (outside an IME composition, when a
+   * composition ends, or after an idle pause). See `useLocalTextInput`.
+   */
+  onCommittedValueChange?: (value: string) => void;
+  committedValueIdleMs?: number;
+}) {
+  const input = useLocalTextInput({
+    value,
+    onValueChange,
+    onCommittedValueChange,
+    committedValueIdleMs,
+  });
 
   return (
     <div

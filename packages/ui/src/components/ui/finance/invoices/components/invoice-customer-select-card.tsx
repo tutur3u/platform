@@ -94,8 +94,37 @@ export function InvoiceCustomerSelectCard({
   const t = useTranslations();
   const srLabelLoadingMore = t('ws-invoices.loading_more_customers');
   const [open, setOpen] = useState(false);
+  // The displayed search text. The parent receives committed text only, so a
+  // half-composed Vietnamese word (Telex, Gboard) does not start a search.
+  const [draft, setDraft] = useState(searchValue);
+  const pendingSearchEchoesRef = useRef<string[]>([]);
   const commandWrapperRef = useRef<HTMLDivElement | null>(null);
   const customerCount = customers.length;
+
+  useEffect(() => {
+    const pending = pendingSearchEchoesRef.current;
+    const echoIndex = pending.indexOf(searchValue);
+    if (echoIndex >= 0) {
+      pending.splice(0, echoIndex + 1);
+      return;
+    }
+    pending.length = 0;
+    setDraft(searchValue);
+  }, [searchValue]);
+
+  const commitSearch = useCallback(
+    (next: string) => {
+      pendingSearchEchoesRef.current.push(next);
+      startTransition(() => onSearchChange(next));
+    },
+    [onSearchChange]
+  );
+
+  const clearSearch = useCallback(() => {
+    pendingSearchEchoesRef.current.push('');
+    setDraft('');
+    onSearchChange('');
+  }, [onSearchChange]);
 
   const maybeLoadMore = useCallback(
     (element?: HTMLElement | null) => {
@@ -185,7 +214,7 @@ export function InvoiceCustomerSelectCard({
             onOpenChange={(nextOpen) => {
               setOpen(nextOpen);
               if (!nextOpen) {
-                onSearchChange('');
+                clearSearch();
               }
             }}
           >
@@ -245,10 +274,9 @@ export function InvoiceCustomerSelectCard({
               <Command shouldFilter={false}>
                 <div className="border-border/70 border-b bg-muted/30 px-3 py-2">
                   <CommandInput
-                    value={searchValue}
-                    onValueChange={(next) =>
-                      startTransition(() => onSearchChange(next))
-                    }
+                    value={draft}
+                    onValueChange={setDraft}
+                    onCommittedValueChange={commitSearch}
                     placeholder={t('ws-invoices.search_customers')}
                     className="border-none focus-visible:ring-0"
                   />
@@ -287,7 +315,7 @@ export function InvoiceCustomerSelectCard({
                             value={getUserSearchValue(user)}
                             onSelect={() => {
                               onSelect(user.id);
-                              onSearchChange('');
+                              clearSearch();
                               setOpen(false);
                             }}
                             className="group rounded-xl px-2 py-2 aria-selected:bg-muted/70"

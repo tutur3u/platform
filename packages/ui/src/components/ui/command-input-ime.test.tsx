@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { Command, CommandInput, CommandList } from './command';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Command, CommandInput, CommandItem, CommandList } from './command';
 
 beforeAll(() => {
   if (!globalThis.ResizeObserver) {
@@ -127,40 +127,21 @@ describe('CommandInput with an input method that rewrites text', () => {
     expect(input.value).toBe('hoà');
   });
 
-  it('reports a composition to the parent once, when it ends', () => {
+  it('reports every update of a composition so parent searches stay live', () => {
     const { Harness, emitted } = createHarness({ lag: false });
     render(<Harness />);
     const input = getInput();
 
     fireEvent.compositionStart(input);
-    for (const step of ['h', 'ho', 'hoa', 'hoà', 'hoàng']) {
+    for (const step of ['h', 'ho', 'hoa', 'hoà']) {
       setDomValue(input, step);
       expect(input.value).toBe(step);
     }
-    expect(emitted).toEqual([]);
-
+    setDomValue(input, 'hoàng');
     fireEvent.compositionEnd(input);
 
     expect(input.value).toBe('hoàng');
-    expect(emitted).toEqual(['hoàng']);
-  });
-
-  it('reports a composed word after text typed before it, without interim values', () => {
-    const { Harness, emitted } = createHarness({ lag: false });
-    render(<Harness />);
-    const input = getInput();
-
-    setDomValue(input, 'Hoàng ');
-    fireEvent.compositionStart(input);
-    for (const step of ['Hoàng L', 'Hoàng Le', 'Hoàng Lê']) {
-      setDomValue(input, step);
-    }
-    fireEvent.compositionEnd(input);
-    // Chrome sends one more input event with the committed text.
-    setDomValue(input, 'Hoàng Lê');
-
-    expect(input.value).toBe('Hoàng Lê');
-    expect(emitted).toEqual(['Hoàng ', 'Hoàng Lê']);
+    expect(emitted).toEqual(['h', 'ho', 'hoa', 'hoà', 'hoàng']);
   });
 
   it('keeps composed text when the parent commits late', () => {
@@ -182,25 +163,23 @@ describe('CommandInput with an input method that rewrites text', () => {
     controls.flush();
 
     expect(input.value).toBe('xhoà');
-    expect(emitted).toEqual(['x', 'xhoà']);
+    expect(emitted).toEqual(['x', 'xh', 'xho', 'xhoà']);
   });
 
   it('applies a reset that arrives during a composition once it ends', () => {
-    const { Harness, controls, emitted } = createHarness({ lag: false });
+    const { Harness, controls } = createHarness({ lag: false });
     render(<Harness />);
     const input = getInput();
 
-    setDomValue(input, 'x');
     fireEvent.compositionStart(input);
-    setDomValue(input, 'xhoà');
+    setDomValue(input, 'hoà');
     controls.reset('');
 
-    expect(input.value).toBe('xhoà');
+    expect(input.value).toBe('hoà');
 
     fireEvent.compositionEnd(input);
 
     expect(input.value).toBe('');
-    expect(emitted).toEqual(['x']);
   });
 
   it('lets typing after a mid-composition reset win', () => {
@@ -208,14 +187,13 @@ describe('CommandInput with an input method that rewrites text', () => {
     render(<Harness />);
     const input = getInput();
 
-    setDomValue(input, 'x');
     fireEvent.compositionStart(input);
-    setDomValue(input, 'xhoà');
+    setDomValue(input, 'hoà');
     controls.reset('');
-    setDomValue(input, 'xhoàng');
+    setDomValue(input, 'hoàng');
     fireEvent.compositionEnd(input);
 
-    expect(input.value).toBe('xhoàng');
+    expect(input.value).toBe('hoàng');
   });
 
   it('ends a composition that never finishes when the input loses focus', () => {
@@ -269,5 +247,194 @@ describe('CommandInput with an input method that rewrites text', () => {
 
     expect(input.value).toBe('hoàng');
     expect(onValueChange).toHaveBeenLastCalledWith('hoàng');
+  });
+});
+
+/**
+ * Android keyboards such as Gboard keep every word in a composition: the
+ * composition only ends on space, a suggestion tap or blur.
+ */
+function composeContinuously(input: HTMLInputElement, steps: string[]) {
+  fireEvent.compositionStart(input);
+  for (const step of steps) setDomValue(input, step);
+}
+
+const NAMES = ['Lan', 'Long', 'Hoàng'];
+
+function ParentFilteredList() {
+  const [query, setQuery] = useState('');
+  const visible = NAMES.filter((name) =>
+    name.toLowerCase().startsWith(query.toLowerCase())
+  );
+  return (
+    <Command shouldFilter={false}>
+      <CommandInput
+        aria-label="Search"
+        onValueChange={setQuery}
+        value={query}
+      />
+      <CommandList>
+        {visible.map((name) => (
+          <CommandItem key={name} value={name}>
+            {name}
+          </CommandItem>
+        ))}
+      </CommandList>
+    </Command>
+  );
+}
+
+describe('CommandInput default behaviour during a composition', () => {
+  it('lets a parent-filtered list follow a Gboard word with no space or blur', () => {
+    render(<ParentFilteredList />);
+    const input = getInput();
+
+    composeContinuously(input, ['L']);
+    expect(screen.getByText('Lan')).toBeInTheDocument();
+    expect(screen.getByText('Long')).toBeInTheDocument();
+    expect(screen.queryByText('Hoàng')).not.toBeInTheDocument();
+
+    setDomValue(input, 'La');
+    expect(input.value).toBe('La');
+    expect(screen.getByText('Lan')).toBeInTheDocument();
+    expect(screen.queryByText('Long')).not.toBeInTheDocument();
+  });
+});
+
+function CommittedHarness({
+  onCommitted,
+  onValue,
+}: {
+  onCommitted: (value: string) => void;
+  onValue?: (value: string) => void;
+}) {
+  const [value, setValue] = useState('');
+  committedControls.reset = (next) => act(() => setValue(next));
+  return (
+    <Command shouldFilter={false}>
+      <CommandInput
+        aria-label="Search"
+        onCommittedValueChange={onCommitted}
+        onValueChange={(next) => {
+          onValue?.(next);
+          setValue(next);
+        }}
+        value={value}
+      />
+      <CommandList />
+    </Command>
+  );
+}
+
+const committedControls = { reset: (_next: string) => {} };
+
+describe('CommandInput committed value (opt-in)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('commits changes outside a composition at once, UniKey rewrites included', () => {
+    const committed = vi.fn();
+    render(<CommittedHarness onCommitted={committed} />);
+    const input = getInput();
+
+    for (const step of ['h', 'ho', 'hoa', 'ho', 'hoà'])
+      setDomValue(input, step);
+
+    expect(input.value).toBe('hoà');
+    expect(committed.mock.calls.map(([v]) => v)).toEqual([
+      'h',
+      'ho',
+      'hoa',
+      'ho',
+      'hoà',
+    ]);
+  });
+
+  it('commits a composition once, when it ends, while the parent still sees every update', () => {
+    vi.useFakeTimers();
+    const committed = vi.fn();
+    const reported: string[] = [];
+    render(
+      <CommittedHarness
+        onCommitted={committed}
+        onValue={(v) => reported.push(v)}
+      />
+    );
+    const input = getInput();
+
+    composeContinuously(input, ['H', 'Ho', 'Hoa', 'Hoà', 'Hoàng']);
+    expect(committed).not.toHaveBeenCalled();
+    expect(reported).toEqual(['H', 'Ho', 'Hoa', 'Hoà', 'Hoàng']);
+
+    fireEvent.compositionEnd(input);
+    // Chrome sends one more input event with the committed text.
+    setDomValue(input, 'Hoàng');
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(input.value).toBe('Hoàng');
+    expect(committed.mock.calls).toEqual([['Hoàng']]);
+  });
+
+  it('commits a Gboard word after an idle pause with no space or blur', () => {
+    vi.useFakeTimers();
+    const committed = vi.fn();
+    render(<CommittedHarness onCommitted={committed} />);
+    const input = getInput();
+
+    composeContinuously(input, ['L', 'La', 'Lan']);
+    act(() => {
+      vi.advanceTimersByTime(599);
+    });
+    expect(committed).not.toHaveBeenCalled();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(committed.mock.calls).toEqual([['Lan']]);
+
+    setDomValue(input, 'Lanh');
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    fireEvent.compositionEnd(input);
+    setDomValue(input, 'Lanh ');
+
+    expect(committed.mock.calls).toEqual([['Lan'], ['Lanh'], ['Lanh ']]);
+  });
+
+  it('applies a parent clear during a composition and never commits the cleared text', () => {
+    vi.useFakeTimers();
+    const committed = vi.fn();
+    render(<CommittedHarness onCommitted={committed} />);
+    const input = getInput();
+
+    composeContinuously(input, ['H', 'Ho']);
+    committedControls.reset('');
+    expect(input.value).toBe('Ho');
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(committed).not.toHaveBeenCalled();
+
+    fireEvent.compositionEnd(input);
+
+    expect(input.value).toBe('');
+    expect(committed).not.toHaveBeenCalled();
+  });
+
+  it('drops a pending idle commit when the input unmounts', () => {
+    vi.useFakeTimers();
+    const committed = vi.fn();
+    const { unmount } = render(<CommittedHarness onCommitted={committed} />);
+
+    composeContinuously(getInput(), ['H', 'Ho']);
+    unmount();
+    vi.advanceTimersByTime(2000);
+
+    expect(committed).not.toHaveBeenCalled();
   });
 });

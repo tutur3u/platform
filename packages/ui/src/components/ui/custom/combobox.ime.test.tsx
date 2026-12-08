@@ -24,7 +24,7 @@ function openSearch() {
 }
 
 describe('Combobox search with a Vietnamese IME', () => {
-  it('keeps the composed text and reports it only when the composition ends', () => {
+  it('keeps the composed text and reports every update, as before', () => {
     const onSearchChange = vi.fn();
     render(
       <Combobox
@@ -43,13 +43,19 @@ describe('Combobox search with a Vietnamese IME', () => {
       fireEvent.change(input, { target: { value: step } });
       expect(input.value).toBe(step);
     }
-    expect(onSearchChange).not.toHaveBeenCalled();
+
+    // The list follows the composing text without waiting for the end.
+    expect(screen.getByText('Bún bò')).toBeInTheDocument();
+    expect(screen.queryByText('Bánh mì')).not.toBeInTheDocument();
 
     fireEvent.compositionEnd(input);
 
     expect(input.value).toBe('Bún');
-    expect(onSearchChange.mock.calls).toEqual([['Bún']]);
-    expect(screen.getByText('Bún bò')).toBeInTheDocument();
-    expect(screen.queryByText('Bánh mì')).not.toBeInTheDocument();
+    expect(onSearchChange.mock.calls.map(([v]) => v)).toEqual([
+      'B',
+      'Bu',
+      'Bú',
+      'Bún',
+    ]);
   });
 });
