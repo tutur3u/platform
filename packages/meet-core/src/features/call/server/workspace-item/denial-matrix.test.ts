@@ -361,6 +361,64 @@ describe('workspace item denial matrix', () => {
     expect((await pick(`app=docs&wsId=${otherWsId}`)).status).toBe(400);
   });
 
+  it('Docs while dark is the same 503 whether the Doc exists, is missing or is forbidden', async () => {
+    const docId = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+    const doc = { app: 'docs', itemKind: 'doc', wsId, itemId: docId };
+    const states: [string, () => void][] = [
+      [
+        'exists and the caller can open it',
+        () => {
+          q.readDocuments.mockResolvedValue([{ id: docId, title: 'Payroll' }]);
+          list.listDocuments.mockResolvedValue([
+            { id: docId, name: 'Payroll' },
+          ]);
+          q.isWorkspaceMember.mockResolvedValue(true);
+          q.hasWorkspacePermission.mockResolvedValue(true);
+        },
+      ],
+      [
+        'does not exist',
+        () => {
+          q.readDocuments.mockResolvedValue([]);
+          list.listDocuments.mockResolvedValue([]);
+        },
+      ],
+      [
+        'exists but the caller cannot open it',
+        () => {
+          q.readDocuments.mockResolvedValue([{ id: docId, title: 'Payroll' }]);
+          list.listDocuments.mockResolvedValue([
+            { id: docId, name: 'Payroll' },
+          ]);
+          q.isWorkspaceMember.mockResolvedValue(false);
+          q.hasWorkspacePermission.mockResolvedValue(false);
+        },
+      ],
+      [
+        'the lookup fails',
+        () => {
+          q.readDocuments.mockRejectedValue(new Error('boom'));
+          list.listDocuments.mockRejectedValue(new Error('boom'));
+        },
+      ],
+    ];
+    for (const [label, arrange] of states) {
+      arrange();
+      fx.access.mockResolvedValue(signedIn());
+      expect(await wire(await share(linkBody(doc))), label).toEqual(
+        UNAVAILABLE
+      );
+      expect(await wire(await pick('app=docs')), `picker, ${label}`).toEqual(
+        UNAVAILABLE
+      );
+    }
+    expect(q.readDocuments).not.toHaveBeenCalled();
+    expect(list.listDocuments).not.toHaveBeenCalled();
+    expect(q.hasWorkspacePermission).not.toHaveBeenCalled();
+    expect(q.isWorkspaceMember).not.toHaveBeenCalled();
+    expect(fx.rpc).not.toHaveBeenCalled();
+  });
+
   it('a signed-out guest is stopped at the room boundary with one response for every item', async () => {
     fx.access.mockRejectedValue(new MeetCallAccessError(401, 'Sign in'));
     const responses = [
