@@ -74,7 +74,10 @@ describe('AWS SDK Worker entries', () => {
       '../to-stream/toStream',
       '/repo/src/@aws-sdk/middleware-sdk-s3/dist-es/submodules/s3/middleware-throw-200-exceptions/throw-200-exceptions.js',
     ],
-    ['./runtimeConfig', 'node_modules/@aws-sdk/client-ses/dist-es/SESClient.js'],
+    [
+      './runtimeConfig',
+      'node_modules/@aws-sdk/client-ses/dist-es/SESClient.js',
+    ],
     ['./runtimeConfig', `${sdk}/client-ses/dist-cjs/index.js`],
     ['./runtimeConfig', `/repo/node_modules/other/client-ses/dist-es/A.js`],
     ['./xml-parser', `${sdk}/core/dist-es/index.js`],
@@ -116,7 +119,10 @@ describe('AWS SDK Worker entries', () => {
     const context = {
       environment: {
         mode: 'build',
-        config: { consumer: 'server', resolve: { conditions: worker.conditions } },
+        config: {
+          consumer: 'server',
+          resolve: { conditions: worker.conditions },
+        },
       },
     };
     expect(

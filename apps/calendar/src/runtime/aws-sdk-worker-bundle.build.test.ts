@@ -17,7 +17,8 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 // builds that client into a Worker-style server bundle with Calendar's export
 // conditions and runs a SendRawEmail round trip against a stubbed fetch whose
 // response is the SES XML body, so client construction, signing and the XML
-// parser all run in the emitted code.
+// parser all run in the emitted code. The entry imports the client by absolute
+// path, so the scratch directory needs no node_modules of its own.
 const requireFromEmailService = createRequire(
   new URL('../../../../packages/email-service/package.json', import.meta.url)
 );
@@ -30,7 +31,7 @@ const sesEntry = join(
 const root = mkdtempSync(join(tmpdir(), 'calendar-ses-worker-'));
 writeFileSync(
   join(root, 'entry.js'),
-  `import { SESClient, SendRawEmailCommand } from '@aws-sdk/client-ses';
+  `import { SESClient, SendRawEmailCommand } from ${JSON.stringify(sesEntry)};
 export async function send() {
   const client = new SESClient({
     region: 'us-east-1',
@@ -63,7 +64,6 @@ async function buildWorkerBundle(withPlugin: boolean, outDir: string) {
         resolve: {
           noExternal: true,
           conditions: ['workerd', 'worker', 'module', 'browser'],
-          alias: { '@aws-sdk/client-ses': sesEntry },
         },
         build: {
           ssr: join(root, 'entry.js'),
