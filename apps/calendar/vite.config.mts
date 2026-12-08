@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import { startBridgePreset } from '@tuturuuu/start-bridge/vite';
+import { awsSdkWorkerEntriesPlugin } from '@tuturuuu/start-bridge/vite/aws-worker-entries';
 import { startBridgeNodeBuiltinsPlugin } from '@tuturuuu/start-bridge/vite/rsc';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type UserConfig } from 'vite-plus';
@@ -93,6 +94,7 @@ export default defineConfig(({ command }): UserConfig => ({
       clientDenied: CLIENT_DENIED_SPECIFIERS,
     }),
     startBridgeNodeBuiltinsPlugin(),
+    awsSdkWorkerEntriesPlugin(),
     voidPlugin(),
     tanstackStart({
       start: bridge.tanstackStart.start,

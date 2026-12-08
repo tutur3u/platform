@@ -47,6 +47,7 @@
     "./codegen": "./src/codegen/registry.ts",
     "./pages": "./src/core/pages.ts",
     "./vite/rsc": "./src/vite/rsc.ts",
+    "./vite/aws-worker-entries": "./src/vite/aws-worker-entries.ts",
     "./start/page-route": "./src/start/page-route.tsx",
     "./start/status-route": "./src/start/status-route.tsx",
     "./start/page-render": "./src/start/page-render.tsx",
