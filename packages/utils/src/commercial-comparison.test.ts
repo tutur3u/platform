@@ -6,6 +6,7 @@ import { COMPARISON_FEATURES } from './commercial-comparison';
 const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
   'research', // Staff and partner research workspace, not sold.
   'research-pipeline', // Internal service, not sold.
+  'mount-acceptance-signer', // Internal receipt signer Worker, not sold.
 ]);
 
 const appKeyByDirectory: Record<string, string> = Object.fromEntries(
