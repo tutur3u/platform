@@ -38,6 +38,7 @@ function context(overrides = {}) {
       },
     },
     runner: { os: 'Linux', arch: 'X64' },
+    steps: { day: { outputs: { day: 'current' } } },
     inputs: { family: 'type-check', 'cross-lock-restore': 'false' },
     hashes: { 'turbo.json': 'configA', 'bun.lock': 'lockA' },
     ...overrides,
@@ -216,7 +217,9 @@ test('only Type Check opts in; tasks and credential gates stay independent of ar
 });
 
 test('summary executes miss/exact/prefix cases and outputs refer to actual restore steps', () => {
-  const summary = steps.find((step) => step.shell === 'bash');
+  const summary = steps.find((step) =>
+    step.run?.includes('GITHUB_STEP_SUMMARY')
+  );
   for (const [matched, hit, expected] of [
     ['', '', 'MISS'],
     ['key-exact', 'true', 'exact archive restore'],
@@ -245,5 +248,20 @@ test('summary executes miss/exact/prefix cases and outputs refer to actual resto
     assert.match(output.value, /steps\.trusted\.outputs/);
     assert.match(output.value, /steps\.readonly\.outputs/);
     assert.doesNotMatch(output.value, /steps\.writer/);
+  }
+});
+
+test('day bucket step writes one UTC date output before the keyed steps', () => {
+  const day = steps.find((step) => step.id === 'day');
+  assert.ok(steps.indexOf(day) < steps.indexOf(trusted));
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-day-'));
+  try {
+    const file = path.join(directory, 'output');
+    execFileSync('bash', ['-c', day.run], {
+      env: { ...process.env, GITHUB_OUTPUT: file },
+    });
+    assert.match(fs.readFileSync(file, 'utf8'), /^day=\d{8}\n$/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
   }
 });
