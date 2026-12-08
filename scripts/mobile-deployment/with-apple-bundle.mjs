@@ -7,7 +7,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -38,6 +38,54 @@ export function parseArgs(argv) {
   };
 }
 
+// The Mac App Store job signs with its own App Store Connect key, passed as
+// environment secrets, instead of the shared deployment-bundle key. Only these
+// steps read it; every other bundle name keeps the bundle key.
+const MAC_STORE_KEY_STEPS = new Set([
+  'macos-preflight',
+  'macos-upload',
+  'macos-verify',
+]);
+const MAC_STORE_KEY_VARIABLES = [
+  'MAC_STORE_ASC_KEY_ID',
+  'MAC_STORE_ASC_ISSUER_ID',
+  'MAC_STORE_ASC_PRIVATE_KEY',
+];
+
+function withoutMacStoreKey(env) {
+  const clean = { ...env };
+  for (const name of MAC_STORE_KEY_VARIABLES) delete clean[name];
+  return clean;
+}
+
+async function macStoreKeyOverride(name, env, stepDir) {
+  const privateKey = env.MAC_STORE_ASC_PRIVATE_KEY;
+  if (!MAC_STORE_KEY_STEPS.has(name) || !privateKey) return {};
+  const keyId = env.MAC_STORE_ASC_KEY_ID ?? '';
+  const issuerId = env.MAC_STORE_ASC_ISSUER_ID ?? '';
+  if (!/^[A-Z0-9]{10}$/u.test(keyId))
+    throw new Error(
+      'MAC_STORE_ASC_KEY_ID must contain 10 uppercase letters or digits'
+    );
+  if (!issuerId) throw new Error('MAC_STORE_ASC_ISSUER_ID is required');
+  if (!privateKey.includes('BEGIN PRIVATE KEY'))
+    throw new Error('MAC_STORE_ASC_PRIVATE_KEY must be a PEM private key');
+  const keysDir = join(stepDir, 'mac-store-key', 'private_keys');
+  await mkdir(keysDir, { recursive: true, mode: 0o700 });
+  const keyPath = join(keysDir, `AuthKey_${keyId}.p8`);
+  await writeFile(
+    keyPath,
+    privateKey.endsWith('\n') ? privateKey : `${privateKey}\n`,
+    { mode: 0o600 }
+  );
+  return {
+    APP_STORE_CONNECT_API_KEY_ID: keyId,
+    APP_STORE_CONNECT_ISSUER_ID: issuerId,
+    APP_STORE_CONNECT_PRIVATE_KEY_PATH: keyPath,
+    API_PRIVATE_KEYS_DIR: keysDir,
+  };
+}
+
 export async function runWithAppleBundle(
   argv,
   { env = process.env, spawn = spawnSync, fetchScript = FETCH_SCRIPT } = {}
@@ -52,7 +100,8 @@ export async function runWithAppleBundle(
   const targetMobileRoot = mobileRoot ?? join(stepDir, 'mobile');
   await mkdir(targetMobileRoot, { recursive: true, mode: 0o700 });
   try {
-    const fetchEnv = { ...env, RUNNER_TEMP: stepDir };
+    const override = await macStoreKeyOverride(name, env, stepDir);
+    const fetchEnv = { ...withoutMacStoreKey(env), RUNNER_TEMP: stepDir };
     delete fetchEnv.GITHUB_ENV;
     const fetched = spawn(
       'bash',
@@ -72,7 +121,7 @@ export async function runWithAppleBundle(
     const hydrated = JSON.parse(await readFile(envJson, 'utf8'));
     await rm(envJson, { force: true });
 
-    const childEnv = { ...env, ...hydrated };
+    const childEnv = { ...withoutMacStoreKey(env), ...hydrated, ...override };
     const result = spawn(command, args, { env: childEnv, stdio: 'inherit' });
     if (result.error) throw result.error;
     return result.status ?? 1;

@@ -107,6 +107,19 @@ distribution certificates require an API key with the **Admin** role. Check the
 role in App Store Connect under **Users and Access → Integrations** before
 setting the variable.
 
+The three Mac steps (`macos-preflight`, `macos-upload`, `macos-verify`) can use a
+dedicated Admin key kept as the `mobile-store-beta` environment secrets
+`MAC_STORE_ASC_KEY_ID`, `MAC_STORE_ASC_ISSUER_ID` and `MAC_STORE_ASC_PRIVATE_KEY`
+(the full `.p8` PEM). When the private key is set, `with-apple-bundle.mjs`
+writes it to a `0600` file in the step's temporary directory, points the
+`APP_STORE_CONNECT_*` and `API_PRIVATE_KEYS_DIR` variables at it, removes the
+three secret variables from the child environment and deletes the file when the
+step ends. A malformed key id, issuer id or PEM fails the step before any
+command runs. Every other step and job keeps the deployment-bundle key, and a
+repository test fails if any other job or workflow references
+`MAC_STORE_ASC_*`. Mint the key shortly before the run, keep it for at most 24
+hours and revoke it after the upload.
+
 `export-mac-app-store.mjs --rehearse <archive>` runs the bundle preparation and
 ad-hoc signing without contacting Apple or needing a key.
 

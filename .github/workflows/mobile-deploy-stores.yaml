@@ -873,6 +873,9 @@ jobs:
         id: preflight
         env:
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+          MAC_STORE_ASC_KEY_ID: ${{ secrets.MAC_STORE_ASC_KEY_ID }}
+          MAC_STORE_ASC_ISSUER_ID: ${{ secrets.MAC_STORE_ASC_ISSUER_ID }}
+          MAC_STORE_ASC_PRIVATE_KEY: ${{ secrets.MAC_STORE_ASC_PRIVATE_KEY }}
         run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-preflight --mobile-root apps/mobile -- bash scripts/desktop-deployment/mac-app-store-preflight.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Setup Flutter
@@ -891,6 +894,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+          MAC_STORE_ASC_KEY_ID: ${{ secrets.MAC_STORE_ASC_KEY_ID }}
+          MAC_STORE_ASC_ISSUER_ID: ${{ secrets.MAC_STORE_ASC_ISSUER_ID }}
+          MAC_STORE_ASC_PRIVATE_KEY: ${{ secrets.MAC_STORE_ASC_PRIVATE_KEY }}
         run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-upload -- bash scripts/desktop-deployment/mac-app-store-upload.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Verify App Store Connect accepted the macOS build
@@ -898,6 +904,9 @@ jobs:
         timeout-minutes: 35
         env:
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+          MAC_STORE_ASC_KEY_ID: ${{ secrets.MAC_STORE_ASC_KEY_ID }}
+          MAC_STORE_ASC_ISSUER_ID: ${{ secrets.MAC_STORE_ASC_ISSUER_ID }}
+          MAC_STORE_ASC_PRIVATE_KEY: ${{ secrets.MAC_STORE_ASC_PRIVATE_KEY }}
         run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-verify -- node scripts/app-version/apple-guard.mjs --wait MAC_OS "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Cleanup macOS release files
