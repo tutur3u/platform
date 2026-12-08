@@ -27,7 +27,6 @@ const FORBIDDEN: readonly [string, RegExp][] = [
     /\bqueue\s*\(|\bscheduled\s*\(|\.send\s*\(|\.sendBatch\s*\(/u,
   ],
   ['alarms', /\bsetAlarm\b|\balarm\s*\(/u],
-  ['provider endpoints', /api\.cloudflare\.com|api\.github\.com/u],
   [
     'test fixtures',
     /(?:\bfrom|\bimport|\bimport\s*\(|\brequire\s*\()\s*['"`]\.{1,2}\/(?:[^'"`\n]*\/)?__tests__(?:\/|['"`])/u,
@@ -39,6 +38,16 @@ const FORBIDDEN: readonly [string, RegExp][] = [
     /console\.\w+\([^)]*(?:KEY|key|secret|body|signature)/u,
   ],
 ];
+
+/** Provider API hosts, matched as literal substrings rather than a regexp. */
+const PROVIDER_ENDPOINTS: readonly string[] = [
+  'api.cloudflare.com',
+  'api.github.com',
+];
+
+function usesProviderEndpoint(text: string): boolean {
+  return PROVIDER_ENDPOINTS.some((host) => text.includes(host));
+}
 
 describe('signer source boundaries', () => {
   const files = sourceFiles(SRC);
@@ -52,6 +61,15 @@ describe('signer source boundaries', () => {
       expect(readFileSync(file, 'utf8'), relative(SRC, file)).not.toMatch(
         pattern
       );
+    }
+  });
+
+  it('never uses provider endpoints', () => {
+    for (const file of files) {
+      expect(
+        usesProviderEndpoint(readFileSync(file, 'utf8')),
+        relative(SRC, file)
+      ).toBe(false);
     }
   });
 
@@ -84,6 +102,22 @@ describe('signer source boundaries', () => {
     'const t = process.env.TOKEN;',
   ])('catches %s', (line) => {
     expect(FORBIDDEN.some(([, pattern]) => pattern.test(line))).toBe(true);
+  });
+
+  it.each([
+    "const url = 'https://api.cloudflare.com/client/v4/accounts';",
+    'fetchJson(`https://api.github.com/repos/${repo}`);',
+    'api.cloudflare.com',
+    'api.github.com',
+  ])('catches the provider endpoint in %s', (line) => {
+    expect(usesProviderEndpoint(line)).toBe(true);
+  });
+
+  it.each([
+    'const host = apiCloudflareCom;',
+    "const doc = 'https://developers.cloudflare.com/workers';",
+  ])('allows %s as a provider endpoint', (line) => {
+    expect(usesProviderEndpoint(line)).toBe(false);
   });
 
   it.each([
