@@ -7,7 +7,7 @@ import {
 } from '@tuturuuu/internal-api';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { useTranslations } from 'next-intl';
-import { type RefObject, useCallback, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useState } from 'react';
 import { docsErrorDetail } from '../../_lib/error-reason';
 import { resolveDocumentImageSources } from './document-image-sources';
 import type { SyncStatus } from './document-sync-indicator';
@@ -50,11 +50,19 @@ export function useDocumentAutosave(
     }
     return null;
   });
+  // Sidebar moves of this document in this tab go through the same writer,
+  // and whichever write meets a conflict raises it at once.
+  useEffect(() => writer.register(), [writer]);
+  useEffect(() => writer.subscribe(onConflict), [onConflict, writer]);
+
   const saveContentToDatabase = useCallback(
     async (newContent: JSONContent | null) => {
       if (!documentId) return;
       // The body is only kept locally once the document changed elsewhere.
-      if (writer.conflicted) return;
+      if (writer.conflicted) {
+        onConflict();
+        return;
+      }
 
       updateSyncStatus({
         type: 'saving',
@@ -112,7 +120,11 @@ export function useDocumentAutosave(
   );
 
   const handleRetrySave = useCallback(() => {
-    if (flushPendingRef.current && !writer.conflicted) {
+    if (writer.conflicted) {
+      onConflict();
+      return;
+    }
+    if (flushPendingRef.current) {
       const currentContent = flushPendingRef.current();
       updateSyncStatus({
         type: 'saving',
@@ -121,7 +133,7 @@ export function useDocumentAutosave(
       });
       void saveContentToDatabase(currentContent);
     }
-  }, [t, saveContentToDatabase, updateSyncStatus, writer]);
+  }, [onConflict, t, saveContentToDatabase, updateSyncStatus, writer]);
 
   return { content, handleContentChange, handleRetrySave };
 }

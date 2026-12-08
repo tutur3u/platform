@@ -254,6 +254,12 @@ export type WorkspaceDocumentWriter = {
    * cleanup that releases it.
    */
   register(): () => void;
+  /**
+   * Calls `listener` when this writer stops after a conflict, whichever
+   * write met it (body autosave, title, visibility or a sidebar move), and at
+   * once when it already has. Returns the cleanup.
+   */
+  subscribe(listener: () => void): () => void;
 };
 
 // The open editor's writer per document id in this page. Writes made outside
@@ -290,6 +296,7 @@ export function createWorkspaceDocumentWriter({
 }: WorkspaceDocumentWriterOptions): WorkspaceDocumentWriter {
   let base = (conditional && baseUpdatedAt) || undefined;
   let conflicted = false;
+  const listeners = new Set<() => void>();
   let queue: Promise<unknown> = Promise.resolve();
 
   const write = async (
@@ -310,6 +317,7 @@ export function createWorkspaceDocumentWriter({
         error.code === 'DOCUMENT_VERSION_CONFLICT'
       ) {
         conflicted = true;
+        for (const listener of listeners) listener();
         throw new WorkspaceDocumentConflictError();
       }
       throw error;
@@ -324,6 +332,13 @@ export function createWorkspaceDocumentWriter({
     },
     get conflicted() {
       return conflicted;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      if (conflicted) listener();
+      return () => {
+        listeners.delete(listener);
+      };
     },
     register() {
       openWriters.set(documentId, writer);

@@ -129,3 +129,138 @@ test('a stale copy gets a conflict notice and the saved text survives', async ({
     await second.close();
   }
 });
+
+function paragraphDoc(text: string) {
+  return JSON.stringify({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+}
+
+/** Two top-level docs in a workspace with the page sidebar on. */
+async function seedSiblings(
+  request: Parameters<typeof postRestRow>[0]['request'],
+  workspaceId: string
+) {
+  await postRestRow({
+    request,
+    table: 'workspace_secrets',
+    data: {
+      ws_id: workspaceId,
+      name: 'ENABLE_DOCUMENT_HIERARCHY',
+      value: 'true',
+    },
+  });
+  const first = randomUUID();
+  const second = randomUUID();
+  for (const [id, name, position] of [
+    [first, 'First page', 0],
+    [second, 'Second page', 1],
+  ] as const) {
+    await postRestRow({
+      request,
+      table: 'workspace_documents',
+      data: {
+        id,
+        ws_id: workspaceId,
+        name,
+        parent_id: null,
+        position,
+        content: paragraphDoc('Baseline'),
+      },
+    });
+  }
+  return first;
+}
+
+/** Moves the open doc down one place from the sidebar's move controls. */
+async function moveOpenDocDown(page: Page, apiPath: string) {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'PATCH' &&
+        new URL(candidate.url()).pathname === apiPath &&
+        (candidate.request().postData() ?? '').includes('"position"')
+    ),
+    page
+      .getByRole('group', { name: 'Move document', exact: true })
+      .getByRole('button', { name: 'Move down', exact: true })
+      .click(),
+  ]);
+  return response;
+}
+
+const conflictNotice = (page: Page) =>
+  page.getByRole('alert').filter({ hasText: 'This doc changed elsewhere' });
+
+test('moving the open doc in its own tab keeps saving without a conflict', async ({
+  page,
+  office,
+  request,
+}) => {
+  const documentId = await seedSiblings(request, office.workspaceId);
+  const apiPath = documentApiPath(office.workspaceId, documentId);
+  await page.goto(`/${office.workspaceId}/documents/${documentId}`);
+  await expect(page.locator('.ProseMirror')).toContainText('Baseline');
+
+  const moved = await moveOpenDocDown(page, apiPath);
+  expect(moved.status()).toBe(200);
+
+  const saved = await typeAndSave(page, apiPath, ' After move', 'After move');
+  expect(saved.status()).toBe(200);
+  await expect(conflictNotice(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator('.ProseMirror')).toContainText('After move');
+});
+
+test('moving the open doc after another session saved raises the notice', async ({
+  browser,
+  page,
+  office,
+  request,
+}) => {
+  const documentId = await seedSiblings(request, office.workspaceId);
+  const apiPath = documentApiPath(office.workspaceId, documentId);
+  await page.goto(`/${office.workspaceId}/documents/${documentId}`);
+  await expect(page.locator('.ProseMirror')).toContainText('Baseline');
+
+  const other = await browser.newContext({
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const elsewhere = await other.request.patch(
+      new URL(apiPath, page.url()).toString(),
+      { data: { content: paragraphDoc('Other session text') } }
+    );
+    expect(elsewhere.status()).toBe(200);
+  } finally {
+    await other.close();
+  }
+
+  const moved = await moveOpenDocDown(page, apiPath);
+  expect(moved.status()).toBe(409);
+  await expect(conflictNotice(page)).toBeVisible();
+
+  // Typing afterwards keeps the text in this tab and sends nothing.
+  let laterWrites = 0;
+  page.on('request', (candidate) => {
+    if (
+      candidate.method() === 'PATCH' &&
+      new URL(candidate.url()).pathname === apiPath
+    )
+      laterWrites += 1;
+  });
+  await page.locator('.ProseMirror').click();
+  await page.keyboard.type(' local draft');
+  await page.waitForTimeout(2_000);
+  expect(laterWrites).toBe(0);
+  await expect(page.locator('.ProseMirror')).toContainText('local draft');
+
+  const stored = await request.get(
+    `${SUPABASE_URL}/rest/v1/workspace_documents?id=eq.${documentId}&select=content`,
+    { headers: serviceHeaders() }
+  );
+  const [row] = (await stored.json()) as [{ content: unknown }];
+  expect(JSON.stringify(row.content)).toContain('Other session text');
+});

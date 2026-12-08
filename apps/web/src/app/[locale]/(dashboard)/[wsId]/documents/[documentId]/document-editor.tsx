@@ -162,6 +162,8 @@ export function DocumentEditor({
   };
 
   const handleNameInputChange = () => {
+    // Once saving stopped on a conflict, the status stays unsaved.
+    if (conflict) return;
     updateSyncStatus({
       type: 'saving',
       message: t('common.saving'),

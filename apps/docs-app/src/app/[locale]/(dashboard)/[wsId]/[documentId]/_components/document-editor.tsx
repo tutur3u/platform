@@ -12,7 +12,7 @@ import {
   toolbarLabelsFrom,
 } from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../../_components/document-share-dialog';
 import { useDocumentTitleText } from '../../_components/use-document-meta';
 import { useDocumentCitations } from '../_citations/use-document-citations';
@@ -75,8 +75,6 @@ export function DocumentEditor({
       conditional: !realtime,
     })
   );
-  // Sidebar moves of this document in this tab go through the same writer.
-  useEffect(() => writer.register(), [writer]);
   const [conflict, setConflict] = useState(false);
   const onConflict = useCallback(() => setConflict(true), []);
   const actions = useDocumentActions({

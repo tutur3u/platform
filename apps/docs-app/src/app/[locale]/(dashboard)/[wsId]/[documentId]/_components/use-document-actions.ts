@@ -145,7 +145,9 @@ export function useDocumentActions({
     syncStatus,
     updateSyncStatus,
     reportConflict,
-    markSaving: () => report('saving', 'saving'),
+    // Once saving stopped on a conflict, typing keeps the unsaved status.
+    markSaving: () =>
+      writer.conflicted ? reportConflict() : report('saving', 'saving'),
     remove,
     updateVisibility,
     rename,

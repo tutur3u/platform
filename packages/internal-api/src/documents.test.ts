@@ -350,4 +350,36 @@ describe('updates from outside the open editor', () => {
     }
     expect(writer.conflicted).toBe(true);
   });
+
+  it('tells subscribers the moment a same-tab move latches a conflict', async () => {
+    const editorUpdate = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockRejectedValueOnce(
+        new InternalApiError('stale', 409, 'DOCUMENT_VERSION_CONFLICT')
+      );
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'watched-doc',
+      baseUpdatedAt: V1,
+      update: editorUpdate,
+    });
+    const listener = vi.fn();
+    const stop = writer.subscribe(listener);
+    const release = writer.register();
+    try {
+      expect(listener).not.toHaveBeenCalled();
+      await expect(
+        updateWorkspaceDocumentInTab('ws', 'watched-doc', { position: 3 })
+      ).rejects.toBeInstanceOf(WorkspaceDocumentConflictError);
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      // A subscriber that arrives after the conflict hears about it at once.
+      const late = vi.fn();
+      writer.subscribe(late);
+      expect(late).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      stop();
+    }
+  });
 });

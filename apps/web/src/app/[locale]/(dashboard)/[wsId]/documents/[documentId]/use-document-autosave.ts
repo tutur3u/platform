@@ -75,6 +75,9 @@ export function useDocumentAutosave(
       retryable: false,
     });
   }, [t, updateSyncStatus]);
+  // Whichever write meets the conflict, including a sidebar move, the notice
+  // and the unsaved status appear at once.
+  useEffect(() => writer?.subscribe(reportConflict), [reportConflict, writer]);
 
   /**
    * Saves document fields through the shared writer. Resolves `conflict`
@@ -103,7 +106,10 @@ export function useDocumentAutosave(
     async (newContent: JSONContent | null) => {
       if (!documentId) return;
       // The body is only kept locally once the document changed elsewhere.
-      if (writer?.conflicted) return;
+      if (writer?.conflicted) {
+        reportConflict();
+        return;
+      }
 
       updateSyncStatus({
         type: 'saving',
@@ -144,7 +150,7 @@ export function useDocumentAutosave(
         });
       }
     },
-    [documentId, saveFields, t, updateSyncStatus, writer]
+    [documentId, reportConflict, saveFields, t, updateSyncStatus, writer]
   );
 
   const handleContentChange = useCallback(
@@ -156,7 +162,11 @@ export function useDocumentAutosave(
   );
 
   const handleRetrySave = useCallback(() => {
-    if (flushPendingRef.current && !writer?.conflicted) {
+    if (writer?.conflicted) {
+      reportConflict();
+      return;
+    }
+    if (flushPendingRef.current) {
       const currentContent = flushPendingRef.current();
       updateSyncStatus({
         type: 'saving',
@@ -165,7 +175,7 @@ export function useDocumentAutosave(
       });
       void saveContentToDatabase(currentContent);
     }
-  }, [t, saveContentToDatabase, updateSyncStatus, writer]);
+  }, [reportConflict, t, saveContentToDatabase, updateSyncStatus, writer]);
 
   return {
     content,

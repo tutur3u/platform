@@ -142,14 +142,18 @@ setting.
   The open editor registers its writer, and the hierarchy sidebar's moves and
   sibling renumbering go through `updateWorkspaceDocumentInTab`: a move of the
   open doc joins the editor's writer, carries its version and advances it.
-- **Conflict.** The editor stops saving and keeps its text. A warning names
-  the conflict and offers **Copy my text** (Markdown) and **Reload**. Nothing
-  is merged or overwritten in either direction.
+- **Conflict.** Whichever write meets the newer version (body, title,
+  visibility or a sidebar move), the editor stops saving and keeps its text.
+  A warning names the conflict and offers **Copy my text** (Markdown) and
+  **Reload**, and the save status stays **Not saved: changed elsewhere**,
+  never Saved, while the person keeps typing. Nothing is merged or
+  overwritten in either direction.
 - **Exceptions.** Writes to a doc no editor in the tab has open (the list's
   rename, other docs' moves) carry no `base_updated_at` and stay
   last-write-wins. A rename or move from another tab or person still advances
-  the version, so an open editor reports a conflict on its next save. In a live co-editing room the room owns the body and its publications
-  move the version, so that editor's title and visibility writes carry no
+  the version, so an open editor reports a conflict on its next save. In a
+  live co-editing room the room owns the body and its publications move the
+  version, so that editor's title and visibility writes carry no
   version; see [Docs co-editing](/platform/features/docs-realtime).
 
 ### Visibility
@@ -243,10 +247,13 @@ Admission and not-found mapping are in `apps/docs-app/src/lib/docs-api.test.ts`;
 the Web context, app-session and suspension gates in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/context/route.test.ts`;
 concurrent edits in `apps/web/e2e/docs-concurrent-edit.noauth.spec.ts` (two
-sessions; the stale copy gets the notice and the saved text survives), the
+sessions; the stale copy gets the notice and the saved text survives; a
+sidebar move of the open doc saves on, or raises the notice after another
+session's save), the
 `409` precondition in the document `route.test.ts` below, and the writer's
-ordering, conflict fence and same-tab moves in
-`packages/internal-api/src/documents.test.ts`;
+ordering, conflict fence, conflict listener and same-tab moves in
+`packages/internal-api/src/documents.test.ts`; the notice and unsaved status
+after a same-tab move in both editors' `use-document-autosave.test.tsx`;
 unknown handles and non-UUID IDs in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.test.ts`
 and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;
