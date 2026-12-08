@@ -169,6 +169,9 @@ const allowedSatelliteLocalApiRoutes = new Set([
   // Persisted activity instances per workspace + meeting series: Meet session,
   // room admission proof, and workspace-member / host-admin checks.
   'apps/meet/src/app/api/meet-call/[meetingId]/activity-instances/route.ts',
+  // Workspace items the caller may share into the call: Meet app session,
+  // anonymous guests refused, workspace member only, room admission proof.
+  'apps/meet/src/app/api/meet-call/[meetingId]/workspace-items/route.ts',
   // Activity results and the manager-only AI feedback draft: Meet session,
   // anonymous guests refused, role decided by the activity RPCs.
   'apps/meet/src/app/api/meet-call/[meetingId]/activity-results/route.ts',
