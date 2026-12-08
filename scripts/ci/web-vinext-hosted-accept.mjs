@@ -25,7 +25,7 @@ const MODULES_UNAVAILABLE = 'Version module inventory unavailable';
 const READBACK_FAILED = 'Version module readback failed';
 const INVALID_ENCODING = 'Invalid module encoding';
 // Fixed provider-read failures that are safe to name in a log line.
-const READ_FAILURES = new Set([
+export const READ_FAILURES = new Set([
   'Cloudflare request failed',
   'Cloudflare did not confirm the operation',
   TRANSPORT_FAILED,
@@ -36,18 +36,32 @@ const READ_FAILURES = new Set([
 const ENTRY = 'index.mjs';
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN_ID = /^[1-9]\d{0,19}$/u;
+// A family names at most this many leftovers, bottom to top.
+export const MAX_LEFTOVER_CHAIN = 2;
+const MAX_LEFTOVER_SEALS = 2;
 
 /**
  * Parses `accept_leftovers`: comma-separated `<family>=<version uuid>` pairs,
- * each naming one selected family once. Empty input names nothing.
+ * each naming one selected family once. A family may name an ordered chain of
+ * at most `MAX_LEFTOVER_CHAIN` distinct versions, bottom to top, joined by
+ * `+`. Empty input names nothing.
  */
 export function parseAcceptLeftovers(input, families) {
   const text = String(input ?? '').trim();
   const accepted = {};
   if (text === '') return accepted;
   for (const entry of text.split(',')) {
-    const match = /^([a-z][a-z-]*)=([0-9a-f-]{36})$/u.exec(entry.trim());
-    assert.ok(match && UUID.test(match[2]), 'Invalid accept_leftovers entry');
+    const match = /^([a-z][a-z-]*)=([0-9a-f-]{36}(?:\+[0-9a-f-]{36})*)$/u.exec(
+      entry.trim()
+    );
+    const chain = match?.[2].split('+') ?? [];
+    assert.ok(
+      match &&
+        chain.length <= MAX_LEFTOVER_CHAIN &&
+        chain.every((id) => UUID.test(id)) &&
+        new Set(chain).size === chain.length,
+      'Invalid accept_leftovers entry'
+    );
     const [, family, id] = match;
     assert.ok(
       families.includes(family),
@@ -62,6 +76,23 @@ export function parseAcceptLeftovers(input, families) {
   return accepted;
 }
 
+/**
+ * Parses `leftover_seal_run_ids`: comma-separated, distinct seal run IDs that
+ * a named leftover chain was uploaded from. Empty input names none.
+ */
+export function parseLeftoverSealRunIds(input) {
+  const text = String(input ?? '').trim();
+  if (text === '') return [];
+  const ids = text.split(',').map((id) => id.trim());
+  assert.ok(
+    ids.length <= MAX_LEFTOVER_SEALS &&
+      ids.every((id) => RUN_ID.test(id)) &&
+      new Set(ids).size === ids.length,
+    'Invalid leftover_seal_run_ids'
+  );
+  return ids;
+}
+
 export const formatAcceptLeftovers = (accepted) =>
   Object.entries(accepted)
     .map(([family, id]) => `${family}=${id}`)
@@ -69,21 +100,38 @@ export const formatAcceptLeftovers = (accepted) =>
 
 /**
  * Named acceptance exists only for a manual production republish of an exact
- * `sha` and `seal_run_id`. Other triggers never read the input.
+ * `sha` and `seal_run_id`. Other triggers never read the input. A chain of
+ * more than one leftover needs `leftover_seal_run_ids`, and seal run IDs need
+ * a named leftover.
  */
 export function acceptLeftoversInput(env, families) {
   if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return {};
   const accepted = parseAcceptLeftovers(env.VINEXT_ACCEPT_LEFTOVERS, families);
-  if (Object.keys(accepted).length > 0) {
+  const seals = parseLeftoverSealRunIds(env.VINEXT_LEFTOVER_SEAL_RUN_IDS);
+  const named = Object.keys(accepted).length > 0;
+  if (named || seals.length > 0) {
     assert.ok(
-      env.VINEXT_INDEPENDENT_RELEASE !== 'true' &&
+      named &&
+        env.VINEXT_INDEPENDENT_RELEASE !== 'true' &&
         !env.VINEXT_ROLLBACK_RUN_ID &&
         SHA.test(env.VINEXT_PRODUCTION_SHA ?? '') &&
         RUN_ID.test(env.VINEXT_SEAL_RUN_ID ?? ''),
       'accept_leftovers requires the sha and seal_run_id production republish inputs'
     );
+    assert.ok(
+      seals.length > 0 ||
+        Object.values(accepted).every((chain) => !chain.includes('+')),
+      'A leftover chain requires leftover_seal_run_ids'
+    );
   }
   return accepted;
+}
+
+/** The admitted `leftover_seal_run_ids`, after the full admission check. */
+export function leftoverSealRunIds(env, families) {
+  acceptLeftoversInput(env, families);
+  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') return [];
+  return parseLeftoverSealRunIds(env.VINEXT_LEFTOVER_SEAL_RUN_IDS);
 }
 
 /**

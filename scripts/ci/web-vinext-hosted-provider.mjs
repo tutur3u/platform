@@ -22,8 +22,8 @@ import {
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
+import { assertLeftoverSource } from './web-vinext-hosted-accept-chain.mjs';
 import {
-  assertLatestSource,
   readVersionModules,
   sealedModules as modules,
   sealedVersionModules,
@@ -276,6 +276,7 @@ export function cloudflareProvider({
   failedReceipts,
   acceptLeftovers = {},
   acceptWindow,
+  leftoverSeals,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -380,17 +381,22 @@ export function cloudflareProvider({
       scriptSettings,
     });
     // Secret values are opaque: prove the latest version's secret source.
-    const acceptedLeftover = await assertLatestSource({
+    const acceptedLeftover = await assertLeftoverSource({
       named: acceptLeftovers[family],
       window: acceptWindow,
+      leftoverSeals,
       target,
       current,
+      currentSha: sha,
       projected,
       projectedSha,
+      settings,
+      scriptSettings,
       history,
       failedReceipts,
       expectedModules: sealedVersionModules(target),
-      recent: () => request(family, 'versions?per_page=2'),
+      recent: (count = 2) => request(family, `versions?per_page=${count}`),
+      readVersion: (id) => version(family, id),
       readModules: (id) =>
         readVersionModules({
           fetcher,

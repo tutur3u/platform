@@ -40,6 +40,11 @@ on:
         required: false
         type: string
         default: ''
+      leftover_seal_run_ids:
+        description: Comma-separated seal run IDs the named leftovers came from. Each leftover, or <family>=<id1>+<id2> chain, is byte-proven against its own seal. Requires accept_leftovers.
+        required: false
+        type: string
+        default: ''
 
 permissions:
   actions: read
@@ -65,6 +70,7 @@ jobs:
       independent_release: ${{ steps.admit.outputs.independent_release }}
       rollback_run_id: ${{ steps.admit.outputs.rollback_run_id }}
       accept_leftovers: ${{ steps.admit.outputs.accept_leftovers }}
+      leftover_seal_run_ids: ${{ steps.admit.outputs.leftover_seal_run_ids }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -200,6 +206,7 @@ jobs:
           VINEXT_FAMILIES: ${{ inputs.families }}
           VINEXT_ROLLBACK_RUN_ID: ${{ inputs.rollback_run_id }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ github.event_name == 'workflow_dispatch' && inputs.accept_leftovers || '' }}
+          VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ github.event_name == 'workflow_dispatch' && inputs.leftover_seal_run_ids || '' }}
 
   publish:
     needs: admission
@@ -225,6 +232,7 @@ jobs:
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
+          VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ needs.admission.outputs.leftover_seal_run_ids }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
@@ -243,6 +251,7 @@ jobs:
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
           VINEXT_ROLLBACK_RUN_ID: ${{ needs.admission.outputs.rollback_run_id }}
           VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
+          VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ needs.admission.outputs.leftover_seal_run_ids }}
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
           VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}

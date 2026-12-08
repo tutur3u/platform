@@ -1,0 +1,69 @@
+---
+title: "Vinext leftover chains"
+description: "Accepting an ordered chain of up to two undeployed Web vinext Worker versions above serving, each byte-proven against its own attested seal."
+updatedAt: "2026-12-08"
+audience: developers
+---
+
+A run can leave more than one inactive version above serving, for example a
+stopped upload followed by the candidate of a later run that also stopped.
+Such a family names its whole chain, bottom to top, and the dispatch names the
+seal runs those versions came from:
+
+- `accept_leftovers` takes `<family>=<id1>+<id2>`: at most two distinct full
+  lowercase version ids per family, ordered from the version directly above
+  serving to the latest. A family may still name one id.
+- `leftover_seal_run_ids` lists, comma-separated, at most two distinct seal
+  run ids (successful Web vinext Families Build runs). It requires
+  `accept_leftovers`, and a chain of two requires it. All
+  [admission rules for named leftovers](/build/devops/web-vinext-families#accepting-named-leftovers)
+  carry over: `workflow_dispatch` from `main`, attempt 1, families on
+  the allowlist, refused on a rollback or independent release, and `sha` plus
+  `seal_run_id` are required. Only the admission step reads the raw input;
+  later steps re-parse the canonical admission output.
+
+When `leftover_seal_run_ids` is set, every named family is checked as a
+chain, including a chain of one. The prepare step reads each listed run's
+title for its sealed sha, downloads and verifies that seal through the same
+attestation check as `seal_run_id` (the run head must equal that sha), and
+requires that sha to be an ancestor of, or equal to, the production head
+being published. An expired or non-attesting artifact, a failed comparison,
+an unreadable `created_at` or two listed seals for the same sha stop the run.
+The publish step re-verifies each listed seal's family directories and
+digests from the prepared plan.
+
+Each chain element uses the listed seal whose sha its `workers/message`
+names. The family is accepted only when every check holds
+(`leftoverAcceptance.checks`):
+
+- `named`: every named id is read back as that exact version, none is the
+  serving version, and the chain has one or two distinct ids;
+- `contiguous`: element `i` is numbered serving + `i` + 1, with no gap;
+- `latest`: the latest version is the top of the chain and
+  `versions?per_page=<k+1>` lists exactly the chain, top first, then
+  serving, so any version outside the named chain refuses;
+- `undeployed`: no listed deployment references any element at any
+  percentage;
+- `sameUploader`: every element's `metadata.author_id` equals serving's;
+- `settingsProjection`: `assertSettingsProjection`, which runs
+  `assertCandidate`, passes against serving for every element;
+- `sealTag`: every element's `workers/tag` equals its seal's digest for the
+  family, computed in this job from the verified artifact;
+- `buildMessage`: every element's `workers/message` is
+  `vinext <family> <its seal's sha>`;
+- `moduleBytes`: every element's module listing is byte-exact against its
+  seal's module set under the
+  [named-leftover module rule](/build/devops/web-vinext-families#accepting-named-leftovers), with `_headers` and `_redirects`
+  typed `text/plain`;
+- `createdInWindow`: `created_on` strictly increases from serving through
+  each element, each is no earlier than its seal run's `created_at` and no
+  later than this run's `run_started_at`.
+
+A named version that is not present, an unreadable fact or any failed check
+refuses the family with `leftover-accept-refused`, and the receipt records the
+`chain`, its `seals`, the checks, the `window` times and per-element module
+counts. Families not named keep the
+[receipt and rollback rules](/build/devops/web-vinext-families#hosted-sealed-publication). The secret
+argument extends to the chain: every version above serving is named and
+contiguous, so no secret write sits between serving and the top, and the
+candidate uploaded on the top inherits serving's secret values.

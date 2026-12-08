@@ -17,8 +17,10 @@ import {
   acceptLeftoversInput,
   formatAcceptLeftovers,
   LEFTOVER_ACCEPT_REFUSED,
+  leftoverSealRunIds,
   readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
+import * as chain from './web-vinext-hosted-accept-chain.mjs';
 import {
   loadFailedPublishReceipts,
   loadRollbackPlan,
@@ -143,6 +145,7 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
       runId,
       families,
       acceptLeftovers: formatAcceptLeftovers(accepted),
+      leftoverSealRunIds: leftoverSealRunIds(env, families.split(',')).join(),
       ...(independent && { independent }),
     };
   }
@@ -203,6 +206,7 @@ export function preparePublish({
   verify = verifyProvenance,
   independent = false,
   acceptLeftovers = {},
+  leftoverRuns = [],
   currentRunId,
 }) {
   const selected = selectFamilies(families);
@@ -247,6 +251,7 @@ export function preparePublish({
     ...(Object.keys(acceptLeftovers).length > 0 && {
       acceptWindow: readAcceptWindow({ sealRun: run, currentRunId, gh }),
     }),
+    ...chain.prepareLeftoverSeals(leftoverRuns, { sha, directory, gh, verify }),
   };
   writeFileSync(join(directory, 'plan.json'), JSON.stringify(plan), {
     mode: 0o600,
@@ -573,6 +578,7 @@ async function main(mode, env) {
           `independent_release=${resolved.independent === true}`,
           `rollback_run_id=${resolved.rollbackRunId ?? ''}`,
           `accept_leftovers=${resolved.acceptLeftovers ?? ''}`,
+          `leftover_seal_run_ids=${resolved.leftoverSealRunIds ?? ''}`,
         ].join('\n') + '\n'
       );
     }
@@ -587,6 +593,7 @@ async function main(mode, env) {
         env,
         selectFamilies(options.families)
       ),
+      leftoverRuns: leftoverSealRunIds(env, VINEXT_FAMILIES),
     });
   assert.equal(mode, 'publish', 'Unknown publisher command');
   if (env.VINEXT_ROLLBACK_RUN_ID) {
@@ -624,6 +631,7 @@ async function main(mode, env) {
       pinBranch,
       acceptLeftovers,
       acceptWindow: plan.acceptWindow,
+      leftoverSeals: chain.loadLeftoverSeals(plan, options.directory, env),
       failedReceipts: onceReceipts(() =>
         loadFailedPublishReceipts({
           runnerTemp: env.RUNNER_TEMP,

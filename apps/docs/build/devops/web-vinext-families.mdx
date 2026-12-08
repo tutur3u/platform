@@ -382,7 +382,7 @@ phase (`recent` or `modules`) and a fixed error category, never a response
 body, header, URL or token. A failed receipt read on the unnamed path logs
 the run id and a fixed category the same way. An accepted family then uploads, stages and promotes a new
 candidate as usual, and that upload must directly follow the accepted
-version. The publish token needs version reads on the Workers API path.
+version. The publish token needs version reads on the Workers API path. For two versions above serving, see [Vinext leftover chains](/build/devops/web-vinext-leftover-chains).
 
 Tests: `scripts/ci/web-vinext-hosted-accept.test.mjs` covers input parsing,
 admission, workflow wiring, module decoding, each refusal and the receipt.

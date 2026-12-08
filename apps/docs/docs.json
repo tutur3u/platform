@@ -364,6 +364,7 @@
                   "build/devops/gateway-web-route-families",
                   "build/devops/web-opennext-families",
                   "build/devops/web-vinext-families",
+                  "build/devops/web-vinext-leftover-chains",
                   "build/devops/cutover-smoke-harness",
                   "build/devops/marketing-start-void",
                   "build/devops/background-work-inventory",
