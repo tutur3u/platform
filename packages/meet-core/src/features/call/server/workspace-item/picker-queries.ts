@@ -57,6 +57,7 @@ export interface OfficePageRow {
   id: string;
   title: string | null;
   visibility: WikiSpaceVisibility;
+  created_by: string | null;
 }
 
 interface UntypedQuery extends PromiseLike<{ data: unknown; error: unknown }> {
@@ -82,7 +83,7 @@ export async function listOfficeItems(
 ): Promise<OfficePageRow[]> {
   let query = (await officeDb())
     .from('office_items')
-    .select('id, title, visibility')
+    .select('id, title, visibility, created_by')
     .eq('ws_id', input.wsId)
     .eq('kind', input.kind)
     .is('archived_at', null);

@@ -1,5 +1,4 @@
 import 'server-only';
-import { resolveOfficeAccess } from '@tuturuuu/wiki-core/source';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../../lib/call-access';
 import {
@@ -14,6 +13,7 @@ import {
   workspaceItemRefusal,
   workspaceItemUnavailable,
 } from './link';
+import { resolveMeetOfficeAccess } from './access';
 import * as list from './picker-queries';
 import * as q from './queries';
 
@@ -127,12 +127,11 @@ async function readPage(
     items.map((item) => item.id)
   );
   const rows = items.flatMap((item) =>
-    resolveOfficeAccess(item.visibility, {
-      authenticated: true,
-      workspaceMember: member,
+    resolveMeetOfficeAccess(item, {
+      userId: input.actorId,
+      member,
       canManageDocuments,
-      spaceRole: roles.get(item.id) ?? null,
-      viaShareToken: false,
+      role: roles.get(item.id) ?? null,
     }).canRead
       ? [{ itemId: item.id, title: item.title ?? '' }]
       : []

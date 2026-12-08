@@ -1,5 +1,9 @@
 import 'server-only';
-import { resolveOfficeAccess } from '@tuturuuu/wiki-core/source';
+import {
+  resolveOfficeAccess,
+  type WikiSpaceRole,
+  type WikiSpaceVisibility,
+} from '@tuturuuu/wiki-core/source';
 import type {
   WorkspaceItemApp,
   WorkspaceItemRef,
@@ -35,6 +39,39 @@ export const WORKSPACE_ITEM_RESOLVE_CAP = 10;
 
 const OFFICE_KIND = { sheets: 'sheet', slides: 'slides' } as const;
 
+/**
+ * Office access for one item as a meeting sees it. A restricted ("Only me")
+ * item is read by its invited members and its creator; holding
+ * `manage_documents` does not open it here, so sharing it into a call never
+ * widens who can see it. Other visibilities follow `resolveOfficeAccess`.
+ */
+export function resolveMeetOfficeAccess(
+  item: {
+    visibility: WikiSpaceVisibility;
+    created_by?: string | null;
+  },
+  viewer: {
+    userId: string;
+    member: boolean;
+    canManageDocuments: boolean;
+    role: WikiSpaceRole | null;
+  }
+) {
+  const restricted = item.visibility === 'restricted';
+  const creator =
+    restricted &&
+    viewer.member &&
+    item.created_by != null &&
+    item.created_by === viewer.userId;
+  return resolveOfficeAccess(item.visibility, {
+    authenticated: true,
+    workspaceMember: viewer.member,
+    canManageDocuments: viewer.canManageDocuments && !restricted,
+    spaceRole: viewer.role ?? (creator ? 'admin' : null),
+    viaShareToken: false,
+  });
+}
+
 async function resolveGroup(
   userId: string,
   wsId: string,
@@ -66,12 +103,11 @@ async function resolveGroup(
       items.map((item) => item.id)
     );
     for (const item of items) {
-      const access = resolveOfficeAccess(item.visibility, {
-        authenticated: true,
-        workspaceMember: member,
+      const access = resolveMeetOfficeAccess(item, {
+        userId,
+        member,
         canManageDocuments,
-        spaceRole: roles.get(item.id) ?? null,
-        viaShareToken: false,
+        role: roles.get(item.id) ?? null,
       });
       if (access.canRead) titles.set(item.id, item.title ?? '');
     }

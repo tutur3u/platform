@@ -142,6 +142,68 @@ describe('resolveWorkspaceItems', () => {
     expect(q.officeKindEnabled).toHaveBeenLastCalledWith(wsId, 'slides');
   });
 
+  it('a document manager does not open another person\'s restricted item', async () => {
+    q.readOfficeItems.mockResolvedValue([
+      {
+        id: itemId,
+        title: 'Only me',
+        visibility: 'restricted',
+        created_by: 'someone-else',
+      },
+    ]);
+    q.hasWorkspacePermission.mockResolvedValue(true);
+    expect(
+      await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
+    ).toEqual([null]);
+    expect(
+      await resolveWorkspaceItems(userId, [ref('slides', 'deck')])
+    ).toEqual([null]);
+  });
+
+  it('a restricted item still opens for its creator and for an explicit grantee', async () => {
+    q.hasWorkspacePermission.mockResolvedValue(false);
+    q.readOfficeItems.mockResolvedValue([
+      {
+        id: itemId,
+        title: 'Mine',
+        visibility: 'restricted',
+        created_by: userId,
+      },
+    ]);
+    expect(
+      await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
+    ).toEqual([{ title: 'Mine', personal: false }]);
+    q.isWorkspaceMember.mockResolvedValue(false);
+    expect(
+      await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
+    ).toEqual([null]);
+    q.isWorkspaceMember.mockResolvedValue(true);
+    q.readOfficeItems.mockResolvedValue([
+      {
+        id: itemId,
+        title: 'Granted',
+        visibility: 'restricted',
+        created_by: 'someone-else',
+      },
+    ]);
+    q.readOfficeRoles.mockResolvedValue(new Map([[itemId, 'viewer']]));
+    expect(
+      await resolveWorkspaceItems(userId, [ref('sheets', 'sheet')])
+    ).toEqual([{ title: 'Granted', personal: false }]);
+  });
+
+  it('a document manager still reads workspace, authenticated and public items', async () => {
+    q.hasWorkspacePermission.mockResolvedValue(true);
+    for (const visibility of ['workspace', 'authenticated', 'public']) {
+      q.readOfficeItems.mockResolvedValue([
+        { id: itemId, title: visibility, visibility, created_by: 'other' },
+      ]);
+      expect(
+        await resolveWorkspaceItems(userId, [ref('slides', 'deck')])
+      ).toEqual([{ title: visibility, personal: false }]);
+    }
+  });
+
   it('tasks need canReadWorkspaceTasks and a task in the workspace', async () => {
     q.canReadTasks.mockResolvedValue(false);
     expect(await resolveWorkspaceItems(userId, [ref('tasks', 'task')])).toEqual(

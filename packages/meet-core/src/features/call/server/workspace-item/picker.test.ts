@@ -35,7 +35,10 @@ vi.mock('./picker-queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./picker-queries')>()),
   ...list,
 }));
-vi.mock('./access', () => ({ resolveWorkspaceItems: vi.fn() }));
+vi.mock('./access', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./access')>()),
+  resolveWorkspaceItems: vi.fn(),
+}));
 const docs = vi.hoisted(() => ({ enabled: true }));
 vi.mock('../../workspace-items/constants', () => ({
   get WORKSPACE_ITEM_DOCS_ENABLED() {
@@ -270,6 +273,26 @@ describe('workspace item picker', () => {
     expect(list.listOfficeItems.mock.calls[0]?.[0]).toMatchObject({
       kind: 'sheet',
     });
+  });
+
+  it('a manager does not list other people\'s restricted items, but keeps its own, grants and workspace items', async () => {
+    q.hasWorkspacePermission.mockResolvedValue(true);
+    list.listOfficeItems.mockResolvedValue([
+      { id: 's1', title: 'Team', visibility: 'workspace', created_by: 'u1' },
+      { id: 's2', title: 'Only u1', visibility: 'restricted', created_by: 'u1' },
+      { id: 's3', title: 'Mine', visibility: 'restricted', created_by: 'host-1' },
+      { id: 's4', title: 'Granted', visibility: 'restricted', created_by: 'u1' },
+      { id: 's5', title: 'Open', visibility: 'authenticated', created_by: 'u1' },
+      { id: 's6', title: 'Linked', visibility: 'public', created_by: 'u1' },
+    ]);
+    list.listOfficeRoles.mockResolvedValue(new Map([['s4', 'viewer']]));
+    expect((await run({ app: 'sheets' })).rows.map((r) => r.itemId)).toEqual([
+      's1',
+      's3',
+      's4',
+      's5',
+      's6',
+    ]);
   });
 
   it.each([
