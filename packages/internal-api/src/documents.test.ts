@@ -7,6 +7,7 @@ import {
   listAllWorkspaceDocuments,
   listWorkspaceDocuments,
   type updateWorkspaceDocument,
+  updateWorkspaceDocumentInTab,
   WorkspaceDocumentConflictError,
 } from './documents';
 import { InternalApiError } from './internal-api-error';
@@ -256,5 +257,97 @@ describe('workspace document writer', () => {
       { name: 'One' },
       { is_public: false },
     ]);
+  });
+});
+
+describe('updates from outside the open editor', () => {
+  const V1 = '2026-12-08T05:00:00.000001+00:00';
+  const V2 = '2026-12-08T05:00:01.000002+00:00';
+  const V3 = '2026-12-08T05:00:02.000003+00:00';
+
+  it('lets a same-tab sidebar move advance the editor version without a conflict', async () => {
+    const editorUpdate = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockResolvedValueOnce({ message: 'ok', updated_at: V2 })
+      .mockResolvedValueOnce({ message: 'ok', updated_at: V3 });
+    const directUpdate = vi.fn<typeof updateWorkspaceDocument>();
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'open-doc',
+      baseUpdatedAt: V1,
+      update: editorUpdate,
+    });
+    const release = writer.register();
+    try {
+      await updateWorkspaceDocumentInTab(
+        'ws',
+        'open-doc',
+        { parent_id: null, position: 2 },
+        directUpdate
+      );
+      await writer.save({ content: 'after the move' });
+    } finally {
+      release();
+    }
+
+    expect(directUpdate).not.toHaveBeenCalled();
+    expect(editorUpdate.mock.calls.map(([, , payload]) => payload)).toEqual([
+      { parent_id: null, position: 2, base_updated_at: V1 },
+      { content: 'after the move', base_updated_at: V2 },
+    ]);
+    expect(writer.conflicted).toBe(false);
+  });
+
+  it('updates documents that are not open in this tab unconditionally', async () => {
+    const directUpdate = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockResolvedValue({ message: 'ok', updated_at: V2 });
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'closed-doc',
+      baseUpdatedAt: V1,
+      update: vi.fn<typeof updateWorkspaceDocument>(),
+    });
+    writer.register()();
+
+    await updateWorkspaceDocumentInTab(
+      'ws',
+      'closed-doc',
+      { position: 4 },
+      directUpdate
+    );
+    await updateWorkspaceDocumentInTab(
+      'ws',
+      'sibling-doc',
+      { position: 5 },
+      directUpdate
+    );
+    expect(directUpdate.mock.calls).toEqual([
+      ['ws', 'closed-doc', { position: 4 }],
+      ['ws', 'sibling-doc', { position: 5 }],
+    ]);
+  });
+
+  it('stops the editor when a same-tab move meets another copy’s save', async () => {
+    const editorUpdate = vi
+      .fn<typeof updateWorkspaceDocument>()
+      .mockRejectedValueOnce(
+        new InternalApiError('stale', 409, 'DOCUMENT_VERSION_CONFLICT')
+      );
+    const writer = createWorkspaceDocumentWriter({
+      workspaceId: 'ws',
+      documentId: 'moved-elsewhere',
+      baseUpdatedAt: V1,
+      update: editorUpdate,
+    });
+    const release = writer.register();
+    try {
+      await expect(
+        updateWorkspaceDocumentInTab('ws', 'moved-elsewhere', { position: 1 })
+      ).rejects.toBeInstanceOf(WorkspaceDocumentConflictError);
+    } finally {
+      release();
+    }
+    expect(writer.conflicted).toBe(true);
   });
 });

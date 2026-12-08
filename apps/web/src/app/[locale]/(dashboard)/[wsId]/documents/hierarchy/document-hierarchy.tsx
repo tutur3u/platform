@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, GripVertical, Menu } from '@tuturuuu/icons';
 import {
   listAllWorkspaceDocuments,
-  updateWorkspaceDocument,
+  updateWorkspaceDocumentInTab,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -135,7 +135,7 @@ export function DocumentHierarchy({
         result,
         canManage,
         update: (documentId, payload) =>
-          updateWorkspaceDocument(wsId, documentId, payload),
+          updateWorkspaceDocumentInTab(wsId, documentId, payload),
       });
       if (outcome !== 'saved') {
         const refreshed = await query.refetch();

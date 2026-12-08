@@ -248,7 +248,18 @@ export type WorkspaceDocumentWriter = {
     payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>
   ): Promise<void>;
   readonly conflicted: boolean;
+  /**
+   * Makes this the open editor's writer for its document in this page, so
+   * `updateWorkspaceDocumentInTab` routes other writes to it. Returns the
+   * cleanup that releases it.
+   */
+  register(): () => void;
 };
+
+// The open editor's writer per document id in this page. Writes made outside
+// the editor (sidebar moves and sibling renumbering) go through it, so they
+// carry and advance its version instead of looking like another copy's save.
+const openWriters = new Map<string, WorkspaceDocumentWriter>();
 
 export type WorkspaceDocumentWriterOptions = {
   workspaceId: string;
@@ -305,7 +316,7 @@ export function createWorkspaceDocumentWriter({
     }
   };
 
-  return {
+  const writer: WorkspaceDocumentWriter = {
     save(payload) {
       const run = queue.then(() => write(payload));
       queue = run.catch(() => undefined);
@@ -314,7 +325,34 @@ export function createWorkspaceDocumentWriter({
     get conflicted() {
       return conflicted;
     },
+    register() {
+      openWriters.set(documentId, writer);
+      return () => {
+        if (openWriters.get(documentId) === writer)
+          openWriters.delete(documentId);
+      };
+    },
   };
+  return writer;
+}
+
+/**
+ * Updates a document from outside its editor. When this page has the
+ * document open, the write joins that editor's writer: it waits for pending
+ * saves, carries the editor's version and advances it, so the editor does not
+ * mistake its own tab's move for another copy's save. A write that meets a
+ * newer version rejects with `WorkspaceDocumentConflictError` and stops the
+ * editor. Documents not open here are updated unconditionally.
+ */
+export async function updateWorkspaceDocumentInTab(
+  workspaceId: string,
+  documentId: string,
+  payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>,
+  update: typeof updateWorkspaceDocument = updateWorkspaceDocument
+): Promise<void> {
+  const writer = openWriters.get(documentId);
+  if (writer) return writer.save(payload);
+  await update(workspaceId, documentId, payload);
 }
 
 export function joinWorkspaceDocumentRoom(

@@ -9,7 +9,7 @@ import {
 import { persistDocumentMove } from '@tuturuuu/docs-core/persist-move';
 import {
   listAllWorkspaceDocuments,
-  updateWorkspaceDocument,
+  updateWorkspaceDocumentInTab,
 } from '@tuturuuu/internal-api/documents';
 import { useLayoutEffect, useRef, useState } from 'react';
 
@@ -97,7 +97,7 @@ export function useHierarchyMoves(
         result,
         canManage,
         update: (documentId, payload) =>
-          updateWorkspaceDocument(wsId, documentId, payload),
+          updateWorkspaceDocumentInTab(wsId, documentId, payload),
       });
       const refreshed = await query.refetch();
       const saved = refreshed.data?.data.find((doc) => doc.id === id);

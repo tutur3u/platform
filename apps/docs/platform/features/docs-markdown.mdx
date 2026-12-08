@@ -139,13 +139,16 @@ setting.
 - **Order.** One editor's writes go out one at a time through
   `createWorkspaceDocumentWriter` (`@tuturuuu/internal-api`), each with the
   version the previous write returned, so a tab never conflicts with itself.
+  The open editor registers its writer, and the hierarchy sidebar's moves and
+  sibling renumbering go through `updateWorkspaceDocumentInTab`: a move of the
+  open doc joins the editor's writer, carries its version and advances it.
 - **Conflict.** The editor stops saving and keeps its text. A warning names
   the conflict and offers **Copy my text** (Markdown) and **Reload**. Nothing
   is merged or overwritten in either direction.
-- **Exceptions.** Writes without `base_updated_at` (the list's rename and the
-  hierarchy's moves) stay last-write-wins. A rename or move from elsewhere
-  still advances the version, so an open editor reports a conflict on its next
-  save. In a live co-editing room the room owns the body and its publications
+- **Exceptions.** Writes to a doc no editor in the tab has open (the list's
+  rename, other docs' moves) carry no `base_updated_at` and stay
+  last-write-wins. A rename or move from another tab or person still advances
+  the version, so an open editor reports a conflict on its next save. In a live co-editing room the room owns the body and its publications
   move the version, so that editor's title and visibility writes carry no
   version; see [Docs co-editing](/platform/features/docs-realtime).
 
@@ -242,7 +245,8 @@ the Web context, app-session and suspension gates in
 concurrent edits in `apps/web/e2e/docs-concurrent-edit.noauth.spec.ts` (two
 sessions; the stale copy gets the notice and the saved text survives), the
 `409` precondition in the document `route.test.ts` below, and the writer's
-ordering and conflict fence in `packages/internal-api/src/documents.test.ts`;
+ordering, conflict fence and same-tab moves in
+`packages/internal-api/src/documents.test.ts`;
 unknown handles and non-UUID IDs in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.test.ts`
 and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;

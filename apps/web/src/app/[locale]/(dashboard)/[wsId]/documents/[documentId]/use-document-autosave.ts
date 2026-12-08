@@ -8,7 +8,7 @@ import {
 } from '@tuturuuu/internal-api';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { useTranslations } from 'next-intl';
-import { type RefObject, useCallback, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useState } from 'react';
 import { resolveDocumentImageSources } from './document-image-sources';
 import type { SyncStatus } from './document-sync-indicator';
 
@@ -62,6 +62,8 @@ export function useDocumentAutosave(
         })
       : null
   );
+  // Sidebar moves of this document in this tab go through the same writer.
+  useEffect(() => writer?.register(), [writer]);
   const [conflict, setConflict] = useState(false);
 
   const reportConflict = useCallback(() => {
@@ -82,7 +84,7 @@ export function useDocumentAutosave(
     async (
       payload: Omit<UpdateWorkspaceDocumentPayload, 'base_updated_at'>
     ): Promise<'saved' | 'conflict'> => {
-      if (!writer) return 'saved';
+      if (!writer) throw new Error('The document is not loaded');
       try {
         await writer.save(payload);
         return 'saved';
