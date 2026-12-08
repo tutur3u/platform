@@ -74,19 +74,13 @@ export function WorkspaceItemPicker({
       {!adapter && <Empty compact announce title={t('errors.unavailable')} />}
       {adapter && (
         <>
-          <div className="relative">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              aria-label={t('search_label')}
-              className="pl-9"
-              placeholder={t(`search_placeholder.${adapter.labelKey}`)}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <Input
+            aria-label={t('search_label')}
+            startAdornment={<Search />}
+            placeholder={t(`search_placeholder.${adapter.labelKey}`)}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           {share.isError && (
             <Alert variant="destructive">
               <AlertDescription>
