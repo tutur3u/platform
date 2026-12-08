@@ -63,7 +63,10 @@ On every push to `production`:
    whose receipt is not stamped for the SHA and Worker, or that carries no
    sealed assets.
 5. `void-cf-publisher.mjs publish --strict` uploads one version with no traffic
-   and rejects any binding that differs from the serving version.
+   and rejects any binding that differs from the serving version. The only
+   new bindings it admits are the exact Worker, name and value entries in
+   `scripts/ci/strict-binding-allowance.mjs`: Roadmap's `ROADMAP_TASKS`
+   service binding to `tuturuuu-tasks` and its `ROADMAP_DAY_PLAN_URL` text.
 6. The candidate is staged at 0% beside the serving version and smoked through
    the `Cloudflare-Workers-Version-Overrides` header, including through the
    apex gateway mount, once the override reaches the candidate steadily: three

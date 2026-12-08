@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCfVersionId, VERSION_ID } from './cf-build-output-publisher.mjs';
 import { redact } from './production-migration-only.mjs';
+import { allowedNewBinding } from './strict-binding-allowance.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 import { assertScriptObservability } from './wave1-native-profile.mjs';
 
@@ -267,7 +268,8 @@ function bindingMatches(name, expected, actual) {
  * Prove the uploaded version: every emitted binding exists with its emitted
  * shape, nothing extra appeared, Durable Object namespaces and the migration
  * tag are the serving version's, and `strict` additionally requires the
- * serving version's bindings except the declared variable overrides.
+ * serving version's bindings except the declared variable overrides, and
+ * admits as new only the exact bindings in `STRICT_NEW_BINDINGS`.
  */
 export function verifyVersion({
   workerConfig,
@@ -355,7 +357,8 @@ export function verifyVersion({
         !(
           name === stampBinding && byName.get(name).type === 'version_metadata'
         ) &&
-        !(latestSecrets.has(name) && byName.get(name).type === 'secret_text')
+        !(latestSecrets.has(name) && byName.get(name).type === 'secret_text') &&
+        !allowedNewBinding(receipt.worker, byName.get(name))
       )
         problems.push(`${name}: absent from the serving version`);
   }

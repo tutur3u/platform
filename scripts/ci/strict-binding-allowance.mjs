@@ -1,0 +1,47 @@
+// Bindings a strict publish may add beyond the serving version, keyed by
+// Worker and binding name. Each entry is the exact uploaded binding shape
+// (without its name and environment); any other binding, Worker, target or
+// value stays refused as absent from the serving version.
+export const STRICT_NEW_BINDINGS = Object.freeze({
+  // The staff Day plan page reads Tasks over a service binding
+  // (apps/roadmap/void.config.ts).
+  'tuturuuu-roadmap': Object.freeze({
+    ROADMAP_TASKS: Object.freeze({
+      type: 'service',
+      service: 'tuturuuu-tasks',
+    }),
+    ROADMAP_DAY_PLAN_URL: Object.freeze({
+      type: 'plain_text',
+      text: 'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan',
+    }),
+  }),
+});
+
+/**
+ * Whether `binding`, absent from the serving version of `worker`, is an
+ * allowed new binding: its Worker and name are listed, it targets the
+ * production environment (or none), and its uploaded shape without unset
+ * fields equals the listed one field for field.
+ */
+export function allowedNewBinding(
+  worker,
+  binding,
+  allowances = STRICT_NEW_BINDINGS
+) {
+  if (typeof worker !== 'string' || !Object.hasOwn(allowances, worker))
+    return false;
+  const { name, environment, ...fields } = binding ?? {};
+  if (typeof name !== 'string' || !Object.hasOwn(allowances[worker], name))
+    return false;
+  if (environment != null && environment !== 'production') return false;
+  // cf reads back an unset field as null or omits it; both mean absent.
+  const shape = Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value != null)
+  );
+  const allowed = allowances[worker][name];
+  const keys = Object.keys(shape).sort();
+  return (
+    JSON.stringify(keys) === JSON.stringify(Object.keys(allowed).sort()) &&
+    keys.every((key) => shape[key] === allowed[key])
+  );
+}

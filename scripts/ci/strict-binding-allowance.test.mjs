@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  allowedNewBinding,
+  STRICT_NEW_BINDINGS,
+} from './strict-binding-allowance.mjs';
+import { verifyVersion } from './void-cf-publisher.mjs';
+
+const ROADMAP = 'tuturuuu-roadmap';
+const DAY_PLAN_URL = 'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan';
+
+const tasks = (overrides = {}) => ({
+  name: 'ROADMAP_TASKS',
+  type: 'service',
+  service: 'tuturuuu-tasks',
+  environment: 'production',
+  ...overrides,
+});
+const dayPlanUrl = (overrides = {}) => ({
+  name: 'ROADMAP_DAY_PLAN_URL',
+  type: 'plain_text',
+  text: DAY_PLAN_URL,
+  ...overrides,
+});
+
+// The serving Roadmap version: one variable, no Tasks binding.
+const live = () => ({
+  migration_tag: 'roadmap-activity-v1',
+  bindings: [
+    { name: 'ROADMAP_REFRESH_ENABLED', type: 'plain_text', text: 'true' },
+  ],
+});
+
+/** Strict verification of an upload adding `added` to the serving bindings. */
+function strictCheck(added, { worker = ROADMAP, env } = {}) {
+  const emitted = {
+    ROADMAP_REFRESH_ENABLED: { type: 'text', value: 'true' },
+  };
+  for (const binding of added)
+    emitted[binding.name] =
+      binding.type === 'service'
+        ? {
+            type: 'worker',
+            worker: binding.service,
+            exportName: binding.entrypoint,
+          }
+        : { type: 'text', value: binding.text };
+  const uploaded = live();
+  uploaded.bindings.push(...added);
+  return verifyVersion({
+    workerConfig: { env: env ?? emitted },
+    receipt: {
+      worker,
+      migrationTag: 'roadmap-activity-v1',
+      varOverrides: [],
+    },
+    uploaded,
+    live: live(),
+    strict: true,
+  });
+}
+
+test('the allowance lists exactly the reviewed Roadmap Day Plan bindings', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(STRICT_NEW_BINDINGS)), {
+    'tuturuuu-roadmap': {
+      ROADMAP_TASKS: { type: 'service', service: 'tuturuuu-tasks' },
+      ROADMAP_DAY_PLAN_URL: { type: 'plain_text', text: DAY_PLAN_URL },
+    },
+  });
+  assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS));
+  assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS[ROADMAP]));
+  assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS[ROADMAP].ROADMAP_TASKS));
+});
+
+test('positive control: strict admits the exact Roadmap Day Plan bindings', () => {
+  assert.equal(allowedNewBinding(ROADMAP, tasks()), true);
+  assert.equal(
+    allowedNewBinding(ROADMAP, tasks({ environment: undefined })),
+    true
+  );
+  assert.equal(allowedNewBinding(ROADMAP, dayPlanUrl()), true);
+  assert.deepEqual(strictCheck([tasks(), dayPlanUrl()]), []);
+});
+
+test('negative control: strict without the allowance refuses both bindings', () => {
+  assert.deepEqual(strictCheck([tasks(), dayPlanUrl()], { worker: 'other' }), [
+    'ROADMAP_TASKS: absent from the serving version',
+    'ROADMAP_DAY_PLAN_URL: absent from the serving version',
+  ]);
+});
+
+test('another Tasks service target is refused', () => {
+  for (const service of ['tuturuuu-web', 'tuturuuu-tasks-staging', ''])
+    assert.deepEqual(strictCheck([tasks({ service }), dayPlanUrl()]), [
+      'ROADMAP_TASKS: absent from the serving version',
+    ]);
+});
+
+test('a Tasks entrypoint or another binding type is refused', () => {
+  assert.deepEqual(
+    strictCheck([tasks({ entrypoint: 'Admin' }), dayPlanUrl()]),
+    ['ROADMAP_TASKS: absent from the serving version']
+  );
+  assert.equal(
+    allowedNewBinding(ROADMAP, {
+      name: 'ROADMAP_TASKS',
+      type: 'plain_text',
+      text: 'tuturuuu-tasks',
+    }),
+    false
+  );
+  assert.equal(allowedNewBinding(ROADMAP, tasks({ extra: 'field' })), false);
+});
+
+test('unset fields read back as null still match the allowance', () => {
+  assert.equal(allowedNewBinding(ROADMAP, tasks({ entrypoint: null })), true);
+  assert.equal(
+    allowedNewBinding(ROADMAP, tasks({ entrypoint: undefined })),
+    true
+  );
+  assert.deepEqual(
+    strictCheck([tasks({ entrypoint: null }), dayPlanUrl()]),
+    []
+  );
+  assert.equal(allowedNewBinding(ROADMAP, tasks({ entrypoint: 'X' })), false);
+  assert.equal(allowedNewBinding(ROADMAP, dayPlanUrl({ text: null })), false);
+  assert.equal(allowedNewBinding(ROADMAP, tasks({ service: null })), false);
+});
+
+test('only the production environment or none is admitted', () => {
+  assert.equal(allowedNewBinding(ROADMAP, tasks({ environment: null })), true);
+  for (const environment of ['staging', 'preview', ''])
+    assert.equal(allowedNewBinding(ROADMAP, tasks({ environment })), false);
+  assert.deepEqual(
+    strictCheck([tasks({ environment: 'staging' }), dayPlanUrl()]),
+    ['ROADMAP_TASKS: absent from the serving version']
+  );
+});
+
+test('another Day Plan URL is refused', () => {
+  for (const text of [
+    'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan/',
+    'https://evil.example/tasks/api/v1/roadmap/day-plan',
+    'http://tuturuuu.com/tasks/api/v1/roadmap/day-plan',
+    'https://tuturuuu.com/tasks/api/v1/roadmap/other',
+  ])
+    assert.deepEqual(strictCheck([tasks(), dayPlanUrl({ text })]), [
+      'ROADMAP_DAY_PLAN_URL: absent from the serving version',
+    ]);
+});
+
+test('another binding name or another service on Roadmap is refused', () => {
+  const renamed = tasks({ name: 'ROADMAP_WEB' });
+  const otherService = {
+    name: 'ROADMAP_WEB',
+    type: 'service',
+    service: 'tuturuuu-web',
+  };
+  assert.deepEqual(strictCheck([tasks(), dayPlanUrl(), renamed]), [
+    'ROADMAP_WEB: absent from the serving version',
+  ]);
+  assert.deepEqual(strictCheck([tasks(), dayPlanUrl(), otherService]), [
+    'ROADMAP_WEB: absent from the serving version',
+  ]);
+  assert.deepEqual(
+    strictCheck([tasks(), dayPlanUrl(), dayPlanUrl({ name: 'OTHER_URL' })]),
+    ['OTHER_URL: absent from the serving version']
+  );
+});
+
+test('another app cannot use the Roadmap allowance', () => {
+  for (const worker of ['tuturuuu-tasks', 'tuturuuu-learn', 'roadmap', ''])
+    assert.deepEqual(strictCheck([tasks(), dayPlanUrl()], { worker }), [
+      'ROADMAP_TASKS: absent from the serving version',
+      'ROADMAP_DAY_PLAN_URL: absent from the serving version',
+    ]);
+  assert.equal(allowedNewBinding(undefined, tasks()), false);
+  assert.equal(allowedNewBinding('__proto__', tasks()), false);
+  assert.equal(allowedNewBinding(ROADMAP, undefined), false);
+});
+
+test('the allowance never excuses a binding that differs from serving', () => {
+  const before = live();
+  before.bindings.push(tasks({ service: 'tuturuuu-web' }));
+  const uploaded = live();
+  uploaded.bindings.push(tasks(), dayPlanUrl());
+  assert.deepEqual(
+    verifyVersion({
+      workerConfig: {
+        env: {
+          ROADMAP_REFRESH_ENABLED: { type: 'text', value: 'true' },
+          ROADMAP_TASKS: { type: 'worker', worker: 'tuturuuu-tasks' },
+          ROADMAP_DAY_PLAN_URL: { type: 'text', value: DAY_PLAN_URL },
+        },
+      },
+      receipt: {
+        worker: ROADMAP,
+        migrationTag: 'roadmap-activity-v1',
+        varOverrides: [],
+      },
+      uploaded,
+      live: before,
+      strict: true,
+    }),
+    ['ROADMAP_TASKS: differs from the serving version']
+  );
+});
