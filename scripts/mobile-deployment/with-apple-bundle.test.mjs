@@ -3,13 +3,15 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
+  closeSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -83,8 +85,17 @@ test('hydrate-bundle --env-json writes 0600 JSON and never touches GITHUB_ENV', 
     );
 
     assert.equal(readFileSync(githubEnv, 'utf8'), '');
-    assert.equal(statSync(envJson).mode & 0o777, 0o600);
-    const hydrated = JSON.parse(readFileSync(envJson, 'utf8'));
+    // Mode and contents come from one open handle, so the file cannot change
+    // between the permission check and the read.
+    const envJsonFd = openSync(envJson, 'r');
+    let envJsonText;
+    try {
+      assert.equal(fstatSync(envJsonFd).mode & 0o777, 0o600);
+      envJsonText = readFileSync(envJsonFd, 'utf8');
+    } finally {
+      closeSync(envJsonFd);
+    }
+    const hydrated = JSON.parse(envJsonText);
     assert.equal(hydrated.APP_STORE_CONNECT_API_KEY_ID, 'KEY1234567');
     assert.ok(existsSync(hydrated.APP_STORE_CONNECT_PRIVATE_KEY_PATH));
   } finally {
