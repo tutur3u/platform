@@ -89,7 +89,7 @@
       "youtube": "YouTube video"
     },
     "untitled": "Untitled document",
-    "visibility_private": "Workspace only",
+    "visibility_private": "Only me and document managers",
     "visibility_public": "Public"
   },
   "docs-editor": {

@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { Separator } from '@tuturuuu/ui/separator';
+import { useTranslations } from 'next-intl';
 import { QRCodeCanvas } from 'qrcode.react';
 import type React from 'react';
 import { useState } from 'react';
@@ -36,6 +37,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
   isPublic,
   onUpdateVisibility,
 }) => {
+  const t = useTranslations('ws-documents.share');
   const [updating, setUpdating] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -53,7 +55,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
       <DialogContent>
         <div className="text-center">
           <DialogHeader className="mb-4">
-            <DialogTitle>Share document</DialogTitle>
+            <DialogTitle>{t('title')}</DialogTitle>
             <DialogDescription></DialogDescription>
           </DialogHeader>
 
@@ -72,7 +74,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
               ) : (
                 <Globe className="h-4 w-4" />
               )}
-              <div className="line-clamp-1">Public</div>
+              <div className="line-clamp-1">{t('visibility_public')}</div>
             </Button>
             <Button
               type="button"
@@ -88,7 +90,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
               ) : (
                 <Lock className="h-4 w-4" />
               )}
-              <div className="line-clamp-1">Only me</div>
+              <div className="line-clamp-1">{t('visibility_private')}</div>
             </Button>
           </div>
 
@@ -125,7 +127,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
               ) : (
                 <LinkIcon className="h-4 w-4" />
               )}
-              Copy public link
+              {t('copy_public_link')}
             </Button>
             <Button
               type="button"
@@ -134,7 +136,7 @@ const DocumentShareDialog: React.FC<DocumentShareDialogProps> = ({
               disabled={!isPublic}
             >
               <ExternalLink className="h-4 w-4" />
-              Open public link
+              {t('open_public_link')}
             </Button>
           </div>
         </div>

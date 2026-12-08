@@ -149,6 +149,23 @@ setting.
   move the version, so that editor's title and visibility writes carry no
   version; see [Docs co-editing](/platform/features/docs-realtime).
 
+### Visibility
+
+A doc is either private or public; new docs are private
+(`workspace_documents.is_public` defaults to `false`). This applies to the
+satellite's and Web's share dialogs.
+
+- **Private** means every workspace member with `manage_documents` can open,
+  edit and delete it, not only its owner. The owner has no extra access, and
+  a doc has no per-person sharing. The share dialogs therefore label the
+  choice **Only me and document managers** (vi: **Chỉ tôi và người quản lý
+  tài liệu**) and never "Only me".
+- **Public** additionally lets anyone with the link read it at
+  `/documents/{documentId}`, read-only and without signing in.
+
+Coverage: the rendered label in both locales is in
+`apps/web/src/app/[locale]/(dashboard)/[wsId]/documents/document-share-dialog.test.tsx`.
+
 Sorbet styling comes from the shared satellite providers, as in other
 satellites; these screens use the shared toggle group, select, badge, avatar,
 empty state and elevation tokens.

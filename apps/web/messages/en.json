@@ -25185,6 +25185,13 @@
     "description": "Documents are used to facilitate the sharing of information in your workspace.",
     "empty_state_description": "Get started by creating your first document to share information with your team.",
     "plural": "Documents",
+    "share": {
+      "copy_public_link": "Copy public link",
+      "open_public_link": "Open public link",
+      "title": "Share document",
+      "visibility_private": "Only me and document managers",
+      "visibility_public": "Public"
+    },
     "singular": "Document"
   },
   "ws-emails": {

@@ -25192,6 +25192,13 @@
     "description": "Tài liệu được sử dụng để hỗ trợ việc chia sẻ thông tin trong không gian làm việc của bạn.",
     "empty_state_description": "Bắt đầu bằng cách tạo tài liệu đầu tiên của bạn để chia sẻ thông tin với nhóm.",
     "plural": "Tài liệu",
+    "share": {
+      "copy_public_link": "Sao chép liên kết công khai",
+      "open_public_link": "Mở liên kết công khai",
+      "title": "Chia sẻ tài liệu",
+      "visibility_private": "Chỉ tôi và người quản lý tài liệu",
+      "visibility_public": "Công khai"
+    },
     "singular": "Tài liệu"
   },
   "ws-emails": {
