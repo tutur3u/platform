@@ -3065,6 +3065,56 @@ room settings (see [Attendees panel](#attendees-panel)). Moderators use a per-pe
 menu for mute, media permissions, Follow & Summon and removal. Removing someone
 requires confirmation.
 
+### Shared workspace items
+
+A host or workspace admin can share a Doc, Sheet, Slide deck, Task, Calendar
+event or the Calendar agenda from the meeting's workspace as the
+`workspace-item` activity. Items are never embedded: the card's **Open** button
+opens the owning app in a new tab (`rel="noopener noreferrer"`), and that app
+enforces its own access. Sharing grants nobody anything.
+
+- **Stored data.** The instance keeps only `{ app, itemKind, wsId, itemId }`
+  (exact keys; pairs `docs/doc`, `sheets/sheet`, `slides/deck`, `tasks/task`,
+  `calendar/event`, `calendar/agenda`, where an agenda's `itemId` is the
+  workspace id), a fixed title and `external_resource_id = itemId`. No URL or
+  item title is stored. The database enforces this on every write
+  (`meet_activity_instances_workspace_item_check`), and the share RPC refuses
+  a reference whose `wsId` is not the meeting's workspace. Task boards are not
+  shareable.
+- **Docs held.** Docs cannot be shared while `WORKSPACE_ITEM_DOCS_ENABLED`
+  (`packages/meet-core/src/features/call/workspace-items/constants.ts`) is
+  `false`, its shipped value: the picker and the share handler answer any
+  request naming `app=docs` with `503 workspace_item_unavailable`, the same
+  bytes for every caller and item id, before any other check. A Doc card that
+  already exists still resolves for each viewer.
+- **Sharing.** `link` on `/api/meet-call/{meetingId}/activity-instances` only.
+  The client may name the item `<app>:<itemId>` and send a Calendar event's
+  `date`; the server stores neither. The server checks, with the owning app's rule, that the sharer can open the
+  item: Docs need membership and `manage_documents`; Sheets and Slides need
+  their `ENABLE_SHEETS` / `ENABLE_SLIDES` flag and the Office read rule; Tasks
+  use `canReadWorkspaceTasks` plus the task's board workspace; Calendar needs
+  membership, then `manage_calendar`. A personal workspace admits only its
+  owner. A missing, forbidden, malformed or other-workspace item, or a sharer
+  who cannot run activities, all get the same `403 workspace_item_forbidden`.
+  Before the migration runs, sharing answers `503 workspace_item_unavailable`.
+- **Viewing.** Every read resolves each card for the person reading it, with
+  the same rules, and nothing is cached. Someone who can open the item gets
+  `card: { access: 'full', app, itemKind, title, href }`, with `href` built on
+  the server from one route table
+  (`packages/meet-core/src/features/call/lib/workspace-item-routes.ts`).
+  Everyone else gets `card: { access: 'generic' }`, and the instance's title,
+  metadata and resource id are redacted for every viewer. An encrypted
+  Calendar event title is never shown. Losing access, or deleting the item,
+  shows the generic card on the next read. At most 10 cards are resolved per
+  read (the active one first); the rest are generic.
+- **Picker.** `GET /api/meet-call/{meetingId}/workspace-items?app=&kind=&q=&cursor=`
+  lists up to 50 items per page from the meeting's workspace for people who
+  can run activities and pass the owning app's check. It answers
+  `{ wsId, rows, nextCursor? }`, refuses with the same
+  `403 workspace_item_forbidden`, and answers `503 workspace_item_unavailable`
+  when the app's flag is off. Calendar lists unencrypted events starting from
+  one day ago to 30 days ahead.
+
 ### Activity opened on join
 
 Scope: one Meet or Parley room, on the web.

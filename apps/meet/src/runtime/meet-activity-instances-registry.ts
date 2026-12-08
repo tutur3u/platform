@@ -3,6 +3,8 @@ import { routeParam, type RouteParams } from './route-match';
 
 const apiActivityInstances = () =>
   import('../app/api/meet-call/[meetingId]/activity-instances/route');
+const apiWorkspaceItems = () =>
+  import('../app/api/meet-call/[meetingId]/workspace-items/route');
 
 const activityInstanceParams = (params: RouteParams) => ({
   params: Promise.resolve({ meetingId: routeParam(params, 'meetingId') }),
@@ -21,5 +23,14 @@ export const meetActivityInstancesEndpoint: Endpoint = {
         request,
         activityInstanceParams(params)
       ),
+  },
+};
+
+/** The workspace item picker (read-only). */
+export const meetWorkspaceItemsEndpoint: Endpoint = {
+  pattern: '/api/meet-call/[meetingId]/workspace-items',
+  methods: {
+    GET: async (request, params) =>
+      (await apiWorkspaceItems()).GET(request, activityInstanceParams(params)),
   },
 };

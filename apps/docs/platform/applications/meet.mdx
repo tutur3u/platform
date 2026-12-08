@@ -146,8 +146,10 @@ ended-call view and the meeting detail view:
   Mira form-result summaries follow the same rule. The Private Mira choice is
   read from the live room, so a manager can draft only while admitted to the
   call; after the room ends the request is refused with the shared Meet AI
-  refusal state. Drafts have their own per-manager limit of 10 a minute and
-  are capped at the 400 characters a mark holds.
+  refusal state. Drafts have their own limit of 10 a minute for each
+  manager in each meeting, counted in memory in each server isolate, so
+  requests handled by different isolates are counted separately. Drafts are
+  capped at the 400 characters a mark holds.
 - Meet results stay in Meet. Managers get an "Open in Teach" link to the
   workspace's Teach reports, which keep their own grades; no results are
   copied between the apps.
@@ -557,6 +559,31 @@ checks creator/admin deletion refusal, server erasure ordering, random pseudonym
 reuse and account anonymization; `required-account-mfa.sql` checks MFA policy.
 `meet-transcript-retention-purge.sql` checks custom deadlines,
 forever retention, edited-note deletion, ACLs and bounded restart behavior.
+
+## Shared workspace items
+
+A host or workspace admin can share a Sheet, Slide deck, Task, Calendar event
+or the Calendar agenda into a meeting as a Workspace activity. Docs are held
+until Docs autosave stops overwriting concurrent edits (GH-1038).
+
+- A shared item must belong to the meeting's workspace. Sharing an item from
+  any other workspace is not supported and is refused with the same response
+  as a missing or forbidden item.
+- Each viewer sees the item's title and an Open link only if they can open it
+  in its own app. Everyone else sees a generic card with no title, ids or
+  link.
+- Open starts the item's own app in a new tab, where that app's access rules
+  apply. Meet never embeds the item and sharing grants no access.
+
+Regression coverage: the foreign-workspace case in
+`apps/database/supabase/tests/meet-activity-instances.sql` (the share RPC
+refuses it),
+`packages/meet-core/src/features/call/server/activity-instances-workspace-item.test.ts`
+(the identical server refusal, per-viewer cards, the Docs hold),
+`packages/meet-core/src/features/call/server/workspace-item/denial-matrix.test.ts`
+(every refusal byte for byte) and
+`packages/meet-core/src/features/call/server/workspace-item/link.test.ts`.
+Contract details are in the Meet calls feature page.
 
 ## Shared documents and Mira presence
 

@@ -255,6 +255,20 @@ it('dispatches /api/meet-call/[meetingId]/activity-instances for GET and POST on
   ).toBe(405);
 });
 
+it('registers the workspace item picker as read-only', async () => {
+  const url =
+    'https://meet.test/api/meet-call/7f2a528e-3bff-40ee-bfda-5b944ad03ed8/workspace-items';
+  const options = await dispatchMeetEndpoint(
+    new NextRequest(url, { method: 'OPTIONS' })
+  );
+  expect(options?.status).toBe(204);
+  expect(options?.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+  expect(
+    (await dispatchMeetEndpoint(new NextRequest(url, { method: 'POST' })))
+      ?.status
+  ).toBe(405);
+});
+
 it('dispatches /api/meet-call/[meetingId]/transcript-consent for GET and POST only', async () => {
   const id = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
   const url = `https://meet.test/api/meet-call/${id}/transcript-consent`;

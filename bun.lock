@@ -3808,6 +3808,7 @@
         "@tuturuuu/ui": "workspace:*",
         "@tuturuuu/utils": "workspace:*",
         "@tuturuuu/whiteboard": "workspace:*",
+        "@tuturuuu/wiki-core": "workspace:*",
         "@types/negotiator": "^0.6.5",
         "date-fns": "^4.4.0",
         "dayjs": "^1.11.23",

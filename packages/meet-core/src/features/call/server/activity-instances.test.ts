@@ -4,6 +4,8 @@ const fx = vi.hoisted(() => ({
   room: vi.fn(),
   rpc: vi.fn(),
   perm: vi.fn(),
+  resolve: vi.fn(),
+  docsEnabled: true,
 }));
 
 vi.mock('server-only', () => ({}));
@@ -12,11 +14,27 @@ vi.mock('../lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
   },
+}));
+vi.mock('./workspace-item/access', () => ({
+  resolveWorkspaceItems: fx.resolve,
+}));
+vi.mock('./workspace-item/queries', () => ({}));
+vi.mock('../workspace-items/constants', () => ({
+  get WORKSPACE_ITEM_DOCS_ENABLED() {
+    return fx.docsEnabled;
+  },
+}));
+vi.mock('./workspace-item/picker-queries', () => ({}));
+vi.mock('../../../constants/common', () => ({
+  TTR_URL: 'https://tuturuuu.com',
+  TASKS_URL: 'https://tasks.tuturuuu.com',
+  CALENDAR_URL: 'https://calendar.tuturuuu.com',
 }));
 vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
   AccountServiceError: class extends Error {
@@ -78,6 +96,8 @@ beforeEach(() => {
   fx.room.mockReset().mockResolvedValue({});
   fx.rpc.mockReset();
   fx.perm.mockReset().mockResolvedValue({ data: false, error: null });
+  fx.resolve.mockReset().mockResolvedValue([]);
+  fx.docsEnabled = true;
 });
 
 describe('activity-instances server service', () => {

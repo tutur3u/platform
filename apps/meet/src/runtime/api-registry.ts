@@ -1,6 +1,9 @@
 import type { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import { formsEndpoints } from './forms-registry';
-import { meetActivityInstancesEndpoint } from './meet-activity-instances-registry';
+import {
+  meetActivityInstancesEndpoint,
+  meetWorkspaceItemsEndpoint,
+} from './meet-activity-instances-registry';
 import { meetActivityMiraEndpoints } from './meet-activity-mira-registry';
 import { meetTranscriptEndpoints } from './meet-ai-self-registry';
 import { meetCallSettingsEndpoints } from './meet-call-settings-registry';
@@ -270,6 +273,7 @@ export const meetEndpoints: Endpoint[] = [
     },
   },
   meetActivityInstancesEndpoint,
+  meetWorkspaceItemsEndpoint,
   {
     pattern: '/api/meet-call/[meetingId]/whiteboard',
     methods: {

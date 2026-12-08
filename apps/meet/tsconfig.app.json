@@ -108,6 +108,7 @@
     "src/app/api/meet-call/[meetingId]/title/route.ts",
     "src/app/api/meet-call/[meetingId]/token/route.ts",
     "src/app/api/meet-call/[meetingId]/activity-instances/route.ts",
+    "src/app/api/meet-call/[meetingId]/workspace-items/route.ts",
     "src/app/api/meet-call/[meetingId]/activity-results/ai-feedback/route.ts",
     "src/app/api/meet-call/[meetingId]/activity-results/route.ts",
     "src/app/api/meet-call/[meetingId]/whiteboard/route.ts",

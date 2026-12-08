@@ -19,7 +19,50 @@ export type MeetActivityKind =
   | 'pen-whiteboard'
   | 'timers'
   | 'whiteboard'
-  | 'breakouts';
+  | 'breakouts'
+  | 'workspace-item';
+
+/** Apps whose items can be shared as a `workspace-item` activity. */
+export type MeetWorkspaceItemApp =
+  | 'docs'
+  | 'sheets'
+  | 'slides'
+  | 'tasks'
+  | 'calendar';
+export type MeetWorkspaceItemKind =
+  | 'doc'
+  | 'sheet'
+  | 'deck'
+  | 'task'
+  | 'event'
+  | 'agenda';
+
+/**
+ * Server-resolved, per-viewer card of a `workspace-item` instance. A generic
+ * card carries nothing about the item. `title` may be empty (show a localized
+ * label for the item kind then).
+ */
+export type MeetWorkspaceItemCard =
+  | {
+      access: 'full';
+      app: MeetWorkspaceItemApp;
+      itemKind: MeetWorkspaceItemKind;
+      title: string;
+      href: string;
+    }
+  | { access: 'generic' };
+
+/**
+ * Reference sent with `link` for a `workspace-item`: exactly these keys, plus
+ * an optional `date` for a calendar event (accepted, never stored).
+ */
+export interface MeetWorkspaceItemRef {
+  app: MeetWorkspaceItemApp;
+  itemKind: MeetWorkspaceItemKind;
+  /** Must be the meeting's workspace. For an agenda, `itemId` is `wsId`. */
+  wsId: string;
+  itemId: string;
+}
 
 export interface MeetActivityInstance {
   id: string;
@@ -33,6 +76,11 @@ export interface MeetActivityInstance {
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string;
+  /**
+   * `workspace-item` only. Its title, metadata and externalResourceId are
+   * redacted for every viewer; the card is all a viewer gets.
+   */
+  card?: MeetWorkspaceItemCard;
 }
 
 export interface MeetActivityInstanceList {

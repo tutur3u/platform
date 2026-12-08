@@ -6,11 +6,23 @@ import {
 } from '@tuturuuu/utils/account-benefits-server';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
+import type { WorkspaceItemCard } from '../lib/workspace-item';
 import {
   isReservedMetadataKey,
   mergeMetadataPatch,
 } from '../lib/metadata-patch';
 import { callRoomService, type MeetCallRouteAccess } from './room-service';
+import {
+  isDocsHeld,
+  linkWorkspaceItem,
+  workspaceItemRefusal,
+  workspaceItemUnavailable,
+} from './workspace-item/link';
+import {
+  listWorkspaceItemsForPicker,
+  type WorkspaceItemPickerQuery,
+} from './workspace-item/picker';
+import { presentInstancesForViewer } from './workspace-item/present';
 
 type Access = MeetCallRouteAccess;
 
@@ -30,6 +42,7 @@ export const MEET_ACTIVITY_KINDS = [
   'timers',
   'whiteboard',
   'breakouts',
+  'workspace-item',
 ] as const;
 
 export type MeetActivityKind = (typeof MEET_ACTIVITY_KINDS)[number];
@@ -70,6 +83,12 @@ const metadataSchema = z
     })
   );
 
+const workspaceItemResourceIdSchema = z
+  .string()
+  .regex(
+    /^(?:docs|sheets|slides|tasks|calendar):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu
+  );
+
 export const activityInstanceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('ensure'),
@@ -85,13 +104,21 @@ export const activityInstanceActionSchema = z.discriminatedUnion('action', [
     externalResourceId: z.uuid().nullable().optional(),
     metadata: metadataSchema.optional(),
   }),
-  z.strictObject({
-    action: z.literal('link'),
-    activityKind: meetActivityKindSchema,
-    title: z.string().trim().min(1).max(120),
-    externalResourceId: z.uuid(),
-    metadata: metadataSchema.optional(),
-  }),
+  z
+    .strictObject({
+      action: z.literal('link'),
+      activityKind: meetActivityKindSchema,
+      title: z.string().trim().min(1).max(120),
+      /** A workspace item may also name itself `<app>:<itemId>`. */
+      externalResourceId: z.union([z.uuid(), workspaceItemResourceIdSchema]),
+      metadata: metadataSchema.optional(),
+    })
+    .refine(
+      (value) =>
+        value.activityKind === 'workspace-item' ||
+        z.uuid().safeParse(value.externalResourceId).success,
+      { message: 'Invalid external resource id' }
+    ),
   z.strictObject({
     action: z.literal('switch'),
     instanceId: z.uuid(),
@@ -154,6 +181,11 @@ export interface MeetActivityInstance {
   createdAt: string;
   updatedAt: string;
   lastUsedAt: string;
+  /**
+   * `workspace-item` only: what this viewer may see. Title, metadata and
+   * externalResourceId of such an instance are always redacted.
+   */
+  card?: WorkspaceItemCard;
 }
 
 export function mapActivityInstance(
@@ -227,7 +259,7 @@ export async function listMeetingActivityInstances(
     }),
     canManageActivity(access),
   ]);
-  const instances = (rows ?? []).map(mapActivityInstance);
+  const instances = await presentRows(member.user.id, rows ?? []);
   const active =
     instances.find((item) => item.isActive) ?? instances[0] ?? null;
   return {
@@ -242,10 +274,54 @@ export async function runMeetingActivityInstanceAction(
   access: Access,
   action: ActivityInstanceAction
 ) {
+  if (action.action === 'link' && action.activityKind === 'workspace-item') {
+    // Docs while held is unavailable for every caller; every other refused
+    // share, including from a non-member, is the one item refusal.
+    if (isDocsHeld(action.metadata)) throw workspaceItemUnavailable();
+    if (isGuest(access) || !access.canReadWorkspace)
+      throw workspaceItemRefusal();
+  }
   const member = requireWorkspaceMember(access);
   await callRoomService(access, { action: 'programming.read' });
   const actorId = member.user.id;
   const meetingId = access.meeting.id;
+
+  if (action.action === 'link' && action.activityKind === 'workspace-item') {
+    return linkWorkspaceItem({
+      actorId,
+      meetingWsId: access.meeting.ws_id,
+      canManage: await canManageActivity(access),
+      metadata: action.metadata,
+      externalResourceId: action.externalResourceId,
+      store: async (item) => {
+        const row = await rpc<MeetActivityInstanceRow>(
+          'upsert_meet_activity_instance',
+          {
+            p_actor_id: actorId,
+            p_meeting_id: meetingId,
+            p_activity_kind: 'workspace-item',
+            p_title: item.title,
+            p_external_resource_id: item.externalResourceId,
+            p_metadata: item.metadata,
+            p_mode: 'link_or_activate',
+          }
+        );
+        return {
+          instance: mapActivityInstance(row),
+          createdBy: row.created_by,
+        };
+      },
+    });
+  }
+
+  // A workspace item is only ever stored by `link` (after the access check);
+  // ensure/create and metadata rewrites of one are refused.
+  if (
+    action.action !== 'switch' &&
+    action.activityKind === 'workspace-item' &&
+    (action.action !== 'update' || action.metadata || action.metadataPatch)
+  )
+    throw new MeetCallAccessError(400, 'Share workspace items with link');
 
   if (
     action.action === 'ensure' ||
@@ -288,7 +364,7 @@ export async function runMeetingActivityInstanceAction(
         p_instance_id: action.instanceId,
       }
     );
-    return { instance: mapActivityInstance(row) };
+    return { instance: (await presentRows(actorId, [row]))[0] };
   }
 
   let metadata = action.metadata ?? null;
@@ -338,7 +414,38 @@ export async function runMeetingActivityInstanceAction(
       p_metadata: metadata,
     }
   );
-  return { instance: mapActivityInstance(row) };
+  return { instance: (await presentRows(actorId, [row]))[0] };
+}
+
+/** Maps rows for one viewer; `workspace-item` rows leave only as cards. */
+function presentRows(viewerId: string, rows: MeetActivityInstanceRow[]) {
+  return presentInstancesForViewer(
+    viewerId,
+    rows.map((row) => ({
+      instance: mapActivityInstance(row),
+      createdBy: row.created_by,
+    }))
+  );
+}
+
+/**
+ * The workspace item picker: the meeting's workspace only, for the people
+ * who may run activities, behind the same room-service read (and limits) as
+ * the instances list. Every refusal is the one workspace item refusal.
+ */
+export async function listMeetingWorkspaceItems(
+  access: Access,
+  query: WorkspaceItemPickerQuery
+) {
+  if (isDocsHeld(query)) throw workspaceItemUnavailable();
+  if (isGuest(access) || !access.canReadWorkspace) throw workspaceItemRefusal();
+  await callRoomService(access, { action: 'programming.read' });
+  return listWorkspaceItemsForPicker({
+    actorId: access.user.id,
+    wsId: access.meeting.ws_id,
+    canManage: await canManageActivity(access),
+    query,
+  });
 }
 
 export { mergeMetadataPatch };
