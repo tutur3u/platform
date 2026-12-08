@@ -89,20 +89,17 @@ export function findWorkspaceItemAdapter(app: string | null | undefined) {
   return registeredAdapters.find((adapter) => adapter.app === app) ?? null;
 }
 
-const TITLE_LIMIT = 120;
-
 /** The instances route's 'link' command for a chosen item. */
 export function workspaceItemLinkCommand(
   adapter: WorkspaceItemAdapter,
   choice: WorkspaceItemChoice,
-  wsId: string,
-  title: string
+  wsId: string
 ): Extract<MeetActivityInstanceCommand, { action: 'link' }> {
   const metadata = adapter.toMetadata(choice, wsId);
   return {
     action: 'link',
     activityKind: WORKSPACE_ITEM_ACTIVITY_KIND,
-    title: title.trim().slice(0, TITLE_LIMIT) || metadata.itemKind,
+    title: metadata.itemKind,
     externalResourceId: `${metadata.app}:${metadata.itemId}`,
     metadata: { ...metadata },
   };

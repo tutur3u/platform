@@ -72,7 +72,7 @@ describe('workspace item adapters', () => {
         itemId,
       });
       expect(
-        workspaceItemLinkCommand(adapter, page.choices[0]!, wsId, 'Plan')
+        workspaceItemLinkCommand(adapter, page.choices[0]!, wsId)
           .externalResourceId
       ).toBe(`${app}:${itemId}`);
     }
@@ -140,21 +140,24 @@ describe('workspace item adapters', () => {
     const command = workspaceItemLinkCommand(
       tasks,
       { itemKind: 'task', row: { itemId, title: 'Ship v1' } },
-      wsId,
-      `  ${'x'.repeat(200)}  `
+      wsId
     );
     expect(command).toEqual({
       action: 'link',
       activityKind: 'workspace-item',
-      title: 'x'.repeat(120),
+      title: 'task',
       externalResourceId: `tasks:${itemId}`,
       metadata: { app: 'tasks', itemKind: 'task', wsId, itemId },
     });
     expect(JSON.stringify(command)).not.toMatch(/https?:/);
+    expect(JSON.stringify(command)).not.toContain('Ship v1');
   });
 
   it('maps refusals to one reason each', () => {
-    expect(workspaceItemFailure({ status: 503 })).toBe('unavailable');
+    expect(workspaceItemFailure({ status: 503 })).toBe('failed');
+    expect(
+      workspaceItemFailure({ status: 503, code: 'workspace_item_unavailable' })
+    ).toBe('unavailable');
     expect(
       workspaceItemFailure({ status: 400, code: 'workspace_item_unavailable' })
     ).toBe('unavailable');

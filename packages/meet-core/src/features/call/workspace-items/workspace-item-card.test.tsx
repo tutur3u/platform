@@ -64,15 +64,15 @@ it('treats a link that is not http(s) as the generic card', () => {
   expect(screen.getByText('A workspace item was shared')).toBeTruthy();
 });
 
-it('shows Switch and Stop sharing only with host controls', () => {
+it('shows Switch and Close only with host controls', () => {
   renderCard(full);
   expect(screen.queryByRole('button', { name: 'Switch item' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Stop sharing' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   cleanup();
   const controls = { onSwitch: vi.fn(), onClose: vi.fn() };
   renderCard(full, controls);
   fireEvent.click(screen.getByRole('button', { name: 'Switch item' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Stop sharing' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(controls.onSwitch).toHaveBeenCalledTimes(1);
   expect(controls.onClose).toHaveBeenCalledTimes(1);
 });

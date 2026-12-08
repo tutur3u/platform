@@ -83,6 +83,26 @@ it('hides the tabs of apps the route answers as unavailable', async () => {
   ).toBe('Search tasks');
 });
 
+it('keeps the tab of an app whose request fails with a bare 503', async () => {
+  listMeetWorkspaceItems.mockImplementation(
+    async (_meetingId: string, query?: { app: string }) => {
+      if (query?.app === 'sheets')
+        throw new InternalApiError('Bad gateway', 503);
+      return {
+        wsId,
+        rows: [{ itemId: `${query?.app}-1`, title: `${query?.app} item` }],
+      };
+    }
+  );
+  renderPicker();
+  await waitFor(() =>
+    expect(listMeetWorkspaceItems).toHaveBeenCalledTimes(
+      workspaceItemAdapters.length + 1
+    )
+  );
+  expect(tabs()).toEqual(['Sheets', 'Slides', 'Tasks', 'Calendar']);
+});
+
 it('names one reason instead of a blank picker when no app is available', async () => {
   answer(['sheets', 'slides', 'tasks', 'calendar']);
   renderPicker();

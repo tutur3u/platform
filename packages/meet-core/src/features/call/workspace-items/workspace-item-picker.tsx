@@ -101,11 +101,8 @@ export function WorkspaceItemPicker({
               meetingId={meetingId}
               q={q}
               busy={share.isPending}
-              onPick={(choice, wsId, title) =>
-                share.mutate(
-                  { adapter, choice, wsId, title },
-                  { onSuccess: onShared }
-                )
+              onPick={(choice, wsId) =>
+                share.mutate({ adapter, choice, wsId }, { onSuccess: onShared })
               }
             />
           </div>

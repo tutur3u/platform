@@ -117,7 +117,7 @@ it('shows a participant the card and never the picker or host controls', async (
     'workspace-item'
   );
   expect(screen.queryByRole('button', { name: 'Switch item' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Stop sharing' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.listMeetWorkspaceItems).not.toHaveBeenCalled();
 });
@@ -181,7 +181,7 @@ it('lets a runner pick a task, then links and switches to it', async () => {
     {
       action: 'link',
       activityKind: 'workspace-item',
-      title: 'Ship v1',
+      title: 'task',
       externalResourceId: `tasks:${taskId}`,
       metadata: { app: 'tasks', itemKind: 'task', wsId, itemId: taskId },
     },

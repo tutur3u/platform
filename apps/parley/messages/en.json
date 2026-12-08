@@ -6387,7 +6387,7 @@
         "nothing_shared": "No item shared",
         "share": "Share an item",
         "switch": "Switch item",
-        "close_item": "Stop sharing",
+        "close_item": "Close",
         "open": "Open",
         "generic_title": "A workspace item was shared",
         "card_source": "{app} · {kind}"

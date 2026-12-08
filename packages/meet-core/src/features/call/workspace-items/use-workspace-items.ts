@@ -29,8 +29,7 @@ export type WorkspaceItemFailure =
 
 export function workspaceItemFailure(error: unknown): WorkspaceItemFailure {
   const { status, code } = (error ?? {}) as { status?: number; code?: string };
-  if (code === 'workspace_item_unavailable' || status === 503)
-    return 'unavailable';
+  if (code === 'workspace_item_unavailable') return 'unavailable';
   if (code === 'workspace_item_forbidden' || status === 403) return 'forbidden';
   if (status === 429) return 'rate_limited';
   return 'failed';
@@ -78,16 +77,14 @@ export function useShareWorkspaceItem(meetingId: string) {
       adapter,
       choice,
       wsId,
-      title,
     }: {
       adapter: WorkspaceItemAdapter;
       choice: WorkspaceItemChoice;
       wsId: string;
-      title: string;
     }) => {
       const { instance } = await updateMeetActivityInstances(
         meetingId,
-        workspaceItemLinkCommand(adapter, choice, wsId, title)
+        workspaceItemLinkCommand(adapter, choice, wsId)
       );
       await updateMeetActivityInstances(meetingId, {
         action: 'switch',

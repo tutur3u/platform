@@ -25,7 +25,7 @@ export function WorkspaceItemList({
   meetingId: string;
   q: string;
   busy: boolean;
-  onPick: (choice: WorkspaceItemChoice, wsId: string, title: string) => void;
+  onPick: (choice: WorkspaceItemChoice, wsId: string) => void;
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const format = useFormatter();
@@ -116,7 +116,7 @@ export function WorkspaceItemList({
             <button
               type="button"
               disabled={busy}
-              onClick={() => onPick(row.choice, wsId, row.title)}
+              onClick={() => onPick(row.choice, wsId)}
               className="flex w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               <span className="w-full truncate font-medium text-sm">

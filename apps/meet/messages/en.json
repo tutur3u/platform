@@ -7048,7 +7048,7 @@
         },
         "card_source": "{app} · {kind}",
         "close": "Close",
-        "close_item": "Stop sharing",
+        "close_item": "Close",
         "close_panel": "Close Workspace panel",
         "empty": "Nothing to share here yet",
         "errors": {
