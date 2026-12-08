@@ -9,7 +9,12 @@ import { NextResponse } from 'next/server';
 import * as z from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-import { assertWorkspaceApiKeysAccess } from '../shared';
+import {
+  assertWorkspaceApiKeysAccess,
+  isApiKeyId,
+  isTransientDatabaseError,
+  summarizeDatabaseError,
+} from '../shared';
 
 const ApiKeyUpdateSchema = z
   .object({
@@ -167,6 +172,13 @@ export const DELETE = withSessionAuth<RouteParams>(
       );
       if (denied) return denied;
 
+      if (!isApiKeyId(id)) {
+        return NextResponse.json(
+          { message: 'Invalid API key id' },
+          { status: 400 }
+        );
+      }
+
       const sbAdmin = await createAdminClient();
 
       const { data: deletedKey, error } = await sbAdmin
@@ -185,18 +197,64 @@ export const DELETE = withSessionAuth<RouteParams>(
       }
 
       if (error) {
-        console.error('Error deleting workspace API key:', error);
+        console.error(
+          'Error deleting workspace API key:',
+          summarizeDatabaseError(error)
+        );
+
+        // Revocation must fail closed. The row delete can be slow or blocked
+        // (cascades, timeouts), so stop the key authenticating first: an
+        // expired key is rejected on the next request. The delete can then be
+        // retried; the key is already unusable.
+        const { error: expireError } = await sbAdmin
+          .from('workspace_api_keys')
+          .update({ expires_at: new Date().toISOString() })
+          .eq('id', id)
+          .eq('ws_id', wsId)
+          .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+
+        if (!expireError) {
+          return NextResponse.json(
+            {
+              message:
+                'API key revoked. Removal is still pending; retry the delete.',
+              revoked: true,
+              deleted: false,
+            },
+            { status: 202 }
+          );
+        }
+
+        console.error(
+          'Error expiring workspace API key after failed delete:',
+          summarizeDatabaseError(expireError)
+        );
+
+        if (isTransientDatabaseError(error)) {
+          return NextResponse.json(
+            {
+              message: 'Could not revoke the API key right now. Try again.',
+              revoked: false,
+            },
+            { status: 503, headers: { 'Retry-After': '5' } }
+          );
+        }
+
         return NextResponse.json(
-          { message: 'Error deleting workspace API key' },
+          { message: 'Error deleting workspace API key', revoked: false },
           { status: 500 }
         );
       }
 
       return NextResponse.json({ message: 'success' });
     } catch (error) {
-      console.error('Error in DELETE workspace API key:', error);
+      // Log the error type only: a thrown message can embed request values.
+      console.error(
+        'Error in DELETE workspace API key:',
+        error instanceof Error ? error.name : typeof error
+      );
       return NextResponse.json(
-        { message: 'Internal server error' },
+        { message: 'Internal server error', revoked: false },
         { status: 500 }
       );
     }

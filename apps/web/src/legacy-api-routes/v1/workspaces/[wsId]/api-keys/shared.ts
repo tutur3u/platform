@@ -60,3 +60,42 @@ export async function assertWorkspaceApiKeysAccess(
 
   return null;
 }
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isApiKeyId(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+type DatabaseErrorLike = { code?: string | null } | null | undefined;
+
+// Postgres conditions that mean "the database could not finish in time or hit a
+// transient conflict": statement timeout / cancel, lock timeout, serialization
+// failure and deadlock. A retry can succeed, so these map to 503, not 500.
+const TRANSIENT_DATABASE_ERROR_CODES = new Set([
+  '57014',
+  '55P03',
+  '40001',
+  '40P01',
+]);
+
+export function isTransientDatabaseError(error: DatabaseErrorLike): boolean {
+  return (
+    typeof error?.code === 'string' &&
+    TRANSIENT_DATABASE_ERROR_CODES.has(error.code)
+  );
+}
+
+/**
+ * What may be logged about a database error: the SQLSTATE and a coarse kind.
+ * Never the message (it can embed submitted values), details, hints or SQL.
+ */
+export function summarizeDatabaseError(
+  error: { code?: string | null } | null | undefined
+) {
+  return {
+    code: error?.code ?? null,
+    kind: isTransientDatabaseError(error) ? 'transient' : 'other',
+  };
+}
