@@ -605,6 +605,20 @@ second version. All probes were anonymous.
 
 The lookalike `/roadmapping` stayed on the fixture origin in all three steps.
 
+## Task board links on the apex
+
+A document navigation to `tuturuuu.com/<workspace>/boards/...`, where the
+workspace is a UUID, `personal` or `internal` (with an optional `en` or `vi`
+prefix), answers `307` to the same path and query under
+`/tasks`, while the Tasks mount is admitted. Task links are shared in this shape
+and Web owns no page there. Other methods, background requests, other first
+segments and `/<workspace>/mind/boards` or `whiteboards` paths keep their owner.
+"Copy link" under `/tasks` builds the board's own mounted address, because the
+router pathname omits the mount; elsewhere it uses the router pathname, so
+another app's mount stays out of the link. Coverage:
+`apps/gateway/src/task-board-link-redirect.test.ts` and
+`task-dialog-actions.test.tsx` in `packages/tasks-ui`.
+
 ## Web route families
 
 The [Gateway Web route families runbook](/build/devops/gateway-web-route-families)

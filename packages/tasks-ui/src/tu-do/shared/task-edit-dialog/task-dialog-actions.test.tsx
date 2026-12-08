@@ -65,4 +65,63 @@ describe('TaskDialogActions', () => {
 
     expect(screen.queryByText('common.archive')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [
+      'the Tasks mount on its own board',
+      '/tasks/workspace-1/boards/board-1',
+      '/workspace-1/boards/board-1',
+      '/tasks/workspace-1/boards/board-1',
+    ],
+    [
+      'the Tasks mount on another workspace',
+      '/tasks/vi/workspace-2/boards/board-2',
+      '/vi/workspace-2/boards/board-2',
+      '/tasks/vi/workspace-1/boards/board-1',
+    ],
+    [
+      'the Tasks mount away from a board',
+      '/tasks/personal/cycles',
+      '/personal/cycles',
+      '/tasks/workspace-1/boards/board-1',
+    ],
+    [
+      'another mounted app',
+      '/calendar/workspace-1',
+      '/workspace-1',
+      '/workspace-1/tasks/boards/board-1',
+    ],
+  ])(
+    'copies a reachable task link from %s',
+    (_case, browserPathname, routerPathname, expected) => {
+      const writeText = vi.fn();
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+      window.history.replaceState(null, '', browserPathname);
+
+      render(
+        <TaskDialogActions
+          boardId="board-1"
+          hasDraft={false}
+          isCreateMode={false}
+          moreMenuOpen
+          onClearDraft={vi.fn()}
+          onClose={vi.fn()}
+          onMoreMenuOpenChange={vi.fn()}
+          onShowDeleteDialog={vi.fn()}
+          pathname={routerPathname}
+          taskId="task-1"
+          wsId="workspace-1"
+        />
+      );
+
+      fireEvent.click(screen.getByText('common.copy_link'));
+
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}${expected}?task=task-1`
+      );
+    }
+  );
 });

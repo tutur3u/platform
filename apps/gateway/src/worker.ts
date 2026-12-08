@@ -14,6 +14,7 @@ import { serviceWorkerScriptRefusal } from './service-worker-scripts';
 import { HOP_HEADER, mountedRequest } from './forwarding-headers';
 import { applyMarketingRobots } from './marketing-robots';
 import { isScannerProbe, scannerProbeResponse } from './scanner-probe';
+import { taskBoardLinkRedirect } from './task-board-link-redirect';
 import { dispatchWebFamily, webFamilyTarget } from './web-family';
 import { vinextFamilyTarget, webFallbackTarget } from './web-route-table';
 import {
@@ -394,6 +395,10 @@ export function createHandler(deps: HandlerDeps) {
         });
       }
     }
+    const boardLink = taskBoardLinkRedirect(request, (target) =>
+      Boolean(mountedAppBinding(target, env))
+    );
+    if (boardLink) return boardLink;
     const requestUrl = new URL(request.url);
     const { pathname } = requestUrl;
     const localizedMount =

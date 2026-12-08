@@ -56,6 +56,33 @@ function inferRoutePrefix(
     : '/tasks';
 }
 
+const TASKS_MOUNT = /^\/tasks(?:\/(?:en|vi))?(?=\/|$)/u;
+
+/**
+ * The pathname a copied task link is built from. Under `tuturuuu.com/tasks`
+ * the router pathname omits the mount, and the open page may belong to another
+ * workspace or not be a board, so the link names the task board's own address.
+ * Elsewhere the router pathname keeps the link free of another app's mount.
+ */
+export function getTaskLinkPathname({
+  browserPathname,
+  routerPathname,
+  workspaceId,
+  isPersonalWorkspace = false,
+}: {
+  browserPathname: string;
+  routerPathname?: string | null;
+  workspaceId: string;
+  isPersonalWorkspace?: boolean;
+}) {
+  const mount = TASKS_MOUNT.exec(browserPathname)?.[0];
+  if (!mount) return routerPathname ?? browserPathname;
+  const workspaceSlug = toWorkspaceSlug(workspaceId, {
+    personal: isPersonalWorkspace,
+  });
+  return `${mount}/${workspaceSlug}/boards`;
+}
+
 export function buildWorkspaceTaskUrl({
   boardId,
   currentPathname,

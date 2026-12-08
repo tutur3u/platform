@@ -24,7 +24,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { buildWorkspaceTaskUrl } from '../task-url';
+import { buildWorkspaceTaskUrl, getTaskLinkPathname } from '../task-url';
 import { withDocumentAppBase } from '../tasks-paths';
 
 interface TaskDialogActionsProps {
@@ -149,7 +149,12 @@ export function TaskDialogActions({
               onClick={() => {
                 const url = buildWorkspaceTaskUrl({
                   boardId,
-                  currentPathname: pathname ?? window.location.pathname,
+                  currentPathname: getTaskLinkPathname({
+                    browserPathname: window.location.pathname,
+                    routerPathname: pathname,
+                    workspaceId: wsId,
+                    isPersonalWorkspace,
+                  }),
                   origin: window.location.origin,
                   taskId,
                   workspaceId: wsId,
