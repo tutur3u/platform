@@ -173,6 +173,7 @@
   "supabase-family-key.yaml": ["always"],
   "supabase-production-migration-only.yaml": ["always"],
   "supabase-production.yaml": ["always"],
+  "supabase-service-key.yaml": ["always"],
   "supabase-staging-list.yaml": ["always"],
   "supabase-staging.yaml": ["always"],
   "tanstack-route-manifest.yaml": ["path-filters"],

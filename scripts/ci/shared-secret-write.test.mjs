@@ -53,6 +53,23 @@ const WORKFLOWS = {
     assignment: 'value="$(',
     inputs: { action: ['create', 'revoke'] },
   },
+  'supabase-service-key.yaml': {
+    job: 'manage',
+    environment: 'supabase-family-key',
+    secrets: [
+      'SUPABASE_FAMILY_KEY_CLOUDFLARE_API_TOKEN',
+      'SUPABASE_KEY_MANAGEMENT_TOKEN',
+    ],
+    consumers: [
+      'node scripts/ci/supabase-service-key.mjs distinct',
+      'node scripts/ci/supabase-service-key.mjs put',
+    ],
+    assignment: 'value="$(',
+    inputs: {
+      action: ['create', 'revoke'],
+      key: ['cf-research', 'cf-research-2', 'cf-research-3', 'cf-research-4'],
+    },
+  },
 };
 
 // Every `uses:` pin already present in the other workflows.
@@ -252,13 +269,15 @@ test('supabase-family-key: dispatch revokes under the same job protections', () 
 test('every tooling floor is a full commit SHA that resolves', (t) => {
   const floors = [];
   for (const file of readdirSync(workflowsDir).filter((name) =>
-    /^(?:shared-secret-[a-z]+|supabase-family-key)\.ya?ml$/.test(name)
+    /^(?:shared-secret-[a-z]+|supabase-(?:family|service)-key)\.ya?ml$/.test(
+      name
+    )
   )) {
     const text = readFileSync(join(workflowsDir, file), 'utf8');
     for (const [, sha] of text.matchAll(/merge-base --is-ancestor (\S+) HEAD/g))
       floors.push({ file, sha });
   }
-  assert.ok(floors.length >= 4, 'expected a floor in each secret workflow');
+  assert.ok(floors.length >= 5, 'expected a floor in each secret workflow');
   for (const { file, sha } of floors) {
     assert.match(sha, /^[0-9a-f]{40}$/, `${file}: floor is not a full SHA`);
     assert.equal(sha, FLOOR, `${file}: floor differs from the reviewed one`);

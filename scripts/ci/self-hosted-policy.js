@@ -24,6 +24,7 @@ const protectedProductionJobs = new Map([
   ],
   ['shared-secret-write.yaml:write', `${repository} && ${mainRef}`],
   ['supabase-family-key.yaml:manage', `${repository} && ${mainRef}`],
+  ['supabase-service-key.yaml:manage', `${repository} && ${mainRef}`],
   [
     'supabase-production-migration-only.yaml:migrate',
     `${repository} && ${dispatch} && ${mainRef}`,

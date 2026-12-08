@@ -1,0 +1,100 @@
+name: Supabase Service Key
+
+# Dispatch-only operator job for a dedicated Supabase secret key with one
+# recipient Worker. The target table is scripts/ci/supabase-service-key-targets.json:
+# the first and only family is `cf-research`, delivered to SUPABASE_SECRET_KEY
+# on tuturuuu-research. `key` is a fixed choice of the table's names; a rotation
+# is a create of the next name followed by a revoke of the old one by exact
+# name, never an in-place overwrite of a key.
+#
+# The Supabase Management token is read only from the environment secret
+# SUPABASE_KEY_MANAGEMENT_TOKEN, a name that exists nowhere at repository or
+# organization level, so no broader token can satisfy this job.
+#
+# A Supabase secret key always acts as the service_role Postgres role: it
+# bypasses RLS and cannot be narrowed. A dedicated key gives independent
+# revocation and attribution, not least privilege; least privilege for the
+# recipient is enforced in its own code.
+#
+# The value is held in a shell variable only: never a GitHub secret, output,
+# environment file, artifact, log line or command argument. A second create of
+# the same name refuses. Readback prints names, IDs and types only, and fails
+# closed on a mismatch.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Action to run
+        required: true
+        type: choice
+        options:
+          - create
+          - revoke
+      key:
+        description: Key name from the reviewed target table
+        required: true
+        type: choice
+        options:
+          - cf-research
+          - cf-research-2
+          - cf-research-3
+          - cf-research-4
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-service-key
+  cancel-in-progress: false
+
+jobs:
+  manage:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, tuturuuu-protected]
+    timeout-minutes: 10
+    environment: supabase-family-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require the secret tooling floor
+        run: |
+          git merge-base --is-ancestor 018eecf2fff936563b5775f711bfc5606e361219 HEAD \
+            || { echo 'This commit predates the abuse-guard ratelimit family (018eecf2).'; exit 1; }
+      - name: Manage the Supabase service key
+        env:
+          KEY_ACTION: ${{ inputs.action }}
+          KEY_NAME: ${{ inputs.key }}
+          CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SUPABASE_FAMILY_KEY_CLOUDFLARE_API_TOKEN }}
+          SUPABASE_PROJECT_REF: nzamlzqfdwaaxdefwraj
+          SUPABASE_KEY_MANAGEMENT_TOKEN: ${{ secrets.SUPABASE_KEY_MANAGEMENT_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          : "${SUPABASE_KEY_MANAGEMENT_TOKEN:?Missing Supabase key management token}"
+          printf '::add-mask::%s\n' "$SUPABASE_KEY_MANAGEMENT_TOKEN"
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare service key token}"
+          printf '::add-mask::%s\n' "$CLOUDFLARE_API_TOKEN"
+          case "$KEY_ACTION" in
+            create) ;;
+            revoke)
+              unset CLOUDFLARE_API_TOKEN
+              node scripts/ci/supabase-service-key.mjs revoke
+              exit
+              ;;
+            *) printf '%s\n' 'Unknown Supabase service key action' >&2; exit 1 ;;
+          esac
+          node scripts/ci/supabase-service-key.mjs preflight
+          value="$(node scripts/ci/supabase-service-key.mjs create)"
+          printf '::add-mask::%s\n' "$value"
+          printf '%s' "$value" | node scripts/ci/supabase-service-key.mjs distinct
+          printf '%s' "$value" | node scripts/ci/supabase-service-key.mjs put
+          unset value
+          node scripts/ci/supabase-service-key.mjs verify
