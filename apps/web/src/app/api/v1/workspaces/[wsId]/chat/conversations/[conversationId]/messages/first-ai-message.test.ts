@@ -30,6 +30,37 @@ const settings = {
   creditWsId: null,
   thinkingMode: 'fast',
 };
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Mirrors ChatNdjsonStreamParser.decodeMessage in apps/mobile (strictNativeReceipts).
+function strictNativeReceiptError(raw: Record<string, unknown>) {
+  const metadata = raw.metadata as Record<string, unknown> | null;
+  if (typeof raw.id !== 'string' || !uuidPattern.test(raw.id)) return 'id';
+  if (
+    typeof raw.conversationId !== 'string' ||
+    !uuidPattern.test(raw.conversationId)
+  )
+    return 'conversationId';
+  if (!['user', 'assistant', 'system'].includes(String(raw.kind))) return 'kind';
+  if (typeof raw.content !== 'string') return 'content';
+  if (
+    typeof raw.createdAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(
+      raw.createdAt
+    ) ||
+    Number.isNaN(Date.parse(raw.createdAt))
+  )
+    return 'createdAt';
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata))
+    return 'metadata';
+  if (
+    raw.kind === 'user' &&
+    (typeof metadata.clientRequestId !== 'string' ||
+      !uuidPattern.test(metadata.clientRequestId))
+  )
+    return 'metadata.clientRequestId';
+  return null;
+}
 function result() {
   return {
     conversation: { ...conversation, id, wsId: ws, createdBy: actor },
@@ -140,6 +171,30 @@ describe('atomic native first-message route', () => {
         },
       })
     );
+  });
+  it('hands the native stream a user receipt the strict app parser accepts', async () => {
+    const raw = result();
+    mocks.callPrivateChatRpc.mockResolvedValue({
+      ...raw,
+      message: {
+        ...raw.message,
+        id: 'a6742000-0000-4000-8000-000000000041',
+        createdAt: '2026-12-08 11:45:46.29378+00',
+      },
+    });
+    expect((await post()).status).toBe(200);
+    const { userMessage: emitted } = first.stream.mock.calls[0]![0] as {
+      userMessage: Record<string, unknown>;
+    };
+    // The validator must be able to fail: the raw database format is rejected.
+    expect(
+      strictNativeReceiptError({
+        ...emitted,
+        createdAt: '2026-12-08 11:45:46.29378+00',
+      })
+    ).toBe('createdAt');
+    expect(strictNativeReceiptError(emitted)).toBeNull();
+    expect(emitted.createdAt).toBe('2026-12-08T11:45:46.29378Z');
   });
   it('rejects missing workspace membership before any model read or write', async () => {
     mocks.resolveChatRouteContext.mockResolvedValue({

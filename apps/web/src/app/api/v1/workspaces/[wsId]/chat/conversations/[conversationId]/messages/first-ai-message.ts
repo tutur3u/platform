@@ -1,7 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SessionAuthContext } from '@/lib/api-auth';
-import { normalizeChatTimestamp } from '@/lib/chat/chat-timestamp';
+import {
+  normalizeChatMessageTimestamp,
+  normalizeChatTimestamp,
+} from '@/lib/chat/chat-timestamp';
 import {
   admitInitialAiSettings,
   type InitialAiSettings,
@@ -106,7 +109,11 @@ export async function sendFirstAiChatMessage({
       requested: admission.settings,
       wsId: context.normalizedWsId,
     });
-    const { conversation, message } = result;
+    const { conversation } = result;
+    // The RPC returns Postgres text timestamps ("2026-12-08 11:45:46.29+00"). Native
+    // receipt parsers accept only ISO-8601, so the user receipt is canonicalized
+    // like every later message of the stream.
+    const message = normalizeChatMessageTimestamp(result.message);
     if (
       receipt.id !== conversationId ||
       receipt.creationRequestId !== clientRequestId ||
