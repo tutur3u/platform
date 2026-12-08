@@ -1,7 +1,7 @@
 {
   "owner": "Start lead",
   "task": "VHP-374",
-  "expires": "2026-12-08T12:00:00+07:00",
+  "expires": "2026-12-12T12:00:00+07:00",
   "routes": {
     "apps/admin/src/app/[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx": [
       "/api/v1/rate-limit-appeals"
