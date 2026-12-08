@@ -323,6 +323,14 @@ export async function runMeetingActivityInstanceAction(
   )
     throw new MeetCallAccessError(400, 'Share workspace items with link');
 
+  // The stored kind decides, not the optional kind the client names.
+  if (action.action === 'update' && (action.metadata || action.metadataPatch))
+    await refuseStoredWorkspaceItemRewrite(
+      actorId,
+      meetingId,
+      action.instanceId
+    );
+
   if (
     action.action === 'ensure' ||
     action.action === 'create' ||
@@ -415,6 +423,20 @@ export async function runMeetingActivityInstanceAction(
     }
   );
   return { instance: (await presentRows(actorId, [row]))[0] };
+}
+
+/** A stored shared item's reference is only ever written by `link`. */
+async function refuseStoredWorkspaceItemRewrite(
+  actorId: string,
+  meetingId: string,
+  instanceId: string
+) {
+  const rows = await listInstancesOfKind(actorId, meetingId, null);
+  const stored = Array.isArray(rows)
+    ? rows.find((item) => item.id === instanceId)
+    : undefined;
+  if (stored?.activity_kind === 'workspace-item')
+    throw new MeetCallAccessError(400, 'Share workspace items with link');
 }
 
 /** Maps rows for one viewer; `workspace-item` rows leave only as cards. */

@@ -174,6 +174,7 @@ describe('resolveWorkspaceItems', () => {
   });
 
   it('batches one check and one read per app, and caps the work', async () => {
+    expect(WORKSPACE_ITEM_RESOLVE_CAP).toBe(10);
     const refs = Array.from(
       { length: WORKSPACE_ITEM_RESOLVE_CAP + 5 },
       (_, i) =>

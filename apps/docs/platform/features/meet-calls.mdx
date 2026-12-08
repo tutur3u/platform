@@ -3130,8 +3130,10 @@ enforces its own access. Sharing grants nobody anything.
   workspace id), a fixed title and `external_resource_id = itemId`. No URL or
   item title is stored. The database enforces this on every write
   (`meet_activity_instances_workspace_item_check`), and the share RPC refuses
-  a reference whose `wsId` is not the meeting's workspace. Task boards are not
-  shareable.
+  a reference whose `wsId` is not the meeting's workspace. A stored reference is
+  never rewritten: an `update` with `metadata` or `metadataPatch` is refused
+  with 400 when the stored row is a `workspace-item`, whatever kind the request
+  names. Task boards are not shareable.
 - **Docs held.** Docs cannot be shared while `WORKSPACE_ITEM_DOCS_ENABLED`
   (`packages/meet-core/src/features/call/workspace-items/constants.ts`) is
   `false`, its shipped value: the picker and the share handler answer any

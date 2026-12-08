@@ -246,7 +246,7 @@ describe('workspace-item activity', () => {
     expect(fx.rpc).not.toHaveBeenCalled();
   });
 
-  it('refuses an item from another workspace with the same refusal (WI-Q1)', async () => {
+  it('refuses an item from another workspace with the same refusal', async () => {
     const otherWsId = '99999999-3333-4444-8555-666666666666';
     fx.resolve.mockResolvedValue([{ title: 'Q4 plan', personal: false }]);
     const share = (metadata: Record<string, unknown>) =>
@@ -376,6 +376,61 @@ describe('workspace-item activity', () => {
       ).rejects.toMatchObject({ status: 400 });
     }
     expect(fx.rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses a metadata rewrite of a stored workspace item whatever kind the client names', async () => {
+    const rows = [wiRow(), deckRow()];
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances' ? rows : wiRow()
+    );
+    for (const action of [
+      { action: 'update', instanceId, metadata: { ...ref, wsId: resourceId } },
+      { action: 'update', instanceId, metadataPatch: { wsId: resourceId } },
+      {
+        action: 'update',
+        instanceId,
+        activityKind: 'live-flashcards',
+        metadata: { ...ref, wsId: resourceId },
+      },
+      {
+        action: 'update',
+        instanceId,
+        activityKind: 'live-flashcards',
+        metadataPatch: { wsId: resourceId },
+      },
+    ] as const) {
+      await expect(
+        mod.runMeetingActivityInstanceAction(member(), action as never)
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(fx.rpc).not.toHaveBeenCalledWith(
+      'update_meet_activity_instance_state',
+      expect.anything()
+    );
+  });
+
+  it('still updates the metadata of a row that is not a workspace item', async () => {
+    const deckId = '55555555-6666-4777-8888-999999999999';
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances'
+        ? [wiRow(), deckRow()]
+        : row({ id: deckId })
+    );
+    await mod.runMeetingActivityInstanceAction(member(), {
+      action: 'update',
+      instanceId: deckId,
+      metadata: { cards: [] },
+    });
+    await mod.runMeetingActivityInstanceAction(member(), {
+      action: 'update',
+      instanceId: deckId,
+      metadataPatch: { position: 1 },
+    });
+    expect(
+      fx.rpc.mock.calls.filter(
+        ([name]) => name === 'update_meet_activity_instance_state'
+      )
+    ).toHaveLength(2);
   });
 
   it('switching to a workspace item returns the redacted card', async () => {
