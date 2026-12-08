@@ -26,8 +26,7 @@ export type WorkspaceItemKind =
   | 'agenda';
 
 /** The activity kind the instances route stores shared items under. */
-export const WORKSPACE_ITEM_ACTIVITY_KIND =
-  'workspace-item' as unknown as MeetActivityKind;
+export const WORKSPACE_ITEM_ACTIVITY_KIND: MeetActivityKind = 'workspace-item';
 
 /** The stored reference; never a URL. `date` is set for calendar events. */
 export interface WorkspaceItemMetadata {
