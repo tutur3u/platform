@@ -4632,7 +4632,7 @@
           "timers": "Private countdown on this device",
           "upskii": "Present a lesson or assessment from Upskii",
           "whiteboard": "Draw and explain on a shared board",
-          "workspace-item": "Share a task or calendar item from your workspace"
+          "workspace-item": "Share an item from your workspace"
         },
         "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",

@@ -9,12 +9,14 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
+import { Empty } from '@tuturuuu/ui/empty';
 import { Input } from '@tuturuuu/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type WorkspaceItemAdapter, workspaceItemAdapters } from './adapters';
 import {
+  useAvailableWorkspaceItemAdapters,
   useShareWorkspaceItem,
   workspaceItemFailure,
 } from './use-workspace-items';
@@ -28,14 +30,15 @@ import { WorkspaceItemList } from './workspace-item-list';
 export function WorkspaceItemPicker({
   meetingId,
   onShared,
-  adapters = workspaceItemAdapters,
+  adapters: registered = workspaceItemAdapters,
 }: {
   meetingId: string;
   onShared: () => void;
   adapters?: readonly WorkspaceItemAdapter[];
 }) {
   const t = useTranslations('meet.call.workspace_items');
-  const [app, setApp] = useState(adapters[0]?.app ?? '');
+  const adapters = useAvailableWorkspaceItemAdapters(meetingId, registered);
+  const [app, setApp] = useState(registered[0]?.app ?? '');
   const [search, setSearch] = useState('');
   const [q] = useDebounce(search, 250);
   const adapter = adapters.find((entry) => entry.app === app) ?? adapters[0];
@@ -49,23 +52,26 @@ export function WorkspaceItemPicker({
           {t('picker_description')}
         </DialogDescription>
       </DialogHeader>
-      <Tabs
-        value={adapter?.app}
-        onValueChange={(next) => {
-          setApp(next);
-          setSearch('');
-          share.reset();
-        }}
-      >
-        <TabsList>
-          {adapters.map((entry) => (
-            <TabsTrigger key={entry.app} value={entry.app}>
-              <entry.icon className="size-4" />
-              {t(`apps.${entry.labelKey}`)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      {adapter && (
+        <Tabs
+          value={adapter?.app}
+          onValueChange={(next) => {
+            setApp(next);
+            setSearch('');
+            share.reset();
+          }}
+        >
+          <TabsList>
+            {adapters.map((entry) => (
+              <TabsTrigger key={entry.app} value={entry.app}>
+                <entry.icon className="size-4" />
+                {t(`apps.${entry.labelKey}`)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+      {!adapter && <Empty compact announce title={t('errors.unavailable')} />}
       {adapter && (
         <>
           <div className="relative">

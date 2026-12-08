@@ -1,7 +1,11 @@
 import type { MeetActivityInstanceCommand } from '@tuturuuu/internal-api/meet-call';
 import type { ComponentType } from 'react';
 import { calendarAdapter } from './adapters/calendar';
+import { docsAdapter } from './adapters/docs';
+import { sheetsAdapter } from './adapters/sheets';
+import { slidesAdapter } from './adapters/slides';
 import { tasksAdapter } from './adapters/tasks';
+import { WORKSPACE_ITEM_DOCS_ENABLED } from './constants';
 import {
   WORKSPACE_ITEM_ACTIVITY_KIND,
   type WorkspaceItemApp,
@@ -55,14 +59,34 @@ export interface WorkspaceItemAdapter {
   ) => WorkspaceItemMetadata;
 }
 
-/** The picker's apps in tab order. */
-export const workspaceItemAdapters: readonly WorkspaceItemAdapter[] = [
+/** Every adapter in tab order, including apps that are held. */
+const registeredAdapters: readonly WorkspaceItemAdapter[] = [
+  docsAdapter,
+  sheetsAdapter,
+  slidesAdapter,
   tasksAdapter,
   calendarAdapter,
 ];
 
+/** The adapters the picker may offer: Docs only while its switch is on. */
+export function enabledWorkspaceItemAdapters(
+  adapters: readonly WorkspaceItemAdapter[],
+  docsEnabled: boolean = WORKSPACE_ITEM_DOCS_ENABLED
+) {
+  return adapters.filter((adapter) => adapter.app !== 'docs' || docsEnabled);
+}
+
+/**
+ * The picker's apps in tab order. The picker also hides an app's tab while
+ * the route answers it with `workspace_item_unavailable` (the app is off for
+ * the meeting's workspace).
+ */
+export const workspaceItemAdapters: readonly WorkspaceItemAdapter[] =
+  enabledWorkspaceItemAdapters(registeredAdapters);
+
+/** Any registered adapter by app, held or not, for labels and icons. */
 export function findWorkspaceItemAdapter(app: string | null | undefined) {
-  return workspaceItemAdapters.find((adapter) => adapter.app === app) ?? null;
+  return registeredAdapters.find((adapter) => adapter.app === app) ?? null;
 }
 
 const TITLE_LIMIT = 120;

@@ -164,8 +164,8 @@ it('lets a runner pick a task, then links and switches to it', async () => {
   renderPanel({ runs: true });
   fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
   expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Tasks' })).toBeTruthy();
   expect(screen.getByRole('tab', { name: 'Calendar' })).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tasks' }));
   expect(
     screen
       .getByRole('textbox', { name: 'Search items' })

@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  enabledWorkspaceItemAdapters,
   findWorkspaceItemAdapter,
   workspaceItemAdapters,
   workspaceItemLinkCommand,
 } from './adapters';
+import { WORKSPACE_ITEM_DOCS_ENABLED } from './constants';
 import { workspaceItemFailure } from './use-workspace-items';
 
 const listMeetWorkspaceItems = vi.hoisted(() => vi.fn());
@@ -18,16 +20,63 @@ const itemId = '22222222-2222-4222-8222-222222222222';
 beforeEach(() => listMeetWorkspaceItems.mockReset());
 
 describe('workspace item adapters', () => {
-  it('registers Tasks then Calendar, each found by its app', () => {
+  it('offers Sheets, Slides, Tasks and Calendar, holding Docs back by default', () => {
+    expect(WORKSPACE_ITEM_DOCS_ENABLED).toBe(false);
     expect(workspaceItemAdapters.map((adapter) => adapter.app)).toEqual([
+      'sheets',
+      'slides',
       'tasks',
       'calendar',
     ]);
     for (const adapter of workspaceItemAdapters)
       expect(findWorkspaceItemAdapter(adapter.app)).toBe(adapter);
-    expect(findWorkspaceItemAdapter('docs')).toBeNull();
+    // Docs stays registered for labels and icons of an existing card.
+    const docs = findWorkspaceItemAdapter('docs')!;
+    expect(docs.app).toBe('docs');
     expect(findWorkspaceItemAdapter(null)).toBeNull();
+    const all = [docs, ...workspaceItemAdapters];
+    expect(enabledWorkspaceItemAdapters(all)).toEqual(workspaceItemAdapters);
+    expect(enabledWorkspaceItemAdapters(all, true)[0]).toBe(docs);
   });
+
+  it.each([
+    ['docs', 'doc'],
+    ['sheets', 'sheet'],
+    ['slides', 'deck'],
+  ] as const)(
+    'lists %s through the Meet route and shares them as %s',
+    async (app, kind) => {
+      const adapter = findWorkspaceItemAdapter(app)!;
+      listMeetWorkspaceItems.mockResolvedValue({
+        wsId,
+        rows: [{ itemId, title: 'Plan' }],
+      });
+      const page = await adapter.list({
+        meetingId: 'm1',
+        q: 'pl',
+        cursor: 'c',
+      });
+      expect(listMeetWorkspaceItems).toHaveBeenCalledWith(
+        'm1',
+        { app, kind, q: 'pl', cursor: 'c' },
+        undefined,
+        undefined
+      );
+      expect(page.choices).toEqual([
+        { itemKind: kind, row: { itemId, title: 'Plan' } },
+      ]);
+      expect(adapter.toMetadata(page.choices[0]!, wsId)).toEqual({
+        app,
+        itemKind: kind,
+        wsId,
+        itemId,
+      });
+      expect(
+        workspaceItemLinkCommand(adapter, page.choices[0]!, wsId, 'Plan')
+          .externalResourceId
+      ).toBe(`${app}:${itemId}`);
+    }
+  );
 
   it('lists tasks through the Meet route and shares them as tasks', async () => {
     const tasks = findWorkspaceItemAdapter('tasks')!;

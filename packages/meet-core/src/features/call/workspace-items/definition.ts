@@ -3,8 +3,8 @@ import type { MeetToolDefinition } from '../tools/live-activities/meet-tool';
 import { WorkspaceItemPanel } from './workspace-item-panel';
 
 /**
- * The Workspace activity: a host shares a task or calendar item from the
- * meeting's workspace, and the room sees a card that opens it in its app.
+ * The Workspace activity: a host shares an item from the meeting's
+ * workspace, and the room sees a card that opens it in its own app.
  */
 export const workspaceItemTool: MeetToolDefinition = {
   id: 'workspace-item',

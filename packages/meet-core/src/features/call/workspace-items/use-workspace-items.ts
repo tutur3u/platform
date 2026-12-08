@@ -1,6 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   listMeetActivityInstances,
   updateMeetActivityInstances,
@@ -92,5 +97,31 @@ export function useShareWorkspaceItem(meetingId: string) {
     },
     onSettled: () =>
       client.invalidateQueries({ queryKey: instancesKey(meetingId) }),
+  });
+}
+
+/**
+ * The apps the picker offers: each app's first page is asked for once, and an
+ * app the route answers with `workspace_item_unavailable` (switched off for
+ * the meeting's workspace) loses its tab. Apps still loading keep theirs.
+ */
+export function useAvailableWorkspaceItemAdapters(
+  meetingId: string,
+  adapters: readonly WorkspaceItemAdapter[]
+) {
+  const probes = useQueries({
+    queries: adapters.map((adapter) => ({
+      queryKey: ['meet-workspace-items-probe', meetingId, adapter.app],
+      staleTime: 15_000,
+      retry: false,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        adapter.list({ meetingId, q: '', signal }),
+    })),
+  });
+  return adapters.filter((_, index) => {
+    const probe = probes[index];
+    return !(
+      probe?.isError && workspaceItemFailure(probe.error) === 'unavailable'
+    );
   });
 }
