@@ -20,8 +20,11 @@ interface UseLocalTextInputOptions {
  * or re-created, React rewrites the DOM value between those keystrokes and the
  * word is garbled. The text shown here is updated synchronously from the DOM on
  * every change, and a parent value that echoes one already reported is never
- * written back. Every change is reported to the parent, including the interim
- * updates of an IME composition, so parent-driven searches stay live.
+ * written back. Every change outside a composition is reported to the parent.
+ * Inside an IME composition (macOS Telex, Gboard) only the displayed text
+ * follows the interim updates; the parent hears the committed text once, when
+ * the composition ends, so a debounced search never fires on a half-composed
+ * word.
  *
  * A parent value that was not reported by this input is treated as a reset and
  * replaces the text. That includes a value the parent transformed (trimmed,
@@ -86,6 +89,7 @@ export function useLocalTextInput({
     (next: string) => {
       deferredResetRef.current = null;
       setText(next);
+      if (composingRef.current) return;
       emit(next);
     },
     [emit]

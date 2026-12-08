@@ -78,3 +78,34 @@ describe('InvoiceCustomerSelectCard search input', () => {
     }
   });
 });
+
+describe('InvoiceCustomerSelectCard search during an IME composition', () => {
+  it('does not send the half-composed word to the customer search', () => {
+    const onSearchChange = vi.fn();
+    render(
+      <InvoiceCustomerSelectCard
+        customers={[]}
+        description="description"
+        onSearchChange={onSearchChange}
+        onSelect={() => {}}
+        searchValue=""
+        selectedUserId=""
+        title="Customer"
+      />
+    );
+    const input = openCustomerSearch();
+
+    // macOS Telex keeps "hoàng" as marked text until the word is committed.
+    fireEvent.compositionStart(input);
+    for (const step of ['h', 'ho', 'hoa', 'hoà', 'hoàn', 'hoàng']) {
+      fireEvent.change(input, { target: { value: step } });
+      expect(input.value).toBe(step);
+    }
+    expect(onSearchChange).not.toHaveBeenCalled();
+
+    fireEvent.compositionEnd(input);
+
+    expect(input.value).toBe('hoàng');
+    expect(onSearchChange.mock.calls).toEqual([['hoàng']]);
+  });
+});

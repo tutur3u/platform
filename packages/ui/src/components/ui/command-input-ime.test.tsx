@@ -127,21 +127,40 @@ describe('CommandInput with an input method that rewrites text', () => {
     expect(input.value).toBe('hoà');
   });
 
-  it('reports every update of a composition so parent searches stay live', () => {
+  it('reports a composition to the parent once, when it ends', () => {
     const { Harness, emitted } = createHarness({ lag: false });
     render(<Harness />);
     const input = getInput();
 
     fireEvent.compositionStart(input);
-    for (const step of ['h', 'ho', 'hoa', 'hoà']) {
+    for (const step of ['h', 'ho', 'hoa', 'hoà', 'hoàng']) {
       setDomValue(input, step);
       expect(input.value).toBe(step);
     }
-    setDomValue(input, 'hoàng');
+    expect(emitted).toEqual([]);
+
     fireEvent.compositionEnd(input);
 
     expect(input.value).toBe('hoàng');
-    expect(emitted).toEqual(['h', 'ho', 'hoa', 'hoà', 'hoàng']);
+    expect(emitted).toEqual(['hoàng']);
+  });
+
+  it('reports a composed word after text typed before it, without interim values', () => {
+    const { Harness, emitted } = createHarness({ lag: false });
+    render(<Harness />);
+    const input = getInput();
+
+    setDomValue(input, 'Hoàng ');
+    fireEvent.compositionStart(input);
+    for (const step of ['Hoàng L', 'Hoàng Le', 'Hoàng Lê']) {
+      setDomValue(input, step);
+    }
+    fireEvent.compositionEnd(input);
+    // Chrome sends one more input event with the committed text.
+    setDomValue(input, 'Hoàng Lê');
+
+    expect(input.value).toBe('Hoàng Lê');
+    expect(emitted).toEqual(['Hoàng ', 'Hoàng Lê']);
   });
 
   it('keeps composed text when the parent commits late', () => {
@@ -163,23 +182,25 @@ describe('CommandInput with an input method that rewrites text', () => {
     controls.flush();
 
     expect(input.value).toBe('xhoà');
-    expect(emitted).toEqual(['x', 'xh', 'xho', 'xhoà']);
+    expect(emitted).toEqual(['x', 'xhoà']);
   });
 
   it('applies a reset that arrives during a composition once it ends', () => {
-    const { Harness, controls } = createHarness({ lag: false });
+    const { Harness, controls, emitted } = createHarness({ lag: false });
     render(<Harness />);
     const input = getInput();
 
+    setDomValue(input, 'x');
     fireEvent.compositionStart(input);
-    setDomValue(input, 'hoà');
+    setDomValue(input, 'xhoà');
     controls.reset('');
 
-    expect(input.value).toBe('hoà');
+    expect(input.value).toBe('xhoà');
 
     fireEvent.compositionEnd(input);
 
     expect(input.value).toBe('');
+    expect(emitted).toEqual(['x']);
   });
 
   it('lets typing after a mid-composition reset win', () => {
@@ -187,13 +208,14 @@ describe('CommandInput with an input method that rewrites text', () => {
     render(<Harness />);
     const input = getInput();
 
+    setDomValue(input, 'x');
     fireEvent.compositionStart(input);
-    setDomValue(input, 'hoà');
+    setDomValue(input, 'xhoà');
     controls.reset('');
-    setDomValue(input, 'hoàng');
+    setDomValue(input, 'xhoàng');
     fireEvent.compositionEnd(input);
 
-    expect(input.value).toBe('hoàng');
+    expect(input.value).toBe('xhoàng');
   });
 
   it('ends a composition that never finishes when the input loses focus', () => {
