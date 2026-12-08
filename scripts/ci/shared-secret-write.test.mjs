@@ -38,8 +38,11 @@ const WORKFLOWS = {
         'MASTERMIND_SHIP_CHECK_TOKEN',
         'CRON_SECRET_INFRASTRUCTURE',
         'CRON_CONTROL_RELAY_TOKEN',
+        'APP_COORDINATION_TOKEN_NEXT_SECRET',
+        'APP_COORDINATION_TOKEN_SIGNER',
       ],
       environment: ['staging', 'production'],
+      signer: ['current', 'next'],
     },
   },
   'supabase-family-key.yaml': {
@@ -204,6 +207,20 @@ for (const [file, spec] of Object.entries(WORKFLOWS)) {
     assert.match(lines.at(-1), /\bverify\b/);
   });
 }
+
+test('shared-secret-write: the signer switch exits before any value exists', () => {
+  const workflow = readWorkflow('shared-secret-write.yaml', { raw: true });
+  assert.equal(workflow.on.workflow_dispatch.inputs.signer.default, 'current');
+  const { run } = workflow.jobs.write.steps.at(-1);
+  const branch = run.slice(0, run.indexOf('\nfi\n'));
+  assert.match(branch, /== APP_COORDINATION_TOKEN_SIGNER \]\]; then/);
+  assert.match(
+    branch,
+    /switch workers "\$SHARED_SECRET" "\$TARGET_ENVIRONMENT" "\$SIGNER_SELECTION"/
+  );
+  assert.match(branch, /shared-secret\.mjs verify[^\n]*\n\s+exit 0$/);
+  assert.ok(!branch.includes('openssl'));
+});
 
 test('shared-secret-write: assignment generates the value in memory', () => {
   const { run } = readWorkflow('shared-secret-write.yaml', {

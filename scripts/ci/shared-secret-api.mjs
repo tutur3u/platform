@@ -92,14 +92,30 @@ export async function workerExists({ token, name, fetchImpl = fetch }) {
   return true;
 }
 
-export async function putWorkerSecret({
+export async function putWorkerSecret({ value, ...request }) {
+  assertSecretValue(value);
+  await putSecretText({ ...request, text: value });
+}
+
+/** The literals a signer switch may hold. They are not secret values. */
+export const SWITCH_VALUES = Object.freeze(['current', 'next']);
+
+/**
+ * Stored as a secret so that a later deploy of the Worker keeps it; a
+ * plain-text var absent from the deploy config would be dropped.
+ */
+export async function putWorkerSwitch({ selection, ...request }) {
+  assert.ok(SWITCH_VALUES.includes(selection), 'unknown signer selection');
+  await putSecretText({ ...request, text: selection });
+}
+
+async function putSecretText({
   token,
   name,
   binding,
-  value,
+  text,
   fetchImpl = fetch,
 }) {
-  assertSecretValue(value);
   const body = await send(
     fetchImpl,
     `secret write ${binding} on ${name}`,
@@ -107,7 +123,7 @@ export async function putWorkerSecret({
     {
       token,
       method: 'PUT',
-      body: { name: binding, text: value, type: 'secret_text' },
+      body: { name: binding, text, type: 'secret_text' },
     }
   );
   assert.ok(body.success === true, `secret write rejected for ${name}`);

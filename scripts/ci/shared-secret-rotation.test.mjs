@@ -59,7 +59,7 @@ test('vinext Workers come only from activated families', () => {
 test('every secret has rotation facts and a fixed mode', () => {
   for (const [name, entry] of Object.entries(SHARED_SECRETS)) {
     assert.ok(ROTATION[name], `${name} has no rotation facts`);
-    assert.ok(['mint', 'copy', 'operator-copy'].includes(entry.mode));
+    assert.ok(['mint', 'copy', 'operator-copy', 'switch'].includes(entry.mode));
   }
   const copy = resolveSharedSecret({
     secret: 'MEET_REALTIME_TOKEN_SECRET',

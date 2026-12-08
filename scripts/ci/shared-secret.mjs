@@ -4,6 +4,7 @@
 //   plan <secret> <environment> [scope]       destinations and rotation notes
 //   preflight <secret> <environment> [scope]  every destination exists
 //   write workers <secret> <environment> [scope]  value on stdin -> Workers
+//   switch workers <secret> <environment> <current|next>  signer selection
 //   verify <secret> <environment> [scope]     name + type readback
 //
 // `scope` is `all` (default) or `web`: `web` selects only the apps/web Workers
@@ -22,6 +23,8 @@ import {
   assertSecretValue,
   listWorkerSecrets,
   putWorkerSecret,
+  putWorkerSwitch,
+  SWITCH_VALUES,
   readBack,
   verifyWorkerSecret,
   workerExists,
@@ -47,6 +50,52 @@ export async function preflight(plan, { env, fetchImpl = fetch, log }) {
     );
     log(`worker ${name} present`);
   }
+  if (!plan.refuseWhenBound) return;
+  // Every target is read before any is written.
+  for (const { name } of plan.workers)
+    assert.ok(
+      !(await boundNames({ token, name, fetchImpl })).includes(
+        plan.refuseWhenBound
+      ),
+      `Worker ${name} already binds ${plan.refuseWhenBound}; minting ${plan.secret} again would reject tokens it signed`
+    );
+}
+
+async function boundNames(request) {
+  return (await listWorkerSecrets(request)).map((entry) => entry.name);
+}
+
+/** Writes the signer selection, in plan order (Web last). */
+export async function switchSigner(
+  plan,
+  selection,
+  { env, fetchImpl = fetch, log }
+) {
+  assert.equal(plan.mode, 'switch', `${plan.secret} is not a switch`);
+  assert.ok(
+    SWITCH_VALUES.includes(selection),
+    `selection must be ${SWITCH_VALUES.join(' or ')}`
+  );
+  const token = requiredEnv(env, 'CLOUDFLARE_API_TOKEN');
+  if (selection === 'next')
+    assert.ok(
+      plan.blockers.length === 0,
+      `these verifiers ignore the accept-only slot: ${plan.blockers.map(({ worker }) => worker).join(', ')}`
+    );
+  await preflight(plan, { env, fetchImpl, log });
+  // Returning to `current` needs no slot, so a rollback is never held.
+  if (selection === 'next')
+    for (const { name } of plan.workers)
+      assert.ok(
+        (await boundNames({ token, name, fetchImpl })).includes(
+          plan.requireBound
+        ),
+        `Worker ${name} has no ${plan.requireBound}; mint the slot first`
+      );
+  for (const { name, binding } of plan.workers) {
+    await putWorkerSwitch({ token, name, binding, selection, fetchImpl });
+    log(`wrote ${name}: ${binding}=${selection}`);
+  }
 }
 
 export async function writeWorkers(
@@ -55,12 +104,15 @@ export async function writeWorkers(
   { env, fetchImpl = fetch, log }
 ) {
   const token = requiredEnv(env, 'CLOUDFLARE_API_TOKEN');
+  assert.ok(plan.mode !== 'switch', `${plan.secret} is a switch, not a value`);
   // Scope all replaces the value everywhere and is only for a minted value;
   // scope web copies the current value to the web Workers for any secret.
   assert.ok(
     plan.scope === 'web' || plan.mode === 'mint',
     `${plan.secret} is not minted here; copy it with scope web`
   );
+  // A guarded mint checks every target again, even when preflight was skipped.
+  if (plan.refuseWhenBound) await preflight(plan, { env, fetchImpl, log });
   for (const { name, binding } of plan.workers) {
     await putWorkerSecret({ token, name, binding, value, fetchImpl });
     log(`wrote ${name}: ${binding} (secret_text)`);
@@ -96,7 +148,16 @@ export async function main(
     return preflight(plan(...rest), { env, fetchImpl, log });
   if (command === 'verify')
     return verify(plan(...rest), { env, fetchImpl, log, retry });
-  assert.equal(command, 'write', 'usage: plan|preflight|write|verify');
+  if (command === 'switch') {
+    const [kind, secret, environment, selection] = rest;
+    assert.equal(kind, 'workers', 'usage: switch workers <secret> <env> <to>');
+    return switchSigner(plan(secret, environment), selection, {
+      env,
+      fetchImpl,
+      log,
+    });
+  }
+  assert.equal(command, 'write', 'usage: plan|preflight|write|switch|verify');
   const [kind, ...target] = rest;
   assert.equal(kind, 'workers', 'usage: write workers <secret> <environment>');
   const resolved = plan(...target);

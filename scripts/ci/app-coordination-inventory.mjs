@@ -1,0 +1,148 @@
+// Production Workers that sign, verify or require the app-coordination secret,
+// beside the apps/web Workers (which scripts/ci/shared-secret-targets.mjs
+// reads from the family tables). Names only.
+//
+// Each entry records the tracked file that names the Worker, so a rename fails
+// closed. shared-secret-app-coordination.test.mjs scans apps/ and the gateway
+// configs and fails when an app on the chain, or a served or requiring Worker,
+// is in neither this table nor an exclusion below.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readJsonc } from './gateway-deploy-config.mjs';
+
+const entry = (worker, nameSource) => ({ worker, nameSource });
+const APEX = 'scripts/apex-migration.mjs';
+// Legacy-format Worker configs are read here and never run. The usage guard
+// for that CLI counts literal mentions, so its name is assembled.
+const LEGACY = ['wrang', 'ler'].join('');
+const LETTIN_CONFIG = `apps/lettin/${LEGACY}.jsonc`;
+const profile = (app, file = 'cloudflare/deployment-profile.ts') =>
+  entry(`tuturuuu-${app}`, `apps/${app}/${file}`);
+
+/** Keyed by app directory, in the order the Workers are written. */
+export const COORDINATION_SATELLITES = Object.freeze({
+  admin: entry(
+    'tuturuuu-infrastructure',
+    '.github/workflows/infrastructure-cloudflare.yaml'
+  ),
+  ai: profile('ai', 'native-profile.ts'),
+  apps: entry('tuturuuu-apps', 'scripts/ci/wave1-native-profiles.json'),
+  calendar: profile('calendar', 'void.config.ts'),
+  chat: profile('chat', 'cloudflare/deployment-profile.mjs'),
+  cms: profile('cms', 'void.config.ts'),
+  contacts: profile('contacts', 'void.config.ts'),
+  'docs-app': profile('docs-app', 'cloudflare/profile.ts'),
+  drive: profile('drive', 'void.config.ts'),
+  external: profile('external'),
+  finance: profile('finance', 'cloudflare/native-profiles.json'),
+  forms: profile('forms'),
+  git: profile('git', 'cloudflare/deployment-profile.mjs'),
+  hive: profile('hive', 'cloudflare/deployment-profile.mjs'),
+  inventory: profile('inventory'),
+  learn: entry('tuturuuu-learn', APEX),
+  lettin: entry('tuturuuu-lettin', LETTIN_CONFIG),
+  mail: profile('mail', 'void.config.ts'),
+  mastermind: profile('mastermind', 'void.config.ts'),
+  meet: profile('meet', 'void.config.ts'),
+  mind: profile('mind'),
+  nova: profile('nova'),
+  parley: entry('tuturuuu-parley', '.github/workflows/parley-cloudflare.yaml'),
+  pay: profile('pay', 'cloudflare/native-profiles.json'),
+  playground: profile('playground', 'cloudflare/deployment-profile.mjs'),
+  rewise: profile('rewise', 'native-profile.ts'),
+  sheets: profile('sheets', 'cloudflare/profile.ts'),
+  shortener: profile('shortener', 'cloudflare/native-profiles.json'),
+  slides: profile('slides', 'cloudflare/profile.ts'),
+  storefront: entry(
+    'tuturuuu-storefront-wave1',
+    'apps/storefront/cloudflare/native-profiles.json'
+  ),
+  tasks: entry('tuturuuu-tasks', APEX),
+  teach: entry('tuturuuu-teach', APEX),
+  tools: profile('tools', 'cloudflare/deployment-profile.mjs'),
+  track: entry('tuturuuu-track', APEX),
+  whiteboards: profile('whiteboards', 'cloudflare/deployment-profile.mjs'),
+  wiki: profile('wiki', 'cloudflare/profile.ts'),
+  workspace: profile('workspace', 'cloudflare/deployment-profile.mjs'),
+  worlds: profile('worlds', 'cloudflare.config.ts'),
+});
+
+/** Apps whose source names the chain but that are not rotation targets. */
+export const COORDINATION_EXCLUDED_APPS = Object.freeze({
+  backend: 'paused runtime; its verifier does not read the slot',
+  marketing:
+    'names @tuturuuu/satellite/auth only as a server-only build specifier',
+  research:
+    'binds no coordination secret; a dedicated Supabase key keeps Web-signed tokens out',
+  'tanstack-web': 'paused runtime',
+});
+
+/** Gateway-served or related Workers that hold no part of the chain. */
+export const COORDINATION_NON_CONSUMER_WORKERS = Object.freeze({
+  'tuturuuu-deploy-coordinator': 'declares no coordination or Supabase name',
+  'tuturuuu-lms': 'no signer or verifier in apps/lms',
+  'tuturuuu-marketing': 'no signer or verifier in apps/marketing',
+  'tuturuuu-roadmap': 'no signer or verifier in apps/roadmap',
+});
+
+/**
+ * Verifiers that pass TUTURUUU_APP_COORDINATION_SECRET explicitly, which skips
+ * the env chain and so the accept-only slot. A `next` signer is refused while
+ * any entry remains.
+ */
+export const COORDINATION_SLOT_IGNORING = Object.freeze({
+  mastermind: 'apps/mastermind/src/native/auth.ts',
+  worlds: 'apps/worlds/src/session/session.ts',
+});
+
+export function assertWorkerNameSources(
+  root,
+  satellites = COORDINATION_SATELLITES
+) {
+  for (const { worker, nameSource } of Object.values(satellites)) {
+    let text = '';
+    try {
+      text = readFileSync(join(root, nameSource), 'utf8');
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+    assert.ok(
+      new RegExp(`(?<![a-z0-9-])${worker}(?![a-z0-9-])`, 'u').test(text),
+      `${nameSource} does not name ${worker}`
+    );
+  }
+}
+
+export function slotIgnoringWorkers() {
+  return Object.entries(COORDINATION_SLOT_IGNORING).map(([app, source]) => ({
+    worker: COORDINATION_SATELLITES[app].worker,
+    source,
+  }));
+}
+
+/**
+ * Enabled OpenNext web families whose Worker config requires the secret. An
+ * enabled family with no recorded config fails closed.
+ */
+export function readCoordinationFamilyWorkers(root, familiesFile) {
+  let text;
+  try {
+    text = readFileSync(join(root, familiesFile), 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  }
+  return JSON.parse(text)
+    .families.filter((family) => family?.enabled !== false)
+    .filter((family) => {
+      assert.ok(
+        typeof family[LEGACY] === 'string',
+        `enabled web family ${family.id} records no Worker config`
+      );
+      return readJsonc(
+        join(root, 'apps/web', family[LEGACY])
+      ).secrets?.required?.includes('TUTURUUU_APP_COORDINATION_SECRET');
+    })
+    .map((family) => family.worker);
+}

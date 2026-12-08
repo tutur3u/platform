@@ -7,7 +7,37 @@
 // Cloudflare serves tuturuuu.com and rollback means a previous Cloudflare
 // version; every destination is a Worker secret.
 
+// The app-coordination chain, rolled out through its accept-only slot. See
+// apps/docs/build/devops/app-coordination-secret-rollout.mdx.
+const COORDINATION_ORDER = Object.freeze([
+  'Mint APP_COORDINATION_TOKEN_NEXT_SECRET with shared-secret-write (every satellite and web Worker, accept-only).',
+  'Smoke: sign in from Web into two satellites and exchange one app token.',
+  'Write APP_COORDINATION_TOKEN_SIGNER=next with shared-secret-write; satellites first, Web last.',
+  'Wait for the longest old-key token life: at least 24 h while simulated-order tokens can be signed by this chain (access tokens default to 8 h).',
+  'Disable the SUPABASE_* fallback on every runtime that still resolves it (APP_COORDINATION_TOKEN_DISABLE_SUPABASE_FALLBACK=1); this tooling does not write that flag.',
+  'Read back names and types (`verify` for both names), then smoke again. A readback cannot prove which literal the signer holds.',
+]);
+
+const COORDINATION_FACTS = Object.freeze({
+  source: 'none readable (Worker secret)',
+  order: COORDINATION_ORDER,
+  impact:
+    'Access tokens default to 8 h (24 h maximum); simulated-order tokens last 24 h; signed access tokens set their own life (Nova challenge access up to 7 days). Browser refresh tokens last 30 days (90 maximum) and CLI refresh tokens 90 days: one that has not been re-issued when its key leaves the chain needs a new sign-in. Unsubscribe links have no expiry, so sent or queued links signed only by a SUPABASE_* fallback stop working at the fallback step.',
+  outOfReach:
+    'the GitHub secrets that lettin, worlds and whiteboards-worker-secrets republish as the current signer; the paused Rust backend; any host of a listed app that its Worker does not serve. Never run during a publish round.',
+});
+
 export const ROTATION = Object.freeze({
+  APP_COORDINATION_TOKEN_NEXT_SECRET: {
+    ...COORDINATION_FACTS,
+    dualAccept:
+      'yes: this is the accept-only slot. It verifies and does not sign until APP_COORDINATION_TOKEN_SIGNER=next. Minting is refused once any target binds that switch.',
+  },
+  APP_COORDINATION_TOKEN_SIGNER: {
+    ...COORDINATION_FACTS,
+    dualAccept:
+      'yes through the slot: `next` signs with the slot and keeps the current chain accepted. `next` is refused until every target holds the slot and every verifier reads it; `current` is always accepted and is the rollback.',
+  },
   ABUSE_GUARD_SECRET: {
     dualAccept:
       'yes on the verifier: tuturuuu-abuse-guard reads ABUSE_GUARD_SECRETS as a comma list (current first). The mint writes a single value, so no overlap is kept.',
@@ -154,6 +184,8 @@ export function formatRotationPlan(plan) {
   ];
   for (const worker of plan.workers)
     lines.push(`  ${worker.group} ${worker.name}: ${worker.binding}`);
+  for (const { worker, source } of plan.blockers ?? [])
+    lines.push(`blocks next: ${worker} ignores the slot (${source})`);
   if (plan.workers.every((worker) => worker.group !== 'web'))
     lines.push(
       '  (no web Worker activated: mark it activated in apps/web/cloudflare/vinext/families.json)'

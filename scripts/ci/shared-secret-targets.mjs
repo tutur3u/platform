@@ -7,6 +7,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import {
+  assertWorkerNameSources,
+  COORDINATION_SATELLITES,
+  readCoordinationFamilyWorkers,
+  slotIgnoringWorkers,
+} from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 
 export const CLOUDFLARE_ACCOUNT_ID = 'e8912e2867beecc673d171907bf09649';
@@ -122,6 +128,42 @@ const peer = (worker, binding) => (_root, environment) => [
 ];
 
 /**
+ * Every signer and verifier of the app-coordination chain: the satellite
+ * Workers, then the web Workers, so a switch reaches Web last.
+ */
+function coordinationTargets(root, environment, binding) {
+  const web = [
+    ...readCoordinationFamilyWorkers(root, FAMILIES_FILE).map((worker) =>
+      target(
+        forEnvironment(assertWorkerName(worker), environment),
+        binding,
+        'web'
+      )
+    ),
+    ...vinextTargets(root, environment, binding),
+  ];
+  assert.ok(
+    web.length > 0,
+    'no activated web Worker for the coordination chain'
+  );
+  assertWorkerNameSources(root);
+  return [
+    ...Object.values(COORDINATION_SATELLITES).flatMap(({ worker }) =>
+      peer(worker, binding)(root, environment)
+    ),
+    ...web,
+  ];
+}
+
+const coordinationEntry = (binding, rules) => ({
+  environments: ['production'],
+  allScopeOnly: true,
+  ...rules,
+  targets: (root, environment) =>
+    coordinationTargets(root, environment, binding),
+});
+
+/**
  * The per-secret target table.
  *
  * `mode` says how a new destination gets the value:
@@ -131,12 +173,30 @@ const peer = (worker, binding) => (_root, environment) => [
  *                  the web targets only with scope web (no rotation)
  *   operator-copy  the value lives on an operator host; the operator pipes it
  *                  to `write workers <secret> production web`
+ *   switch         not a secret value: shared-secret-write.yaml writes the
+ *                  chosen literal `current` or `next` to every target
+ * `allScopeOnly` refuses scope web. `refuseWhenBound` stops a mint while any
+ * target holds that name. `requireBound` and `blockers` stop a switch to
+ * `next` until every target holds that name and no verifier ignores it.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).
  * `environments` limits an entry whose peers have no `-staging` twin.
  */
 export const SHARED_SECRETS = Object.freeze({
+  APP_COORDINATION_TOKEN_NEXT_SECRET: coordinationEntry(
+    'APP_COORDINATION_TOKEN_NEXT_SECRET',
+    // A second mint after a promotion would reject tokens the slot signed.
+    { mode: 'mint', refuseWhenBound: 'APP_COORDINATION_TOKEN_SIGNER' }
+  ),
+  APP_COORDINATION_TOKEN_SIGNER: coordinationEntry(
+    'APP_COORDINATION_TOKEN_SIGNER',
+    {
+      mode: 'switch',
+      requireBound: 'APP_COORDINATION_TOKEN_NEXT_SECRET',
+      blockers: slotIgnoringWorkers,
+    }
+  ),
   ABUSE_GUARD_SECRET: {
     mode: 'mint',
     targets: (root, environment) => [
@@ -335,11 +395,18 @@ export function resolveSharedSecret({
     (entry.environments ?? ENVIRONMENTS).includes(environment),
     `${secret} has no ${environment} destinations`
   );
+  assert.ok(
+    !entry.allScopeOnly || scope === 'all',
+    `${secret} reaches every signer and verifier: use scope all`
+  );
   return {
     secret,
     environment,
     mode: entry.mode,
     scope,
+    ...(entry.refuseWhenBound && { refuseWhenBound: entry.refuseWhenBound }),
+    ...(entry.requireBound && { requireBound: entry.requireBound }),
+    ...(entry.blockers && { blockers: entry.blockers() }),
     workers: entry
       .targets(root, environment)
       .filter((item) => scope === 'all' || item.group === 'web')
