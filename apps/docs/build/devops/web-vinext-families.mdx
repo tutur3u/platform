@@ -342,8 +342,12 @@ these, checked during the preimage read:
 - its module bytes, read from
   `GET .../workers/workers/<worker>/versions/<id>?include=modules`
   (`main_module` must be `index.mjs`), have the same names and sha256 digests
-  as the sealed family's modules. A provider module outside the sealed
-  `.js`, `.mjs` and `.wasm` set fails the check;
+  as the sealed family's module set. That set is every sealed `.js`, `.mjs`
+  and `.wasm` bundle module plus each sealed Static Assets configuration
+  file (`_headers`, `_redirects`), because this endpoint lists those files
+  as `text/plain` modules. A listed `_headers` or `_redirects` with another
+  content type, any listed module outside the set, a missing module or a
+  single differing byte fails the check;
 - its `metadata.created_on` is later than the serving version's, no earlier
   than the seal run's `created_at`, and no later than this run's
   `run_started_at`. Both GitHub times come from this job's Actions API reads
@@ -370,7 +374,9 @@ receipt or rollback proof. Unnamed families keep the receipt and rollback
 rules above. The receipt leg records `leftoverAcceptance`: the named
 `version`, `accepted`, and a boolean for each check (`named`, `latest`,
 `directSuccessor`, `undeployed`, `sameUploader`, `sealTag`, `buildMessage`,
-`moduleBytes`, `createdInWindow`) and the `window` times it compared. When
+`moduleBytes`, `createdInWindow`), the `window` times it compared, and
+`modules`: counts of expected, listed, missing, extra and differing modules
+(null when the module read did not complete). When
 the version listing or module read fails, the job log names the family, the
 phase (`recent` or `modules`) and a fixed error category, never a response
 body, header, URL or token. A failed receipt read on the unnamed path logs
@@ -382,7 +388,9 @@ Tests: `scripts/ci/web-vinext-hosted-accept.test.mjs` covers input parsing,
 admission, workflow wiring, module decoding, each refusal and the receipt.
 `scripts/ci/web-vinext-hosted-accept-guards.test.mjs` covers the window
 edges, both log lines, the projection-first ordering, the no-upload stop and
-the prepared window reads.
+the prepared window reads. `scripts/ci/web-vinext-hosted-accept-modules.test.mjs`
+covers the documented module listing, including a one-byte change in each
+listed module.
 
 ### Build environment
 
@@ -597,7 +605,10 @@ fail-closed (traffic unchanged), so handle each one before the write window.
     latest == the new version immediately before and after it.
   - `GET .../workers/workers/<worker>/versions/<id>?include=modules` (the
     Workers API path) returns `modules[].content_base64`, `main_module`,
-    `migration_tag` and bindings. Cron Control's CI verifier
+    `migration_tag` and bindings. Its `modules` also lists the Static Assets
+    `_headers` and `_redirects` files as `text/plain` entries, so a byte
+    comparison against code modules alone never matches a Worker with
+    assets. Cron Control's CI verifier
     (`apps/cron-control/scripts/verify-already-serving.mjs`) and any serving
     proof generator must use this path.
 - **Leftover versions.** A run that stops after the version POST leaves a 0%

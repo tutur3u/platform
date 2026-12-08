@@ -26,6 +26,7 @@ import {
   assertLatestSource,
   readVersionModules,
   sealedModules as modules,
+  sealedVersionModules,
 } from './web-vinext-hosted-accept.mjs';
 import {
   assertOutputModules,
@@ -388,7 +389,7 @@ export function cloudflareProvider({
       projectedSha,
       history,
       failedReceipts,
-      expectedModules: modules(target),
+      expectedModules: sealedVersionModules(target),
       recent: () => request(family, 'versions?per_page=2'),
       readModules: (id) =>
         readVersionModules({

@@ -160,6 +160,9 @@ export function providerFixture(
         'output/v1/workers/default/bundle/index.mjs': {
           sha256: sha256(moduleBytes),
         },
+        'output/v1/workers/default/assets/_headers': {
+          sha256: sha256(header(NEXT)),
+        },
       },
     },
   };

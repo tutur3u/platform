@@ -4,6 +4,7 @@ import {
   current,
   deployment,
   FAMILY,
+  header,
   MODULE_BYTES,
   NEXT,
   version,
@@ -37,7 +38,12 @@ export const named = (edit = () => {}) => {
   return next;
 };
 export const target = { family: FAMILY, digest: DIGEST, seal: { sha: NEXT } };
-export const expectedModules = { 'index.mjs': sha256(MODULE_BYTES) };
+export const HEADERS_BYTES = header(NEXT);
+// The sealed code modules plus the sealed Static Assets `_headers` file.
+export const expectedModules = {
+  'index.mjs': sha256(MODULE_BYTES),
+  _headers: sha256(HEADERS_BYTES),
+};
 export const proof = (edit = () => {}) => {
   const value = {
     id: NAMED,
@@ -62,6 +68,12 @@ export const moduleRead = (edit = () => {}) => {
         name: 'index.mjs',
         content_type: 'application/javascript+module',
         content_base64: Buffer.from(MODULE_BYTES).toString('base64'),
+      },
+      // The Workers API lists the Static Assets `_headers` file as a module.
+      {
+        name: '_headers',
+        content_type: 'text/plain',
+        content_base64: Buffer.from(HEADERS_BYTES).toString('base64'),
       },
     ],
   };

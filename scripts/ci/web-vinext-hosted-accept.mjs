@@ -107,7 +107,15 @@ export function readAcceptWindow({ sealRun, currentRunId, gh }) {
   };
 }
 
-/** Maps a Workers API `?include=modules` version to module sha256 digests. */
+// Static Assets configuration files. The Workers API lists them in
+// `?include=modules` as `text/plain` modules alongside the code modules.
+export const ASSET_CONFIG_FILES = Object.freeze(['_headers', '_redirects']);
+const ASSET_CONFIG_TYPE = 'text/plain';
+
+/**
+ * Maps a Workers API `?include=modules` version to sha256 digests of every
+ * listed module. Static Assets configuration entries must be `text/plain`.
+ */
 export function versionModuleDigests(result, id) {
   assert.ok(
     result?.id === id &&
@@ -123,7 +131,9 @@ export function versionModuleDigests(result, id) {
       typeof name === 'string' &&
         name !== '' &&
         !found.has(name) &&
-        typeof content === 'string',
+        typeof content === 'string' &&
+        (!ASSET_CONFIG_FILES.includes(name) ||
+          module.content_type === ASSET_CONFIG_TYPE),
       MODULES_UNAVAILABLE
     );
     const bytes = Buffer.from(content, 'base64');
@@ -155,6 +165,39 @@ export const sealedModules = (target) =>
       )
       .map(([path, file]) => [path.slice(BUNDLE_DIR.length + 1), file.sha256])
   );
+
+/**
+ * Every module the Workers API lists for a version built from this seal: the
+ * sealed code modules plus each sealed Static Assets configuration file, all
+ * keyed by their listed name with the sealed sha256.
+ */
+export function sealedVersionModules(target) {
+  const expected = sealedModules(target);
+  const { assetsDir, files } = target.seal;
+  if (typeof assetsDir !== 'string' || assetsDir === '') return expected;
+  for (const name of ASSET_CONFIG_FILES) {
+    const file = files[`${assetsDir}/${name}`];
+    if (file) expected[name] = file.sha256;
+  }
+  return expected;
+}
+
+/** Counts of how a listed module map differs from the expected one. */
+export function moduleDifference(expected = {}, live) {
+  if (live === undefined) return null;
+  const names = new Set([...Object.keys(expected), ...Object.keys(live)]);
+  const count = { expected: 0, live: 0, missing: 0, extra: 0, differing: 0 };
+  for (const name of names) {
+    const inExpected = Object.hasOwn(expected, name);
+    const inLive = Object.hasOwn(live, name);
+    if (inExpected) count.expected += 1;
+    if (inLive) count.live += 1;
+    if (!inLive) count.missing += 1;
+    else if (!inExpected) count.extra += 1;
+    else if (live[name] !== expected[name]) count.differing += 1;
+  }
+  return count;
+}
 
 const time = (value) =>
   typeof value === 'string' ? Date.parse(value) : Number.NaN;
@@ -312,6 +355,7 @@ export async function assertLatestSource({
       sealRunCreatedAt: window?.sealRunCreatedAt ?? null,
       runStartedAt: window?.runStartedAt ?? null,
     },
+    modules: moduleDifference(expectedModules, proof.liveModules),
   };
   if (!evidence.accepted) {
     throw Object.assign(new Error(LEFTOVER_ACCEPT_REFUSED), {

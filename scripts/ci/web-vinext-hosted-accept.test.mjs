@@ -342,6 +342,7 @@ test('snapshot accepts a named, byte-proven leftover and the upload follows it',
       servingCreatedOn: serving.metadata.created_on,
       ...WINDOW,
     },
+    modules: { expected: 2, live: 2, missing: 0, extra: 0, differing: 0 },
   });
   assert.equal((await fixture.upload(before)).id, fixture.candidate.id);
 });
