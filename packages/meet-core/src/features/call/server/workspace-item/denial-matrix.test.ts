@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 const fx = vi.hoisted(() => ({
+  stored: [] as Record<string, unknown>[],
   access: vi.fn(),
   room: vi.fn(),
   rpc: vi.fn(),
@@ -70,7 +71,31 @@ vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
   accountPrivateRpc: fx.rpc,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc: fx.perm }),
+  createAdminClient: async () => ({
+    rpc: fx.perm,
+    schema: () => ({
+      from: () => {
+        const filters: Record<string, unknown> = {};
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => {
+            filters[column] = value;
+            return query;
+          },
+          maybeSingle: async () => ({
+            data:
+              fx.stored.find((row) =>
+                Object.entries(filters).every(
+                  ([key, value]) => row[key] === value
+                )
+              ) ?? null,
+            error: null,
+          }),
+        };
+        return query;
+      },
+    }),
+  }),
 }));
 vi.mock('./queries', () => q);
 vi.mock('./picker-queries', () => list);
@@ -195,6 +220,7 @@ const storedRow = (metadata: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
+  fx.stored = [];
   fx.docsEnabled = false;
   fx.access.mockReset().mockResolvedValue(signedIn());
   fx.room.mockReset().mockResolvedValue({});

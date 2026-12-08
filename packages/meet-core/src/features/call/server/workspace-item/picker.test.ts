@@ -275,14 +275,34 @@ describe('workspace item picker', () => {
     });
   });
 
-  it('a manager does not list other people\'s restricted items, but keeps its own, grants and workspace items', async () => {
+  it("a manager does not list other people's restricted items, but keeps its own, grants and workspace items", async () => {
     q.hasWorkspacePermission.mockResolvedValue(true);
     list.listOfficeItems.mockResolvedValue([
       { id: 's1', title: 'Team', visibility: 'workspace', created_by: 'u1' },
-      { id: 's2', title: 'Only u1', visibility: 'restricted', created_by: 'u1' },
-      { id: 's3', title: 'Mine', visibility: 'restricted', created_by: 'host-1' },
-      { id: 's4', title: 'Granted', visibility: 'restricted', created_by: 'u1' },
-      { id: 's5', title: 'Open', visibility: 'authenticated', created_by: 'u1' },
+      {
+        id: 's2',
+        title: 'Only u1',
+        visibility: 'restricted',
+        created_by: 'u1',
+      },
+      {
+        id: 's3',
+        title: 'Mine',
+        visibility: 'restricted',
+        created_by: 'host-1',
+      },
+      {
+        id: 's4',
+        title: 'Granted',
+        visibility: 'restricted',
+        created_by: 'u1',
+      },
+      {
+        id: 's5',
+        title: 'Open',
+        visibility: 'authenticated',
+        created_by: 'u1',
+      },
       { id: 's6', title: 'Linked', visibility: 'public', created_by: 'u1' },
     ]);
     list.listOfficeRoles.mockResolvedValue(new Map([['s4', 'viewer']]));

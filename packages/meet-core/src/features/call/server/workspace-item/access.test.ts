@@ -142,7 +142,7 @@ describe('resolveWorkspaceItems', () => {
     expect(q.officeKindEnabled).toHaveBeenLastCalledWith(wsId, 'slides');
   });
 
-  it('a document manager does not open another person\'s restricted item', async () => {
+  it("a document manager does not open another person's restricted item", async () => {
     q.readOfficeItems.mockResolvedValue([
       {
         id: itemId,

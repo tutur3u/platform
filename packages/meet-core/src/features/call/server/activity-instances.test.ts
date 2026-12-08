@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fx = vi.hoisted(() => ({
+  stored: [] as Record<string, unknown>[],
   room: vi.fn(),
   rpc: vi.fn(),
   perm: vi.fn(),
@@ -45,7 +46,31 @@ vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
   accountPrivateRpc: fx.rpc,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc: fx.perm }),
+  createAdminClient: async () => ({
+    rpc: fx.perm,
+    schema: () => ({
+      from: () => {
+        const filters: Record<string, unknown> = {};
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => {
+            filters[column] = value;
+            return query;
+          },
+          maybeSingle: async () => ({
+            data:
+              fx.stored.find((row) =>
+                Object.entries(filters).every(
+                  ([key, value]) => row[key] === value
+                )
+              ) ?? null,
+            error: null,
+          }),
+        };
+        return query;
+      },
+    }),
+  }),
 }));
 
 const mod = await import('./activity-instances');
@@ -93,6 +118,7 @@ const guest = () =>
   }) as never;
 
 beforeEach(() => {
+  fx.stored = [];
   fx.room.mockReset().mockResolvedValue({});
   fx.rpc.mockReset();
   fx.perm.mockReset().mockResolvedValue({ data: false, error: null });

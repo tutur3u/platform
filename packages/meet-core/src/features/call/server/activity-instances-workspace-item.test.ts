@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fx = vi.hoisted(() => ({
+  stored: [] as Record<string, unknown>[],
   room: vi.fn(),
   rpc: vi.fn(),
   perm: vi.fn(),
@@ -45,7 +46,31 @@ vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
   accountPrivateRpc: fx.rpc,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc: fx.perm }),
+  createAdminClient: async () => ({
+    rpc: fx.perm,
+    schema: () => ({
+      from: () => {
+        const filters: Record<string, unknown> = {};
+        const query = {
+          select: () => query,
+          eq: (column: string, value: unknown) => {
+            filters[column] = value;
+            return query;
+          },
+          maybeSingle: async () => ({
+            data:
+              fx.stored.find((row) =>
+                Object.entries(filters).every(
+                  ([key, value]) => row[key] === value
+                )
+              ) ?? null,
+            error: null,
+          }),
+        };
+        return query;
+      },
+    }),
+  }),
 }));
 
 const mod = await import('./activity-instances');
@@ -54,6 +79,7 @@ const meetingId = '11111111-2222-4333-8444-555555555555';
 const wsId = '22222222-3333-4444-8555-666666666666';
 const instanceId = '33333333-4444-4555-8666-777777777777';
 const resourceId = '44444444-5555-4666-8777-888888888888';
+const otherWs = '99999999-8888-4777-8666-555555555555';
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: instanceId,
@@ -93,6 +119,7 @@ const guest = () =>
   }) as never;
 
 beforeEach(() => {
+  fx.stored = [];
   fx.room.mockReset().mockResolvedValue({});
   fx.rpc.mockReset();
   fx.perm.mockReset().mockResolvedValue({ data: false, error: null });
@@ -378,59 +405,102 @@ describe('workspace-item activity', () => {
     expect(fx.rpc).not.toHaveBeenCalled();
   });
 
-  it('refuses a metadata rewrite of a stored workspace item whatever kind the client names', async () => {
-    const rows = [wiRow(), deckRow()];
-    fx.rpc.mockImplementation(async (name: string) =>
-      name === 'list_meet_activity_instances' ? rows : wiRow()
+  const stored = (over: Record<string, unknown> = {}) => ({
+    id: instanceId,
+    ws_id: wsId,
+    activity_kind: 'workspace-item',
+    series_key: 'project:series-1',
+    ...over,
+  });
+  const decks = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      row({
+        id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+        series_key: 'project:series-1',
+        is_active: false,
+      })
     );
-    for (const action of [
-      { action: 'update', instanceId, metadata: { ...ref, wsId: resourceId } },
-      { action: 'update', instanceId, metadataPatch: { wsId: resourceId } },
-      {
-        action: 'update',
-        instanceId,
-        activityKind: 'live-flashcards',
-        metadata: { ...ref, wsId: resourceId },
-      },
-      {
-        action: 'update',
-        instanceId,
-        activityKind: 'live-flashcards',
-        metadataPatch: { wsId: resourceId },
-      },
-    ] as const) {
+  const listAndUpdate = (rows: unknown[], updated: unknown = row()) =>
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances' ? rows : updated
+    );
+  const updates = () =>
+    fx.rpc.mock.calls.filter(
+      ([name]) => name === 'update_meet_activity_instance_state'
+    );
+  const rewrites = [
+    { action: 'update', instanceId, metadata: { ...ref, wsId: resourceId } },
+    { action: 'update', instanceId, metadataPatch: { wsId: resourceId } },
+    {
+      action: 'update',
+      instanceId,
+      activityKind: 'live-flashcards',
+      metadata: { ...ref, wsId: resourceId },
+    },
+    {
+      action: 'update',
+      instanceId,
+      activityKind: 'live-flashcards',
+      metadataPatch: { wsId: resourceId },
+    },
+  ] as const;
+
+  it('refuses a metadata rewrite of a stored workspace item whatever kind the client names', async () => {
+    fx.stored = [stored()];
+    listAndUpdate([wiRow(), deckRow()]);
+    for (const action of rewrites) {
       await expect(
         mod.runMeetingActivityInstanceAction(member(), action as never)
       ).rejects.toMatchObject({ status: 400 });
     }
-    expect(fx.rpc).not.toHaveBeenCalledWith(
-      'update_meet_activity_instance_state',
-      expect.anything()
-    );
+    expect(updates()).toHaveLength(0);
   });
 
-  it('still updates the metadata of a row that is not a workspace item', async () => {
+  it('refuses the rewrite when the item is not among the first 50 rows of the series', async () => {
+    fx.stored = [stored()];
+    listAndUpdate(decks(50));
+    for (const action of rewrites) {
+      await expect(
+        mod.runMeetingActivityInstanceAction(member(), action as never)
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(updates()).toHaveLength(0);
+  });
+
+  it('still updates a row that is not a workspace item, also past the first 50 rows', async () => {
     const deckId = '55555555-6666-4777-8888-999999999999';
-    fx.rpc.mockImplementation(async (name: string) =>
-      name === 'list_meet_activity_instances'
-        ? [wiRow(), deckRow()]
-        : row({ id: deckId })
-    );
+    fx.stored = [stored({ id: deckId, activity_kind: 'live-flashcards' })];
+    listAndUpdate([wiRow(), deckRow()], row({ id: deckId }));
     await mod.runMeetingActivityInstanceAction(member(), {
       action: 'update',
       instanceId: deckId,
       metadata: { cards: [] },
     });
+    expect(updates()).toHaveLength(1);
+    listAndUpdate(decks(50), row({ id: deckId }));
     await mod.runMeetingActivityInstanceAction(member(), {
       action: 'update',
       instanceId: deckId,
-      metadataPatch: { position: 1 },
+      metadata: { cards: [] },
     });
-    expect(
-      fx.rpc.mock.calls.filter(
-        ([name]) => name === 'update_meet_activity_instance_state'
-      )
-    ).toHaveLength(2);
+    expect(updates()).toHaveLength(2);
+  });
+
+  it('treats an id of another workspace or another series as not found', async () => {
+    listAndUpdate([wiRow(), deckRow()]);
+    for (const other of [
+      stored({ ws_id: otherWs }),
+      stored({ series_key: 'project:another-series' }),
+    ]) {
+      fx.stored = [other];
+      fx.rpc.mockClear();
+      await mod.runMeetingActivityInstanceAction(member(), {
+        action: 'update',
+        instanceId,
+        metadata: { cards: [] },
+      });
+      expect(updates()).toHaveLength(1);
+    }
   });
 
   it('switching to a workspace item returns the redacted card', async () => {

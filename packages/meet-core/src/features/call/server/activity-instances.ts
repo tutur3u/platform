@@ -325,11 +325,7 @@ export async function runMeetingActivityInstanceAction(
 
   // The stored kind decides, not the optional kind the client names.
   if (action.action === 'update' && (action.metadata || action.metadataPatch))
-    await refuseStoredWorkspaceItemRewrite(
-      actorId,
-      meetingId,
-      action.instanceId
-    );
+    await refuseStoredWorkspaceItemRewrite(access, actorId, action.instanceId);
 
   if (
     action.action === 'ensure' ||
@@ -425,17 +421,31 @@ export async function runMeetingActivityInstanceAction(
   return { instance: (await presentRows(actorId, [row]))[0] };
 }
 
-/** A stored shared item's reference is only ever written by `link`. */
+/**
+ * A stored shared item's reference is only ever written by `link`. The target
+ * is read by id (scoped to the meeting's workspace and series), not found in
+ * the paged list, so a long series cannot hide it from this check.
+ */
 async function refuseStoredWorkspaceItemRewrite(
+  access: Access,
   actorId: string,
-  meetingId: string,
   instanceId: string
 ) {
-  const rows = await listInstancesOfKind(actorId, meetingId, null);
-  const stored = Array.isArray(rows)
-    ? rows.find((item) => item.id === instanceId)
-    : undefined;
-  if (stored?.activity_kind === 'workspace-item')
+  const db = await createAdminClient({ noCookie: true });
+  const { data, error } = await db
+    .schema('private')
+    .from('meet_activity_instances')
+    .select('activity_kind, series_key')
+    .eq('id', instanceId)
+    .eq('ws_id', access.meeting.ws_id)
+    .maybeSingle();
+  if (error)
+    throw new MeetCallAccessError(503, 'Activity instance unavailable');
+  if (data?.activity_kind !== 'workspace-item') return;
+  const rows = await listInstancesOfKind(actorId, access.meeting.id, null);
+  const series = rows[0]?.series_key ?? `meeting:${access.meeting.id}`;
+  // Another series is not this meeting's instance: the update answers not found.
+  if (data.series_key === series)
     throw new MeetCallAccessError(400, 'Share workspace items with link');
 }
 
