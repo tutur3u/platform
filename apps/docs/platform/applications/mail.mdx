@@ -2188,3 +2188,162 @@ Regression coverage: `mail_reader_actions_test.dart`,
 `mail_attachment_tile_test.dart`, `mail_reader_sheet_test.dart`,
 `mail_html_lifecycle_test.dart` and `mail_reader_clearance_test.dart`. Golden
 generation requires the CI-pinned Linux Flutter toolchain.
+
+## Workspace suppression appeals
+
+Scope: workspace administrators recover recipients that SES bounce or complaint
+feedback suppressed, by asking the recipient to confirm. Default: the
+`email_blacklist_appeals` workspace secret is off, so every route answers
+`flag_disabled` and the email-service checker treats suppression exactly as
+before. Affected surfaces: workspace settings (administrators), the public
+recipient confirmation pages, the appeal SNS feedback webhook and periodic
+report email. Exceptions: manual bans, domain blocks and unsubscribe choices are
+never appealable. While the flag rolls out, only freshly verified `@tuturuuu.com`
+administrators who hold the workspace `admin` permission (or created the
+workspace) can list and initiate appeals.
+
+A workspace without the flag gets exactly the platform suppression answer:
+`email_appeal_block_statuses` returns the `get_email_block_statuses` result for it
+(`public.email_blacklist` entries and domain blocks only, no grants), so bounce
+history never blocks beyond the blacklist and a manual un-blacklist still takes
+effect. Appeal-aware suppression, including bounce history and provider status,
+is evaluated only for workspaces with the flag on. The administrator list reads
+SES inventory, so it accepts only same-origin browser requests.
+
+Callers tolerate a database that has not yet applied the appeal migration: the
+checker falls back to `get_email_block_statuses` when the appeal RPC answers
+`PGRST202` or `42883`, and the report router stays disabled. Regression evidence
+for the flag-off parity includes the pgTAP file
+`apps/database/supabase/tests/email-blacklist-appeals.sql`, which runs against
+the real schema.
+
+An administrator supplies a reason. An appeal is created only when the address
+has a provider status checked within the last ten minutes: the request route
+refreshes it and answers `transport_unavailable` unless that check completed, and
+`email_appeal_request` enforces the same age. A provider status that changes
+afterwards still reblocks the appeal. The recipient opens the resulting shareable
+request page and signs in through an already confirmed identity matching the
+stored address. Signing in must not trigger an ordinary suppressed SES message.
+The recipient explicitly requests one confirmation, then reviews the trusted
+workspace and report-email purpose and explicitly confirms. Neither GET requests
+nor link scanners consume consent. Tokens are signed, hash-only at rest, bound to
+the appeal/workspace/recipient/purpose/generation, and expire at the original
+24-hour deadline. `EMAIL_APPEAL_TOKEN_SECRET` is server-only and at least 32 bytes;
+rotation invalidates outstanding links.
+
+Admin initiation, recipient bootstrap, and ambiguous sends share the original
+operation. Limits are 10 appeals per workspace per day, three per address per
+week, and a 48-hour cooldown. Re-bounce or complaint invalidates challenges and
+consent across workspaces and escalates the cooldown to a maximum of 64 days.
+UNKNOWN remains terminal: there is no automatic resend, provider fallback, or new
+operation key. Provider acceptance, delivery, and recipient consent are distinct.
+
+### Transport and suppression boundaries
+
+Recovery uses a separately controlled SES account, distinct from the ordinary
+sender account. Its exact account/region, verified identity, configuration set,
+dedicated IP pool, fixed HTTPS confirmation origin, purpose, policy approval and
+operational grant are pinned in private transport controls. Confirmation and
+workspace reports use separate reviewed identities/configuration sets. A dedicated
+identity or configuration set alone does not provide account reputation isolation.
+[SES configuration sets](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetConfigurationSet.html)
+provide the configuration and pool mapping; [account health](https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_GetAccount.html)
+remains a separate gate.
+
+Sending is unavailable unless the durable control is enabled, the operational
+`EMAIL_APPEAL_PROVIDER_GRANT_ID` matches it, and `EMAIL_APPEAL_TRANSPORT_STOP=0`.
+The stop fence defaults closed. Source publication and a review do not enable the
+control or supply credentials. Provider mutation, credentials and real sends
+require a separate operational grant. Least-privilege credentials need no
+suppression-deletion permission. No account-level suppression is removed.
+
+The adapter checks actual STS account identities, account health, sender/DKIM,
+configuration/pool mapping, and exact account suppression in both regions/accounts.
+An unknown/read error denies sending. A suppression in the recovery account stays
+blocked. Historical ordinary-account bounce/complaint suppression can only reach
+the recipient-initiated verification path. Hard bounces require bounded fresh DNS
+MX lookup; missing/Null MX fails. SMTP RCPT probing is excluded because it creates
+unsolicited traffic and cannot prove ownership. Local and provider generations,
+flags, controls and dispatch claims are rechecked after slow lookups and before
+effect. All SDK operations have one attempt and a three-second deadline.
+
+Inventory pages scan at most 25 known workspace recipients; unavailable SES reads
+are displayed separately from local blocks. Durable inventory admission caps the
+platform at 100 recipient checks per hour. Verification claims and confirmation/
+report dispatch have platform-wide 20-per-hour budgets. Each suppression lookup
+uses at most eight read operations; confirmation performs two lookups and report
+routing performs two. Therefore dispatch uses at most 16 reads and one send, with
+no retry loop. The same durable attempt remains spent after process failure.
+
+Authenticated RSA-SHA256 SNS feedback is accepted only from pinned account,
+region, topic, identity and configuration mappings. A random dispatch ID is stored
+before the send and carried in signed SES event tags, along with the dispatch kind,
+workspace and appeal. Feedback must match the exact stored dispatch, sender,
+configuration and recipient. It atomically records the provider message ID and
+negative event even before the send response is saved or after an UNKNOWN response.
+Once known, the provider message ID must match; feedback never changes an UNKNOWN
+operation into a sent operation or permits a resend. Duplicate events are no-ops.
+Bounce classes match the platform SES recorder: `Permanent` is
+stored as `hard`, `Undetermined` as `soft` (it revokes consent and counts toward
+the soft-bounce threshold) and `Transient` as `transient` (recorded only). The
+webhook reads the stored bindings only after the topic allowlist and signature
+checks pass. The bounded historical binding allowlist remains available after
+sending is stopped, allowing late complaints to revoke consent. Subscription confirmation
+is an operator provisioning step; the webhook never auto-fetches subscription URLs.
+
+### Account deletion
+
+Deleting an account never fails because of an appeal. The appeal and its events
+remain as consent evidence with the deleted recipient or administrator link
+cleared, and a grant without its recipient account no longer sends. Inventory
+budget reservations are removed with the administrator.
+
+### Releasing a stuck appeal
+
+An appeal can stay in `dispatching` (the process stopped before recording the
+outcome) or `unknown` (the provider response was lost). Either state blocks new
+appeals for that address in every workspace, and nothing releases it
+automatically. A database operator releases it through an authorized production
+change:
+
+1. Wait at least 72 hours after `dispatched_at`, so that SES has had time to
+   report a bounce or complaint.
+2. Check the SES event data for the dispatch. Releasing never resends.
+3. Run the statement below with the appeal ID. It inserts one event row when it
+   releases the appeal and none when the appeal does not qualify.
+
+```sql
+WITH released AS (
+  UPDATE private.email_blacklist_appeals
+  SET status = 'failed'
+  WHERE id = '<appeal-id>'
+    AND status IN ('dispatching', 'unknown')
+    AND dispatched_at < clock_timestamp() - interval '72 hours'
+  RETURNING id
+)
+INSERT INTO private.email_blacklist_appeal_events (appeal_id, outcome)
+SELECT id, 'operator_released' FROM released;
+```
+
+The usual limits and cooldown still apply to the next request. If the released
+dispatch never recorded a provider message ID, later feedback for it is accepted
+only while its transport binding is still listed by the transport control or by
+another dispatch.
+
+### Workspace report delivery
+
+A database consent record does not make ordinary SES deliver to an account-
+suppressed address. Periodic report recovery selects a reviewed per-message route
+only for the same workspace and exact active grant, approved report and current
+queue lease. Queue ID and content digest claim one dispatch; changing recipients,
+workspaces, report approval, provider generation or transport controls denies it.
+The provider generation recorded at consent must still match; a changed generation revokes the grant. Report budget is reserved before provider reads. The confirmation transport cannot send campaigns. Missing report qualification is
+shown as transport pending; consent is never labelled restored delivery.
+
+Sources include `public.email_blacklist`, `private.email_bounce_complaints`, the
+private appeal/provider-status ledgers and the shared email-service checker.
+Regression evidence lives in `apps/database/scripts/email-blacklist-appeals*.mjs`,
+`apps/web/src/lib/email-appeals/*.test.ts`, and the email-service appeal tests.
+Production provider acceptance, full database catalog/type generation and visual
+browser evidence remain separate release gates. The production migration applies only through the
+gated `supabase-production.yaml` workflow.

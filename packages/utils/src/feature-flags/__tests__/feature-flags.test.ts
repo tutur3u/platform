@@ -105,9 +105,9 @@ describe('FEATURE_FLAGS', () => {
   });
 
   describe('flag count and structure', () => {
-    it('should have exactly 21 feature flags', () => {
+    it('should have exactly 22 feature flags', () => {
       const flags = Object.keys(FEATURE_FLAGS);
-      expect(flags).toHaveLength(21);
+      expect(flags).toHaveLength(22);
     });
 
     it('should have ENABLE_JOURNAL_MOOD_TRACKING flag', () => {
@@ -247,6 +247,7 @@ describe('FeatureFlagMap type', () => {
       newsletter_sending: false,
       ENABLE_JOURNAL_MOOD_TRACKING: false,
       research_app: false,
+      email_blacklist_appeals: false,
     };
 
     expect(flagMap.ENABLE_AI).toBe(true);
@@ -289,6 +290,7 @@ describe('Feature flag usage patterns', () => {
         newsletter_sending: false,
         ENABLE_JOURNAL_MOOD_TRACKING: false,
         research_app: false,
+        email_blacklist_appeals: false,
       };
 
       const aiFeatures: FeatureFlag[] = [
@@ -323,6 +325,7 @@ describe('Feature flag usage patterns', () => {
         newsletter_sending: false,
         ENABLE_JOURNAL_MOOD_TRACKING: false,
         research_app: false,
+        email_blacklist_appeals: false,
       };
 
       const educationFeatures: FeatureFlag[] = [

@@ -16,16 +16,14 @@ import type { Database } from '@tuturuuu/types';
 import { blockIP, isIPBlocked } from '@tuturuuu/utils/abuse-protection';
 import { DEV_MODE } from '@tuturuuu/utils/constants';
 
-import {
-  createAuditRecord,
-  logEmailAbuseEvent,
-  updateAuditRecord,
-} from './email-audit';
+import { type AppealReportRouter, withAppealRouter } from './appeal-router';
+import { logEmailAbuseEvent, updateAuditRecord } from './email-audit';
 import { completeEmailDelivery } from './email-delivery';
 import { CredentialsError } from './errors';
 import { BlacklistChecker, EmailRateLimiter } from './protection/index';
 import { CloudflareEmailProvider } from './providers/cloudflare';
 import { SESEmailProvider } from './providers/ses';
+import { createSendAuditRecord } from './send-audit';
 import type {
   BlacklistedEmail,
   BlockedRecipient,
@@ -59,6 +57,12 @@ export class EmailService {
   private config: EmailServiceConfig;
   private supabase: SupabaseClient<Database> | null = null;
   private bypassRateLimits: boolean = false;
+  private appealReportRouter?: AppealReportRouter;
+
+  /** Recipients with an active appeal grant are deliverable only through it. */
+  setAppealReportRouter(router: AppealReportRouter) {
+    this.appealReportRouter = router;
+  }
 
   private static isDevModeActive(devMode?: boolean): boolean {
     const devModeEnabled = DEV_MODE || Boolean(devMode);
@@ -144,25 +148,13 @@ export class EmailService {
     const source = params.source || this.config.defaultSource;
 
     // Create audit record immediately (even if we early-return due to protections)
-    const auditId = await createAuditRecord(this.supabase, {
-      wsId: params.metadata.wsId,
-      userId: params.metadata.userId,
+    const auditId = await createSendAuditRecord(this.supabase, {
       provider: this.provider.name,
-      sourceName: source.name,
-      sourceEmail: source.email,
-      toAddresses: params.recipients.to,
-      ccAddresses: params.recipients.cc || [],
-      bccAddresses: params.recipients.bcc || [],
-      subject: params.content.subject,
-      templateType: params.metadata.templateType,
-      entityType: params.metadata.entityType,
-      entityId: params.metadata.entityId,
-      ipAddress: params.metadata.ipAddress,
-      htmlContent: params.content.html,
-      textContent: params.content.text,
-      metadata: params.metadata.attachments
-        ? { attachments: params.metadata.attachments }
-        : undefined,
+      source,
+      params,
+      to: params.recipients.to,
+      cc: params.recipients.cc || [],
+      bcc: params.recipients.bcc || [],
     });
 
     // 0. Enforce IP blocks (shared across the platform)
@@ -294,7 +286,9 @@ export class EmailService {
 
     const blacklistResult = await this.blacklistChecker.checkEmails(
       allRecipients,
-      this.supabase
+      this.supabase,
+      params.metadata.wsId,
+      Boolean(this.appealReportRouter)
     );
 
     const blockedRecipients: BlockedRecipient[] = [];
@@ -410,7 +404,11 @@ export class EmailService {
     }
 
     const result = await completeEmailDelivery({
-      provider: this.provider,
+      provider: withAppealRouter(
+        this.provider,
+        this.appealReportRouter,
+        params.metadata
+      ),
       supabase: this.supabase,
       source,
       recipients: { to: allowedTo, cc: allowedCc, bcc: allowedBcc },
@@ -464,7 +462,12 @@ export class EmailService {
     // recovery flow explicitly opts out for a manually approved recipient.
     const blacklistResult = options.skipRecipientBlacklist
       ? { blocked: [] }
-      : await this.blacklistChecker.checkEmails(allRecipients, this.supabase);
+      : await this.blacklistChecker.checkEmails(
+          allRecipients,
+          this.supabase,
+          params.metadata.wsId,
+          Boolean(this.appealReportRouter)
+        );
 
     const blockedRecipients: BlockedRecipient[] = blacklistResult.blocked.map(
       (b: BlacklistedEmail) => ({
@@ -499,32 +502,24 @@ export class EmailService {
 
     const source = params.source || this.config.defaultSource;
 
-    const auditId = await createAuditRecord(this.supabase, {
-      wsId: params.metadata.wsId,
-      userId: params.metadata.userId,
+    const auditId = await createSendAuditRecord(this.supabase, {
       provider: this.provider.name,
-      sourceName: source.name,
-      sourceEmail: source.email,
-      toAddresses: allowedTo,
-      ccAddresses: allowedCc,
-      bccAddresses: allowedBcc,
-      subject: params.content.subject,
-      templateType: params.metadata.templateType,
-      entityType: params.metadata.entityType,
-      entityId: params.metadata.entityId,
-      ipAddress: params.metadata.ipAddress,
-      htmlContent: params.content.html,
-      textContent: params.content.text,
-      metadata: params.metadata.attachments
-        ? { attachments: params.metadata.attachments }
-        : undefined,
+      source,
+      params,
+      to: allowedTo,
+      cc: allowedCc,
+      bcc: allowedBcc,
     });
 
     // Check dev mode - skip actual sending but log as sent
     const shouldSkipSending = this.shouldSkipSendingInDevMode();
 
     return completeEmailDelivery({
-      provider: this.provider,
+      provider: withAppealRouter(
+        this.provider,
+        this.appealReportRouter,
+        params.metadata
+      ),
       supabase: this.supabase,
       source,
       recipients: { to: allowedTo, cc: allowedCc, bcc: allowedBcc },

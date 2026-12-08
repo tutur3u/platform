@@ -566,7 +566,27 @@ INSERT INTO definer_added_later VALUES
   -- Service-role BYOK save rate-limiter and encrypted payload reader (called by apps/workspace-secrets Worker);
   -- protects private.workspace_ai_provider_key_save_attempts and private.workspace_secret_payloads without granting table access.
   ('public.begin_workspace_ai_provider_key_save(uuid,uuid)'),
-  ('public.get_workspace_ai_provider_key_payload(uuid,text)');
+  ('public.get_workspace_ai_provider_key_payload(uuid,text)'),
+  -- apps/database/supabase/migrations/20261208110200_email_blacklist_appeals.sql
+  ('public.email_appeal_list(uuid,uuid,text,integer,integer)'),
+  ('public.email_appeal_request(uuid,uuid,text,text,text)'),
+  ('public.email_appeal_claim_delivery(uuid,jsonb,text)'),
+  ('public.email_appeal_mark_delivery(uuid,text,text)'),
+  ('public.email_appeal_confirm(text,jsonb)'),
+  ('public.email_appeal_preview(text,jsonb)'),
+  ('public.email_appeal_block_statuses(uuid,text[])'),
+  ('public.email_appeal_recipient_view(uuid,uuid)'),
+  ('public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb)'),
+  ('public.email_appeal_transport_binding()'),
+  ('public.email_appeal_feedback_bindings()'),
+  ('public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer)'),
+  ('public.email_appeal_record_provider_status(uuid,uuid,text,jsonb)'),
+  ('public.email_appeal_report_grant(uuid,text)'),
+  ('public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid)'),
+  ('public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text)'),
+  ('public.email_appeal_mark_report(uuid,text,text)'),
+  ('public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb)'),
+  ('public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

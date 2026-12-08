@@ -52,6 +52,7 @@ export async function getFeatureFlags(
     newsletter_sending,
     ENABLE_JOURNAL_MOOD_TRACKING,
     research_app,
+    email_blacklist_appeals,
   ] = await Promise.all([
     verifySecret({
       forceAdmin,
@@ -179,6 +180,12 @@ export async function getFeatureFlags(
       name: FEATURE_FLAGS.research_app,
       value: 'true',
     }),
+    verifySecret({
+      forceAdmin,
+      wsId,
+      name: FEATURE_FLAGS.email_blacklist_appeals,
+      value: 'true',
+    }),
   ]);
 
   return {
@@ -203,6 +210,7 @@ export async function getFeatureFlags(
     newsletter_sending,
     ENABLE_JOURNAL_MOOD_TRACKING,
     research_app,
+    email_blacklist_appeals,
   };
 }
 

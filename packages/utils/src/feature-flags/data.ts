@@ -21,4 +21,5 @@ export const FEATURE_FLAGS = {
   ENABLE_JOURNAL_MOOD_TRACKING: 'ENABLE_JOURNAL_MOOD_TRACKING',
   // Research app: staff and partner workspaces only.
   research_app: 'research_app',
+  email_blacklist_appeals: 'email_blacklist_appeals',
 } as const;

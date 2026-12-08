@@ -9,6 +9,10 @@ export const PUBLIC_EXACT_PATHS: ReadonlySet<string> = new Set([
 export const APP_PUBLIC_PATHS = [
   '/account/delete',
   '/invite',
+  '/api/v1/email-appeals/confirm',
+  '/api/v1/email-appeals/preview',
+  '/api/v1/email-appeals/recipient',
+  '/api/v1/webhooks/email/appeals',
   '/home',
   '/login',
   '/logout',

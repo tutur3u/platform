@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1017,
+    "total": 1022,
     "categories": {
-      "api": 795,
+      "api": 800,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1005 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1010 }
   },
   "routes": [
     {
@@ -2950,6 +2950,30 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/email-appeals/confirm",
+      "source": "apps/web/src/app/api/v1/email-appeals/confirm/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/email-appeals/preview",
+      "source": "apps/web/src/app/api/v1/email-appeals/preview/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/email-appeals/recipient",
+      "source": "apps/web/src/app/api/v1/email-appeals/recipient/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/exchange-rates",
       "source": "apps/web/src/app/api/v1/exchange-rates/route.ts",
       "category": "api",
@@ -4566,6 +4590,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/webhooks/email/appeals",
+      "source": "apps/web/src/app/api/v1/webhooks/email/appeals/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/webhooks/email/ses",
       "source": "apps/web/src/app/api/v1/webhooks/email/ses/route.ts",
       "category": "api",
@@ -5240,6 +5272,14 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/education/quiz-attempts",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/education/quiz-attempts/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/email-appeals",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/email-appeals/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

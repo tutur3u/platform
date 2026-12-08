@@ -14,6 +14,9 @@ This inventory lists concrete Next page and handler files, including generated w
 
 | URL pattern | Page or HTTP methods | Source |
 | --- | --- | --- |
+| `/api/v1/users/me/bootstrap` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/bootstrap/route.ts) |
+| `/api/v1/users/me/configs/[configId]` | DELETE, GET, HEAD, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/configs/%5BconfigId%5D/route.ts) |
+| `/api/v1/users/me/default-workspace` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/default-workspace/route.ts) |
 | `/api/v1/users/me/delete` | GET, HEAD, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/delete/route.ts) |
 | `/api/v1/users/me/email` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/email/route.ts) |
 | `/api/v1/users/me/full-name` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/me/full-name/route.ts) |
@@ -36,6 +39,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/users/sessions/[sessionId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/sessions/%5BsessionId%5D/route.ts) |
 | `/api/v1/users/sessions` | DELETE, GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/users/sessions/route.ts) |
 | `/api/v1/webhooks/ai-agents/[adapter]/[channelId]` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/ai-agents/%5Badapter%5D/%5BchannelId%5D/route.ts) |
+| `/api/v1/webhooks/email/appeals` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/email/appeals/route.ts) |
 | `/api/v1/webhooks/email/ses` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/email/ses/route.ts) |
 | `/api/v1/webhooks/sepay/[token]` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/webhooks/sepay/%5Btoken%5D/route.ts) |
 | `/api/v1/wiki/share/exchange` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/wiki/share/exchange/route.ts) |
@@ -120,6 +124,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/education/classes` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/education/classes/route.ts) |
 | `/api/v1/workspaces/[wsId]/education/learner-progress` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/education/learner-progress/route.ts) |
 | `/api/v1/workspaces/[wsId]/education/quiz-attempts` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/education/quiz-attempts/route.ts) |
+| `/api/v1/workspaces/[wsId]/email-appeals` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/email-appeals/route.ts) |
 | `/api/v1/workspaces/[wsId]/encryption/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/encryption/%5B%5B...segments%5D%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-apps/[...segments]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-apps/%5B...segments%5D/route.ts) |
 | `/api/v1/workspaces/[wsId]/external-chat/config` | GET, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/external-chat/config/route.ts) |
@@ -189,10 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/workspaces/[wsId]/finance/classes/[classId]/tuition` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/finance/classes/%5BclassId%5D/tuition/route.ts) |
 | `/api/v1/workspaces/[wsId]/finance/wallets/[walletId]/checkpoints/[checkpointId]/review` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/finance/wallets/%5BwalletId%5D/checkpoints/%5BcheckpointId%5D/review/route.ts) |
 | `/api/v1/workspaces/[wsId]/group-tags/[[...segments]]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/group-tags/%5B%5B...segments%5D%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/integrations/[...segments]` | DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/integrations/%5B...segments%5D/route.ts) |
-| `/api/v1/workspaces/[wsId]/inventory/merges` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/inventory/merges/route.ts) |
-| `/api/v1/workspaces/[wsId]/inventory/offline-mutations` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/inventory/offline-mutations/route.ts) |
-| `/api/v1/workspaces/[wsId]/inventory/sales-periods/merges` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/inventory/sales-periods/merges/route.ts) |
-| `/api/v1/workspaces/[wsId]/lettin/drive-copy/finalize-upload` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/lettin/drive-copy/finalize-upload/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

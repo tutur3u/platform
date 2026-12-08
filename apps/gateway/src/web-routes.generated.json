@@ -957,6 +957,21 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/email-appeals/confirm"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/email-appeals/preview"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/email-appeals/recipient"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/exchange-rates"
     },
     {
@@ -1882,6 +1897,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/webhooks/email/appeals"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/webhooks/email/ses"
     },
     {
@@ -2303,6 +2323,11 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/education/quiz-attempts"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/email-appeals"
     },
     {
       "family": "api-core",

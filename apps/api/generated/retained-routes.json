@@ -1670,6 +1670,36 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/email-appeals/confirm",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/email-appeals/confirm/route.ts",
+    "sourceSha256": "1b2220e261922526f52d4cbf620d71343157e860d8de34069cba6508633f5a80",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/email-appeals/preview",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/email-appeals/preview/route.ts",
+    "sourceSha256": "cb8199b47beac7bdb5da39b7dfab2a9c0d461cf3cc0a505c0ef2254411950e70",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/email-appeals/recipient",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/email-appeals/recipient/route.ts",
+    "sourceSha256": "6c3dd59eed7e10851a36db43715be84dc7f511eec43e46308f447037cf3d414c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/exchange-rates",
     "sideEffects": "writes",
     "shadow": "never",
@@ -3690,6 +3720,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/webhooks/email/appeals",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/webhooks/email/appeals/route.ts",
+    "sourceSha256": "bfa24e473595b04f16a482db95118f0167ee805fbf22aa25ee61e472868a32b7",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/webhooks/email/ses",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -4535,6 +4575,16 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/education/quiz-attempts/route.ts",
     "sourceSha256": "2d97836987621865e2134563b3005b7f65e58d2bbcbfb68dd9b24a206f9c3619",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/email-appeals",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/email-appeals/route.ts",
+    "sourceSha256": "70c837b747c73e544672368988bca8150eb8f5726e422d111450a2e8c541c2d2",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

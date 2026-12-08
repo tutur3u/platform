@@ -86,6 +86,11 @@
       "import": "./dist/cite.js",
       "require": "./dist/cite.js"
     },
+    "./email-appeals": {
+      "types": "./dist/email-appeals.d.ts",
+      "import": "./dist/email-appeals.js",
+      "require": "./dist/email-appeals.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",

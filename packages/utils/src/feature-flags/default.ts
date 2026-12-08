@@ -22,4 +22,5 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagMap = {
   newsletter_sending: false,
   ENABLE_JOURNAL_MOOD_TRACKING: false,
   research_app: false,
+  email_blacklist_appeals: false,
 };
