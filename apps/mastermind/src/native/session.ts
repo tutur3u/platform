@@ -7,6 +7,10 @@ import {
   MASTERMIND_LOGIN_TRANSACTION_SECONDS,
 } from '@tuturuuu/auth/app-redeem-proof';
 import {
+  resolveCoordinationSecrets,
+  verifyWithAcceptedSecrets,
+} from '@tuturuuu/auth/app-coordination-secrets';
+import {
   APP_SESSION_COOKIE_NAME,
   APP_SESSION_REFRESH_COOKIE_NAME,
   WEB_APP_SESSION_COOKIE_NAME,
@@ -142,8 +146,8 @@ export async function loginRedirect(
   // Signed transactions start only once Web can claim them (its replay store
   // serves): until then Web answers a transaction it cannot claim with 503.
   const signTransaction = env.MASTERMIND_SIGNIN_TRANSACTION === 'true';
-  const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
-  if (signTransaction && !secret)
+  const secrets = resolveCoordinationSecrets(env);
+  if (signTransaction && !secrets)
     return new Response('Sign-in unavailable', { status: 503 });
   const state = randomToken(16);
   const verifier = randomToken(32);
@@ -157,10 +161,16 @@ export async function loginRedirect(
     WEB_ORIGIN
   );
   const challenge = await pkceChallenge(verifier);
-  if (signTransaction && secret)
+  if (signTransaction && secrets)
     verify.searchParams.set(
       MASTERMIND_LOGIN_TRANSACTION_PARAM,
-      createMastermindLoginTransaction(verify, challenge, freshMfa, secret, now)
+      createMastermindLoginTransaction(
+        verify,
+        challenge,
+        freshMfa,
+        secrets.signing,
+        now
+      )
     );
   login.searchParams.set('returnUrl', verify.toString());
   if (freshMfa)
@@ -254,13 +264,17 @@ async function acceptSession(
   expectedSubject?: string
 ): Promise<IssuedSession | null> {
   const parsed = sessionResponse.safeParse(body);
-  const secret = env.TUTURUUU_APP_COORDINATION_SECRET;
-  if (!parsed.success || !secret) return null;
-  const options = { secret, targetApp: TARGET, now: new Date(now) };
-  const access = verifyAppSessionToken(parsed.data.appSessionToken, options);
-  const refresh = verifyAppSessionRefreshToken(
-    parsed.data.appSessionRefreshToken,
-    options
+  const secrets = resolveCoordinationSecrets(env);
+  if (!parsed.success || !secrets) return null;
+  const options = { targetApp: TARGET, now: new Date(now) };
+  const access = verifyWithAcceptedSecrets(secrets, (secret) =>
+    verifyAppSessionToken(parsed.data.appSessionToken, { ...options, secret })
+  );
+  const refresh = verifyWithAcceptedSecrets(secrets, (secret) =>
+    verifyAppSessionRefreshToken(parsed.data.appSessionRefreshToken, {
+      ...options,
+      secret,
+    })
   );
   if (!access.ok || !refresh.ok) return null;
   const { claims } = access;
@@ -298,8 +312,8 @@ async function postWeb(
   env: MastermindEnvironment,
   fetcher: typeof fetch
 ) {
-  const secret = env.TUTURUUU_APP_COORDINATION_SECRET;
-  if (!secret) return null;
+  const secrets = resolveCoordinationSecrets(env);
+  if (!secrets) return null;
   const response = await fetcher(
     new Request(`${WEB_ORIGIN}${path}`, {
       method: 'POST',
@@ -308,7 +322,7 @@ async function postWeb(
         [APP_REDEEM_PROOF_HEADER]: createAppRedeemProof(
           TARGET,
           credential,
-          secret
+          secrets.signing
         ),
       },
       body: JSON.stringify(body),
@@ -368,13 +382,15 @@ export async function refreshSession(
     hostSessionRequest(request),
     APP_SESSION_REFRESH_COOKIE_NAME
   );
-  const secret = env.TUTURUUU_APP_COORDINATION_SECRET;
-  if (!refreshToken || !secret) return null;
-  const local = verifyAppSessionRefreshToken(refreshToken, {
-    secret,
-    targetApp: TARGET,
-    now: new Date(now),
-  });
+  const secrets = resolveCoordinationSecrets(env);
+  if (!refreshToken || !secrets) return null;
+  const local = verifyWithAcceptedSecrets(secrets, (secret) =>
+    verifyAppSessionRefreshToken(refreshToken, {
+      secret,
+      targetApp: TARGET,
+      now: new Date(now),
+    })
+  );
   if (!local.ok || !mayHoldSession(env, local.claims)) return null;
   try {
     const body = await postWeb(
