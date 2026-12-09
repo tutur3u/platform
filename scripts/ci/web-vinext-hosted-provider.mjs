@@ -464,6 +464,7 @@ export function cloudflareProvider({
         {
           cwd: folder,
           timeout: 120_000,
+          maxBuffer: 64 * 1024 * 1024,
           env: {
             PATH: process.env.PATH,
             HOME: folder,

@@ -372,6 +372,15 @@ test('upload and live verification accept reordered compatibility flags', async 
   await provider.verifyActive(target, live, uploaded, before);
 });
 
+test('an upload that prints more than the default stdio cap still succeeds', async (t) => {
+  const { provider, target, candidate, upload } = providerFixture(t, {
+    uploaderOutputBytes: 2 * 1024 * 1024,
+  });
+  const before = await provider.snapshot(target);
+  const uploaded = await upload(before);
+  assert.equal(uploaded.id, candidate.id);
+});
+
 test('upload rejects a latest version that moved after snapshot, before spawning the uploader', async (t) => {
   const { provider, target, beforeUpload, upload, uploadRan, versions } =
     providerFixture(t);

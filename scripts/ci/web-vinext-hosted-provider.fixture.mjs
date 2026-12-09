@@ -119,6 +119,7 @@ export function providerFixture(
     baseline = current,
     projected = baseline,
     providerOptions = {},
+    uploaderOutputBytes = 0,
     workerVersions = {},
   } = {}
 ) {
@@ -184,6 +185,8 @@ export function providerFixture(
     `import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const output = process.argv[process.argv.indexOf('--outdir') + 1];
+const noise = 'x'.repeat(${uploaderOutputBytes});
+if (noise) { process.stdout.write(noise); process.stderr.write(noise); }
 mkdirSync(output);
 writeFileSync(join(output, 'index.mjs'), ${JSON.stringify(moduleBytes)});
 writeFileSync(process.env.VINEXT_UPLOAD_LEDGER, 'test upload');
