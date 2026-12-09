@@ -30,7 +30,9 @@ const LEFTOVER_RUN = '47912778022';
 const LETTERED = 'abcdef00-0000-4000-8000-00000000000a';
 const THIRD = '00000000-0000-4000-8000-0000000000c3';
 const FOURTH = '00000000-0000-4000-8000-0000000000c4';
+const FIFTH = '00000000-0000-4000-8000-0000000000c5';
 const CHAIN3 = `${CHAIN}+${THIRD}`;
+const CHAIN4 = `${CHAIN3}+${FOURTH}`;
 const HEAD = 'f'.repeat(40);
 const REFUSED_SEAL = new RegExp(LEFTOVER_SEAL_REFUSED, 'u');
 const dispatch = {
@@ -41,7 +43,7 @@ const dispatch = {
   VINEXT_LEFTOVER_SEAL_RUN_IDS: LEFTOVER_RUN,
 };
 
-test('accept_leftovers parses bottom-to-top chains of at most three versions', () => {
+test('accept_leftovers parses bottom-to-top chains of at most four versions', () => {
   const families = ['api-ops', 'dashboard'];
   const parsed = parseAcceptLeftovers(
     ` api-ops=${NAMED}, dashboard=${CHAIN}`,
@@ -55,8 +57,11 @@ test('accept_leftovers parses bottom-to-top chains of at most three versions', (
   assert.deepEqual(parseAcceptLeftovers(`dashboard=${CHAIN3}`, families), {
     dashboard: CHAIN3,
   });
+  assert.deepEqual(parseAcceptLeftovers(`dashboard=${CHAIN4}`, families), {
+    dashboard: CHAIN4,
+  });
   for (const invalid of [
-    `dashboard=${CHAIN3}+${FOURTH}`,
+    `dashboard=${CHAIN4}+${FIFTH}`,
     `dashboard=${CHAIN}+${NAMED}`,
     `dashboard=${NAMED}+${NAMED}`,
     `dashboard=${NAMED}+`,

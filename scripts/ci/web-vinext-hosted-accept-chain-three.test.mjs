@@ -19,6 +19,7 @@ import {
   DISPATCH_RUN,
   element3,
   exactCounts,
+  FIFTH,
   FOURTH,
   L1,
   L2,
@@ -129,12 +130,24 @@ test('a reversed three-version chain is refused', async (t) => {
   assert.deepEqual(evidence.modules, [null, null, null]);
 });
 
-test('a fourth version is refused by the chain cap alone', async (t) => {
+test('snapshot accepts four versions when the top two come from the dispatch seal', async (t) => {
   const ids = [L1, L2, C, FOURTH];
+  const fixture = chain3Fixture(t, { ids });
+  const before = await fixture.provider.snapshot(fixture.target);
+  assert.equal(before.latestId, FOURTH);
+  const evidence = before.acceptedLeftover;
+  assert.equal(evidence.accepted, true);
+  assert.deepEqual(evidence.chain, ids);
+  assert.deepEqual(evidence.checks, allTrue);
+  assert.deepEqual(evidence.modules, exactCounts(ids));
+});
+
+test('a fifth version is refused by the chain cap alone', async (t) => {
+  const ids = [L1, L2, C, FOURTH, FIFTH];
   const evidence = await refusal3(chain3Fixture(t, { ids }));
   assert.deepEqual(evidence.chain, ids);
-  refusedBeforeModules(evidence, 'named', 'fourth version');
-  assert.equal(evidence.modules.length, 4);
+  refusedBeforeModules(evidence, 'named', 'fifth version');
+  assert.equal(evidence.modules.length, 5);
 });
 
 test('a three-version chain element referenced by any deployment is refused', async (t) => {

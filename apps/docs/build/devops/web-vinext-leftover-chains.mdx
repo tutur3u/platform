@@ -1,6 +1,6 @@
 ---
 title: "Vinext leftover chains"
-description: "Accepting an ordered chain of up to three undeployed Web vinext Worker versions above serving, each byte-proven against its own attested seal."
+description: "Accepting an ordered chain of up to four undeployed Web vinext Worker versions above serving, each byte-proven against its own attested seal."
 updatedAt: "2026-12-09"
 audience: developers
 ---
@@ -10,10 +10,12 @@ stopped uploads followed by the candidate of a later run that also stopped.
 Such a family names its whole chain, bottom to top, and the dispatch names the
 seal runs those versions came from:
 
-- `accept_leftovers` takes `<family>=<id1>+<id2>+<id3>`: at most three
+- `accept_leftovers` takes `<family>=<id1>+<id2>+<id3>+<id4>`: at most four
   distinct full lowercase version ids per family, ordered bottom to top, from
   the version directly above serving to the latest. A single id is a chain
-  of one; four ids are refused.
+  of one; five ids are refused. Four are three leftovers plus the candidate a
+  failed publish left on top; a fifth means the program stops and takes a
+  different path instead of another cap.
 - `leftover_seal_run_ids` lists, comma-separated, at most three distinct seal
   run ids (successful Web vinext Families Build runs). It requires
   `accept_leftovers`, and any chain of more than one version requires it. A
@@ -41,7 +43,7 @@ names. The family is accepted only when every check holds
 (`leftoverAcceptance.checks`):
 
 - `named`: every named id is read back as that exact version, none is the
-  serving version, and the chain has one to three distinct ids;
+  serving version, and the chain has one to four distinct ids;
 - `contiguous`: element `i` is numbered serving + `i` + 1, with no gap;
 - `latest`: the latest version is the top of the chain and
   `versions?per_page=<k+1>` lists exactly the chain, top first, then

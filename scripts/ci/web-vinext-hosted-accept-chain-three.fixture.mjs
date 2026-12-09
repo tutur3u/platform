@@ -43,6 +43,7 @@ export const L1 = BOTTOM;
 export const L2 = TOP;
 export const C = EXTRA;
 export const FOURTH = '00000000-0000-4000-8000-0000000000b4';
+export const FIFTH = '00000000-0000-4000-8000-0000000000b5';
 export const CHAIN3 = `${L1}+${L2}+${C}`;
 export const OLDEST_RUN = '48106748516';
 export const OLDEST_SHA = 'b'.repeat(40);
@@ -96,13 +97,15 @@ const SEAL_OF = {
   [L2]: SEALS.middle,
   [C]: SEALS.dispatch,
   [FOURTH]: SEALS.dispatch,
+  [FIFTH]: SEALS.dispatch,
 };
-const NUMBERS = { [L1]: 1, [L2]: 2, [C]: 3, [FOURTH]: 4 };
+const NUMBERS = { [L1]: 1, [L2]: 2, [C]: 3, [FOURTH]: 4, [FIFTH]: 5 };
 const CREATED = {
   [L1]: '2026-12-07T20:55:16Z',
   [L2]: '2026-12-08T03:04:20Z',
   [C]: '2026-12-08T04:00:00Z',
   [FOURTH]: '2026-12-08T05:00:00Z',
+  [FIFTH]: '2026-12-08T06:00:00Z',
 };
 
 const sealTargetOf = ({ sha, digest, modules }) => ({

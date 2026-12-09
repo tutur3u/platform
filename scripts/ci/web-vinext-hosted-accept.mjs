@@ -36,9 +36,10 @@ export const READ_FAILURES = new Set([
 const ENTRY = 'index.mjs';
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN_ID = /^[1-9]\d{0,19}$/u;
-// A family names at most this many leftovers, bottom to top: two undeployed
-// leftovers and the candidate a failed publish left on top of them.
-export const MAX_LEFTOVER_CHAIN = 3;
+// A family names at most this many leftovers, bottom to top: three undeployed
+// leftovers and the candidate a failed publish left on top of them. A longer
+// chain is a stopped program, not a bigger cap.
+export const MAX_LEFTOVER_CHAIN = 4;
 // At most one seal per chain element. Every seal, including the seal of this
 // dispatch when the top element was built from it, is listed explicitly.
 export const MAX_LEFTOVER_SEALS = 3;
