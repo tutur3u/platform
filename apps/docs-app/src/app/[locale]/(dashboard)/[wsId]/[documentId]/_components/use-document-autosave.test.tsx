@@ -64,7 +64,11 @@ function useEditorSaving(writer: WorkspaceDocumentWriter) {
   return { actions, autosave, conflict };
 }
 
-function renderEditor(update: ReturnType<typeof vi.fn>) {
+function renderEditor(
+  update: NonNullable<
+    Parameters<typeof createWorkspaceDocumentWriter>[0]['update']
+  >
+) {
   const writer = createWorkspaceDocumentWriter({
     workspaceId: 'ws',
     documentId: DOC,
