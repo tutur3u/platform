@@ -216,14 +216,35 @@ describe('one report per student, class and month', () => {
   };
   beforeEach(() => mocks.permissions.mockResolvedValue(canApprove));
 
-  it('returns 409 when the month already has a report', async () => {
+  it('returns 409 with the period code when the month already has a report', async () => {
     const calls = database({ duplicate: true });
     const response = await post(create);
     expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      message: 'Duplicate report exists',
+      code: 'REPORT_PERIOD_EXISTS',
+      cadence: 'monthly',
+      ...october,
+    });
     expect(calls.some((call) => call.method === 'insert')).toBe(false);
   });
 
-  it('returns 409, not 500, when the insert hits a unique constraint', async () => {
+  it('returns 409 with the title code when a report without a period shares the title', async () => {
+    const { period_start, period_end, cadence, ...titleOnly } = create;
+    void period_start;
+    void period_end;
+    void cadence;
+    const calls = database({ duplicate: true });
+    const response = await post(titleOnly);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      message: 'Duplicate report exists',
+      code: 'REPORT_TITLE_EXISTS',
+    });
+    expect(calls.some((call) => call.method === 'insert')).toBe(false);
+  });
+
+  it('returns 409, not 500, with the title code when the insert hits the title unique index', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     database({
       insertError: {
@@ -236,7 +257,23 @@ describe('one report per student, class and month', () => {
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       message: 'Duplicate report exists',
+      code: 'REPORT_TITLE_EXISTS',
     });
     errors.mockRestore();
+  });
+
+  it('echoes no name, id or title in either conflict body', async () => {
+    database({ duplicate: true });
+    const period = JSON.stringify(await (await post(create)).json());
+    const { period_start, period_end, cadence, ...titleOnly } = create;
+    void period_start;
+    void period_end;
+    void cadence;
+    database({ duplicate: true });
+    const title = JSON.stringify(await (await post(titleOnly)).json());
+    for (const body of [period, title]) {
+      for (const secret of [userId, groupId, create.title, 'existing-report'])
+        expect(body).not.toContain(secret);
+    }
   });
 });

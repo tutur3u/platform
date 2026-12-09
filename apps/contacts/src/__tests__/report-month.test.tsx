@@ -1,12 +1,30 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import {
+  act,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../messages/en.json';
 import vi_ from '../../messages/vi.json';
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
+  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
+    values ? `${key} ${JSON.stringify(values)}` : key,
+}));
+const listDashboard = vi.hoisted(() => vi.fn());
+vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/internal-api')>()),
+  listWorkspaceGroupReportDashboard: listDashboard,
+}));
+vi.mock('@/app/[locale]/[wsId]/reports/report-month-select', () => ({
+  ReportMonthSelect: ({ value }: { value: string }) => <span>{value}</span>,
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
   usePathname: () => '/workspace-1/users/reports/new',
@@ -16,9 +34,12 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
+import { duplicateReportMessage } from '@/app/[locale]/[wsId]/users/reports/[reportId]/hooks/duplicate-report-message';
 import { useReportMutations } from '@/app/[locale]/[wsId]/users/reports/[reportId]/hooks/use-report-mutations';
 import { useSetReportMonth } from '@/app/[locale]/[wsId]/users/reports/[reportId]/hooks/use-set-report-month';
 import { useNewReportMonth } from '@/app/[locale]/[wsId]/users/reports/[reportId]/report-month-field';
+import { NewReportMonthField } from '@/app/[locale]/[wsId]/users/reports/[reportId]/new-report-month-field';
+import { toast } from '@tuturuuu/ui/sonner';
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -108,6 +129,176 @@ it('titles a new report written on 2 Nov for October and follows a month change'
   }
 });
 
+describe('a duplicate report names the month it collides on', () => {
+  const create = async (reportMonth?: string) => {
+    const { result } = renderHook(
+      () =>
+        useReportMutations({
+          wsId: 'workspace-1',
+          report: { user_id: 'student-1', group_id: 'group-1' },
+          isNew: true,
+          reportMonth,
+        }),
+      { wrapper }
+    );
+    await act(async () => {
+      await result.current.createMutation
+        .mutateAsync({ title: 'Báo cáo 10/2026', content: 'a', feedback: 'b' })
+        .catch(() => undefined);
+    });
+  };
+  const conflict = (body: unknown) =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+          status: 409,
+        })
+      )
+    );
+
+  it('names the cadence kind and the month of a period collision', async () => {
+    conflict({
+      message: 'Duplicate report exists',
+      code: 'REPORT_PERIOD_EXISTS',
+      cadence: 'monthly',
+      period_start: '2026-10-01',
+      period_end: '2026-10-31',
+    });
+    await create('2026-10');
+    expect(toast.error).toHaveBeenCalledWith(
+      'ws-reports.report_period_exists {"cadence":"reports-hub.monthly","month":"10/2026"}'
+    );
+  });
+
+  it('uses the month being created when the body omits its period', async () => {
+    conflict({
+      message: 'Duplicate report exists',
+      code: 'REPORT_PERIOD_EXISTS',
+    });
+    await create('2026-09');
+    expect(toast.error).toHaveBeenCalledWith(
+      'ws-reports.report_period_exists {"cadence":"reports-hub.monthly","month":"09/2026"}'
+    );
+  });
+
+  it.each([
+    ['a title collision', { code: 'REPORT_TITLE_EXISTS' }],
+    ['a body without a code', { message: 'Duplicate report exists' }],
+    ['a body that is not JSON', 'not json'],
+  ])('keeps the generic message for %s', async (_name, body) => {
+    conflict(body);
+    await create('2026-10');
+    expect(toast.error).toHaveBeenCalledWith(
+      'ws-reports.duplicate_report_exists'
+    );
+  });
+});
+
+describe('the new report form', () => {
+  const reportsKey = [
+    'ws',
+    'workspace-1',
+    'group',
+    'group-1',
+    'user',
+    'student-1',
+    'reports',
+  ];
+  const renderField = (month: string, title = 'Báo cáo 10/2026') => {
+    const client = new QueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <NewReportMonthField
+          anchor="2026-10"
+          groupId="group-1"
+          month={month}
+          title={title}
+          userId="student-1"
+          wsId="workspace-1"
+          onChange={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    return client;
+  };
+  beforeEach(() =>
+    listDashboard.mockResolvedValue({
+      reports: [
+        {
+          cadence: 'monthly',
+          period_start: '2026-10-01',
+          period_end: '2026-10-31',
+        },
+        // Not a whole month: the create route would not reject it.
+        {
+          cadence: 'monthly',
+          period_start: '2026-09-05',
+          period_end: '2026-09-30',
+        },
+        {
+          cadence: 'weekly',
+          period_start: '2026-08-01',
+          period_end: '2026-08-31',
+        },
+      ],
+    })
+  );
+
+  it('shows the title that will be saved', () => {
+    renderField('2026-11');
+    expect(
+      screen.getByText('report_title_sent {"title":"Báo cáo 10/2026"}')
+    ).toBeTruthy();
+  });
+
+  it('warns, naming the month, when the student already has a report for it', async () => {
+    renderField('2026-10');
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'report_month_exists {"month":"10/2026"}'
+    );
+    expect(listDashboard).toHaveBeenCalledWith({
+      workspaceId: 'workspace-1',
+      groupId: 'group-1',
+      userId: 'student-1',
+    });
+  });
+
+  it.each(['2026-11', '2026-09', '2026-08'])(
+    'does not warn for %s once the reports have loaded',
+    async (month) => {
+      const client = renderField(month);
+      await waitFor(() =>
+        expect(client.getQueryState(reportsKey)?.status).toBe('success')
+      );
+      await act(async () => {});
+      expect(screen.queryByRole('status')).toBeNull();
+    }
+  );
+});
+
+describe('the cadence label inside the duplicate message', () => {
+  const body = {
+    code: 'REPORT_PERIOD_EXISTS',
+    cadence: 'monthly',
+    period_start: '2026-10-01',
+  };
+  const labels = (monthly: string) =>
+    ((key: string, values?: Record<string, string | number>) =>
+      key === 'reports-hub.monthly'
+        ? monthly
+        : `${key} ${JSON.stringify(values)}`) as Parameters<
+      typeof duplicateReportMessage
+    >[1];
+  it.each([
+    ['en', 'Monthly', 'monthly'],
+    ['vi', 'Hàng tháng', 'hàng tháng'],
+  ])('is lowercased for %s', (locale, label, lowered) => {
+    expect(duplicateReportMessage(body, labels(label), undefined, locale)).toBe(
+      `ws-reports.report_period_exists {"cadence":"${lowered}","month":"10/2026"}`
+    );
+  });
+});
+
 describe('report month strings', () => {
   const hub = [
     'title_month_label',
@@ -125,6 +316,10 @@ describe('report month strings', () => {
   const reports = [
     'report_month',
     'report_month_estimated',
+    'report_month_exists',
+    'report_period_exists',
+    'report_title_sent',
+    'duplicate_report_exists',
     'save_report_month',
     'report_month_saved',
   ];

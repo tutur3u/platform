@@ -88,6 +88,11 @@ vi.mock(
   })
 );
 
+vi.mock(
+  '@/app/[locale]/[wsId]/users/reports/[reportId]/hooks/use-existing-report-months',
+  () => ({ useExistingReportMonths: () => ({ data: undefined }) })
+);
+
 vi.mock('@tuturuuu/ui/custom/report-preview', () => ({
   default: () => <div data-testid="report-preview" />,
 }));

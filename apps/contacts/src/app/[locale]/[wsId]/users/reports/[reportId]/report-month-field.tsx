@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ReportMonthSelect } from '../../../reports/report-month-select';
 import type { UserReport } from './hooks/use-report-mutations';
+import { NewReportMonthField } from './new-report-month-field';
 import { useSetReportMonth } from './hooks/use-set-report-month';
 
 type TitleForm = {
@@ -63,26 +64,25 @@ export function ReportMonthField({
 }: {
   canApprove: boolean;
   canUpdate: boolean;
-  form: TitleForm;
+  form: TitleForm & { watch: (name: 'title') => string };
   isNew: boolean;
   newMonth: ReturnType<typeof useNewReportMonth>;
   report: UserReport;
   wsId: string;
 }) {
-  const t = useTranslations('ws-reports');
   const zone = getBrowserTimezone();
   const anchor = defaultReportMonth(Date.now(), zone);
   if (isNew)
     return (
-      <label className="mb-3 grid gap-1.5 text-sm">
-        <span className="font-medium">{t('report_month')}</span>
-        <ReportMonthSelect
-          anchor={anchor}
-          ariaLabel={t('report_month')}
-          value={newMonth.month}
-          onChange={(month) => newMonth.change(month, form)}
-        />
-      </label>
+      <NewReportMonthField
+        anchor={anchor}
+        groupId={report.group_id}
+        month={newMonth.month}
+        title={form.watch('title') ?? ''}
+        userId={report.user_id}
+        wsId={wsId}
+        onChange={(month) => newMonth.change(month, form)}
+      />
     );
   const current = report.id ? resolveReportMonth(report, zone) : null;
   if (!current || report.cadence !== 'monthly') return null;

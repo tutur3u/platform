@@ -192,14 +192,29 @@ that month or the first days of the next one.
   for these service-role writes. No new table or migration.
 - **One report per month.** A create for a student, class and month that
   already has a report returns 409; so does a unique-constraint race on insert.
+  Both answers carry `message: "Duplicate report exists"` and add a `code`:
+  `REPORT_PERIOD_EXISTS` (with `cadence`, `period_start` and `period_end`) when
+  the cadence and period match, `REPORT_TITLE_EXISTS` when the title is already
+  used for the student and class (a title-only check, or the unique index on a
+  request that carried a period). The body echoes no name, id or title. The
+  Contacts editor maps the code to a message naming the cadence kind and the
+  month (`MM/YYYY`), and falls back to the generic message when the body has no
+  code. The teach course report route keeps its own 409 without a code.
+- **New report form.** The month field shows the title that will be saved and
+  warns, naming the month, when the student already has a monthly report for the
+  selected month in this class. The warning reads the student's reports in the
+  class (a saved period spanning exactly that month) and does not disable
+  saving: the create route stays authoritative, and the list can lag a report
+  created elsewhere.
 
 Regression coverage: `report-month.test.ts`, `report-period-filter.test.ts`,
 `report-month-scope.test.ts`, `report-summary-scope.test.ts`,
-`report-month-edit.test.ts`,
+`report-month-edit.test.ts` (409 codes and no echoed identifiers),
 `explicit-approval.test.ts` (users-core);
 `periodic-report-filters.test.ts`, `periodic-reports-panel-counts.test.tsx`,
-`periodic-report-row-month.test.tsx`, `report-month.test.tsx`,
-`editable-report-preview-reset.test.tsx` (contacts).
+`periodic-report-row-month.test.tsx`, `report-month.test.tsx` (409 message
+mapping and the form warning), `editable-report-preview-reset.test.tsx`
+(contacts).
 
 Manual schedules create an editable draft at the start of the period. AI
 schedules generate after the period closes. The default delivery target is

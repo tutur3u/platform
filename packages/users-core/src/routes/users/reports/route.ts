@@ -65,6 +65,20 @@ const CreateReportSchema = z.object({
     .optional(),
 });
 
+/**
+ * Bodies of the 409 answers to a create. `code` lets a client name the cause;
+ * neither body carries a name, id or title.
+ */
+const DUPLICATE_REPORT_MESSAGE = 'Duplicate report exists';
+const DUPLICATE_REPORT_PERIOD = {
+  message: DUPLICATE_REPORT_MESSAGE,
+  code: 'REPORT_PERIOD_EXISTS',
+} as const;
+const DUPLICATE_REPORT_TITLE = {
+  message: DUPLICATE_REPORT_MESSAGE,
+  code: 'REPORT_TITLE_EXISTS',
+} as const;
+
 const ListReportsSchema = z.object({
   stage: z.enum(PERIODIC_REPORT_STAGES).optional(),
   category: z.enum(DELIVERY_CATEGORIES).optional(),
@@ -536,7 +550,14 @@ export async function POST(request: Request, { params }: Params) {
     const existing = await existingQuery.limit(1).maybeSingle();
     if (existing.data) {
       return NextResponse.json(
-        { message: 'Duplicate report exists' },
+        parsed.data.period_start && parsed.data.period_end
+          ? {
+              ...DUPLICATE_REPORT_PERIOD,
+              cadence: parsed.data.cadence,
+              period_start: parsed.data.period_start,
+              period_end: parsed.data.period_end,
+            }
+          : DUPLICATE_REPORT_TITLE,
         { status: 409 }
       );
     }
@@ -557,11 +578,10 @@ export async function POST(request: Request, { params }: Params) {
       .select('id')
       .single();
     // A concurrent create or a title already used for this student and class.
+    // The unique index is on the title, so a request that carried a period
+    // reports the title collision; the period collision is caught above.
     if (result.error?.code === '23505')
-      return NextResponse.json(
-        { message: 'Duplicate report exists' },
-        { status: 409 }
-      );
+      return NextResponse.json(DUPLICATE_REPORT_TITLE, { status: 409 });
     if (result.error) throw result.error;
     return NextResponse.json(result.data);
   } catch (error) {

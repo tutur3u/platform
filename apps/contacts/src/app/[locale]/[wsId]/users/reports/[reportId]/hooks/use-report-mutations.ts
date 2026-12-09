@@ -8,7 +8,8 @@ import type { WorkspaceUserReport } from '@tuturuuu/types';
 import { toast } from '@tuturuuu/ui/sonner';
 import { reportMonthBounds } from '@tuturuuu/users-core/features/reports/report-month';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { duplicateReportMessage } from './duplicate-report-message';
 import {
   createReportQueryInvalidator,
   useReportApproval,
@@ -56,6 +57,7 @@ export function useReportMutations({
   canApproveReports?: boolean;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -119,7 +121,8 @@ export function useReportMutations({
 
       if (!response.ok) {
         if (response.status === 409) {
-          throw new Error(t('ws-reports.duplicate_report_exists'));
+          const body = await response.json().catch(() => null);
+          throw new Error(duplicateReportMessage(body, t, reportMonth, locale));
         }
         const data = await response.json();
         throw new Error(data.message || t('ws-reports.failed_create_report'));
@@ -188,8 +191,7 @@ export function useReportMutations({
       const error = err as { code?: string; message?: string };
       const isDuplicate =
         error?.code === '23505' ||
-        error?.message?.includes('duplicate key value') ||
-        error?.message === t('ws-reports.duplicate_report_exists');
+        error?.message?.includes('duplicate key value');
 
       toast.error(
         isDuplicate
