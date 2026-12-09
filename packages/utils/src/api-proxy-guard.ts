@@ -14,10 +14,7 @@ import { trustLookupKeys } from './api-proxy-trust-keys';
 import { AUTH_PROXY_ROUTE_POLICIES } from './api-proxy-auth-policies';
 import { guardApiProxyContentLength } from './api-proxy-body';
 import { guardAdmittedApiProxyContent } from './api-proxy-content';
-import {
-  edgeTrustEnabled,
-  verifiedSessionActorEnabled,
-} from './api-proxy-guard-flags';
+import { edgeTrustEnabled } from './api-proxy-guard-flags';
 
 export { clearApiProxyGuardLimiterCache } from './api-proxy-rate-limiters';
 
@@ -46,7 +43,7 @@ import { guardRejection } from './guard-rejection';
 import { parsePositiveIntEnv } from './positive-int-env';
 import { guardOfflineDownloadRequest } from './offline-download-guard';
 import { buildProxyRateLimitRejection } from './proxy-rate-limit-rejection';
-import { enforceRequiredMfaRequest } from './required-mfa-runtime';
+import { verifyProxyAssurance } from './api-proxy-assurance';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -108,6 +105,8 @@ export type GuardOptions = {
   sessionActorTargetApps?: readonly string[];
   /** Verifies a server-signed guest session; see `api-proxy-guest-budget`. */
   resolveGuestActor?: GuestActorResolver;
+  /** `web`: a keyless satellite leaves assurance to Web; see api-proxy-assurance. */
+  assuranceAuthority?: 'local' | 'web';
 };
 
 const GENERIC_SUPABASE_AUTH_COOKIE_NAME_PATTERN =
@@ -882,27 +881,16 @@ export async function guardApiProxyRequest(
   req: NextRequest,
   options: GuardOptions
 ): Promise<NextResponse | null> {
-  let bearerActor: string | null = null;
-  let sessionActor: string | null = null;
-  if (!isTrustedProxyBypassForRequest(req)) {
-    const assurance = await enforceRequiredMfaRequest(
-      req,
-      options.useVerifiedBearerActor
-        ? (userId) => {
-            bearerActor = userId;
-          }
-        : undefined,
-      verifiedSessionActorEnabled()
-        ? {
-            onVerifiedSessionActor: (userId) => {
-              sessionActor = userId;
-            },
-            sessionActorTargetApps: options.sessionActorTargetApps,
-          }
-        : undefined
-    );
-    if (assurance) return assurance;
-  }
+  const {
+    response: assurance,
+    bearerActor,
+    sessionActor,
+  } = await verifyProxyAssurance(
+    req,
+    options,
+    isTrustedProxyBypassForRequest(req)
+  );
+  if (assurance) return assurance;
   // Rate limits key either verified actor; offline admission keys a session
   // partition on the Bearer credential, so only a Bearer actor may open it.
   const authenticatedActor: string | null = bearerActor ?? sessionActor;

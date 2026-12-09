@@ -7,6 +7,7 @@ import {
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
+import { isToolsLocalApiPath } from './lib/local-api-paths';
 import { BASE_URL, LOCALE_COOKIE_NAME } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';
 
@@ -61,6 +62,11 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (request.nextUrl.pathname.startsWith('/api')) {
     const guardResponse = await guardApiProxyRequest(request, {
       prefixBase: 'proxy:tools:api',
+      // Tools holds no admin credential. Forwarded paths are verified by Web;
+      // tools-local routes keep the local check and fail closed.
+      assuranceAuthority: isToolsLocalApiPath(request.nextUrl.pathname)
+        ? 'local'
+        : 'web',
     });
 
     return guardResponse ?? NextResponse.next();
