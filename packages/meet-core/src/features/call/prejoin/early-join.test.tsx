@@ -233,3 +233,33 @@ it('leaves a Meetings-page entry alone for a guest', () => {
   expect(optimisticMeetings.read()?.joinRequested).toBe(true);
   expect(screen.queryByText(call.presence_only)).toBeNull();
 });
+
+it('shows the participants placeholder only while the room is being reached', () => {
+  const view = (guest: boolean) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <PrejoinProvider
+          info={{
+            meetingId: MEETING,
+            meetingName: 'Weekly sync',
+            displayName: guest ? 'Guest' : 'Linh Tran',
+            leaveHref: '/',
+            guest,
+          }}
+        >
+          <PrejoinConnecting />
+        </PrejoinProvider>
+      </NextIntlClientProvider>
+    );
+  const placeholder = () =>
+    document.querySelector('[data-slot="loading-region"]');
+  // A member reaches the room only after Join, so nothing would fill it.
+  view(false);
+  expect(placeholder()).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: call.join_now }));
+  expect(placeholder()).not.toBeNull();
+  cleanup();
+  // A guest's admission flow is already reaching the room.
+  view(true);
+  expect(placeholder()).not.toBeNull();
+});

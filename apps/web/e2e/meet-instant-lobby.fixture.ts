@@ -127,3 +127,27 @@ test('New meeting opens an interactive pre-join stage at once', async ({
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// A member's stage before Join opens no room session, so nothing can fill the
+// participants line: it stays an empty row of the same height instead of a
+// loading placeholder that never resolves. Pressing Join starts reaching the
+// room, and only then does the placeholder show, in the same row.
+for (const width of WIDTHS)
+  test(`a member's resting pre-join stage shows no endless placeholder (${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/?ui=sorbet&view=lobby&state=resting');
+    const join = page.getByRole('button', { name: 'Join now' });
+    await expect(join).toBeEnabled();
+    const placeholder = page.locator('form [data-slot="loading-region"]');
+    const resting = await boxes(page);
+    await page.waitForTimeout(3000);
+    await expect(placeholder).toHaveCount(0);
+    expect(resting.summary?.[3]).toBe(24);
+    await join.click();
+    await expect(placeholder).toHaveCount(1);
+    const pressed = await boxes(page);
+    expect(pressed.summary).toEqual(resting.summary);
+    expect(pressed.join).toEqual(resting.join);
+  });

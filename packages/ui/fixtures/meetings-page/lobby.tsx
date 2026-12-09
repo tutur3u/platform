@@ -1,5 +1,6 @@
 import { ConnectedPrejoin } from '../../../meet-core/src/features/call/prejoin/connected-prejoin';
 import { OptimisticMeetingLobby } from '../../../meet-core/src/features/call/prejoin/optimistic-meeting-lobby';
+import { PrejoinConnecting } from '../../../meet-core/src/features/call/prejoin/prejoin-connecting';
 import {
   PrejoinProvider,
   usePrejoin,
@@ -7,9 +8,10 @@ import {
 import type { MeetRoomController } from '../../../meet-core/src/features/call/lib/room-controller';
 
 /**
- * The instant-meeting pre-join stage in its two states: `skeleton` (the
- * meeting is still being created) and `ready` (the room answered), so the
- * geometry test can compare them and screenshots can show both.
+ * The instant-meeting pre-join stage in its states: `skeleton` (the meeting
+ * is still being created), `ready` and `populated` (the room answered) and
+ * `resting` (a member's stage before Join, which opens no room session), so
+ * the geometry test can compare them and screenshots can show each.
  */
 const noop = () => {};
 const asyncNoop = async () => {};
@@ -64,6 +66,19 @@ function Ready({ populated }: { populated: boolean }) {
 }
 
 export function LobbyFixture({ state }: { state: string | null }) {
+  if (state === 'resting')
+    return (
+      <PrejoinProvider
+        info={{
+          meetingId: 'fixture',
+          meetingName: identity.title,
+          displayName: identity.displayName,
+          leaveHref: '/',
+        }}
+      >
+        <PrejoinConnecting />
+      </PrejoinProvider>
+    );
   if (state === 'ready' || state === 'populated')
     return (
       <PrejoinProvider

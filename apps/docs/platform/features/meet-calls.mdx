@@ -1065,6 +1065,13 @@ The guest join regression tests cover both choices in the V2 layout.
 | Device permission pending at admission | The relevant microphone or camera choice and one Join button. The guest can finish the browser permission request or join with that device off. The verified fields stay in the summary unless the guest opens Edit. |
 | Denied | “The host didn’t let you in.” |
 
+The line under the meeting title lists who is already in the call (“No one else
+is here yet” or avatars with a count). A signed-in member's stage opens no room
+session until **Join now**, so before Join that line is an empty row of the same
+height. After Join, and for a guest whose request is reaching the room, it shows
+a loading placeholder until the room answers, then the people inside. Coverage:
+`early-join.test.tsx` and `apps/web/e2e/meet-instant-lobby.fixture.ts`.
+
 The guest request carries the selected device preferences through the page
 refresh. A returning guest without saved preferences starts muted with the
 camera off. The browser waits for an admitted state from signaling before
