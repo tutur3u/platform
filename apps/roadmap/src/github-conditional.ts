@@ -1,8 +1,12 @@
 import type { LedgerContext } from './activity-ledger.ts';
 
 const PREFIX = 'http:';
-/** Bodies above this size are not kept, so storage writes stay bounded. */
-const BODY_LIMIT = 1_000_000;
+/**
+ * Bodies above this many UTF-8 bytes are not kept, so a stored row stays well
+ * under the Durable Object value limit and storage writes stay bounded.
+ */
+const BODY_LIMIT = 500_000;
+const encoder = new TextEncoder();
 
 type Entry = { etag: string; body: string };
 
@@ -21,6 +25,17 @@ function revalidated(url: string) {
 export function conditionalReads({ store, commit }: LedgerContext) {
   const touched = new Set<string>();
   const key = (url: string) => `${PREFIX}${url}`;
+  /**
+   * The cache only saves quota, so a refused or failed write is logged and the
+   * slot carries on with the reply it already holds instead of failing.
+   */
+  const keep = (write: () => void) => {
+    try {
+      commit(write);
+    } catch (error) {
+      console.warn('roadmap.refresh.cache_write_failed', String(error));
+    }
+  };
   return {
     headers(url: string): Record<string, string> {
       if (!revalidated(url)) return {};
@@ -42,10 +57,10 @@ export function conditionalReads({ store, commit }: LedgerContext) {
       const etag = response.headers.get('etag');
       if (!response.ok || !etag) return response;
       const body = await response.text();
-      if (body.length <= BODY_LIMIT) {
+      if (encoder.encode(body).byteLength <= BODY_LIMIT) {
         touched.add(key(url));
         if (store.get<Entry>(key(url))?.etag !== etag)
-          commit(() => store.put<Entry>(key(url), { etag, body }));
+          keep(() => store.put<Entry>(key(url), { etag, body }));
       }
       return new Response(body, {
         status: response.status,
@@ -58,7 +73,7 @@ export function conditionalReads({ store, commit }: LedgerContext) {
         .map(([name]) => name)
         .filter((name) => !touched.has(name));
       if (stale.length)
-        commit(() => {
+        keep(() => {
           for (const name of stale) store.delete(name);
         });
     },
