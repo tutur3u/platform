@@ -36,12 +36,12 @@ describe('coordination secret resolution', () => {
     ).toEqual({ accepted: [current, next], signing: current });
   });
 
-  it('signs with the slot only for signer=next and still accepts the current secret', () => {
+  it('signs with the slot only for the literal signer next and still accepts the current secret', () => {
     expect(
       resolveCoordinationSecrets(
         env({
           APP_COORDINATION_TOKEN_NEXT_SECRET: next,
-          APP_COORDINATION_TOKEN_SIGNER: ' Next ',
+          APP_COORDINATION_TOKEN_SIGNER: 'next',
         })
       )
     ).toEqual({ accepted: [next, current], signing: next });
@@ -92,6 +92,43 @@ describe('coordination secret resolution', () => {
           })
         )
       ).toBeNull();
+    }
+  });
+
+  it('refuses a signer that is not exactly current or next, without normalizing it', () => {
+    for (const signer of [
+      'NEXT',
+      'Next',
+      ' next',
+      'next ',
+      ' Next ',
+      'next\n',
+      'current ',
+      'CURRENT',
+      ' ',
+      '\t',
+    ]) {
+      expect(
+        resolveCoordinationSecrets(
+          env({
+            APP_COORDINATION_TOKEN_NEXT_SECRET: next,
+            APP_COORDINATION_TOKEN_SIGNER: signer,
+          })
+        )
+      ).toBeNull();
+    }
+  });
+
+  it('treats an unset or empty signer as current', () => {
+    for (const signer of [undefined, '']) {
+      expect(
+        resolveCoordinationSecrets(
+          env({
+            APP_COORDINATION_TOKEN_NEXT_SECRET: next,
+            APP_COORDINATION_TOKEN_SIGNER: signer,
+          })
+        )
+      ).toEqual({ accepted: [current, next], signing: current });
     }
   });
 
