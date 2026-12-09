@@ -374,7 +374,7 @@ test('upload and live verification accept reordered compatibility flags', async 
 
 test('an upload that prints more than the default stdio cap still succeeds', async (t) => {
   const { provider, target, candidate, upload } = providerFixture(t, {
-    uploaderOutputBytes: 2 * 1024 * 1024,
+    uploaderOutputBytes: 8 * 1024 * 1024,
   });
   const before = await provider.snapshot(target);
   const uploaded = await upload(before);
