@@ -122,6 +122,9 @@ const SETTINGS_KEYS = [
  * Public settings project the latest upload. A failed run that rolled back
  * can leave an inactive candidate as that upload. Verify that its metadata
  * matches a newer Vinext candidate of this family built on the serving version.
+ * Every element of an inactive chain must match the serving version and its own
+ * seal, but only the top element is the latest upload the public settings
+ * show: pass `latest: false` for the others.
  */
 export function assertSettingsProjection({
   family,
@@ -130,6 +133,7 @@ export function assertSettingsProjection({
   projected,
   settings,
   scriptSettings,
+  latest = true,
 }) {
   let projectedSha = currentSha;
   if (projected.id !== current.id) {
@@ -168,44 +172,47 @@ export function assertSettingsProjection({
       { version: current, sha: currentSha },
       projected
     );
-    assert.deepEqual(
-      Object.keys(settings ?? {}).sort(),
-      SETTINGS_KEYS,
-      'Unexpected public settings'
-    );
-    const runtime = normalizeCompatibilityFlags(
-      current.resources.script_runtime
-    );
-    assert.deepEqual(
-      {
-        bindings: bindingMap(settings.bindings),
-        compatibility_date: settings.compatibility_date,
-        compatibility_flags:
-          normalizeCompatibilityFlags(settings).compatibility_flags,
-        usage_model: settings.usage_model,
-        logpush: settings.logpush,
-        observability: settings.observability,
-        tags: settings.tags,
-        tail_consumers: settings.tail_consumers,
-      },
-      {
-        bindings: bindingMap(projected.resources.bindings),
-        compatibility_date: runtime.compatibility_date,
-        compatibility_flags: runtime.compatibility_flags,
-        usage_model: runtime.usage_model,
-        logpush: scriptSettings.logpush,
-        observability: scriptSettings.observability,
-        tags: scriptSettings.tags ?? [],
-        tail_consumers: scriptSettings.tail_consumers ?? [],
-      },
-      'Latest upload settings drift from the serving version'
-    );
+    if (latest) {
+      assert.deepEqual(
+        Object.keys(settings ?? {}).sort(),
+        SETTINGS_KEYS,
+        'Unexpected public settings'
+      );
+      const runtime = normalizeCompatibilityFlags(
+        current.resources.script_runtime
+      );
+      assert.deepEqual(
+        {
+          bindings: bindingMap(settings.bindings),
+          compatibility_date: settings.compatibility_date,
+          compatibility_flags:
+            normalizeCompatibilityFlags(settings).compatibility_flags,
+          usage_model: settings.usage_model,
+          logpush: settings.logpush,
+          observability: settings.observability,
+          tags: settings.tags,
+          tail_consumers: settings.tail_consumers,
+        },
+        {
+          bindings: bindingMap(projected.resources.bindings),
+          compatibility_date: runtime.compatibility_date,
+          compatibility_flags: runtime.compatibility_flags,
+          usage_model: runtime.usage_model,
+          logpush: scriptSettings.logpush,
+          observability: scriptSettings.observability,
+          tags: scriptSettings.tags ?? [],
+          tail_consumers: scriptSettings.tail_consumers ?? [],
+        },
+        'Latest upload settings drift from the serving version'
+      );
+    }
   }
-  assert.deepEqual(
-    settings?.annotations,
-    projected.annotations,
-    'Latest version and settings differ'
-  );
+  if (latest)
+    assert.deepEqual(
+      settings?.annotations,
+      projected.annotations,
+      'Latest version and settings differ'
+    );
   return projectedSha;
 }
 

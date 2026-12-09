@@ -248,9 +248,9 @@ export function leftoverChainChecks({
 export const acceptsLeftoverChain = (checks) =>
   CHAIN_CHECKS.every((name) => checks?.[name] === true);
 
-function projects(element, context) {
+function projects(element, context, latest) {
   try {
-    assertSettingsProjection({ ...context, projected: element });
+    assertSettingsProjection({ ...context, projected: element, latest });
     return true;
   } catch {
     return false;
@@ -298,8 +298,9 @@ export async function assertLeftoverSource(options) {
   try {
     for (const id of chain) proof.elements.push(await options.readVersion(id));
     // assertSettingsProjection runs assertCandidate against serving.
+    // Only the top element is the latest upload the public settings project.
     proof.projections = proof.elements.map((element) =>
-      projects(element, context)
+      projects(element, context, element.id === chain.at(-1))
     );
     phase = 'recent';
     proof.recent = await options.recent(chain.length + 1);
