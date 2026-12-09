@@ -49,6 +49,10 @@ const MESSAGE_SHA = / ([0-9a-f]{40})$/u;
  * ancestor of (or equal to) the production head being published, and the seal
  * run's `created_at` comes from that verified Actions read. Any failure,
  * including an expired or non-attesting seal artifact, stops the run.
+ *
+ * The dispatch seal (`seal_run_id`) is never implied: a chain element built
+ * from it is proven only when its run ID is also listed here, and then goes
+ * through this same verification into its own directory.
  */
 export function prepareLeftoverSeals(runIds, { sha, directory, gh, verify }) {
   if (runIds.length === 0) return {};

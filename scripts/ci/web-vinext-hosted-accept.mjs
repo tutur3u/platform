@@ -36,9 +36,12 @@ export const READ_FAILURES = new Set([
 const ENTRY = 'index.mjs';
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN_ID = /^[1-9]\d{0,19}$/u;
-// A family names at most this many leftovers, bottom to top.
-export const MAX_LEFTOVER_CHAIN = 2;
-const MAX_LEFTOVER_SEALS = 2;
+// A family names at most this many leftovers, bottom to top: two undeployed
+// leftovers and the candidate a failed publish left on top of them.
+export const MAX_LEFTOVER_CHAIN = 3;
+// At most one seal per chain element. Every seal, including the seal of this
+// dispatch when the top element was built from it, is listed explicitly.
+export const MAX_LEFTOVER_SEALS = 3;
 
 /**
  * Parses `accept_leftovers`: comma-separated `<family>=<version uuid>` pairs,
@@ -77,8 +80,9 @@ export function parseAcceptLeftovers(input, families) {
 }
 
 /**
- * Parses `leftover_seal_run_ids`: comma-separated, distinct seal run IDs that
- * a named leftover chain was uploaded from. Empty input names none.
+ * Parses `leftover_seal_run_ids`: at most `MAX_LEFTOVER_SEALS` comma-separated,
+ * distinct seal run IDs that a named leftover chain was uploaded from. Empty
+ * input names none.
  */
 export function parseLeftoverSealRunIds(input) {
   const text = String(input ?? '').trim();

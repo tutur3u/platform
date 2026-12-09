@@ -28,6 +28,9 @@ const CHAIN = `${NAMED}+${OTHER}`;
 const SEAL_RUN = '48039001776';
 const LEFTOVER_RUN = '47912778022';
 const LETTERED = 'abcdef00-0000-4000-8000-00000000000a';
+const THIRD = '00000000-0000-4000-8000-0000000000c3';
+const FOURTH = '00000000-0000-4000-8000-0000000000c4';
+const CHAIN3 = `${CHAIN}+${THIRD}`;
 const HEAD = 'f'.repeat(40);
 const REFUSED_SEAL = new RegExp(LEFTOVER_SEAL_REFUSED, 'u');
 const dispatch = {
@@ -38,7 +41,7 @@ const dispatch = {
   VINEXT_LEFTOVER_SEAL_RUN_IDS: LEFTOVER_RUN,
 };
 
-test('accept_leftovers parses bottom-to-top chains of at most two versions', () => {
+test('accept_leftovers parses bottom-to-top chains of at most three versions', () => {
   const families = ['api-ops', 'dashboard'];
   const parsed = parseAcceptLeftovers(
     ` api-ops=${NAMED}, dashboard=${CHAIN}`,
@@ -49,8 +52,12 @@ test('accept_leftovers parses bottom-to-top chains of at most two versions', () 
     formatAcceptLeftovers(parsed),
     `api-ops=${NAMED},dashboard=${CHAIN}`
   );
+  assert.deepEqual(parseAcceptLeftovers(`dashboard=${CHAIN3}`, families), {
+    dashboard: CHAIN3,
+  });
   for (const invalid of [
-    `dashboard=${CHAIN}+${'0'.repeat(8)}-0000-4000-8000-000000000003`,
+    `dashboard=${CHAIN3}+${FOURTH}`,
+    `dashboard=${CHAIN}+${NAMED}`,
     `dashboard=${NAMED}+${NAMED}`,
     `dashboard=${NAMED}+`,
     `dashboard=+${NAMED}`,
@@ -62,7 +69,7 @@ test('accept_leftovers parses bottom-to-top chains of at most two versions', () 
   }
 });
 
-test('leftover_seal_run_ids parses at most two distinct numeric run ids', () => {
+test('leftover_seal_run_ids parses at most three distinct numeric run ids', () => {
   assert.deepEqual(parseLeftoverSealRunIds(''), []);
   assert.deepEqual(parseLeftoverSealRunIds(` ${LEFTOVER_RUN} `), [
     LEFTOVER_RUN,
@@ -71,9 +78,11 @@ test('leftover_seal_run_ids parses at most two distinct numeric run ids', () => 
     LEFTOVER_RUN,
     `${SEAL_RUN}1`,
   ]);
+  assert.deepEqual(parseLeftoverSealRunIds('1,2,3'), ['1', '2', '3']);
   for (const invalid of [
     `${LEFTOVER_RUN},${LEFTOVER_RUN}`,
-    '1,2,3',
+    `1,2,${LEFTOVER_RUN},${LEFTOVER_RUN}`,
+    '1,2,3,4',
     '0',
     `${LEFTOVER_RUN},`,
     'abc',
@@ -108,6 +117,22 @@ test('chain admission carries over every accept_leftovers refusal', () => {
     );
   }
   assert.throws(() => acceptLeftoversInput(dispatch, ['api-ops']));
+  // A chain of three still needs its seals, and accepts three of them.
+  const three = { ...dispatch, VINEXT_ACCEPT_LEFTOVERS: `dashboard=${CHAIN3}` };
+  assert.throws(
+    () =>
+      acceptLeftoversInput({ ...three, VINEXT_LEFTOVER_SEAL_RUN_IDS: '' }, [
+        'dashboard',
+      ]),
+    /A leftover chain requires leftover_seal_run_ids/u
+  );
+  const listed = `${LEFTOVER_RUN},47912778099,${SEAL_RUN}`;
+  assert.deepEqual(
+    leftoverSealRunIds({ ...three, VINEXT_LEFTOVER_SEAL_RUN_IDS: listed }, [
+      'dashboard',
+    ]),
+    [LEFTOVER_RUN, '47912778099', SEAL_RUN]
+  );
   // A single named version keeps working without leftover seals.
   assert.deepEqual(
     acceptLeftoversInput(
@@ -240,6 +265,60 @@ test('prepare stops on an expired, non-attesting, divergent or unreadable leftov
       REFUSED_SEAL
     );
   }
+});
+
+test('prepare verifies the dispatch seal only when it is listed, like any other seal', () => {
+  const MIDDLE_RUN = '47912778099';
+  const shas = { [LEFTOVER_RUN]: SHA, [MIDDLE_RUN]: 'b'.repeat(40) };
+  shas[SEAL_RUN] = HEAD;
+  const calls = [];
+  const gh = ([, path]) => {
+    calls.push(path);
+    const runId = /\/actions\/runs\/(\d+)$/u.exec(path)?.[1];
+    if (runId) return { display_title: `Web vinext families ${shas[runId]}` };
+    const compare = /\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/u.exec(
+      path
+    );
+    if (compare)
+      return { status: compare[1] === compare[2] ? 'identical' : 'ahead' };
+    return assert.fail(`Unexpected read ${path}`);
+  };
+  const seen = [];
+  const verify = (options) => {
+    seen.push(options);
+    return {
+      receipt: { families: { dashboard: { sealSha256: options.runId } } },
+      run: { id: Number(options.runId), created_at: '2026-12-08T03:30:00Z' },
+    };
+  };
+  const runIds = [LEFTOVER_RUN, MIDDLE_RUN, SEAL_RUN];
+  const options = { sha: HEAD, directory: '/work', gh, verify };
+  const { leftoverSeals } = prepareLeftoverSeals(runIds, options);
+  assert.deepEqual(
+    leftoverSeals.map((seal) => [seal.runId, seal.sha]),
+    runIds.map((runId) => [runId, shas[runId]])
+  );
+  assert.deepEqual(
+    seen.map((entry) => [entry.runId, entry.sha, entry.outDir]),
+    runIds.map((runId) => [
+      runId,
+      shas[runId],
+      join('/work', 'leftover-seals', runId),
+    ])
+  );
+  assert.ok(seen.every((entry) => entry.requireExactRunHead === true));
+  assert.ok(calls.includes(`repos/tutur3u/platform/compare/${HEAD}...${HEAD}`));
+  // Leaving the dispatch seal out verifies only the listed two.
+  seen.length = 0;
+  const two = prepareLeftoverSeals(runIds.slice(0, 2), options);
+  assert.equal(two.leftoverSeals.length, 2);
+  assert.deepEqual(
+    seen.map((entry) => entry.runId),
+    runIds.slice(0, 2)
+  );
+  // Two listed runs of one sha are still refused.
+  shas[MIDDLE_RUN] = HEAD;
+  assert.throws(() => prepareLeftoverSeals(runIds, options), REFUSED_SEAL);
 });
 
 test('preparePublish records leftover seals in the 0600 plan only when named', (t) => {

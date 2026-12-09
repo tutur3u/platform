@@ -172,7 +172,7 @@ test('a swapped chain order or a seal that is not listed is refused', () => {
   for (const name of ['sealTag', 'buildMessage', 'moduleBytes'])
     assert.equal(unlisted[name], false, name);
   for (const edit of [
-    (v) => (v.chain = [BOTTOM, TOP, EXTRA]),
+    (v) => (v.chain = [BOTTOM, TOP, EXTRA, OTHER]),
     (v) => (v.chain = [BOTTOM, BOTTOM]),
     (v) => (v.chain = [current.id, TOP]),
     (v) => (v.chain = []),
