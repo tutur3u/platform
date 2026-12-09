@@ -231,3 +231,48 @@ test('each element is proven against its own seal, not the dispatch seal', async
     assert.equal(evidence.checks.sealTag, false, id);
   }
 });
+
+test('a version-number gap at the middle or top of the chain is refused as not contiguous', async (t) => {
+  // The listing still shows exactly the chain above serving; only the
+  // numbers skip, as when a version between them no longer exists.
+  const gaps = {
+    middle: (versions) => {
+      versions[L2].number += 1;
+      versions[C].number += 1;
+    },
+    top: (versions) => {
+      versions[C].number += 1;
+    },
+    // Only the middle element is out of sequence; the bottom and top keep
+    // their own numbers.
+    'middle alone': (versions) => {
+      versions[L2].number += 1;
+    },
+  };
+  for (const [label, edit] of Object.entries(gaps)) {
+    const evidence = await refusal3(chain3Fixture(t, { edit }));
+    assert.deepEqual(evidence.chain, [L1, L2, C], label);
+    refusedBeforeModules(evidence, 'contiguous', `${label} gap`);
+  }
+});
+
+test('an element created before its own seal run is refused, the top included', async (t) => {
+  // Each time stays after the element below it and before this run started,
+  // so only the element's own seal-run bound fails.
+  const early = {
+    'top before the dispatch seal run': [C, '2026-12-08T03:20:00Z'],
+    'middle before its seal run': [L2, '2026-12-08T01:30:00Z'],
+    'bottom before its seal run': [L1, '2026-12-07T18:30:00Z'],
+  };
+  for (const [label, [id, createdOn]] of Object.entries(early)) {
+    const evidence = await refusal3(
+      chain3Fixture(t, {
+        edit: (versions) => (versions[id].metadata.created_on = createdOn),
+      })
+    );
+    refusedBeforeModules(evidence, 'createdInWindow', label);
+  }
+  assert.ok(
+    Date.parse('2026-12-08T03:20:00Z') < Date.parse(SEALS.dispatch.createdAt)
+  );
+});
