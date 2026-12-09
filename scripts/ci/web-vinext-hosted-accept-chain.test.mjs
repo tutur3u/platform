@@ -12,7 +12,6 @@ import {
   FAMILY,
   MODULE_BYTES,
   PRIOR,
-  providerFixture,
 } from './web-vinext-hosted-provider.fixture.mjs';
 import {
   INACTIVE_SECRETS,
@@ -23,12 +22,13 @@ import {
 import {
   BOTTOM,
   CHAIN,
-  CHAIN_WINDOW,
+  chainFixture,
   chainModuleReads,
   chainProof,
   chainSeals,
   element,
   EXTRA,
+  refusal,
   RUN_STARTED,
   SEAL_CREATED,
   TOP,
@@ -184,42 +184,6 @@ test('a swapped chain order or a seal that is not listed is refused', () => {
     );
   }
 });
-
-function chainFixture(t, { edit = () => {}, reads, projected, options } = {}) {
-  const bottom = element(BOTTOM);
-  const top = element(TOP);
-  edit({ bottom, top });
-  const latest = projected ?? top;
-  const fixture = providerFixture(t, {
-    baseline: serving,
-    projected: latest,
-    workerVersions: reads ?? chainModuleReads(),
-    providerOptions: {
-      acceptLeftovers: { [FAMILY]: CHAIN },
-      acceptWindow: CHAIN_WINDOW,
-      leftoverSeals: chainSeals(),
-      ...options,
-    },
-  });
-  const listed = [latest, top, bottom]
-    .filter((v, i, all) => all.findIndex((w) => w.id === v.id) === i)
-    .map((v) => v.id);
-  for (const map of [fixture.beforeUpload, fixture.afterUpload]) {
-    map.set(`versions/${bottom.id}`, bottom);
-    map.set(`versions/${top.id}`, top);
-  }
-  fixture.beforeUpload.set(
-    'versions?per_page=3',
-    fixture.versions(...listed.slice(0, 2), serving.id)
-  );
-  return { ...fixture, bottom, top };
-}
-
-const refusal = (fixture) =>
-  fixture.provider.snapshot(fixture.target).then(
-    () => assert.fail('the chain was accepted'),
-    (reason) => reason
-  );
 
 test('snapshot accepts a byte-proven two-element chain and the upload follows the top', async (t) => {
   const fixture = chainFixture(t);
