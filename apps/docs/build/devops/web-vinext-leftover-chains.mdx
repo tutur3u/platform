@@ -12,8 +12,8 @@ seal runs those versions came from:
 
 - `accept_leftovers` takes `<family>=<id1>+<id2>+<id3>`: at most three
   distinct full lowercase version ids per family, ordered bottom to top, from
-  the version directly above serving to the latest. A family may still name
-  one id; four ids are refused.
+  the version directly above serving to the latest. A single id is a chain
+  of one; four ids are refused.
 - `leftover_seal_run_ids` lists, comma-separated, at most three distinct seal
   run ids (successful Web vinext Families Build runs). It requires
   `accept_leftovers`, and any chain of more than one version requires it. A
