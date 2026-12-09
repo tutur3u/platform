@@ -2,7 +2,7 @@
 
 import type { DragEndEvent } from '@dnd-kit/core';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useDebouncedCallback } from 'use-debounce';
 
 import type { FormStudioInput } from '../schema';
@@ -118,14 +118,32 @@ export function useFormStudioSave({
     return error.message ?? t('toast.fix_validation_errors');
   };
 
+  // A create-mode editor stays mounted until router.replace lands. A second
+  // save, started while the first is in flight or after it returned an id,
+  // would POST the same section and question ids again and fail. The flag is
+  // set before the request and released only when it fails.
+  const createStartedRef = useRef(false);
+
   const performSave = useCallback(
     async (payload: FormStudioInput, isAutosave: boolean) => {
+      if (mode === 'create' && createStartedRef.current) {
+        return;
+      }
       const sanitizedPayload = sanitizeFormStudioPayloadForSave(payload);
       const normalizedPayload = ensureIdentifiers(sanitizedPayload);
       const variables = isAutosave
         ? { payload: normalizedPayload, isAutosave: true }
         : normalizedPayload;
-      const result = await saveMutation.mutateAsync(variables);
+      if (mode === 'create') {
+        createStartedRef.current = true;
+      }
+      let result: Awaited<ReturnType<typeof saveMutation.mutateAsync>>;
+      try {
+        result = await saveMutation.mutateAsync(variables);
+      } catch (error) {
+        createStartedRef.current = false;
+        throw error;
+      }
 
       if (mode === 'create' && result?.id) {
         const nextPath = pathname.endsWith('/new')
@@ -133,6 +151,9 @@ export function useFormStudioSave({
           : `/${workspaceSlug}/forms/${result.id}`;
         router.replace(nextPath);
         return;
+      }
+      if (mode === 'create') {
+        createStartedRef.current = false;
       }
 
       if (!isAutosave) {
