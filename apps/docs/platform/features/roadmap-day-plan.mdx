@@ -121,9 +121,14 @@ its percentage, the selected day's items, and a person filter.
 
 ## Operating it
 
-- **Configuration.** `ROADMAP_DAY_PLAN_BOARD_ID` is a Tasks variable.
-  `ROADMAP_DAY_PLAN_URL` is a roadmap Worker variable and the binding is in
-  `apps/roadmap/void.config.ts`. There is no shared secret.
+- **Configuration.** `ROADMAP_DAY_PLAN_BOARD_ID` is a plain-text variable of
+  the Tasks production Worker. Its value is set in the sealed Tasks production
+  config, in three places that must agree: the producer's wrangler rewrite in
+  `.github/workflows/mail-calendar-tasks-builds.yaml`, the production identity
+  in `scripts/ci/tasks-native-artifact.py` and the artifact test fixture in
+  `scripts/ci/tasks-native-artifact.test.py`. A Tasks release publishes the
+  sealed value. `ROADMAP_DAY_PLAN_URL` is a roadmap Worker variable and the
+  binding is in `apps/roadmap/void.config.ts`. There is no shared secret.
 - **Board setup.** One board in the Tuturuuu workspace with one list per
   stage: not started, active, review, done and closed (for cancelled
   requests). `ttr lists create "<name>" --status <status> --board <board>`
@@ -135,20 +140,26 @@ its percentage, the selected day's items, and a person filter.
   `ttr tasks status <task> in-progress|review|done`, cancel it with
   `ttr tasks status <task> cancelled`, and move the promised time with
   `ttr tasks update <task> --end-date <time>`.
-- **Before the first configuration.** `ROADMAP_DAY_PLAN_BOARD_ID` stays unset
-  until each step is done and recorded with the Security Desk:
+- **Before the board id is configured.** The sealed config holds no board id,
+  or the non-UUID value `off`, until each step is done and recorded with the
+  Security Desk:
   1. DP1-a: the owner gives a written OK on the exact item list on the board.
   2. DP1-e: the final list (every title, requester and day) is reviewed
      against the content rule above.
-  3. DP1-f: right before setting the variable, the titles and the board id
-     are re-read from the live board and
-     diffed against the reviewed list; any difference sends the list back to
-     step 2.
+  3. DP1-f: right before the release that carries the board id, the titles
+     and the board id are re-read from the live board and diffed against the
+     reviewed list; any difference sends the list back to step 2.
 - **Deploy order.** Tasks deploys before or together with roadmap, each as a
   staged version with the previous version kept for rollback.
 - **Removing an item.** Cancel or delete the task; the next view no longer
-  shows it. To hide the whole Day plan at once, unset
-  `ROADMAP_DAY_PLAN_BOARD_ID` on Tasks (staff then see Tasks as unreachable).
+  shows it.
+- **Hiding the Day plan.** Set `ROADMAP_DAY_PLAN_BOARD_ID` to a non-UUID value
+  such as `off` in all three sealed places and release Tasks. Unsetting the
+  variable does not hide the page: a Tasks release copies the serving
+  version's plain-text variables forward unless the sealed config declares
+  them, so the old board id stays. An empty string is not used. With `off`
+  the route answers 503 after its staff and membership checks, and the page
+  shows the Day plan as unavailable.
 
 ## Regression coverage
 
