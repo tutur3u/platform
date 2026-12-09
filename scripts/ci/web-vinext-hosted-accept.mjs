@@ -40,8 +40,9 @@ const RUN_ID = /^[1-9]\d{0,19}$/u;
 // leftovers and the candidate a failed publish left on top of them. A longer
 // chain is a stopped program, not a bigger cap.
 export const MAX_LEFTOVER_CHAIN = 4;
-// At most one seal per chain element. Every seal, including the seal of this
-// dispatch when the top element was built from it, is listed explicitly.
+// At most this many distinct seals; chain elements built from the same seal
+// share one entry. Every seal, including the seal of this dispatch when the
+// top elements were built from it, is listed explicitly.
 export const MAX_LEFTOVER_SEALS = 3;
 
 /**
