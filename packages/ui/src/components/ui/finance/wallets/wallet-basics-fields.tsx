@@ -53,7 +53,7 @@ export function WalletBasicsFields({
 
   return (
     <>
-      <div className="flex items-end gap-2">
+      <div className="flex items-start gap-2">
         <FormField
           control={form.control}
           name="icon"

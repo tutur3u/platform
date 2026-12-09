@@ -172,8 +172,9 @@ export function WalletIconImagePicker({
         <Button
           type="button"
           variant="outline"
+          size="icon"
           disabled={disabled}
-          className="h-10 w-10 p-0"
+          className="p-0"
           aria-label={selectIconOrImage}
         >
           {TriggerContent}
