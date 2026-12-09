@@ -1,0 +1,70 @@
+/**
+ * Coordination secrets for Workers that receive their configuration as an
+ * explicit environment object (Mastermind, Worlds) instead of reading
+ * `process.env`. The result mirrors the shared server chain: the current
+ * secret is accepted, `APP_COORDINATION_TOKEN_NEXT_SECRET` is an accept-only
+ * slot, and `APP_COORDINATION_TOKEN_SIGNER=next` moves the slot to the
+ * signer while the current secret stays accepted.
+ */
+
+export const COORDINATION_CURRENT_SECRET_ENV_NAME =
+  'TUTURUUU_APP_COORDINATION_SECRET';
+export const COORDINATION_NEXT_SECRET_ENV_NAME =
+  'APP_COORDINATION_TOKEN_NEXT_SECRET';
+export const COORDINATION_SIGNER_ENV_NAME = 'APP_COORDINATION_TOKEN_SIGNER';
+export const COORDINATION_NEXT_SECRET_MIN_LENGTH = 32;
+
+export type CoordinationSecretEnvironment = {
+  APP_COORDINATION_TOKEN_NEXT_SECRET?: string;
+  APP_COORDINATION_TOKEN_SIGNER?: string;
+  TUTURUUU_APP_COORDINATION_SECRET?: string;
+};
+
+export type CoordinationSecrets = {
+  /** Every secret a token may verify against, signer first. */
+  accepted: readonly [string, ...string[]];
+  /** The only secret that signs. */
+  signing: string;
+};
+
+/**
+ * Resolves the signing secret and the accepted list, or `null` when the
+ * configuration cannot be used. `null` covers a missing current secret, an
+ * unknown signer value, a slot shorter than the minimum length, and
+ * `signer=next` without a slot; callers treat it as "secret missing" and
+ * fail closed, never falling back to the current secret.
+ */
+export function resolveCoordinationSecrets(
+  env: CoordinationSecretEnvironment
+): CoordinationSecrets | null {
+  const current = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
+  if (!current) return null;
+
+  const signer =
+    env.APP_COORDINATION_TOKEN_SIGNER?.trim().toLowerCase() || 'current';
+  if (signer !== 'current' && signer !== 'next') return null;
+
+  const next = env.APP_COORDINATION_TOKEN_NEXT_SECRET?.trim() || undefined;
+  if (next !== undefined && next.length < COORDINATION_NEXT_SECRET_MIN_LENGTH)
+    return null;
+  if (signer === 'next' && next === undefined) return null;
+
+  if (next === undefined || next === current)
+    return { accepted: [current], signing: current };
+  return signer === 'next'
+    ? { accepted: [next, current], signing: next }
+    : { accepted: [current, next], signing: current };
+}
+
+/**
+ * Runs `attempt` with every accepted secret, without stopping at the first
+ * match, so the work does not reveal which slot verified. Returns the first
+ * successful result, else the first failure.
+ */
+export function verifyWithAcceptedSecrets<R extends { ok: boolean }>(
+  secrets: CoordinationSecrets,
+  attempt: (secret: string) => R
+): R {
+  const results = secrets.accepted.map((secret) => attempt(secret));
+  return results.find((result) => result.ok) ?? results[0]!;
+}
