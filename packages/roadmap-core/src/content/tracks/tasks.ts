@@ -28,6 +28,24 @@ export const tasksTrack: Track = {
           fallback: 'planned',
         },
         {
+          id: 'task-links-open-in-tasks',
+          title: 'Task links open in the Tasks app',
+          titleVi: 'Liên kết công việc mở trong ứng dụng Tasks',
+          prs: [],
+          commits: ['bb1760a4fdb826ecc8ca94ec8e7b6fa25303468f'],
+          app: 'tasks',
+          fallback: 'planned',
+        },
+        {
+          id: 'task-pasted-images-uploaded',
+          title: 'Images pasted into a task are uploaded and stored',
+          titleVi: 'Hình ảnh dán vào công việc được tải lên và lưu trữ',
+          prs: [],
+          commits: ['95e527caa628429f7c31a8329f4a224d1a7f7a73'],
+          app: 'tasks',
+          fallback: 'planned',
+        },
+        {
           id: 'task-github-import',
           title:
             'Import GitHub issues with their timeline, keeping your edits on re-import',
