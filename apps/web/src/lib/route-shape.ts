@@ -68,6 +68,7 @@ export const KNOWN_ROOT_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'security',
   'share',
   'shared',
+  'shortener',
   'signup',
   'socials',
   'solutions',

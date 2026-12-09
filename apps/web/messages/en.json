@@ -18993,6 +18993,85 @@
     "workspace_search_placeholder": "Search or paste a workspace ID",
     "workspace_use_id": "Use workspace ID"
   },
+  "shortener-manager": {
+    "actions_for": "Actions for {slug}",
+    "badges": {
+      "expired": "Expired",
+      "protected": "Protected"
+    },
+    "cancel": "Cancel",
+    "copied": "Short link copied",
+    "copy": "Copy short link",
+    "copy_failed": "Could not copy the link",
+    "create": "Create",
+    "create_description": "Leave the slug empty to generate one.",
+    "create_title": "New short link",
+    "created": "Link created",
+    "delete": "Delete",
+    "delete_description": "The link stops redirecting and its click analytics are deleted. This cannot be undone.",
+    "delete_title": "Delete ttr.gg/{slug}?",
+    "deleted": "Link deleted",
+    "details": "QR code and analytics",
+    "edit": "Edit",
+    "edit_description": "The slug cannot change after creation.",
+    "edit_title": "Edit ttr.gg/{slug}",
+    "empty": "No short links yet",
+    "empty_description": "Create a ttr.gg link to share a shorter address.",
+    "empty_search": "No links match this search",
+    "errors": {
+      "concurrent_change": "The link changed elsewhere. Reload and try again.",
+      "forbidden": "You no longer have access to the Shortener manager",
+      "force_protected_required": "This link is protected. Turn on the override to change it.",
+      "invalid_input": "Check the destination URL and slug",
+      "not_found": "This link no longer exists",
+      "slug_taken": "That slug is already in use",
+      "unavailable": "The Shortener manager is unavailable. Try again."
+    },
+    "expiry": {
+      "1d": "After 1 day",
+      "30d": "After 30 days",
+      "7d": "After 7 days",
+      "90d": "After 90 days",
+      "never": "Never"
+    },
+    "fields": {
+      "expiry": "Expires",
+      "override": "Override protection",
+      "protected": "Edit protection",
+      "slug": "Custom slug",
+      "title": "Title",
+      "url": "Destination URL"
+    },
+    "load_more": "Load more",
+    "loading": "Loading links",
+    "never": "Never",
+    "new_link": "New link",
+    "open_destination": "Open destination",
+    "override_description": "Required to change or delete a protected link.",
+    "placeholders": {
+      "expiry": "Choose an expiry",
+      "search": "Search by slug or title",
+      "slug": "my-event",
+      "title": "Spring launch",
+      "url": "https://example.com/page"
+    },
+    "protected_description": "Protected links need an explicit override to be edited or deleted.",
+    "qr_label": "QR code for {url}",
+    "retry": "Retry",
+    "save": "Save",
+    "search_label": "Search links",
+    "slug_hint": "Lowercase letters, numbers, hyphens and underscores; up to 50 characters.",
+    "stats": {
+      "created": "Created",
+      "expires": "Expires",
+      "first_click": "First click",
+      "last_click": "Last click",
+      "total_clicks": "Total clicks"
+    },
+    "stats_unavailable": "Unavailable",
+    "title": "Shortener",
+    "updated": "Link updated"
+  },
   "sidebar_recent_items": {
     "board_badge": "Board",
     "debt_item": "Debt",

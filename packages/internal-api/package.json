@@ -191,6 +191,11 @@
       "import": "./dist/shortener-links.js",
       "require": "./dist/shortener-links.js"
     },
+    "./shortener-manager": {
+      "types": "./dist/shortener-manager.d.ts",
+      "import": "./dist/shortener-manager.js",
+      "require": "./dist/shortener-manager.js"
+    },
     "./documents": {
       "types": "./dist/documents.d.ts",
       "import": "./dist/documents.js",

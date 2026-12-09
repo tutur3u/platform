@@ -4912,6 +4912,11 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/shortener"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/changelog/[slug]/opengraph-image/[[...metadata]]"
     },
     {

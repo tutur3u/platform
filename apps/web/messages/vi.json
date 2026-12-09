@@ -19000,6 +19000,85 @@
     "workspace_search_placeholder": "Tìm kiếm hoặc dán ID không gian làm việc",
     "workspace_use_id": "Dùng ID không gian làm việc"
   },
+  "shortener-manager": {
+    "actions_for": "Thao tác cho {slug}",
+    "badges": {
+      "expired": "Đã hết hạn",
+      "protected": "Được bảo vệ"
+    },
+    "cancel": "Hủy",
+    "copied": "Đã sao chép liên kết rút gọn",
+    "copy": "Sao chép liên kết rút gọn",
+    "copy_failed": "Không thể sao chép liên kết",
+    "create": "Tạo",
+    "create_description": "Để trống slug để hệ thống tự tạo.",
+    "create_title": "Liên kết rút gọn mới",
+    "created": "Đã tạo liên kết",
+    "delete": "Xóa",
+    "delete_description": "Liên kết sẽ ngừng chuyển hướng và dữ liệu lượt nhấp sẽ bị xóa. Không thể hoàn tác.",
+    "delete_title": "Xóa ttr.gg/{slug}?",
+    "deleted": "Đã xóa liên kết",
+    "details": "Mã QR và thống kê",
+    "edit": "Sửa",
+    "edit_description": "Không thể đổi slug sau khi tạo.",
+    "edit_title": "Sửa ttr.gg/{slug}",
+    "empty": "Chưa có liên kết rút gọn",
+    "empty_description": "Tạo liên kết ttr.gg để chia sẻ địa chỉ ngắn hơn.",
+    "empty_search": "Không có liên kết khớp với tìm kiếm",
+    "errors": {
+      "concurrent_change": "Liên kết vừa được thay đổi ở nơi khác. Tải lại và thử lại.",
+      "forbidden": "Bạn không còn quyền truy cập trình quản lý rút gọn liên kết",
+      "force_protected_required": "Liên kết đang được bảo vệ. Bật ghi đè để thay đổi.",
+      "invalid_input": "Kiểm tra lại URL đích và slug",
+      "not_found": "Liên kết này không còn tồn tại",
+      "slug_taken": "Slug này đã được sử dụng",
+      "unavailable": "Trình quản lý rút gọn liên kết tạm thời không khả dụng. Hãy thử lại."
+    },
+    "expiry": {
+      "1d": "Sau 1 ngày",
+      "30d": "Sau 30 ngày",
+      "7d": "Sau 7 ngày",
+      "90d": "Sau 90 ngày",
+      "never": "Không bao giờ"
+    },
+    "fields": {
+      "expiry": "Hết hạn",
+      "override": "Ghi đè bảo vệ",
+      "protected": "Bảo vệ chỉnh sửa",
+      "slug": "Slug tùy chỉnh",
+      "title": "Tiêu đề",
+      "url": "URL đích"
+    },
+    "load_more": "Tải thêm",
+    "loading": "Đang tải liên kết",
+    "never": "Không bao giờ",
+    "new_link": "Liên kết mới",
+    "open_destination": "Mở trang đích",
+    "override_description": "Bắt buộc khi sửa hoặc xóa liên kết được bảo vệ.",
+    "placeholders": {
+      "expiry": "Chọn thời hạn",
+      "search": "Tìm theo slug hoặc tiêu đề",
+      "slug": "su-kien-cua-toi",
+      "title": "Ra mắt mùa xuân",
+      "url": "https://example.com/trang"
+    },
+    "protected_description": "Liên kết được bảo vệ cần xác nhận ghi đè để sửa hoặc xóa.",
+    "qr_label": "Mã QR cho {url}",
+    "retry": "Thử lại",
+    "save": "Lưu",
+    "search_label": "Tìm liên kết",
+    "slug_hint": "Chữ thường, số, gạch ngang và gạch dưới; tối đa 50 ký tự.",
+    "stats": {
+      "created": "Ngày tạo",
+      "expires": "Hết hạn",
+      "first_click": "Lượt nhấp đầu tiên",
+      "last_click": "Lượt nhấp gần nhất",
+      "total_clicks": "Tổng lượt nhấp"
+    },
+    "stats_unavailable": "Không khả dụng",
+    "title": "Rút gọn liên kết",
+    "updated": "Đã cập nhật liên kết"
+  },
   "sidebar_recent_items": {
     "board_badge": "Bảng",
     "debt_item": "Khoản nợ",

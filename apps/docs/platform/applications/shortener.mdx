@@ -1,7 +1,7 @@
 ---
 title: "Shortener"
-description: "Workspace link management and the separate redirect runtime."
-updatedAt: '2026-10-23'
+description: "Workspace link management, the staff manager and the separate redirect runtime."
+updatedAt: '2026-12-09'
 audience: users
 ---
 
@@ -94,6 +94,35 @@ See [Short links in the CLI](/reference/packages/sdk#short-links).
 Regression coverage lives in
 `apps/web/src/app/api/v1/shortener/links/route.test.ts` and
 `apps/database/supabase/tests/platform-shortener-links.sql`.
+
+### Staff manager page
+
+`tuturuuu.com/shortener` (Web, `apps/web/src/app/[locale]/(dashboard)/shortener`)
+is the browser surface for the manager API. It lists, searches, creates, edits
+and deletes platform `ttr.gg` links, shows each link's QR code, and reads its
+click totals and first and last click times.
+
+- **Scope.** The same root-workspace links the manager API covers. Workspace
+  links stay in `/{wsId}/link-shortener`; Meet links stay in Meet.
+- **Access.** Staff only, decided on the server. The page loader runs the
+  manager's `list` operation as the signed-in actor; a missing session or a
+  database refusal renders the not-found page, so people outside the manager
+  role never learn the page exists. Every later read and write goes through
+  `/api/v1/shortener/links`, which applies the same check again.
+- **Defaults.** Slugs are generated unless a custom slug is entered. Custom
+  (vanity) slugs follow the shared slug rule: lowercase letters, numbers, `-`
+  and `_`, up to 50 characters, excluding reserved words. New links never
+  expire unless an expiry is chosen, and edit protection is off.
+- **Protected links.** Editing or deleting a protected link requires turning
+  on the override in the dialog, which sends `forceProtected`.
+- **Not offered.** The API has no disable or pause state and does not change
+  expiry after creation, so the page offers delete instead of disable.
+
+The page is a direct staff URL with no workspace sidebar entry, because it sits
+outside the workspace shell. The Shortener Worker serves `ttr.gg` on its own
+ingress and has no apex mount, so `/shortener` on `tuturuuu.com` reaches Web.
+Regression coverage for the refusal lives in
+`apps/web/src/lib/shortener-manager/load-page.test.ts`.
 
 ## Search policy
 

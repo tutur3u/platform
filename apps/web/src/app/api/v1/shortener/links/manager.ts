@@ -7,15 +7,12 @@ import {
   shortLinkUpdate,
 } from '@tuturuuu/internal-api/shortener-links';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
-import type { Database, Json } from '@tuturuuu/types';
+import { createClient } from '@tuturuuu/supabase/next/server';
 import { readBoundedText } from '@tuturuuu/utils/app-switch-rum-ingest';
 import { customAlphabet } from 'nanoid';
 import { connection } from 'next/server';
 import { z } from 'zod';
+import { callShortenerManager } from '@/lib/shortener-manager/rpc';
 
 const randomSlug = customAlphabet('0123456789abcdefghijklmnopqrstuvwxyz', 10);
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -50,18 +47,6 @@ type Operation = 'list' | 'get' | 'stats' | 'create' | 'update' | 'delete';
 type Params = Promise<{ linkId: string }>;
 type Input = Record<string, string | number | boolean | undefined>;
 
-// The manager RPC exchanges JSON and is owned by the Shortener migration.
-type ShortenerDatabase = Omit<Database, 'private'> & {
-  private: Omit<Database['private'], 'Functions'> & {
-    Functions: Database['private']['Functions'] & {
-      manage_platform_shortener_links: {
-        Args: { p_actor_id: string; p_action: string; p_input: Json };
-        Returns: Json;
-      };
-    };
-  };
-};
-
 async function run(
   request: Request,
   operation: Operation,
@@ -94,19 +79,13 @@ async function run(
     }
 
     const input = await readInput();
-    const admin = await createAdminClient<ShortenerDatabase>({
-      noCookie: true,
-      auditActorId: actorId,
-    });
     // Even malformed authenticated requests pass the database's live role and
     // suspension check before receiving a validation error.
-    const { data, error } = await admin
-      .schema('private')
-      .rpc('manage_platform_shortener_links', {
-        p_actor_id: actorId,
-        p_action: input ? operation : 'invalid',
-        p_input: input ?? {},
-      });
+    const { data, error } = await callShortenerManager(
+      actorId,
+      input ? operation : 'invalid',
+      input ?? {}
+    );
     if (error) {
       const mapped = errors[error.code];
       if (mapped) return failure(...mapped);
