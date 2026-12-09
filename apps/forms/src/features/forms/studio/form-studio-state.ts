@@ -18,7 +18,7 @@ import {
   useSaveFormMutation,
 } from '../hooks';
 import { type FormStudioInput, formStudioSchema } from '../schema';
-import { getSharedFormLink } from '../share-link';
+import { canCopyShareLink, getSharedFormLink } from '../share-link';
 import { getFormToneClasses } from '../theme';
 import type {
   FormAnalytics,
@@ -302,8 +302,14 @@ export function useFormStudioState({
     []
   );
 
+  const canCopyLink = canCopyShareLink(
+    shareQuery?.shareLink?.code,
+    values.status,
+    isDirty
+  );
+
   const handleCopyLink = () => {
-    if (!shareQuery?.shareLink?.code) return;
+    if (!canCopyLink || !shareQuery?.shareLink?.code) return;
     const url = getSharedFormLink(shareQuery.shareLink.code);
     navigator.clipboard.writeText(url);
     setHasCopied(true);
@@ -551,6 +557,7 @@ export function useFormStudioState({
     scrollToSection,
     openSection,
     setActiveQuestionForSection,
+    canCopyLink,
     handleCopyLink,
     handleDuplicate,
     handleExport,

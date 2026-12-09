@@ -2,6 +2,7 @@
 import { APP_BASE_GLOBAL } from '@tuturuuu/start-bridge/app-url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  canCopyShareLink,
   getSharedFormLink,
   getSharedFormPath,
   SHARE_CODE_PATTERN,
@@ -34,5 +35,14 @@ describe('shared form link', () => {
     expect(SHARE_CODE_PATTERN.test('xdEukB2AXhjE')).toBe(true);
     for (const bad of ['', 'abc', '../etc', 'a/b', 'a.b', 'a%2fb', 'abcdef\n'])
       expect(SHARE_CODE_PATTERN.test(bad)).toBe(false);
+  });
+
+  it('copies only the link of a published form with no unsaved edits', () => {
+    expect(canCopyShareLink('xdEukB2AXhjE', 'published', false)).toBe(true);
+    expect(canCopyShareLink('xdEukB2AXhjE', 'published', true)).toBe(false);
+    for (const status of ['draft', 'closed', undefined])
+      expect(canCopyShareLink('xdEukB2AXhjE', status, false)).toBe(false);
+    for (const code of [null, undefined, ''])
+      expect(canCopyShareLink(code, 'published', false)).toBe(false);
   });
 });

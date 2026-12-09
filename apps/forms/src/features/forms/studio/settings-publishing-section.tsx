@@ -29,6 +29,7 @@ import type { StudioForm } from './studio-utils';
 /** Status, access mode, scheduling, response cap, and the public share link. */
 export function PublishingSettingsSection({
   accessMode,
+  canCopyLink,
   canOpenLiveForm,
   closeAt,
   form,
@@ -42,6 +43,7 @@ export function PublishingSettingsSection({
   toneClasses,
 }: {
   accessMode: FormStudioInput['accessMode'];
+  canCopyLink: boolean;
   canOpenLiveForm: boolean;
   closeAt: FormStudioInput['closeAt'];
   form: StudioForm;
@@ -210,9 +212,9 @@ export function PublishingSettingsSection({
                 type="button"
                 variant="outline"
                 className={toneClasses.secondaryButtonClassName}
-                disabled={!shareCode}
+                disabled={!canCopyLink}
                 onClick={async () => {
-                  if (!shareCode) return;
+                  if (!canCopyLink) return;
                   await navigator.clipboard.writeText(shareUrl);
                   toast.success(t('toast.share_link_copied'));
                 }}

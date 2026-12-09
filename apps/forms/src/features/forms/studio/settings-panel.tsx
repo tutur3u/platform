@@ -40,6 +40,7 @@ import { importFormStudioPayload } from './studio-utils';
 export function SettingsPanel({
   form,
   shareCode,
+  canCopyLink,
   toneClasses,
   onOpenPreview,
   onExport,
@@ -50,6 +51,7 @@ export function SettingsPanel({
 }: {
   form: StudioForm;
   shareCode?: string | null;
+  canCopyLink: boolean;
   toneClasses: ReturnType<typeof getFormToneClasses>;
   onOpenPreview: () => void;
   onExport: () => void;
@@ -107,7 +109,9 @@ export function SettingsPanel({
   const oneResponseLimitLocked =
     responseSummary.hasMultipleSubmissionsByUser && !oneResponsePerUser;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareUrl = shareCode ? getSharedFormLink(shareCode, origin) : '';
+  const shareUrl = shareCode
+    ? getSharedFormLink(shareCode, origin || undefined)
+    : '';
   const canOpenLiveForm = !!shareCode && status === 'published' && !isDirty;
 
   const importFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -199,6 +203,7 @@ export function SettingsPanel({
       >
         <PublishingSettingsSection
           accessMode={accessMode}
+          canCopyLink={canCopyLink}
           canOpenLiveForm={canOpenLiveForm}
           closeAt={closeAt}
           form={form}

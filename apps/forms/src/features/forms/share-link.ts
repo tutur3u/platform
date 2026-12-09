@@ -7,6 +7,19 @@ import { appUrl } from '@tuturuuu/start-bridge/app-url';
  */
 export const SHARE_CODE_PATTERN = /^[A-Za-z0-9_-]{6,32}$/u;
 
+/**
+ * Whether a form's public link works: the share code exists and the form is
+ * published with no unsaved edits, because the public page reads the saved
+ * record.
+ */
+export function canCopyShareLink(
+  shareCode: string | null | undefined,
+  status: string | undefined,
+  isDirty: boolean
+) {
+  return !!shareCode && status === 'published' && !isDirty;
+}
+
 /** App-relative path of the public form-filling page. */
 export function getSharedFormPath(shareCode: string) {
   return `/f/${shareCode}`;

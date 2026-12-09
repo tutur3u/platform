@@ -143,6 +143,7 @@ export function FormStudio({
     scrollToSection,
     openSection,
     setActiveQuestionForSection,
+    canCopyLink,
     handleCopyLink,
     handleDuplicate,
     handleExport,
@@ -410,7 +411,10 @@ export function FormStudio({
                       </DropdownMenuItem>
                     )}
                     {mode === 'edit' && shareQuery?.shareLink?.code && (
-                      <DropdownMenuItem onClick={handleCopyLink}>
+                      <DropdownMenuItem
+                        disabled={!canCopyLink}
+                        onClick={handleCopyLink}
+                      >
                         {hasCopied ? (
                           <Check className="mr-2 h-4 w-4 text-dynamic-green" />
                         ) : (
@@ -611,6 +615,7 @@ export function FormStudio({
               wsId={wsId}
               form={form}
               shareCode={shareQuery?.shareLink?.code}
+              canCopyLink={canCopyLink}
               toneClasses={studioToneClasses}
               onOpenPreview={() => setActiveTab('preview')}
               onExport={handleExport}
