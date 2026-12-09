@@ -45,8 +45,12 @@ names. The family is accepted only when every check holds
 - `undeployed`: no listed deployment references any element at any
   percentage;
 - `sameUploader`: every element's `metadata.author_id` equals serving's;
-- `settingsProjection`: `assertSettingsProjection`, which runs
-  `assertCandidate`, passes against serving for every element;
+- `settingsProjection`: every element's binding names and types (secret
+  bindings included), runtime, script and annotations project the serving
+  version plus its own seal's stamp binding (`sha[0:12]`), build header and
+  active mounts (`assertSettingsProjection`, which runs `assertCandidate`);
+  the live public settings, which show the latest upload, must equal the top
+  element. The elements need not share a seal;
 - `sealTag`: every element's `workers/tag` equals its seal's digest for the
   family, computed in this job from the verified artifact;
 - `buildMessage`: every element's `workers/message` is
