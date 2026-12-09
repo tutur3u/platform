@@ -216,6 +216,15 @@ artifacts must all match the input SHA. Preparation verifies the receipt and
 each sealed family before the Cloudflare credential is exposed to the publisher.
 The credential is stored in the environment and the workflow does not mint one.
 
+The upload phase is the exception: it runs at most three families at a time
+(`UPLOAD_CONCURRENCY` in `scripts/ci/web-vinext-hosted-phase.mjs`), in
+selection order, because every upload spawns its own Wrangler process. After
+the first failed upload no further family starts uploading. Uploads already
+running finish and record `uploaded` or their failure, and families that never
+started keep `preimage-armed` in the receipt. Staging and promotion still
+require every selected family uploaded, so the run stops before any traffic
+change.
+
 The publisher captures each preimage, uploads strict version-only payloads and
 checks the uploaded modules and settings against the seal and preimage. It
 places candidates at 0% and tests them through canonical version overrides

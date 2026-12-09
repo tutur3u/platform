@@ -16,7 +16,6 @@ import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import {
   acceptLeftoversInput,
   formatAcceptLeftovers,
-  LEFTOVER_ACCEPT_REFUSED,
   leftoverSealRunIds,
   readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
@@ -33,15 +32,19 @@ import {
   sealedWebActiveMounts,
   webMountPublicationCheck,
 } from './web-mount-publication.mjs';
-import { recordUploadFailure } from './web-vinext-hosted-upload-failure.mjs';
+import {
+  allOrFail,
+  boundedOrFail,
+  UPLOAD_CONCURRENCY,
+} from './web-vinext-hosted-phase.mjs';
 import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
   matchesDigest,
-  smokeStatusProbe,
   VINEXT_FAMILIES,
 } from './web-vinext-hosted-provider.mjs';
 
+export { UPLOAD_CONCURRENCY };
 export const ENVIRONMENT = 'web-vinext-production-publish';
 const REPO = 'repos/tutur3u/platform';
 const FAMILY_IDS = new Set(VINEXT_FAMILIES);
@@ -264,72 +267,6 @@ function now() {
   return new Date().toISOString();
 }
 
-// Fixed messages only: provider text and assertion values stay out of receipts.
-const FAILURE_CHECKS = new Map([
-  ['Another deployment took effect', 'deployment-foreign'],
-  ['Provider traffic readback differs', 'deployment-shares'],
-  ['Deployment readback did not settle', 'deployment-readback'],
-  ['Another version was uploaded', 'parity-latest-version'],
-  [
-    'Cannot verify secret inheritance from the inactive latest version',
-    'secret-inheritance',
-  ],
-  ['Public settings changed', 'parity-settings'],
-  ['Non-versioned settings changed', 'parity-script-settings'],
-  ['Canonical smoke status differs', 'smoke-status'],
-  ['Canonical route changed family', 'smoke-family'],
-  ['Canonical smoke saw an unexpected build identity', 'smoke-identity'],
-  [
-    'Canonical identity failed to reach the sealed SHA within the probe budget',
-    'smoke-propagation',
-  ],
-  ['Cloudflare request failed', 'provider-request'],
-  ['Cloudflare did not confirm the operation', 'provider-unconfirmed'],
-  ['Cloudflare request transport failed', 'provider-transport'],
-  ['Production ref changed before write', 'production-ref'],
-  [
-    'Version upload failed; inspect provider state before retry',
-    'upload-command',
-  ],
-  [
-    'Version upload retry blocked; inspect provider state before retry',
-    'upload-retry-blocked',
-  ],
-  ['Missing unique scoped upload receipt', 'upload-receipt'],
-  ['Uploaded module bytes differ from seal', 'upload-module-bytes'],
-  ['Version binding parity failed', 'candidate-bindings'],
-  ['Version runtime parity failed', 'candidate-runtime'],
-  ['Version script parity failed', 'candidate-script'],
-  ['Version annotations differ', 'candidate-annotations'],
-  [LEFTOVER_ACCEPT_REFUSED, 'leftover-accept-refused'],
-]);
-
-async function allOrFail(states, action) {
-  const results = await Promise.allSettled(
-    states.map(async (state) => {
-      try {
-        await action(state);
-      } catch (error) {
-        state.evidence.failurePhase = state.evidence.status;
-        const check = FAILURE_CHECKS.get(error?.message) ?? 'unclassified';
-        state.evidence.failureCheck = check;
-        recordUploadFailure(state, error);
-        if (error?.leftoverAcceptance)
-          state.evidence.leftoverAcceptance = error.leftoverAcceptance;
-        if (check === 'smoke-status') {
-          const probe = smokeStatusProbe(state.target.family, error.probe);
-          if (probe) state.evidence.failureProbe = probe;
-        }
-        state.evidence.failedAt = now();
-        throw error;
-      }
-    })
-  );
-  if (results.some(({ status }) => status === 'rejected')) {
-    throw new Error('A selected family failed its release phase');
-  }
-}
-
 /** All targets must pass staged smoke before any production traffic moves. */
 export async function publishFamilies(
   plan,
@@ -468,18 +405,22 @@ export async function publishFamilies(
     const writes = states.filter(({ evidence }) => evidence.status !== 'no-op');
     checkPin();
     await checkMounts();
-    await allOrFail(writes, async (state) => {
-      status(state, 'uploading');
-      const folder = join(directory, state.target.family);
-      mkdirSync(folder, { mode: 0o700 });
-      state.candidate = await provider.upload(
-        state.target,
-        state.before,
-        folder
-      );
-      state.evidence.candidateVersion = state.candidate.id;
-      status(state, 'uploaded');
-    });
+    await boundedOrFail(
+      writes,
+      async (state) => {
+        status(state, 'uploading');
+        const folder = join(directory, state.target.family);
+        mkdirSync(folder, { mode: 0o700 });
+        state.candidate = await provider.upload(
+          state.target,
+          state.before,
+          folder
+        );
+        state.evidence.candidateVersion = state.candidate.id;
+        status(state, 'uploaded');
+      },
+      UPLOAD_CONCURRENCY
+    );
     checkPin();
     await checkMounts();
     await allOrFail(writes, async (state) => {
