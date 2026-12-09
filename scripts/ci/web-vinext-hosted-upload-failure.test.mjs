@@ -15,6 +15,7 @@ const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const FIELDS = [
   'category',
   'cloudflareCodes',
+  'errno',
   'exitCode',
   'signal',
   'timedOut',
@@ -85,6 +86,7 @@ test('exit code, signal and timeout are recorded', () => {
     timedOut: false,
     category: 'unclassified',
     cloudflareCodes: [],
+    errno: null,
   });
   const timedOut = Object.assign(new Error('x'), {
     code: null,
@@ -98,6 +100,7 @@ test('exit code, signal and timeout are recorded', () => {
     timedOut: true,
     category: 'unclassified',
     cloudflareCodes: [],
+    errno: null,
   });
   const overflow = Object.assign(new Error('x'), {
     code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
@@ -108,6 +111,7 @@ test('exit code, signal and timeout are recorded', () => {
   assert.equal(recorded.timedOut, false);
   assert.equal(recorded.exitCode, null);
   assert.equal(recorded.signal, 'SIGTERM');
+  assert.equal(recorded.errno, 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
 });
 
 test('values outside the allowlists are dropped by the sealer', () => {
@@ -129,6 +133,7 @@ test('values outside the allowlists are dropped by the sealer', () => {
       timedOut: false,
       category: 'unclassified',
       cloudflareCodes: [10001],
+      errno: null,
     }
   );
 });
@@ -159,7 +164,7 @@ test('stderr, stdout and message text never reach the record or the log line', (
   }
   assert.equal(
     line,
-    'Vinext upload failure family=api-core exit=1 signal=none timedOut=false category=auth cloudflareCodes=10001'
+    'Vinext upload failure family=api-core exit=1 signal=none timedOut=false category=auth cloudflareCodes=10001 errno=none'
   );
 });
 

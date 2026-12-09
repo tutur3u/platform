@@ -17,6 +17,7 @@ const POISON_VALUES = Object.values(POISON);
 const FAILURE_FIELDS = [
   'category',
   'cloudflareCodes',
+  'errno',
   'exitCode',
   'signal',
   'timedOut',
@@ -105,10 +106,11 @@ test('a failed upload records only exit code, signal, timeout, category and know
     timedOut: false,
     category: 'auth',
     cloudflareCodes: [10001],
+    errno: null,
   });
   assert.match(
     log,
-    /Vinext upload failure family=\S+ exit=7 signal=none timedOut=false category=auth cloudflareCodes=10001/u
+    /Vinext upload failure family=\S+ exit=7 signal=none timedOut=false category=auth cloudflareCodes=10001 errno=none$/mu
   );
 });
 
@@ -121,6 +123,18 @@ test('a signalled uploader records the signal and no exit code', async (t) => {
   assert.equal(evidence.uploadFailure.signal, 'SIGKILL');
   assert.equal(evidence.uploadFailure.exitCode, null);
   assert.equal(evidence.uploadFailure.category, 'unclassified');
+  assert.equal(evidence.uploadFailure.errno, null);
+});
+
+test('a newly listed signal reaches the receipt and the log line', async (t) => {
+  const { receipt, log } = await failingUploadReceipt(t, {
+    stderr: 'cpu limit\n',
+    signal: 'SIGXCPU',
+  });
+  const [evidence] = Object.values(receipt.families);
+  assert.equal(evidence.uploadFailure.signal, 'SIGXCPU');
+  assert.equal(evidence.uploadFailure.errno, null);
+  assert.match(log, / signal=SIGXCPU .* errno=none$/mu);
 });
 
 test('no stderr, stdout or environment value reaches the receipt or the log', async (t) => {

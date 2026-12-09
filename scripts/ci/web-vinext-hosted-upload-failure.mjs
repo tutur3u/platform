@@ -6,8 +6,8 @@
 // matched against fixed patterns and the receipt gets the constant that the
 // pattern maps to. Every field below is rebuilt from an allowlist, so a value
 // that is not an integer in range, a known signal, a boolean, a member of the
-// category enum or a known Cloudflare code cannot reach the receipt or the log.
-// stdout and the environment are never read.
+// category enum, a known Cloudflare code or a known spawn errno class cannot
+// reach the receipt or the log. stdout and the environment are never read.
 
 export const UPLOAD_FAILURE_CATEGORIES = Object.freeze([
   'auth',
@@ -89,7 +89,33 @@ const SIGNALS = new Set([
   'SIGQUIT',
   'SIGSEGV',
   'SIGTERM',
+  'SIGTRAP',
+  'SIGUSR1',
+  'SIGSYS',
+  'SIGXCPU',
 ]);
+
+// Node error codes for a child that could not be spawned or whose output
+// overflowed. Any other string code is recorded as `other`; a numeric exit
+// code or a missing code records no errno. The code text is never copied.
+export const SPAWN_ERRNOS = Object.freeze([
+  'ENOENT',
+  'EAGAIN',
+  'ENOMEM',
+  'EMFILE',
+  'ENFILE',
+  'E2BIG',
+  'EACCES',
+  'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+]);
+const OTHER_ERRNO = 'other';
+const ERRNO_SET = new Set([...SPAWN_ERRNOS, OTHER_ERRNO]);
+
+/** The allowlisted errno class of an `execFile` rejection code, or null. */
+export function spawnErrno(code) {
+  if (typeof code !== 'string') return null;
+  return SPAWN_ERRNOS.includes(code) ? code : OTHER_ERRNO;
+}
 
 // Bounds the work done on hostile output; later text cannot change the result.
 const STDERR_SCAN_BYTES = 256 * 1024;
@@ -161,10 +187,15 @@ export function sealUploadFailure(value) {
     timedOut: value.timedOut === true,
     category,
     cloudflareCodes: codes,
+    errno: ERRNO_SET.has(value.errno) ? value.errno : null,
   };
 }
 
-/** The record for a rejected `execFile` promise; reads only code, signal, killed, stderr. */
+/**
+ * The record for a rejected `execFile` promise; reads only code, signal,
+ * killed and stderr. A numeric code is the exit code; a string code is a spawn
+ * or stdio error and is kept only as its allowlisted errno class.
+ */
 export function describeUploadFailure(error) {
   const code = error?.code;
   return sealUploadFailure({
@@ -180,6 +211,7 @@ export function describeUploadFailure(error) {
         ? error.stderr.slice(0, STDERR_SCAN_BYTES)
         : ''
     ),
+    errno: spawnErrno(code),
   });
 }
 
@@ -197,6 +229,7 @@ export function formatUploadFailureLog(family, failure) {
     `timedOut=${safe.timedOut}`,
     `category=${safe.category}`,
     `cloudflareCodes=${safe.cloudflareCodes.join(',') || 'none'}`,
+    `errno=${safe.errno ?? 'none'}`,
   ].join(' ');
 }
 
@@ -219,7 +252,8 @@ export async function withUploadFailure(uploadError, action, args) {
 
 /** Writes the sealed record onto the family evidence and logs its one line. */
 export function recordUploadFailure(state, error) {
-  // Enum fields only: exit code, signal, timeout, category, known codes.
+  // Enum fields only: exit code, signal, timeout, category, known codes and
+  // the spawn errno class.
   const uploadFailure = sealUploadFailure(error?.uploadFailure);
   if (!uploadFailure) return;
   state.evidence.uploadFailure = uploadFailure;
