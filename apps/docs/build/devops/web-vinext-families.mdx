@@ -1,7 +1,7 @@
 ---
 title: "Web vinext Workers"
 description: "apps/web built with vinext on Vite+ as route-family Cloudflare Workers: families, build, checks, bindings and known gaps."
-updatedAt: "2026-12-02"
+updatedAt: "2026-12-09"
 audience: developers
 ---
 
@@ -293,7 +293,15 @@ failed family adds `failurePhase`, `failedAt` and a fixed `failureCheck` name
 `provider-unconfirmed`,
 `provider-transport`, `smoke-propagation`, `smoke-status`, `parity-settings`
 and so on, or `unclassified`). A `smoke-status` failure also adds the probe path with its
-expected and observed status. Families that had passed show no failure fields
+expected and observed status. A failed upload command adds an
+`uploadFailure` record rebuilt from allowlists only: `exitCode` (0-255),
+`signal` (a fixed signal list), `timedOut`, a fixed stderr `category`, known
+`cloudflareCodes` and `errno`. `errno` is the spawn error class:
+`ENOENT`, `EAGAIN`, `ENOMEM`, `EMFILE`, `ENFILE`, `E2BIG`, `EACCES` or
+`ERR_CHILD_PROCESS_STDIO_MAXBUFFER`, `other` for any other string code, and
+null for an exit code. No stderr, message, path or code text is copied; the
+job log gets one `Vinext upload failure` line made of the same fields, ending
+in `errno=<value|none>`. Families that had passed show no failure fields
 and are rolled back with the rest.
 The workflow measures main-push-to-verified time from the exact main push's
 CI Register timestamp when available. Treat an interrupted upload or
@@ -382,7 +390,7 @@ phase (`recent` or `modules`) and a fixed error category, never a response
 body, header, URL or token. A failed receipt read on the unnamed path logs
 the run id and a fixed category the same way. An accepted family then uploads, stages and promotes a new
 candidate as usual, and that upload must directly follow the accepted
-version. The publish token needs version reads on the Workers API path. For two versions above serving, see [Vinext leftover chains](/build/devops/web-vinext-leftover-chains).
+version. The publish token needs version reads on the Workers API path. For a chain of up to three versions above serving, each from its own listed seal, see [Vinext leftover chains](/build/devops/web-vinext-leftover-chains).
 
 Tests: `scripts/ci/web-vinext-hosted-accept.test.mjs` covers input parsing,
 admission, workflow wiring, module decoding, each refusal and the receipt.

@@ -1,21 +1,25 @@
 ---
 title: "Vinext leftover chains"
-description: "Accepting an ordered chain of up to two undeployed Web vinext Worker versions above serving, each byte-proven against its own attested seal."
-updatedAt: "2026-12-08"
+description: "Accepting an ordered chain of up to three undeployed Web vinext Worker versions above serving, each byte-proven against its own attested seal."
+updatedAt: "2026-12-09"
 audience: developers
 ---
 
-A run can leave more than one inactive version above serving, for example a
-stopped upload followed by the candidate of a later run that also stopped.
+A run can leave more than one inactive version above serving, for example two
+stopped uploads followed by the candidate of a later run that also stopped.
 Such a family names its whole chain, bottom to top, and the dispatch names the
 seal runs those versions came from:
 
-- `accept_leftovers` takes `<family>=<id1>+<id2>`: at most two distinct full
-  lowercase version ids per family, ordered from the version directly above
-  serving to the latest. A family may still name one id.
-- `leftover_seal_run_ids` lists, comma-separated, at most two distinct seal
+- `accept_leftovers` takes `<family>=<id1>+<id2>+<id3>`: at most three
+  distinct full lowercase version ids per family, ordered bottom to top, from
+  the version directly above serving to the latest. A family may still name
+  one id; four ids are refused.
+- `leftover_seal_run_ids` lists, comma-separated, at most three distinct seal
   run ids (successful Web vinext Families Build runs). It requires
-  `accept_leftovers`, and a chain of two requires it. All
+  `accept_leftovers`, and any chain of more than one version requires it. A
+  chain element built from the dispatch seal is proven only when that seal's
+  run id is listed here too: `seal_run_id` is never implied, and a listed
+  dispatch seal goes through the same preparation as every other seal. All
   [admission rules for named leftovers](/build/devops/web-vinext-families#accepting-named-leftovers)
   carry over: `workflow_dispatch` from `main`, attempt 1, families on
   the allowlist, refused on a rollback or independent release, and `sha` plus
@@ -37,7 +41,7 @@ names. The family is accepted only when every check holds
 (`leftoverAcceptance.checks`):
 
 - `named`: every named id is read back as that exact version, none is the
-  serving version, and the chain has one or two distinct ids;
+  serving version, and the chain has one to three distinct ids;
 - `contiguous`: element `i` is numbered serving + `i` + 1, with no gap;
 - `latest`: the latest version is the top of the chain and
   `versions?per_page=<k+1>` lists exactly the chain, top first, then
@@ -46,11 +50,13 @@ names. The family is accepted only when every check holds
   percentage;
 - `sameUploader`: every element's `metadata.author_id` equals serving's;
 - `settingsProjection`: every element's binding names and types (secret
-  bindings included), runtime, script and annotations project the serving
-  version plus its own seal's stamp binding (`sha[0:12]`), build header and
-  active mounts (`assertSettingsProjection`, which runs `assertCandidate`);
-  the live public settings, which show the latest upload, must equal the top
-  element. The elements need not share a seal;
+  bindings included), plain-text binding values, runtime, script and
+  annotations project the serving version plus its own seal's stamp binding
+  (`sha[0:12]`) and build header (`assertSettingsProjection`, which runs
+  `assertCandidate`). Each element's active mounts are read from that element
+  and checked for shape; they are not tied to its seal. Only the top element
+  is the latest upload, so the live public settings must equal the top and
+  no lower element. The elements need not share a seal;
 - `sealTag`: every element's `workers/tag` equals its seal's digest for the
   family, computed in this job from the verified artifact;
 - `buildMessage`: every element's `workers/message` is
