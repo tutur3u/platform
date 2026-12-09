@@ -29,10 +29,11 @@ export type CoordinationSecrets = {
 
 /**
  * Resolves the signing secret and the accepted list, or `null` when the
- * configuration cannot be used. `null` covers a missing current secret, an
- * unknown signer value, a slot shorter than the minimum length, and
- * `signer=next` without a slot; callers treat it as "secret missing" and
- * fail closed, never falling back to the current secret.
+ * configuration cannot be used. `null` covers a missing current secret, a
+ * signer value other than the literal `current` or `next`, a slot shorter
+ * than the minimum length, and `signer=next` without a slot; callers treat it
+ * as "secret missing" and fail closed, never falling back to the current
+ * secret.
  */
 export function resolveCoordinationSecrets(
   env: CoordinationSecretEnvironment
@@ -40,8 +41,10 @@ export function resolveCoordinationSecrets(
   const current = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
   if (!current) return null;
 
-  const signer =
-    env.APP_COORDINATION_TOKEN_SIGNER?.trim().toLowerCase() || 'current';
+  // The signer is matched literally: no trimming, no case folding. Unset or
+  // empty means current; anything else that is not `current` or `next` fails.
+  const configuredSigner = env.APP_COORDINATION_TOKEN_SIGNER;
+  const signer = configuredSigner ? configuredSigner : 'current';
   if (signer !== 'current' && signer !== 'next') return null;
 
   const next = env.APP_COORDINATION_TOKEN_NEXT_SECRET?.trim() || undefined;
