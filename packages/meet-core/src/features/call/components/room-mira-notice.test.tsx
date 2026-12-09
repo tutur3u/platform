@@ -448,6 +448,20 @@ it('ships the room notice in English and Vietnamese for Meet and Parley', () => 
   expect(parley_vi.meet.mira_consent.room_notice).toBe(vm.room_notice);
 });
 
+it('ships every string of the Mira choice toast in Parley, the same as Meet', () => {
+  // Parley renders the Meet room, so the choice toast shows there too.
+  const vm = vi_messages.meet.mira_consent;
+  for (const key of [
+    'indicator_on',
+    'choice_prompt',
+    'choice_prompt_action',
+    'room_notice',
+  ] as const) {
+    expect(parley_en.meet.mira_consent[key], `${key} en`).toBe(m[key]);
+    expect(parley_vi.meet.mira_consent[key], `${key} vi`).toBe(vm[key]);
+  }
+});
+
 it('ships the About Mira, dismiss and off-line copy in English and Vietnamese', () => {
   const vm = vi_messages.meet.mira_consent;
   for (const key of ['about', 'dismiss_line', 'system_off'] as const) {
