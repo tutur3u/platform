@@ -99,6 +99,7 @@ export function EndedNotesPanel({
             busy={ai.busy}
             finish={(sessionId) => ai.finish(sessionId)}
             onError={(error) => showMeetingAiFailure(aiT, error)}
+            closedRoomHost={accountId}
             className="rounded-full"
           />
         )}

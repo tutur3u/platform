@@ -29,6 +29,38 @@ describe('missing notes', () => {
     ]);
   });
 
+  it("counts the viewer's own unfinished session only once the room closed", () => {
+    const sessions = [
+      { ...session('mine', 'pending', { ended_at: null }), user_id: 'me' },
+      { ...session('theirs', 'pending', { ended_at: null }), user_id: 'other' },
+      {
+        ...session('mine-done', 'completed', { ended_at: null }),
+        user_id: 'me',
+      },
+      session('ended', 'failed'),
+    ];
+    expect(missingNotesSessions(sessions).map(({ id }) => id)).toEqual([
+      'ended',
+    ]);
+    expect(missingNotesSessions(sessions, 'me').map(({ id }) => id)).toEqual([
+      'mine',
+      'ended',
+    ]);
+  });
+
+  it('finishes the closed-room host session along with ended ones', async () => {
+    const finish = vi.fn().mockResolvedValue(undefined);
+    const sessions = [
+      { ...session('mine', 'pending', { ended_at: null }), user_id: 'me' },
+      session('ended', 'failed'),
+    ];
+    await generateMissingNotes(sessions, now, finish, 'me');
+    expect(finish.mock.calls.map(([id]) => id)).toEqual(['mine', 'ended']);
+    finish.mockClear();
+    await generateMissingNotes(sessions, now, finish);
+    expect(finish.mock.calls.map(([id]) => id)).toEqual(['ended']);
+  });
+
   it('holds a processing session until its grace period ends', () => {
     expect(
       canRetryNotes(

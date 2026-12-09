@@ -22,6 +22,7 @@ export function MissingNotesAction({
   busy,
   finish,
   onError,
+  closedRoomHost,
   variant = 'outline',
   size = 'sm',
   className,
@@ -30,13 +31,15 @@ export function MissingNotesAction({
   busy: boolean;
   finish: (sessionId: string) => Promise<unknown>;
   onError: (error: unknown) => void;
+  /** The viewer's account when the room has closed; see missingNotesSessions. */
+  closedRoomHost?: string;
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
   className?: string;
 }) {
   const t = useTranslations('meet.ai');
   const [now, setNow] = useState(Date.now);
-  const missing = missingNotesSessions(sessions).length > 0;
+  const missing = missingNotesSessions(sessions, closedRoomHost).length > 0;
   useEffect(() => {
     if (!missing) return;
     // A clock tick re-enables the action once a stalled run's grace ends.
@@ -44,7 +47,8 @@ export function MissingNotesAction({
     return () => clearInterval(timer);
   }, [missing]);
   if (!missing) return null;
-  const ready = retryableNotesSessions(sessions, now).length > 0;
+  const ready =
+    retryableNotesSessions(sessions, now, closedRoomHost).length > 0;
   return (
     <Button
       size={size}
@@ -52,7 +56,12 @@ export function MissingNotesAction({
       className={className}
       disabled={busy || !ready}
       onClick={() =>
-        void generateMissingNotes(sessions, Date.now(), finish).catch(onError)
+        void generateMissingNotes(
+          sessions,
+          Date.now(),
+          finish,
+          closedRoomHost
+        ).catch(onError)
       }
     >
       <RefreshCw aria-hidden className="size-4" />
