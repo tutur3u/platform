@@ -34,21 +34,15 @@ export function ShortenerManager({
         </Button>
       </header>
 
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          value={searchInput}
-          className="pl-9"
-          maxLength={100}
-          placeholder={t('placeholders.search')}
-          aria-label={t('search_label')}
-          onChange={(event) => setSearchInput(event.target.value)}
-        />
-      </div>
+      <Input
+        type="search"
+        startAdornment={<Search />}
+        value={searchInput}
+        maxLength={100}
+        placeholder={t('placeholders.search')}
+        aria-label={t('search_label')}
+        onChange={(event) => setSearchInput(event.target.value)}
+      />
 
       <section
         className="rounded-lg border bg-card"
