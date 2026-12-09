@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   authProxy: vi.fn(),
   consumeVerifyTokenRequest: vi.fn(),
+  getCurrentUserDefaultWorkspace: vi.fn(),
   guardApiProxyRequest: vi.fn(),
+  hasSupabaseCookie: vi.fn(),
   mountedAuth: vi.fn(),
   refreshAppSessionForRequest: vi.fn(),
   resolveSession: vi.fn(),
@@ -15,7 +17,7 @@ vi.mock('@tuturuuu/auth/app-session', async (actual) => ({
   clearSupabaseAuthCookies: (_request: NextRequest, response: NextResponse) =>
     response,
   getAppSessionClaimsFromRequest: () => null,
-  hasSupportedSupabaseAuthCookie: () => true,
+  hasSupportedSupabaseAuthCookie: () => mocks.hasSupabaseCookie(),
   hasWebAppSessionTokenFromRequest: () => false,
 }));
 
@@ -40,6 +42,9 @@ vi.mock('@tuturuuu/auth/proxy', async (actual) => ({
 }));
 
 vi.mock('@tuturuuu/internal-api', () => ({
+  getCurrentUserDefaultWorkspace: (
+    ...args: Parameters<typeof mocks.getCurrentUserDefaultWorkspace>
+  ) => mocks.getCurrentUserDefaultWorkspace(...args),
   withForwardedInternalApiAuth: () => ({}),
 }));
 
@@ -69,6 +74,11 @@ const based = (path: string, init?: { headers?: HeadersInit }) =>
 describe('Drive proxy on the tuturuuu.com/drive mount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.hasSupabaseCookie.mockReturnValue(true);
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValue({
+      id: 'personal-id',
+      personal: true,
+    });
     mocks.authProxy.mockReturnValue(NextResponse.next());
     mocks.consumeVerifyTokenRequest.mockResolvedValue(null);
     mocks.guardApiProxyRequest.mockResolvedValue(null);
@@ -155,5 +165,131 @@ describe('Drive proxy on the tuturuuu.com/drive mount', () => {
 
     expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
     expect(mocks.resolveSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('Drive proxy signed-in root redirect', () => {
+  const uuid = '3f1e4c9a-2b7d-4e58-9a61-0c8d5b2f7e14';
+  const root = '00000000-0000-0000-0000-000000000000';
+  const legacy = (path: string) =>
+    new NextRequest(`https://drive.tuturuuu.com${path}`);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.hasSupabaseCookie.mockReturnValue(true);
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValue({
+      id: 'personal-id',
+      personal: true,
+    });
+    mocks.authProxy.mockReturnValue(NextResponse.next());
+    mocks.consumeVerifyTokenRequest.mockResolvedValue(null);
+    mocks.mountedAuth.mockResolvedValue(NextResponse.next());
+  });
+
+  it('sends the bare root on the apex mount to the personal workspace', async () => {
+    const response = await proxy(based('/'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/drive/personal'
+    );
+  });
+
+  it('sends the bare root on the legacy host to the personal workspace', async () => {
+    const response = await proxy(legacy('/'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://drive.tuturuuu.com/personal'
+    );
+  });
+
+  it.each([
+    ['apex mount', based('/en'), 'https://tuturuuu.com/drive/personal'],
+    ['legacy host', legacy('/vi'), 'https://drive.tuturuuu.com/personal'],
+  ])(
+    'sends the locale root on the %s to the personal workspace',
+    async (_, request, location) => {
+      const response = await proxy(request);
+
+      expect(response.headers.get('location')).toBe(location);
+    }
+  );
+
+  it.each([
+    [
+      'rejects',
+      () =>
+        mocks.getCurrentUserDefaultWorkspace.mockRejectedValue(
+          new Error('unreachable')
+        ),
+    ],
+    [
+      'has no default',
+      () => mocks.getCurrentUserDefaultWorkspace.mockResolvedValue(null),
+    ],
+  ])(
+    'still redirects to personal when the default workspace lookup %s',
+    async (_, arrange) => {
+      arrange();
+
+      const response = await proxy(based('/'));
+
+      expect(response.headers.get('location')).toBe(
+        'https://tuturuuu.com/drive/personal'
+      );
+    }
+  );
+
+  it('redirects the mounted root even when the Drive cookie probe misses', async () => {
+    mocks.hasSupabaseCookie.mockReturnValue(false);
+
+    const response = await proxy(based('/'));
+
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/drive/personal'
+    );
+  });
+
+  it('keeps a non-personal default workspace and the internal workspace', async () => {
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValueOnce({
+      id: uuid,
+      personal: false,
+    });
+    const workspace = await proxy(based('/'));
+    mocks.getCurrentUserDefaultWorkspace.mockResolvedValueOnce({
+      id: root,
+      personal: false,
+    });
+    const internal = await proxy(based('/'));
+
+    expect(workspace.headers.get('location')).toBe(
+      `https://tuturuuu.com/drive/${uuid}`
+    );
+    expect(internal.headers.get('location')).toBe(
+      'https://tuturuuu.com/drive/internal'
+    );
+  });
+
+  it('leaves signed-out visitors on the login redirect', async () => {
+    mocks.mountedAuth.mockResolvedValueOnce(
+      NextResponse.redirect('https://tuturuuu.com/login')
+    );
+
+    const response = await proxy(based('/'));
+
+    expect(response.headers.get('location')).toBe('https://tuturuuu.com/login');
+    expect(mocks.getCurrentUserDefaultWorkspace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/personal/drive'],
+    ['/internal'],
+    [`/${uuid}/drive`],
+    ['/en/personal'],
+  ])('does not redirect the workspace path %s', async (path) => {
+    const response = await proxy(based(path));
+
+    expect(response.headers.get('location')).toBeNull();
+    expect(mocks.getCurrentUserDefaultWorkspace).not.toHaveBeenCalled();
   });
 });
