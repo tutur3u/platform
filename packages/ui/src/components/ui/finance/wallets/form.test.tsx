@@ -163,6 +163,48 @@ describe('WalletForm', () => {
     );
   });
 
+  it('creates wallets without a balance field or a balance in the payload', async () => {
+    renderWalletForm({ data: undefined, defaultCurrency: 'VND' });
+
+    expect(
+      screen.queryByLabelText('wallet-data-table.wallet_balance')
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('wallet-data-table.wallet_name'), {
+      target: { value: 'Cash' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'ws-wallets.create' }));
+
+    await waitFor(() => expect(mocks.createWallet).toHaveBeenCalledTimes(1));
+    const [wsId, payload] = mocks.createWallet.mock.calls[0]!;
+    expect(wsId).toBe('ws-1');
+    expect(payload).toMatchObject({
+      currency: 'VND',
+      name: 'Cash',
+      type: 'STANDARD',
+    });
+    expect(payload).not.toHaveProperty('balance');
+  });
+
+  it('keeps the edit balance read-only and out of the update payload', async () => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    renderWalletForm();
+
+    expect(
+      screen.getByLabelText('wallet-data-table.wallet_balance')
+    ).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ws-wallets.edit' }));
+
+    await waitFor(() => expect(mocks.updateWallet).toHaveBeenCalledTimes(1));
+    const [wsId, walletId, payload] = mocks.updateWallet.mock.calls[0]!;
+    expect(wsId).toBe('ws-1');
+    expect(walletId).toBe('wallet-1');
+    expect(payload).toMatchObject({ name: 'Primary' });
+    expect(payload).not.toHaveProperty('balance');
+  });
+
   it('keeps accepting large credit limits after locale grouping is inserted', () => {
     renderWalletForm({
       data: {

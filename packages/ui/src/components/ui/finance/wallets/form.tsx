@@ -156,8 +156,11 @@ export function WalletForm({
     setLoading(true);
 
     try {
+      // Wallet balances are maintained by the wallet-transaction trigger, so
+      // the form never writes one; an opening balance is a transaction.
+      const { balance: _balance, ...walletFields } = formData;
       const payload = {
-        ...formData,
+        ...walletFields,
         icon: formData.icon || null,
         image_src: formData.image_src || null,
       };
@@ -187,51 +190,53 @@ export function WalletForm({
           defaultImageSrc={data?.image_src}
         />
 
-        <FormField
-          control={form.control}
-          name="balance"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('wallet-data-table.wallet_balance')}</FormLabel>
-              <FormControl>
-                <Input
-                  placeholder="0"
-                  {...field}
-                  value={
-                    areNumbersHidden
-                      ? FINANCE_HIDDEN_AMOUNT
-                      : !field.value
-                        ? ''
-                        : new Intl.NumberFormat(
-                            getCurrencyLocale(
-                              walletCurrency || resolvedWorkspaceCurrency
-                            ),
-                            {
-                              maximumFractionDigits: 2,
-                            }
-                          ).format(Math.abs(field.value))
-                  }
-                  onChange={(e) => {
-                    // Remove non-numeric characters except decimal point, then parse
-                    const numericValue = parseFloat(
-                      e.target.value.replace(/[^0-9.]/g, '')
-                    );
-                    if (!Number.isNaN(numericValue)) {
-                      field.onChange(numericValue);
-                    } else {
-                      // Handle case where the input is not a number (e.g., all non-numeric characters are deleted)
-                      field.onChange(0);
+        {data?.id && (
+          <FormField
+            control={form.control}
+            name="balance"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('wallet-data-table.wallet_balance')}</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="0"
+                    {...field}
+                    value={
+                      areNumbersHidden
+                        ? FINANCE_HIDDEN_AMOUNT
+                        : !field.value
+                          ? ''
+                          : new Intl.NumberFormat(
+                              getCurrencyLocale(
+                                walletCurrency || resolvedWorkspaceCurrency
+                              ),
+                              {
+                                maximumFractionDigits: 2,
+                              }
+                            ).format(Math.abs(field.value))
                     }
-                  }}
-                  disabled
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-          // disabled={loading}
-          disabled
-        />
+                    onChange={(e) => {
+                      // Remove non-numeric characters except decimal point, then parse
+                      const numericValue = parseFloat(
+                        e.target.value.replace(/[^0-9.]/g, '')
+                      );
+                      if (!Number.isNaN(numericValue)) {
+                        field.onChange(numericValue);
+                      } else {
+                        // Handle case where the input is not a number (e.g., all non-numeric characters are deleted)
+                        field.onChange(0);
+                      }
+                    }}
+                    disabled
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+            // disabled={loading}
+            disabled
+          />
+        )}
 
         <FormField
           control={form.control}
