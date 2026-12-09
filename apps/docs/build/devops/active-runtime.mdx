@@ -257,6 +257,16 @@ A steady hour reads main, one or two commit pages, the pull request searches
 and the public Web build-info. Days before the window are deleted. Each request
 has an eight-second timeout and no retries.
 
+The main and search reads are conditional: the object stores each reply's ETag
+and body (`http:` keys, pruned after every complete run) and sends
+`If-None-Match`. A 304 spends no primary quota and replays the stored body, so an
+hour with no new merge costs only the commit pages it needs. A run also stops
+with its cursor stored when GitHub reports two or fewer requests remaining. No
+credential is sent. The merged pull request search lists at most four pages;
+when main merges more than that in the eight-day window the list is a lower
+bound for the per-product pull request counts, the run logs
+`roadmap.refresh.merged_capped` and still publishes.
+
 Each scheduled GitHub call emits one `roadmap.github.rate_limit` console
 event for Worker tail capture. The event records the expected and observed
 resource bucket, HTTP status, numeric limit, remaining count and reset epoch,

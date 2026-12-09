@@ -19,6 +19,7 @@ import {
   readLedger,
   windowStart,
 } from './activity-ledger.ts';
+import { conditionalReads } from './github-conditional.ts';
 import { githubRateLimit } from './github-rate-limit.ts';
 import {
   buildRoadmapSnapshot,
@@ -52,6 +53,7 @@ export async function observeActivity(
   fetcher: typeof fetch = fetch,
   budget = LEDGER_PAGE_BUDGET
 ) {
+  const reads = conditionalReads(ledger);
   const github = async (url: string, init?: RequestInit) => {
     let response: Response | undefined;
     try {
@@ -62,10 +64,11 @@ export async function observeActivity(
         headers: {
           accept: 'application/vnd.github+json',
           'user-agent': 'tuturuuu-roadmap',
+          ...reads.headers(url),
         },
       });
       if (rateLimited(response)) throw new GitHubRateLimited('GitHub quota');
-      return response;
+      return await reads.settle(url, response);
     } finally {
       const expectedResource = url.startsWith('https://api.github.com/search/')
         ? 'search'
@@ -100,7 +103,11 @@ export async function observeActivity(
       mergedComplete = value;
     },
   });
-  if (!mergedComplete) throw new Error('GitHub merged PR page limit reached');
+  // Main merges more pull requests in a week than the capped search lists, so
+  // a capped list is a lower bound for the per-product counts, not a fault.
+  if (!mergedComplete)
+    console.warn(JSON.stringify({ event: 'roadmap.refresh.merged_capped' }));
+  reads.prune();
   const deployed = await readProduction(fetcher, now);
   const window = commitWindow(facts, {
     now,

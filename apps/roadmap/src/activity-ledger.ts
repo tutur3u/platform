@@ -9,6 +9,7 @@ import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
  */
 export const LEDGER_PAGE_BUDGET = 20;
 
+const LOW_QUOTA = 2;
 const REPO = 'https://api.github.com/repos/tutur3u/platform';
 const META = 'ledger:meta';
 const DAY_PREFIX = 'ledger:day:';
@@ -164,6 +165,14 @@ export async function advanceLedger(
     });
     if (!written) throw new Error('Refresh slot superseded');
     if (done) return { complete: true, pages };
+    // Stop with the cursor stored while a few core requests remain, instead
+    // of spending the last ones and being refused mid-run.
+    const remaining = Number(reply.headers.get('x-ratelimit-remaining'));
+    if (
+      reply.headers.get('x-ratelimit-remaining') !== null &&
+      remaining <= LOW_QUOTA
+    )
+      return { complete: false, pages };
     walk = next.walk as LedgerWalk;
   }
   return { complete: false, pages: budget };
