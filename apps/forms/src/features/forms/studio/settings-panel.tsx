@@ -17,6 +17,7 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 
 import type { FormStudioInput } from '../schema';
+import { getSharedFormLink } from '../share-link';
 import type { getFormToneClasses } from '../theme';
 import type { FormResponseSummary } from '../types';
 import { EmbedSettingsSection } from './settings-embed-section';
@@ -106,7 +107,7 @@ export function SettingsPanel({
   const oneResponseLimitLocked =
     responseSummary.hasMultipleSubmissionsByUser && !oneResponsePerUser;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareUrl = shareCode ? `${origin}/shared/forms/${shareCode}` : '';
+  const shareUrl = shareCode ? getSharedFormLink(shareCode, origin) : '';
   const canOpenLiveForm = !!shareCode && status === 'published' && !isDirty;
 
   const importFileInputRef = useRef<HTMLInputElement | null>(null);

@@ -27,6 +27,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME, WEB_APP_URL } from './constants/common';
+import { getLegacySharedFormTarget } from './shared-form-redirect';
 import {
   defaultLocale,
   type Locale,
@@ -226,6 +227,22 @@ function getCanonicalLocaleRedirect(request: NextRequest) {
 const mountedAuth = createMountedAppAuth({ targetApp: 'forms' });
 
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
+  const legacySharedFormTarget = getLegacySharedFormTarget(
+    request.nextUrl.pathname,
+    request.method,
+    supportedLocales
+  );
+  if (legacySharedFormTarget) {
+    const url = new URL(request.url);
+    url.pathname = withAppBase(
+      legacySharedFormTarget,
+      request.nextUrl.basePath
+    );
+    url.search = '';
+    url.hash = '';
+    return NextResponse.redirect(url, 308);
+  }
+
   const mounted = mountedAuth.isMounted(request);
   if (
     mounted &&

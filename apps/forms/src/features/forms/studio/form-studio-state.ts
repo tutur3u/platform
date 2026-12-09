@@ -18,6 +18,7 @@ import {
   useSaveFormMutation,
 } from '../hooks';
 import { type FormStudioInput, formStudioSchema } from '../schema';
+import { getSharedFormLink } from '../share-link';
 import { getFormToneClasses } from '../theme';
 import type {
   FormAnalytics,
@@ -303,7 +304,7 @@ export function useFormStudioState({
 
   const handleCopyLink = () => {
     if (!shareQuery?.shareLink?.code) return;
-    const url = `${window.location.origin}/shared/forms/${shareQuery.shareLink.code}`;
+    const url = getSharedFormLink(shareQuery.shareLink.code);
     navigator.clipboard.writeText(url);
     setHasCopied(true);
     setTimeout(() => setHasCopied(false), 2000);

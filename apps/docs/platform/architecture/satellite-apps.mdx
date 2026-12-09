@@ -57,6 +57,20 @@ Legacy public links (`tuturuuu.com/<locale>/shared/forms/<shareCode>`) get a
 permanent **308** from web's proxy, issued before the auth proxy runs so
 respondents and social crawlers are never bounced to `/login`.
 
+The Forms app also answers `/shared/forms/<shareCode>` and
+`/<locale>/shared/forms/<shareCode>` itself, on `forms.tuturuuu.com` and under
+`tuturuuu.com/forms`, with a **308** to `/f/<shareCode>`, so links in that
+legacy shape keep resolving. Sub-paths such as `/opengraph-image` and trailing
+slashes are not redirected, and the query string is dropped. The
+proxy issues it before the login redirect and the `[locale]/[wsId]` tree, for
+`GET` and `HEAD` only, and only when the code matches the share-code allowlist;
+the target is rebuilt from the validated code, so the query string, host and
+extra path segments never reach the `Location` header. The share dialog and the
+Copy link button build the public link with `getSharedFormLink`
+(`apps/forms/src/features/forms/share-link.ts`), which carries the app base on
+the apex mount. Coverage: `shared-form-redirect.test.ts`,
+`proxy-shared-form-redirect.test.ts` and `share-link.test.ts`.
+
 `apps/admin` follows the same hard-ownership rule for internal platform
 operations. Infrastructure-only routes such as AI-credit administration,
 translation tooling, and holiday administration live in that app. Shared route
