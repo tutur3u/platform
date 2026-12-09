@@ -47,6 +47,19 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** Anything but the literal `current` or `next` is refused, never normalized. */
+const nonLiteralSigners = [
+  'NEXT',
+  'Next',
+  ' next',
+  'next ',
+  'next\n',
+  'current ',
+  'CURRENT',
+  ' ',
+  '\t',
+];
+
 /** A `null` slot leaves the slot name unset. */
 const withSlot = (
   signer?: string,
@@ -134,6 +147,7 @@ test('a missing slot with signer next, and an unknown signer, refuse every sessi
     withSlot('previous'),
     withSlot('Nxt'),
     withSlot('current', 'short'),
+    ...nonLiteralSigners.map((signer) => withSlot(signer)),
   ]) {
     for (const secret of [current, next]) {
       expect(await admit(worker, secret)).toEqual({ status: 403, reads: 0 });
@@ -171,6 +185,7 @@ test('handoff and refresh sign nothing and call nothing when the signer config i
     withSlot('next', null),
     withSlot('previous'),
     withSlot('next', 'short'),
+    ...nonLiteralSigners.map((signer) => withSlot(signer)),
   ]) {
     web.mockReset();
     web.mockResolvedValue(Response.json(issued(current)));
@@ -232,6 +247,7 @@ test('the sign-in is unavailable when the signer config is unusable', async () =
     withSlot('next', null),
     withSlot('previous'),
     withSlot('next', 'short'),
+    ...nonLiteralSigners.map((signer) => withSlot(signer)),
   ]) {
     expect(
       (

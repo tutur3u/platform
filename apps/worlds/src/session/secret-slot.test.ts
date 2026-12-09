@@ -19,6 +19,19 @@ const base = {
   WORLDS_VIEWER_ORIGIN: origin,
   TUTURUUU_APP_COORDINATION_SECRET: current,
 };
+/** Anything but the literal `current` or `next` is refused, never normalized. */
+const nonLiteralSigners = [
+  'NEXT',
+  'Next',
+  ' next',
+  'next ',
+  'next\n',
+  'current ',
+  'CURRENT',
+  ' ',
+  '\t',
+];
+
 /** A `null` slot leaves the slot name unset. */
 const withSlot = (signer?: string, slot: string | null = next) => ({
   ...base,
@@ -32,6 +45,7 @@ const unusable = [
   withSlot('previous'),
   withSlot('Nxt'),
   withSlot('current', 'short'),
+  ...nonLiteralSigners.map((signer) => withSlot(signer)),
 ];
 const session = (secret: string, at = now) =>
   createAppSessionToken(
