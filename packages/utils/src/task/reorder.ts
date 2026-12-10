@@ -3,6 +3,7 @@ import {
   setBoardTaskQueries,
   setBoardTaskQuery,
 } from '../task-helper/board-task-query-cache';
+import { getBrowserApiOptions } from '../task-helper/shared';
 import {
   type QueryClient,
   type QueryKey,
@@ -128,9 +129,6 @@ export async function reorderTask(
   newListId: string,
   newSortKey: number
 ): Promise<Task> {
-  const baseUrl =
-    typeof window !== 'undefined' ? window.location.origin : undefined;
-
   const { task } = await updateWorkspaceTask(
     wsId,
     taskId,
@@ -138,7 +136,7 @@ export async function reorderTask(
       list_id: newListId,
       sort_key: newSortKey,
     },
-    baseUrl ? { baseUrl } : undefined
+    getBrowserApiOptions()
   );
 
   return transformTaskRecord(task) as Task;
@@ -189,14 +187,8 @@ export function useReorderTask(boardId: string, wsId: string) {
       // Don't await here to avoid blocking the optimistic update
       let blockedTaskIdsPromise: Promise<string[]> | null = null;
       if (isCompletionList) {
-        const baseUrl =
-          typeof window !== 'undefined' ? window.location.origin : undefined;
         blockedTaskIdsPromise = Promise.resolve(
-          getWorkspaceTaskRelationships(
-            wsId,
-            taskId,
-            baseUrl ? { baseUrl } : undefined
-          )
+          getWorkspaceTaskRelationships(wsId, taskId, getBrowserApiOptions())
         )
           .then((relationships) =>
             (relationships?.blocking ?? []).map((task) => task.id)
