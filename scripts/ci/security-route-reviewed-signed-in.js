@@ -43,13 +43,26 @@ function matchesReviewedImport(root, route, file, expectedDigest) {
     return false;
   }
   try {
-    const absolute = path.join(root, file);
-    return (
-      fs.lstatSync(absolute).isFile() &&
-      digest(fs.readFileSync(absolute)) === expectedDigest
-    );
+    const contents = readRegularFile(path.join(root, file));
+    return contents !== null && digest(contents) === expectedDigest;
   } catch {
     return false;
+  }
+}
+
+// Opens the path once without following a final symlink, then checks and reads
+// that same handle, so the file that is checked is the file that is hashed.
+// O_NONBLOCK lets a FIFO open without waiting for a writer; fstat then rejects it.
+function readRegularFile(absolute) {
+  const fd = fs.openSync(
+    absolute,
+    fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK
+  );
+  try {
+    if (!fs.fstatSync(fd).isFile()) return null;
+    return fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
   }
 }
 

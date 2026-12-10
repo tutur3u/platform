@@ -126,6 +126,87 @@ test('signed-in reviews reject a changed route, changed import and missing impor
   );
 });
 
+test('signed-in reviews hash only a regular import file, opened without following symlinks', (t) => {
+  const root = fixture(t);
+  const absolute = path.join(root, guard);
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    true
+  );
+
+  const target = path.join(root, 'apps/web/src/lib/guard-target.ts');
+  fs.renameSync(absolute, target);
+  fs.symlinkSync(target, absolute);
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    false
+  );
+
+  fs.unlinkSync(absolute);
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    false
+  );
+
+  fs.mkdirSync(absolute);
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    false
+  );
+});
+
+test('signed-in reviews reject a FIFO import without waiting for a writer', (t) => {
+  const root = fixture(t);
+  fs.unlinkSync(path.join(root, guard));
+  execFileSync('mkfifo', [path.join(root, guard)]);
+  // A blocking open would stall the process, so the check runs in a child
+  // with a timeout and a hang fails this test instead of the suite.
+  const result = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `const { matchesReviewedSignedIn } = require(${JSON.stringify(
+        require.resolve('./security-route-reviewed-signed-in')
+      )});
+      process.stdout.write(String(matchesReviewedSignedIn(${JSON.stringify(
+        root
+      )}, ${JSON.stringify(route)}, ${JSON.stringify(contents)}, ${JSON.stringify(
+        entry
+      )}, ${now})));`,
+    ],
+    { encoding: 'utf8', timeout: 10_000 }
+  );
+  assert.equal(result.error, undefined, 'the check returned without blocking');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, 'false');
+});
+
+test('signed-in reviews fail closed on a read error and close the opened handle', (t) => {
+  const root = fixture(t);
+  const opened = [];
+  const closed = [];
+  const { closeSync, openSync } = fs;
+  t.mock.method(fs, 'openSync', (...args) => {
+    const fd = openSync(...args);
+    opened.push(fd);
+    return fd;
+  });
+  t.mock.method(fs, 'closeSync', (fd) => {
+    closed.push(fd);
+    closeSync(fd);
+  });
+  t.mock.method(fs, 'readFileSync', () => {
+    throw Object.assign(new Error('read failed'), { code: 'EIO' });
+  });
+
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    false
+  );
+  assert.equal(opened.length, 1);
+  assert.deepEqual(closed, opened);
+});
+
 test('the scanner counts signed-in reviews separately and continues reporting year-plan', (t) => {
   const root = fixture(t);
   const scripts = path.join(root, 'scripts/ci');
