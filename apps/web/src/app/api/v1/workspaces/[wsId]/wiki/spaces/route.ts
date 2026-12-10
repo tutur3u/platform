@@ -7,6 +7,10 @@ import {
   wikiRoute,
 } from '@/lib/wiki/http';
 import {
+  holdsManageDocumentsByGrant,
+  isPublicDocsSpace,
+} from '@/lib/wiki/publish-grant';
+import {
   countWikiPages,
   createWikiSpace,
   listReadableWikiSpaces,
@@ -32,5 +36,10 @@ export const POST = wikiRoute(async ({ wsId, actorId, viewer, req }) => {
   if (!viewer.workspaceMember) notFound('Wiki space not found');
   if (!viewer.canManageDocuments) throw new WikiHttpError(403, 'Forbidden');
   const input = await wikiBody(wikiSpaceCreateSchema, req);
+  if (
+    isPublicDocsSpace(wsId, input.slug) &&
+    !(await holdsManageDocumentsByGrant(wsId, actorId))
+  )
+    throw new WikiHttpError(403, 'Forbidden');
   return wikiJson({ space: await createWikiSpace(wsId, actorId, input) }, 201);
 });

@@ -13,6 +13,7 @@ import {
   loadWikiSpaceRoles,
   type WikiWorkspaceViewer,
   wikiSpaceAccessFor,
+  withPublishGrant,
 } from './access';
 import { type WikiSpaceRow, wikiDb } from './db';
 import { WikiHttpError } from './http';
@@ -47,7 +48,7 @@ export async function listReadableWikiSpaces(
     for (const space of spaces) {
       const access = wikiSpaceAccessFor(
         space,
-        viewer,
+        await withPublishGrant(viewer, space),
         roles.get(space.id) ?? null
       );
       if (access.canRead) readable.push({ space, access });
