@@ -108,10 +108,17 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
   the read-only provider call, so failed validation still spends an attempt.
   A single revision-checked transaction writes the ciphertext, active revision
   and audit event. Manual tests and automatic 403 checks share one probe per
-  key revision and at most six probes per provider in an hour. Removal works
-  while BYOK is off. During an app-first rollout, missing key-management
-  database objects surface as unavailable in settings. Writes return a
-  retryable 503 until the database objects are available.
+  key revision and at most six probes per provider in an hour. During an
+  app-first rollout, missing key-management database objects surface as
+  unavailable in settings. Writes return a retryable 503 until the database
+  objects are available.
+- **Removal while unavailable.** With the flag off, or for a workspace outside
+  the cohort, `GET` answers `available: false` with no keys or events, and
+  save, test and settings changes answer 503. `DELETE …/{provider}` still
+  works for a workspace admin who holds `manage_workspace_secrets`. Because the
+  list does not say what is stored, the settings tab shows **Remove stored
+  key** for each provider and no add, test, settings or replace action; a
+  provider with no stored key answers 404.
 - **Trust boundary.** The workspace id in a broker request comes from the
   calling Worker, which has already authorized the actor. A compromised caller
   Worker could spend another workspace's key within its own feature groups.
@@ -119,7 +126,9 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
   (or a web-signed payer assertion) and the daily BYOK caps must ship.
 - **Release.** Enable `AI_BYOK_ENABLED` on the Web, Meet, and secrets Workers
   after payer proof and daily caps are verified and the secrets Worker exists.
-  The Web chat API Worker emits `WORKSPACE_SECRETS` and Meet emits
+  The unsplit and `api-core` Web Workers always bind `WORKSPACE_SECRETS`, so
+  removal works with the flag off; credential helpers and the chat broker use it
+  only while `AI_BYOK_ENABLED` or `ADMIN_AI_PROVIDERS_ENABLED` is on. Meet emits
   `AI_PROVIDER_BROKER` only when enabled. With the flag off, Web key management
   reports unavailable and shared Web chat and Meet use platform environment
   credentials on credits. When enabled, Meet requires a broker-managed
@@ -155,9 +164,18 @@ the exact production receipts. Set `AI_BYOK_COHORT_READY=true` and
 builds. Deploy the Secrets Worker first, then Web and Meet. The restricted
 rollout uses `AI_BYOK_WORKSPACE_ALLOWLIST` for a comma-separated list of
 approved workspace IDs and `AI_BYOK_ALLOWLIST_EXPIRES_AT` for the expiry.
-The broker refuses workspace keys outside the list or after expiry under
-RA-BYOK-20261201. A public rollout requires the payer proof below. Check that
-standard Mira works outside the list and workspace-key requests work inside it.
+The approval is pinned in
+`packages/utils/src/workspace-secrets/ai-byok-approval.ts`: two workspaces,
+the SHA-256 of their sorted, lowercased IDs joined with commas, and an expiry of
+2026-12-12T11:00:00Z (18:00 ICT). The CI check
+(`scripts/ci/check-ai-byok-cohort.mjs`) refuses a build whose configuration
+differs, and the gate shared by the Web handlers and the secrets Worker refuses
+every workspace when the configured list is not exactly that cohort, so changing
+configuration alone cannot admit another workspace. The broker also refuses
+workspace keys after the expiry under RA-BYOK-20261201. Changing the cohort or
+the expiry is a reviewed source change. A public rollout requires the payer
+proof below. Check that standard Mira works outside the list and workspace-key
+requests work inside it.
 
 ### Live verification
 
@@ -182,9 +200,10 @@ credential rejection and discards provider diagnostics.
 To include authenticated app verification, set `BYOK_LIVE_WEB_URL` and
 `BYOK_LIVE_MEET_URL` to loopback addresses for the built Workers, including the
 `/meet` prefix when mounted there. Set `BYOK_LIVE_APP_SHA` to their exact source
-SHA. Bind both Workers and the Secrets Worker to isolated data services and
-provision an empty allowlisted workspace and a test room with private Mira
-consent. Set `BYOK_LIVE_WORKSPACE`, `BYOK_LIVE_MEETING`, and the paths to the
+SHA. Bind both Workers and the Secrets Worker to isolated data services,
+configure the pinned cohort as the allowlist, and provision one of its
+workspaces there, empty, with a test room with private Mira consent. Any other
+allowlist is refused. Set `BYOK_LIVE_WORKSPACE`, `BYOK_LIVE_MEETING`, and the paths to the
 owner-only `0600` Cookie header files in `BYOK_LIVE_WEB_COOKIE_FILE` and
 `BYOK_LIVE_MEET_COOKIE_FILE`. Set `BYOK_LIVE_ACTOR` to the isolated QA user
 and `BYOK_LIVE_OUT_OF_COHORT_WORKSPACE` to an isolated workspace that the same
@@ -281,7 +300,7 @@ tier ships, so there is one encrypted store for every workspace credential.
 | Who | Holders of `manage_workspace_secrets` in that workspace. The root override in `getWorkspaceSecretsAccess` does **not** apply: platform operators can revoke for abuse through the operator path below, never read or replace. |
 | Operator revocation | `DELETE /api/v1/infrastructure/workspaces/[wsId]/ai-provider-keys/[provider]` in `apps/admin`. Requires the root workspace's `manage_workspace_secrets` and a verified staff session, and a `reason` from a fixed enum. It calls `revoke_workspace_ai_provider_key` with `actor_kind = 'operator'`, writes an `operator_revoked` event, and notifies the workspace's key holders. It never returns or replaces a key. |
 | Default | No key. Every feature uses platform keys and AI credits, as today. |
-| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab is hidden, saves, tests and settings changes are refused and `resolve` returns `none`, so every request takes the platform path. A holder can still revoke a stored key: the Web Worker always binds `WebSecrets`, and its revoke entrypoint is not gated by the flag. Credential helpers and the chat broker use that binding only while a flag is on. Flips need the release authority's acknowledgement. |
+| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab reports that keys are unavailable, saves, tests and settings changes are refused and `resolve` returns `none`, so every request takes the platform path. A holder can still remove a stored key from the tab or the API: the Web Worker always binds `WebSecrets`, and its revoke entrypoint is not gated by the flag. Credential helpers and the chat broker use that binding only while a flag is on. Flips need the release authority's acknowledgement. |
 
 ## Data model
 

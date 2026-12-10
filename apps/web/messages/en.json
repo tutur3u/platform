@@ -1216,10 +1216,12 @@
       "tools": "AI tools"
     },
     "key_label": "API key",
+    "no_stored_key": "No stored {provider} key to remove.",
     "platform_fallback": "Use platform keys if this key fails",
     "provider_note": "Your agreement with {provider} applies to requests on this key.",
     "remove": "Remove",
     "remove_description": "Requests switch to platform credits. Revoke the key at the provider too.",
+    "remove_stored": "Remove stored key",
     "remove_title": "Remove {provider} key?",
     "replace": "Replace",
     "replace_title": "Replace {provider} key",

@@ -4,6 +4,7 @@ import type {
   WorkspaceAiProvider,
   WorkspaceAiProviderKey,
 } from '@tuturuuu/internal-api/ai-provider-keys';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { PROVIDER_NAMES } from './labels';
 import {
   useAiProviderKeyErrorMessage,
@@ -44,6 +45,7 @@ export function ProviderKeyRow({
 }) {
   const t = useTranslations('ai-provider-keys');
   const [confirming, setConfirming] = useState(false);
+  const nameId = useId();
   const { remove, test } = useAiProviderKeyMutations(wsId);
   const errorMessage = useAiProviderKeyErrorMessage();
   const name = PROVIDER_NAMES[provider];
@@ -58,6 +60,20 @@ export function ProviderKeyRow({
           : toast.error(t('failed', { provider: name })),
     });
 
+  const runRemove = () =>
+    remove.mutate(provider, {
+      onError: (error) => {
+        if (error instanceof InternalApiError && error.status === 404)
+          toast.info(t('no_stored_key', { provider: name }));
+        else toast.error(errorMessage(error));
+      },
+      onSuccess: () => {
+        setConfirming(false);
+        // With keys unavailable the row looks the same afterwards.
+        if (!available) toast.success(t('events.revoked', { provider: name }));
+      },
+    });
+
   return (
     <div
       className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 md:px-5"
@@ -65,13 +81,15 @@ export function ProviderKeyRow({
     >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-sm">{name}</span>
+          <span className="font-medium text-sm" id={nameId}>
+            {name}
+          </span>
           {current ? (
             <Badge variant={current.status === 'active' ? 'success' : 'error'}>
               {t(`status.${current.status}`)}
             </Badge>
           ) : (
-            <Badge variant="outline">{t('status.not_set')}</Badge>
+            available && <Badge variant="outline">{t('status.not_set')}</Badge>
           )}
         </div>
         {current?.last4 && (
@@ -122,17 +140,25 @@ export function ProviderKeyRow({
               {t('remove')}
             </Button>
           </>
+        ) : available ? (
+          <Button
+            onClick={() => onOpen({ kind: 'save', provider, replacing: false })}
+            size="sm"
+          >
+            {t('add')}
+          </Button>
         ) : (
-          available && (
-            <Button
-              onClick={() =>
-                onOpen({ kind: 'save', provider, replacing: false })
-              }
-              size="sm"
-            >
-              {t('add')}
-            </Button>
-          )
+          // The list carries no keys while unavailable, so removal is offered
+          // without knowing whether one is stored.
+          <Button
+            aria-describedby={nameId}
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+            size="sm"
+            variant="destructive"
+          >
+            {t('remove_stored')}
+          </Button>
         )}
       </div>
       <AlertDialog onOpenChange={setConfirming} open={confirming}>
@@ -147,14 +173,7 @@ export function ProviderKeyRow({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() =>
-                remove.mutate(provider, {
-                  onError: (error) => toast.error(errorMessage(error)),
-                  onSuccess: () => setConfirming(false),
-                })
-              }
-            >
+            <AlertDialogAction onClick={runRemove}>
               {t('remove')}
             </AlertDialogAction>
           </AlertDialogFooter>

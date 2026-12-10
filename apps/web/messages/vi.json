@@ -1216,10 +1216,12 @@
       "tools": "Công cụ AI"
     },
     "key_label": "Khóa API",
+    "no_stored_key": "Không có khóa {provider} đã lưu để xóa.",
     "platform_fallback": "Dùng khóa nền tảng khi khóa này lỗi",
     "provider_note": "Thỏa thuận của bạn với {provider} áp dụng cho các yêu cầu dùng khóa này.",
     "remove": "Xóa",
     "remove_description": "Các yêu cầu sẽ chuyển sang dùng tín dụng nền tảng. Hãy thu hồi khóa ở nhà cung cấp nữa.",
+    "remove_stored": "Xóa khóa đã lưu",
     "remove_title": "Xóa khóa {provider}?",
     "replace": "Thay khóa",
     "replace_title": "Thay khóa {provider}",
