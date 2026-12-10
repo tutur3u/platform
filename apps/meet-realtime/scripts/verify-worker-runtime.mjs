@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createTestHarness } from 'wrangler';
+import { testCollaborationAccess } from './verify-collaboration-access.mjs';
 
 const configPath =
   process.env.MEET_REALTIME_TEST_CONFIG ??
@@ -56,6 +57,7 @@ const server = createTestHarness({
   workers: [
     {
       configPath,
+      vars: { PLATFORM_API_BASE_URL: 'http://127.0.0.1:1' },
       secrets: {
         MEET_REALTIME_TOKEN_SECRET: secret,
         MEET_AI_PROTECTED_WORKSPACE_IDS: protectedWorkspace,
@@ -127,6 +129,8 @@ test('dispatches a signed isolated room read to the real SQLite Durable Object',
   assert.equal(state.lifecycleVersion, 0);
   assert.deepEqual(state.settings, { shareNotes: false });
 });
+
+testCollaborationAccess(server, signRoomToken, origin);
 
 test(
   'S5 admits 50 guests who follow, vote and answer in one SQLite room',

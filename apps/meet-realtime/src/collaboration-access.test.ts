@@ -1,5 +1,8 @@
 import type { CollaborationTicket } from '@tuturuuu/realtime/collaboration/server';
 import { describe, expect, it } from 'bun:test';
+import { randomUUID } from 'node:crypto';
+import { serializeJsonHeader } from '../../../packages/realtime/src/core/json-header';
+import { signRealtimePayload } from '../../../packages/realtime/src/core/token';
 import {
   applyCollaborationAccess,
   effectiveTicket,
@@ -7,6 +10,9 @@ import {
   ticketAccess,
   visiblePresence,
 } from './collaboration-access';
+
+import { CollaborationRoomDurableObject } from './collaboration-room-do';
+import { collaborationRequest } from './collaboration-worker';
 
 const EDITOR = '00000000-0000-4000-8000-0000000000e1';
 const KEPT = '00000000-0000-4000-8000-0000000000e2';
@@ -124,6 +130,81 @@ describe('collaboration access push', () => {
   });
 });
 
+describe('collaboration access handoff', () => {
+  it('refuses requests when the room binding is missing', async () => {
+    const { request } = push({});
+    const response = await collaborationRequest(request, {
+      COLLABORATION_ROOM: undefined as unknown as DurableObjectNamespace,
+      MEET_REALTIME_TOKEN_SECRET: randomUUID(),
+    });
+    expect(response.status).toBe(503);
+  });
+
+  it('rejects a signed expired ticket before looking up the room', async () => {
+    const secret = randomUUID();
+    const { request, ticket: owner } = push({});
+    const expired = signRealtimePayload({ ...owner, exp: 1 }, secret);
+    request.headers.set('Authorization', `Bearer ${expired}`);
+    const response = await collaborationRequest(request, {
+      COLLABORATION_ROOM: {
+        idFromName: () => {
+          throw new Error('Expired ticket reached the room namespace');
+        },
+      } as unknown as DurableObjectNamespace,
+      MEET_REALTIME_TOKEN_SECRET: secret,
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it('checks the internal ticket before persisting a revocation', async () => {
+    const { ticket: owner } = push({});
+    const writes = new Map<string, unknown>();
+    const state = {
+      storage: {
+        get: async (key: string) => (key === 'metadata' ? owner : undefined),
+        put: async (key: string, value: unknown) => {
+          writes.set(key, structuredClone(value));
+        },
+      },
+      getWebSockets: () => [],
+      blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    } as unknown as DurableObjectState;
+    const room = new CollaborationRoomDurableObject(state, {
+      COLLABORATION_ROOM: {} as DurableObjectNamespace,
+      MEET_REALTIME_TOKEN_SECRET: randomUUID(),
+    });
+    for (const [credential, status] of [
+      [null, 401],
+      [{ ...owner, exp: 1 }, 401],
+      [{ ...owner, roomId: 'other-room' }, 403],
+    ] as const) {
+      const { request } = push({ viewerCursors: true });
+      if (credential)
+        request.headers.set(
+          'x-collaboration-ticket',
+          serializeJsonHeader(credential)
+        );
+      expect((await room.fetch(request)).status).toBe(status);
+    }
+    expect(writes.size).toBe(0);
+
+    const { request } = push({
+      downgrade: [EDITOR],
+      viewerCursors: false,
+      revision: 2,
+    });
+    request.headers.set('x-collaboration-ticket', serializeJsonHeader(owner));
+    expect((await room.fetch(request)).status).toBe(200);
+    expect(writes.get('metadata')).toMatchObject({
+      access: {
+        revision: 2,
+        viewerCursors: false,
+        revokedAt: { [EDITOR]: expect.any(Number) },
+      },
+    });
+  });
+});
+
 describe('viewer presence', () => {
   it('strips a viewer cursor unless the host shows everyone’s cursors', () => {
     const viewer = socket(EDITOR, 'viewer').attachment;
@@ -207,6 +288,9 @@ describe('ordering and replay', () => {
     );
     const cached = { ...ticket(EDITOR, 'editor'), iat: revokedAt - 5_000 };
     expect(effectiveTicket(cached, access).role).toBe('viewer');
+    expect(effectiveTicket({ ...cached, iat: revokedAt }, access).role).toBe(
+      'viewer'
+    );
     // A ticket without an issue time is treated as older than the revocation.
     expect(effectiveTicket(ticket(EDITOR, 'editor'), access).role).toBe(
       'viewer'
@@ -248,6 +332,18 @@ describe('ordering and replay', () => {
       headers: { 'Content-Length': '9000' },
       body: 'x',
     });
+    expect(
+      (await applyCollaborationAccess(request, signed, [])).response.status
+    ).toBe(413);
+  });
+
+  it('refuses an oversize push without a declared content length', async () => {
+    const { ticket: signed } = push({});
+    const request = new Request('https://realtime.test/collaboration/access', {
+      method: 'POST',
+      body: ' '.repeat(8193),
+    });
+    expect(request.headers.has('Content-Length')).toBe(false);
     expect(
       (await applyCollaborationAccess(request, signed, [])).response.status
     ).toBe(413);

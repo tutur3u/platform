@@ -66,11 +66,13 @@ settings (`settings.programmingAccess`), not the database.
 - **Code room** (`apps/meet-realtime/src/collaboration-access.ts`): a viewer's
   document update is never applied or relayed. The room answers `rejected` and
   the browser rebuilds its document from the room. On a revocation the Meet API
-  pushes a signed `/collaboration/access` request. That request drops the revoked
-  editors' sockets to viewer at once and sets whether viewer cursors are relayed.
-  The push carries the policy revision, and the room ignores one older than the
-  last revision it applied. It also records when each editor was revoked. An
-  editor ticket issued before that time acts as viewer, so a cached ticket
+  sends `POST /collaboration/access` through the Meet realtime Worker. The
+  Worker verifies the signed, unexpired access ticket and routes by its room
+  ID. The code room checks the ticket's owner role and room scope, demotes the
+  listed editor sockets, and applies the viewer-cursor switch. An older policy
+  revision still demotes its listed editors and keeps the current cursor switch.
+  The room records when each editor was revoked. An editor ticket issued at or
+  before that time acts as viewer, so a cached ticket
   cannot regain edit during its 60-second lifetime. Seed and join tickets carry
   the cursor switch and its revision, so a new or reseeded code room starts with
   the current policy. When a co-host loses room admin, a room admin's browser
@@ -105,6 +107,9 @@ with the language's starter code.
 - `packages/meet-core/src/features/call/server/programming-access.test.ts`:
   rejected runs, stops, tests and checks; viewer and editor tickets; fail-closed
   older rooms; and the live push.
+- `apps/meet-realtime/scripts/verify-collaboration-access.mjs`: Worker routing,
+  denied access pushes, live socket downgrade, viewer cursor privacy, and cached
+  ticket replay through the local Worker and SQLite Durable Object.
 - `apps/meet-realtime/src/collaboration-access.test.ts`: socket downgrade,
   forged pushes, and viewer cursor stripping.
 - `packages/meet-core/src/features/call/components/programming-access-ui.test.tsx`:

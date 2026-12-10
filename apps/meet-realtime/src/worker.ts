@@ -45,6 +45,7 @@ export default {
     if (
       [
         '/collaboration',
+        '/collaboration/access',
         '/collaboration/seed',
         '/collaboration/checkpoint',
         '/collaboration/runner-files',
