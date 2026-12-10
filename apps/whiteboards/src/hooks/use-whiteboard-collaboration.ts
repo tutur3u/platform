@@ -1,4 +1,4 @@
-import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
+import { createSurfaceRealtimeClient } from '@tuturuuu/internal-api/surface-realtime';
 import { useOptionalWorkspacePresenceContext } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
 import { usePageVisibility } from '@tuturuuu/ui/hooks/use-page-visibility';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
@@ -54,7 +54,7 @@ export function useWorkspaceWhiteboardCollaboration({
     () =>
       createRealtimeWhiteboardTransport({
         channelName: `whiteboard-${wsId}-${boardId}`,
-        createClient: () => createRealtimeClient(),
+        createClient: () => createSurfaceRealtimeClient(),
       }),
     [wsId, boardId]
   );
@@ -63,8 +63,8 @@ export function useWorkspaceWhiteboardCollaboration({
     if (!presenceState) return undefined;
 
     const members: WhiteboardPresenceMember[] = [];
-    for (const [userId, presences] of Object.entries(presenceState)) {
-      const first = presences[0];
+    for (const userId of Object.keys(presenceState)) {
+      const first = presenceState[userId]?.[0];
       if (!first) continue;
 
       members.push({

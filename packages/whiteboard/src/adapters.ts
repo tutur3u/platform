@@ -9,6 +9,7 @@ import type { WhiteboardPresenceMember } from './sync/collaborators';
 export type WhiteboardConnectionStatus =
   | 'connecting'
   | 'connected'
+  | 'stopped'
   | 'disconnected'
   | 'error';
 
@@ -76,16 +77,19 @@ export interface WhiteboardPersistence {
    * fetching (caching, retries, refetch triggers) and hand the result to the
    * editor as `storedSnapshot`.
    */
-  load?(): Promise<StoredWhiteboardSnapshot>;
+  load?(signal?: AbortSignal): Promise<StoredWhiteboardSnapshot>;
   /** Stores the snapshot and returns the new revision, if the store has one. */
-  save(snapshot: WhiteboardSnapshot): Promise<{ revision: string | null }>;
+  save(
+    snapshot: WhiteboardSnapshot,
+    base?: { revision: string | null; signal?: AbortSignal }
+  ): Promise<{ revision: string | null }>;
 }
 
 export interface WhiteboardAssets {
   /** Uploads an image and returns the file id the scene should reference. */
-  upload(file: File): Promise<string>;
+  upload(file: File, signal?: AbortSignal): Promise<string>;
   /** Resolves a stored file id to a fetchable url. */
-  resolveUrl(fileId: string): Promise<string | null>;
+  resolveUrl(fileId: string, signal?: AbortSignal): Promise<string | null>;
 }
 
 export type { SelectedElementIds };

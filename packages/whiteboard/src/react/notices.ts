@@ -5,12 +5,13 @@ export type WhiteboardNotice =
   | { kind: 'paste-image-unreadable' }
   | { kind: 'paste-image-restricted' };
 
-export type WhiteboardSyncStatus = 'synced' | 'syncing' | 'error';
+export type WhiteboardSyncStatus = 'synced' | 'syncing' | 'error' | 'conflict';
 
 export interface WhiteboardEditorStatus {
   syncStatus: WhiteboardSyncStatus;
   lastSyncError: string | null;
   isConnected: boolean;
+  isStopped?: boolean;
 }
 
 export interface WhiteboardEditorHandle {

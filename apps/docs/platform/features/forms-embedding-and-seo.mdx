@@ -222,10 +222,15 @@ their identity to editors if they did.
 `apps/forms` is a registered satellite app, so the `internal-app-auth` guard
 forbids `supabase.auth.*` inside it. Resolve identity server-side with
 `getSatelliteAppSessionUser('forms')` and pass the id down as a prop, and take
-the realtime client from `@tuturuuu/internal-api/realtime`.
+the realtime client from `@tuturuuu/internal-api/surface-realtime`.
 </Warning>
 
 Short-lived tickets recheck this permission at refresh and on reconnect.
+
+Both layouts use one private subscription per saved form when collaboration is enabled.
+A hidden tab pauses reconnection. If access is refused or the retry budget runs out,
+the studio keeps the editor open and shows Reload. A new unsaved form has no subscription.
+The bounded retry and teardown cases run in `packages/internal-api/src/surface-realtime.test.ts`.
 
 When a remote save arrives, the studio refetches immediately **only if your copy
 is clean**. If you have unsaved edits it raises a reload prompt instead —

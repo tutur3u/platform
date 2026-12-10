@@ -5817,6 +5817,10 @@
       "name": "Folder name"
     }
   },
+  "surface-realtime": {
+    "reload": "Reload",
+    "stopped": "Live updates stopped."
+  },
   "task_project_detail": {
     "common": {
       "untitled_list": "Untitled List"

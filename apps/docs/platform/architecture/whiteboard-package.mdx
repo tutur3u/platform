@@ -29,7 +29,7 @@ renders nothing on the server.
 
 The host passes these to `WhiteboardEditor`; all are optional.
 
-- `WhiteboardPersistence`: `save(snapshot)` stores the snapshot and returns the new
+- `WhiteboardPersistence`: `save(snapshot, { revision, signal })` conditionally stores the snapshot and returns the new
   revision; `load()` is optional and is never called by the editor. The host reads
   the stored snapshot with its own data layer (Workspace Whiteboards uses TanStack
   Query, so retries, dedupe and refetch on focus, reconnect and live-connection
@@ -43,17 +43,14 @@ The host passes these to `WhiteboardEditor`; all are optional.
   `sendElementChanges`, `sendCursor` and `sendSelection` publish to peers. Errors
   reported through `onStatus` carry the channel (`elements` or `cursors`); only
   element failures reach the host's `onNotify`. A transport serves one editor at
-  a time: connecting while another consumer is attached throws, and reconnecting
-  right after a disconnect reuses the open channels and replays the current
-  status. On teardown the realtime transport waits for its departure messages to
-  settle before closing the channels. The
-  collaboration `user` object must be referentially stable, because a new
-  identity reconnects the transport.
+  a time. One socket on the board's elements topic carries elements, cursors and selections.
+  The transport sends departures on an open socket and closes it on unmount.
+  A stable user ID keeps the subscription across roster updates.
 
 Workspace Whiteboards wires these in `apps/web/src/lib/whiteboards/workspace-adapters.ts`
 (HTTP persistence and the `workspaces` storage bucket) and
 `apps/web/src/hooks/useWhiteboardCollaboration.ts` (identity, presence roster and
-the realtime transport on the channel `whiteboard-<wsId>-<boardId>`).
+the realtime transport on the channel `whiteboard-<wsId>-<boardId>-elements`).
 
 ## Element sync rules
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { SurfaceRealtimeNotice } from '@tuturuuu/ui/surface-realtime-notice';
 import {
   BarChart3,
   Check,
@@ -24,6 +25,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { cn } from '@tuturuuu/utils/format';
 import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 
 import {
   CollaboratorAvatars,
@@ -92,6 +94,7 @@ export function FormStudio({
   initialQuestionAnalytics?: FormResponsesQuestionAnalytics[];
   initialAnalytics?: FormAnalytics;
 }) {
+  const recovery = useTranslations('surface-realtime');
   const {
     t,
     tCommon,
@@ -176,6 +179,7 @@ export function FormStudio({
     collaborators,
     getBlockEditors,
     isConnected: isCollaborationConnected,
+    isStopped,
     setActiveBlock,
   } = useFormCollaboration({
     currentUser,
@@ -278,6 +282,12 @@ export function FormStudio({
       )}
       style={studioBodyFontStyle}
     >
+      {isStopped && (
+        <SurfaceRealtimeNotice
+          message={recovery('stopped')}
+          reload={recovery('reload')}
+        />
+      )}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"

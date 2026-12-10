@@ -1,5 +1,6 @@
 import { BillSplitsPage } from '@tuturuuu/ui/finance/bill-splits/page';
 import { getWorkspaceTier } from '@tuturuuu/utils/workspace-helper';
+import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { z } from 'zod';
@@ -32,6 +33,7 @@ export default async function WorkspaceBillSplitsPage({
   const context = await getFinanceWorkspaceContext(wsId);
   if (!context?.permissions.containsPermission('view_transactions')) notFound();
 
+  const recovery = await getTranslations({ locale, namespace: 'bill-splits' });
   const canCreate = context.permissions.containsPermission(
     'create_transactions'
   );
@@ -44,6 +46,8 @@ export default async function WorkspaceBillSplitsPage({
     <BillSplitsPage
       wsId={context.wsId}
       locale={locale}
+      stoppedMessage={recovery('live-stopped')}
+      reloadLabel={recovery('reload')}
       currency={context.currency}
       canCreate={canCreate}
       canShare={canShare}

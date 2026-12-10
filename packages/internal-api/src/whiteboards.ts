@@ -37,6 +37,7 @@ export interface WorkspaceWhiteboardPatch {
   snapshot?: unknown;
   archived_at?: string | null;
   updated_at?: string;
+  expected_updated_at?: string;
 }
 
 export interface WorkspaceWhiteboardImageUpload {

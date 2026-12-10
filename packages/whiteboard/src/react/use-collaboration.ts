@@ -33,6 +33,7 @@ export interface WhiteboardCollaborationOptions {
 export interface WhiteboardCollaborationResult {
   collaborators: Map<SocketId, Collaborator>;
   isConnected: boolean;
+  isStopped: boolean;
   isSynced: boolean;
   broadcastElementChanges: (
     previousElements: readonly ExcalidrawElement[],
@@ -64,7 +65,7 @@ export function useWhiteboardCollaboration({
   const { broadcastChanges, receive: receiveElements } = useElementBroadcast({
     transport,
     userId: user.id,
-    enabled: live,
+    enabled: live && status !== 'stopped',
     isActive,
     budget: elementBudget,
     onRemoteChanges: onRemoteElementsChange,
@@ -81,12 +82,14 @@ export function useWhiteboardCollaboration({
   } = useCursorSync({
     transport,
     user,
-    enabled: live,
+    enabled: live && status !== 'stopped',
     isActive,
     budget: cursorBudget,
     pageVisible,
   });
 
+  const identity = useRef(user);
+  identity.current = user;
   const handlers = {
     receiveElements,
     receiveCursor,
@@ -117,8 +120,11 @@ export function useWhiteboardCollaboration({
     activeRef.current = true;
 
     const disconnect = transport.connect({
-      user,
+      user: identity.current,
       onStatus: (next, error, channel) => {
+        if (next === 'connected') activeRef.current = true;
+        if (next === 'disconnected' || next === 'stopped')
+          activeRef.current = false;
         setStatus(next);
 
         if (next === 'connected') {
@@ -128,7 +134,7 @@ export function useWhiteboardCollaboration({
             error ?? new Error('Channel error'),
             channel
           );
-        } else if (next === 'disconnected') {
+        } else if (next === 'disconnected' || next === 'stopped') {
           handlersRef.current.clearRemote();
         }
       },
@@ -141,7 +147,7 @@ export function useWhiteboardCollaboration({
       activeRef.current = false;
       disconnect();
     };
-  }, [live, transport, user]);
+  }, [live, transport, user.id]);
 
   const collaborators = useMemo(
     () =>
@@ -160,6 +166,7 @@ export function useWhiteboardCollaboration({
   return {
     collaborators,
     isConnected,
+    isStopped: live && status === 'stopped',
     isSynced,
     broadcastElementChanges: broadcastChanges,
     broadcastCursorPosition: broadcastCursor,

@@ -58,6 +58,7 @@ export interface WhiteboardCollaborationConfig {
 
 export interface WhiteboardEditorProps {
   initialData?: WhiteboardSnapshot;
+  initialRevision?: string;
   theme: 'light' | 'dark';
   locale?: string;
   /** Renders the board without editing tools. */
@@ -99,6 +100,7 @@ export const WhiteboardEditor = forwardRef<
 >(function WhiteboardEditor(
   {
     initialData,
+    initialRevision,
     theme,
     locale = 'en',
     readOnly = false,
@@ -147,18 +149,22 @@ export const WhiteboardEditor = forwardRef<
     apiRef,
     previousElementsRef,
     initialData,
+    initialRevision,
     autoSaveDebounceMs,
     notify: onNotify,
   });
 
-  const ensureImageFilesLoaded = useImageFiles(apiRef, assets);
+  const { ensureImageFilesLoaded, uploadFile } = useImageFiles(apiRef, assets);
 
   const collaborationEnabled =
-    !!collaboration && collaboration.enabled !== false;
+    !!collaboration &&
+    collaboration.enabled !== false &&
+    syncStatus !== 'conflict';
 
   const {
     collaborators,
     isConnected,
+    isStopped,
     broadcastElementChanges,
     broadcastCursorPosition,
     broadcastSelectionChange,
@@ -193,8 +199,8 @@ export const WhiteboardEditor = forwardRef<
   useImperativeHandle(ref, () => ({ save: saveNow }), [saveNow]);
 
   useEffect(() => {
-    onStatusChange?.({ syncStatus, lastSyncError, isConnected });
-  }, [syncStatus, lastSyncError, isConnected, onStatusChange]);
+    onStatusChange?.({ syncStatus, lastSyncError, isConnected, isStopped });
+  }, [syncStatus, lastSyncError, isConnected, isStopped, onStatusChange]);
 
   useEffect(() => {
     apiRef.current?.updateScene({ collaborators });
@@ -256,16 +262,6 @@ export const WhiteboardEditor = forwardRef<
     [broadcastCursorPosition]
   );
 
-  const handleGenerateIdForFile = useCallback(
-    (file: File) => {
-      if (!assets) {
-        return Promise.reject(new Error('Image uploads are not available'));
-      }
-      return assets.upload(file);
-    },
-    [assets]
-  );
-
   // Surface image paste problems instead of failing silently.
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent) => {
@@ -313,7 +309,7 @@ export const WhiteboardEditor = forwardRef<
         initialData={effectiveInitialData}
         onChange={handleChange}
         onPointerUpdate={handlePointerUpdate}
-        generateIdForFile={assets ? handleGenerateIdForFile : undefined}
+        generateIdForFile={assets ? uploadFile : undefined}
         theme={theme}
         viewModeEnabled={readOnly}
         isCollaborating={collaborationEnabled}

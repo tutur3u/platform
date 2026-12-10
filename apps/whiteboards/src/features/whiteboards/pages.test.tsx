@@ -71,7 +71,7 @@ describe('whiteboards pages', () => {
 
     await expect(
       WhiteboardsPage({ params: Promise.resolve({ wsId: 'nope' }) })
-    ).rejects.toThrow('notFound');
+    ).rejects.toMatchObject({ message: 'notFound' });
   });
 
   it('renders the editor with the normalized workspace id and the board id', async () => {
@@ -95,7 +95,7 @@ describe('whiteboards pages', () => {
       WhiteboardPage({
         params: Promise.resolve({ wsId: 'personal', boardId: 'not-a-uuid' }),
       })
-    ).rejects.toThrow('notFound');
+    ).rejects.toMatchObject({ message: 'notFound' });
     expect(mocks.getWhiteboardsWorkspace).not.toHaveBeenCalled();
   });
 });

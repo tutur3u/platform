@@ -122,10 +122,7 @@ export function useCursorSync({
   );
 
   const smoothAnimate = useCallback(() => {
-    if (!enabled || !user.id) {
-      animationFrameRef.current = requestAnimationFrame(smoothAnimate);
-      return;
-    }
+    if (!enabled || !user.id) return;
 
     const current = currentPositionRef.current;
     const target = targetPositionRef.current;
@@ -169,6 +166,7 @@ export function useCursorSync({
   );
 
   useEffect(() => {
+    if (!enabled) return;
     animationFrameRef.current = requestAnimationFrame(smoothAnimate);
 
     return () => {
@@ -177,7 +175,7 @@ export function useCursorSync({
         animationFrameRef.current = null;
       }
     };
-  }, [smoothAnimate]);
+  }, [enabled, smoothAnimate]);
 
   useEffect(() => {
     return () => {

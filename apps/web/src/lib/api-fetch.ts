@@ -71,7 +71,8 @@ export function isRateLimitError(error: unknown): error is HttpError {
 export async function uploadToStorageUrl(
   signedUrl: string,
   file: File | Blob,
-  token?: string
+  token?: string,
+  signal?: AbortSignal
 ): Promise<void> {
   let finalFile = file;
 
@@ -103,6 +104,7 @@ export async function uploadToStorageUrl(
   }
 
   const response = await fetch(signedUrl, {
+    signal,
     method: 'PUT',
     headers,
     body: finalFile,

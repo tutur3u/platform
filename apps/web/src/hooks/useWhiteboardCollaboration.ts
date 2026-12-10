@@ -1,8 +1,7 @@
-import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
-import { createClient } from '@tuturuuu/supabase/next/client';
+import { createSurfaceRealtimeClient } from '@tuturuuu/internal-api/surface-realtime';
+import { useQuery } from '@tanstack/react-query';
+import { getCurrentUserProfile } from '@tuturuuu/internal-api/users';
 import { useOptionalWorkspacePresenceContext } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
-import type { User } from '@tuturuuu/types/primitives/User';
-import { toast } from '@tuturuuu/ui/sonner';
 import { usePageVisibility } from '@tuturuuu/ui/hooks/use-page-visibility';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import type {
@@ -11,7 +10,7 @@ import type {
 } from '@tuturuuu/whiteboard';
 import { createRealtimeWhiteboardTransport } from '@tuturuuu/whiteboard/realtime';
 import type { WhiteboardCollaborationConfig } from '@tuturuuu/whiteboard/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 
 export interface WorkspaceWhiteboardCollaboration {
   /** Collaboration settings for the editor; undefined when realtime is off. */
@@ -38,74 +37,33 @@ export function useWorkspaceWhiteboardCollaboration({
   const realtimeEnabled = wsPresence?.realtimeEnabled ?? false;
   const externalUserId = wsPresence?.currentUserId;
 
-  const [fetchedUserId, setFetchedUserId] = useState<string>();
-  const [userData, setUserData] = useState<User | null>(null);
-
-  useEffect(() => {
-    if (!realtimeEnabled || !boardId) return;
-    if (externalUserId) {
-      setFetchedUserId(externalUserId);
-      return;
-    }
-
-    let cancelled = false;
-    const supabase = createClient();
-
-    const fetchCurrentUser = async () => {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (cancelled || !user?.id) return;
-
-        const { data } = await supabase
-          .from('users')
-          .select('display_name, avatar_url')
-          .eq('id', user.id)
-          .single();
-
-        if (cancelled) return;
-
-        setFetchedUserId(user.id);
-        setUserData({
-          id: user.id,
-          display_name: data?.display_name,
-          email: user.email,
-          avatar_url: data?.avatar_url,
-        });
-      } catch (error) {
-        console.error('Collaboration error:', error);
-        toast.error('Collaboration connection issue. Changes may not sync.');
-      }
-    };
-
-    void fetchCurrentUser();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [boardId, externalUserId, realtimeEnabled]);
-
-  const currentUserId = externalUserId || fetchedUserId;
-
+  const { data: identity } = useQuery({
+    queryKey: ['whiteboard-realtime-identity', wsId, boardId],
+    enabled: realtimeEnabled && !!boardId && !externalUserId,
+    retry: false,
+    queryFn: ({ signal }) => getCurrentUserProfile({ signal }),
+  });
+  const currentUserId = externalUserId ?? identity?.id;
+  const self = currentUserId
+    ? wsPresence?.presenceState?.[currentUserId]?.[0]?.user
+    : undefined;
   const user = useMemo<WhiteboardIdentity>(
     () => ({
       id: currentUserId || '',
-      displayName: resolveUserDisplayName(userData, {
+      displayName: resolveUserDisplayName(self ?? identity, {
         emailLocalPart: true,
         fallback: 'Unknown',
       }),
-      avatarUrl: userData?.avatar_url || undefined,
+      avatarUrl: self?.avatar_url ?? identity?.avatar_url ?? undefined,
     }),
-    [currentUserId, userData]
+    [currentUserId, self, identity]
   );
 
   const transport = useMemo(
     () =>
       createRealtimeWhiteboardTransport({
         channelName: `whiteboard-${wsId}-${boardId}`,
-        createClient: () => createRealtimeClient(),
+        createClient: () => createSurfaceRealtimeClient(),
       }),
     [wsId, boardId]
   );

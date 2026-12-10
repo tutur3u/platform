@@ -51,6 +51,7 @@ const updateWhiteboardSchema = z
       .optional(),
     archived_at: z.string().datetime().nullable().optional(),
     updated_at: z.string().datetime().optional(),
+    expected_updated_at: z.iso.datetime({ offset: true }).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: 'At least one field is required',
@@ -204,7 +205,7 @@ export async function PATCH(
     const { data: existingWhiteboard, error: existingWhiteboardError } =
       await sbAdmin
         .from('workspace_whiteboards')
-        .select('id, creator_id, snapshot')
+        .select('id, creator_id, snapshot, updated_at')
         .eq('ws_id', wsId)
         .eq('id', parsedParams.boardId)
         .maybeSingle();
@@ -245,7 +246,13 @@ export async function PATCH(
       );
     }
 
+    const { expected_updated_at, ...patch } = body;
     if (Object.hasOwn(body, 'snapshot')) {
+      if (!expected_updated_at)
+        return NextResponse.json(
+          { error: 'A snapshot revision is required' },
+          { status: 428 }
+        );
       const previousImageFileIds = extractWhiteboardImageFileIds(
         existingWhiteboard.snapshot,
         storagePrefix
@@ -260,9 +267,15 @@ export async function PATCH(
       );
     }
 
+    // Every update advances the database revision, even for two saves in one millisecond.
+    const baseRevision = expected_updated_at ?? existingWhiteboard.updated_at;
+    const updatedAt = new Date(
+      Math.max(Date.now(), Date.parse(baseRevision) + 1)
+    ).toISOString();
     const { data, error } = await sbAdmin
       .from('workspace_whiteboards')
-      .update(body)
+      .update({ ...patch, updated_at: updatedAt })
+      .eq('updated_at', baseRevision)
       .eq('ws_id', wsId)
       .eq('id', parsedParams.boardId)
       .select(
@@ -280,8 +293,8 @@ export async function PATCH(
 
     if (!data) {
       return NextResponse.json(
-        { error: 'Whiteboard not found' },
-        { status: 404 }
+        { error: 'The whiteboard has changed' },
+        { status: 409 }
       );
     }
 

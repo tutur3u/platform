@@ -5817,6 +5817,10 @@
       "name": "Tên thư mục"
     }
   },
+  "surface-realtime": {
+    "reload": "Tải lại",
+    "stopped": "Cập nhật trực tiếp đã dừng."
+  },
   "task_project_detail": {
     "common": {
       "untitled_list": "Danh sách chưa đặt tên"

@@ -8389,6 +8389,11 @@
     "name": "Tên",
     "size": "Kích cỡ"
   },
+  "surface-realtime": {
+    "reload": "Tải lại",
+    "stopped": "Cập nhật trực tiếp đã dừng.",
+    "whiteboard-conflict": "Một người khác đã lưu bảng này. Việc lưu đã tạm dừng. Hãy sao chép hoặc xuất các thay đổi của bạn trước khi tải lại."
+  },
   "task_project_detail": {
     "common": {
       "untitled_list": "Danh sách chưa đặt tên"

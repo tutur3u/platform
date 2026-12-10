@@ -1,9 +1,7 @@
 'use client';
 
-import {
-  createRealtimeClient,
-  type RealtimePresenceState,
-} from '@tuturuuu/internal-api/realtime';
+import { createSurfaceRealtimeClient } from '@tuturuuu/internal-api/surface-realtime';
+import type { RealtimePresenceState } from '@tuturuuu/internal-api/realtime';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEV_MODE } from '@/constants/common';
 import {
@@ -15,7 +13,7 @@ import {
 } from './channel';
 
 type StudioChannel = ReturnType<
-  ReturnType<typeof createRealtimeClient>['channel']
+  ReturnType<typeof createSurfaceRealtimeClient>['channel']
 >;
 
 const SESSION_STORAGE_KEY = 'tuturuuu:form-studio:session-id';
@@ -41,6 +39,7 @@ export interface UseFormCollaborationResult {
   collaborators: FormCollaboratorPresence[];
   currentUserId: string | null;
   isConnected: boolean;
+  isStopped: boolean;
   /** Reports which block the local user is editing. `null` clears it. */
   setActiveBlock: (blockId: string | null, blockLabel?: string | null) => void;
   /** Tells other editors the form was just persisted. */
@@ -77,19 +76,7 @@ function getOrCreateSessionId() {
   }
 }
 
-/**
- * Live presence and save notifications for the form studio.
- *
- * The forms tables sit in the `private` schema with service-role-only access,
- * so `postgres_changes` is not available here — this uses a private Broadcast +
- * Presence channel instead, authorized by `realtime.messages` policies that
- * check `manage_forms` on the form's workspace.
- *
- * Deliberately not an operational-transform layer: the studio autosaves whole
- * documents, so the useful signals are "who else is here", "which block are
- * they in" and "the server copy just changed" — enough to stop two people
- * silently overwriting each other, without pretending edits merge.
- */
+/** The form's private channel carries editor presence and saved-form notifications. */
 export function useFormCollaboration({
   formId,
   currentUser,
@@ -100,6 +87,7 @@ export function useFormCollaboration({
     RealtimePresenceState<FormCollaboratorPresence>
   >({});
   const [isConnected, setIsConnected] = useState(false);
+  const [isStopped, setIsStopped] = useState(false);
   const currentUserId = currentUser?.id ?? null;
 
   const channelRef = useRef<StudioChannel | null>(null);
@@ -142,12 +130,14 @@ export function useFormCollaboration({
   useEffect(() => {
     if (!(channelName && currentUserId)) {
       setIsConnected(false);
+      setIsStopped(false);
       return;
     }
 
+    setIsStopped(false);
     disposedRef.current = false;
     sessionIdRef.current = getOrCreateSessionId();
-    const realtime = createRealtimeClient();
+    const realtime = createSurfaceRealtimeClient();
 
     const channel = realtime.channel(channelName, {
       config: {
@@ -161,9 +151,9 @@ export function useFormCollaboration({
     channel
       .on('presence', { event: 'sync' }, () => {
         if (disposedRef.current) return;
-        setPresenceState({
-          ...(channel.presenceState() as RealtimePresenceState<FormCollaboratorPresence>),
-        });
+        const next: RealtimePresenceState<FormCollaboratorPresence> =
+          channel.presenceState();
+        setPresenceState({ ...next });
       })
       .on(
         'broadcast',
@@ -176,20 +166,15 @@ export function useFormCollaboration({
       .subscribe((status) => {
         if (disposedRef.current) return;
 
+        setIsStopped(status === 'TIMED_OUT');
         if (status === 'SUBSCRIBED') {
           setIsConnected(true);
           void track();
           return;
         }
 
-        // CHANNEL_ERROR here usually means the `realtime.messages` policy
-        // denied the topic. Collaboration is additive, so the studio keeps
-        // working with presence simply switched off rather than surfacing an
-        // error the editor cannot act on.
+        setPresenceState({});
         setIsConnected(false);
-        if (DEV_MODE && status === 'CHANNEL_ERROR') {
-          console.warn('Form studio channel rejected:', channelName);
-        }
       });
 
     return () => {
@@ -262,7 +247,9 @@ export function useFormCollaboration({
   const collaborators = useMemo(() => {
     const bySession = new Map<string, FormCollaboratorPresence>();
 
-    for (const entries of Object.values(presenceState)) {
+    for (const entries of Object.values<FormCollaboratorPresence[]>(
+      presenceState
+    )) {
       for (const entry of entries) {
         if (!entry?.user?.id || entry.user.id === currentUserId) continue;
 
@@ -295,6 +282,7 @@ export function useFormCollaboration({
     currentUserId,
     getBlockEditors,
     isConnected,
+    isStopped,
     setActiveBlock,
   };
 }

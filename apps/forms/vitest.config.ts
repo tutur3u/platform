@@ -21,6 +21,13 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: '@tuturuuu/internal-api/surface-realtime',
+        replacement: resolve(
+          __dirname,
+          '../../packages/internal-api/src/surface-realtime.ts'
+        ),
+      },
+      {
         find: '@tuturuuu/supabase/next',
         replacement: new URL(
           '../../packages/supabase/src/next',

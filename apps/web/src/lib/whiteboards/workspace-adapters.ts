@@ -1,3 +1,7 @@
+import {
+  getWorkspaceWhiteboard,
+  updateWorkspaceWhiteboard,
+} from '@tuturuuu/internal-api/whiteboards';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
   parseStoredWhiteboardSnapshot,
@@ -22,39 +26,26 @@ export function createWorkspaceWhiteboardPersistence(
   fetchImpl: FetchLike = (...args) => fetch(...args)
 ): WhiteboardPersistence & Required<Pick<WhiteboardPersistence, 'load'>> {
   return {
-    async load() {
-      const response = await fetchImpl(boardUrl(board), { cache: 'no-store' });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => null);
-        console.error('Failed to fetch whiteboard snapshot:', error);
-        throw new Error(error?.error || 'Failed to fetch whiteboard snapshot');
-      }
-
-      const payload = (await response.json()) as {
-        whiteboard?: { snapshot?: unknown; updated_at?: string | null };
-      };
-
+    async load(signal) {
+      const whiteboard = await getWorkspaceWhiteboard(
+        board.wsId,
+        board.boardId,
+        { fetch: fetchImpl, signal }
+      );
       return {
-        snapshot: parseStoredWhiteboardSnapshot(payload.whiteboard?.snapshot),
-        revision: payload.whiteboard?.updated_at ?? null,
+        snapshot: parseStoredWhiteboardSnapshot(whiteboard.snapshot),
+        revision: whiteboard.updated_at,
       };
     },
-    async save(snapshot) {
-      const revision = new Date().toISOString();
-      const response = await fetchImpl(boardUrl(board), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        cache: 'no-store',
-        body: JSON.stringify({ snapshot, updated_at: revision }),
-      });
-
-      if (!response.ok) {
-        const error = await response.json().catch(() => null);
-        throw new Error(error?.error || 'Failed to save whiteboard');
-      }
-
-      return { revision };
+    async save(snapshot, base) {
+      const signal = base?.signal;
+      const row = await updateWorkspaceWhiteboard(
+        board.wsId,
+        board.boardId,
+        { snapshot, expected_updated_at: base?.revision ?? undefined },
+        { fetch: fetchImpl, signal }
+      );
+      return { revision: row.updated_at };
     },
   };
 }
@@ -67,11 +58,12 @@ export function createWorkspaceWhiteboardAssets(
   const imageUrl = `${boardUrl(board)}/image-url`;
 
   return {
-    async upload(file) {
+    async upload(file, signal) {
       try {
         const optimizedFile = await optimizeWhiteboardImageUpload(file);
         const uploadUrlResponse = await fetchImpl(imageUrl, {
           method: 'POST',
+          signal,
           headers: { 'Content-Type': 'application/json' },
           cache: 'no-store',
           body: JSON.stringify({ filename: optimizedFile.name }),
@@ -99,20 +91,22 @@ export function createWorkspaceWhiteboardAssets(
         await uploadToStorageUrl(
           uploadData.signedUrl,
           optimizedFile,
-          uploadData.token
+          uploadData.token,
+          signal
         );
 
         return uploadData.path;
       } catch (error) {
+        if (signal?.aborted) throw error;
         console.error('Error in handleGenerateIdForFile:', error);
         toast.error('Failed to process image');
         throw error;
       }
     },
-    async resolveUrl(fileId) {
+    async resolveUrl(fileId, signal) {
       const response = await fetchImpl(
         `${imageUrl}?path=${encodeURIComponent(fileId)}`,
-        { cache: 'no-store' }
+        { cache: 'no-store', signal }
       );
 
       if (!response.ok) {

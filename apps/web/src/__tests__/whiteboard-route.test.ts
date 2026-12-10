@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => {
 
   const workspaceWhiteboardsTable = {
     select: vi.fn((query: string) => {
-      if (query === 'id, creator_id, snapshot') {
+      if (query === 'id, creator_id, snapshot, updated_at') {
         return {
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
@@ -37,15 +37,13 @@ const mocks = vi.hoisted(() => {
         }),
       };
     }),
-    update: vi.fn(() => ({
-      eq: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          select: vi.fn().mockReturnValue({
-            maybeSingle: updatedMaybeSingle,
-          }),
-        }),
-      }),
-    })),
+    update: vi.fn(() => {
+      const query = {
+        eq: vi.fn().mockReturnThis(),
+        select: vi.fn(() => ({ maybeSingle: updatedMaybeSingle })),
+      };
+      return query;
+    }),
     delete: vi.fn(() => ({
       eq: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
@@ -81,6 +79,7 @@ const mocks = vi.hoisted(() => {
     requireWhiteboardAccess: vi.fn(),
     sbAdmin,
     updatedMaybeSingle,
+    update: workspaceWhiteboardsTable.update,
   };
 });
 
@@ -100,6 +99,69 @@ describe('whiteboard route', () => {
       wsId: 'ws-1',
     });
     mocks.remove.mockResolvedValue({ data: [], error: null });
+  });
+
+  it('refuses a stale conditional snapshot without deleting any assets', async () => {
+    mocks.existingMaybeSingle.mockResolvedValue({
+      data: { id: 'board', creator_id: 'user-1', snapshot: null },
+      error: null,
+    });
+    mocks.updatedMaybeSingle.mockResolvedValue({ data: null, error: null });
+    const { PATCH } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/whiteboards/[boardId]/route');
+    const response = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          snapshot: { elements: [] },
+          expected_updated_at: '2026-01-01T00:00:00.000Z',
+        }),
+      }),
+      {
+        params: Promise.resolve({
+          wsId: 'ws-1',
+          boardId: '11111111-1111-4111-8111-111111111111',
+        }),
+      }
+    );
+    expect(response?.status).toBe(409);
+    const write = mocks.update.mock.results[0]?.value;
+    expect(write?.eq).toHaveBeenCalledWith(
+      'updated_at',
+      '2026-01-01T00:00:00.000Z'
+    );
+    expect(write?.eq).toHaveBeenCalledWith('ws_id', 'ws-1');
+    expect(write?.eq).toHaveBeenCalledWith(
+      'id',
+      '11111111-1111-4111-8111-111111111111'
+    );
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it('requires an observed revision from older clients before writing a scene', async () => {
+    mocks.existingMaybeSingle.mockResolvedValue({
+      data: { id: 'board', creator_id: 'user-1', snapshot: null },
+      error: null,
+    });
+    const { PATCH } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/whiteboards/[boardId]/route');
+    const response = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          snapshot: { elements: [] },
+          updated_at: '2026-01-01T00:00:00Z',
+        }),
+      }),
+      {
+        params: Promise.resolve({
+          wsId: 'ws-1',
+          boardId: '11111111-1111-4111-8111-111111111111',
+        }),
+      }
+    );
+    expect(response?.status).toBe(428);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
   });
 
   it('deletes removed whiteboard image files from storage after a successful save', async () => {
@@ -155,6 +217,7 @@ describe('whiteboard route', () => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
+            expected_updated_at: '2026-01-01T00:00:00.000Z',
             snapshot: {
               elements: [
                 {

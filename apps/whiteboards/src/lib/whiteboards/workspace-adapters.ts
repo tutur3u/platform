@@ -25,31 +25,26 @@ export function createWorkspaceWhiteboardPersistence(
   options?: InternalApiClientOptions
 ): WhiteboardPersistence & Required<Pick<WhiteboardPersistence, 'load'>> {
   return {
-    async load() {
+    async load(signal) {
       const whiteboard = await getWorkspaceWhiteboard(
         board.wsId,
         board.boardId,
-        options
-      ).catch((error) => {
-        console.error('Failed to fetch whiteboard snapshot:', error);
-        throw error;
-      });
-
+        { ...options, signal: signal ?? options?.signal }
+      );
       return {
         snapshot: parseStoredWhiteboardSnapshot(whiteboard.snapshot),
-        revision: whiteboard.updated_at ?? null,
+        revision: whiteboard.updated_at,
       };
     },
-    async save(snapshot) {
-      const revision = new Date().toISOString();
-      await updateWorkspaceWhiteboard(
+    async save(snapshot, base) {
+      const signal = base?.signal;
+      const row = await updateWorkspaceWhiteboard(
         board.wsId,
         board.boardId,
-        { snapshot, updated_at: revision },
-        options
+        { snapshot, expected_updated_at: base?.revision ?? undefined },
+        { ...options, signal: signal ?? options?.signal }
       );
-
-      return { revision };
+      return { revision: row.updated_at };
     },
   };
 }
@@ -61,15 +56,16 @@ export function createWorkspaceWhiteboardAssets(
   options?: InternalApiClientOptions
 ): WhiteboardAssets {
   return {
-    async upload(file) {
+    async upload(file, signal) {
       try {
         const optimizedFile = await optimizeWhiteboardImageUpload(file);
         const upload = await createWhiteboardImageUploadUrl(
           board.wsId,
           board.boardId,
           optimizedFile.name,
-          options
+          { ...options, signal: signal ?? options?.signal }
         ).catch((error) => {
+          if (signal?.aborted) throw error;
           console.error('Failed to generate whiteboard upload URL:', error);
           toast.error(messages.uploadFailed);
           throw error;
@@ -88,23 +84,26 @@ export function createWorkspaceWhiteboardAssets(
             path: upload.path,
             fullPath: upload.fullPath ?? null,
           },
-          options?.fetch ?? ((...args) => fetch(...args))
+          (url, init) =>
+            (options?.fetch ?? fetch)(url, {
+              ...init,
+              signal: signal ?? options?.signal,
+            })
         );
 
         return uploaded.path;
       } catch (error) {
+        if (signal?.aborted) throw error;
         console.error('Error uploading whiteboard image:', error);
         toast.error(messages.processFailed);
         throw error;
       }
     },
-    resolveUrl(fileId) {
-      return getWhiteboardImageSignedUrl(
-        board.wsId,
-        board.boardId,
-        fileId,
-        options
-      );
+    resolveUrl(fileId, signal) {
+      return getWhiteboardImageSignedUrl(board.wsId, board.boardId, fileId, {
+        ...options,
+        signal: signal ?? options?.signal,
+      });
     },
   };
 }

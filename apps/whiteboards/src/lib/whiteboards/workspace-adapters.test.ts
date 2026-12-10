@@ -36,7 +36,7 @@ const json = (body: unknown, status = 200) =>
 function createApi() {
   let row: { snapshot: unknown; updated_at: string | null } = {
     snapshot: null,
-    updated_at: null,
+    updated_at: '2026-01-01T00:00:00Z',
   };
   const files = new Map<string, string>();
   const calls: { url: string; init?: RequestInit }[] = [];
@@ -72,8 +72,13 @@ function createApi() {
 
       if (method === 'PATCH') {
         const body = JSON.parse(String(init?.body));
-        row = { snapshot: body.snapshot, updated_at: body.updated_at };
-        return json({});
+        if (body.expected_updated_at !== row.updated_at)
+          return json({ error: 'Conflict' }, 409);
+        row = {
+          snapshot: body.snapshot,
+          updated_at: new Date(Date.parse(row.updated_at!) + 1).toISOString(),
+        };
+        return json({ whiteboard: row });
       }
 
       return json({ whiteboard: row });
@@ -91,11 +96,6 @@ describe('workspace whiteboard adapters', () => {
 
   it('persistence satisfies the WhiteboardPersistence contract', async () => {
     const { fetchImpl } = createApi();
-    let tick = 0;
-    vi.spyOn(Date.prototype, 'toISOString').mockImplementation(
-      () => `2026-01-01T00:00:0${++tick}.000Z`
-    );
-
     await expectPersistenceContract(
       createWorkspaceWhiteboardPersistence(board, clientOptions(fetchImpl))
     );
@@ -114,20 +114,26 @@ describe('workspace whiteboard adapters', () => {
     );
   });
 
-  it('saves with PATCH and the revision it sends is the stored updated_at', async () => {
+  it('compares the loaded revision and returns the committed revision', async () => {
     const { fetchImpl, calls } = createApi();
     const persistence = createWorkspaceWhiteboardPersistence(
       board,
       clientOptions(fetchImpl)
     );
 
-    const { revision } = await persistence.save({ elements: [] });
+    const initial = await persistence.load();
+    const { revision } = await persistence.save({ elements: [] }, initial);
     const patch = calls.find((c) => c.init?.method === 'PATCH');
 
     expect(patch?.url).toBe(
       'https://app.test/api/v1/workspaces/ws-1/whiteboards/board-1'
     );
-    expect(JSON.parse(String(patch?.init?.body)).updated_at).toBe(revision);
+    expect(JSON.parse(String(patch?.init?.body)).expected_updated_at).toBe(
+      initial.revision
+    );
+    await expect(
+      persistence.save({ elements: [] }, initial)
+    ).rejects.toMatchObject({ status: 409 });
     expect((await persistence.load()).revision).toBe(revision);
   });
 
@@ -140,10 +146,14 @@ describe('workspace whiteboard adapters', () => {
       clientOptions(fetchImpl)
     );
 
-    await expect(persistence.load()).rejects.toThrow('forbidden');
-    await expect(persistence.save({ elements: [] })).rejects.toThrow(
-      'forbidden'
-    );
+    await expect(persistence.load()).rejects.toMatchObject({
+      status: 403,
+      message: 'forbidden',
+    });
+    await expect(persistence.save({ elements: [] })).rejects.toMatchObject({
+      status: 403,
+      message: 'forbidden',
+    });
   });
 
   it('reports a failed upload-url request to the user and rethrows', async () => {
@@ -156,8 +166,8 @@ describe('workspace whiteboard adapters', () => {
       clientOptions(fetchImpl)
     );
 
-    await expect(assets.upload(new File(['x'], 'a.png'))).rejects.toThrow(
-      'too big'
+    await expect(assets.upload(new File(['x'], 'a.png'))).rejects.toMatchObject(
+      { status: 413, message: 'too big' }
     );
     expect(mocks.toastError).toHaveBeenCalledWith('upload failed text');
     expect(mocks.toastError).toHaveBeenCalledWith('process failed text');

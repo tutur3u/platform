@@ -28,24 +28,21 @@ function createMockAdmin(
   } | null
 ) {
   const updateMock = vi.fn().mockReturnValue({
-    eq: vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({
-        select: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue({
-            data: existingBoard
-              ? {
-                  id: existingBoard.id,
-                  title: 'Updated',
-                  description: null,
-                  snapshot: null,
-                  created_at: '2026-01-01T00:00:00Z',
-                  updated_at: '2026-01-01T00:00:00Z',
-                  archived_at: null,
-                }
-              : null,
-            error: null,
-          }),
-        }),
+    eq: vi.fn().mockReturnThis(),
+    select: vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: existingBoard
+          ? {
+              id: existingBoard.id,
+              title: 'Updated',
+              description: null,
+              snapshot: null,
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+              archived_at: null,
+            }
+          : null,
+        error: null,
       }),
     }),
   });
@@ -73,7 +70,10 @@ function createMockAdmin(
           eq: vi.fn().mockReturnValue({
             eq: vi.fn().mockReturnValue({
               maybeSingle: vi.fn().mockResolvedValue({
-                data: existingBoard,
+                data: existingBoard && {
+                  ...existingBoard,
+                  updated_at: '2026-01-01T00:00:00Z',
+                },
                 error: null,
               }),
             }),
@@ -118,7 +118,10 @@ describe('whiteboard [boardId] PATCH/DELETE least-privilege authorization', () =
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ snapshot: { elements: [] } }),
+          body: JSON.stringify({
+            expected_updated_at: '2026-01-01T00:00:00Z',
+            snapshot: { elements: [] },
+          }),
         }
       ),
       { params: Promise.resolve({ wsId: WS_ID, boardId: BOARD_ID }) }

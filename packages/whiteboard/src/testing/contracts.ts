@@ -17,7 +17,10 @@ export async function expectPersistenceContract(
 ) {
   const snapshot = { elements: [makeElement('a'), makeElement('b')] };
 
-  const saved = await persistence.save(snapshot);
+  const initial = await persistence.load?.();
+  const saved = await persistence.save(snapshot, {
+    revision: initial?.revision ?? null,
+  });
   expect(saved).toHaveProperty('revision');
 
   const load = persistence.load?.bind(persistence);
@@ -27,7 +30,10 @@ export async function expectPersistenceContract(
   expect(loaded.snapshot?.elements?.map((el) => el.id)).toEqual(['a', 'b']);
   expect(loaded.revision).toBe(saved.revision);
 
-  const next = await persistence.save({ elements: [makeElement('c')] });
+  const next = await persistence.save(
+    { elements: [makeElement('c')] },
+    { revision: loaded.revision }
+  );
   const reloaded = await load();
   expect(reloaded.snapshot?.elements?.map((el) => el.id)).toEqual(['c']);
   expect(reloaded.revision).toBe(next.revision);

@@ -42,7 +42,6 @@
     "apps/web/src/app/api/v1/workspaces/[wsId]/settings/permissions/route.ts",
     "apps/web/src/components/mira-soul-scope.tsx",
     "apps/web/src/components/settings/account/passkeys-settings.tsx",
-    "apps/web/src/hooks/useWhiteboardCollaboration.ts",
     "apps/web/src/legacy-api-routes/v1/users/me/delete/route.ts",
     "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/encryption/utils.ts",
     "apps/web/src/lib/api-auth.ts",

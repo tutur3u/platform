@@ -1837,6 +1837,7 @@
     "link-expiry": "Expires {expiry}",
     "link-scope": "Link scope",
     "list-error": "Could not load results.",
+    "live-stopped": "Live updates stopped.",
     "loading": "Loading",
     "masked-account": "Show masked account",
     "member": "Member",
@@ -1864,6 +1865,7 @@
     "qr-disclosure": "Anyone with the link can scan the QR to see the receiving account number.",
     "receiving-qr": "Receiving QR",
     "recipient": "Recipient",
+    "reload": "Reload",
     "remaining-to-pay": "Still to pay: {amount}",
     "remaining-to-receive": "Still to receive: {amount}",
     "reminder": "Payment reminder",
@@ -19650,6 +19652,11 @@
         "node_limit": "Hive workflows are limited to 80 nodes."
       }
     }
+  },
+  "surface-realtime": {
+    "reload": "Reload",
+    "stopped": "Live updates stopped.",
+    "whiteboard-conflict": "Another editor saved this board. Saving is paused. Copy or export your changes before reloading."
   },
   "task_project_detail": {
     "common": {

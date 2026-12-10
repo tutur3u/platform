@@ -18,6 +18,7 @@ import { Skeleton } from '../../skeleton';
 import { Textarea } from '../../textarea';
 import { parseSplitAmount } from './amount';
 import { encodeSplitProof } from './proof';
+import { billSplitFallback } from './use-realtime';
 
 type Write = Parameters<typeof writeBillSplitActivity>[2];
 type PaymentReport = Extract<BillSplitActivity, { kind: 'payment_report' }>;
@@ -36,8 +37,8 @@ export function BillSplitActivityPanel({
   const activityKey = ['bill-splits', wsId, split.id, 'activity'];
   const activity = useQuery({
     queryKey: activityKey,
-    queryFn: () => listBillSplitActivity(wsId, split.id),
-    refetchInterval: realtime ? false : 15_000,
+    queryFn: ({ signal }) => listBillSplitActivity(wsId, split.id, { signal }),
+    ...billSplitFallback(realtime),
   });
   const [comment, setComment] = useState('');
   const [amount, setAmount] = useState('');
@@ -77,7 +78,7 @@ export function BillSplitActivityPanel({
     mutation.mutate(event);
   }
 
-  const participants = new Map(
+  const participants = new Map<string, BillSplitDetail['participants'][number]>(
     split.participants.map((person) => [person.id, person])
   );
   const routes = split.ledger.settlement.transfers.filter(

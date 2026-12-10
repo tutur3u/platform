@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import type { WhiteboardSyncStatus } from '@tuturuuu/whiteboard/react';
 
 interface WhiteboardSyncIndicatorProps {
-  status: WhiteboardSyncStatus;
+  status: Exclude<WhiteboardSyncStatus, 'conflict'>;
   error: string | null;
   onRetry: () => void;
 }

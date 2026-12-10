@@ -56,6 +56,7 @@ export default async function WhiteboardPage({ params }: WhiteboardPageProps) {
       boardId={boardId}
       boardName={whiteboard.title}
       initialData={initialData}
+      initialRevision={whiteboard.updated_at}
     />
   );
 }

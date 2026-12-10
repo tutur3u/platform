@@ -1,5 +1,6 @@
 'use client';
 
+import { SurfaceRealtimeNotice } from '@tuturuuu/ui/surface-realtime-notice';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, WifiIcon, WifiOffIcon } from '@tuturuuu/icons';
 import { useOptionalWorkspacePresenceContext } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
@@ -37,6 +38,7 @@ interface CustomWhiteboardProps {
   boardId: string;
   boardName: string;
   initialData?: WhiteboardSnapshot;
+  initialRevision: string;
 }
 
 const VIEWPORT_STORAGE_KEY_PREFIX = 'whiteboard-viewport';
@@ -77,8 +79,10 @@ export function CustomWhiteboard({
   boardId,
   boardName,
   initialData,
+  initialRevision,
 }: CustomWhiteboardProps) {
   const { resolvedTheme } = useTheme();
+  const recovery = useTranslations('surface-realtime');
   const t = useTranslations('ws-presence');
   const common = useTranslations('common');
   const wsPresence = useOptionalWorkspacePresenceContext();
@@ -108,7 +112,7 @@ export function CustomWhiteboard({
   // cache owns retries, dedupe and refetch triggers.
   const { data: storedSnapshot, refetch: refetchSnapshot } = useQuery({
     queryKey: [...whiteboardKeys.detail(wsId, boardId), 'snapshot'],
-    queryFn: () => persistence.load(),
+    queryFn: ({ signal }) => persistence.load(signal),
     // Never reseed a reopened board from a cached snapshot.
     gcTime: 0,
     staleTime: 0,
@@ -204,11 +208,24 @@ export function CustomWhiteboard({
 
         {/* Collaboration Status */}
         <div className="flex items-center gap-2">
-          <WhiteboardSyncIndicator
-            status={status.syncStatus}
-            error={status.lastSyncError}
-            onRetry={retrySave}
-          />
+          {status.syncStatus === 'conflict' ? (
+            <SurfaceRealtimeNotice
+              message={recovery('whiteboard-conflict')}
+              reload={recovery('reload')}
+            />
+          ) : (
+            <WhiteboardSyncIndicator
+              status={status.syncStatus}
+              error={status.lastSyncError}
+              onRetry={retrySave}
+            />
+          )}
+          {status.isStopped && status.syncStatus !== 'conflict' && (
+            <SurfaceRealtimeNotice
+              message={recovery('stopped')}
+              reload={recovery('reload')}
+            />
+          )}
 
           {/* Connection Status (only when collaboration is enabled) */}
           {realtimeEnabled && (
@@ -257,7 +274,9 @@ export function CustomWhiteboard({
         {resolvedTheme ? (
           <WhiteboardEditor
             ref={editorRef}
+            key={boardId}
             initialData={initialData}
+            initialRevision={initialRevision}
             theme={resolvedTheme === 'dark' ? 'dark' : 'light'}
             persistence={persistence}
             storedSnapshot={storedSnapshot}

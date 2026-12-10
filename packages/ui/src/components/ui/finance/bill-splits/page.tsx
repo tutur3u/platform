@@ -1,5 +1,6 @@
 'use client';
 
+import { SurfaceRealtimeNotice } from '@tuturuuu/ui/surface-realtime-notice';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Receipt } from '@tuturuuu/icons';
 import {
@@ -17,12 +18,14 @@ import { BillSplitCreate } from './create';
 import { BillSplitLedgerView } from './ledger';
 import { BillSplitReminder } from './reminder';
 import { BillSplitStatusLinks } from './status-links';
-import { useBillSplitRealtime } from './use-realtime';
+import { billSplitFallback, useBillSplitRealtime } from './use-realtime';
 
 export function BillSplitsPage({
   wsId,
   locale,
   currency,
+  stoppedMessage,
+  reloadLabel,
   canCreate,
   canShare,
   bankEnabled,
@@ -37,6 +40,8 @@ export function BillSplitsPage({
   wsId: string;
   locale: string;
   currency: string;
+  stoppedMessage: string;
+  reloadLabel: string;
   canCreate: boolean;
   canShare: boolean;
   bankEnabled: boolean;
@@ -50,29 +55,42 @@ export function BillSplitsPage({
 }) {
   const t = useTranslations('bill-splits');
   const [copied, setCopied] = useState<string>();
-  const realtime = useBillSplitRealtime(wsId, splitId, realtimeEnabled);
+  const connection = useBillSplitRealtime(wsId, splitId, realtimeEnabled);
+  const realtime = connection === 'SUBSCRIBED';
   const base = `/${locale}/${wsId}/bill-splits`;
   const listing = useQuery({
     queryKey: ['bill-splits', wsId],
-    queryFn: () => listBillSplits(wsId),
+    queryFn: ({ signal }) => listBillSplits(wsId, { signal }),
     enabled: !splitId,
   });
   const detail = useQuery({
     queryKey: ['bill-splits', wsId, splitId],
-    queryFn: () => getBillSplit(wsId, splitId ?? ''),
+    queryFn: ({ signal }) => getBillSplit(wsId, splitId ?? '', { signal }),
     enabled: Boolean(splitId),
-    refetchInterval: realtime ? false : 15_000,
+    ...billSplitFallback(realtime),
   });
 
   if (splitId) {
-    if (detail.isPending) return <SplitSkeleton srLabel={t('loading')} />;
+    const stoppedNotice = connection === 'TIMED_OUT' && (
+      <SurfaceRealtimeNotice message={stoppedMessage} reload={reloadLabel} />
+    );
+    if (detail.isPending)
+      return (
+        <>
+          {stoppedNotice}
+          <SplitSkeleton srLabel={t('loading')} />
+        </>
+      );
     if (detail.isError)
       return (
-        <SplitError
-          text={t('open-error')}
-          retry={t('retry')}
-          onRetry={() => detail.refetch()}
-        />
+        <>
+          {stoppedNotice}
+          <SplitError
+            text={t('open-error')}
+            retry={t('retry')}
+            onRetry={() => detail.refetch()}
+          />
+        </>
       );
     const split = detail.data;
     const suffix = participantId
@@ -88,7 +106,12 @@ export function BillSplitsPage({
       ({ id }) => id === participantId
     );
     if (participantId && !participant)
-      return <p role="alert">{t('participant-not-found')}</p>;
+      return (
+        <>
+          {stoppedNotice}
+          <p role="alert">{t('participant-not-found')}</p>
+        </>
+      );
     return (
       <div className="space-y-5">
         <header>
@@ -107,6 +130,7 @@ export function BillSplitsPage({
             </p>
           )}
         </header>
+        {stoppedNotice}
         <BillSplitLedgerView {...split} participantId={participantId} />
         {!participantId && (
           <BillSplitActivityPanel

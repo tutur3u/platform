@@ -196,6 +196,11 @@ recipient can download it through the private API after a current authorization
 check. The attachment and report commit together. Proof and comments stay
 outside the anonymous status projection.
 
+The signed-in bill detail and its activity panel share one subscription. After
+terminal refusal or an exhausted retry budget the viewer offers Reload and uses
+its foreground polling fallback. Hidden tabs pause reconnect delays. The lifecycle
+regressions run in `packages/internal-api/src/surface-realtime.test.ts`.
+
 Web realtime uses `ENABLE_FINANCE_BILL_SPLIT_REALTIME` at both the service and
 workspace level. Each successful activity request can emit one bounded
 invalidation to the existing Cloudflare channel service. The broadcast has

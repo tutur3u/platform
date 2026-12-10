@@ -19,6 +19,7 @@ export interface ScenePersistenceOptions {
   apiRef: MutableRefObject<ExcalidrawImperativeAPI | null>;
   previousElementsRef: MutableRefObject<readonly ExcalidrawElement[]>;
   initialData?: WhiteboardSnapshot;
+  initialRevision?: string;
   /** Latest snapshot read by the host; applied when newer and nothing is unsaved. */
   storedSnapshot?: StoredWhiteboardSnapshot | null;
   autoSaveDebounceMs?: number;
@@ -37,6 +38,7 @@ export function useScenePersistence({
   apiRef,
   previousElementsRef,
   initialData,
+  initialRevision,
   storedSnapshot,
   autoSaveDebounceMs = 1000,
   notify,
@@ -47,13 +49,24 @@ export function useScenePersistence({
   const lastSavedRef = useRef<string | null>(null);
   const pendingChangesRef = useRef(false);
   const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastRevisionRef = useRef<string | null>(null);
+  const lastRevisionRef = useRef<string | null>(initialRevision ?? null);
+  const saving = useRef<AbortController | null>(null);
+  const queued = useRef(false);
+  const conflicted = useRef(false);
+  const mounted = useRef(false);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
 
   const performSave = useCallback(async () => {
     const api = apiRef.current;
-    if (!api || !persistence) return;
+    if (!mounted.current || !api || !persistence || conflicted.current) return;
+    if (saving.current) {
+      queued.current = true;
+      return;
+    }
+    const controller = new AbortController();
+    saving.current = controller;
+    pendingChangesRef.current = true;
 
     setSyncStatus('syncing');
     setLastSyncError(null);
@@ -62,12 +75,30 @@ export function useScenePersistence({
       const elements = api.getSceneElements();
       const snapshot = toStoredWhiteboardSnapshot(elements, api.getAppState());
 
-      await persistence.save(snapshot);
+      const result = await persistence.save(snapshot, {
+        revision: lastRevisionRef.current,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      lastRevisionRef.current = result.revision;
 
       lastSavedRef.current = snapshotKey(elements);
-      pendingChangesRef.current = false;
-      setSyncStatus('synced');
+      pendingChangesRef.current =
+        snapshotKey(api.getSceneElements()) !== lastSavedRef.current;
+      setSyncStatus(pendingChangesRef.current ? 'syncing' : 'synced');
     } catch (error) {
+      if (controller.signal.aborted) return;
+      if (
+        error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        (error.status === 409 || error.status === 428)
+      ) {
+        conflicted.current = true;
+        setSyncStatus('conflict');
+        return;
+      }
+      queued.current = false;
       console.error('Save error:', error);
       const message = error instanceof Error ? error.message : 'Unknown error';
       setLastSyncError(message);
@@ -77,6 +108,14 @@ export function useScenePersistence({
         message,
         retry: () => void performSave(),
       });
+    } finally {
+      if (saving.current === controller) {
+        saving.current = null;
+        if (queued.current && !controller.signal.aborted) {
+          queued.current = false;
+          await performSave();
+        }
+      }
     }
   }, [apiRef, persistence]);
 
@@ -89,6 +128,7 @@ export function useScenePersistence({
 
   const triggerAutoSave = useCallback(() => {
     cancelAutoSave();
+    if (conflicted.current) return;
 
     pendingChangesRef.current = true;
     setSyncStatus('syncing');
@@ -144,7 +184,16 @@ export function useScenePersistence({
     }
   }, [storedSnapshot, apiRef, previousElementsRef]);
 
-  useEffect(() => cancelAutoSave, [cancelAutoSave]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      cancelAutoSave();
+      saving.current?.abort();
+      saving.current = null;
+      queued.current = false;
+    };
+  }, [cancelAutoSave, persistence]);
 
   // Cmd+S / Ctrl+S saves immediately.
   useEffect(() => {

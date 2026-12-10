@@ -1,7 +1,6 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { getWorkspaceWhiteboard } from '@tuturuuu/internal-api/whiteboards';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingIndicator } from '@tuturuuu/ui/custom/loading-indicator';
@@ -29,7 +28,7 @@ export function WhiteboardBoardView({
   // a refetch must never swap the board under the user.
   const { data, error, isPending, isError, refetch } = useQuery({
     queryKey: whiteboardKeys.detail(wsId, boardId),
-    queryFn: () => getWorkspaceWhiteboard(wsId, boardId),
+    queryFn: ({ signal }) => getWorkspaceWhiteboard(wsId, boardId, { signal }),
     // Gone with the board page, so a reopened board is read again.
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
@@ -51,7 +50,7 @@ export function WhiteboardBoardView({
     );
   }
 
-  if (isError && !(error instanceof InternalApiError && error.status === 404)) {
+  if (isError && !('status' in error && error.status === 404)) {
     return (
       <div className="flex min-h-64 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-muted-foreground">{t('whiteboard_load_error')}</p>
@@ -79,6 +78,7 @@ export function WhiteboardBoardView({
       boardId={boardId}
       boardName={data.title}
       initialData={initialData}
+      initialRevision={data.updated_at}
     />
   );
 }

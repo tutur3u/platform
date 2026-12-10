@@ -5,6 +5,7 @@ import { makeElement } from '../testing/fixtures';
 import {
   createMemoryAssets,
   createMemoryPersistence,
+  createMemoryTransportHub,
 } from '../testing/memory-adapters';
 import type { WhiteboardEditorHandle } from './notices';
 
@@ -69,6 +70,30 @@ describe('WhiteboardEditor', () => {
     ).toMatch(/a\.png$/);
   });
 
+  it('aborts pending image lookup and upload when the editor unmounts', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const pending = (_value: unknown, signal?: AbortSignal) => {
+      signals.push(signal);
+      return new Promise<string>(() => {});
+    };
+    const { unmount } = render(
+      <WhiteboardEditor
+        theme="light"
+        assets={{ upload: pending, resolveUrl: pending }}
+      />
+    );
+    await screen.findByTestId('canvas');
+    act(() => {
+      canvas.props?.onChange(
+        [{ ...makeElement('image'), type: 'image', fileId: 'photo' }],
+        { selectedElementIds: {} }
+      );
+      void canvas.props?.generateIdForFile(new File(['x'], 'photo.png'));
+    });
+    unmount();
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal?.aborted)).toBe(true);
+  });
   it('auto-saves changed elements through the persistence adapter', async () => {
     const persistence = createMemoryPersistence();
     const save = vi.spyOn(persistence, 'save');
@@ -133,6 +158,7 @@ describe('WhiteboardEditor', () => {
       syncStatus: 'synced',
       lastSyncError: null,
       isConnected: false,
+      isStopped: false,
     });
   });
 
@@ -168,6 +194,36 @@ describe('WhiteboardEditor', () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
+  it('freezes saving on a stale revision and retains the editable scene until reload', async () => {
+    const save = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 }));
+    const ref = createRef<WhiteboardEditorHandle>();
+    const onStatusChange = vi.fn();
+    render(
+      <WhiteboardEditor
+        ref={ref}
+        theme="light"
+        persistence={{ save }}
+        collaboration={{
+          user: { id: 'editor', displayName: 'Editor' },
+          transport: createMemoryTransportHub().createPeer(),
+        }}
+        initialRevision="r1"
+        onStatusChange={onStatusChange}
+      />
+    );
+    await screen.findByTestId('canvas');
+    await act(async () => {
+      await ref.current?.save();
+      await ref.current?.save();
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]?.[1]).toMatchObject({ revision: 'r1' });
+    expect(onStatusChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ syncStatus: 'conflict', isConnected: false })
+    );
+  });
   it('applies a newer stored snapshot while nothing is unsaved, once per revision', async () => {
     const stored = {
       snapshot: { elements: [makeElement('remote')] },

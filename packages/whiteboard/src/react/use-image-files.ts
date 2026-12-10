@@ -2,7 +2,7 @@ import type {
   BinaryFileData,
   ExcalidrawImperativeAPI,
 } from '@excalidraw/excalidraw/types';
-import { type MutableRefObject, useCallback, useRef } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useRef } from 'react';
 import type { WhiteboardAssets } from '../adapters';
 import type { ExcalidrawElement } from '../types';
 
@@ -33,19 +33,31 @@ export function useImageFiles(
 ) {
   const requestedFileIdsRef = useRef<Set<string>>(new Set());
 
+  const requests = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    requests.current = controller;
+    requestedFileIdsRef.current.clear();
+    return () => {
+      controller.abort();
+      requests.current = null;
+    };
+  }, [assets]);
+
   const loadImageFile = useCallback(
     async (fileId: string) => {
       const api = apiRef.current;
-      if (!api || !assets) return;
+      const signal = requests.current?.signal;
+      if (!api || !assets || !signal) return;
 
       if (requestedFileIdsRef.current.has(fileId)) return;
       requestedFileIdsRef.current.add(fileId);
 
       try {
-        const url = await assets.resolveUrl(fileId);
-        if (!url) return;
+        const url = await assets.resolveUrl(fileId, signal);
+        if (!url || signal.aborted) return;
 
-        const imageResponse = await fetch(url, { cache: 'no-store' });
+        const imageResponse = await fetch(url, { cache: 'no-store', signal });
         if (!imageResponse.ok) {
           console.error(
             'Failed to fetch image from signed URL:',
@@ -56,18 +68,21 @@ export function useImageFiles(
         }
 
         const blob = await imageResponse.blob();
+        const dataURL = await blobToDataURL(blob);
+        if (signal.aborted) return;
         const now = Date.now();
 
         api.addFiles([
           {
             id: fileId as BinaryFileData['id'],
             mimeType: (blob.type || 'image/png') as BinaryFileData['mimeType'],
-            dataURL: (await blobToDataURL(blob)) as BinaryFileData['dataURL'],
+            dataURL: dataURL as BinaryFileData['dataURL'],
             created: now,
             lastRetrieved: now,
           },
         ]);
       } catch (error) {
+        if (signal.aborted) return;
         console.error(
           'Error loading image file for Excalidraw:',
           fileId,
@@ -78,7 +93,7 @@ export function useImageFiles(
     [apiRef, assets]
   );
 
-  return useCallback(
+  const ensureImageFilesLoaded = useCallback(
     (elements: readonly ExcalidrawElement[]) => {
       const api = apiRef.current;
       if (!api || !assets || elements.length === 0) return;
@@ -100,4 +115,13 @@ export function useImageFiles(
     },
     [apiRef, assets, loadImageFile]
   );
+  const uploadFile = useCallback(
+    (file: File) => {
+      if (!assets || !requests.current)
+        return Promise.reject(new Error('Image uploads are not available'));
+      return assets.upload(file, requests.current.signal);
+    },
+    [assets]
+  );
+  return { ensureImageFilesLoaded, uploadFile };
 }
