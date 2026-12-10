@@ -295,17 +295,23 @@ export async function getWorkspace(
 
   if (!principal) return null;
 
+  const isPersonal = id.toUpperCase() === 'PERSONAL';
+  // The empty inner embed preserves the populated-workspace requirement while
+  // the returned member rows are filtered to the actor before PostgREST's cap.
   const queryBuilder = workspaceClient
     .from('workspaces')
-    .select('*, workspace_members!inner(user_id)');
+    .select(
+      isPersonal
+        ? '*, workspace_members!inner(user_id)'
+        : '*, populated:workspace_members!inner(), workspace_members(user_id)'
+    )
+    .eq('workspace_members.user_id', principal.id);
 
   const resolvedWorkspaceId = resolveWorkspaceId(id);
-
-  if (id.toUpperCase() === 'PERSONAL') {
-    queryBuilder
-      .eq('personal', true)
-      .eq('workspace_members.user_id', principal.id);
+  if (isPersonal) {
+    queryBuilder.eq('personal', true);
   } else {
+    queryBuilder.limit(1, { referencedTable: 'populated' });
     if (isWorkspaceUuidLiteral(resolvedWorkspaceId)) {
       queryBuilder.eq('id', resolvedWorkspaceId);
     } else {
@@ -341,13 +347,7 @@ export async function getWorkspace(
 
   const { workspace_members: _, ...rest } = data;
 
-  const ws = {
-    ...rest,
-    joined: workspaceJoined,
-    tier,
-  };
-
-  return ws as Workspace & {
+  return { ...rest, joined: workspaceJoined, tier } as Workspace & {
     joined: boolean;
     tier: WorkspaceProductTier | null;
   };

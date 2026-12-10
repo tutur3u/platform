@@ -152,6 +152,29 @@ describe('workspace-helper tier lookup', () => {
     });
   });
 
+  it('requires the current actor in the personal workspace join', async () => {
+    const query = createSingleWorkspaceQuery({
+      id: workspaceOneId,
+      personal: true,
+      workspace_members: [{ user_id: 'user-1' }],
+    });
+    mockCreateAdminClient.mockResolvedValue({
+      from: () => query,
+      rpc: vi.fn().mockResolvedValue({ data: 'FREE', error: null }),
+    });
+    expect(
+      await getWorkspace('personal', { user: { id: 'user-1' } })
+    ).toMatchObject({ id: workspaceOneId, joined: true });
+    expect(query.select).toHaveBeenCalledWith(
+      '*, workspace_members!inner(user_id)'
+    );
+    expect(query.eq).toHaveBeenCalledWith('personal', true);
+    expect(query.eq).toHaveBeenCalledWith(
+      'workspace_members.user_id',
+      'user-1'
+    );
+  });
+
   it('withholds the tier when an admin-backed workspace read returns only other members', async () => {
     const workspaceQuery = createSingleWorkspaceQuery({
       id: workspaceOneId,
@@ -491,6 +514,7 @@ function createUserClient({
 function createSingleWorkspaceQuery(data: Record<string, unknown>) {
   const query = {
     select: vi.fn(),
+    limit: vi.fn().mockReturnThis(),
     eq: vi.fn(),
     single: vi.fn(),
   };
