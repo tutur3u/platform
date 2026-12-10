@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { ExtendedWorkspaceTask } from '@tuturuuu/ui/time-tracker/types';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 interface LoadSmartSchedulingTasksOptions {
@@ -51,10 +52,8 @@ export async function loadSmartSchedulingTasks({
     supabase,
     userId,
     resolvedWsId
-  ).catch(() => {
-    console.error(
-      'Failed to verify workspace task access for smart scheduling.'
-    );
+  ).catch((error: unknown) => {
+    console.error(safeErrorFields(error).code ?? 'UNKNOWN_ERROR');
     return false;
   });
   if (!canRead) return [];

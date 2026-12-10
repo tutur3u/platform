@@ -296,16 +296,16 @@ export async function getWorkspace(
   if (!principal) return null;
 
   const isPersonal = id.toUpperCase() === 'PERSONAL';
-  // The empty inner embed preserves the populated-workspace requirement while
-  // the returned member rows are filtered to the actor before PostgREST's cap.
+  // Filter the actor alias so PostgREST leaves the populated inner join
+  // unfiltered. A workspace with other members must remain visible to invitees.
   const queryBuilder = workspaceClient
     .from('workspaces')
     .select(
       isPersonal
-        ? '*, workspace_members!inner(user_id)'
-        : '*, populated:workspace_members!inner(), workspace_members(user_id)'
+        ? '*, actor_membership:workspace_members!inner(user_id)'
+        : '*, populated:workspace_members!inner(), actor_membership:workspace_members(user_id)'
     )
-    .eq('workspace_members.user_id', principal.id);
+    .eq('actor_membership.user_id', principal.id);
 
   const resolvedWorkspaceId = resolveWorkspaceId(id);
   if (isPersonal) {
@@ -333,7 +333,7 @@ export async function getWorkspace(
     return null;
   }
 
-  const workspaceJoined = data.workspace_members.some(
+  const workspaceJoined = data.actor_membership.some(
     (member) => member.user_id === principal.id
   );
   const tier = workspaceJoined
@@ -345,7 +345,7 @@ export async function getWorkspace(
       )
     : null;
 
-  const { workspace_members: _, ...rest } = data;
+  const { actor_membership: _, ...rest } = data;
 
   return { ...rest, joined: workspaceJoined, tier } as Workspace & {
     joined: boolean;
