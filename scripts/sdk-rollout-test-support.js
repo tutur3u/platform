@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const cp = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const path = require('node:path');
@@ -55,7 +56,50 @@ function beforeRead(file, swap) {
   };
 }
 
-function assertRejectsFifo(name, run, expectedError) {
+const fifoDeadlineMs = 2_000;
+
+async function assertRejectsFifo(name, method, args, expectedError) {
+  const probe = JSON.stringify({
+    name,
+    method,
+    args,
+    errorSource: expectedError.source,
+    errorFlags: expectedError.flags,
+  });
+  const child = cp.spawn(process.execPath, [__filename, probe], {
+    stdio: ['ignore', 'ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+
+  let deadline;
+  let timedOut = false;
+  // The dedicated pipe signals readiness even if the next operation blocks.
+  child.stdio[3].once('data', () => {
+    deadline = setTimeout(() => {
+      timedOut = child.kill('SIGKILL');
+    }, fifoDeadlineMs);
+  });
+  try {
+    const [status, signal] = await once(child, 'close');
+    assert.ok(
+      !timedOut,
+      `FIFO rejection exceeded ${fifoDeadlineMs} ms after loading rollout code`
+    );
+    assert.equal(
+      status,
+      0,
+      stderr || `FIFO probe exited with ${signal ?? status}`
+    );
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+function runFifoProbe({ name, method, args, errorSource, errorFlags }) {
   const nonblockingOpens = [];
   const rollout = loadRollout(name, {
     openSync(file, flags, ...args) {
@@ -68,12 +112,16 @@ function assertRejectsFifo(name, run, expectedError) {
       return fs.openSync(file, flags, ...args);
     },
   });
-  assert.throws(() => run(rollout), expectedError);
-  assert.deepEqual(
-    nonblockingOpens,
-    [true],
-    'a nonblocking FIFO open occurred'
+  fs.writeSync(3, 'ready\n');
+  assert.throws(
+    () => rollout[method](...args),
+    new RegExp(errorSource, errorFlags)
   );
+  assert.ok(nonblockingOpens.every(Boolean), 'FIFO opens must use O_NONBLOCK');
+}
+
+if (require.main === module) {
+  runFifoProbe(JSON.parse(process.argv[2]));
 }
 
 module.exports = { loadRollout, beforeRead, assertRejectsFifo };

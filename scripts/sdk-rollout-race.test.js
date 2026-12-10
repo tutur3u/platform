@@ -134,16 +134,17 @@ test('cache manifest reader follows an existing symlink', (t) => {
   ]);
 });
 
-test('cache manifest rejects a symlink to a FIFO without blocking', (t) => {
+test('cache manifest rejects a symlink to a FIFO without blocking', async (t) => {
   const root = fixture(t);
   const global = path.join(root, '.bun/install/global');
   fs.mkdirSync(global, { recursive: true });
   const fifo = path.join(root, 'fifo');
   cp.execFileSync('mkfifo', [fifo]);
   fs.symlinkSync(fifo, path.join(global, 'package.json'));
-  assertRejectsFifo(
+  await assertRejectsFifo(
     'state',
-    (rollout) => rollout.cacheReferences(root, root),
+    'cacheReferences',
+    [root, root],
     /Global package manifest exceeds cache reference bounds/
   );
 });

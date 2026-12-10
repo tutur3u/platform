@@ -37,12 +37,13 @@ test('launcher hashes reject a symlinked launcher without following it', (t) => 
   );
 });
 
-test('launcher hashes reject a FIFO launcher without blocking', (t) => {
+test('launcher hashes reject a FIFO launcher without blocking', async (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/bun'));
-  assertRejectsFifo(
+  await assertRejectsFifo(
     'engine',
-    (rollout) => rollout.launcherHashes(home, { shims: ['bun'] }),
+    'launcherHashes',
+    [home, { shims: ['bun'] }],
     /Resource launchers must be regular files/
   );
 });
@@ -68,12 +69,13 @@ test('fingerprint records a symlink and hashes its resolved target', (t) => {
   assert.notEqual(fingerprint(path.join(home, 'bin/link')), linked);
 });
 
-test('fingerprint rejects a FIFO without blocking', (t) => {
+test('fingerprint rejects a FIFO without blocking', async (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/pipe'));
-  assertRejectsFifo(
+  await assertRejectsFifo(
     'state',
-    (rollout) => rollout.fingerprint(home),
+    'fingerprint',
+    [home],
     /Unsupported supplier state/
   );
 });

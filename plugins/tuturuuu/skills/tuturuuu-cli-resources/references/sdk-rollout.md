@@ -41,7 +41,7 @@ against historical source with `SDK_ROLLOUT_TEST_REF=<git-ref>`; confirm actual
 swap/assertion failures rather than loader errors. Directory identity checks
 cover enumeration and recursive hashing. Cache manifests deliberately follow
 symlinks and classify/read one descriptor. The FIFO fixtures check for
-`O_NONBLOCK` before opening the real FIFO and assert the rejection error.
+`O_NONBLOCK` on any FIFO open and assert the rejection error under a two-second child deadline that starts after loading the rollout code.
 
 ## Balancer controller lock protocol
 
