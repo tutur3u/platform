@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { z } from 'zod';
 
 const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
@@ -34,6 +35,19 @@ export interface PublicApproval extends z.infer<typeof publicApprovalSchema> {
   pagesByPath: Map<string, PublicApprovalPage>;
 }
 
+/** `cohortFile` is relative to the approval file that names it. */
+function verifyCohort(file: string, expected: string) {
+  let cohort: Buffer;
+  try {
+    cohort = readFileSync(file);
+  } catch {
+    throw new Error('Public approval cohortFile cannot be read');
+  }
+  if (createHash('sha256').update(cohort).digest('hex') !== expected) {
+    throw new Error('Public approval cohortSha256 does not match cohortFile');
+  }
+}
+
 export function readPublicApproval(
   approvalFile: string,
   options: { allowUnapprovedStaging?: boolean } = {}
@@ -54,6 +68,12 @@ export function readPublicApproval(
   }
   if (parsed.status === 'APPROVED' && !parsed.ack.startsWith('ACK-CLASSIFY')) {
     throw new Error('Approved public file must carry an ACK-CLASSIFY record');
+  }
+  if (parsed.cohortFile) {
+    verifyCohort(
+      resolve(dirname(approvalFile), parsed.cohortFile),
+      parsed.cohortSha256
+    );
   }
 
   const dropped = new Set(parsed.droppedByAck);

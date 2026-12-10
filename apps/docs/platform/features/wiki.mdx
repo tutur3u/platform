@@ -101,6 +101,13 @@ The exchange follows the standard API ingress limits. The token stays out of
 request URLs, and exchange responses and errors omit it. Anonymous navigation
 coverage lives in `apps/web/src/lib/wiki/public-share.test.tsx`.
 
+While the root workspace space `public-docs` is `public` with an active share
+link, anyone can read it at `https://tuturuuu.com/wiki/tuturuuu` without a
+token. By default search engines are asked not to index that route: the page and
+its responses carry `noindex, nofollow` until the route has a rate limit or a
+shared cache. Regression coverage:
+`apps/web/src/lib/wiki/public-share.test.tsx`.
+
 ## Comments and image assets
 
 Comments live in `private.wiki_page_comments` and go through

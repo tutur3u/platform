@@ -23,8 +23,6 @@ import {
   planWikiDirectoryImport,
   writeWikiExport,
 } from '../../../sdk/src/cli/wiki-files';
-import { parseWikiMarkdownFile } from '../../src/source/files';
-import { extractWikiLinks } from '../../src/source/wikilinks';
 import { ROOT_WORKSPACE_ID } from '../../../utils/src/constants';
 import {
   type ConverterMode,
@@ -33,6 +31,7 @@ import {
   type Space,
   spaces,
 } from './inventory';
+import { manifestPages } from './manifest-pages';
 import { readPublicApproval } from './public-approval';
 import { generateSeed, type SeedFile, validateGraph } from './seed';
 
@@ -166,7 +165,6 @@ const stagedSpaces =
         'developer-docs': await writeSpace('developer-docs'),
       };
 validateGraph(checkedFiles);
-const bySource = new Map(checkedFiles.map((file) => [file.sourcePath, file]));
 const manifest = {
   mode,
   sourceCommit: source,
@@ -180,7 +178,7 @@ const manifest = {
       : 'ACK-CLASSIFY internal-only',
   ...(mode === 'public' &&
     approval && {
-      audience: 'public',
+      audience: inventory.publicAudience,
       publishable: approval.status === 'APPROVED',
       approvalStatus: approval.status,
       approvalAck: approval.ack,
@@ -193,37 +191,7 @@ const manifest = {
   classificationPathsAbsentFromSource: inventory.absent,
   spaces: stagedSpaces,
   aliases: Object.fromEntries(inventory.redirects),
-  pages: [...inventory.pages.values()].map((page) => {
-    const file = bySource.get(page.sourcePath);
-    const blocked = seed.blocked.get(page.route);
-    return {
-      sourcePath: page.sourcePath,
-      sourceSha256: page.hash,
-      ...(mode === 'public' && {
-        sourceAudience: page.audience ?? 'none',
-        emittedAudience: file ? 'public' : undefined,
-      }),
-      classification: page.classification,
-      intendedSpace: page.space,
-      destination: file ? `${file.space}:${file.path}` : undefined,
-      markdownSha256: file?.hash,
-      anchors: file && [...file.anchors],
-      links:
-        file &&
-        extractWikiLinks(parseWikiMarkdownFile(file.content).body).map(
-          ({ space, path, fragment }) => ({
-            space,
-            path,
-            fragment,
-          })
-        ),
-      position: file && page.position,
-      status: file ? 'importable' : blocked ? 'blocked' : 'skipped',
-      reasons: blocked ?? (page.reason ? [page.reason] : undefined),
-      plainTextLinks: file && seed.degraded.get(page.route),
-      assets: seed.assets.get(page.route),
-    };
-  }),
+  pages: manifestPages(inventory, seed, checkedFiles, mode),
   emittedFiles: checkedFiles.map(({ space, path, hash, sourcePath }) => ({
     space,
     path,
