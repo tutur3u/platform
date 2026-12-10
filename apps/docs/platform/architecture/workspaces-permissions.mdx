@@ -713,6 +713,17 @@ The middleware:
 
 That keeps the permission vocabulary identical between browser/session access and API-key access.
 
+For key management in Web and Workspace settings, deletion requires a workspace
+member with `manage_api_keys`. The DELETE handler uses the same access refusal
+for an unresolved workspace handle and a resolved workspace the caller cannot
+access as a member. Both dialogs close on the confirmed deletion response and
+offer a removal retry when the handler confirms revocation with the row still
+present. During that retry, the handler's coded key-absence response also
+confirms removal. Unexpected success-status responses show the failure state.
+
+Regression coverage lives in the Web API key detail `route.delete.test.ts` and
+the Web and Workspace settings `api-keys/delete-dialog.test.tsx` suites.
+
 ## Split Between Session Client And Admin Client
 
 A recurring pattern in the helpers is:

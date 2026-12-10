@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { WorkspaceApiKeyDeleteResponse } from './index';
 import {
   createWorkspaceApiKey,
   deleteWorkspaceApiKey,
@@ -112,7 +113,13 @@ describe('workspace API key internal API helpers', () => {
       options(fetchMock)
     );
     await rotateWorkspaceApiKey('ws-1', 'key-1', options(fetchMock));
-    await deleteWorkspaceApiKey('ws-1', 'key-1', options(fetchMock));
+    const result = await deleteWorkspaceApiKey(
+      'ws-1',
+      'key-1',
+      options(fetchMock)
+    );
+    expect(result).toEqual({ message: 'success' });
+    expectTypeOf(result).toEqualTypeOf<WorkspaceApiKeyDeleteResponse>();
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -203,7 +210,15 @@ describe('workspace API key internal API helpers', () => {
       options(fetchMock)
     );
 
-    expect(result.revoked).toBe(true);
-    expect(result.deleted).toBe(false);
+    expect(result).toEqual({
+      deleted: false,
+      message: 'API key revoked. Removal is still pending; retry the delete.',
+      revoked: true,
+    });
+    if (result.revoked) {
+      expectTypeOf(result.deleted).toEqualTypeOf<false>();
+    } else {
+      expectTypeOf(result.message).toEqualTypeOf<'success'>();
+    }
   });
 });

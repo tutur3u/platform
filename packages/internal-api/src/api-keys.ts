@@ -4,6 +4,7 @@ import {
   getInternalApiClient,
   type InternalApiClientOptions,
 } from './client';
+import { parseInternalApiError } from './internal-api-error';
 
 export interface WorkspaceApiKeyRole {
   id: string;
@@ -47,15 +48,17 @@ export interface WorkspaceApiKeyMutationResponse {
   message: string;
 }
 
-/**
- * A completed delete answers 200 with `message` only. A 202 means the key no
- * longer authenticates but its record remains (`revoked: true`,
- * `deleted: false`); repeat the delete to remove it.
- */
-export interface WorkspaceApiKeyDeleteResponse extends WorkspaceApiKeyMutationResponse {
-  deleted?: boolean;
-  revoked?: boolean;
-}
+const REMOVAL_PENDING_MESSAGE =
+  'API key revoked. Removal is still pending; retry the delete.';
+
+/** A 202 confirms revocation while the record still awaits removal. */
+export type WorkspaceApiKeyDeleteResponse =
+  | { message: 'success'; deleted?: never; revoked?: never }
+  | {
+      message: typeof REMOVAL_PENDING_MESSAGE;
+      deleted: false;
+      revoked: true;
+    };
 
 export interface WorkspaceApiKeyUsageLogsParams {
   endpoint?: string;
@@ -184,16 +187,38 @@ export async function deleteWorkspaceApiKey(
   workspaceId: string,
   keyId: string,
   options?: InternalApiClientOptions
-) {
+): Promise<WorkspaceApiKeyDeleteResponse> {
   const client = getInternalApiClient(options);
+  const response = await client.fetch(workspaceApiKeyPath(workspaceId, keyId), {
+    cache: 'no-store',
+    method: 'DELETE',
+  });
+  if (!response.ok) throw await parseInternalApiError(response);
 
-  return client.json<WorkspaceApiKeyDeleteResponse>(
-    workspaceApiKeyPath(workspaceId, keyId),
-    {
-      cache: 'no-store',
-      method: 'DELETE',
+  const body: unknown = await response.json().catch(() => null);
+  if (body && typeof body === 'object' && 'message' in body) {
+    const fields = Object.keys(body).length;
+    if (response.status === 200 && fields === 1 && body.message === 'success') {
+      return { message: body.message };
     }
-  );
+    if (
+      response.status === 202 &&
+      fields === 3 &&
+      body.message === REMOVAL_PENDING_MESSAGE &&
+      'revoked' in body &&
+      body.revoked === true &&
+      'deleted' in body &&
+      body.deleted === false
+    ) {
+      return {
+        message: body.message,
+        revoked: body.revoked,
+        deleted: body.deleted,
+      };
+    }
+  }
+
+  throw new Error('Unexpected workspace API key delete response');
 }
 
 export async function rotateWorkspaceApiKey(
