@@ -160,17 +160,20 @@ it('admits an internal member beyond the first PostgREST page without consulting
   expect(db.taskReads).toBe(1);
 });
 
-it('redirects a root nonmember without loading tasks', async () => {
-  db = internalCalendarFixture({
-    member: false,
-    creator: false,
-    precedingMembers: 10,
-  });
-  const response = await openCalendar();
-  expect(response.status).toBe(307);
-  expect(invitation).toHaveBeenCalledOnce();
-  expect(db.taskReads).toBe(0);
-});
+it.each([10, 1000])(
+  'redirects a root outsider with no invitation (307) in a workspace of %i members',
+  async (precedingMembers) => {
+    db = internalCalendarFixture({
+      member: false,
+      creator: false,
+      precedingMembers,
+    });
+    const response = await openCalendar();
+    expect(response.status).toBe(307);
+    expect(invitation).toHaveBeenCalledOnce();
+    expect(db.taskReads).toBe(0);
+  }
+);
 
 it('returns not found for a root member without calendar permission', async () => {
   db = internalCalendarFixture({ creator: false, allowCalendar: false });

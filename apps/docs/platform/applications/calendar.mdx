@@ -222,13 +222,14 @@ actor. Keep the task route context and dialog manager prefix aligned: Tasks uses
 an empty prefix, while Calendar and Web use `/tasks`. Tasks already owns a dialog
 provider, so its embedded calendar disables the additional dialog wrapper.
 
-The Tasks calendar checks membership for the signed-in actor even in workspaces
-whose roster exceeds the database response limit. After admission, Tasks and
-Calendar load smart-scheduling tasks only when they can verify task read access.
-If that lookup fails, the calendar opens with an empty scheduling list and the
-server logs the failure. The Tasks route regression in
-`apps/tasks/src/runtime/calendar-route.test.tsx` covers the internal workspace,
-a capped roster, a failed access lookup, and the calendar permission check.
+The Tasks calendar checks the signed-in actor's membership before the database
+caps the roster. Members can open the calendar with `manage_calendar` even in
+large workspaces. In a populated team workspace, a nonmember can still reach
+invitation handling. Once the calendar is open, Tasks and Calendar show an empty
+smart-scheduling list if they cannot verify task read access. The server logs
+only the error code, using `UNKNOWN_ERROR` when a recognized code is unavailable.
+The Tasks route regression in `apps/tasks/src/runtime/calendar-route.test.tsx`
+covers these cases for the internal workspace.
 
 When validating this integration, check both locales, personal and team workspace
 links, board/task detail return paths, and mobile navigation with the sidebar
