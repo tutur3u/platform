@@ -36,9 +36,24 @@ import { AiProviderKeysPanel } from './ai-provider-keys-panel';
 const list = vi.mocked(listWorkspaceAiProviderKeys);
 const revoke = vi.mocked(revokeWorkspaceAiProviderKey);
 
-function load(available: boolean) {
-  // What the API answers while keys are unavailable, whatever is stored.
-  list.mockResolvedValue({ available, events: [], keys: [] });
+const storedKey = {
+  allowPlatformFallback: true,
+  createdAt: '2026-12-01T08:00:00Z',
+  enabledGroups: [],
+  lastErrorClass: null,
+  last4: '1234',
+  lastValidatedAt: null,
+  provider: 'openai' as const,
+  status: 'active' as const,
+  updatedAt: '2026-12-01T08:00:00Z',
+};
+
+function load(
+  available: boolean,
+  { removalAvailable = true, keys = [] as (typeof storedKey)[] } = {}
+) {
+  // While keys are unavailable the API lists none, whatever is stored.
+  list.mockResolvedValue({ available, events: [], keys, removalAvailable });
   render(
     <QueryClientProvider client={new QueryClient()}>
       <AiProviderKeysPanel wsId="ws" />
@@ -87,6 +102,13 @@ describe('AI provider keys panel while keys are unavailable', () => {
     expect(screen.queryByText('status.not_set')).not.toBeInTheDocument();
   });
 
+  it('offers no removal when the deployment cannot remove a key', async () => {
+    load(false, { removalAvailable: false });
+    await screen.findByText('unavailable');
+
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
   it('says so when the API confirms there is no stored key', async () => {
     revoke.mockRejectedValue(
       new InternalApiError(
@@ -129,6 +151,21 @@ describe('AI provider keys panel while keys are unavailable', () => {
 });
 
 describe('AI provider keys panel while keys are available', () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    'offers removal of a listed key only when removal is available (%s)',
+    async (removalAvailable, buttons) => {
+      load(true, { keys: [storedKey], removalAvailable });
+
+      await screen.findByRole('button', { name: 'replace' });
+      expect(screen.queryAllByRole('button', { name: 'remove' })).toHaveLength(
+        buttons
+      );
+    }
+  );
+
   it('offers adding a key and no blind removal', async () => {
     load(true);
 

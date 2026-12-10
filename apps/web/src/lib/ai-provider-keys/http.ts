@@ -205,10 +205,17 @@ async function handle(
     wsId
   );
   const available = binding !== null && workspaceAllowed;
+  const revoker = resolveWebAiKeyRevoker();
+  // From the binding alone, so it says nothing about whether a key is stored.
+  const removalAvailable = revoker !== null;
+  const noKeys = {
+    available: false,
+    events: [],
+    keys: [],
+    removalAvailable,
+  };
   if (!workspaceAllowed && action !== 'revoke') {
-    return action === 'list'
-      ? json({ available: false, events: [], keys: [] })
-      : byokUnavailable();
+    return action === 'list' ? json(noKeys) : byokUnavailable();
   }
 
   try {
@@ -217,9 +224,7 @@ async function handle(
         ? await listKeys(await createKeyAdminRpcClient(), wsId)
         : null;
       return json(
-        results
-          ? { available, ...results }
-          : { available: false, events: [], keys: [] }
+        results ? { available, removalAvailable, ...results } : noKeys
       );
     }
 
@@ -303,7 +308,6 @@ async function handle(
 
     // Revoke is not gated on the rollout, so a key can be removed while BYOK is
     // off. It uses only its own binding, never the general one.
-    const revoker = resolveWebAiKeyRevoker();
     if (!revoker) return byokUnavailable();
     const result = await revoker.revokeAiProviderKey({
       actorKind: 'user',

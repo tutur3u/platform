@@ -117,9 +117,10 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
   save, test and settings changes answer 503. `DELETE …/{provider}` still
   works for a workspace admin who holds `manage_workspace_secrets`, as long as
   the Web Worker has the revoke binding (see Release); without it the request
-  answers 503 `byok_unavailable`. Because the list does not say what is stored,
-  the settings tab shows **Remove stored key** for each provider and no add,
-  test, settings or replace action. A
+  answers 503 `byok_unavailable`. `GET` reports that as `removalAvailable`, which
+  comes from the binding alone. Because the list does not say what is stored,
+  the settings tab then shows **Remove stored key** for each provider and no add,
+  test, settings or replace action. Without the binding it offers no removal. A
   provider with no stored key answers 404 with
   `code: "ai_provider_key_not_stored"`. Only that code is shown as "no stored
   key"; a denial also answers 404, without it, and is shown as a failure.
@@ -256,20 +257,53 @@ removal. The Gemini provider case verifies the token request itself.
 
 ## Disable or roll back workspace keys
 
-Disable `AI_BYOK_ENABLED` on both Workers first. Roll back the Web management
-routes and deploy a broker that does not call the workspace RPCs. An operator
-can then remove only the service endpoints using the following transaction.
-Keep the reserved-name trigger, encrypted payloads, metadata and audit rows
-so that a later reviewed rollout can recover the stored credentials.
+Turning the flags off is the rollback. It stops every use of workspace keys and
+changes nothing in the database, so a later reviewed rollout can use the stored
+credentials again. Follow the rollback steps under
+[Production readiness](#production-readiness), and keep
+`AI_BYOK_REVOKE_BINDING_ENABLED=true`.
+
+Customers must still be able to delete a stored key, so a rollback keeps all of
+these:
+
+- the Web `DELETE …/ai-provider-keys/{provider}` route;
+- the secrets Worker's `WebAiKeyRevocation` entrypoint and the Web binding to it;
+- the database function `revoke_workspace_ai_provider_key` and `service_role`'s
+  permission to execute it;
+- `service_role`'s permissions on the audit table
+  `private.workspace_ai_provider_key_events`, which every removal writes to.
+
+The [provider-key pgTAP suite](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/workspace-ai-provider-keys.sql)
+covers effective ACLs, a failed rotation after the ciphertext write, competing
+rotations, probe deduplication and concurrent save admission.
+
+### Decommission workspace keys (not a rollback)
+
+Use this only to retire the feature for good, after every stored key has been
+removed by its workspace or by operator revocation. Afterwards nothing in the
+product can remove a key. With the flags off, first deploy a Web build without
+the management routes and a broker that does not call the workspace RPCs. An
+operator can then drop the service endpoints with the following transaction,
+which refuses to run while any key is stored. It keeps the reserved-name
+trigger, tables and audit rows.
 
 ```sql
 begin;
 set local search_path = pg_catalog, pg_temp;
+-- Holds off new keys between the check below and the commit.
+lock table public.workspace_secrets in share row exclusive mode;
 
 do $$
 declare
   endpoint regprocedure;
 begin
+  if exists (
+    select 1 from public.workspace_secrets s
+    where starts_with(upper(btrim(s.name)), 'AI_PROVIDER_KEY:')
+  ) then
+    raise exception 'stored workspace AI provider keys remain';
+  end if;
+
   foreach endpoint in array array[
     'public.get_workspace_ai_provider_key(uuid,text)'::regprocedure,
     'public.get_workspace_ai_provider_key_payload(uuid,text)'::regprocedure,
@@ -292,10 +326,6 @@ revoke all on private.workspace_ai_provider_keys,
   private.workspace_ai_provider_key_events from service_role;
 commit;
 ```
-
-The [provider-key pgTAP suite](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/workspace-ai-provider-keys.sql)
-covers effective ACLs, a failed rotation after the ciphertext write, competing
-rotations, probe deduplication and concurrent save admission.
 
 ## Storage
 

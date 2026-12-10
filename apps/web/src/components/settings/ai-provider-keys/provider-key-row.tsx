@@ -36,12 +36,14 @@ export function ProviderKeyRow({
   provider,
   current,
   available,
+  removalAvailable,
   onOpen,
 }: {
   wsId: string;
   provider: WorkspaceAiProvider;
   current: WorkspaceAiProviderKey | undefined;
   available: boolean;
+  removalAvailable: boolean;
   onOpen: (dialog: ProviderKeyDialog) => void;
 }) {
   const t = useTranslations('ai-provider-keys');
@@ -135,14 +137,16 @@ export function ProviderKeyRow({
                 </Button>
               </>
             )}
-            <Button
-              disabled={busy}
-              onClick={() => setConfirming(true)}
-              size="sm"
-              variant="destructive"
-            >
-              {t('remove')}
-            </Button>
+            {removalAvailable && (
+              <Button
+                disabled={busy}
+                onClick={() => setConfirming(true)}
+                size="sm"
+                variant="destructive"
+              >
+                {t('remove')}
+              </Button>
+            )}
           </>
         ) : available ? (
           <Button
@@ -154,15 +158,17 @@ export function ProviderKeyRow({
         ) : (
           // The list carries no keys while unavailable, so removal is offered
           // without knowing whether one is stored.
-          <Button
-            aria-describedby={nameId}
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            size="sm"
-            variant="destructive"
-          >
-            {t('remove_stored')}
-          </Button>
+          removalAvailable && (
+            <Button
+              aria-describedby={nameId}
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+              size="sm"
+              variant="destructive"
+            >
+              {t('remove_stored')}
+            </Button>
+          )
         )}
       </div>
       <AlertDialog onOpenChange={setConfirming} open={confirming}>

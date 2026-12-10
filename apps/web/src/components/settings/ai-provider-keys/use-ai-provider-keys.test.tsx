@@ -104,6 +104,24 @@ describe('saving a provider key', () => {
     expect(cached(client)).not.toContain('sk-fixture');
   });
 
+  it('holds no copy of the key once the request has taken it', async () => {
+    save.mockRejectedValue(new InternalApiError('key_rejected', 422));
+    const { client } = openDialog();
+
+    submit(KEY);
+    await screen.findByRole('alert');
+    // Running the cached mutation again sends whatever is still held for it.
+    const [mutation] = client.getMutationCache().getAll();
+    await expect(
+      mutation!.options.mutationFn!('openai', {} as never)
+    ).rejects.toThrow('key_rejected');
+
+    expect(save).toHaveBeenLastCalledWith('ws', {
+      apiKey: '',
+      provider: 'openai',
+    });
+  });
+
   // A paused save would leave the key waiting until the connection returns.
   it('hands the key to the request at once while offline', async () => {
     save.mockRejectedValue(new InternalApiError('provider_unavailable', 502));

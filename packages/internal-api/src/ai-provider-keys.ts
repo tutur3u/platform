@@ -49,6 +49,8 @@ export interface WorkspaceAiProviderKeyEvent {
 export interface WorkspaceAiProviderKeysResponse {
   /** False while BYOK is not offered on this deployment. */
   available: boolean;
+  /** Whether a key can be removed here. Says nothing about what is stored. */
+  removalAvailable: boolean;
   keys: WorkspaceAiProviderKey[];
   events: WorkspaceAiProviderKeyEvent[];
 }
@@ -145,6 +147,7 @@ export async function listWorkspaceAiProviderKeys(
     keys: rows(response.keys)
       .map(normalizeWorkspaceAiProviderKey)
       .filter((key): key is WorkspaceAiProviderKey => key !== null),
+    removalAvailable: response.removalAvailable === true,
   };
 }
 

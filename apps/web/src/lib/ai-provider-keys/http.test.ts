@@ -155,6 +155,7 @@ describe('ai provider keys route', () => {
         available: false,
         keys: [],
         events: [],
+        removalAvailable: true,
       });
       expect(
         (await aiProviderKeysRoute('save')(actions.save(), params)).status
@@ -183,6 +184,7 @@ describe('ai provider keys route', () => {
       available: false,
       events: [],
       keys: [],
+      removalAvailable: true,
     });
     for (const action of ['save', 'settings', 'test'] as const) {
       const response = await aiProviderKeysRoute(action)(
@@ -300,6 +302,7 @@ describe('ai provider keys route', () => {
         available: false,
         events: [],
         keys: [],
+        removalAvailable: true,
       });
     }
   );
@@ -314,6 +317,7 @@ describe('ai provider keys route', () => {
       available: false,
       events: [],
       keys: [],
+      removalAvailable: false,
     });
 
     for (const action of ['save', 'settings', 'test', 'revoke'] as const) {
@@ -477,6 +481,48 @@ describe('ai provider keys route', () => {
     expect(mocks.binding?.revokeAiProviderKey).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    'lists removal as available only with the revoke binding (%s)',
+    async (bound) => {
+      vi.stubEnv('AI_BYOK_ENABLED', 'false');
+      if (!bound) mocks.revoker = null;
+
+      const response = await aiProviderKeysRoute('list')(
+        actions.list(),
+        params
+      );
+
+      await expect(response.json()).resolves.toEqual({
+        available: false,
+        events: [],
+        keys: [],
+        removalAvailable: bound,
+      });
+      // Answered without reading or touching any stored key.
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.binding?.revokeAiProviderKey).not.toHaveBeenCalled();
+    }
+  );
+
+  it('logs only the action when the secrets Worker call throws', async () => {
+    const logs = (['debug', 'error', 'info', 'log', 'warn'] as const).map(
+      (level) => vi.spyOn(console, level).mockImplementation(() => {})
+    );
+    mocks.binding?.saveAiProviderKey?.mockRejectedValueOnce(
+      new Error(`rpc failed for ${KEY}`)
+    );
+
+    const response = await aiProviderKeysRoute('save')(actions.save(), params);
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: 'ai_provider_keys_unavailable',
+    });
+    expect(logs.flatMap((spy) => spy.mock.calls)).toEqual([
+      ['ai-provider-keys: request failed', { action: 'save' }],
+    ]);
+  });
+
   it('returns the broker save-admission refusal without scanning audit events', async () => {
     mocks.binding?.saveAiProviderKey?.mockResolvedValueOnce({
       status: 'rate_limited',
@@ -512,6 +558,7 @@ describe('ai provider keys route', () => {
     });
     await expect(response.json()).resolves.toMatchObject({
       available: true,
+      removalAvailable: true,
       keys: [{ enabledGroups: ['chat'], last4: '1234', provider: 'openai' }],
     });
   });

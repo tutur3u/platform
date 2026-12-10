@@ -47,7 +47,7 @@ export function AiProviderKeysPanel({ wsId }: { wsId: string }) {
   if (query.isError)
     return <NativePanelError onRetry={() => query.refetch()} />;
 
-  const { available, events, keys } = query.data;
+  const { available, events, keys, removalAvailable } = query.data;
   const close = () => setDialog(null);
 
   return (
@@ -65,6 +65,7 @@ export function AiProviderKeysPanel({ wsId }: { wsId: string }) {
             key={provider}
             onOpen={setDialog}
             provider={provider}
+            removalAvailable={removalAvailable}
             wsId={wsId}
           />
         ))}
