@@ -5,6 +5,10 @@ const KEY_ID = '5a000000-0000-4000-8000-0000000000b1';
 const WS_ID = '5a000000-0000-4000-8000-0000000000a1';
 
 type DbError = { code: string; message: string; details?: string } | null;
+type KeyResult = {
+  data: { id: string; key_hash: string | null } | null;
+  error: DbError;
+};
 
 const mocks = vi.hoisted(() => ({
   assertAccess: vi.fn(),
@@ -13,7 +17,9 @@ const mocks = vi.hoisted(() => ({
     data: { id: string } | null;
     error: DbError;
   },
-  updateResult: { error: null } as { error: DbError },
+  updateResult: { data: null, error: null } as KeyResult,
+  readResult: { data: null, error: null } as KeyResult,
+  readCalls: [] as { filters: string[] }[],
   deleteCalls: [] as unknown[],
   deleteFilters: [] as string[],
   updateCalls: [] as { values: Record<string, unknown>; filters: string[] }[],
@@ -71,16 +77,24 @@ function fakeAdmin() {
         const call = { values, filters: [] as string[] };
         mocks.updateCalls.push(call);
         const chain = {
+          select: () => chain,
           eq: (column: string, value: string) => {
             call.filters.push(`${column}=${value}`);
             return chain;
           },
-          or: (filter: string) => {
-            call.filters.push(`or:${filter}`);
+          maybeSingle: async () => mocks.updateResult,
+        };
+        return chain;
+      },
+      select: () => {
+        const call = { filters: [] as string[] };
+        mocks.readCalls.push(call);
+        const chain = {
+          eq: (column: string, value: string) => {
+            call.filters.push(`${column}=${value}`);
             return chain;
           },
-          then: (resolve: (value: { error: DbError }) => unknown) =>
-            resolve(mocks.updateResult),
+          maybeSingle: async () => mocks.readResult,
         };
         return chain;
       },
@@ -101,13 +115,18 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     mocks.deleteCalls.length = 0;
     mocks.deleteFilters.length = 0;
     mocks.updateCalls.length = 0;
+    mocks.readCalls.length = 0;
     mocks.assertAccess.mockResolvedValue(null);
     mocks.createAdminClient.mockImplementation(async () => fakeAdmin());
     mocks.deleteResult = { data: { id: KEY_ID }, error: null };
-    mocks.updateResult = { error: null };
+    mocks.updateResult = {
+      data: { id: KEY_ID, key_hash: null },
+      error: null,
+    };
+    mocks.readResult = { data: null, error: null };
   });
 
-  it('path 1, delete ok: answers 200 success and does not touch expires_at', async () => {
+  it('path 1, delete ok: answers 200 success and writes nothing else', async () => {
     const response = await callDelete();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ message: 'success' });
@@ -137,7 +156,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect(mocks.deleteCalls).toHaveLength(0);
   });
 
-  it('path 2, delete fails and revoke ok: expires the key and answers 202 revoked:true deleted:false', async () => {
+  it('path 2, delete fails and revoke ok: destroys the credential and answers 202 revoked:true deleted:false', async () => {
     mocks.deleteResult = {
       data: null,
       error: {
@@ -145,7 +164,6 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
         message: 'canceling statement due to statement timeout',
       },
     };
-    const before = Date.now();
     const response = await callDelete();
 
     expect(response.status).toBe(202);
@@ -153,18 +171,12 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect(body).toMatchObject({ revoked: true, deleted: false });
 
     expect(mocks.updateCalls).toHaveLength(1);
-    const [update] = mocks.updateCalls;
-    if (!update) throw new Error('expected one update call');
-    const { values, filters } = update;
-    expect(Object.keys(values)).toEqual(['expires_at']);
-    expect(
-      new Date(String(values.expires_at)).getTime()
-    ).toBeGreaterThanOrEqual(before - 1);
-    expect(new Date(String(values.expires_at)).getTime()).toBeLessThanOrEqual(
-      Date.now() + 1
-    );
-    expect(filters).toContain(`id=${KEY_ID}`);
-    expect(filters).toContain(`ws_id=${WS_ID}`);
+    // A cleared hash and a fixed past expiry: neither depends on a clock.
+    expect(mocks.updateCalls[0]?.values).toEqual({
+      key_hash: null,
+      expires_at: '1970-01-01T00:00:00.000Z',
+    });
+    expect(mocks.readCalls).toHaveLength(0);
   });
 
   it('binds the revoke write to the same key id and workspace as the delete', async () => {
@@ -173,14 +185,62 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
       error: { code: '57014', message: 'canceling statement' },
     };
     await callDelete();
-    const bound = (filters: string[]) =>
-      filters.filter((f) => !f.startsWith('or:')).sort();
-    expect(bound(mocks.deleteFilters)).toEqual(
-      [`id=${KEY_ID}`, `ws_id=${WS_ID}`].sort()
-    );
-    expect(bound(mocks.updateCalls[0]?.filters ?? [])).toEqual(
-      bound(mocks.deleteFilters)
-    );
+    const expected = [`id=${KEY_ID}`, `ws_id=${WS_ID}`].sort();
+    expect([...mocks.deleteFilters].sort()).toEqual(expected);
+    expect([...(mocks.updateCalls[0]?.filters ?? [])].sort()).toEqual(expected);
+  });
+
+  describe('when the revoke write matches no row', () => {
+    beforeEach(() => {
+      mocks.deleteResult = {
+        data: null,
+        error: { code: '57014', message: 'canceling statement' },
+      };
+      mocks.updateResult = { data: null, error: null };
+    });
+
+    it('answers 404 without claiming revocation when the row is gone', async () => {
+      const response = await callDelete();
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ message: 'API key not found' });
+      expect([...(mocks.readCalls[0]?.filters ?? [])].sort()).toEqual(
+        [`id=${KEY_ID}`, `ws_id=${WS_ID}`].sort()
+      );
+    });
+
+    it('answers 202 when the row is read back without a hash', async () => {
+      mocks.readResult = {
+        data: { id: KEY_ID, key_hash: null },
+        error: null,
+      };
+      const response = await callDelete();
+      expect(response.status).toBe(202);
+      expect(await response.json()).toMatchObject({
+        revoked: true,
+        deleted: false,
+      });
+    });
+
+    it('answers revoked:false when the row still has its hash', async () => {
+      mocks.readResult = {
+        data: { id: KEY_ID, key_hash: 'salt:hash' },
+        error: null,
+      };
+      const response = await callDelete();
+      expect(response.status).toBe(503);
+      expect((await response.json()).revoked).toBe(false);
+    });
+
+    it('answers revoked:false when the row cannot be read back', async () => {
+      mocks.readResult = {
+        data: null,
+        error: { code: '57014', message: 'timeout SECRET-VALUE-123' },
+      };
+      const response = await callDelete();
+      expect(response.status).toBe(503);
+      expect((await response.json()).revoked).toBe(false);
+      expect(loggedText()).not.toContain('SECRET-VALUE-123');
+    });
   });
 
   it('path 3, both fail (transient): answers 503 revoked:false with Retry-After, never 202', async () => {
@@ -189,6 +249,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
       error: { code: '57014', message: 'canceling statement due to timeout' },
     };
     mocks.updateResult = {
+      data: null,
       error: { code: '57014', message: 'canceling statement due to timeout' },
     };
     const response = await callDelete();
@@ -210,7 +271,10 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
         details: 'Key (id)=(5a000000) is still referenced',
       },
     };
-    mocks.updateResult = { error: { code: 'XX000', message: 'boom' } };
+    mocks.updateResult = {
+      data: null,
+      error: { code: 'XX000', message: 'boom' },
+    };
     const response = await callDelete();
     expect(response.status).toBe(500);
     const text = JSON.stringify(await response.json());
@@ -232,6 +296,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
       },
     };
     mocks.updateResult = {
+      data: null,
       error: { code: '57014', message: 'timeout SECRET-VALUE-123' },
     };
     await callDelete();

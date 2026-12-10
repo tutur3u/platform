@@ -186,4 +186,24 @@ describe('workspace API key internal API helpers', () => {
       })
     );
   });
+
+  it('exposes the outcome of a delete whose removal is still pending', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ...createJsonResponse({
+        deleted: false,
+        message: 'API key revoked. Removal is still pending; retry the delete.',
+        revoked: true,
+      }),
+      status: 202,
+    });
+
+    const result = await deleteWorkspaceApiKey(
+      'ws-1',
+      'key-1',
+      options(fetchMock)
+    );
+
+    expect(result.revoked).toBe(true);
+    expect(result.deleted).toBe(false);
+  });
 });
