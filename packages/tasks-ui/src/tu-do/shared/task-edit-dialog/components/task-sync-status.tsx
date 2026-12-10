@@ -42,6 +42,7 @@ export function TaskSyncStatus({
     connectionState,
     descriptionFallback,
     canVerify,
+    joinFailureKind: joinFailure?.kind,
   });
   const failure = connected ? null : formatJoinFailure(joinFailure);
   return (

@@ -123,24 +123,6 @@ describe('challenge gate evidence', () => {
     expect(peer).not.toHaveBeenCalled();
   });
 
-  it('a probe that gives up without a verdict opens a new window instead of waking peers', async () => {
-    const probe = vi
-      .fn<Join>()
-      .mockRejectedValueOnce(challenge())
-      .mockRejectedValue(refusal(401));
-    const peer = vi.fn<Join>().mockResolvedValue(ticket);
-    board('board', probe);
-    await tick();
-    board('peer', peer);
-    await tick(CHALLENGE_PARK_MS);
-    expect(probe).toHaveBeenCalledTimes(2);
-    await tick(CHALLENGE_PARK_MS - 1);
-    expect(peer).not.toHaveBeenCalled();
-    // The next window's probe is the peer.
-    await tick(1);
-    expect(peer).toHaveBeenCalledOnce();
-  });
-
   it('a probe whose ticket is issued wakes peers before its socket opens', async () => {
     const probe = vi
       .fn<Join>()

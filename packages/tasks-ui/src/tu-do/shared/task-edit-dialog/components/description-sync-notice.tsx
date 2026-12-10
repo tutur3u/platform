@@ -14,7 +14,12 @@ import { useTranslations } from 'next-intl';
 type Notice =
   | { kind: 'hidden' }
   | { kind: 'challenge' }
-  | { kind: 'reload' }
+  | {
+      kind: 'reload';
+      message:
+        | 'sync_verification_unavailable'
+        | 'sync_verification_unconfirmed';
+    }
   | {
       kind: 'retry';
       message: 'sync_stopped_description' | 'sync_offline_description';
@@ -31,6 +36,7 @@ type Notice =
  * Which live-sync notice the description shows. `blocked` and `stopped` need
  * the user, so they show even after the description falls back to board
  * data; the other states only matter while the editor waits for live sync.
+ * A challenge the probe could not settle stops with Reload, not Retry.
  */
 export function getDescriptionSyncNotice({
   allowYjsSync,
@@ -40,6 +46,7 @@ export function getDescriptionSyncNotice({
   connectionState,
   canRetry,
   canVerify,
+  joinFailureKind,
 }: {
   allowYjsSync: boolean;
   isYjsSyncing: boolean;
@@ -49,9 +56,18 @@ export function getDescriptionSyncNotice({
   canRetry: boolean;
   /** The check can render and has not failed to load. */
   canVerify: boolean;
+  joinFailureKind?: CollaborationFailure['kind'];
 }): Notice {
   if (canRetry && connectionState === 'blocked')
-    return canVerify ? { kind: 'challenge' } : { kind: 'reload' };
+    return canVerify
+      ? { kind: 'challenge' }
+      : { kind: 'reload', message: 'sync_verification_unavailable' };
+  if (
+    canRetry &&
+    connectionState === 'stopped' &&
+    joinFailureKind === 'challenge_unresolved'
+  )
+    return { kind: 'reload', message: 'sync_verification_unconfirmed' };
   if (canRetry && connectionState === 'stopped')
     return { kind: 'retry', message: 'sync_stopped_description' };
   if (!isYjsSyncing && !(allowYjsSync && !isYjsConnected))
@@ -89,6 +105,7 @@ export function DescriptionSyncNotice({
     connectionState,
     canRetry: !!onRetry,
     canVerify,
+    joinFailureKind: joinFailure?.kind,
   });
   if (notice.kind === 'hidden') return null;
   const interactive = notice.kind !== 'progress';
@@ -110,9 +127,7 @@ export function DescriptionSyncNotice({
         {t(
           notice.kind === 'challenge'
             ? 'sync_blocked_description'
-            : notice.kind === 'reload'
-              ? 'sync_verification_unavailable'
-              : notice.message
+            : notice.message
         )}
       </p>
       {notice.kind === 'retry' && (

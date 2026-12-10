@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { JSONContent } from '@tiptap/react';
 import { resetRealtimeVerificationAvailability } from '@tuturuuu/ui/custom/realtime-verification';
+import { MAX_TASK_DESCRIPTION_LENGTH } from '@tuturuuu/utils/constants';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DescriptionSyncNotice } from '../components/description-sync-notice';
@@ -56,8 +57,13 @@ const flush = vi.fn(() => doc('unsaved'));
  */
 const editedRef = { current: false };
 
-function Dialog() {
-  const taskId = 'task-1';
+function Dialog({
+  taskId = 'task-1',
+  isOpen = true,
+}: {
+  taskId?: string;
+  isOpen?: boolean;
+}) {
   const [fallbackTaskId, setFallbackTaskId] = useState<string>();
   const sync = useTaskDescriptionLiveSync({
     taskId,
@@ -79,28 +85,32 @@ function Dialog() {
     hydrationFailed: sync.hydrationFailed,
     setFallbackTaskId,
   });
-  const { persistTaskDescriptionOnClose } = useTaskDescriptionClose({
-    isCreateMode: false,
-    descriptionEditedRef: editedRef,
-    taskId,
-    effectiveTaskWsId: 'ws-1',
-    editorInstance: null,
-    boardId: 'board-1',
-    queryClient: {} as never,
-    confirmSavedDescription: vi.fn(),
-    closeBlockedByOverflowRef: useRef(false),
-    descriptionPersistenceGuardRef: useRef(
-      createTaskDescriptionPersistenceGuardState({
-        persistedDescription: stored ?? null,
-        trustPersistedDescription: true,
-      })
-    ),
-    flushEditorPendingRef: useRef(flush),
-    persistedDescriptionRef: useRef(stored ?? null),
-    setShowDescriptionOverflowWarning: vi.fn(),
-  });
+  const { persistTaskDescriptionOnClose, hasUnsavedDescriptionChanges } =
+    useTaskDescriptionClose({
+      isCreateMode: false,
+      descriptionEditedRef: editedRef,
+      taskId,
+      effectiveTaskWsId: 'ws-1',
+      editorInstance: null,
+      boardId: 'board-1',
+      queryClient: {} as never,
+      confirmSavedDescription: vi.fn(),
+      closeBlockedByOverflowRef: useRef(false),
+      descriptionPersistenceGuardRef: useRef(
+        createTaskDescriptionPersistenceGuardState({
+          persistedDescription: stored ?? null,
+          trustPersistedDescription: true,
+        })
+      ),
+      flushEditorPendingRef: useRef(flush),
+      persistedDescriptionRef: useRef(stored ?? null),
+      setShowDescriptionOverflowWarning: vi.fn(),
+    });
   const guard = useTaskReloadGuard({
     persistDescription: persistTaskDescriptionOnClose,
+    hasUnsavedDescription: hasUnsavedDescriptionChanges,
+    taskId,
+    active: isOpen,
     reload,
   });
   return (
@@ -132,7 +142,7 @@ function Dialog() {
 }
 
 function openBlockedFallback(edited: boolean) {
-  render(<Dialog />);
+  view = render(<Dialog />);
   act(() => {
     vi.advanceTimersByTime(2_500);
   });
@@ -147,12 +157,26 @@ function openBlockedFallback(edited: boolean) {
   return buttons;
 }
 
+let view: ReturnType<typeof render>;
+/** Each save stays out until the test verifies it. */
+function holdSaves() {
+  const verify: ((persisted: boolean) => void)[] = [];
+  save.mockImplementation(
+    () =>
+      new Promise<boolean>((resolve) => {
+        verify.push(resolve);
+      })
+  );
+  return verify;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
   save.mockReset();
   reload.mockReset();
-  flush.mockClear();
+  flush.mockReset();
+  flush.mockImplementation(() => doc('unsaved'));
   editedRef.current = false;
 });
 afterEach(() => {
@@ -210,6 +234,8 @@ it('a failed save never reloads on its own', async () => {
   const [header] = openBlockedFallback(true);
   fireEvent.click(header!);
   await act(async () => {});
+  // A rejected save is not retried in the background: the user decides.
+  expect(save).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
   expect(screen.getByTestId('confirm').textContent).toBe('true');
 });
@@ -232,3 +258,88 @@ it('a second click while the save is out does not save twice', async () => {
   expect(save).toHaveBeenCalledOnce();
   expect(reload).not.toHaveBeenCalled();
 });
+
+it('saves an edit made while the first save was out and reloads once both are verified', async () => {
+  const verify = holdSaves();
+  const [header] = openBlockedFallback(true);
+  fireEvent.click(header!);
+  await act(async () => {});
+  expect(save.mock.calls[0]![0].getContent()).toEqual(doc('unsaved'));
+  flush.mockImplementation(() => doc('newer edit'));
+  await act(async () => verify[0]!(true));
+  expect(reload).not.toHaveBeenCalled();
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1]![0].getContent()).toEqual(doc('newer edit'));
+  await act(async () => verify[1]!(true));
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it('asks instead of reloading while edits keep arriving through every save', async () => {
+  save.mockResolvedValue(true);
+  let revision = 0;
+  flush.mockImplementation(() => doc(`edit ${revision++}`));
+  const [header] = openBlockedFallback(true);
+  fireEvent.click(header!);
+  await act(async () => {});
+  expect(reload).not.toHaveBeenCalled();
+  expect(save.mock.calls.length).toBeGreaterThan(1);
+  expect(save.mock.calls.length).toBeLessThanOrEqual(3);
+  expect(screen.getByTestId('confirm').textContent).toBe('true');
+});
+
+it('asks when an edit made during the save no longer fits', async () => {
+  const verify = holdSaves();
+  const [header] = openBlockedFallback(true);
+  fireEvent.click(header!);
+  await act(async () => {});
+  flush.mockImplementation(() =>
+    doc('x'.repeat(MAX_TASK_DESCRIPTION_LENGTH + 1))
+  );
+  await act(async () => verify[0]!(true));
+  expect(save).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
+  expect(screen.getByTestId('confirm').textContent).toBe('true');
+});
+
+it('does not navigate when the dialog unmounts while Reload is saving', async () => {
+  const verify = holdSaves();
+  const [header] = openBlockedFallback(true);
+  fireEvent.click(header!);
+  await act(async () => {});
+  view.unmount();
+  await act(async () => verify[0]!(true));
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['the dialog closes', true, { isOpen: false }],
+  ['the dialog closes', false, { isOpen: false }],
+  ['another task opens', true, { taskId: 'task-2' }],
+  ['another task opens', false, { taskId: 'task-2' }],
+])(
+  'ignores a pending Reload when %s (save verified: %s)',
+  async (_change, persisted, props) => {
+    const verify = holdSaves();
+    const buttons = openBlockedFallback(true);
+    fireEvent.click(buttons[0]!);
+    fireEvent.click(buttons[1]!);
+    await act(async () => {});
+    expect(save).toHaveBeenCalledOnce();
+    view.rerender(<Dialog {...props} />);
+    await act(async () => verify[0]!(persisted));
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByTestId('confirm').textContent).toBe('false');
+    // The newer opening's own Reload is not held by the stale one.
+    view.rerender(<Dialog />);
+    act(() => {
+      vi.advanceTimersByTime(2_500);
+    });
+    editedRef.current = true;
+    flush.mockImplementation(() => doc('reopened edit'));
+    fireEvent.click(screen.getAllByRole('button', { name: /reload_page/ })[0]!);
+    await act(async () => {});
+    expect(save).toHaveBeenCalledTimes(2);
+    await act(async () => verify[1]!(true));
+    expect(reload).toHaveBeenCalledOnce();
+  }
+);

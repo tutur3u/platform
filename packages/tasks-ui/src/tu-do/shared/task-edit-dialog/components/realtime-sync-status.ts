@@ -30,6 +30,7 @@ export type RealtimeSyncDetailKey =
   | 'sync_blocked_description'
   | 'sync_stopped_description'
   | 'sync_verification_unavailable'
+  | 'sync_verification_unconfirmed'
   | 'sync_direct_description';
 
 export interface RealtimeSyncStatus {
@@ -59,6 +60,7 @@ export function getRealtimeSyncStatus({
   connectionState,
   descriptionFallback = false,
   canVerify = true,
+  joinFailureKind,
 }: {
   connected: boolean;
   synced: boolean;
@@ -67,6 +69,8 @@ export function getRealtimeSyncStatus({
   descriptionFallback?: boolean;
   /** This app can render the verification check (Turnstile is configured). */
   canVerify?: boolean;
+  /** The latest failure's kind; `challenge_unresolved` needs a reload. */
+  joinFailureKind?: CollaborationFailure['kind'];
 }): RealtimeSyncStatus {
   if (connected && descriptionFallback)
     return {
@@ -112,6 +116,18 @@ export function getRealtimeSyncStatus({
       hint: null,
       canRetry: false,
       canReload: false,
+    };
+  if (
+    connectionState === 'stopped' &&
+    joinFailureKind === 'challenge_unresolved'
+  )
+    return {
+      tone: 'error',
+      label: 'sync_stopped',
+      detail: 'sync_verification_unconfirmed',
+      hint: null,
+      canRetry: false,
+      canReload: true,
     };
   if (connectionState === 'stopped')
     return {

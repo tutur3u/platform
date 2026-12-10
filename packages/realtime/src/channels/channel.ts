@@ -1,12 +1,15 @@
 import {
   abandonChallengeProbe,
+  CHALLENGE_PROBE_MAX_ATTEMPTS,
   type ChallengeParkedChannel,
   isChallengePending,
+  isChallengeProbe,
   parkForChallenge,
   releaseFromChallenge,
   settleChallengeJoin,
   unparkForChallenge,
 } from './challenge-gate';
+import { parseIssuedTicket } from './issued-ticket';
 import {
   type BroadcastMessage,
   CHANNEL_FRAME_BYTES,
@@ -56,6 +59,21 @@ export const BOUNDED_RECONNECT = {
   stopOnAuthRefusal: true,
 } as const satisfies ChannelOptions;
 
+/**
+ * The code a channel stops with when the step-up challenge could not be
+ * settled: the window-end probe gave up without a verdict. Only a page
+ * reload (a fresh verification) leaves that state.
+ */
+export const REALTIME_CHALLENGE_UNRESOLVED_CODE =
+  'REALTIME_CHALLENGE_UNRESOLVED';
+
+function unresolvedChallengeError() {
+  return Object.assign(
+    new Error('Realtime verification could not be confirmed.'),
+    { code: REALTIME_CHALLENGE_UNRESOLVED_CODE }
+  );
+}
+
 /** The refusal a parked join reports without sending a request. */
 function pendingChallengeError() {
   return Object.assign(
@@ -67,6 +85,7 @@ function pendingChallengeError() {
 /** Why a realtime join (ticket mint or socket open) failed. */
 export type RealtimeJoinFailureKind =
   | 'challenge' // 403 ABUSE_CHALLENGE_REQUIRED: needs Turnstile
+  | 'challenge_unresolved' // the challenge probe gave up: reload the page
   | 'auth' // 401: no valid session
   | 'forbidden' // other 403, e.g. no role on the topic
   | 'rate_limited' // 429
@@ -74,7 +93,7 @@ export type RealtimeJoinFailureKind =
   | 'client_error' // other 4xx
   | 'socket_timeout' // ticket minted, WebSocket never opened
   | 'socket_error' // ticket minted, WebSocket failed
-  | 'endpoint' // ticket carried an unusable endpoint
+  | 'endpoint' // the ticket was malformed or carried an unusable endpoint
   | 'network' // the join request itself failed (offline, DNS, CORS)
   | 'join_timeout' // the ticket request never answered
   | 'unknown';
@@ -102,6 +121,8 @@ export function describeRealtimeJoinFailure(
     message: typeof message === 'string' ? message : String(error),
   };
   if (isRealtimeChallengeError(error)) return { kind: 'challenge', ...base };
+  if (code === REALTIME_CHALLENGE_UNRESOLVED_CODE)
+    return { kind: 'challenge_unresolved', ...base };
   if (typeof status === 'number') {
     const kind: RealtimeJoinFailureKind =
       status === 401
@@ -123,7 +144,7 @@ export function describeRealtimeJoinFailure(
     return { kind: 'socket_timeout', ...base };
   if (base.message === 'Realtime connection failed')
     return { kind: 'socket_error', ...base };
-  if (/realtime endpoint/i.test(base.message))
+  if (/realtime (endpoint|ticket)/i.test(base.message))
     return { kind: 'endpoint', ...base };
   if (error instanceof TypeError) return { kind: 'network', ...base };
   return { kind: 'unknown', ...base };
@@ -221,6 +242,22 @@ export class RealtimeChannel implements ChallengeParkedChannel {
   resumeAfterChallenge() {
     this.resume();
   }
+  /**
+   * The challenge probe gave up without a verdict: stop for good and report
+   * `challenge_unresolved`, so the caller offers a reload instead of waiting
+   * on the gate. `unsubscribe()` resets it.
+   */
+  stopAfterUnresolvedChallenge() {
+    if (this.stopped) return;
+    this.challenged = false;
+    this.reconnectExhausted = true;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    this.state = 'closed';
+    this.ready = null;
+    this.subscribed?.('CHANNEL_ERROR', unresolvedChallengeError());
+    this.subscribed?.('TIMED_OUT');
+  }
   /** Stop on a step-up refusal and wait for `resume()`. */
   private stopOnChallenge() {
     this.challenged = true;
@@ -254,21 +291,16 @@ export class RealtimeChannel implements ChallengeParkedChannel {
         this.endTicketRequest(signal);
       }
       if (this.stopped || generation !== this.generation) return;
+      // A malformed response proves nothing: it fails here, before it can
+      // settle the challenge.
+      const { url, token, role } = parseIssuedTicket(ticket);
       // An issued ticket proves the session passed the step-up check: with a
       // solved token, or as the window-end probe, wake every parked channel
       // even if this socket then fails.
       settleChallengeJoin(this, !!turnstileToken);
-      this.role = ticket.role ?? 'editor';
-      const url = new URL(ticket.endpoint);
+      this.role = role;
       this.endpoint = url.toString();
-      if (!['wss:', 'ws:'].includes(url.protocol))
-        throw new Error('Invalid realtime endpoint');
-      if (
-        url.protocol === 'ws:' &&
-        !['127.0.0.1', 'localhost'].includes(url.hostname)
-      )
-        throw new Error('Insecure realtime endpoint');
-      url.searchParams.set('token', ticket.token);
+      url.searchParams.set('token', token);
       url.searchParams.set(
         'self',
         String(this.options.config?.broadcast?.self === true)
@@ -442,12 +474,11 @@ export class RealtimeChannel implements ChallengeParkedChannel {
         this.socket?.readyState !== WebSocket.OPEN
       )
         return;
-      if (new URL(ticket.endpoint).toString() !== this.endpoint)
+      const { url, token, role } = parseIssuedTicket(ticket);
+      if (url.toString() !== this.endpoint)
         throw new Error('Realtime endpoint changed');
-      this.socket.send(
-        JSON.stringify({ type: 'authenticate', token: ticket.token })
-      );
-      this.role = ticket.role ?? 'editor';
+      this.socket.send(JSON.stringify({ type: 'authenticate', token }));
+      this.role = role;
       this.refresh = setTimeout(() => {
         void this.refreshTicket();
       }, 45000);
@@ -474,11 +505,21 @@ export class RealtimeChannel implements ChallengeParkedChannel {
       abandonChallengeProbe(this);
       return;
     }
-    const limit = this.hasSubscribed
-      ? this.options.maxReconnectAttempts
-      : (this.options.maxInitialReconnectAttempts ??
-        this.options.maxReconnectAttempts);
+    // The window-end probe holds every parked channel, so it retries on the
+    // gate's own short budget whatever this channel's policy is.
+    const probing = isChallengeProbe(this);
+    const limit = probing
+      ? CHALLENGE_PROBE_MAX_ATTEMPTS
+      : this.hasSubscribed
+        ? this.options.maxReconnectAttempts
+        : (this.options.maxInitialReconnectAttempts ??
+          this.options.maxReconnectAttempts);
     if (this.attempts >= (limit ?? Infinity)) {
+      if (probing) {
+        abandonChallengeProbe(this);
+        this.stopAfterUnresolvedChallenge();
+        return;
+      }
       if (this.slowCycles < (this.options.slowRetryCycles ?? 0)) {
         this.slowCycles++;
         this.retry = setTimeout(() => {
@@ -489,7 +530,6 @@ export class RealtimeChannel implements ChallengeParkedChannel {
         return;
       }
       this.reconnectExhausted = true;
-      abandonChallengeProbe(this);
       this.subscribed?.('TIMED_OUT');
       return;
     }

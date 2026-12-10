@@ -14,17 +14,15 @@ import {
   handleChannelStatus,
   isDomReconciliationError,
   MAX_HYDRATION_ATTEMPTS,
-  MAX_OFFLINE_CYCLES,
-  OFFLINE_RETRY_DELAY_MS,
   RetryTimer,
   type SupabaseProviderConnectionState,
   warnCollaborationFailure,
-  watchPageVisibility,
 } from './supabase-provider-connection';
 import {
   loadSupabaseDocumentState,
   writeDocumentState,
 } from './supabase-provider-persistence';
+import { ProviderReconnect } from './supabase-provider-reconnect';
 import { isPageVisible } from './use-page-visibility';
 
 export const SUPABASE_PROVIDER_SYNC_ORIGIN = Symbol.for(
@@ -69,13 +67,23 @@ export default class SupabaseProvider extends EventEmitter {
   private _synced: boolean = false;
   private resyncInterval: NodeJS.Timeout | undefined;
   private saveTimeout: NodeJS.Timeout | undefined;
-  private readonly reconnectRetry = new RetryTimer(10); // 1 s doubling to 30 s
-  private resumeOnVisible = false;
-  private readonly offlineRetry = new RetryTimer(
-    MAX_OFFLINE_CYCLES,
-    OFFLINE_RETRY_DELAY_MS,
-    OFFLINE_RETRY_DELAY_MS
-  );
+  private readonly reconnect = new ProviderReconnect({
+    isDestroyed: () => this.destroyed,
+    isConnected: () => this.connected,
+    getState: () => this.connectionState,
+    setState: (state) => this.setConnectionState(state),
+    rejoin: () => {
+      this.disconnect();
+      this.connect();
+    },
+    resumeBlocked: (turnstileToken) => {
+      if (!this.channel) return false;
+      this.channel.resume({ turnstileToken });
+      return true;
+    },
+    logger: (message, ...args) => this.logger(message, ...args),
+    onReconnectFailed: () => this.emit('reconnect-failed'),
+  });
   protected logger: debug.Debugger;
   public readonly id: number;
 
@@ -87,7 +95,6 @@ export default class SupabaseProvider extends EventEmitter {
   public destroyed: boolean = false;
   private _dirty: boolean = false; // Set on local edits, cleared after resync
   private awarenessDebounceTimeout: NodeJS.Timeout | undefined;
-  private stopVisibilityWatch: (() => void) | undefined;
   private readonly boundAwarenessUpdate: (
     data: { added: number[]; updated: number[]; removed: number[] },
     origin: unknown
@@ -259,7 +266,7 @@ export default class SupabaseProvider extends EventEmitter {
   }
 
   private async onConnect() {
-    this.reconnectRetry.reset();
+    this.reconnect.onJoined();
 
     const generation = this.connectionGeneration;
     const loaded = await this.hydration.load();
@@ -271,7 +278,7 @@ export default class SupabaseProvider extends EventEmitter {
       return;
     }
     this.hydrationRetry.reset();
-    this.offlineRetry.reset();
+    this.reconnect.onLive();
 
     this.isOnline(true);
 
@@ -325,7 +332,7 @@ export default class SupabaseProvider extends EventEmitter {
           handleChannelStatus(
             {
               channel: this.config.channel,
-              attempt: this.reconnectRetry.attempts,
+              attempt: this.reconnect.attempts,
               logger: this.logger,
               onJoinFailure: (failure) => {
                 this.lastJoinFailure = failure;
@@ -462,23 +469,7 @@ export default class SupabaseProvider extends EventEmitter {
     }
 
     this.connect();
-
-    this.stopVisibilityWatch = watchPageVisibility((visible) => {
-      if (this.destroyed) return;
-      if (!visible) {
-        if (!this.reconnectRetry.pending) return;
-        this.logger('page hidden during reconnect backoff — pausing timer');
-        this.reconnectRetry.cancel();
-        this.resumeOnVisible = true;
-        return;
-      }
-      // Only a retry paused while hidden resumes, within its budget: a
-      // visibility change never restarts a cycle or drops a join in flight.
-      if (!this.resumeOnVisible || this.connected) return;
-      this.resumeOnVisible = false;
-      if (this.connectionState === 'offline') this.resetAndReconnect();
-      else this.scheduleReconnect(true);
-    });
+    this.reconnect.watchVisibility();
 
     this.awareness.on('update', this.boundAwarenessUpdate);
 
@@ -504,35 +495,11 @@ export default class SupabaseProvider extends EventEmitter {
     }
   }
 
-  private scheduleReconnect(immediate = false) {
-    if (this.destroyed || this.reconnectRetry.pending || this.autoRetryHalted())
-      return;
-
-    if (this.reconnectRetry.exhausted) {
-      this.goOffline();
-      return;
-    }
-    // A hidden tab waits, as a paused backoff does: becoming visible resumes.
-    if (!isPageVisible()) return void (this.resumeOnVisible = true);
-
-    const delay = this.reconnectRetry.schedule(
-      () => {
-        this.logger(`reconnect attempt ${this.reconnectRetry.attempts}`);
-        this.disconnect();
-        this.connect();
-      },
-      immediate ? null : Math.random() * 1000
-    ); // up to 1 s jitter
-    this.logger(
-      `scheduling reconnect attempt ${this.reconnectRetry.attempts + 1} in ${Math.round(delay)}ms`
-    );
-  }
-
   private scheduleHydrationRetry(generation: number) {
     if (this.destroyed || this.hydrationRetry.pending) return;
     if (this.hydrationRetry.exhausted) {
       this.hydrationRetry.reset();
-      this.goOffline();
+      this.reconnect.goOffline();
       return;
     }
     if (this.connectionState === 'connecting')
@@ -543,39 +510,9 @@ export default class SupabaseProvider extends EventEmitter {
     });
   }
 
-  /** `blocked` and `stopped` wait for a manual retry. */
-  private autoRetryHalted() {
-    return (
-      this.connectionState === 'blocked' || this.connectionState === 'stopped'
-    );
-  }
-
-  /** The backoff budget is spent: run a slow cycle, or stop at the cap. */
-  private goOffline() {
-    if (this.offlineRetry.exhausted) {
-      this.setConnectionState('stopped');
-    } else {
-      this.setConnectionState('offline');
-      if (!this.offlineRetry.pending)
-        this.offlineRetry.schedule(() => {
-          // Hidden tabs wait; becoming visible starts the due cycle.
-          if (isPageVisible()) this.resetAndReconnect();
-          else this.resumeOnVisible = true;
-        });
-    }
-    this.emit('reconnect-failed');
-  }
-
   /** Restart the automatic backoff; never leaves `blocked` or `stopped`. */
   public resetAndReconnect() {
-    if (this.destroyed || this.connected || this.autoRetryHalted()) return;
-    this.resumeOnVisible = false;
-    this.reconnectRetry.reset();
-    this.offlineRetry.cancel();
-    if (this.connectionState === 'offline')
-      this.setConnectionState('reconnecting');
-    this.disconnect();
-    this.connect();
+    this.reconnect.resetAndReconnect();
   }
 
   /**
@@ -583,27 +520,7 @@ export default class SupabaseProvider extends EventEmitter {
    * Turnstile token) and `stopped`, and an immediate attempt from `offline`.
    */
   public retryConnection(turnstileToken?: string) {
-    // `connecting`: a join is already in flight, e.g. the widget refreshed
-    // its token meanwhile; a second join would drop the first one's token.
-    if (
-      this.destroyed ||
-      this.connected ||
-      this.connectionState === 'connecting'
-    )
-      return;
-    const blocked = this.connectionState === 'blocked';
-    // Without a token the abuse guard refuses again and lowers the score.
-    if (blocked && !turnstileToken) return;
-    this.setConnectionState('connecting');
-    this.resumeOnVisible = false;
-    this.reconnectRetry.reset();
-    this.offlineRetry.reset();
-    if (blocked && this.channel) {
-      this.channel.resume({ turnstileToken });
-      return;
-    }
-    this.disconnect();
-    this.connect();
+    this.reconnect.retryConnection(turnstileToken);
   }
 
   public onDisconnect() {
@@ -628,7 +545,7 @@ export default class SupabaseProvider extends EventEmitter {
 
     // Auto-reconnect if not destroyed
     if (!this.destroyed) {
-      this.scheduleReconnect();
+      this.reconnect.schedule();
     }
   }
 
@@ -660,8 +577,7 @@ export default class SupabaseProvider extends EventEmitter {
     this.destroyed = true;
 
     this.hydrationRetry.cancel();
-    this.reconnectRetry.cancel();
-    this.offlineRetry.cancel();
+    this.reconnect.destroy();
 
     if (this.resyncInterval) {
       clearInterval(this.resyncInterval);
@@ -675,9 +591,6 @@ export default class SupabaseProvider extends EventEmitter {
       clearTimeout(this.broadcastDebounceTimeout);
     }
     this.pendingBroadcastUpdate = undefined;
-
-    this.stopVisibilityWatch?.();
-    this.stopVisibilityWatch = undefined;
 
     if (typeof window !== 'undefined') {
       window.removeEventListener(

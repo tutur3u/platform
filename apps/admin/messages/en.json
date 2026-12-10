@@ -22648,6 +22648,7 @@
       "sync_stopped": "Sync stopped",
       "sync_stopped_description": "Live sync stopped: the sync service refused this session or stayed unreachable.",
       "sync_verification_unavailable": "Live sync needs a verification step that can't load here. Reload the page to try again.",
+      "sync_verification_unconfirmed": "Live sync couldn't confirm the verification step. Reload the page to try again.",
       "reload_page": "Reload",
       "reload_unsaved_cancel": "Go back",
       "reload_unsaved_confirm": "Reload without saving",

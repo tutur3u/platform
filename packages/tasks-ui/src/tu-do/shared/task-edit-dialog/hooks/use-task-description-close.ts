@@ -41,28 +41,42 @@ export function useTaskDescriptionClose({
   persistedDescriptionRef: RefObject<string | null>;
   setShowDescriptionOverflowWarning: (open: boolean) => void;
 }) {
-  const persistTaskDescriptionOnClose = useCallback(async () => {
+  /** The editor's current description, or null when there is no edit. */
+  const readDescriptionDraft = useCallback(() => {
     if (
       isCreateMode ||
       !taskId ||
       !flushEditorPendingRef.current ||
       !descriptionEditedRef.current
     ) {
-      return true;
+      return null;
     }
+
+    const content = normalizeTaskDescriptionSnapshot(
+      flushEditorPendingRef.current()
+    );
+    const serialized =
+      serializeTaskDescriptionPersistenceSnapshot(content) ?? null;
+
+    return {
+      content,
+      serialized,
+      overflow: !!serialized && serialized.length > MAX_TASK_DESCRIPTION_LENGTH,
+    };
+  }, [isCreateMode, taskId, flushEditorPendingRef, descriptionEditedRef]);
+
+  const persistTaskDescriptionOnClose = useCallback(async () => {
+    const draft = readDescriptionDraft();
+    if (!taskId || !draft) return true;
 
     closeBlockedByOverflowRef.current = false;
 
-    const currentContent = normalizeTaskDescriptionSnapshot(
-      flushEditorPendingRef.current()
-    );
-    const currentSerializedDescription =
-      serializeTaskDescriptionPersistenceSnapshot(currentContent) ?? null;
+    const {
+      content: currentContent,
+      serialized: currentSerializedDescription,
+    } = draft;
 
-    if (
-      currentSerializedDescription &&
-      currentSerializedDescription.length > MAX_TASK_DESCRIPTION_LENGTH
-    ) {
+    if (draft.overflow) {
       closeBlockedByOverflowRef.current = true;
       setShowDescriptionOverflowWarning(true);
       return false;
@@ -112,8 +126,7 @@ export function useTaskDescriptionClose({
 
     return didPersist;
   }, [
-    isCreateMode,
-    descriptionEditedRef,
+    readDescriptionDraft,
     taskId,
     effectiveTaskWsId,
     editorInstance,
@@ -122,47 +135,32 @@ export function useTaskDescriptionClose({
     confirmSavedDescription,
     closeBlockedByOverflowRef,
     descriptionPersistenceGuardRef,
-    flushEditorPendingRef,
     persistedDescriptionRef,
     setShowDescriptionOverflowWarning,
   ]);
 
+  /** Unsaved edits that live sync could still carry (oversized ones cannot). */
   const hasPendingRealtimeDescriptionChanges = useCallback(() => {
-    if (
-      isCreateMode ||
-      !taskId ||
-      !flushEditorPendingRef.current ||
-      !descriptionEditedRef.current
-    ) {
-      return false;
-    }
-
-    const currentContent = normalizeTaskDescriptionSnapshot(
-      flushEditorPendingRef.current()
+    const draft = readDescriptionDraft();
+    return (
+      !!draft &&
+      !draft.overflow &&
+      draft.serialized !== persistedDescriptionRef.current
     );
-    const currentSerializedDescription =
-      serializeTaskDescriptionPersistenceSnapshot(currentContent) ?? null;
+  }, [readDescriptionDraft, persistedDescriptionRef]);
 
-    if (
-      currentSerializedDescription &&
-      currentSerializedDescription.length > MAX_TASK_DESCRIPTION_LENGTH
-    ) {
-      return false;
-    }
-
-    const initialSerializedDescription = persistedDescriptionRef.current;
-
-    return currentSerializedDescription !== initialSerializedDescription;
-  }, [
-    isCreateMode,
-    descriptionEditedRef,
-    taskId,
-    flushEditorPendingRef,
-    persistedDescriptionRef,
-  ]);
+  /** Any edit not yet saved, oversized ones included. */
+  const hasUnsavedDescriptionChanges = useCallback(() => {
+    const draft = readDescriptionDraft();
+    return (
+      !!draft &&
+      (draft.overflow || draft.serialized !== persistedDescriptionRef.current)
+    );
+  }, [readDescriptionDraft, persistedDescriptionRef]);
 
   return {
     persistTaskDescriptionOnClose,
     hasPendingRealtimeDescriptionChanges,
+    hasUnsavedDescriptionChanges,
   };
 }

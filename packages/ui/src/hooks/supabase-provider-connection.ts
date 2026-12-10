@@ -15,8 +15,9 @@ import { DocumentHydrationTimeoutError } from './collaboration-document-hydratio
  *   (`ABUSE_CHALLENGE_REQUIRED`). Retrying without a solved Turnstile token
  *   cannot succeed, so nothing retries until `retryConnection(token)`.
  * - `stopped`: the join was refused for this session or topic (401, or a 403
- *   other than the challenge), or every offline cycle failed. Nothing retries
- *   until `retryConnection()`.
+ *   other than the challenge), the challenge could not be settled
+ *   (`challenge_unresolved`: the page needs a reload), or every offline
+ *   cycle failed. Nothing retries until `retryConnection()`.
  */
 export type SupabaseProviderConnectionState =
   | 'connecting'
@@ -26,9 +27,16 @@ export type SupabaseProviderConnectionState =
   | 'blocked'
   | 'stopped';
 
-/** A refusal that retrying the same request cannot fix (401, 403 no access). */
+/**
+ * A failure that retrying the same request cannot fix: a 401, a 403 without
+ * access, or a step-up challenge the probe could not settle.
+ */
 export function isTerminalJoinFailure(failure: CollaborationFailure) {
-  return failure.kind === 'auth' || failure.kind === 'forbidden';
+  return (
+    failure.kind === 'auth' ||
+    failure.kind === 'forbidden' ||
+    failure.kind === 'challenge_unresolved'
+  );
 }
 
 /** Wait before each slow cycle once the backoff budget is spent. */

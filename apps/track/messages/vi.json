@@ -14077,6 +14077,7 @@
       "sync_stopped": "Đã dừng đồng bộ",
       "sync_stopped_description": "Đồng bộ trực tiếp đã dừng: dịch vụ đồng bộ từ chối phiên này hoặc không thể kết nối.",
       "sync_verification_unavailable": "Đồng bộ trực tiếp cần một bước xác minh không thể tải tại đây. Hãy tải lại trang để thử lại.",
+      "sync_verification_unconfirmed": "Đồng bộ trực tiếp không thể xác nhận bước xác minh. Hãy tải lại trang để thử lại.",
       "synced": "Đã đồng bộ",
       "syncing": "Đang đồng bộ...",
       "syncing_collaboration_state": "Đang đồng bộ trạng thái cộng tác...",

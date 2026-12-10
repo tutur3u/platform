@@ -913,20 +913,28 @@ channels:
   minutes from the first refusal; later refusals do not extend it. At its end
   one parked channel re-joins as a probe, and every other join without a token
   stays parked while the probe is out, so an unverified tab costs at most one
-  refused join per window. A ticket issued to the probe, or to a join carrying
-  a solved token, resumes every parked channel (board, task-user, presence,
-  cursor and description) even if that socket then fails. Another refusal
-  starts a new window. Any other probe failure keeps the rest parked; the
-  probe retries on its own bounded policy and, if it gives up, a new window
-  starts. The description area keeps the Turnstile check visible after the
+  refused join per window. A valid ticket issued to the probe, or to a join
+  carrying a solved token, resumes every parked channel (board, task-user,
+  presence, cursor and description) even if that socket then fails; a
+  malformed ticket response proves nothing and wakes no one. Another refusal
+  starts a new window. Any other probe failure keeps the rest parked while
+  the probe retries on the gate's own budget (eight backoff attempts, about
+  90 seconds, whatever the channel's own policy). A probe that stops without
+  a verdict (that budget runs out, or an auth refusal stops it) ends the gate:
+  it and every parked channel stop, and the dialog shows "Sync stopped" with
+  Reload. The description area keeps the Turnstile check visible after the
   fallback, and only a solved token re-joins. When the check cannot render (no
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in the build), its script fails to load,
   the browser is unsupported, the widget reports an error, or it has not
   loaded within 20 seconds, the header and the description both show
   "Sync stopped" with Reload.
 - Reload never drops a description edit: it saves and verifies pending
-  changes through the close path first, and when that save cannot be
-  confirmed it asks before reloading without them.
+  changes through the close path first and reloads only once nothing unsaved
+  remains, rechecked after each save because typing can continue meanwhile.
+  It saves at most three times; when a save cannot be confirmed, or edits
+  keep arriving, it asks before reloading without them. A pending Reload
+  belongs to one opening of one task: closing the dialog or opening another
+  task drops it, so a late save never reloads the page.
 - A `401` or a `403` without access stops sync until the user selects Retry,
   on the initial join and on a ticket renewal alike.
 - A `429`, `503`, network failure, or a ticket request (join or renewal) with
@@ -940,7 +948,9 @@ channels:
 
 Every failure logs `[realtime] join failed` with its typed kind. Coverage:
 `channel.test.ts`, `channel-retry.test.ts`, `channel-gate-deadline.test.ts`,
-`supabase-provider-retry-policy.test.ts`,
+`channel-probe-terminal.test.ts`, `supabase-provider-retry-policy.test.ts`,
+`supabase-provider-challenge-probe.test.ts`,
+`sync-unresolved-challenge.test.tsx`,
 `supabase-provider-visibility.test.ts`,
 `use-task-description-challenge.test.tsx`,
 `description-sync-verification.test.tsx` and

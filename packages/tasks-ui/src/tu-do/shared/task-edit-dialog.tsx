@@ -2005,6 +2005,7 @@ export function TaskEditDialog({
   const {
     persistTaskDescriptionOnClose,
     hasPendingRealtimeDescriptionChanges,
+    hasUnsavedDescriptionChanges,
   } = useTaskDescriptionClose({
     isCreateMode,
     descriptionEditedRef,
@@ -2076,15 +2077,12 @@ export function TaskEditDialog({
     onClose();
   }, [flushNameUpdate, isCreateMode, draftStorageKey, onClose]);
 
-  const persistDescriptionBeforeReload = useCallback(async () => {
-    const saved = await persistTaskDescriptionOnClose();
-    // Oversized content cannot be saved: the Reload confirmation stands in
-    // for the close-time overflow warning.
-    if (!saved) setShowDescriptionOverflowWarning(false);
-    return saved;
-  }, [persistTaskDescriptionOnClose]);
   const reloadGuard = useTaskReloadGuard({
-    persistDescription: persistDescriptionBeforeReload,
+    persistDescription: persistTaskDescriptionOnClose,
+    hasUnsavedDescription: hasUnsavedDescriptionChanges,
+    onSaveRefused: () => setShowDescriptionOverflowWarning(false),
+    taskId: task?.id,
+    active: isOpen,
   });
 
   const handleConfirmCloseWithUnconfirmedDescription = useCallback(async () => {
