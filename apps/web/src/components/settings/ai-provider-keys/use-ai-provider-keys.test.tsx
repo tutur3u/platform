@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { saveWorkspaceAiProviderKey } from '@tuturuuu/internal-api/ai-provider-keys';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@tuturuuu/internal-api/ai-provider-keys', async (original) => ({
   ...(await original<
@@ -21,8 +25,7 @@ import { SaveKeyDialog } from './save-key-dialog';
 const KEY = 'sk-fixture-0000000000001234';
 const save = vi.mocked(saveWorkspaceAiProviderKey);
 
-function openDialog() {
-  const client = new QueryClient();
+function openDialog(client = new QueryClient()) {
   const onClose = vi.fn();
   const view = render(
     <QueryClientProvider client={client}>
@@ -53,6 +56,7 @@ const cached = (client: QueryClient) =>
   );
 
 beforeEach(() => save.mockReset());
+afterEach(() => onlineManager.setOnline(true));
 
 describe('saving a provider key', () => {
   it('keeps the key out of the mutation cache when the save fails and the dialog stays open', async () => {
@@ -94,6 +98,37 @@ describe('saving a provider key', () => {
       provider: 'openai',
     });
     expect(cached(client)).not.toContain('sk-fixture');
+  });
+
+  // A paused save would leave the key waiting until the connection returns.
+  it('hands the key to the request at once while offline', async () => {
+    save.mockRejectedValue(new InternalApiError('provider_unavailable', 502));
+    onlineManager.setOnline(false);
+    const { client } = openDialog();
+
+    submit(KEY);
+
+    await screen.findByRole('alert');
+    expect(save).toHaveBeenCalledWith('ws', {
+      apiKey: KEY,
+      provider: 'openai',
+    });
+    expect(client.getMutationCache().getAll()[0]?.state.isPaused).toBe(false);
+  });
+
+  // A retry would find the key already taken and send an empty one.
+  it('sends a failed save once even when the client retries mutations', async () => {
+    save.mockRejectedValue(new InternalApiError('provider_unavailable', 502));
+    openDialog(
+      new QueryClient({
+        defaultOptions: { mutations: { retry: 2, retryDelay: 0 } },
+      })
+    );
+
+    submit(KEY);
+
+    await screen.findByRole('alert');
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it('drops a settled save from the cache once the dialog is gone', async () => {
