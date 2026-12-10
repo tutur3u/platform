@@ -344,3 +344,80 @@ test('the flag helper stays private', async () => {
     await db.close();
   }
 });
+
+test('an unchanged recovery block ends the owned claim exactly once', async () => {
+  const db = await fixture();
+  try {
+    const block = {
+      account_id: binding.account_id,
+      region: binding.region,
+      suppressed: true,
+      reason: 'BOUNCE',
+      provider_generation: 'b'.repeat(64),
+    };
+    await seed(db);
+    await providerStatus(db, email, block);
+    const appeal = await request(db);
+    assert.equal((await bootstrap(db, appeal.id)).status, 'verifying');
+    const claimed = await row(db, appeal.id);
+    const end = (tokenHash, generation = claimed.suppression.fingerprint) =>
+      result(
+        db,
+        'SELECT public.email_appeal_reblock_claim($1,$2,$3,$4,$5) result',
+        [appeal.id, claimed.recipient_id, tokenHash, generation, block]
+      );
+
+    assert.equal((await end(hash('another-owner'))).status, 'invalid');
+    assert.equal(
+      (await end(claimed.token_hash, 'another-generation')).status,
+      'invalid'
+    );
+    assert.equal((await row(db, appeal.id)).status, 'verifying');
+
+    assert.equal((await end(claimed.token_hash)).status, 'reblocked');
+    const ended = await row(db, appeal.id);
+    assert.equal(ended.status, 'reblocked');
+    assert.ok(ended.cooldown_until >= claimed.cooldown_until);
+    assert.equal((await end(claimed.token_hash)).status, 'reblocked');
+    assert.deepEqual(await row(db, appeal.id), ended);
+    const { rows } = await db.query(
+      'SELECT outcome FROM private.email_blacklist_appeal_events WHERE appeal_id=$1 ORDER BY created_at',
+      [appeal.id]
+    );
+    assert.deepEqual(
+      rows.map((event) => event.outcome),
+      ['requested', 'verifying', 'reblocked']
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test('the named dispatch keeps its binding outside the recent history', async () => {
+  const db = await fixture();
+  try {
+    await seed(db);
+    const appeal = await request(db);
+    assert.equal((await bootstrap(db, appeal.id)).status, 'verifying');
+    assert.equal((await claim(db, appeal.id)).status, 'dispatching');
+    await db.query(
+      'UPDATE private.email_appeal_transport_control SET binding=$1',
+      [{ ...binding, configuration_set: 'rotated' }]
+    );
+    const sets = async (dispatchId) =>
+      (
+        await result(
+          db,
+          'SELECT public.email_appeal_feedback_bindings($1) result',
+          [dispatchId]
+        )
+      ).map((item) => item.configuration_set);
+    const { dispatch_id } = await row(db, appeal.id);
+
+    assert.ok(!(await sets(null)).includes(binding.configuration_set));
+    assert.ok(!(await sets(randomUUID())).includes(binding.configuration_set));
+    assert.ok((await sets(dispatch_id)).includes(binding.configuration_set));
+  } finally {
+    await db.close();
+  }
+});

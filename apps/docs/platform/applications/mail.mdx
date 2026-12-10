@@ -2212,7 +2212,10 @@ workspace) can list and initiate appeals.
 
 The newest `email_blacklist_appeals` secret decides whether a workspace has the
 flag: newest by creation time, then by id for rows created at the same instant.
-The web routes and every database check apply this order. The rule is looser
+The web routes ask the database (`email_appeal_is_enabled`), so they apply the
+same order as every database check and other secrets cannot hide the row. The value is a server-only
+setting: it is stored in plaintext and never returned to a client, so the secrets
+list shows it masked. The rule is looser
 than treating any `true` row as on: one newer row with another value turns the
 flag off, including its bounce-history blocking and its grants, while older
 `true` rows remain.
@@ -2277,8 +2280,10 @@ suppression-deletion permission. No account-level suppression is removed.
 The adapter checks actual STS account identities, account health, sender/DKIM,
 configuration/pool mapping, and exact account suppression in both regions/accounts.
 An unknown/read error denies sending. A suppression in the recovery account stays
-blocked: when bootstrap sees one, it records it, which reblocks the appeal, and
-sends nothing. An unreadable lookup is not recorded and only fails the appeal.
+blocked: when bootstrap sees one, a single database transition records it and ends
+the claim as `reblocked` with the escalated cooldown, whether or not the same
+block was already on record, and sends nothing. An unreadable lookup is not
+recorded and only fails the appeal.
 Historical ordinary-account bounce/complaint suppression can only reach
 the recipient-initiated verification path. Hard bounces require bounded fresh DNS
 MX lookup; missing/Null MX fails. SMTP RCPT probing is excluded because it creates
@@ -2306,13 +2311,16 @@ Bounce classes match the platform SES recorder: `Permanent` is
 stored as `hard`, `Undetermined` as `soft` (it revokes consent and counts toward
 the soft-bounce threshold) and `Transient` as `transient` (recorded only). The
 webhook reads the stored bindings only after the topic allowlist and signature
-checks pass. The bounded historical binding allowlist remains available after
-sending is stopped, allowing late complaints to revoke consent. Subscription confirmation
+checks pass: the 32 most recently used distinct bindings, plus the binding stored
+for the dispatch the signed message names, so configuration rotation cannot strand
+a dispatch. A message that matches no stored dispatch is answered with `403`
+`invalid`. The historical bindings remain available after sending is stopped,
+allowing late complaints to revoke consent. Subscription confirmation
 is an operator provisioning step; the webhook never auto-fetches subscription URLs.
 
-`createEmailService` takes a service-role client. Sends that name a workspace call
-the appeal suppression RPC, which `anon` and `authenticated` cannot execute, and
-fail closed with any other client.
+`createEmailService` takes only the client returned by `createServiceRoleClient()`;
+the type check and a run-time check refuse any other. Sends that name a workspace
+call the appeal suppression RPC, which `anon` and `authenticated` cannot execute.
 
 ### Account and workspace deletion
 
@@ -2329,7 +2337,9 @@ evidence lasts only as long as its workspace.
 
 ### Stored address data
 
-Account erasure removes none of these values, and nothing prunes them by age.
+While their workspace exists, account erasure removes none of these values and
+nothing prunes them by age. Deleting the workspace, including a single-member
+workspace removed by account deletion, deletes every row tied to it.
 
 | Column in `private` | Form | Retained until |
 | --- | --- | --- |
@@ -2340,6 +2350,11 @@ Account erasure removes none of these values, and nothing prunes them by age.
 | `email_appeal_provider_status.email` | Plaintext address | The workspace is deleted |
 | `email_appeal_report_dispatches.email` | Plaintext address | The workspace is deleted |
 | `email_appeal_report_dispatches.content_hash` | SHA-256 of the message, recipients included | The workspace is deleted |
+| `email_blacklist_appeals.provider_generation` | SHA-256 over the address, the provider observations and the account and region identifiers | The workspace is deleted |
+| `email_appeal_provider_status.status` | JSON with that `provider_generation` hash, the account, region and suppression result | The workspace is deleted |
+| `email_appeal_report_dispatches.provider_generation` | The same provider SHA-256 | The workspace is deleted |
+| `email_blacklist_appeals.suppression` | JSON with the suppression fingerprint of the address (a digest over its bounce, blacklist and provider records), reason and source event | The workspace is deleted |
+| `email_appeal_report_dispatches.generation` | A copy of that fingerprint | The workspace is deleted |
 | `email_bounce_complaints.email_hash` | First 16 hex characters of the address SHA-256, added by appeal feedback | Not tied to a workspace; appeals never delete it |
 
 ### Releasing a stuck appeal
@@ -2370,12 +2385,33 @@ SELECT id, 'operator_released' FROM released;
 ```
 
 The usual limits and cooldown still apply to the next request. The released
-dispatch keeps its feedback binding with no time limit, so a later bounce or
-complaint for it is accepted even after the transport configuration rotates,
-provided its SNS topic stays in `EMAIL_APPEAL_FEEDBACK_TOPIC_ARNS`. That feedback
-suppresses the address and reblocks any open appeal or grant for it. It never
-resends, reopens the released appeal or lifts a suppression. The webhook reads at
-most the 32 most recently used distinct bindings.
+dispatch keeps its feedback binding with no time limit and however many newer
+bindings exist, so a later bounce or complaint for it is accepted even after the
+transport configuration rotates, provided its SNS topic stays in
+`EMAIL_APPEAL_FEEDBACK_TOPIC_ARNS`. What that feedback does depends on its class:
+
+- A complaint or a `Permanent` bounce reblocks any open appeal or grant for the
+  address, and suppresses it in workspaces with the flag on.
+- An `Undetermined` bounce reblocks open appeals and grants, and suppresses in
+  flag-on workspaces only once the soft-bounce threshold is reached.
+- A `Transient` bounce is recorded only.
+
+Workspaces with the flag off keep following `public.email_blacklist` alone.
+Feedback never resends, reopens the released appeal or lifts a suppression.
+
+### Rolling back the appeal migration
+
+The SQL rollback refuses to run while appeal rows exist. It also assumes that no
+config value has been written for `email_blacklist_appeals`: it removes the tier
+rule only, so such a row would stay behind under a name that counts as a
+credential again. Check first, and remove those secrets in the workspace settings:
+
+```sql
+SELECT ws_id FROM public.workspace_secrets WHERE name = 'email_blacklist_appeals';
+```
+
+Run the SQL rollback together with the revert of the code. Either one alone leaves
+the database and the web classifying the name differently.
 
 ### Workspace report delivery
 

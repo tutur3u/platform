@@ -20,6 +20,16 @@ type AppealRpcSchema = {
         };
         Returns: Json;
       };
+      email_appeal_reblock_claim: {
+        Args: {
+          p_id: string;
+          p_actor_id: string;
+          p_token_hash: string;
+          p_generation: string;
+          p_status_json: Json;
+        };
+        Returns: Json;
+      };
       email_appeal_list: {
         Args: {
           p_ws_id: string;
@@ -129,6 +139,16 @@ export async function createAppealStore(
         p_actor_id: actorId,
         p_email: email,
         p_status_json: status,
+      });
+      if (error) throw storeError(error);
+    },
+    async reblockClaim(input) {
+      const { error } = await admin.rpc('email_appeal_reblock_claim', {
+        p_id: input.id,
+        p_actor_id: input.actorId,
+        p_token_hash: input.tokenHash,
+        p_generation: input.generation,
+        p_status_json: input.status,
       });
       if (error) throw storeError(error);
     },

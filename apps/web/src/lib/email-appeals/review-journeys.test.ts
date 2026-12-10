@@ -8,6 +8,9 @@ const state = vi.hoisted(() => ({
   db: null as any,
   lookup: vi.fn(),
   send: vi.fn(),
+  verify: vi.fn(),
+  rpcCalls: [] as string[],
+  restRowCap: 1000,
 }));
 const sourceBinding = vi.hoisted(() => ({
   grantId: 'reviewed-test',
@@ -25,6 +28,7 @@ const sourceBinding = vi.hoisted(() => ({
 vi.mock('@tuturuuu/supabase/next/server', () => {
   const admin = {
     async rpc(name: string, args: Record<string, unknown> = {}) {
+      state.rpcCalls.push(name);
       const keys = Object.keys(args);
       const call = keys.map((key, index) => `${key} => $${index + 1}`);
       try {
@@ -38,24 +42,44 @@ vi.mock('@tuturuuu/supabase/next/server', () => {
         return { data: null, error: { message, code } };
       }
     },
+    // Like PostgREST, never returns more rows than its cap. Rows the query
+    // leaves tied come back lowest id first.
     from(table: string) {
-      let wsId: unknown;
+      const filters: [string, unknown][] = [];
+      const orders: string[] = [];
+      let limit = state.restRowCap;
+      const run = async () => {
+        const where = filters.map(([column], i) => `${column}=$${i + 1}`);
+        const { rows } = await state.db.query(
+          `SELECT id,ws_id,name,value,created_at::text FROM public.${table} WHERE ${where.join(' AND ')} ORDER BY ${[...orders, 'id ASC'].join(',')} LIMIT ${limit}`,
+          filters.map(([, value]) => value)
+        );
+        return { data: rows, error: null };
+      };
       const query = {
         select: () => query,
-        eq: (_column: string, value: unknown) => {
-          wsId = value;
+        eq: (column: string, value: unknown) => {
+          filters.push([column, value]);
           return query;
         },
-        // Ties come back lowest id first, so the reader has to order them.
-        order: async () => ({
-          data: (
-            await state.db.query(
-              `SELECT id,ws_id,name,value,created_at::text FROM public.${table} WHERE ws_id=$1 ORDER BY created_at DESC, id ASC`,
-              [wsId]
-            )
-          ).rows,
+        order: (column: string, options?: { ascending?: boolean }) => {
+          const direction = options?.ascending === false ? 'DESC' : 'ASC';
+          orders.push(`${column} ${direction}`);
+          return query;
+        },
+        limit: (count: number) => {
+          limit = Math.min(count, state.restRowCap);
+          return query;
+        },
+        maybeSingle: async () => ({
+          data: (await run()).data[0] ?? null,
           error: null,
         }),
+        // oxlint-disable-next-line unicorn/no-thenable -- Supabase builders are thenables.
+        then: (
+          resolve: (value: unknown) => unknown,
+          reject: (reason: unknown) => unknown
+        ) => run().then(resolve, reject),
       };
       return query;
     },
@@ -83,7 +107,7 @@ vi.mock('@/lib/email-appeals/http', async (importOriginal) => ({
 }));
 vi.mock('@/lib/ses-notifications/sns', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ses-notifications/sns')>()),
-  createSnsVerifier: () => async () => 'valid',
+  createSnsVerifier: () => state.verify,
 }));
 
 import { POST as feedbackWebhook } from '@/app/api/v1/webhooks/email/appeals/route';
@@ -111,6 +135,8 @@ beforeEach(async () => {
   state.db = await f.fixture();
   state.lookup.mockReset().mockResolvedValue(clear);
   state.send.mockReset();
+  state.verify.mockReset().mockResolvedValue('valid');
+  state.restRowCap = 1000;
 });
 afterEach(async () => {
   await state.db.close();
@@ -150,6 +176,24 @@ describe('flag value', () => {
       expect(await f.blocked(state.db)).toBe(enabled);
     }
   );
+
+  it('finds the flag when newer secrets fill a capped page', async () => {
+    await f.setFlagRows(state.db, [
+      { id: lowId, value: 'true', createdAt: early },
+    ]);
+    for (let index = 0; index < 3; index++)
+      await state.db.query(
+        "INSERT INTO public.workspace_secrets(ws_id,name,value,created_at) VALUES ($1,$2,'true',$3)",
+        [f.ws, `OTHER_${index}`, late]
+      );
+    await state.db.query(
+      "INSERT INTO private.email_bounce_complaints(email_hash,event_type,bounce_type) VALUES (private.email_appeal_hash($1),'bounce','hard')",
+      [f.email]
+    );
+    state.restRowCap = 3;
+    expect(await isEmailAppealsEnabled(f.ws)).toBe(true);
+    expect(await f.blocked(state.db)).toBe(true);
+  });
 });
 
 describe('request route', () => {
@@ -290,6 +334,71 @@ describe('bootstrap against a recovery-account suppression', () => {
     expect(state.send).not.toHaveBeenCalled();
   });
 
+  const recoveryBlock = {
+    status: 'blocked',
+    hardBounce: true,
+    accountId: sourceBinding.accountId,
+    region: sourceBinding.region,
+    generation: 'b'.repeat(64),
+  };
+  const outcomes = async (appealId: string) =>
+    (
+      await rows(
+        'SELECT outcome FROM private.email_blacklist_appeal_events WHERE appeal_id=$1 ORDER BY created_at',
+        [appealId]
+      )
+    ).map((event: { outcome: string }) => event.outcome);
+
+  it('reblocks when the same block was already recorded at request time', async () => {
+    await f.seed(state.db);
+    await f.providerStatus(state.db, f.email, {
+      account_id: sourceBinding.accountId,
+      region: sourceBinding.region,
+      suppressed: true,
+      reason: 'BOUNCE',
+      provider_generation: 'b'.repeat(64),
+    });
+    const appeal = await f.request(state.db);
+    const before = await f.row(state.db, appeal.id);
+    state.lookup.mockResolvedValue(recoveryBlock);
+
+    expect(await bootstrap(appeal.id)).toEqual({ status: 'unavailable' });
+
+    const after = await f.row(state.db, appeal.id);
+    expect(after.status).toBe('reblocked');
+    expect(after.cooldown_until.getTime()).toBeGreaterThanOrEqual(
+      before.cooldown_until.getTime()
+    );
+    expect(await outcomes(appeal.id)).toEqual([
+      'requested',
+      'verifying',
+      'reblocked',
+    ]);
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('leaves an appeal that another transaction reblocked during the lookup', async () => {
+    await f.seed(state.db);
+    const appeal = await f.request(state.db);
+    state.lookup.mockImplementation(async () => {
+      await state.db.query(
+        "INSERT INTO private.email_bounce_complaints(email_hash,event_type,bounce_type) VALUES (private.email_appeal_hash($1),'complaint',null)",
+        [f.email]
+      );
+      return recoveryBlock;
+    });
+
+    expect(await bootstrap(appeal.id)).toEqual({ status: 'unavailable' });
+
+    expect((await f.row(state.db, appeal.id)).status).toBe('reblocked');
+    expect(await outcomes(appeal.id)).toEqual([
+      'requested',
+      'verifying',
+      'reblocked',
+    ]);
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
   it('records nothing for an unknown lookup', async () => {
     await f.seed(state.db);
     const appeal = await f.request(state.db);
@@ -317,7 +426,8 @@ describe('feedback for an operator-released dispatch', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reaches the dispatch match after a configuration rotation and reblocks', async () => {
+  /** A released dispatch, then a new grant on a rotated configuration. */
+  async function releaseThenRegrant() {
     const db = state.db;
     await f.seed(db);
     const stuck = await f.request(db);
@@ -343,8 +453,21 @@ describe('feedback for an operator-released dispatch', () => {
     expect((await f.confirm(db, next.id)).status).toBe('confirmed');
     expect(await f.blocked(db)).toBe(false);
     const dispatchId = (await f.row(db, stuck.id)).dispatch_id;
+    return { stuck, next, dispatchId };
+  }
 
-    const response = await feedbackWebhook(
+  /** Newer dispatches, each on its own configuration set. */
+  const addNewerBindings = (count: number) =>
+    state.db.query(
+      `INSERT INTO private.email_blacklist_appeals(ws_id,email,email_hash,reason,suppression,token_hash,status,dispatched_at,transport_binding,provider_message_id)
+       SELECT $1,'filler' || i || '@example.com','filler' || i,'Newer binding filler row','{}'::jsonb,lpad(to_hex(i),64,'0'),'failed',clock_timestamp(),
+         jsonb_set($2::jsonb,'{configuration_set}',to_jsonb('rotation-' || i)),'filler-' || i
+       FROM generate_series(1,${count}) i`,
+      [f.ws, JSON.stringify(f.binding)]
+    );
+
+  const complain = (appealId: string, dispatchId: string, wsId = f.ws) =>
+    feedbackWebhook(
       new Request('https://tuturuuu.com/api/v1/webhooks/email/appeals', {
         method: 'POST',
         body: JSON.stringify({
@@ -360,8 +483,8 @@ describe('feedback for an operator-released dispatch', () => {
               sourceArn: `arn:aws:ses:${f.binding.region}:${f.binding.account_id}:identity/${f.binding.identity}`,
               destination: [f.email],
               tags: {
-                appeal_id: [stuck.id],
-                workspace_id: [f.ws],
+                appeal_id: [appealId],
+                workspace_id: [wsId],
                 appeal_dispatch_id: [dispatchId],
                 appeal_dispatch_kind: ['confirmation'],
                 'ses:configuration-set': [f.binding.configuration_set],
@@ -378,10 +501,47 @@ describe('feedback for an operator-released dispatch', () => {
       })
     );
 
+  it.each([
+    ['after a configuration rotation', 0],
+    ['after 33 newer bindings', 33],
+  ])('reaches the dispatch match %s and reblocks', async (_name, newer) => {
+    const { stuck, next, dispatchId } = await releaseThenRegrant();
+    if (newer) await addNewerBindings(newer);
+
+    const response = await complain(stuck.id, dispatchId);
+
     expect(await response.json()).toEqual({ status: 'recorded' });
-    expect((await f.row(db, next.id)).status).toBe('reblocked');
-    expect((await f.row(db, stuck.id)).status).toBe('failed');
-    expect(await f.blocked(db)).toBe(true);
+    expect((await f.row(state.db, next.id)).status).toBe('reblocked');
+    expect((await f.row(state.db, stuck.id)).status).toBe('failed');
+    expect(await f.blocked(state.db)).toBe(true);
     expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('never looks a binding up for a forged signature', async () => {
+    const { stuck, next, dispatchId } = await releaseThenRegrant();
+    state.verify.mockResolvedValue('invalid');
+    state.rpcCalls.length = 0;
+
+    expect((await complain(stuck.id, dispatchId)).status).toBe(401);
+
+    expect(state.rpcCalls).toEqual([]);
+    expect((await f.row(state.db, next.id)).status).toBe('confirmed');
+  });
+
+  it('answers an unknown dispatch like a stored one that does not match', async () => {
+    const { stuck, next, dispatchId } = await releaseThenRegrant();
+    await addNewerBindings(33);
+
+    const unknown = await complain(
+      stuck.id,
+      '00000000-0000-4000-8000-0000000000ff'
+    );
+    const mismatched = await complain(stuck.id, dispatchId, f.otherWs);
+
+    for (const response of [unknown, mismatched]) {
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ status: 'invalid' });
+    }
+    expect((await f.row(state.db, next.id)).status).toBe('confirmed');
   });
 });

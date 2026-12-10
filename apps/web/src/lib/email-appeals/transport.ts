@@ -29,7 +29,7 @@ type TransportSchema = {
         Returns: Json;
       };
       email_appeal_feedback_bindings: {
-        Args: Record<never, never>;
+        Args: { p_dispatch_id: string | null };
         Returns: Json;
       };
       email_appeal_authorize_dispatch: {
@@ -48,14 +48,15 @@ type TransportSchema = {
   };
 };
 
-export async function readActiveAppealFeedbackBindings() {
+export async function readActiveAppealFeedbackBindings(
+  dispatchId: string | null
+) {
   // Late authenticated feedback must still revoke consent after sending is stopped.
   try {
     const admin = await createAdminClient<TransportSchema>({ noCookie: true });
-    const { data, error } = await admin.rpc(
-      'email_appeal_feedback_bindings',
-      {}
-    );
+    const { data, error } = await admin.rpc('email_appeal_feedback_bindings', {
+      p_dispatch_id: dispatchId,
+    });
     const rows = z
       .array(
         z.object({
@@ -65,7 +66,8 @@ export async function readActiveAppealFeedbackBindings() {
           configuration_set: z.string().min(1),
         })
       )
-      .max(32)
+      // 32 recent bindings, and those stored for the named dispatch.
+      .max(34)
       .safeParse(data);
     if (error || !rows.success) return [];
     return rows.data.map((row) => ({

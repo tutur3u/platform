@@ -115,6 +115,39 @@ describe('workspace secrets collection route', () => {
     expect(body.at(-1)?.value).toBe('bucket');
   });
 
+  it('never returns a value stored under the suppression appeals flag', async () => {
+    // A row written under this name before it was registered may hold anything.
+    const marker = 'raw-credential-marker';
+    const orderMock = vi.fn().mockResolvedValue({
+      data: [{ id: 'a', name: 'email_blacklist_appeals', value: marker }],
+      error: null,
+    });
+    getWorkspaceSecretsAccessMock.mockResolvedValue({
+      allowed: true,
+      db: {
+        from: () => ({ select: () => ({ eq: () => ({ order: orderMock }) }) }),
+      },
+      resolvedWsId: 'resolved-ws',
+    });
+
+    const response = await GET(new Request('http://localhost'), {
+      params: Promise.resolve({ wsId: 'ws' }),
+    });
+    const text = await response.text();
+
+    expect(text).not.toContain(marker);
+    expect(JSON.parse(text)).toEqual([
+      {
+        id: 'a',
+        name: 'email_blacklist_appeals',
+        tier: 'config',
+        value: null,
+        value_masked: true,
+        value_set: true,
+      },
+    ]);
+  });
+
   it('uses the resolved workspace id for POST inserts', async () => {
     const insertMock = vi.fn().mockResolvedValue({ error: null });
     const fromMock = vi.fn(() => ({

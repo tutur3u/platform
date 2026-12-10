@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(29);
+select plan(38);
 
 select is(
   (select count(*)::integer
@@ -314,6 +314,88 @@ select is(
   private.workspace_secret_name_tier('email_blacklist_appeals'),
   'config',
   'the flag is config tier, so its value stays readable'
+);
+
+select is(
+  (select client_visible from private.workspace_secret_name_tiers
+   where match = 'email_blacklist_appeals'),
+  false,
+  'the flag value is never returned to a client'
+);
+insert into public.workspace_secrets (ws_id, name, value)
+values ('f9000000-0000-4000-8000-0000000000a0', 'email_blacklist_appeals', 'true');
+select is(
+  (select value from public.workspace_secrets
+   where ws_id = 'f9000000-0000-4000-8000-0000000000a0'
+     and name = 'email_blacklist_appeals'),
+  'true',
+  'the server-only flag value is stored in plaintext'
+);
+select ok(
+  public.email_appeal_is_enabled('f9000000-0000-4000-8000-0000000000a0'),
+  'the database reads the stored flag'
+);
+
+-- A recovery block already on record still ends the claim that observes it.
+insert into public.workspace_users (ws_id, email)
+values ('f9000000-0000-4000-8000-0000000000a0', 'appeal-keeper@example.com');
+update private.email_appeal_transport_control
+set enabled = true,
+    provider_policy_approved = true,
+    binding = '{"source_account_id":"111111111111","source_region":"ap-southeast-1","account_id":"222222222222","region":"ap-southeast-1"}'::jsonb;
+create temporary table appeal_recovery_block on commit drop as
+select jsonb_build_object(
+  'account_id', '222222222222',
+  'region', 'ap-southeast-1',
+  'suppressed', true,
+  'reason', 'BOUNCE',
+  'provider_generation', repeat('b', 64)
+) as observation;
+insert into private.email_appeal_provider_status (ws_id, email, status)
+select 'f9000000-0000-4000-8000-0000000000a0', 'appeal-keeper@example.com', observation
+from appeal_recovery_block;
+insert into private.email_blacklist_appeals
+  (id, ws_id, recipient_id, email, email_hash, reason, suppression, token_hash, status, cooldown_until)
+values
+  ('f9000000-0000-4000-8000-0000000000c0', 'f9000000-0000-4000-8000-0000000000a0',
+   'f9000000-0000-4000-8000-000000000002', 'appeal-keeper@example.com', 'claimhash',
+   'Recovery block probe row', '{"fingerprint":"claimed"}'::jsonb, repeat('a', 64),
+   'verifying', now() + interval '1 hour');
+create temporary view appeal_claim as
+select a.status, a.cooldown_until,
+  (select count(*)::integer from private.email_blacklist_appeal_events e
+   where e.appeal_id = a.id) as events
+from private.email_blacklist_appeals a
+where a.id = 'f9000000-0000-4000-8000-0000000000c0';
+create function pg_temp.end_claim(p_token_hash text) returns text
+language sql as $$
+  select public.email_appeal_reblock_claim(
+    'f9000000-0000-4000-8000-0000000000c0',
+    'f9000000-0000-4000-8000-000000000002',
+    p_token_hash,
+    'claimed',
+    (select observation from appeal_recovery_block)
+  )->>'status'
+$$;
+
+select is(pg_temp.end_claim(repeat('c', 64)), 'invalid', 'a stale owner cannot end the claim');
+select ok(
+  (select status = 'verifying' and events = 0 from appeal_claim),
+  'a stale owner changes nothing'
+);
+select is(pg_temp.end_claim(repeat('a', 64)), 'reblocked', 'an unchanged recovery block ends the owned claim');
+select ok(
+  (select status = 'reblocked' and events = 1 and cooldown_until > now() + interval '47 hours'
+   from appeal_claim),
+  'the claim is reblocked with one event and the escalated cooldown'
+);
+create temporary table appeal_claim_before_replay on commit drop as
+select * from appeal_claim;
+select is(pg_temp.end_claim(repeat('a', 64)), 'reblocked', 'a replay reports the same result');
+select results_eq(
+  'select * from appeal_claim',
+  'select * from appeal_claim_before_replay',
+  'a replay adds no event and moves no cooldown'
 );
 
 select * from finish();

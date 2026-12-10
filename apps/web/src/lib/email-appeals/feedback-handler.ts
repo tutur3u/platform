@@ -28,7 +28,7 @@ export type FeedbackBinding = Pick<
   'accountId' | 'region' | 'identity' | 'configurationSet'
 >;
 export type AppealFeedbackDependencies = {
-  readBindings(): Promise<readonly FeedbackBinding[]>;
+  readBindings(dispatchId: string | null): Promise<readonly FeedbackBinding[]>;
   topics: readonly string[];
   authenticate(envelope: SnsEnvelope): Promise<SnsVerification>;
   record(input: FeedbackRecord): Promise<FeedbackStatus>;
@@ -151,11 +151,17 @@ export async function handleAppealFeedback(
   }
   if (authenticated === 'unavailable') return response('unavailable', 503);
   if (authenticated !== 'valid') return response('invalid', 401);
+  const parsedEvent = eventSchema.safeParse(parseJson(envelope.Message));
   // Reading the bindings scans dispatch history, so only a signed notification
-  // from an allowlisted topic gets that far.
+  // from an allowlisted topic gets that far. The same read looks up the dispatch
+  // the message names, whether or not it exists.
   let bindings: readonly FeedbackBinding[];
   try {
-    bindings = await deps.readBindings();
+    bindings = await deps.readBindings(
+      parsedEvent.success
+        ? parsedEvent.data.mail.tags.appeal_dispatch_id[0]
+        : null
+    );
   } catch {
     return response('unavailable', 503);
   }
@@ -166,10 +172,20 @@ export async function handleAppealFeedback(
     )
   );
   if (!topicBindings.length) return response('invalid', 403);
-  const parsedEvent = eventSchema.safeParse(parseJson(envelope.Message));
   if (!parsedEvent.success) return response('invalid', 400);
   const event = parsedEvent.data;
   const mail = event.mail;
+  const target =
+    event.eventType === 'Bounce'
+      ? event.bounce.bouncedRecipients[0]
+      : event.complaint.complainedRecipients[0];
+  const destination = mail.destination[0];
+  if (
+    !target ||
+    !destination ||
+    target.emailAddress.toLowerCase() !== destination.toLowerCase()
+  )
+    return response('invalid', 400);
   const binding = topicBindings.find((candidate) => {
     const arnPrefix = `arn:aws:ses:${candidate.region}:${candidate.accountId}:identity/`;
     const senderDomain = candidate.identity.split('@')[1];
@@ -184,17 +200,6 @@ export async function handleAppealFeedback(
     );
   });
   if (!binding) return response('invalid', 403);
-  const target =
-    event.eventType === 'Bounce'
-      ? event.bounce.bouncedRecipients[0]
-      : event.complaint.complainedRecipients[0];
-  const destination = mail.destination[0];
-  if (
-    !target ||
-    !destination ||
-    target.emailAddress.toLowerCase() !== destination.toLowerCase()
-  )
-    return response('invalid', 400);
   // Same classes as private.record_ses_notification: 'soft' (Undetermined)
   // revokes consent, 'transient' (Transient) is only recorded.
   const bounceType =
@@ -221,7 +226,8 @@ export async function handleAppealFeedback(
       eventType: event.eventType === 'Bounce' ? 'bounce' : 'complaint',
       bounceType,
     });
-    return response(status, status === 'invalid' ? 400 : 200);
+    // An unknown dispatch and a stored one that does not match answer alike.
+    return response(status, status === 'invalid' ? 403 : 200);
   } catch {
     return response('unavailable', 503);
   }

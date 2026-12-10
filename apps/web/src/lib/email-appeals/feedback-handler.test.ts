@@ -163,6 +163,14 @@ describe('appeal signed feedback boundary', () => {
     }
   );
 
+  it('asks for the binding of the dispatch the signed message names', async () => {
+    const deps = dependencies();
+    await handleAppealFeedback(request(envelope()), deps);
+    expect(deps.readBindings).toHaveBeenCalledExactlyOnceWith(
+      bounceEvent().mail.tags.appeal_dispatch_id[0]
+    );
+  });
+
   it('passes complaint feedback without inventing a bounce type', async () => {
     const event = bounceEvent();
     const response = await handleAppealFeedback(
@@ -407,7 +415,7 @@ describe('appeal signed feedback boundary', () => {
     const deps = dependencies();
     deps.record.mockResolvedValueOnce('invalid');
     const invalid = await handleAppealFeedback(request(envelope()), deps);
-    expect(invalid.status).toBe(400);
+    expect(invalid.status).toBe(403);
     expect(await invalid.json()).toEqual({ status: 'invalid' });
     deps.record.mockRejectedValueOnce(new Error('unavailable'));
     expect((await handleAppealFeedback(request(envelope()), deps)).status).toBe(

@@ -87,6 +87,16 @@ describe('workspace secret tier rules', () => {
     expect(matchWorkspaceSecretTierRule('UNREGISTERED')).toBeUndefined();
   });
 
+  it('registers email_blacklist_appeals as a server-only boolean config flag', () => {
+    expect(
+      matchWorkspaceSecretTierRule('email_blacklist_appeals')
+    ).toMatchObject({
+      clientVisible: false,
+      tier: 'config',
+      type: 'boolean',
+    });
+  });
+
   it('registers newsletter_sending as a client-visible boolean config flag', () => {
     expect(matchWorkspaceSecretTierRule('newsletter_sending')).toMatchObject({
       clientVisible: true,

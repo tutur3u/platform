@@ -1,16 +1,44 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
+import { resolveWorkspaceId } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
-import { verifySecret } from '@tuturuuu/utils/workspace-helper';
 
 export const EMAIL_APPEALS_FLAG = 'email_blacklist_appeals';
 
+type FlagSchema = {
+  public: {
+    Tables: Record<never, never>;
+    Views: Record<never, never>;
+    Enums: Record<never, never>;
+    CompositeTypes: Record<never, never>;
+    Functions: {
+      email_appeal_is_enabled: {
+        Args: { p_ws_id: string };
+        Returns: boolean;
+      };
+    };
+  };
+};
+
+/**
+ * Asks the database, as every SQL check does: the newest
+ * `email_blacklist_appeals` row by creation time, then id, decides.
+ */
 export async function isEmailAppealsEnabled(wsId: string): Promise<boolean> {
-  return verifySecret({
-    forceAdmin: true,
-    name: EMAIL_APPEALS_FLAG,
-    value: 'true',
-    wsId,
+  if (!wsId?.trim()) return false;
+  const admin = await createAdminClient<FlagSchema>({ noCookie: true });
+  const { data, error } = await admin.rpc('email_appeal_is_enabled', {
+    p_ws_id: resolveWorkspaceId(wsId),
   });
+  if (error) {
+    console.error('Failed to read the email appeals flag', {
+      code: error.code,
+    });
+    return false;
+  }
+  return data === true;
 }
 
 export async function readEmailAppealAccess(wsId: string): Promise<boolean> {

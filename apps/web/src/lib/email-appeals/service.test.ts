@@ -64,6 +64,7 @@ function fixture(reason = 'ses_hard_bounce') {
       return { status: 'verifying' };
     }),
     recordProviderStatus: vi.fn(async () => undefined),
+    reblockClaim: vi.fn(async () => undefined),
     claimDelivery: vi.fn(async () => {
       if (
         state.status !== 'verifying' ||

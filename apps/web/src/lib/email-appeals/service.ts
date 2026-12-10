@@ -12,6 +12,14 @@ import {
 } from './domain';
 import type { AppealTransport } from './transport';
 
+export type ProviderObservation = {
+  account_id: string;
+  region: string;
+  suppressed: boolean;
+  reason?: 'BOUNCE' | 'COMPLAINT';
+  provider_generation: string;
+};
+
 export type AppealStore = {
   request(input: {
     wsId: string;
@@ -31,14 +39,15 @@ export type AppealStore = {
     wsId: string,
     actorId: string,
     email: string,
-    status: {
-      account_id: string;
-      region: string;
-      suppressed: boolean;
-      reason?: 'BOUNCE' | 'COMPLAINT';
-      provider_generation: string;
-    }
+    status: ProviderObservation
   ): Promise<void>;
+  reblockClaim(input: {
+    id: string;
+    actorId: string;
+    tokenHash: string;
+    generation: string;
+    status: ProviderObservation;
+  }): Promise<void>;
   claimDelivery(
     id: string,
     binding: AppealTransport['binding'],
@@ -201,27 +210,26 @@ export async function bootstrapRecipientAppeal(
     suppression = { status: 'unknown', hardBounce: false };
   }
   if (suppression.status === 'blocked') {
-    // A known block is recorded before the appeal ends: a changed provider
-    // status reblocks it. An unchanged one leaves it open, so it fails here.
+    // One transaction records the block and ends this claim as reblocked, even
+    // when the same block is already on record.
     try {
-      await dependencies.store.recordProviderStatus(
-        row.ws_id,
-        input.actorId,
-        row.email,
-        {
+      await dependencies.store.reblockClaim({
+        id: row.id,
+        actorId: input.actorId,
+        tokenHash: hashAppealToken(token),
+        generation: row.generation,
+        status: {
           account_id: suppression.accountId,
           region: suppression.region,
           suppressed: true,
           reason: suppression.hardBounce ? 'BOUNCE' : 'COMPLAINT',
           provider_generation: suppression.generation,
-        }
-      );
-    } finally {
-      const current = parseRecipient(
-        await dependencies.store.recipientView(row.id, input.actorId)
-      );
-      if (current.status === 'verifying')
-        await dependencies.store.markDelivery(row.id, 'failed');
+        },
+      });
+    } catch (error) {
+      // Nothing changed, so end the claim rather than leave it open.
+      await dependencies.store.markDelivery(row.id, 'failed');
+      throw error;
     }
     return { status: 'unavailable' };
   }

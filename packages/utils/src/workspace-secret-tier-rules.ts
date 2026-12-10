@@ -177,9 +177,10 @@ const LATER_RULES: readonly WorkspaceSecretTierRule[] = [
     tier: 'config',
     type: 'boolean',
   },
-  // The suppression appeals flag, also lower-case.
+  // The suppression appeals flag, also lower-case. Server-only: a row written
+  // under this name before it was registered may hold something else.
   {
-    clientVisible: true,
+    clientVisible: false,
     kind: 'exact',
     match: 'email_blacklist_appeals',
     priority: 360,

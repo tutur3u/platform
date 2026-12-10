@@ -24,7 +24,8 @@ DROP FUNCTION public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,
 DROP FUNCTION public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text);
 DROP FUNCTION public.email_appeal_mark_report(uuid,text,text);
 DROP FUNCTION public.email_appeal_transport_binding();
-DROP FUNCTION public.email_appeal_feedback_bindings();
+DROP FUNCTION public.email_appeal_feedback_bindings(uuid);
+DROP FUNCTION public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb);
 DROP FUNCTION private.email_appeal_verified_recipient(uuid,text);
 DROP FUNCTION private.email_appeal_claims_match(private.email_blacklist_appeals,jsonb);
 DROP FUNCTION private.email_appeal_reblock();
@@ -32,7 +33,10 @@ DROP FUNCTION private.email_appeal_suppression(text,uuid);
 DROP FUNCTION private.email_appeal_recipient(uuid,text);
 DROP FUNCTION private.email_appeal_admin(uuid,uuid);
 DROP FUNCTION private.email_appeal_hash(text);
+DROP FUNCTION public.email_appeal_is_enabled(uuid);
 DROP FUNCTION private.email_appeal_enabled(uuid);
+-- Precondition: no config value has been written for this name. Run this with
+-- the revert of the code that registers it.
 DELETE FROM private.workspace_secret_name_tiers WHERE priority = 360 AND match = 'email_blacklist_appeals';
 DROP TABLE private.email_appeal_feedback;
 DROP TABLE private.email_appeal_report_dispatches;
