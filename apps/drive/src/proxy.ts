@@ -16,6 +16,10 @@ import {
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
 import {
+  mountedSessionFailureResponse,
+  withoutExpiringCookies,
+} from '@tuturuuu/auth/proxy/mounted-failure';
+import {
   getCurrentUserDefaultWorkspace,
   withForwardedInternalApiAuth,
 } from '@tuturuuu/internal-api';
@@ -84,12 +88,13 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
             targetApp: 'drive',
           });
 
+    // On the apex mount the shared session cookies belong to Web, so the auth
+    // passthrough, a session failure and a guard rejection do not clear them.
+    // A successful session read returns its cookie headers unfiltered.
     if (appSessionRefresh && !appSessionRefresh.ok) {
-      return appSessionFailureResponse(
-        req,
-        appSessionRefresh.error,
-        appSessionRefresh.response
-      );
+      return (
+        mounted ? mountedSessionFailureResponse : appSessionFailureResponse
+      )(req, appSessionRefresh.error, appSessionRefresh.response);
     }
 
     const guardResponse = await guardApiProxyRequest(req, {
@@ -99,12 +104,16 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       if (appSessionRefresh) {
         propagateAuthCookies(appSessionRefresh.response, guardResponse);
       }
-      return preserveMfaRecoveryCookies(req, guardResponse);
+      return mounted
+        ? withoutExpiringCookies(guardResponse)
+        : preserveMfaRecoveryCookies(req, guardResponse);
     }
 
     return (
       appSessionRefresh?.response ??
-      clearSupabaseAuthCookies(req, NextResponse.next())
+      (mounted
+        ? NextResponse.next()
+        : clearSupabaseAuthCookies(req, NextResponse.next()))
     );
   }
 
