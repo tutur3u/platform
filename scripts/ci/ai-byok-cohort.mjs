@@ -1,34 +1,33 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+// The runtime gate reads the same pin. Node strips the types, so this loads
+// before dependencies are installed.
+import {
+  AI_BYOK_APPROVAL,
+  normalizeAiByokCohort,
+} from '../../packages/utils/src/workspace-secrets/ai-byok-approval.ts';
 
-export const APPROVED_COHORT_SIZE = 2;
-export const APPROVED_COHORT_SHA256 =
-  '83454948f8e439837e0435621c0de7fabae1a05182df7c4340f27bed7ddfe53d';
-export const APPROVED_EXPIRY = '2026-12-12T11:00:00Z';
+export const COHORT_MESSAGE =
+  'Workspace key rollout does not match the approved cohort';
+export const EXPIRY_MESSAGE =
+  'Workspace key rollout approval is missing or expired';
 
 export function checkAiByokCohort(
   env,
   now = Date.now(),
-  approved = {
-    expiry: APPROVED_EXPIRY,
-    sha256: APPROVED_COHORT_SHA256,
-    size: APPROVED_COHORT_SIZE,
-  }
+  approved = AI_BYOK_APPROVAL
 ) {
   if (env.AI_BYOK_ENABLED !== 'true') return;
-  const cohort = (env.AI_BYOK_WORKSPACE_ALLOWLIST ?? '')
-    .split(',')
-    .map((id) => id.trim().toLowerCase())
-    .sort();
+  const cohort = normalizeAiByokCohort(env.AI_BYOK_WORKSPACE_ALLOWLIST ?? '');
   assert.ok(
-    cohort.length === approved.size &&
+    cohort.length === approved.cohortSize &&
       createHash('sha256').update(cohort.join(',')).digest('hex') ===
-        approved.sha256,
-    'Workspace key rollout does not match the approved cohort'
+        approved.cohortSha256,
+    COHORT_MESSAGE
   );
   assert.ok(
-    env.AI_BYOK_ALLOWLIST_EXPIRES_AT === approved.expiry &&
-      now < Date.parse(approved.expiry),
-    'Workspace key rollout approval is missing or expired'
+    env.AI_BYOK_ALLOWLIST_EXPIRES_AT === approved.expiresAt &&
+      now < Date.parse(approved.expiresAt),
+    EXPIRY_MESSAGE
   );
 }

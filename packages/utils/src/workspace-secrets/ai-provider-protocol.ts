@@ -11,6 +11,10 @@
  * billed, by a credential the caller did not account for.
  */
 
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { AI_BYOK_APPROVAL, normalizeAiByokCohort } from './ai-byok-approval';
+
 export type WorkspaceAiKeyRollout = {
   AI_BYOK_ENABLED?: unknown;
   AI_BYOK_WORKSPACE_ALLOWLIST?: unknown;
@@ -20,10 +24,15 @@ export type WorkspaceAiKeyRollout = {
 const workspaceUuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-// The rollout approval applies only until 12 December 2026, 18:00 ICT.
-export const AI_BYOK_ROLLOUT_DEADLINE = '2026-12-12T11:00:00Z';
+// No grant outlasts the rollout approval.
+export const AI_BYOK_ROLLOUT_DEADLINE = AI_BYOK_APPROVAL.expiresAt;
 const rolloutDeadline = Date.parse(AI_BYOK_ROLLOUT_DEADLINE);
 
+/**
+ * Whether a workspace may use its own provider key now. The configured
+ * allowlist must be exactly the approved cohort, so a configuration change
+ * alone cannot admit another workspace.
+ */
 export function allowsWorkspaceAiProviderKeys(
   env: WorkspaceAiKeyRollout,
   workspaceId: unknown,
@@ -43,12 +52,13 @@ export function allowsWorkspaceAiProviderKeys(
     now >= expiresAt
   )
     return false;
-  const allowed = env.AI_BYOK_WORKSPACE_ALLOWLIST.split(',').map((id) =>
-    id.trim().toLowerCase()
-  );
+  const cohort = normalizeAiByokCohort(env.AI_BYOK_WORKSPACE_ALLOWLIST);
   return (
-    allowed.every((id) => workspaceUuid.test(id)) &&
-    allowed.includes(workspaceId.toLowerCase())
+    cohort.length === AI_BYOK_APPROVAL.cohortSize &&
+    cohort.every((id) => workspaceUuid.test(id)) &&
+    cohort.includes(workspaceId.toLowerCase()) &&
+    bytesToHex(sha256(utf8ToBytes(cohort.join(',')))) ===
+      AI_BYOK_APPROVAL.cohortSha256
   );
 }
 

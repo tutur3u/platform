@@ -1,6 +1,7 @@
 import { MEET_GEMINI_LIVE_MODEL } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  COHORT_PEER,
   env,
   fakeDb,
   KEY,
@@ -13,6 +14,16 @@ import {
 import { mintMeetLiveKeyToken } from './meet-live';
 import { resolvePlatform, withPlatformKey } from './platform';
 
+vi.mock(
+  '@tuturuuu/utils/workspace-secrets/ai-byok-approval',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/workspace-secrets/ai-byok-approval')
+    >()),
+    AI_BYOK_APPROVAL: (await import('./broker-test-fixtures'))
+      .byokApprovalFixture,
+  })
+);
 vi.mock('./platform', async (original) => ({
   ...(await original<typeof import('./platform')>()),
   resolvePlatform: vi.fn(),
@@ -76,6 +87,10 @@ describe('Meet Live workspace keys', () => {
     { AI_BYOK_WORKSPACE_ALLOWLIST: '' },
     { AI_BYOK_WORKSPACE_ALLOWLIST: USER },
     { AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},invalid` },
+    // The approved size with another member, then other sizes.
+    { AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},${USER}` },
+    { AI_BYOK_WORKSPACE_ALLOWLIST: WS },
+    { AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},${COHORT_PEER},${USER}` },
     { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-01T00:00:00Z' },
     { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-12T11:00:01Z' },
   ])('refuses Live minting outside a valid rollout grant', async (override) => {

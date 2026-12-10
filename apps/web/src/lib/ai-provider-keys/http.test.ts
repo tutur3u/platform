@@ -12,6 +12,28 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
+// The real pin names real workspaces, so the gate runs against a fixture pin
+// for the two-workspace cohort below.
+vi.mock(
+  '@tuturuuu/utils/workspace-secrets/ai-byok-approval',
+  async (original) => {
+    const { createHash } = await import('node:crypto');
+    return {
+      ...(await original<
+        typeof import('@tuturuuu/utils/workspace-secrets/ai-byok-approval')
+      >()),
+      AI_BYOK_APPROVAL: {
+        cohortSha256: createHash('sha256')
+          .update(
+            '39120000-0000-4000-8000-0000000000b1,39120000-0000-4000-8000-0000000000b9'
+          )
+          .digest('hex'),
+        cohortSize: 2,
+        expiresAt: '2026-12-12T11:00:00Z',
+      },
+    };
+  }
+);
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
   connection: async () => {},
@@ -104,7 +126,7 @@ beforeEach(() => {
   vi.stubEnv('AI_BYOK_ENABLED', 'true');
   vi.stubEnv(
     'AI_BYOK_WORKSPACE_ALLOWLIST',
-    '39120000-0000-4000-8000-0000000000b1'
+    '39120000-0000-4000-8000-0000000000b1,39120000-0000-4000-8000-0000000000b9'
   );
   vi.stubEnv('AI_BYOK_ALLOWLIST_EXPIRES_AT', '2026-12-07T17:00:00Z');
 });
@@ -136,6 +158,38 @@ describe('ai provider keys route', () => {
       expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
     }
   );
+
+  // The grant is unexpired at the mocked clock and every list names this
+  // workspace, so only the cohort pin can refuse it.
+  it.each([
+    [
+      'the approved size with another member',
+      '39120000-0000-4000-8000-0000000000b1,39120000-0000-4000-8000-0000000000b2',
+    ],
+    ['one workspace', '39120000-0000-4000-8000-0000000000b1'],
+    [
+      'three workspaces',
+      '39120000-0000-4000-8000-0000000000b1,39120000-0000-4000-8000-0000000000b9,39120000-0000-4000-8000-0000000000b2',
+    ],
+  ])('refuses an allowlist that holds %s', async (_, allowlist) => {
+    vi.stubEnv('AI_BYOK_WORKSPACE_ALLOWLIST', allowlist);
+    const list = await aiProviderKeysRoute('list')(actions.list(), params);
+    await expect(list.json()).resolves.toEqual({
+      available: false,
+      events: [],
+      keys: [],
+    });
+    for (const action of ['save', 'settings', 'test'] as const) {
+      const response = await aiProviderKeysRoute(action)(
+        actions[action](),
+        params
+      );
+      expect(response.status).toBe(503);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
+    expect(mocks.binding?.testAiProviderKey).not.toHaveBeenCalled();
+  });
 
   it('lists provider keys and updates settings through the client RPC receiver', async () => {
     const list = await aiProviderKeysRoute('list')(request('GET'), {
@@ -344,20 +398,24 @@ describe('ai provider keys route', () => {
     expect(configuredBinding?.saveAiProviderKey).toHaveBeenCalledOnce();
   });
 
-  it('refuses saves while BYOK is off but still allows removal', async () => {
+  it('refuses everything but removal while BYOK is off', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
-    const save = await aiProviderKeysRoute('save')(
-      request('PUT', { apiKey: KEY, provider: 'openai' }),
-      { params: { wsId: '39120000-0000-4000-8000-0000000000b1' } }
+    for (const action of ['save', 'settings', 'test'] as const) {
+      const response = await aiProviderKeysRoute(action)(
+        actions[action](),
+        params
+      );
+      expect(response.status).toBe(503);
+    }
+    expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
+    expect(mocks.binding?.testAiProviderKey).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    const revoke = await aiProviderKeysRoute('revoke')(
+      actions.revoke(),
+      params
     );
-    expect(save.status).toBe(503);
-    const revoke = await aiProviderKeysRoute('revoke')(request('DELETE'), {
-      params: {
-        provider: 'openai',
-        wsId: '39120000-0000-4000-8000-0000000000b1',
-      },
-    });
     expect(revoke.status).toBe(200);
+    expect(mocks.binding?.revokeAiProviderKey).toHaveBeenCalledOnce();
   });
 
   it('returns the broker save-admission refusal without scanning audit events', async () => {

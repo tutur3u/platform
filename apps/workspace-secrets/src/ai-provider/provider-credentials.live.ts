@@ -20,7 +20,18 @@ vi.mock('./platform', async (importOriginal) => ({
   resolvePlatform: async () => ({ state: 'active', keyRef: 'platform:1' }),
 }));
 
-// Exercise the real allowlist against a disposable workspace at a fixed date.
+vi.mock(
+  '@tuturuuu/utils/workspace-secrets/ai-byok-approval',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/workspace-secrets/ai-byok-approval')
+    >()),
+    AI_BYOK_APPROVAL: (await import('./broker-test-fixtures'))
+      .byokApprovalFixture,
+  })
+);
+
+// Exercise the real allowlist against a disposable cohort at a fixed date.
 // The clock sent to live providers still uses wall time.
 vi.mock(
   '@tuturuuu/utils/workspace-secrets/ai-provider-protocol',

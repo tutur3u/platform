@@ -23,6 +23,17 @@ import {
   WS,
 } from './broker-test-fixtures';
 
+vi.mock(
+  '@tuturuuu/utils/workspace-secrets/ai-byok-approval',
+  async (original) => ({
+    ...(await original<
+      typeof import('@tuturuuu/utils/workspace-secrets/ai-byok-approval')
+    >()),
+    AI_BYOK_APPROVAL: (await import('./broker-test-fixtures'))
+      .byokApprovalFixture,
+  })
+);
+
 beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(rolloutTestTime));
 afterEach(() => vi.restoreAllMocks());
 

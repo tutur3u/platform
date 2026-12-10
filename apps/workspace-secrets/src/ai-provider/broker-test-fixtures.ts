@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { sealWorkspaceSecret } from '@tuturuuu/vault-crypto';
 import { vi } from 'vitest';
 import { type Db, toByteaHex } from '../db';
@@ -7,10 +8,20 @@ function base64(bytes: Uint8Array) {
 }
 const kekBytes = crypto.getRandomValues(new Uint8Array(32));
 export const WS = '39120000-0000-4000-8000-0000000000b1';
+export const COHORT_PEER = '39120000-0000-4000-8000-0000000000b9';
+// The real pin names real workspaces, so tests mock the approval module with
+// one for this two-workspace fixture cohort.
+export const byokApprovalFixture = {
+  cohortSha256: createHash('sha256')
+    .update([WS, COHORT_PEER].sort().join(','))
+    .digest('hex'),
+  cohortSize: 2,
+  expiresAt: '2026-12-12T11:00:00Z',
+};
 export const rolloutTestTime = Date.parse('2026-12-01T08:00:00Z');
 export const env = {
   AI_BYOK_ENABLED: 'true',
-  AI_BYOK_WORKSPACE_ALLOWLIST: WS,
+  AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},${COHORT_PEER}`,
   AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-07T17:00:00Z',
   WORKSPACE_SECRETS_KEK_ACTIVE_VERSION: '1',
   WORKSPACE_SECRETS_KEK_V1: base64(kekBytes),
