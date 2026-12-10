@@ -117,8 +117,10 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
   save, test and settings changes answer 503. `DELETE …/{provider}` still
   works for a workspace admin who holds `manage_workspace_secrets`. Because the
   list does not say what is stored, the settings tab shows **Remove stored
-  key** for each provider and no add, test, settings or replace action; a
-  provider with no stored key answers 404.
+  key** for each provider and no add, test, settings or replace action. A
+  provider with no stored key answers 404 with
+  `code: "ai_provider_key_not_stored"`. Only that code is shown as "no stored
+  key"; a denial also answers 404, without it, and is shown as a failure.
 - **Trust boundary.** The workspace id in a broker request comes from the
   calling Worker, which has already authorized the actor. A compromised caller
   Worker could spend another workspace's key within its own feature groups.
@@ -172,8 +174,12 @@ the SHA-256 of their sorted, lowercased IDs joined with commas, and an expiry of
 differs, and the gate shared by the Web handlers and the secrets Worker refuses
 every workspace when the configured list is not exactly that cohort, so changing
 configuration alone cannot admit another workspace. The broker also refuses
-workspace keys after the expiry under RA-BYOK-20261201. Changing the cohort or
-the expiry is a reviewed source change. A public rollout requires the payer
+workspace keys after the expiry under RA-BYOK-20261201. The secrets Worker
+rechecks the grant immediately before every request that carries a workspace key
+(dispatch, Live token mint, save and test checks), so a grant that ends during
+key loading or admission sends nothing. A workspace Live token and its
+new-session window end no later than the grant. Changing the cohort or the
+expiry is a reviewed source change. A public rollout requires the payer
 proof below. Check that standard Mira works outside the list and workspace-key
 requests work inside it.
 
