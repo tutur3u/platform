@@ -5,14 +5,14 @@ import { PGlite } from '@electric-sql/pglite';
 
 const migration = await readFile(
   new URL(
-    '../supabase/migrations/20261208110200_email_blacklist_appeals.sql',
+    '../supabase/migrations/20261208130000_email_blacklist_appeals.sql',
     import.meta.url
   ),
   'utf8'
 );
 const rollback = await readFile(
   new URL(
-    '../rollbacks/20261208110200_email_blacklist_appeals.rollback.sql',
+    '../rollbacks/20261208130000_email_blacklist_appeals.rollback.sql',
     import.meta.url
   ),
   'utf8'
