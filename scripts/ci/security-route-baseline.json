@@ -20,42 +20,6 @@
     "digest": "0c6e90e70d4810814f7a6c1d9c094736ea86651b7325467c1f21d91947939724"
   },
   {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/allocations/route.ts",
-    "digest": "b1b990c873e39ffddaa865d3e048e81f35574f276cfd2f71186e3ff26810c828"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/balances/route.ts",
-    "digest": "91ebb886b733f5444b3e69a4221f0f8039a31b76600cf377e5f60e01fed58422"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/entity-detail/route.ts",
-    "digest": "d8c6f567caf08af65f54cf2c97f1c00f208b929ef6eaabc60f9cac45c5fe2808"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/features/route.ts",
-    "digest": "f2d914e842615fcbafa861c88105d47e738eb6e7add04c1d7609b99102fcc8f4"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/models/facets/route.ts",
-    "digest": "e118221cbb94e593959c4a94e1cb875778b77dbf3dd8889f164170269b5d95b7"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/models/route.ts",
-    "digest": "d4a28cdf6c407b9e58d06737096aa2fe3ddaad56efab868b716abbeda2c6176e"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/overview/route.ts",
-    "digest": "770f7c0f678e94dfbb2bffd18c327643ea10d1ddc9b881259328c2066f9146ed"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/sync-models/route.ts",
-    "digest": "1c72e0ae764efb7d3ff17b983d68ee755426efc39c7101ea740315503ce1df82"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/admin/ai-credits/transactions/route.ts",
-    "digest": "4b8967ebf20ce047596d6096cc12afe06a1cd986f1a70cc8d91010f2972a3b02"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/desktop-deployment/bundle/route.ts",
     "digest": "2f2e3bcc3e565d1cb9aa0c6445dc2528d71e172a770d490781a61cfbbdfa33da"
   },
@@ -76,64 +40,8 @@
     "digest": "fd8fd455cb475005dd7dea2ea14a8eb5b08ca811f70982588334b716a181e1fe"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/secrets/route.ts",
-    "digest": "f2e56cbb841ef7c64a61736dce15688632f44b9d94375aacfb59aae09d5ff999"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal/qr-login/route.ts",
-    "digest": "166c15c4ba1cd2f9b62ad95e40139a2c022347ad406e126225b0cb346e845904"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal/route.ts",
-    "digest": "9e11f6aeb466e77d55b9df6f802cd88841c73d162489a579406f51a258b56f5a"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/deploy/route.ts",
-    "digest": "f024d6aece098b27122e3e595c0e78f0eb540f70277e03149e99ee6015a902d7"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/pause/route.ts",
-    "digest": "207f268e9d17fce5f2b52d9cab4f987e94e51a4095cbf6da423125e54942d682"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/[agentId]/test/route.ts",
-    "digest": "8fb562e5d2bd33f7309c0927988ceab11bfdc6d143d46047a90d954c476bea2d"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/chat-integrations/route.ts",
-    "digest": "5b83f68c6ef61352d5d106baa43b0e973e39685f9b619c4706054ada146a4e72"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/discord-gateway/watcher-config/route.ts",
     "digest": "9e5daed517e925660cad3bfe44937f3d69a360cbe657693f7f8d349cb2c93287"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/external-threads/[threadId]/draft/route.ts",
-    "digest": "52c35c69688489d6aaa8c3d14e0f178c3a42e128af5447b0cf6b1fed93e91bea"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/external-threads/[threadId]/messages/route.ts",
-    "digest": "34c51c07c019f2e6bdd165177a30d7736854e59d336ac623356bf8485f081af8"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/external-threads/[threadId]/send/route.ts",
-    "digest": "5f8b7c1579d8633466c728ae872f6bc510ad3c404efbd98c7e16768ade512aca"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/external-threads/[threadId]/sync/route.ts",
-    "digest": "00283a63d535dce6d020da964d6008803ddf63ee611180e53bbea0f7c940e007"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/external-threads/route.ts",
-    "digest": "d894d052af6a81b10d4d2706ff43ed1d18a0fa79622cbf60efab69dc9346472e"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/identities/route.ts",
-    "digest": "a08a66e190f283e816fd3b53dbc2307c25f89cad5435eaba3ce80151c9d25160"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/ai-agents/route.ts",
-    "digest": "b3afa8b7e9652631e44fee810b2f00f0ea9d4b1f8085cf209f78ce35af7d832c"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/ai/models/route.ts",
@@ -724,14 +632,6 @@
     "digest": "2bf32f709a59f33dbb181c28be0ffb1edef4640d18a2dd24a686d06d6711ce95"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/post-email-queue/route.ts",
-    "digest": "75d1f74e65fcb0ba28ab18fe8a81075e4b127569c4f6a0a4029a9d6696f68a7a"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/post-email-queue/run-now/route.ts",
-    "digest": "0ca3b9b6382e92b0be3aea8dadbcc4c6fe10f1f427f6d65b3763f9ededa4a7d8"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/product-categories/route.ts",
     "digest": "2b5df146b9300f08b8cd94df4b2ce717157c8c966ce56fee1d78c5b762c416c5"
   },
@@ -932,52 +832,12 @@
     "digest": "fef1f89feceab2aad62c9b8b1f3171e97ed9685c66ea36efbe327940c7a8329f"
   },
   {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/catalog/[resource]/route.ts",
-    "digest": "1054bec42794bd4b56bc21b62f422a025eb3f628ce746f9994d26dbdbe038d5b"
-  },
-  {
     "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/credits/route.ts",
     "digest": "743c5b848043156c7304dd7c48987e771171383f71335e6192504464d59893aa"
   },
   {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/keys/[keyId]/route.ts",
-    "digest": "16f91e33f31186acb85d94760a5b7479a8bd4e906062f3eee6e4cbb83d52bffb"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/keys/route.ts",
-    "digest": "ff5366dc7293fcc58f96bdfcbc6b596a9f5718788ed01db685661f293596d122"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/overview/route.ts",
-    "digest": "acca393357ba5b21cddf0cfd063d78261f6f4576d20c435b73a08f4d5932bcc1"
-  },
-  {
     "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/playground/route.ts",
     "digest": "20dde27c29308d3e7c46342784e97ed2d4f0409d4eb23276d7496a1e908f60f1"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/policy/route.ts",
-    "digest": "bbbeeb45a6c22db6bcda9541d7fe56d031724afaf8ff1a02ee27895772e0adeb"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/provider-costs/route.ts",
-    "digest": "8f352adaaa68d63d396a1cc332781ab60ee355e377b20bbce41b07e7f09bf9d4"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/provider-invoices/route.ts",
-    "digest": "37c86207adc47552c540c8744373aeae5b34549d3eb616da5fb323be6ae0a12d"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/runs/[runId]/route.ts",
-    "digest": "f13416666d14844adbe8475c125566f9ee0e6ee4fac4be31573c0b7d02be602e"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/runs/route.ts",
-    "digest": "5e93f8222f476d90d47a946b52c7a806e8f0e554f372b0b829b7d4989093ca43"
-  },
-  {
-    "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/ai/usage/route.ts",
-    "digest": "57d82b3f9d49e9443da42e2eb726bbdb4a56558d888857c03d5cc56abfb0ef01"
   },
   {
     "file": "apps/ai/src/app/api/v1/workspaces/[wsId]/avatar/route.ts",
@@ -1032,32 +892,12 @@
     "digest": "a20253a9b1249e07a4e60f1e74af855bf7974568ac71ab216832b0e5b9eb7ab5"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/calendar/auth/full-sync/route.ts",
-    "digest": "e8359536defb6593d0c68f0b4776614141bd64fdb04754faa6951ffd2b42d458"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/calendar/auth/import-calendars/route.ts",
-    "digest": "ff4e489a0315b45ed9327a7753dffd95e66a5ff633b694acce84edee6d498289"
-  },
-  {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/list-calendars/route.ts",
     "digest": "fcb9b18db2d29bf815a0ee0bcbef63f96e0a107b582a3a27cf28d631b4d87cab"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts",
     "digest": "b0557ba70d7cf6bc027f6d3e08a76530120192a72bf737dc80c0f90288d5e7ab"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/calendar/auth/microsoft/route.ts",
-    "digest": "eaf6c7d6b9782e43ab81f3f3ec31173546d27a735213ab61798317d3a8ac98b3"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/calendar/auth/provider-calendars/route.ts",
-    "digest": "08debb00cadb4e65903c1377e3874f3bbddbc6ff078959038ee7fbee5d4c52ea"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/calendar/auth/route.ts",
-    "digest": "e51abca8ba4968de9e2ac4f766b0bacf76aa3c25edf2c458cbc1367de15dd100"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync-to-google/route.ts",
@@ -1104,60 +944,12 @@
     "digest": "54b2faa597261c494802ab01abd99d12f375c59aaf81422dcf4f5202d21fc9af"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/categories/[categoryId]/route.ts",
-    "digest": "5b70d40f070a1c6cbb1807e21c6e4be89e26b174b4ca3717c07bd98550c6c68b"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/categories/reorder/route.ts",
-    "digest": "d0791ed3079f69ebc66a02c908553ab1bf80ea76fb515413c13ddfec6fd29223"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/categories/route.ts",
-    "digest": "a28f622dbcacee514619c521f5ac262dfa9e64b6ef82a94b48b593f03c5c507e"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/colors/route.ts",
-    "digest": "69f6aa31ebea7653be61f695234d588d1a0ab44924e7238bf843c32a4f8a6a8c"
-  },
-  {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/default-source/route.ts",
     "digest": "64287c61f5fc2d25b6a04e33cb9bb6c8afdb33ee670516755af3a309d52b40cf"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/attendees/route.ts",
-    "digest": "b57a565e01908c2973b77807a35144302db06d365c67cecefbf1a9a20496dcc1"
-  },
-  {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/color-operation/route.ts",
     "digest": "a0ffde87fd45aca4efc18c12edf949c5307eb3ff22b5bbd897d4a6de3ea5c9e3"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/guests/[guestId]/route.ts",
-    "digest": "394ff69a2bd8b16b63188485b27ec7683b8957e429243dd405c6caa9a5b09c70"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/guests/notify/route.ts",
-    "digest": "0ecf8e4dd2c41f8a161f5b2570237e28950d2592f4f750aa2c64a71a3d584f3c"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/guests/route.ts",
-    "digest": "3e801ffacaa6610f47dc17a8876bf833e84b71bbdddc8058e77fde07efa5f00c"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/link-preview/route.ts",
-    "digest": "4a548402fd18ff525688c158b1bef90430855019b49f8b6676cf47ca9b03334f"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/meet/route.ts",
-    "digest": "5cd0d1d43dc8ca33a37c60a144131b6ac140737df32f132f77cd08d8abb875b5"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/response/route.ts",
-    "digest": "9d65a67269798674265d38f0f765235316dbb78fb4551fd11aaf92e3b5105150"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/route.ts",
-    "digest": "bfdd2b9fa52d22d86e8d77a5c893a4e7716af2fb54b87b9d1328a59065e2a035"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/route.ts",
@@ -1168,44 +960,12 @@
     "digest": "895b6a7de4769e3f56c16000858be69294e217ebf71566c94142b2c6ce3c89f6"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/invitation-capabilities/route.ts",
-    "digest": "b5b20632450ae7242c1a8555f0b1a1a4366df64eb57d0154acbbe856e57e91a0"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedulable-tasks/route.ts",
-    "digest": "89140ec16233ef2bf3899df27412c807cf8453c06005181831d6c2f0c196a076"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/preview/route.ts",
-    "digest": "5f2304432ae5d506cb424cddc3981fdf90433c4002b870183e5f1d3fca5e02e6"
-  },
-  {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/route.ts",
     "digest": "8a9b06712270c39b3997111e4bde63d7e44dc3f54dd1696f8e37c6a951668f60"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/series/[seriesId]/route.ts",
-    "digest": "a6f3df0c2af9f3d119541c1e5fb3088fb4b13bfb7094d1bb55de0ac50e92e687"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/series/provider-operations/[operationId]/route.ts",
-    "digest": "be02ae44c75cfb9c3bd2eaccef00364b43c6369d1df5d3a510e2c68e856ad194"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/series/provider-operations/route.ts",
-    "digest": "9d625037c0d2fe5b0cad45c436bba980feb3956d52c884205fb254f07d342a52"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/series/route.ts",
-    "digest": "4bef2f5456f6a4f00a8e3e5ed6ccb335f27eaf18d595a67f8ed0aaf73f80801c"
-  },
-  {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync-preferences/route.ts",
     "digest": "a44f20357b643c9c1ee939dea2dbef172757d7ec5095eb2c9bd80bc52ef20bb3"
-  },
-  {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync-status/route.ts",
-    "digest": "72099b744de0ee731a3e8731a2df9cf777ee8992256bb028d74dc0dd3a5f86c6"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
@@ -1356,10 +1116,6 @@
     "digest": "9643d57d3f150b1338eee7cf0f975109973fe45a02980157f04735f9655052ef"
   },
   {
-    "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/group-tags/[tagId]/user-groups/[groupId]/route.ts",
-    "digest": "ec7f744af02ec442e80e3f7c3442d206ed0771ca6b8d55581b02286269e08df5"
-  },
-  {
     "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/group-tags/[tagId]/user-groups/route.ts",
     "digest": "590c2c4babe6e103c2e7425d38a3dd24ac1f9c358266e420323944f960586c6a"
   },
@@ -1388,16 +1144,8 @@
     "digest": "93dcc70d3be79e123547550af69618bb604a3fe4966a65c658ff4da1d98c85de"
   },
   {
-    "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/promotions/route.ts",
-    "digest": "9b92794ee659c2212b5cd46478ba430a7a9bbd8990405686f8c0c51d4031ee25"
-  },
-  {
     "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/settings/[configId]/route.ts",
     "digest": "e61bb5a8b268f057e225ed5d9fa4d09d997addbfe198fb9ba202b4d6e700d206"
-  },
-  {
-    "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/settings/configs/route.ts",
-    "digest": "121e6201b59f060c9e8575a3f9a0dbcb8e57251844d1be55acc6fd7ffebef72d"
   },
   {
     "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/settings/feature-secrets/[secretName]/route.ts",
@@ -1544,10 +1292,6 @@
     "digest": "10e65090d6ce249bd885702f0ecdb1622e07d3c52321625f474a4682d602fda4"
   },
   {
-    "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/users/audit-logs/backfill/route.ts",
-    "digest": "a48f12e46be2b75a5150fcb96a784a20d85503cd8f46b3e920208355fcf93662"
-  },
-  {
     "file": "apps/contacts/src/app/api/v1/workspaces/[wsId]/users/audit-logs/route.ts",
     "digest": "1dd1511627431e946f87c2dea3dbd6c31c944c267669e7616667e747329c3a8e"
   },
@@ -1670,34 +1414,6 @@
   {
     "file": "apps/external/src/app/api/build-info/route.ts",
     "digest": "ef12d072a0c4b16df9f347ab08d1472df87868d1825de1f3027c8a2a6876d454"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/analytics/route.ts",
-    "digest": "45280674414866537d0aaaa4891bb89537297ae2b7f3523d60149ad9d85b896b"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/delete/route.ts",
-    "digest": "05292ea3652f86f188757ed56ac954a9b74fed8e6b7726d91108be7e49c005fd"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/download/[...path]/route.ts",
-    "digest": "439e5af5f7080d1e1c4c9a195671645acc8a0746024da94f0e05f610bfd5b02e"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/list/route.ts",
-    "digest": "4a20b46bc2b36087f8a84ca0254f5264e20da7b542fae4bb5e0c74d110b64fa6"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/share-batch/route.ts",
-    "digest": "53e3b2ba7068b5797fa70a5aff2aa7df63372e778e0af7ec415e02b06927a046"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/share/route.ts",
-    "digest": "ff65535004061c50bf6f9983e9c5fc18cd1cae100d77eaef16a7928319f0b547"
-  },
-  {
-    "file": "apps/external/src/app/api/storage/upload/route.ts",
-    "digest": "e5af8b192e5a9179f008df7943f6a8b70298c2ae0b81f0e136294d22e9f65d49"
   },
   {
     "file": "apps/finance/src/app/api/auth/logout/route.ts",
@@ -2000,144 +1716,8 @@
     "digest": "718629a01f852cab6c6e820dfcb6fa2e6befe00e33156e89c613270a363354e5"
   },
   {
-    "file": "apps/hive/src/app/api/v1/hive/access-requests/[requestId]/approve/route.ts",
-    "digest": "2504aac7946589ed9204b1a7e49ddfc0f59b9e84f0b3f65d2962fb53fd8d1e30"
-  },
-  {
     "file": "apps/hive/src/app/api/v1/hive/access-requests/me/route.ts",
     "digest": "690fd073577a2cdd5030687804a4b9d8cdf205cf15203ca4372e322084b8647c"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/access-requests/route.ts",
-    "digest": "d345d9356724fe7eda0cda8b1a39022385d0503e869148a0956bc92b2ee2404d"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/ai/credits/route.ts",
-    "digest": "4438495b0d9adb05cfccdbdfacdf9cb9520db9d3ea8eef5f9881e3ad8bf10698"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/ai/models/route.ts",
-    "digest": "fa11250bda5ffe7d31047316d6298dd38ceb2c8d0f7c5f2ab10cf718ba8e801d"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/backfill/route.ts",
-    "digest": "272f336b95906277a0eeccb192f9803a0fb8363b1a4c04da1bf91814ee09078c"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/members/route.ts",
-    "digest": "80e4fb44f8261ac541552c169930f93bc920eb419d577cbc96251d746dc033cf"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/crdt/route.ts",
-    "digest": "37c2b48c719bc04264c3ecc2498163ed23580a6ef966e829323a3c11b345769b"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/economy/route.ts",
-    "digest": "37e3beff0dcb9ca8ccf45043d8d4f5780ef2ac2e34c6b1765baae0609293724c"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/events/route.ts",
-    "digest": "52830f7de3b79033e3833532f59a8ec9f37e6d00fb4763b9086bc4098505b4f2"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/farming/route.ts",
-    "digest": "e6dced4b34c2e35322a5ec895fb40774c06781611a012dd4485681655837fb4e"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/interactions/route.ts",
-    "digest": "4cd63cb44425aaa684796f5eaff788e244cce226243dca6bc23b8838d7125b4a"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/mind-simulations/route.ts",
-    "digest": "4315dd9d284f842cbaa11c1e6199b86f558f7805a4d3b1c9dd682fd325d968ea"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/npcs/[npcId]/route.ts",
-    "digest": "abca0a2f59926b962e0a6422edd4113470c4dc687a13389bd565057b2e024bf4"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/npcs/[npcId]/run/route.ts",
-    "digest": "6d0e286883d370fed417efe4f0f688daba17ff3037288f9b12128d29da186f0e"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/npcs/route.ts",
-    "digest": "58de3c6aef868352f6cfdeb1e2999c136d6b07913897e5e1fa0899bdb7706048"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/ollama/route.ts",
-    "digest": "2b2873271643822727ab67fd3327d4239d21db8a6e46974c8e1b5569b730d53b"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/realtime-token/route.ts",
-    "digest": "18fef654b59e3fcb657212d6c7ab4cb4f5d2c8cec4744bc93a3dc4e6cfd81d8e"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/research-sessions/[sessionId]/export/route.ts",
-    "digest": "000da9485bd340b2210d8599dbcfa3732c0d6aa902532d8d6a191bc153283fa9"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/research-sessions/[sessionId]/route.ts",
-    "digest": "b527b7965c316476d92445984d9e44297634774d733cdafa7ddefc59135a4d7e"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/research-sessions/[sessionId]/run-pair-queue/route.ts",
-    "digest": "f1a021b4dca30066b7cd741cca8f69ccb5912796a2cdb48ba2c79089778c2cb1"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/research-sessions/route.ts",
-    "digest": "1ad56eff79cc5e386f0529c3419414a9acfc40490bcecad2fa52297941626dbb"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/route.ts",
-    "digest": "c342e83dcb210ef2451736d06a6d4af88d60e3031a96b69b67912091c2907d98"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/settings/route.ts",
-    "digest": "c9c4dd6aa7d527a460097041045249fae9f8a230115a9d347a2ae7ab9e852a15"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/simulate/route.ts",
-    "digest": "4f760ab13af1292812611f364b80db78d580911254483f6a2240a41acb1d5a20"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/timeline/route.ts",
-    "digest": "289d0eb22ab62fdd45cd7a9642d143c27a3d33cf14748d11bc1123030b5098f4"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/trades/route.ts",
-    "digest": "9da99e0702712f5ae28922cfdb1700527418eea4e9d1aa9f123b238d04e91615"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/warehouses/route.ts",
-    "digest": "42936f6216894cd06d068e5054f0ea146495553fd04ab4b9686cc1d53d2af0dc"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/workflows/[workflowId]/route.ts",
-    "digest": "7f87db93c9ee33b6ec7a0ff58d6a96df332281c4cc2f653f29dde9ad67b43897"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/workflows/[workflowId]/run/route.ts",
-    "digest": "a4bd7b84cf81c15df72c70a017a4cedc9cc3ade791a43cf027c8b4ba28fb5e46"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/workflows/[workflowId]/runs/[runId]/route.ts",
-    "digest": "a67f39312ebbb42ca09213f9ea6536b3ac1ec27401614ddd10567409a1e03d0a"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/workflows/[workflowId]/runs/route.ts",
-    "digest": "b9bee1548a35d0e98725d42b8fe67b681f1c7c9354620d8b0ec9d3953138f87c"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/[serverId]/workflows/route.ts",
-    "digest": "f120657ed30dcb4a05648cefd4f1acd2a9b27c73da0198a4dbde77c370be6d65"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/servers/route.ts",
-    "digest": "c832f21ec86eb4ffec402bbadec61de7e76f36af501372ece53af7e20ce15c43"
-  },
-  {
-    "file": "apps/hive/src/app/api/v1/hive/workspaces/route.ts",
-    "digest": "12b2df3d59d7a58729883fb002abd70624ae682c19c28abfc04a9fd31329164f"
   },
   {
     "file": "apps/inventory/src/app/api/auth/logout/route.ts",
@@ -2708,10 +2288,6 @@
     "digest": "9e4a1e5c1403359a67774c77ef0217df614007c3077f1754529698d2855c98bd"
   },
   {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/bootstrap/route.ts",
-    "digest": "97a6ccf0785fbb4f54cc33814879e7421025dceaf5305f299e85e94e23a8dd25"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/connected/[[...segments]]/route.ts",
     "digest": "f4fb93d2e73c64f0063c6c7c7164352aeef5a1a0212beea52b8e206e3b085478"
   },
@@ -2722,18 +2298,6 @@
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/ai/labels/route.ts",
     "digest": "7641e37b4e52d8782bee482b29431cbaa832c1425b02854bc2f5b92bddf8600f"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/correspondents/route.ts",
-    "digest": "541acd37ecb5cf85ebc4cf5adb9d55c3ab597142cb2ff0d386416fe122e11ee5"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/drafts/[draftId]/attachments/[attachmentId]/route.ts",
-    "digest": "827ec972820846f71230c4818185e14f4ba3223c968c41bd2d4c5c89df62bd06"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/drafts/[draftId]/attachments/route.ts",
-    "digest": "1432080f938862020dcb18c7ca078cedfa8568ff99d5b2ea8d899cd4555720fe"
   },
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/drafts/[draftId]/route.ts",
@@ -2760,16 +2324,8 @@
     "digest": "645b27ccab502c7e40fe2f897c80266619cdaff58ebd00364a7fe4110ce95ca0"
   },
   {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/[userId]/route.ts",
-    "digest": "328f057faff54cd860cf1f99da4172b82fddfe1e16286b4d5b3dd588802d852b"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/members/route.ts",
     "digest": "3b600a882e05aa0064e1eefce94191885b86e622705759eba1d327c989b2643f"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/attachments/[attachmentId]/route.ts",
-    "digest": "c27c68ce938507a0a24bcf33ea5532ac00f1065d4c95c5089d209cda23985390"
   },
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/blacklist/route.ts",
@@ -2788,14 +2344,6 @@
     "digest": "554454d61986cb1e5379f0cb89b77e1d345c71b7892c73f7cecb29560087389e"
   },
   {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/route.ts",
-    "digest": "2afa9429a7c1687403d1d0b47af28a1530c18fc101e10b49d205458d16ef6537"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/source/route.ts",
-    "digest": "bb27ab717fcd2a812a2f6b31a4f24cd6fe72900c442980f0cdfb397a5e4c74b8"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/[messageId]/state/route.ts",
     "digest": "f47776d4538be25a30a05fb5a62454d5724c2f7ea039b0edbb796b5b0ae175ec"
   },
@@ -2808,16 +2356,8 @@
     "digest": "027c9f023f72feff3efec0a062bbc81a8b0dab4c1dde24a6f029651d3cb6b439"
   },
   {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization/route.ts",
-    "digest": "efe796cf65d1c44b62a7ce039a65b49ab595703bfdf5df886a29336be56e5e0d"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all/route.ts",
     "digest": "3cde2e7800628fa463fc68f11396f3f9c4adae1216ee81e09ead51f666f9b06a"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]/route.ts",
-    "digest": "ad4e399fe47c533af7bbe69d1e79b420eb177f0d4895ea560371bd42a1cca113"
   },
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/route.ts",
@@ -2834,10 +2374,6 @@
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route.ts",
     "digest": "cad75f27b25c239febfb375a54d15f0ff702647af58ee18227235416e793f2e8"
-  },
-  {
-    "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route.ts",
-    "digest": "345542339906d983aca22b13e92b1f80529f1dfb1527bf325499d388bcf6962d"
   },
   {
     "file": "apps/mail/src/app/api/v1/workspaces/[wsId]/mail/route.ts",
@@ -2908,28 +2444,8 @@
     "digest": "8eac9e3377c70b7d45ac1b77db6cabd2d53d4af9d2e631d1ac98e0a4253d8508"
   },
   {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/attendance/route.ts",
-    "digest": "95f82a66d27a7c41c9f371df84f10de699c0c7bfa31ff4e811155446f0ff2951"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/class-timer/route.ts",
-    "digest": "8b1e45c035852cc287a771d426da18de148701fdb72914dbd9d3aa26f6df0e56"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/classroom-tools/route.ts",
-    "digest": "3843ba4d8556d032be60a59010ce484528dbce11597369d218beb6e57de935f7"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/costs/route.ts",
-    "digest": "a9d46fec559e346f47db72f15ac49a61490a50e14f9c581fa69e17272c4ec6ed"
-  },
-  {
     "file": "apps/meet/src/app/api/meet-call/[meetingId]/document/route.ts",
     "digest": "736bcd530aca3745ab7b942f60f847978af2f82cfc8191ec31f9c4f66680984e"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/files/route.ts",
-    "digest": "9b5deee23cbdeee611526fd1f5c0fdbeecb8ceab4be019271c3ff47256a21775"
   },
   {
     "file": "apps/meet/src/app/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route.ts",
@@ -2972,36 +2488,8 @@
     "digest": "c33dde7606ddab9dc9ffb68936eb1fdb2bca6b9ddf5aefd275659fbf4022e8db"
   },
   {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/mira-room/route.ts",
-    "digest": "37563f4c8562fe72cb4c8bc0db46da4635c2e4fe07821492d544ab45dc7c01b0"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/polls/route.ts",
-    "digest": "e316713c055672f7a3de136165fbecea007830b429c6ee7f49aaae41c34c4e50"
-  },
-  {
     "file": "apps/meet/src/app/api/meet-call/[meetingId]/programming/preview/[port]/[[...path]]/route.ts",
     "digest": "e47a9a66d672ac4e342ecede7fdd21fd8159077938235f067e0c7c8d3294ec72"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/programming/route.ts",
-    "digest": "ac52bfec50c3c4302dae43689072d6563cf05e3b9092090b94c77f5512995048"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/public-info/route.ts",
-    "digest": "1a0d4ff98ed60e5ea4cfae8a366533a79be2a4bf863cd62fe09a29b6d63d066a"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/quiz-arena/route.ts",
-    "digest": "1b4dd41a5804036331815cd637d20b695a3a50d3f7f0a2e54d36daf5e3bbec32"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/rating/route.ts",
-    "digest": "68f899115f5df68fa9a3a7a120552e4171233f525106c39d29ac05753947e89f"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/recording/route.ts",
-    "digest": "2fa84ffc4cae59c00647cfec45c384d31ee39694d04850dec28d8beae9939363"
   },
   {
     "file": "apps/meet/src/app/api/meet-call/[meetingId]/state/route.ts",
@@ -3014,18 +2502,6 @@
   {
     "file": "apps/meet/src/app/api/meet-call/[meetingId]/token/route.ts",
     "digest": "3168b59059bb0515ef08bcadea8b8515f97331472b99b4e00d83fe6f70461cf6"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/transcript-consent/route.ts",
-    "digest": "fc9d579d0def4b4ac498c837a05cb6de48e1f7477f2b1c54df9112bb23412a5b"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-call/[meetingId]/whiteboard/route.ts",
-    "digest": "c0a22f63f10ddbd0ec4436e5ab3688a44a94fd32b6618c119d6b6c9becde482c"
-  },
-  {
-    "file": "apps/meet/src/app/api/meet-live/[meetingId]/review/route.ts",
-    "digest": "adab0568b0c332ad3e98593cf090ea2b8d63f51045847ef3bd64df6814a4cac6"
   },
   {
     "file": "apps/meet/src/app/api/meet-live/[meetingId]/route.ts",
@@ -3264,34 +2740,6 @@
     "digest": "8eac9e3377c70b7d45ac1b77db6cabd2d53d4af9d2e631d1ac98e0a4253d8508"
   },
   {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/attendance/route.ts",
-    "digest": "95f82a66d27a7c41c9f371df84f10de699c0c7bfa31ff4e811155446f0ff2951"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/class-timer/route.ts",
-    "digest": "8b1e45c035852cc287a771d426da18de148701fdb72914dbd9d3aa26f6df0e56"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/costs/route.ts",
-    "digest": "a9d46fec559e346f47db72f15ac49a61490a50e14f9c581fa69e17272c4ec6ed"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/files/route.ts",
-    "digest": "9b5deee23cbdeee611526fd1f5c0fdbeecb8ceab4be019271c3ff47256a21775"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/mira-room/route.ts",
-    "digest": "37563f4c8562fe72cb4c8bc0db46da4635c2e4fe07821492d544ab45dc7c01b0"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/public-info/route.ts",
-    "digest": "1a0d4ff98ed60e5ea4cfae8a366533a79be2a4bf863cd62fe09a29b6d63d066a"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-call/[meetingId]/recording/route.ts",
-    "digest": "2fa84ffc4cae59c00647cfec45c384d31ee39694d04850dec28d8beae9939363"
-  },
-  {
     "file": "apps/parley/src/app/api/meet-call/[meetingId]/state/route.ts",
     "digest": "a952ef01a416d62d403601682fe45e8e17b410644e6d6ab6aeb1cb9e4fcd4c21"
   },
@@ -3302,10 +2750,6 @@
   {
     "file": "apps/parley/src/app/api/meet-call/[meetingId]/token/route.ts",
     "digest": "3168b59059bb0515ef08bcadea8b8515f97331472b99b4e00d83fe6f70461cf6"
-  },
-  {
-    "file": "apps/parley/src/app/api/meet-live/[meetingId]/review/route.ts",
-    "digest": "adab0568b0c332ad3e98593cf090ea2b8d63f51045847ef3bd64df6814a4cac6"
   },
   {
     "file": "apps/parley/src/app/api/meet-live/[meetingId]/route.ts",
@@ -3492,14 +2936,6 @@
     "digest": "22e8594d335a66bf65b0af4a14f0dc1a90b0be3d7d74511f1e2992ba2d2569f2"
   },
   {
-    "file": "apps/tasks/src/app/api/[wsId]/task/[taskId]/edit/route.ts",
-    "digest": "841875c843878302bc55743ac11149f1cdfec59805aa4ac6783a1e2fef7339dd"
-  },
-  {
-    "file": "apps/tasks/src/app/api/[wsId]/task/create/route.ts",
-    "digest": "76994348ebd06909fb2f59611efbc45e0b126111375ace4ab2c8c7a752503930"
-  },
-  {
     "file": "apps/tasks/src/app/api/auth/logout/route.ts",
     "digest": "c84460e669749fc2de634d0a0da2ae6c0de3416e0f61d8a1ca97ddd97fab25d0"
   },
@@ -3561,10 +2997,6 @@
     "digest": "ea4ca05ed619f9ee9aa21039216727f353dffdf74dbc4d41ef57161cc905b5f9"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/webhooks/tasks/embedding/route.ts",
-    "digest": "083c95e3fe4d8dcbea63cdd10f75da8ac561d6010efb24a53b6d632584282ef9"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/ai/credits/route.ts",
     "digest": "311fe150787a02c302ad78b4d9d3ebb7303394820090f0959c62fb1f64d777e0"
   },
@@ -3621,34 +3053,6 @@
     "digest": "b30a841d009647b4fa296015c2981123f54a0de7c313f96d0943b22d847cf3ac"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/access/route.ts",
-    "digest": "43d9f858886737fb721faae52bcf84f2c1e5be63377441e4b6b8f34d326676f0"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-boards/[boardId]/templates/route.ts",
-    "digest": "585dca4507df714fa4acc88e0e8631b7b2c6141a23933a9ce1bb09f153eba81b"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-cycles/[cycleId]/route.ts",
-    "digest": "ff4252214d803329f72081b7bc2d8c9034ec9b98f595146f5c6031d56e8ab986"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-cycles/route.ts",
-    "digest": "19bcf730fda8d4a55a4ff51b2cf427a7938d9426d1511f8ec37ec272719e254c"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-initiatives/[initiativeId]/projects/[projectId]/route.ts",
-    "digest": "5936813c93b6bd9dde5185b369840540ec08cf1ce713b2dfb88cf5b668fa7829"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-initiatives/[initiativeId]/projects/route.ts",
-    "digest": "55882ad7d7ca79e5d5da508dee7dcf3a17ae78be640e48d42405f89fa0cfac88"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-initiatives/[initiativeId]/route.ts",
-    "digest": "0f1a589f71b623e04a681438c83115290ab23a20f7794189495cb74f9f254a8f"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-plans/[planId]/digest/route.ts",
     "digest": "bc4b58d6095d97151a79457f89134c1c6c368b998d8729620424f0d8f6dfd78e"
   },
@@ -3673,58 +3077,6 @@
     "digest": "443444a72d9160539d3b46a2098077d1d84d0dd0f94a61a8a19954e7e739c1df"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/achievements/route.ts",
-    "digest": "99bcb4dfb4d4a7e710b36e0646885ec83edeb6c4a7cfcbabdd4ca7aa3d17d22e"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/catchup/route.ts",
-    "digest": "39f344b1d04791b6f724ea1ccb9795bbfd386e23c7020613645ed21709bd005a"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/entries/route.ts",
-    "digest": "c6bfc3e311bc9c550a6d07eb113f6fb29b47c6c98c64c590df863ee5085153e5"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/goals/route.ts",
-    "digest": "f22a0982a40aee07b833c722988da7dca8ee6e7baaf64195f9ee7ebfdc3119d2"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/import/route.ts",
-    "digest": "a7174250b80d2e0fc2df84cca07fd51f264ff9c9188a7416b270dd1a1423a00a"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/leaderboards/[leaderboardId]/teams/route.ts",
-    "digest": "ff07068da1d7db478592401914cd60eb73083255f03725abd21ed6b0b463c9d9"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/leaderboards/join/route.ts",
-    "digest": "1df0654e72ec4ab71b4d9f47a07e2cda049c93a8d7a426f3069528c20cc5b908"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/leaderboards/route.ts",
-    "digest": "0ad56fe8fd428bee92dc303ea9224df26b85b02b693c937cb6022bfc81178380"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/metrics/pack/route.ts",
-    "digest": "c60ed4458a633087881a262622f8d372565e3a3136c54126efe220bb0130fa0f"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/metrics/route.ts",
-    "digest": "1025e027ff5c051d029139861e45b2f68683f4eb0379bef20b7a7d888e86e38e"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/recommendations/route.ts",
-    "digest": "49f9db3907150bd3498fdbffd2ea634386a088f921fd287fae0f9ded5d006cd5"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-progress/stats/route.ts",
-    "digest": "f2f7d507c844cb0f0dd0c20f1200c6e4fc99044ec19ca0a1da688f99310f50a0"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/attachments/route.ts",
-    "digest": "110896843697f91d3e83009e2d3d3a4bc3a63521f7d97179fbf459e93e76c3b0"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/comments/[commentId]/route.ts",
     "digest": "ea9ba844c10658ee43f91af8463eb6aa1fe2e111f419bb1e0e726adf8b2c937c"
   },
@@ -3737,28 +3089,12 @@
     "digest": "bc411fabb51d0c152a5b021f541cab3480df9cdbebd534dc8c67930faf430a9d"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/[updateId]/route.ts",
-    "digest": "a002e8f35968a5de8181b681c817dcc52a25a4cb846e8af36de614766c05e4f7"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/task-projects/[projectId]/updates/route.ts",
-    "digest": "ed02e30ebb25f46cd480f4c7dbdaead30e29765ddaac9dc8009fe34a368f7c47"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts",
     "digest": "7f3e139110ad97522308196e2e7e9e518b44bd98eca9ed2d02736b65eb31cfa7"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/estimation/route.ts",
-    "digest": "220227425cfd321247415dafe928af1bad76f769977760e5f4556d45e7dbf21f"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/history/route.ts",
     "digest": "c73acdf8f99352a9fd240a53a9a428c3d3a17c94283649b278cdc88fa502c24a"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/mentions/cleanup/route.ts",
-    "digest": "4adc4cacf511fec46faa6c18585a18988a2745c9c6ed96a768de1ddae4d3e379"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/move/route.ts",
@@ -3773,10 +3109,6 @@
     "digest": "e727ace00e23912074a3e66a125a983106e369d5f33d8bbe61810bef6246d325"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/share-links/route.ts",
-    "digest": "dcdf0cbbd52b31486f4ca3e007da566d234a7c519d185a3dc361cb3b3ccc0364"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/shares/route.ts",
     "digest": "99683599564336607f70c750f9bcef0529573b82b963f1d1c557e4a06ee48a1b"
   },
@@ -3789,24 +3121,12 @@
     "digest": "b173d920e510d73607a81bce8433330a39c5d7ea2b1263458a208ec11198f625"
   },
   {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/history/route.ts",
-    "digest": "e15b6f814be365a642d8228152c00950cdec64f65c5a9fda21fc85937b0f9dab"
-  },
-  {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/route.ts",
     "digest": "1483e1985eacd88b4a45a6ebd54bd5dd3ca651e5fae0bac96035caa7493031bb"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/suggestions/route.ts",
     "digest": "8066f28b5b91db756845176ccb3301387ac1c84e52733c8f728db5b2ae6132b1"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/with-relationship/route.ts",
-    "digest": "eb62f298ce8eadd3999818d64f12ed5f63b09d675803a6c38a8c15639bdac5a4"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/time-tracking/tasks/route.ts",
-    "digest": "5b9e4b449300507b79aea9bc8a68ad8b46fd17738330412875c288eba97df7cc"
   },
   {
     "file": "apps/tasks/src/app/api/workspaces/[wsId]/route.ts",
@@ -3877,64 +3197,12 @@
     "digest": "3691a6100267a3dc88588a2e4d6e34a22ddb4e8444ae694c882c47964f7aa0ad"
   },
   {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/analytics/route.ts",
-    "digest": "338f83f67931a9deef0ad83e618fd7271aaeaae98e46f31dbb4e05e1ae821bf2"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/breaks/route.ts",
-    "digest": "3c4d5fa14f0e79798b2195a26a77aa87389a36f52b2bcbce71c470848b9dbd5b"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/categories/route.ts",
-    "digest": "02ec9d82518491cb82bcb2da5952682211556c14b6a2bc772fd55521dfb0c88d"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/goals/[goalId]/route.ts",
-    "digest": "c00ca616a25865d57a7a4930a5b043b0f16f1c3f8b0d0516f6a4cd460388d706"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/goals/route.ts",
-    "digest": "7553f5a0e888eed505c44d7285ba11bcfa2e3cd2b2c9c33d11a0c090983a0725"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/quick-start/route.ts",
-    "digest": "2bc8fe6b9526a868434da0d357e574c58c8d57a98f8528ef68a3f36f29ea15a1"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/requests/[id]/activity/route.ts",
-    "digest": "46965a941784d3dc83f91e39f676ee1015674ecee139fef632140592c9ba60a5"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/requests/[id]/comments/[commentId]/route.ts",
-    "digest": "6672910ab7c9a21beb2c46320b457794153a2fa788bc5dc6cfb95b44e5bf5e36"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/requests/[id]/comments/route.ts",
-    "digest": "afa9be3285e0448de4fd5946e5b08ce259c9f4771a36d06b75b923da0fd6c4ef"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/sessions/[sessionId]/breaks/active/route.ts",
-    "digest": "903b145486a23c63223a280555a24efb90642d2488906449747a656cb53a9a72"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/sessions/[sessionId]/move/route.ts",
-    "digest": "f8f57300be08b641d59e2e5051d0cac04fcfa26d87887fb32e7ea8283b06ce55"
-  },
-  {
-    "file": "apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/templates/route.ts",
-    "digest": "8646c3da8624e8eea693a3f7aa68cf63575036b094fac9d24b4939b6c8c47755"
-  },
-  {
     "file": "apps/track/src/app/api/workspaces/[wsId]/route.ts",
     "digest": "1984a29cbeb8291343f583c70cfd6669763fe6908faf0ff87322a76a21ba850a"
   },
   {
     "file": "apps/web/src/app/api/ai/chatgpt/route.ts",
     "digest": "1c73e21f21aea15679a4f67d143f10bb09daf7aec032423ac3dfb0af0c058965"
-  },
-  {
-    "file": "apps/web/src/app/api/auth/callback/route.ts",
-    "digest": "995f27b7e3ea57e40ebd1b26c9c4ed40a93d52ae895619045d1af837d70f4c9c"
   },
   {
     "file": "apps/web/src/app/api/auth/generate-app-tokens/route.ts",
@@ -4017,10 +3285,6 @@
     "digest": "9cfb649085b58a685b11f739e08ac5f08b415a003a724ce869bb986e00dc2f7c"
   },
   {
-    "file": "apps/web/src/app/api/v1/admin/external-apps/route.ts",
-    "digest": "1566ddf4a1cfa1a67e3b46e1c5af4ca2e52d8ef7aedc01a6d3c854074975ec54"
-  },
-  {
     "file": "apps/web/src/app/api/v1/assistant/live/eligibility/route.ts",
     "digest": "03f9b8d35a548e0ebd20b733c3fd9335c6645395601a5a3179273f52a21baccb"
   },
@@ -4041,10 +3305,6 @@
     "digest": "243fec008ee0db3948f39321b3dd92201814f5d035f20988e0c9e8f5624e265d"
   },
   {
-    "file": "apps/web/src/app/api/v1/auth/app-token/exchange/route.ts",
-    "digest": "69857dd8653f05ee7a2f665a56bc87f498d3d9f82de8d52b07f6c2652503626e"
-  },
-  {
     "file": "apps/web/src/app/api/v1/auth/app-token/invitation-decision/route.ts",
     "digest": "0185977c9e96f8622077bd0eb8e3e2a8acb603af834e0480ee5b1cd3ddbd160b"
   },
@@ -4055,14 +3315,6 @@
   {
     "file": "apps/web/src/app/api/v1/auth/cross-app-return/route.ts",
     "digest": "7bdbe2d20ee7df4a0720f523ca56f7b2c047618826a3ae6011772bd85eda2618"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.ts",
-    "digest": "a366225708eebfc27bca791930d0b3d69892df2472d0dd295b937350f2fb42aa"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/auth/cross-app-token/verify/route.ts",
-    "digest": "fa416682e11549e3dc7454ab074963206afd9a0ab2c40c038fb599bb22fd19bc"
   },
   {
     "file": "apps/web/src/app/api/v1/auth/fleet-smoke/route.ts",
@@ -4385,16 +3637,8 @@
     "digest": "c1a92602fe1042ee6df2ffb32707d7d5fdfe3436e73799512c40cab005db0967"
   },
   {
-    "file": "apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts",
-    "digest": "2b4dc11379760e28d930f7838c13b9b6258b093b167bcfbd917367ee8670970c"
-  },
-  {
     "file": "apps/web/src/app/api/v1/realtime/programming/checkpoint/route.ts",
     "digest": "e9f1bb1a0a114629f4a2932098a5efcb1560e548c0c70f599ea09e03e379be91"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/realtime/whiteboard/checkpoint/route.ts",
-    "digest": "4f3e34a9e9a414c5e99f98cb6a4479892006429440b9a1a690077a97b577bc2e"
   },
   {
     "file": "apps/web/src/app/api/v1/sso/saml/[clientId]/metadata/route.ts",
@@ -4409,24 +3653,8 @@
     "digest": "38cc7bcd3d4d73043e8590b8b7252c31c069398c69ce3145a8ba32871f37ec11"
   },
   {
-    "file": "apps/web/src/app/api/v1/storage/download/[...path]/route.ts",
-    "digest": "2a2b6186488a5119761c6d7aed7d4c8015b73e60b3d50ee262250b01ee0338c5"
-  },
-  {
     "file": "apps/web/src/app/api/v1/storage/guarded-download/[token]/route.ts",
     "digest": "f28cddcc87835ec8e113fe8ec79f51fbb7187da7d58ee04853b0a092d0a93bcc"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/storage/list/route.ts",
-    "digest": "0a5035d8c6cef38a488f4cc251106e767e5f7503c9e6c7330301977f35d73ab6"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/storage/share-batch/route.ts",
-    "digest": "a223399fe962b841d9fadf70a07953a9b7f3dd6b43b9db5480d73d46c56caec7"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/storage/share/route.ts",
-    "digest": "4698a38ca0909199cefff7740ab164c4da8e94d6996463f9dea6006c524b9cd8"
   },
   {
     "file": "apps/web/src/app/api/v1/users/calendar-settings/route.ts",
@@ -4467,10 +3695,6 @@
   {
     "file": "apps/web/src/app/api/v1/workspace-domains/site/route.ts",
     "digest": "a080565382d6162aad9bec3e5fd77e5fc35894f036f1a510425a58f125e6a1ad"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/memory/export/route.ts",
-    "digest": "220a617435101deae457c6bf9e750493d0d3d8f523590ca8c19ad6024750b2e9"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/ai/memory/items/[memoryId]/route.ts",
@@ -4637,24 +3861,12 @@
     "digest": "a3410bfd417866d0246ae042641df0b8230ceea67c287e27b662c52ece375e5f"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/costs/route.ts",
-    "digest": "d71e05754068de623ee0e3309513372753a42599a843891d94326ec98c5bd877"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token/route.ts",
     "digest": "b1b52ddc76bf41e49e87672e6ad2bcfeb8732fcfed985248e18f745a4e14cab8"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/record/route.ts",
-    "digest": "0071c37fc25b98e95523fe20212f41ac400e272f9529c0855be7b0ef415bb6c3"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/chunks/route.ts",
     "digest": "74ada8b998a2c0584ceb49f9d63461bc1522049b9d66c7e775780cb89103645b"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/route.ts",
-    "digest": "830da93bb4c3e2993eee3b9abda94eb725cb9760d5fd3d540be743ba7764fbc5"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/upload/route.ts",
@@ -4663,22 +3875,6 @@
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/route.ts",
     "digest": "690048b9e0794d7083a312b2795b08cd506dac4b4fee664b68aaca7c8f72f3db"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/review/route.ts",
-    "digest": "51e11dc185c7cef0f160b591e2ba6cf4d8d37c932cf1bff957b66e2834db8ebc"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/route.ts",
-    "digest": "fa356af3666c7a39ba3372e9591f8186f62dc85e5127f5e28765c90ffec68cad"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/[linkId]/route.ts",
-    "digest": "913d47a60dea5cbc1ec56a5c022e6187fa0f050ee7e21477c4d36c4593ceb5ef"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/short-links/route.ts",
-    "digest": "f569af7973c64359545ee43b7cc9d1b68d8895f95af4bd9d6e02734f3fec2007"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/route.ts",
@@ -4709,10 +3905,6 @@
     "digest": "95d3d1cfac5e76857183ad0ea9286a7d4a714aa083f27cb99ed65350c6da4876"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/mobile-activity/route.ts",
-    "digest": "077cd214306b81b0e040d7a94f19d7f967ae7fbe44e7a185faf8905c65c07347"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/newsletter/approval/route.ts",
     "digest": "90b1f37ca66ec2eef098b765398920f97a702ed42e1e3018573980f2a9dff9b4"
   },
@@ -4733,16 +3925,8 @@
     "digest": "42b8ad79e15e26a297defa74ef1a37f06a69c8f6f015b66e29198ee9d2183322"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/notes/[noteId]/route.ts",
-    "digest": "4c3d9312b120a50073b566ee4a4414d5b04c37a3da6f6ac1a2f170adba1c7a27"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/notes/[noteId]/transfer/route.ts",
     "digest": "fe2e02bda409a5d1be4ea64fb7655553f52a8e0e55a1ee086abc28d02a1c5ee1"
-  },
-  {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/notes/route.ts",
-    "digest": "f4368fc700924b4550ea5d03fe2b86251a5d078eed5853ff7e59e0fbae2ad371"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/people-registry/bindings/route.ts",
@@ -4913,10 +4097,6 @@
     "digest": "d58c935d367c784614c1d5a747cbc8caaf900cfe2e242d74975e1d94a1389234"
   },
   {
-    "file": "apps/web/src/app/api/v1/workspaces/[wsId]/user-groups/[groupId]/members/[userId]/vitals/route.ts",
-    "digest": "771f6fc4fdb22689ab5588a2da26838ef0632f9f707b5fcc821b19b94c2bdbfe"
-  },
-  {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/users/[userId]/attendance/route.ts",
     "digest": "da98fd2e37e95c02d6be0442cbf4ed425d3eb3a6954299365ed5d40d2eb7ae32"
   },
@@ -4997,10 +4177,6 @@
     "digest": "2be73ae4b4f14d0aff12f85c97ea3abf9dbb6e9b5288668f5b927fb8a73b50bb"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/ai/generate/route.ts",
-    "digest": "37daa68b656d353e1be3b3648320b890f7d3234de61ac043fb0eaf7e4dc6fc54"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/ai/meetings/summary/route.ts",
     "digest": "e45909c094d55fdc07726c08e8841f2745fc79c6e15321006794d8b9a83b3985"
   },
@@ -5065,14 +4241,6 @@
     "digest": "a3c4025ac7993e8d01e59f533ac9090c604a0df21712630a6f6220c3219d5029"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/cli/auth/verify/route.ts",
-    "digest": "3a5a045daf80b10f7459268533b4d2b43304a47da6910a6ef2a087e6a8f5c384"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/cron/ai/sync-models/route.ts",
-    "digest": "ac6f73f7f76369e04d57c365e3605fc7d3b38457e9060ae7c1d215e5455fb797"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/cron/discord/daily-report/route.ts",
     "digest": "1113120a1714a6d7936802b8bcc1376211e114d23f41a7482978cb63e82099e4"
   },
@@ -5105,10 +4273,6 @@
     "digest": "a2fb51bc6974629c9c1013f0c040c3c81650b20871f47216acc153231783b4f6"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/invite/[code]/route.ts",
-    "digest": "aea4a83f9b9b1d66f59bd612cffd6407c45f82594f1c97d47bf8f0d8868d4e95"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/reports/upload-url/route.ts",
     "digest": "7f1a2503de7bbc22dd7e906708478489f338bb5ad400c252bf1d66a36180d10a"
   },
@@ -5127,26 +4291,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/users/search/route.ts",
     "digest": "e7a65c55c7a3ed657ab759ced2633baa97f6ab46f1b203834498e884b7fa02ad"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/admin/external-project-audits/route.ts",
-    "digest": "d2402224441a00a46cb609cdc9a098c8992b9838c6d30428905e4b7a2a3c66d0"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/admin/external-project-bindings/[workspaceId]/route.ts",
-    "digest": "e7d3a176208346b765524d5ff68ffb0d960b18bb59e7f44a97b006394ee63194"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/admin/external-project-bindings/route.ts",
-    "digest": "3ad83de991a40ef50f1a1cde73069df1d41af73b5e141c4a660abebd44a66bcc"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/admin/external-projects/[canonicalId]/route.ts",
-    "digest": "d718dd276304a5d0cd634fb26e628833282eef5e619d96fdefc9870cc9a79654"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/admin/external-projects/route.ts",
-    "digest": "afa04feb68c37eeda2b9865f4d93c814330306ae7996ed591c70469ca893b906"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/aurora/forecast/route.ts",
@@ -5265,14 +4409,6 @@
     "digest": "5945c64ed31eadaebbbbf7a06f19d013b8573319b0d8285cd25439b5bb92b3ba"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/documents/[documentId]/route.ts",
-    "digest": "e67eb5b5f417b529a952db32fe2551e39949185f30a6d73234c63b5a9ff9548b"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/documents/route.ts",
-    "digest": "8d02571843105cff751e74923c5f98949ae3744e8dfb4b539bf312e534e1ad0f"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/integrations/discord/available-members/route.ts",
     "digest": "5a0a753ec64f5f9173b90bcbd74a3040ccee24542984231c24632720cf4e00d6"
   },
@@ -5345,20 +4481,12 @@
     "digest": "7839acfb0bd308868b6f7a2dae934387af7b4ffe6264fe5ec92f97639ab8f37b"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/mira/token/route.ts",
-    "digest": "9c53b6dc53d13d897fa7527d182ab8bcb45135ae990b7480bcc3043debf32846"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/mira/xp/route.ts",
     "digest": "28d078c8559b757b725760589078a69bc58f5a3a667d7fbe6802e55eaa675d46"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/mobile/version-check/route.ts",
     "digest": "faec9bb06f77d4ff7de82ee881720dc25cb1bf518481437a2ec0ebbd056dc728"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/notifications/preferences/route.ts",
-    "digest": "7ba2d68b429aee23455d9f5d6f40e336e0fe12a68c778e08757aa5abc45a9166"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/notifications/push-devices/route.ts",
@@ -5375,26 +4503,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/rate-limit-appeals/route.ts",
     "digest": "ff91d852afee043d3554a5281faf06951695ecc3074d5e20680bf13adcd104f2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/storage/analytics/route.ts",
-    "digest": "50bea3762f3c9d4fa7c92434c66dea0d2586e1c5ca182f61dbb085c064d92c19"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/storage/delete/route.ts",
-    "digest": "563e9ee0d428fe93f77e4e63c4cfc17c3fbb50415e80bec333f1f879ed5b05d3"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/storage/folders/route.ts",
-    "digest": "c8dd1a0a13df27c4e8819fe0ca7f6c4061cf145176c7a0f62c16eb9d78e85b80"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/storage/upload-url/route.ts",
-    "digest": "688e30942009f38d2d7a7dbf4775352304a9a8166a2276069097787a2cc3e026"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/storage/upload/route.ts",
-    "digest": "8ae178f48a423d9e45c77c7cc47c935bc9d497eeee4a43276b74d5e3084118bb"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/topic-announcement-verifications/[token]/route.ts",
@@ -5439,10 +4547,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/cron/jobs/route.ts",
     "digest": "709c8b2d760e3635136645300e27b8835238d035cc877499529d6ecf427bc899"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/deleted/route.ts",
-    "digest": "f65d86c1fd220c81161e9703a1818d85fc2f7fc439efdd31b61b02cdf7afe6fd"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/encryption/fix/route.ts",
@@ -5541,22 +4645,6 @@
     "digest": "dfb39bfdd42c6fa2284a86d1dd31001efac992ffea37c4c09290971997a75c38"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/group-tags/[tagId]/route.ts",
-    "digest": "a7f73220338d5629dfd8064152cb80a8251f4b7ee881728f416af9996e9c7fc4"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/group-tags/[tagId]/user-groups/[groupId]/route.ts",
-    "digest": "ec7f744af02ec442e80e3f7c3442d206ed0771ca6b8d55581b02286269e08df5"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/group-tags/[tagId]/user-groups/route.ts",
-    "digest": "070e46b39b1bcd72b32dae5a8d5b69fc96632a8f779cd6e986123384685ef14f"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/group-tags/route.ts",
-    "digest": "abf49090c18de06226e077852f5f421d0345fcf8bb38fa21e23bbb8cf4d466e7"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/integrations/sepay/disconnect/route.ts",
     "digest": "677b1b0ecd8bceb1402ea0e1cdff0751125cf5dcbdd21d743d2910056f78a90a"
   },
@@ -5589,20 +4677,8 @@
     "digest": "3c4f9f8609d7204deb30c4ba35f58f1c0bed6a6feee302f6c232cc8469f46127"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/meet/plans/route.ts",
-    "digest": "e1b98de705919e77b902496008ccbd319b936fb91809be80079462312470cf60"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/meetings/[meetingId]/recordings/[sessionId]/play/route.ts",
-    "digest": "7d4fa206e5d5f1601cf0f969b35988c566cf07f9dfac0efc67399600719a088a"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/meetings/[meetingId]/stream/route.ts",
     "digest": "4833bf44a07fbaf5ca680cd7226dc688c805bf40d01f791e820fff126bc7b00b"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/notes/[noteId]/convert-to-project/route.ts",
-    "digest": "df136094207d5314938fec793f16276af6c6ae4812293b26e0fdb02a4a1d007f"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/posts/bootstrap/route.ts",
@@ -5619,10 +4695,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/roles/route.ts",
     "digest": "08d2b720e51d6908e810f2294972241013045fc6558f39066aeda0804816d1e2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/route.ts",
-    "digest": "670bf63186fb2c7d564f014dbcc9161a6deba17741bcd3a39c0f70ed1e330d0e"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/slides/[slideId]/route.ts",
@@ -5661,68 +4733,8 @@
     "digest": "ec19319658b450d8326616b19b8f864ed7328096e7d0a6d46071a128e7353c3a"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/templates/[templateId]/route.ts",
-    "digest": "ca4102f392bf87262fff93b690dba0fd118261a9f1258b3a8c9bfba43178f580"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/templates/[templateId]/shares/route.ts",
     "digest": "f7f67cafc2af7957879f6d2026fc70d76ac87d1552d031a353564c8c5547eec1"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/templates/route.ts",
-    "digest": "43322e70d45dbd3e6aae9e755d2337d50a09d744f7531a0916a7de67dfb6f9a2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracker/stats/route.ts",
-    "digest": "ca6b19336dae9562225273fc8cd0cc1532bc2c2641902af00293b82cd848ea90"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/analytics/route.ts",
-    "digest": "338f83f67931a9deef0ad83e618fd7271aaeaae98e46f31dbb4e05e1ae821bf2"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/breaks/route.ts",
-    "digest": "40fcc196c9afb779872fea8800300e5e82c4026dc7e80f4a983ed019caa1cce3"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/categories/route.ts",
-    "digest": "02ec9d82518491cb82bcb2da5952682211556c14b6a2bc772fd55521dfb0c88d"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/goals/[goalId]/route.ts",
-    "digest": "5feadef7efbedd25911e9f24d9776150d5318ddb3967478ea69749d34ab94b8a"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/goals/route.ts",
-    "digest": "c692cf28b469c05bf597f1a20969d0e09ebef1f5f37a7b65ee891aeb0ac2a4b0"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/quick-start/route.ts",
-    "digest": "2bc8fe6b9526a868434da0d357e574c58c8d57a98f8528ef68a3f36f29ea15a1"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/requests/[id]/activity/route.ts",
-    "digest": "46965a941784d3dc83f91e39f676ee1015674ecee139fef632140592c9ba60a5"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/requests/[id]/comments/[commentId]/route.ts",
-    "digest": "d8f79e463eb1dd719ec022ce2eeb433d2baeb904f62aad2db220076e6462b4af"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/requests/[id]/comments/route.ts",
-    "digest": "afa9be3285e0448de4fd5946e5b08ce259c9f4771a36d06b75b923da0fd6c4ef"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/sessions/[sessionId]/breaks/active/route.ts",
-    "digest": "0194df34e16a8bd38591a2967058c022a67f14bebd138041f63a48da9750828b"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/sessions/[sessionId]/move/route.ts",
-    "digest": "f8f57300be08b641d59e2e5051d0cac04fcfa26d87887fb32e7ea8283b06ce55"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/templates/route.ts",
-    "digest": "8646c3da8624e8eea693a3f7aa68cf63575036b094fac9d24b4939b6c8c47755"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/topic-announcements/announcements/[announcementId]/attachments/[attachmentId]/route.ts",
@@ -5813,10 +4825,6 @@
     "digest": "4936f6cedd4e0be14e1e447022bbf67289b2739361beae2247f078f787f07efc"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/user-groups/activity-logs/route.ts",
-    "digest": "8069471030575a68573f37738c2dc94be9766ffc786f97d46cf5b1c9916711e7"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/user-groups/count/route.ts",
     "digest": "d59f83fd278d4aaaf73891a7c874a08844a83e6b19085c93831000a2d6fcc1e3"
   },
@@ -5893,20 +4901,8 @@
     "digest": "87433ace481bc209afb77829eae1562ef662b0937323d91a334a7ecaf10bd7ec"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v2/workspaces/[wsId]/migrate/[module]/route.ts",
-    "digest": "854ddfae637245a3b1cd64895838613a98cb953f716bb8fe6f6525aaf3e119b3"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/v2/workspaces/[wsId]/route.ts",
-    "digest": "004da4f82929369f2f32aa091c43e3e50e8fce4cfe8841f9491b9c5850171f46"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/workspaces/[wsId]/categories/[categoryId]/route.ts",
     "digest": "5f7aef7d3641a1cab3c0cc85bdfa2f722624e7624ab7ff60a150df6aaa213fa1"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/workspaces/[wsId]/categories/route.ts",
-    "digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
     "file": "apps/web/src/legacy-api-routes/workspaces/[wsId]/members/enhanced/route.ts",
