@@ -5,6 +5,7 @@ import {
   createBindingGuardTransport,
 } from '@tuturuuu/utils/abuse-guard/client';
 import { isStrongGuardSecret } from '@tuturuuu/utils/abuse-guard/crypto';
+import { ABUSE_GUARD_DEFAULT_TIMEOUT_MS } from '@tuturuuu/utils/abuse-guard/select';
 import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
 import { hasAppLogoutFence } from '@tuturuuu/auth/app-session-core';
 import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
@@ -21,7 +22,7 @@ interface Context {
   waitUntil(work: Promise<unknown>): void;
 }
 
-const STAFF_GUARD_DEADLINE_MS = 750;
+const STAFF_GUARD_DEADLINE_MS = ABUSE_GUARD_DEFAULT_TIMEOUT_MS;
 const STAFF_CHECK_DEADLINE_MS = 1500;
 const STAFF_CHECK_MAX_REQUESTS = 4;
 type StaffModule = typeof import('../src/lib/staff-access');
