@@ -45,7 +45,8 @@ test('fingerprint check/read swap hashes checked file bytes and mode', (t) => {
   const file = path.join(root, 'state');
   const replacement = path.join(root, 'replacement');
   fs.writeFileSync(file, 'checked state', { mode: 0o600 });
-  fs.writeFileSync(replacement, 'unchecked state', { mode: 0o644 });
+  fs.writeFileSync(replacement, 'unchecked state', { mode: 0o600 });
+  fs.chmodSync(replacement, 0o644);
   const expected = loadRollout('state').fingerprint(file);
   const hook = beforeRead(file, () => replaceWithLink(file, replacement));
   const actual = loadRollout('state', hook).fingerprint(file);
@@ -66,10 +67,12 @@ for (const boundary of [
       [directory, 0o700],
       [replacement, 0o755],
     ]) {
-      fs.mkdirSync(name, { mode });
+      fs.mkdirSync(name, { mode: 0o700 });
       fs.writeFileSync(path.join(name, 'child'), 'identical bytes', {
         mode: 0o600,
       });
+      // The directory modes must differ even under a restrictive umask.
+      fs.chmodSync(name, mode);
     }
     const state = loadRollout('state');
     const checkedHash = state.fingerprint(directory);
