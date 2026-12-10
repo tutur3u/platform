@@ -502,6 +502,71 @@ test("an `'error' in result` denial is recognized only when returned", () => {
   assert.equal(missingPermissionHelper(listed + returned), true);
 });
 
+test('an await with no space before its operand is still inspected', () => {
+  for (const line of ['await(write(wsId));', 'await[write(wsId)];']) {
+    assert.equal(proven(ACCESS + get(line, CHECK, DENY, READ)), false, line);
+  }
+});
+
+const SYNC_BODY = '{ return NextResponse.json({}, { status: 404 }); }\n';
+const READS = '{ return NextResponse.json(await load()); }\n';
+
+test('a function trusted as a refusal by its name must be synchronous', () => {
+  for (const [name, call] of [
+    ['notFound', 'notFound()'],
+    ['respond', 'respond({}, { status: 403 })'],
+    ['fail', 'fail(403)'],
+  ]) {
+    const early = `if (req.headers.get('x')) return ${call};`;
+    const route = (helper) => ACCESS + helper + get(early, CHECK, DENY, READ);
+    assert.equal(proven(route(`function ${name}() ${SYNC_BODY}`)), true, name);
+    assert.equal(
+      proven(route(`async function ${name}() ${READS}`)),
+      false,
+      name
+    );
+    assert.equal(
+      proven(route(`const ${name} = () => load().then(Response.json);\n`)),
+      false,
+      name
+    );
+    assert.equal(proven(route('')), false, `${name} has no declaration`);
+  }
+
+  const caught = get(
+    'try {',
+    CHECK,
+    DENY,
+    READ,
+    '} catch (error) { return errorResponse(); }'
+  );
+  assert.equal(
+    proven(`${ACCESS}function errorResponse() ${SYNC_BODY}${caught}`),
+    true
+  );
+  assert.equal(
+    proven(`${ACCESS}async function errorResponse() ${READS}${caught}`),
+    false
+  );
+});
+
+test('an imported refusal function is judged where it is defined', () => {
+  const route = (specifier) =>
+    `${ACCESS}import { notFound } from '${specifier}';\n${get(
+      "if (req.headers.get('x')) return notFound();",
+      CHECK,
+      DENY,
+      READ
+    )}`;
+  const target = 'apps/web/src/lib/refusals.ts';
+  const local = (body) =>
+    proven(route('@/lib/refusals'), ROUTE, { [target]: body });
+  assert.equal(local(`export function notFound() ${SYNC_BODY}`), true);
+  assert.equal(local(`export async function notFound() ${READS}`), false);
+  // The framework's `notFound` only throws.
+  assert.equal(proven(route('next/navigation')), true);
+});
+
 // Only awaited calls ahead of the guard are inspected. A proof that rejects
 // these shapes flips the expectation to false.
 test('known limit: a call that is not awaited before the guard passes', () => {

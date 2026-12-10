@@ -13,6 +13,9 @@ const {
 } = require('./security-route-denial');
 const registry = require('./security-route-guard-registry');
 const {
+  refusalCallsAreSynchronous,
+} = require('./security-route-refusal-helpers');
+const {
   NAME,
   closing,
   declaredLocally,
@@ -95,7 +98,7 @@ function inNestedFunction(body, index) {
 }
 
 function awaitsOnlyResolvers(body, start, end) {
-  for (const match of body.slice(start, end).matchAll(/\bawait\s+/g)) {
+  for (const match of body.slice(start, end).matchAll(/\bawait\b\s*/g)) {
     const at = start + match.index;
     if (inNestedFunction(body, at)) continue;
     if (!isResolverExpression(body.slice(at + match[0].length))) return false;
@@ -201,6 +204,7 @@ function returnsThroughWrapper(context, module, body, depth) {
 
 function verifyBody(context, module, body, depth) {
   if (body === null || depth > 4) return false;
+  if (!refusalCallsAreSynchronous(context, module, body)) return false;
   return (
     enforcesGuardResult(context, module, body, depth) ||
     returnsThroughWrapper(context, module, body, depth)
