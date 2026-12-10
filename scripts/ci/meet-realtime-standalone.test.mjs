@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import {
   realtimeVersion,
   requireFullRealtimeForward,
@@ -46,32 +47,33 @@ test('standalone realtime uses the same serialization and publisher as Meet', ()
   );
 });
 
-test('full Meet refuses to overwrite a newer standalone Realtime version', () => {
+test('full Meet refuses to overwrite a newer standalone Realtime version', async () => {
   const newer = 'b'.repeat(40);
   const current = { message: `${newer} / meet-realtime / 555 / 1` };
   for (const status of ['behind', 'diverged']) {
-    assert.throws(
+    await assert.rejects(
       () =>
         requireFullRealtimeForward({
           current,
           source,
-          gh([command, resource]) {
-            assert.equal(command, 'api');
+          token: 'fixture-token',
+          fetcher(resource) {
             assert.equal(
               resource,
-              `repos/tutur3u/platform/compare/${newer}...${source}?per_page=1&page=2`
+              `https://api.github.com/repos/tutur3u/platform/compare/${newer}...${source}?per_page=1&page=2`
             );
-            return { status };
+            return Response.json(compareSummary(status));
           },
         }),
       /would downgrade the active source/u
     );
   }
-  assert.doesNotThrow(() =>
+  await assert.doesNotReject(() =>
     requireFullRealtimeForward({
       current,
       source,
-      gh: () => ({ status: 'ahead' }),
+      token: 'fixture-token',
+      fetcher: () => Response.json(compareSummary('ahead')),
     })
   );
   const deploy = readWorkflow('meet-cloudflare.yaml').jobs.deploy.steps;

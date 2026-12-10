@@ -1,3 +1,4 @@
+import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
 import { publicInputsDigest } from './wave1-native-artifact.mjs';
 
 export const FIXTURE_PUBLIC_INPUTS_SHA256 =
@@ -79,22 +80,11 @@ export async function assertReleaseCandidateOnMain(env, fetcher = fetch) {
   if (!admission || env.GITHUB_REF === 'refs/heads/main') return admission;
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || '') || !env.GH_TOKEN)
     throw new Error('release-candidate ancestry check is not configured');
-  const response = await fetcher(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${admission.sourceSha}...main?per_page=1&page=2`,
-    {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${env.GH_TOKEN}`,
-      },
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
-    }
-  );
-  if (!response.ok)
-    throw new Error(
-      `release-candidate ancestry check failed (${response.status})`
-    );
-  const { status, merge_base_commit: base } = await response.json();
+  const url = compareUrl(env.GITHUB_REPOSITORY, admission.sourceSha, 'main');
+  const { status, merge_base_commit: base } = await readGitHubCompare(url, {
+    token: env.GH_TOKEN,
+    fetcher,
+  });
   if (
     !['ahead', 'identical'].includes(status) ||
     base?.sha !== admission.sourceSha

@@ -338,7 +338,7 @@ async function publish() {
   );
   assert.match(previousVersion, uuid);
   const previousSha = await buildSha(previousVersion);
-  requireTasksForward({ previousSha, sourceSha });
+  await requireTasksForward({ previousSha, sourceSha });
   const receipt = {
     sourceSha,
     previousSha,

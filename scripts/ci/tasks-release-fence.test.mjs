@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import {
   assertTasksNotStopped,
   requireTasksForward,
@@ -55,35 +56,35 @@ test('the Tasks writer admits only its protected exact main dispatch', () => {
   }
 });
 
-test('Tasks admission rejects a downgrade before capturing a release receipt', () => {
+test('Tasks admission rejects a downgrade before capturing a release receipt', async () => {
   const previousSha = 'b'.repeat(40);
   const check = (status) =>
     requireTasksForward({
       previousSha,
       sourceSha: source,
-      gh: ([command, endpoint]) => {
-        assert.equal(command, 'api');
+      token: 'fixture-token',
+      fetcher: (endpoint) => {
         assert.equal(
           endpoint,
-          `repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2`
+          `https://api.github.com/repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2`
         );
-        return { status };
+        return Response.json(compareSummary(status));
       },
     });
-  assert.throws(() => check('behind'), /downgrade/u);
-  assert.throws(() => check('diverged'), /downgrade/u);
-  assert.doesNotThrow(() => check('ahead'));
+  await assert.rejects(() => check('behind'), /downgrade/u);
+  await assert.rejects(() => check('diverged'), /downgrade/u);
+  await assert.doesNotReject(() => check('ahead'));
   const publication = readFileSync(
     new URL('./tasks-native-publish.mjs', import.meta.url),
     'utf8'
   );
   assert.match(
     publication,
-    /await buildSha\(previousVersion\);\s+requireTasksForward\(\{ previousSha, sourceSha \}\);\s+const receipt =/u
+    /await buildSha\(previousVersion\);\s+await requireTasksForward\(\{ previousSha, sourceSha \}\);\s+const receipt =/u
   );
 });
 
-test('Tasks refuses a production commit behind the serving standalone source in Git', (t) => {
+test('Tasks refuses a production commit behind the serving standalone source in Git', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'tasks-release-ancestry-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const git = (...args) =>
@@ -116,26 +117,29 @@ test('Tasks refuses a production commit behind the serving standalone source in 
     requireTasksForward({
       previousSha: serving,
       sourceSha,
-      gh: ([, endpoint]) => {
+      token: 'fixture-token',
+      fetcher: (endpoint) => {
         const comparison =
-          /^repos\/tutur3u\/platform\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=1&page=2$/u.exec(
+          /^https:\/\/api\.github\.com\/repos\/tutur3u\/platform\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=1&page=2$/u.exec(
             endpoint
           );
         assert.ok(comparison);
         const [, active, candidate] = comparison;
         assert.equal(active, serving);
         assert.equal(candidate, sourceSha);
-        if (active === candidate) return { status: 'identical' };
+        if (active === candidate)
+          return Response.json(compareSummary('identical'));
         const common = git('merge-base', active, candidate);
-        if (common === active) return { status: 'ahead' };
-        if (common === candidate) return { status: 'behind' };
-        return { status: 'diverged' };
+        if (common === active) return Response.json(compareSummary('ahead'));
+        if (common === candidate)
+          return Response.json(compareSummary('behind'));
+        return Response.json(compareSummary('diverged'));
       },
     });
-  assert.throws(() => check(production), /downgrade/u);
-  assert.throws(() => check(diverged), /downgrade/u);
-  assert.doesNotThrow(() => check(serving));
-  assert.doesNotThrow(() => check(successor));
+  await assert.rejects(() => check(production), /downgrade/u);
+  await assert.rejects(() => check(diverged), /downgrade/u);
+  await assert.doesNotReject(() => check(serving));
+  await assert.doesNotReject(() => check(successor));
 });
 
 for (const advanced of [false, true]) {
@@ -315,18 +319,8 @@ test('the Tasks publisher wires the guarded upload and keeps recovery off the ma
   );
 });
 
-test('Tasks ancestry uses the default GitHub API when no dependency is injected', (t) => {
-  const directory = mkdtempSync(join(tmpdir(), 'tasks-default-gh-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+test('Tasks ancestry uses the default GitHub API and workflow token', () => {
   const previousSha = 'b'.repeat(40);
-  writeFileSync(
-    join(directory, 'gh'),
-    `#!/bin/sh
-[ "$1" = api ] && [ "$2" = 'repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2' ] || exit 77
-printf '%s\\n' '{"status":"behind"}'
-`,
-    { mode: 0o700 }
-  );
   execFileSync(
     process.execPath,
     [
@@ -335,10 +329,19 @@ printf '%s\\n' '{"status":"behind"}'
       `
     import assert from 'node:assert/strict';
     import { requireTasksForward } from './scripts/ci/tasks-release-fence.mjs';
-    assert.throws(() => requireTasksForward({ previousSha: '${previousSha}', sourceSha: '${source}' }), /downgrade/u);
+    globalThis.fetch = (url, init) => {
+      assert.equal(url, 'https://api.github.com/repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2');
+      assert.equal(init.headers.Authorization, 'Bearer fixture-token');
+      assert.equal(init.redirect, 'error');
+      return Response.json({ status: 'behind', ahead_by: 0, behind_by: 1 });
+    };
+    await assert.rejects(requireTasksForward({ previousSha: '${previousSha}', sourceSha: '${source}' }), /downgrade/u);
   `,
     ],
-    { env: { PATH: `${directory}:${process.env.PATH}` }, stdio: 'pipe' }
+    {
+      env: { PATH: process.env.PATH, GH_TOKEN: 'fixture-token' },
+      stdio: 'pipe',
+    }
   );
 });
 

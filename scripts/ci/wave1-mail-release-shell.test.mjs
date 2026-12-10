@@ -15,6 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import { fileURLToPath } from 'node:url';
 import { publicInputsDigest } from './wave1-native-artifact.mjs';
 import { profileFor } from './wave1-native-profile.mjs';
@@ -389,10 +390,10 @@ test('a release-candidate ref is admitted only for its own commit while it is on
   };
   const calls = [];
   const compare =
-    (body, ok = true, status = 200) =>
+    (body, status = 200) =>
     async (url, options) => {
       calls.push({ url, auth: options.headers.Authorization });
-      return { ok, status, json: async () => body };
+      return Response.json(compareSummary(body.status, body), { status });
     };
   assert.deepEqual(
     await assertReleaseCandidateOnMain(
@@ -420,8 +421,8 @@ test('a release-candidate ref is admitted only for its own commit while it is on
       /not on main/
     );
   await assert.rejects(
-    assertReleaseCandidateOnMain(env, compare({}, false, 404)),
-    /ancestry check failed \(404\)/
+    assertReleaseCandidateOnMain(env, compare({}, 404)),
+    /HTTP 404/
   );
   await assert.rejects(
     assertReleaseCandidateOnMain({ ...env, GH_TOKEN: '' }, compare({})),

@@ -9,12 +9,18 @@ import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { TASKS_WORKER } from './tasks-cf-upload.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 
-export function requireTasksForward({ previousSha, sourceSha, gh }) {
-  requireForwardRelease({
+export function requireTasksForward({
+  previousSha,
+  sourceSha,
+  token,
+  fetcher,
+}) {
+  return requireForwardRelease({
     live: previousSha,
     source: sourceSha,
     release: true,
-    gh,
+    token,
+    fetcher,
   });
 }
 

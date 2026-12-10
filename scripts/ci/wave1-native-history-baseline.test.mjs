@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
+  compareSummary,
+  refusedCompareFixtures,
+} from './github-compare-test-fixtures.mjs';
+import {
   markerVersionFingerprint,
   needsOwnerBaseline,
   ownerBaselineOutcome,
@@ -104,19 +108,20 @@ function fixture({
         message: JSON.stringify(marker),
       });
     if (url.pathname.endsWith('/compare/' + servingSha + '...' + sha))
-      return Response.json({
-        status: 'ahead',
-        base_commit: { sha: servingSha },
-        merge_base_commit: { sha: servingSha },
-        ...comparison,
-        ...(url.searchParams.get('page') === '2'
-          ? {}
-          : {
-              files: [
-                { filename: 'large.diff', patch: '+'.repeat(1024 * 1024) },
-              ],
-            }),
-      });
+      return Response.json(
+        compareSummary(comparison.status ?? 'ahead', {
+          base_commit: { sha: servingSha },
+          merge_base_commit: { sha: servingSha },
+          ...comparison,
+          ...(url.searchParams.get('page') === '2'
+            ? {}
+            : {
+                files: [
+                  { filename: 'large.diff', patch: '+'.repeat(1024 * 1024) },
+                ],
+              }),
+        })
+      );
     if (url.pathname.endsWith('/actions/runs/' + cutoffRun)) {
       const original = [...runs, ...planner].find(
         (run) => run.id === cutoffRun
@@ -337,8 +342,32 @@ for (const [name, comparison] of [
 ]) {
   test(`the owner baseline refuses a comparison with ${name}`, async () => {
     const h = fixture({ comparison });
-    await assert.rejects(h.run(), baselineError('non-ancestor'));
+    await assert.rejects(
+      h.run(),
+      name === 'unknown status'
+        ? /Invalid GitHub compare summary/u
+        : baselineError('non-ancestor')
+    );
     assert.equal(h.jobReads().length, 0);
+  });
+}
+
+for (const { name, response, error } of refusedCompareFixtures) {
+  test(`owner history baseline refuses ${name}`, async () => {
+    const h = fixture({
+      intercept: (url) =>
+        url.pathname.includes('/compare/')
+          ? response(
+              compareSummary('ahead', {
+                base_commit: { sha: servingSha },
+                merge_base_commit: { sha: servingSha },
+              })
+            )
+          : undefined,
+    });
+    await assert.rejects(h.run(), error);
+    assert.equal(h.jobReads().length, 0);
+    assert.equal(h.reads.filter((url) => url.includes('/compare/')).length, 1);
   });
 }
 

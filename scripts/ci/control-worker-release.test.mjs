@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import {
-  COMPARE_FIELDS,
   releaseVersionSha,
   requireForwardRelease,
 } from './control-worker-release.mjs';
@@ -26,50 +26,51 @@ test('control Worker requires one recognized exact source stamp', () => {
   );
 });
 
-test('an independent release cannot overwrite an unverified, newer or divergent revision', () => {
+test('an independent release cannot overwrite an unverified, newer or divergent revision', async () => {
   for (const status of ['behind', 'diverged']) {
-    assert.throws(
+    await assert.rejects(
       () =>
         requireForwardRelease({
           live: prior,
           source,
           release: true,
-          gh: () => ({ status }),
+          token: 'fixture-token',
+          fetcher: () => Response.json(compareSummary(status)),
         }),
       /downgrade/
     );
   }
-  assert.throws(
+  await assert.rejects(
     () => requireForwardRelease({ live: null, source, release: true }),
     /identify/
   );
-  assert.doesNotThrow(() =>
+  await assert.doesNotReject(() =>
     requireForwardRelease({
       live: prior,
       source,
       release: true,
-      gh: () => ({ status: 'ahead' }),
+      token: 'fixture-token',
+      fetcher: () => Response.json(compareSummary('ahead')),
     })
   );
 });
 
-test('the forward-release check requests the compare page without file patches', () => {
+test('the forward-release check requests the compare page without file patches', async () => {
   let requested;
-  requireForwardRelease({
+  await requireForwardRelease({
     live: prior,
     source,
     release: true,
-    gh: (args) => {
-      requested = args;
-      return { status: 'ahead', ahead_by: 3, behind_by: 0 };
+    token: 'fixture-token',
+    fetcher: (url, init) => {
+      requested = { url, init };
+      return Response.json(compareSummary('ahead', { ahead_by: 3 }));
     },
   });
-  assert.deepEqual(requested, [
-    'api',
-    `repos/tutur3u/platform/compare/${prior}...${source}?per_page=1&page=2`,
-    '--jq',
-    COMPARE_FIELDS,
-  ]);
-  assert.doesNotMatch(COMPARE_FIELDS, /files|commits/);
-  assert.match(COMPARE_FIELDS, /status: \.status/);
+  assert.equal(
+    requested.url,
+    `https://api.github.com/repos/tutur3u/platform/compare/${prior}...${source}?per_page=1&page=2`
+  );
+  assert.equal(requested.init.redirect, 'error');
+  assert.equal(requested.init.headers.Authorization, 'Bearer fixture-token');
 });

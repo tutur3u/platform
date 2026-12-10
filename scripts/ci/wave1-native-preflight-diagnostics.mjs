@@ -1,3 +1,4 @@
+import { CompareHttpError } from './github-compare-summary.mjs';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -23,6 +24,7 @@ const workerReads = new Map([
   ['subdomain', 'Cloudflare Workers subdomain settings'],
 ]);
 const sourceFiles = new Set([
+  'github-compare-summary.mjs',
   'production-serving-topology.ts',
   'wave1-cf-output.mjs',
   'wave1-cf-publisher.mjs',
@@ -155,6 +157,7 @@ function assertionType(value) {
 }
 
 function observedHttpStatus(error, check) {
+  if (error instanceof CompareHttpError) return `HTTP ${error.status}`;
   if (error?.code !== 'ERR_ASSERTION' || error.generatedMessage !== false)
     return;
   const observation =

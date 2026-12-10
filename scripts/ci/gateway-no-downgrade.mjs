@@ -16,6 +16,11 @@
 //        GITHUB_OUTPUT (receives deploy=true|false and reason=<code>)
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  CompareHttpError,
+  compareUrl,
+  readGitHubCompare,
+} from './github-compare-summary.mjs';
 import { versionCommit } from './verify-cloudflare-web-production.mjs';
 
 const fullSha = /^[0-9a-f]{40}$/;
@@ -88,25 +93,18 @@ export async function githubCompare({
   const headSha = typeof head === 'string' && fullSha.test(head) ? head : '';
   if (!baseSha || !headSha)
     throw new Error('compare refs must be full commit SHAs');
-  const [owner, name] = slug.split('/');
-  const url = new URL(
-    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/compare/${baseSha}...${headSha}`
-  );
-  url.searchParams.set('per_page', '1');
-  url.searchParams.set('page', '2');
-  const response = await fetchImpl(url, {
-    redirect: 'error',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    signal: AbortSignal.timeout(20_000),
-  });
-  // A commit GitHub does not know cannot be related: fail closed.
-  if (response.status === 404) return null;
-  if (!response.ok)
-    throw new Error(`GitHub compare failed with HTTP ${response.status}`);
-  return (await response.json())?.status ?? null;
+  const url = compareUrl(slug, baseSha, headSha);
+  try {
+    const comparison = await readGitHubCompare(url, {
+      token,
+      fetcher: fetchImpl,
+    });
+    return comparison.status;
+  } catch (error) {
+    // A commit GitHub does not know cannot be related.
+    if (error instanceof CompareHttpError && error.status === 404) return null;
+    throw error;
+  }
 }
 
 export async function evaluate({

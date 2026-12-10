@@ -20,14 +20,20 @@ export function realtimeVersion(message) {
   return match ? { source: match[1], run: match[2], attempt: match[3] } : null;
 }
 
-export function requireFullRealtimeForward({ current, source, gh }) {
+export function requireFullRealtimeForward({
+  current,
+  source,
+  token,
+  fetcher,
+}) {
   // Existing unlabeled versions predate independent publication. Every
   // standalone publication carries the canonical source label.
-  requireForwardRelease({
+  return requireForwardRelease({
     live: realtimeVersion(current.message)?.source ?? current.source,
     source,
     release: false,
-    gh,
+    token,
+    fetcher,
   });
 }
 
@@ -52,7 +58,7 @@ async function main(mode, env) {
   const file = join(env.RUNNER_TEMP, 'meet-release-realtime-preflight.json');
   if (mode === 'full-preimage') {
     const current = await currentVersion('meet-realtime', env);
-    requireFullRealtimeForward({ current, source: env.SOURCE_SHA });
+    await requireFullRealtimeForward({ current, source: env.SOURCE_SHA });
     writeFileSync(
       join(env.RUNNER_TEMP, 'meet-release-realtime-activation.json'),
       JSON.stringify({
@@ -67,7 +73,7 @@ async function main(mode, env) {
     requireMainDispatchPin(env, env.SOURCE_SHA);
     const { version, message } = await currentVersion('meet-realtime', env);
     const current = realtimeVersion(message);
-    requireForwardRelease({
+    await requireForwardRelease({
       live: current?.source,
       source: env.SOURCE_SHA,
       release: true,

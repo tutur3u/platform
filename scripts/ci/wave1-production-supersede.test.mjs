@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import { sourceRelation } from './wave1-production-supersede.mjs';
 
 const env = { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_TOKEN: 'fixture' };
@@ -25,23 +26,29 @@ for (const [name, status, ahead, behind, mergeBase, secondPageCommits] of [
         requests.push(url);
         assert.equal(method, 'GET');
         const secondPage = new URL(url).searchParams.get('page') === '2';
-        return Response.json({
-          status,
-          base_commit: { sha: base },
-          merge_base_commit: { sha: mergeBase },
-          ahead_by: ahead,
-          behind_by: behind,
-          total_commits: ahead,
-          commits: secondPage ? secondPageCommits : [{ sha: head }],
-          // The page-1 mutant must trip the real bounded reader.
-          ...(secondPage
-            ? {}
-            : {
-                files: [
-                  { filename: 'large.diff', patch: '+'.repeat(responseLimit) },
-                ],
-              }),
-        });
+        return Response.json(
+          {
+            status,
+            base_commit: { sha: base },
+            merge_base_commit: { sha: mergeBase },
+            ahead_by: ahead,
+            behind_by: behind,
+            total_commits: ahead,
+            commits: secondPage ? secondPageCommits : [{ sha: head }],
+            // The page-1 mutant must trip the real bounded reader.
+            ...(secondPage
+              ? {}
+              : {
+                  files: [
+                    {
+                      filename: 'large.diff',
+                      patch: '+'.repeat(responseLimit),
+                    },
+                  ],
+                }),
+          },
+          { headers: { Link: '<https://fixture.invalid/?page=1>; rel="prev"' } }
+        );
       },
     });
     assert.equal(actual, status);
@@ -52,7 +59,7 @@ for (const [name, status, ahead, behind, mergeBase, secondPageCommits] of [
 }
 
 test('a file-free source comparison refuses one byte over the 1 MiB cap', async () => {
-  const empty = JSON.stringify({ status: 'ahead', padding: '' });
+  const empty = JSON.stringify(compareSummary('ahead', { padding: '' }));
   const fits = responseLimit - Buffer.byteLength(empty);
   const relationWithPadding = (length) =>
     sourceRelation({
@@ -60,7 +67,7 @@ test('a file-free source comparison refuses one byte over the 1 MiB cap', async 
       base,
       head,
       fetcher: async () =>
-        Response.json({ status: 'ahead', padding: 'x'.repeat(length) }),
+        Response.json(compareSummary('ahead', { padding: 'x'.repeat(length) })),
     });
 
   assert.equal(await relationWithPadding(fits), 'ahead');

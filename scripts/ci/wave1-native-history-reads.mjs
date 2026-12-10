@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { readGitHubCompare } from './github-compare-summary.mjs';
 import { PublicationHistoryBudgetError } from './wave1-native-history-outcomes.mjs';
 import {
   GitHubSecondaryRateLimit,
@@ -68,6 +69,14 @@ export function historyReader({
         run((fetch) =>
           boundedJson(url, env.GITHUB_TOKEN, fetch, undefined, cap)
         )
+      ),
+    readCompare: (url) =>
+      transport.run((fetcher) =>
+        readGitHubCompare(url, {
+          token: env.GITHUB_TOKEN,
+          fetcher,
+          signal: cap,
+        })
       ),
     run,
     requireBudget: transport.requireBudget,

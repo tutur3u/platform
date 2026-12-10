@@ -97,13 +97,37 @@ test('an unknown status on comparison page 2 is diagnosed and refuses before upl
         return Response.json({ status: 'unknown' });
       },
     }),
-    /Unknown production source relation/u
+    /Invalid GitHub compare summary/u
   );
   assert.equal(comparison.search, '?per_page=1&page=2');
   const failure = p.readFailure();
   assert.equal(failure.check, 'GitHub publication source comparison');
   assert.equal(failure.target, 'tuturuuu-calendar');
   assert.doesNotMatch(p.publicOutput(), /\/compare\/|per_page=/u);
+  assert.equal(p.state.writes, 0);
+});
+
+test('a partial serving comparison is diagnosed and refuses before upload', async (t) => {
+  const p = preflight(t);
+  p.state.liveSha = 'b'.repeat(40);
+  await assert.rejects(
+    p.run({
+      fetcher: (url, options) =>
+        url.includes('/compare/')
+          ? Response.json(
+              { status: 'behind' },
+              {
+                status: 206,
+                headers: { 'content-range': 'bytes 0-18/150' },
+              }
+            )
+          : p.fetcher(url, options),
+    }),
+    /HTTP 206/u
+  );
+  const failure = p.readFailure();
+  assert.equal(failure.check, 'GitHub publication source comparison');
+  assert.equal(failure.actual, 'HTTP 206');
   assert.equal(p.state.writes, 0);
 });
 

@@ -668,15 +668,15 @@ test('a later release proceeds after a restored failure on an unannotated baseli
     versions: [{ version_id: versionId, percentage: 100 }],
   };
   p.state.receipt.servingSha = earlierSha;
-  const baseline = await p.run();
   const { supersedingSha } = await import('./wave1-production-supersede.mjs');
   const result = await supersedingSha({
     env: { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_TOKEN: 'fixture' },
     sha,
     deployment: { versions: [{ version_id: versionId, percentage: 100 }] },
     readVersion: async () => ({ annotations: {} }),
-    baseline,
-    fetcher: async () => Response.json({ status: 'behind' }),
+    baseline: await p.run(),
+    fetcher: () =>
+      Response.json({ status: 'behind', ahead_by: 0, behind_by: 1 }),
   });
   assert.deepEqual(result, { live: earlierSha, newer: null });
 });

@@ -1,3 +1,4 @@
+import { compareSummary } from './github-compare-test-fixtures.mjs';
 import assert from 'node:assert/strict';
 import {
   existsSync,
@@ -192,7 +193,7 @@ export function setup(
       assert.equal(options.headers.Authorization, 'Bearer github-fixture');
       if (url.includes('/compare/')) {
         state.compares.push(url);
-        return Response.json({ status: state.compareStatus });
+        return Response.json(compareSummary(state.compareStatus));
       }
       if (url.includes('/artifacts?'))
         return Response.json({ total_count: 0, artifacts: [] });

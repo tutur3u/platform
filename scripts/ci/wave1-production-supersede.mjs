@@ -5,7 +5,7 @@
 // upload that wrote it, the attempt refuses instead of guessing.
 import assert from 'node:assert/strict';
 import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
-import { boundedJson } from './wave1-native-publish.mjs';
+import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
 
 const fullSha = /^[a-f0-9]{40}$/;
 
@@ -30,15 +30,18 @@ export async function sourceRelation({
   fetcher,
   observeRead = (_url, operation) => operation(),
 }) {
-  const url = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`;
-  return observeRead(url, async () => {
-    const comparison = await boundedJson(url, env.GITHUB_TOKEN, fetcher);
-    assert.ok(
-      ['ahead', 'behind', 'identical', 'diverged'].includes(comparison.status),
-      'Unknown production source relation'
-    );
-    return comparison.status;
-  });
+  const url = compareUrl(env.GITHUB_REPOSITORY, base, head);
+  return observeRead(
+    url,
+    async () => {
+      const comparison = await readGitHubCompare(url, {
+        token: env.GITHUB_TOKEN,
+        fetcher,
+      });
+      return comparison.status;
+    },
+    'HTTP 200 with a complete GitHub compare summary'
+  );
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   verifySealedFamily,
 } from './web-vinext-sealed-artifact.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
+import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
 import {
   acceptLeftoversInput,
   formatAcceptLeftovers,
@@ -79,13 +80,16 @@ function assertPublishRef(sha, branch, gh = ghCli) {
   );
 }
 
-function assertLiveAncestor(live, source, gh = ghCli) {
+export async function assertLiveAncestor(
+  live,
+  source,
+  { token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN, fetcher } = {}
+) {
   assertSha(live);
   assertSha(source);
-  const comparison = gh([
-    'api',
-    `${REPO}/compare/${live}...${source}?per_page=1&page=2`,
-  ]);
+  assert.ok(token, 'GitHub credential required for Web source comparison');
+  const url = compareUrl('tutur3u/platform', live, source);
+  const comparison = await readGitHubCompare(url, { token, fetcher });
   assert.ok(
     comparison.status === 'ahead' || comparison.status === 'identical',
     'Candidate would replace a newer or divergent live source'
@@ -376,7 +380,7 @@ export async function publishFamilies(
       status(state, 'reading-preimage');
       const before = await provider.snapshot(state.target);
       state.before = before;
-      checkLiveSource?.(before.sha, plan.sha);
+      await checkLiveSource?.(before.sha, plan.sha);
       state.evidence.preimage = {
         version: before.version.id,
         deployment: before.deployment.id,

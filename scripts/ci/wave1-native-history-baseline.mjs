@@ -1,4 +1,5 @@
 import pins from './wave1-native-history-baseline-pins.json' with { type: 'json' };
+import { compareUrl } from './github-compare-summary.mjs';
 import { dispatchWorkflow } from './wave1-native-history-app.mjs';
 import { receiptVersionKey } from './wave1-native-publication-receipt.mjs';
 import { servingVersionId } from './wave1-production-supersede.mjs';
@@ -83,6 +84,7 @@ export async function readOwnerBaseline({
   worker,
   sha,
   read,
+  readCompare,
   observeRead,
   baselinePins = pins,
   requireOwnerBaseline = false,
@@ -164,11 +166,11 @@ export async function readOwnerBaseline({
   );
 
   // GitHub includes file patches only on page 1. The ancestry proof uses summary fields.
-  const compare = `${base}/compare/${marker.servingSha}...${sha}?per_page=1&page=2`;
+  const compare = compareUrl(repository, marker.servingSha, sha);
   await observeRead(
     compare,
     async () => {
-      const relation = await read(compare);
+      const relation = await readCompare(compare);
       requireBaseline(
         ['ahead', 'identical'].includes(relation?.status) &&
           relation.base_commit?.sha === marker.servingSha &&
