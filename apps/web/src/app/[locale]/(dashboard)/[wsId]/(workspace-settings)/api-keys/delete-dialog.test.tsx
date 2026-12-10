@@ -120,10 +120,13 @@ describe('API key delete dialog', () => {
     expect(mocks.toast.success).toHaveBeenCalledWith('delete_success');
   });
 
-  it('treats a missing key on retry as removed', async () => {
-    fetchMock
-      .mockResolvedValueOnce(pending())
-      .mockResolvedValueOnce(respond(404, { message: 'API key not found' }));
+  it("treats the delete handler's absence answer on retry as removed", async () => {
+    fetchMock.mockResolvedValueOnce(pending()).mockResolvedValueOnce(
+      respond(404, {
+        message: 'API key not found',
+        code: 'WORKSPACE_API_KEY_NOT_FOUND',
+      })
+    );
     renderDialog();
     click('delete_key');
 
@@ -137,4 +140,35 @@ describe('API key delete dialog', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'a JSON body without the code',
+      () => respond(404, { error: 'Not found' }),
+    ],
+    ['a plain text body', () => new Response('Not Found', { status: 404 })],
+  ])(
+    'keeps the pending state on a 404 that is not from the delete handler: %s',
+    async (_label, unrelated) => {
+      fetchMock
+        .mockResolvedValueOnce(pending())
+        .mockResolvedValueOnce(unrelated());
+      renderDialog();
+      click('delete_key');
+
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'retry_removal' })
+        ).toBeEnabled()
+      );
+      click('retry_removal');
+
+      await waitFor(() => expect(mocks.toast.error).toHaveBeenCalled());
+      expect(mocks.toast.success).not.toHaveBeenCalled();
+      expect(onOpenChange).not.toHaveBeenCalled();
+      expect(
+        screen.getByText('delete_pending_description')
+      ).toBeInTheDocument();
+    }
+  );
 });

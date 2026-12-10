@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const KEY_ID = '5a000000-0000-4000-8000-0000000000b1';
 const WS_ID = '5a000000-0000-4000-8000-0000000000a1';
 
+const ABSENT_BODY = {
+  message: 'API key not found',
+  code: 'WORKSPACE_API_KEY_NOT_FOUND',
+};
+
 type DbError = { code: string; message: string; details?: string } | null;
 type KeyResult = {
   data: { id: string; key_hash: string | null } | null;
@@ -133,10 +138,11 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect(mocks.updateCalls).toHaveLength(0);
   });
 
-  it('returns 404 when the key does not exist in the workspace', async () => {
+  it('returns 404 with the absence code when the key does not exist in the workspace', async () => {
     mocks.deleteResult = { data: null, error: null };
     const response = await callDelete();
     expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(ABSENT_BODY);
   });
 
   it('returns the access denial without touching the database', async () => {
@@ -190,6 +196,24 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect([...(mocks.updateCalls[0]?.filters ?? [])].sort()).toEqual(expected);
   });
 
+  it('does not answer 202 when the revoke write returns a row that still has its hash', async () => {
+    mocks.deleteResult = {
+      data: null,
+      error: { code: '57014', message: 'canceling statement' },
+    };
+    const stillUsable = {
+      data: { id: KEY_ID, key_hash: 'salt:hash' },
+      error: null,
+    };
+    mocks.updateResult = stillUsable;
+    mocks.readResult = stillUsable;
+
+    const response = await callDelete();
+
+    expect(response.status).toBe(503);
+    expect((await response.json()).revoked).toBe(false);
+  });
+
   describe('when the revoke write matches no row', () => {
     beforeEach(() => {
       mocks.deleteResult = {
@@ -202,7 +226,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     it('answers 404 without claiming revocation when the row is gone', async () => {
       const response = await callDelete();
       expect(response.status).toBe(404);
-      expect(await response.json()).toEqual({ message: 'API key not found' });
+      expect(await response.json()).toEqual(ABSENT_BODY);
       expect([...(mocks.readCalls[0]?.filters ?? [])].sort()).toEqual(
         [`id=${KEY_ID}`, `ws_id=${WS_ID}`].sort()
       );
