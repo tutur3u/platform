@@ -1,0 +1,279 @@
+// Routes that authenticate by something other than a signed-in permission check:
+// public by design, or a service credential. Each entry pins the route file, and
+// the module holding its logic when the route only wires it up, by SHA-256. An
+// edit to a pinned file flags the route for another review.
+const REVIEWED_PUBLIC_ROUTES = {
+  'apps/docs-app/src/app/api/auth/refresh-app-session/route.ts': {
+    digest: 'ba5102fd875bae15c290d3b2a756063940ca14f81e102b33e1fada8fc05a0d43',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by the refresh token it renews.',
+    returns: 'A renewed app session for the token owner.',
+  },
+  'apps/docs-app/src/app/api/auth/verify-app-token/route.ts': {
+    digest: '786c3cdd4e14edab873042c50edd94c80fe16ed323020c56e3b869d4673f0419',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
+    returns: 'An app session for the token owner.',
+  },
+  'apps/docs-app/src/app/api/build-info/route.ts': {
+    digest: '1b4143453b56917d14137f7787abe8442d76e5d9dc4f79cc0976f7b094ef352a',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason: 'Public build metadata via createBuildInfoHandler.',
+    returns: 'App version, commit and release metadata.',
+  },
+  'apps/mail/src/app/api/v1/mail/admin/redeliver/route.ts': {
+    digest: '06bf46780f42d05ead1bc22f06347dabf376a98cb7744557cc0b0e7bb09bd241',
+    also: {
+      'apps/mail/src/lib/mail/redelivery/redeliver.ts':
+        '339e333736ac513d1021cfeb5a76d7180f951f9201785dbc2e3d01330e591e39',
+    },
+    reason:
+      'CLI bearer session under the account MFA policy, and a fresh MFA proof to apply. The database function mail_redelivery_target checks that the actor is a mail admin.',
+    returns: 'The outcome of one catch-all redelivery or its dry run.',
+  },
+  'apps/meet/src/app/api/meet-call/chat-upload-deletes/route.ts': {
+    digest: '6998186414d586b7403bd5f5e26c2aa15463192be2b5409ae5379dfc939985cd',
+    also: {
+      'packages/meet-core/src/features/call/server/chat-upload-cleanup.ts':
+        '4cbf19882f72531b5dcda19ae182e090ff55eec39a2f891e03819e2cbda92be2',
+      'packages/meet-core/src/routes/api/meet-call/chat-upload-deletes/route.ts':
+        '989c2a3f6b085b8c3660475b7f3696eb33e53a9a97a0e255e0d5fd1657da17ff',
+    },
+    reason: 'Authenticated by the room service bearer credential.',
+    returns: 'Which queued chat uploads were deleted.',
+  },
+  'apps/sheets/src/app/api/auth/refresh-app-session/route.ts': {
+    digest: '2adf886cd412aa8995c6faa0ebc2c01bda7178b4eeae08a8ae580cea1f03069d',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by the refresh token it renews.',
+    returns: 'A renewed app session for the token owner.',
+  },
+  'apps/sheets/src/app/api/auth/verify-app-token/route.ts': {
+    digest: '011b54bedb046a6e39c61c3c32e29ced933b9dcd7848a0c74942109217689615',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
+    returns: 'An app session for the token owner.',
+  },
+  'apps/sheets/src/app/api/build-info/route.ts': {
+    digest: 'b6821c26614f07866517c09f5e2f8c2c3b8d792a847b39715566406b23d22e66',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason: 'Public build metadata via createBuildInfoHandler.',
+    returns: 'App version, commit and release metadata.',
+  },
+  'apps/slides/src/app/api/auth/refresh-app-session/route.ts': {
+    digest: 'ef8ed4ecc798b3a084424a244f4295473509bf76e3367ef21d85f6a80482466e',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by the refresh token it renews.',
+    returns: 'A renewed app session for the token owner.',
+  },
+  'apps/slides/src/app/api/auth/verify-app-token/route.ts': {
+    digest: '370a8440f757e6db33a9ea72a49707e61839ab4a332d7bb02ecc28882d3d295f',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
+    returns: 'An app session for the token owner.',
+  },
+  'apps/slides/src/app/api/build-info/route.ts': {
+    digest: '8756c89c532fb9f0cd122de2cd777b336e61d641f2abdc8fdd617a450b57f5bf',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason: 'Public build metadata via createBuildInfoHandler.',
+    returns: 'App version, commit and release metadata.',
+  },
+  'apps/tasks/src/app/api/v1/webhooks/tasks/embedding/route.ts': {
+    digest: 'b7fd422a5e0b8f2f58b9ae401ede9c39a637fc438b0c88cf2b6066dc56ee09a4',
+    reason: 'Database webhook authenticated by the webhook secret header.',
+    returns: 'A status message and the task id.',
+  },
+  'apps/web/src/app/api/auth/callback/route.ts': {
+    digest: '55b3fe80235cedaa0aec39db8a16716a3da21919a8a605d0fe114cb3a0bd4dce',
+    reason: 'OAuth callback authenticated by the provider authorization code.',
+    returns: 'A sign-in redirect.',
+  },
+  'apps/web/src/app/api/cli/auth/remote/exchange/route.ts': {
+    digest: '921e926beacdd7c09ba00334b486ecbf59448d433609ee401be4f3aa9e7cc077',
+    also: {
+      'apps/web/src/lib/cli-sessions/remote-login-handlers.ts':
+        'a2ff16082543d254d884f055d1108f4af702218db2e9de746724d6784c0fe110',
+    },
+    reason:
+      'CLI sign-in authenticated by a short-lived, single-use bearer token. The exchange does not check which host redeems it.',
+    returns:
+      'A CLI session for the token owner, with their id, email and session label.',
+  },
+  'apps/web/src/app/api/v1/auth/app-token/exchange/route.ts': {
+    digest: '1b3b30bb1c6db8bc06807c3c25ba2907af01e879f026c74b503efcc2353df51d',
+    reason:
+      'External app token exchange that requires the app secret and one user credential: an app refresh token, or a cross-app token with a code verifier where PKCE applies.',
+    returns: 'An app session scoped to that app.',
+  },
+  'apps/web/src/app/api/v1/auth/app-token/introspect/route.ts': {
+    digest: 'b6e87ea6419cb8e25c2893c4c4ef4b555affd8fcb013dad49f62d121e9333bb0',
+    also: {
+      'apps/web/src/lib/auth/external-session-http.ts':
+        '137c128c236c8b89b20db24907396bf0ecd0a9fda7ace3d6fc295dfffdeb5460',
+    },
+    reason:
+      'External app session endpoint that requires both the app secret and a token issued to that app.',
+    returns:
+      'Whether the token is active; if so the user id, workspace, roles, authentication method, expiry and, within its scopes, the profile.',
+  },
+  'apps/web/src/app/api/v1/auth/app-token/revoke/route.ts': {
+    digest: 'a5086065b42946b06925f448edef884d064c4978e545cfca00c98d3293872e52',
+    also: {
+      'apps/web/src/lib/auth/external-session-http.ts':
+        '137c128c236c8b89b20db24907396bf0ecd0a9fda7ace3d6fc295dfffdeb5460',
+    },
+    reason:
+      'External app session endpoint that requires both the app secret and a token issued to that app.',
+    returns: 'The revocation result for the presented app token.',
+  },
+  'apps/web/src/app/api/v1/auth/app-token/userinfo/route.ts': {
+    digest: 'fcc354fb24060a222b483fa2f775e0c54a3aff7fd9d0123b062880ca6aa4147b',
+    also: {
+      'apps/web/src/lib/auth/external-session-http.ts':
+        '137c128c236c8b89b20db24907396bf0ecd0a9fda7ace3d6fc295dfffdeb5460',
+    },
+    reason:
+      'External app session endpoint that requires both the app secret and a token issued to that app.',
+    returns: 'The profile of the presented app session, within its scopes.',
+  },
+  'apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.ts': {
+    digest: '20530695b9799da7b6693f171a8225068e08fdd0975f1893c13bf28bdbddc7fc',
+    reason:
+      'Cross-app refresh authenticated by the refresh token; Worker-only target apps also need a redeem proof.',
+    returns: 'A renewed session for the token owner.',
+  },
+  'apps/web/src/app/api/v1/auth/cross-app-token/verify/route.ts': {
+    digest: 'cc4423dcc2dcbd9f9e405b41392b4f0761c143e6fb0d6002f0688d70588ed2bc',
+    reason:
+      'Cross-app sign-in authenticated by a single-use token; Worker-only target apps also need a code verifier and a redeem proof.',
+    returns: 'A session for the token owner.',
+  },
+  'apps/web/src/app/api/v1/meet/event-rooms/[slug]/join/route.ts': {
+    digest: '0a3c859dfc0b97c866326ee9c5f864aceb2ab3ebe1ab322ccdda4c2121902c6f',
+    reason:
+      'Event room entry: link-mode rooms admit anyone with the slug, other modes require a session.',
+    returns: 'Room slug, title, access mode, meeting id and call path.',
+  },
+  'apps/web/src/app/api/v1/realtime/docs/[operation]/route.ts': {
+    digest: '4eb4a2fcf8b90999129a0486de80afd8ba2684a0c660048f1df6fc69afa35ede',
+    reason:
+      'Realtime server call authenticated by a signed ticket scoped to one document.',
+    returns: 'Status code only.',
+  },
+  'apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts': {
+    digest: 'd84272fed282b4d6a9a94456e622580d48e7ddf439a31d37529ae8a8fb897336',
+    reason:
+      'Realtime server call authenticated by a signed ticket scoped to one document.',
+    returns: 'The stored revision.',
+  },
+  'apps/web/src/app/api/v1/realtime/meet/event-room-policy/route.ts': {
+    digest: '9d1fb249c49ddafb1b098c81cd84d55bd08414d6fd004f217f5814a1d4a6c0ec',
+    also: {
+      'packages/realtime/src/meet/event-room-policy-ticket.ts':
+        'bd5b5aa1d33919c5a2ded2c18bba73e47a3ab4adbc2e066e73dad84576c11763',
+    },
+    reason: 'Realtime server call authenticated by a signed policy ticket.',
+    returns: 'Status code only.',
+  },
+  'apps/web/src/app/api/v1/realtime/whiteboard/checkpoint/route.ts': {
+    digest: 'f6351345dea0c303c30e8cc7bd30130ab8d91d885e26b6dc203ed041196f3c02',
+    reason:
+      'Realtime server call authenticated by a signed ticket scoped to one board.',
+    returns:
+      "That board's elements, the ids of elements it preserves, and its update time.",
+  },
+  'apps/web/src/app/api/v1/wiki/share/exchange/route.ts': {
+    digest: '957c44931e90ae21819720fa764ea31ba2f8562355378dad2532b0a7d2a26bc1',
+    also: {
+      'apps/web/src/lib/wiki/public-share.ts':
+        '92225052ff0c8f45be7236d7599cd06bfbd0b2fe5a9c615f324330713270a36b',
+      'apps/web/src/lib/wiki/share-token.ts':
+        '6fb7be749640cd709e18b09e3292481780f0dfe5fcca79f79f428346bf518731',
+    },
+    reason:
+      'Share link exchange authenticated by the share token of one wiki space.',
+    returns: 'The reader URL of that space and a cookie scoped to it.',
+  },
+  'apps/web/src/legacy-api-routes/ai/generate/route.ts': {
+    digest: '3e4228601bd16fdffd648ae689c9672551cf9714f44e857cce52ada3ed13aad1',
+    also: {
+      'packages/ai/src/generate/route.ts':
+        'bc9dfb986bfefa12319e8583316490ae204542ed4e13e9829adb595e39e37fff',
+    },
+    reason: 'Authenticated by a workspace access key.',
+    returns:
+      "Model output with token usage and cost, billed to the key's workspace.",
+  },
+  'apps/web/src/legacy-api-routes/cli/auth/verify/route.ts': {
+    digest: 'd3820c288840c03eaf81c0bb72569c84b71414027ba9cdcbf14e2018753b8f39',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'CLI sign-in authenticated by a single-use cross-app token.',
+    returns: 'A CLI session for the token owner.',
+  },
+  'apps/web/src/legacy-api-routes/invite/[code]/route.ts': {
+    digest: '383ce9ae9f4b2d2e34cfdb5c070ad7c50e87851b86947748e514d86d537e5ba5',
+    reason:
+      'Invite landing page read by a 10-character random code under the anonymous rate limit; joining requires a session.',
+    returns:
+      'Workspace name and branding, member count, and seat status including the price per seat.',
+  },
+  'apps/wiki/src/app/api/auth/refresh-app-session/route.ts': {
+    digest: '239c7c083d0e7838187de264552cfd37b28fedb42979230f83f47fa8900754dc',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by the refresh token it renews.',
+    returns: 'A renewed app session for the token owner.',
+  },
+  'apps/wiki/src/app/api/auth/verify-app-token/route.ts': {
+    digest: '55e5dc5833107d9298bab8eb2ba590aa5d11b57bcfd9e453eac85c11a72c2a04',
+    also: {
+      'packages/auth/src/cross-app/server.ts':
+        '29c169090bc0a3dda440ff73fa28f1fed77bb2c25fdc5d5f0ab253f55a95055d',
+    },
+    reason: 'Sign-in exchange authenticated by a single-use cross-app token.',
+    returns: 'An app session for the token owner.',
+  },
+  'apps/wiki/src/app/api/build-info/route.ts': {
+    digest: '1461895ab890b867ce568d24a2db8ffd17eb2787937bb98a75bfaf66439558ca',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason: 'Public build metadata via createBuildInfoHandler.',
+    returns: 'App version, commit and release metadata.',
+  },
+};
+
+module.exports = { REVIEWED_PUBLIC_ROUTES };

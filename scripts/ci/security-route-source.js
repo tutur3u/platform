@@ -11,9 +11,14 @@ function regexAllowed(code) {
   return /[(,=:[!&|?{};+\-*%<>~^]$/.test(trimmed);
 }
 
+// Literals that denial checks test for, as in `'error' in auth`.
+const NAMED_LITERALS = new Set(['error', 'response']);
+
 // Blanks comments, string/regex literals and template text so that only
 // executable code remains; template `${}` expressions stay as code.
-function codeOnly(source) {
+// `namedLiterals` keeps the literals above as `__lit_<value>` tokens, and
+// `keepStrings` keeps quoted strings so that import specifiers survive.
+function codeOnly(source, { keepStrings = false, namedLiterals = false } = {}) {
   let out = '';
   let i = 0;
   const templateDepth = [];
@@ -33,12 +38,17 @@ function codeOnly(source) {
       continue;
     }
     if (ch === '"' || ch === "'") {
+      const start = i;
       i++;
       while (i < source.length && source[i] !== ch && source[i] !== '\n') {
         i += source[i] === '\\' ? 2 : 1;
       }
       i++;
-      out += ' 0 ';
+      const value = source.slice(start + 1, i - 1);
+      if (keepStrings) out += source.slice(start, i);
+      else if (namedLiterals && NAMED_LITERALS.has(value))
+        out += ` __lit_${value} `;
+      else out += ' 0 ';
       continue;
     }
     if (ch === '`' || (ch === '}' && templateDepth.at(-1) === braceDepth)) {

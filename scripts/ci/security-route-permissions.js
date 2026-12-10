@@ -3,6 +3,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { REVIEWED_PUBLIC_ROUTES } = require('./security-route-public-allowlist');
+const { everyMethodIsGuarded } = require('./security-route-verified-guards');
 const {
   codeOnly,
   isGeneratedLegacyWrapper,
@@ -22,7 +24,8 @@ const CALL_HELPERS = [
 // denial is returned: `if (denied) return denied;` for a Response-or-null
 // result, `if (!auth.ok) return auth.response;` for an `{ ok }` result,
 // `if (auth.response) return auth.response;` for a `{ response }` result, or
-// `if ('error' in auth) return auth.error;` / `if (auth.error) return auth.error;`.
+// `if (auth.error) return auth.error;`. This match is file-wide and blanks string
+// literals, so `'error' in auth` is recognized only by the per-method check.
 const ENFORCED_RESULT_HELPERS = [
   'authorizeCalendarEventManagement',
   'authorizeFleetPublisher',
@@ -51,6 +54,7 @@ const ENFORCED_RESULT_HELPERS = [
 // each pinned by exact file SHA-256 digest and a verified reason. Any edit to
 // a pinned file changes its digest and flags it for re-review.
 const PUBLIC_ROUTE_ALLOWLIST = {
+  ...REVIEWED_PUBLIC_ROUTES,
   'apps/calendar/src/app/api/v1/calendar/invitations/rsvp/route.ts': {
     digest: 'dd915fb1747b3309bab87579b99383671f565795a6c1c182174e06722878d02e',
     reason:
@@ -213,9 +217,18 @@ function missingPermissionHelper(source) {
 function routeIsGuarded(root, file, source, depth = 0) {
   if (depth === 0 && Object.hasOwn(PUBLIC_ROUTE_ALLOWLIST, file)) {
     const entry = PUBLIC_ROUTE_ALLOWLIST[file];
-    return Boolean(entry?.reason?.trim()) && entry.digest === digest(source);
+    return (
+      Boolean(entry?.reason?.trim()) &&
+      entry.digest === digest(source) &&
+      Object.entries(entry.also ?? {}).every(([target, pinned]) =>
+        matchesPin(root, target, pinned)
+      )
+    );
   }
   if (isGeneratedLegacyWrapper(root, file, source)) return true;
+  // The per-method check reads the route file itself, so it follows each export
+  // to the binding it names. Module-level following below cannot do that.
+  if (depth === 0 && everyMethodIsGuarded(root, file, source)) return true;
   const targets = reexportTargets(source);
   if (!targets) return !missingPermissionHelper(source);
   if (depth >= 3) return false;
@@ -229,6 +242,13 @@ function routeIsGuarded(root, file, source, depth = 0) {
 
 function digest(source) {
   return crypto.createHash('sha256').update(source).digest('hex');
+}
+function matchesPin(root, file, pinned) {
+  const absolute = path.join(root, file);
+  return (
+    fs.existsSync(absolute) &&
+    digest(fs.readFileSync(absolute, 'utf8')) === pinned
+  );
 }
 function inventory(root = process.cwd()) {
   const files = execFileSync(
