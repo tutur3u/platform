@@ -71,32 +71,53 @@ export function ticketAccess(
   return { ...current, viewerCursors: ticket.viewerCursors, revision };
 }
 
+const ACCESS_BODY_LIMIT = 8192;
+
+export async function readCollaborationAccess(
+  request: Request,
+  ticket: CollaborationTicket
+) {
+  if (request.method !== 'POST' || ticket.role !== 'owner')
+    return new Response(null, { status: 403 });
+  if (Number(request.headers.get('Content-Length') ?? 0) > ACCESS_BODY_LIMIT)
+    return new Response(null, { status: 413 });
+  if (!request.body) return new Response(null, { status: 400 });
+
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let raw = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > ACCESS_BODY_LIMIT) {
+        void reader.cancel().catch(() => undefined);
+        return new Response(null, { status: 413 });
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    return collaborationAccessBody.parse(JSON.parse(raw + decoder.decode()));
+  } catch {
+    return new Response(null, { status: 400 });
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 /**
  * Applies a signed server push. Sockets of revoked editors drop to viewer at
  * once instead of at their next ticket refresh, and their earlier tickets stop
  * granting edit. A push older than the stored revision still demotes its
  * revoked editors, but cannot roll back the viewer-cursor switch.
  */
-export async function applyCollaborationAccess(
-  request: Request,
-  ticket: CollaborationTicket,
+export function applyCollaborationAccess(
+  parsed: { downgrade: string[]; viewerCursors: boolean; revision: number },
   sockets: WebSocket[],
   current?: CollaborationAccess,
   now = Date.now()
-): Promise<{ response: Response; access?: CollaborationAccess }> {
-  if (request.method !== 'POST' || ticket.role !== 'owner')
-    return { response: new Response(null, { status: 403 }) };
-  if (Number(request.headers.get('Content-Length') ?? 0) > 8192)
-    return { response: new Response(null, { status: 413 }) };
-  const raw = await request.text();
-  if (raw.length > 8192)
-    return { response: new Response(null, { status: 413 }) };
-  let parsed: { downgrade: string[]; viewerCursors: boolean; revision: number };
-  try {
-    parsed = collaborationAccessBody.parse(JSON.parse(raw));
-  } catch {
-    return { response: new Response(null, { status: 400 }) };
-  }
+) {
   const stale =
     current?.revision !== undefined && parsed.revision < current.revision;
   const revokedAt = pruneRevocations({ ...current?.revokedAt }, now);

@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { serializeJsonHeader } from '../../../packages/realtime/src/core/json-header';
 import { signRealtimePayload } from '../../../packages/realtime/src/core/token';
 import {
-  applyCollaborationAccess,
+  applyCollaborationAccess as applyAccess,
+  readCollaborationAccess,
+  type CollaborationAccess,
   effectiveTicket,
   REJECTED_UPDATE,
   ticketAccess,
@@ -71,6 +73,18 @@ function push(body: unknown, role: CollaborationTicket['role'] = 'owner') {
     }),
     ticket: ticket(EDITOR, role, 'access'),
   };
+}
+
+async function applyCollaborationAccess(
+  request: Request,
+  signed: CollaborationTicket,
+  sockets: WebSocket[],
+  current?: CollaborationAccess,
+  now?: number
+) {
+  const body = await readCollaborationAccess(request, signed);
+  if (body instanceof Response) return { response: body, access: undefined };
+  return applyAccess(body, sockets, current, now);
 }
 
 describe('collaboration access push', () => {
@@ -201,6 +215,127 @@ describe('collaboration access handoff', () => {
         viewerCursors: false,
         revokedAt: { [EDITOR]: expect.any(Number) },
       },
+    });
+  });
+});
+
+function accessRoom(
+  put: (key: string, value: { access: CollaborationAccess }) => Promise<void>
+) {
+  const owner = ticket(EDITOR, 'owner', 'access');
+  const sockets: ReturnType<typeof socket>[] = [];
+  const room = new CollaborationRoomDurableObject(
+    {
+      storage: {
+        get: async (key: string) => (key === 'metadata' ? owner : undefined),
+        put,
+      },
+      getWebSockets: () => [...sockets],
+      blockConcurrencyWhile: (run: () => Promise<void>) => run(),
+    } as unknown as DurableObjectState,
+    {
+      COLLABORATION_ROOM: {} as DurableObjectNamespace,
+      MEET_REALTIME_TOKEN_SECRET: randomUUID(),
+    }
+  );
+  return {
+    sockets,
+    push(body: BodyInit) {
+      return room.fetch(
+        new Request('https://realtime.test/collaboration/access', {
+          method: 'POST',
+          headers: { 'x-collaboration-ticket': serializeJsonHeader(owner) },
+          body,
+        })
+      );
+    },
+  };
+}
+
+describe('concurrent collaboration access pushes', () => {
+  it('serializes overlapping writes and persists both revocations', async () => {
+    const firstWrite = Promise.withResolvers<void>();
+    const finishWrite = Promise.withResolvers<void>();
+    const writes: CollaborationAccess[] = [];
+    let started = 0;
+    const room = accessRoom(async (_key, { access }) => {
+      const snapshot = structuredClone(access);
+      if (++started === 1) {
+        firstWrite.resolve();
+        await finishWrite.promise;
+      }
+      writes.push(snapshot);
+    });
+    const first = room.push(
+      JSON.stringify({ downgrade: [EDITOR], viewerCursors: true, revision: 1 })
+    );
+    await firstWrite.promise;
+    const second = room.push(
+      JSON.stringify({ downgrade: [KEPT], viewerCursors: false, revision: 2 })
+    );
+    try {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(started).toBe(1);
+    } finally {
+      finishWrite.resolve();
+      await Promise.all([first, second]);
+    }
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual({
+      revision: 2,
+      viewerCursors: false,
+      revokedAt: { [EDITOR]: expect.any(Number), [KEPT]: expect.any(Number) },
+    });
+  });
+
+  it('demotes an editor socket admitted while the access body is being read', async () => {
+    const reading = Promise.withResolvers<void>();
+    const joined = Promise.withResolvers<void>();
+    const writes: CollaborationAccess[] = [];
+    const room = accessRoom(async (_key, { access }) => {
+      writes.push(structuredClone(access));
+    });
+    const editor = socket(EDITOR, 'editor');
+    const pending = room.push(
+      new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            reading.resolve();
+            await joined.promise;
+            controller.enqueue(
+              new TextEncoder().encode(
+                JSON.stringify({
+                  downgrade: [EDITOR],
+                  viewerCursors: false,
+                  revision: 2,
+                })
+              )
+            );
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 }
+      )
+    );
+    await reading.promise;
+    try {
+      room.sockets.push(editor);
+      const newer = await room.push(
+        JSON.stringify({ downgrade: [KEPT], viewerCursors: true, revision: 3 })
+      );
+      expect(newer.status).toBe(200);
+    } finally {
+      joined.resolve();
+    }
+    expect(await (await pending).json()).toEqual({
+      downgraded: 1,
+      stale: true,
+    });
+    expect(editor.attachment.ticket.role).toBe('viewer');
+    expect(writes.at(-1)).toEqual({
+      revision: 3,
+      viewerCursors: true,
+      revokedAt: { [EDITOR]: expect.any(Number), [KEPT]: expect.any(Number) },
     });
   });
 });
@@ -337,17 +472,40 @@ describe('ordering and replay', () => {
     ).toBe(413);
   });
 
-  it('refuses an oversize push without a declared content length', async () => {
-    const { ticket: signed } = push({});
-    const request = new Request('https://realtime.test/collaboration/access', {
-      method: 'POST',
-      body: ' '.repeat(8193),
-    });
-    expect(request.headers.has('Content-Length')).toBe(false);
-    expect(
-      (await applyCollaborationAccess(request, signed, [])).response.status
-    ).toBe(413);
-  });
+  it.each([undefined, '1'])(
+    'stops reading an oversize stream with Content-Length %s',
+    async (length) => {
+      const { ticket: signed } = push({});
+      const chunk = new TextEncoder().encode('é'.repeat(2049));
+      let pulls = 0;
+      let cancelled = false;
+      const request = new Request(
+        'https://realtime.test/collaboration/access',
+        {
+          method: 'POST',
+          headers: length ? { 'Content-Length': length } : {},
+          body: new ReadableStream<Uint8Array>(
+            {
+              pull(controller) {
+                if (++pulls <= 2) controller.enqueue(chunk);
+                else controller.close();
+              },
+              cancel() {
+                cancelled = true;
+              },
+            },
+            { highWaterMark: 0 }
+          ),
+        }
+      );
+      expect(request.headers.get('Content-Length')).toBe(length ?? null);
+      const response = await readCollaborationAccess(request, signed);
+      expect(response).toBeInstanceOf(Response);
+      expect((response as Response).status).toBe(413);
+      expect(pulls).toBe(2);
+      expect(cancelled).toBe(true);
+    }
+  );
 });
 
 describe('policy carried by seed and join tickets', () => {

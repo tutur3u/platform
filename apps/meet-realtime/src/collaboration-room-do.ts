@@ -28,6 +28,7 @@ import {
   type CollaborationAccess,
   effectiveTicket,
   ticketAccess,
+  readCollaborationAccess,
   REJECTED_UPDATE,
   visiblePresence,
 } from './collaboration-access';
@@ -85,6 +86,7 @@ export class CollaborationRoomDurableObject implements DurableObject {
   private dirty = false;
   private checkpointing: Promise<void> | null = null;
   private alarmInFlight: Promise<void> | null = null;
+  private accessPush: Promise<unknown> = Promise.resolve();
   private runnerIngestion: Promise<unknown> = Promise.resolve();
   constructor(
     private state: DurableObjectState,
@@ -159,19 +161,23 @@ export class CollaborationRoomDurableObject implements DurableObject {
     if (ticket.kind === 'mira-code')
       return this.programmingMira(request, ticket);
     if (ticket.kind === 'access') {
-      const sockets = this.state.getWebSockets();
-      const applied = await applyCollaborationAccess(
-        request,
-        ticket,
-        sockets,
-        this.metadata.access
-      );
-      if (applied.access) {
-        this.metadata.access = applied.access;
-        await this.state.storage.put('metadata', this.metadata);
+      // An unfinished body must not hold up a revocation whose body is ready.
+      const body = await readCollaborationAccess(request, ticket);
+      if (body instanceof Response) return body;
+      const push = this.accessPush.then(async () => {
+        const metadata = this.metadata!;
+        const { access, response } = applyCollaborationAccess(
+          body,
+          this.state.getWebSockets(),
+          metadata.access
+        );
+        metadata.access = access;
+        await this.state.storage.put('metadata', metadata);
         this.broadcastPresence();
-      }
-      return applied.response;
+        return response;
+      });
+      this.accessPush = push.catch(() => undefined);
+      return push;
     }
     if (ticket.kind === 'runner-files') {
       const ingestion = this.runnerIngestion.then(() =>
@@ -196,8 +202,9 @@ export class CollaborationRoomDurableObject implements DurableObject {
       return new Response('Room full', { status: 429 });
     const pair = new WebSocketPair();
     const connectionId = crypto.randomUUID();
+    await this.applyTicketPolicy(ticket);
     pair[1].serializeAttachment({
-      ticket: await this.admitTicket(ticket),
+      ticket: effectiveTicket(ticket, this.metadata.access),
       connectionId,
       windowAt: Date.now(),
       messages: 0,
@@ -273,7 +280,8 @@ export class CollaborationRoomDurableObject implements DurableObject {
           socket.close(1008, 'Invalid refresh');
           return;
         }
-        attachment.ticket = await this.admitTicket(next.data);
+        await this.applyTicketPolicy(next.data);
+        attachment.ticket = effectiveTicket(next.data, this.metadata!.access);
         attachment.presence.displayName = next.data.displayName;
         socket.serializeAttachment(attachment);
         await this.scheduleAlarm();
@@ -313,16 +321,14 @@ export class CollaborationRoomDurableObject implements DurableObject {
     }
   }
   /**
-   * The ticket a socket acts with: it refreshes the room's cursor switch when
-   * newer, and an editor ticket older than its holder's revocation is viewer.
+   * Refreshes the room's cursor switch when the ticket carries a newer policy.
    */
-  private async admitTicket(ticket: CollaborationTicket) {
+  private async applyTicketPolicy(ticket: CollaborationTicket) {
     const access = ticketAccess(this.metadata!.access, ticket);
     if (access !== this.metadata!.access) {
       this.metadata!.access = access;
       await this.state.storage.put('metadata', this.metadata);
     }
-    return effectiveTicket(ticket, access);
   }
   /** Names this room's owner: plainly, or bound on a browser join. */
   private owns(ticket: CollaborationTicket) {
