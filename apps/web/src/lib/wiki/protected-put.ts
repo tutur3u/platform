@@ -51,7 +51,26 @@ async function saveAgainstTarget(
   protection: WikiWriteProtection,
   current: WikiWriteTarget | undefined
 ): Promise<WikiPutResult> {
-  const decision = protectedWikiWriteDecision(input, current, protection);
+  let sourceExists = false;
+  if (!current && input.base_page_id !== undefined) {
+    const { data, error } = await db
+      .from('wiki_pages')
+      .select('id')
+      .eq('space_id', space.id)
+      .eq('id', input.base_page_id)
+      .maybeSingle();
+    if (error) {
+      console.error('Wiki protected source lookup failed', error.code);
+      throw new Error('Wiki protected source lookup failed');
+    }
+    sourceExists = data !== null;
+  }
+  const decision = protectedWikiWriteDecision(
+    input,
+    current,
+    protection,
+    sourceExists
+  );
   if (decision === 'unchanged') {
     if (
       !protection.overwrite ||
