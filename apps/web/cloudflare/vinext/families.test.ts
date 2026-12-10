@@ -121,13 +121,19 @@ describe('vinext route families', () => {
     }
   });
 
-  it('emits the BYOK flag bindings only when enabled and the secrets binding on api-core and the unsplit Worker whatever the flag', async () => {
+  it('emits the general secrets binding only behind a flag and the revoke binding whatever the flags', async () => {
     try {
       for (const family of ['', ...config.families.map(({ id }) => id)]) {
-        for (const flag of [undefined, 'false', 'true']) {
+        for (const [flag, adminFlag] of [
+          [undefined, undefined],
+          ['false', 'false'],
+          ['true', 'false'],
+          ['false', 'true'],
+        ]) {
           vi.resetModules();
           vi.stubEnv('WEB_VINEXT_FAMILY', family);
           vi.stubEnv('AI_BYOK_ENABLED', flag);
+          vi.stubEnv('ADMIN_AI_PROVIDERS_ENABLED', adminFlag);
           const { default: config } = await import('../../cloudflare.config');
           const { env } = config.worker;
           if (flag === 'true') {
@@ -138,8 +144,8 @@ describe('vinext route families', () => {
           } else {
             expect(env.AI_BYOK_ENABLED).toBeFalsy();
           }
-          // Present with the flag off so a stored key can be revoked.
-          if (!family || family === 'api-core') {
+          const servesKeys = !family || family === 'api-core';
+          if (servesKeys && (flag === 'true' || adminFlag === 'true')) {
             expect(env.WORKSPACE_SECRETS).toMatchObject({
               type: 'worker',
               worker: 'tuturuuu-workspace-secrets',
@@ -147,6 +153,16 @@ describe('vinext route families', () => {
             });
           } else {
             expect(env.WORKSPACE_SECRETS).toBeFalsy();
+          }
+          // Present with every flag off so a stored key can be revoked.
+          if (servesKeys) {
+            expect(env.WORKSPACE_AI_KEY_REVOKE).toMatchObject({
+              type: 'worker',
+              worker: 'tuturuuu-workspace-secrets',
+              exportName: 'WebAiKeyRevocation',
+            });
+          } else {
+            expect(env.WORKSPACE_AI_KEY_REVOKE).toBeFalsy();
           }
         }
       }

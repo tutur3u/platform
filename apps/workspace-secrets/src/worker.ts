@@ -88,6 +88,14 @@ abstract class CallerEntrypoint extends WorkerEntrypoint<Env> {
 
 const byokRefused = { status: 'forbidden' } as const;
 
+// Revoking stays available with BYOK off, so keys can always be removed.
+function revokeAsUser(env: Env, input: AiProviderKeyRevokeInput) {
+  return revokeWorkspaceAiProviderKey(deps(env), {
+    ...input,
+    actorKind: 'user',
+  });
+}
+
 export class WebSecrets extends CallerEntrypoint {
   protected readonly caller = 'web' as const;
 
@@ -106,11 +114,18 @@ export class WebSecrets extends CallerEntrypoint {
   }
 
   revokeAiProviderKey(input: AiProviderKeyRevokeInput) {
-    // Revoking stays available with BYOK off, so keys can always be removed.
-    return revokeWorkspaceAiProviderKey(deps(this.env), {
-      ...input,
-      actorKind: 'user',
-    });
+    return revokeAsUser(this.env, input);
+  }
+}
+
+/**
+ * Web's binding for removing a workspace key, emitted whatever the flags say.
+ * It does not extend CallerEntrypoint: revoke is its whole RPC surface, with
+ * the same user-actor rule as WebSecrets.
+ */
+export class WebAiKeyRevocation extends WorkerEntrypoint<Env> {
+  revokeAiProviderKey(input: AiProviderKeyRevokeInput) {
+    return revokeAsUser(this.env, input);
   }
 }
 

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   signedIn: true,
   workspaceFound: true,
   isWorkspaceAdmin: true,
+  revoker: null as null | Record<string, ReturnType<typeof vi.fn>>,
   rpc: vi.fn(),
   webBinding: undefined as unknown,
 }));
@@ -73,6 +74,7 @@ vi.mock('@tuturuuu/utils/workspace-secrets/runtime', () => ({
   getWorkspaceSecretsBinding: () => mocks.binding,
 }));
 vi.mock('@/lib/web-identity-abuse-guard', () => ({
+  resolveWebAiKeyRevoker: () => mocks.revoker,
   resolveWebAiProviderBroker: () => mocks.webBinding,
 }));
 
@@ -121,6 +123,9 @@ beforeEach(() => {
       status: 'ok',
     })),
     testAiProviderKey: vi.fn(async () => ({ latencyMs: 3, status: 'ok' })),
+  };
+  mocks.revoker = {
+    revokeAiProviderKey: mocks.binding.revokeAiProviderKey!,
   };
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T08:00:00Z'));
   vi.stubEnv('AI_BYOK_ENABLED', 'true');
@@ -301,6 +306,7 @@ describe('ai provider keys route', () => {
 
   it('returns unavailable when the Worker has no provider-key binding', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', undefined);
+    mocks.revoker = null;
     mocks.webBinding = null;
     const list = await aiProviderKeysRoute('list')(actions.list(), params);
     expect(list.status).toBe(200);
@@ -429,6 +435,9 @@ describe('ai provider keys route', () => {
 
   it('refuses everything but removal while BYOK is off', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
+    // As emitted with both flags off: no general binding, only the revoker.
+    mocks.binding = null;
+    mocks.webBinding = null;
     for (const action of ['save', 'settings', 'test'] as const) {
       const response = await aiProviderKeysRoute(action)(
         actions[action](),
@@ -436,15 +445,19 @@ describe('ai provider keys route', () => {
       );
       expect(response.status).toBe(503);
     }
-    expect(mocks.binding?.saveAiProviderKey).not.toHaveBeenCalled();
-    expect(mocks.binding?.testAiProviderKey).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
     const revoke = await aiProviderKeysRoute('revoke')(
       actions.revoke(),
       params
     );
     expect(revoke.status).toBe(200);
-    expect(mocks.binding?.revokeAiProviderKey).toHaveBeenCalledOnce();
+    await expect(revoke.json()).resolves.toEqual({ ok: true });
+    expect(mocks.revoker?.revokeAiProviderKey).toHaveBeenCalledExactlyOnceWith({
+      actorKind: 'user',
+      actorUserId: 'user-1',
+      provider: 'openai',
+      wsId: '39120000-0000-4000-8000-0000000000b1',
+    });
   });
 
   it('returns the broker save-admission refusal without scanning audit events', async () => {

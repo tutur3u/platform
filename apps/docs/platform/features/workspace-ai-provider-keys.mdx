@@ -128,12 +128,15 @@ before setting `AI_BYOK_ENABLED=true` for all eligible workspaces. See the
   (or a web-signed payer assertion) and the daily BYOK caps must ship.
 - **Release.** Enable `AI_BYOK_ENABLED` on the Web, Meet, and secrets Workers
   after payer proof and daily caps are verified and the secrets Worker exists.
-  The unsplit and `api-core` Web Workers always bind `WORKSPACE_SECRETS`, so
-  removal works with the flag off; credential helpers and the chat broker use it
-  only while `AI_BYOK_ENABLED` or `ADMIN_AI_PROVIDERS_ENABLED` is on. Meet emits
-  `AI_PROVIDER_BROKER` only when enabled. With the flag off, Web key management
-  reports unavailable and shared Web chat and Meet use platform environment
-  credentials on credits. When enabled, Meet requires a broker-managed
+  The unsplit and `api-core` Web Workers bind `WORKSPACE_SECRETS` (the full
+  `WebSecrets` entrypoint) only when `AI_BYOK_ENABLED` or
+  `ADMIN_AI_PROVIDERS_ENABLED` is on. Either flag lets credential helpers use
+  it; the chat broker uses it only when `AI_BYOK_ENABLED` is on. Whatever the
+  flags say, the same Workers bind `WORKSPACE_AI_KEY_REVOKE` to the
+  `WebAiKeyRevocation` entrypoint, whose only method removes a stored key. Meet
+  emits `AI_PROVIDER_BROKER` only when enabled. With the flag off, Web key
+  management reports unavailable and shared Web chat and Meet use platform
+  environment credentials on credits. When enabled, Meet requires a broker-managed
   credential. Shared Web chat uses platform credits. Meet's explicit
   workspace-key selection uses the workspace's provider account for the
   supported meeting features described above.
@@ -157,6 +160,15 @@ administrator bypass default applies. Use the normal reviewer gate. Confirm
 the three distinct Hyperdrive bindings and keep the Worker free of public
 routes.
 
+Publish the secrets Worker before any Web version that binds
+`WORKSPACE_AI_KEY_REVOKE`, with the flags on or off, because the binding names
+an entrypoint that only that Worker version exports. The hosted
+Vinext publisher also refuses a version whose binding names differ from the
+serving one, so the first `api-core` version with this binding needs a
+[version-only publication](/build/devops/web-vinext-families#manual-version-only-publication-verified-api-behavior)
+by the release authority. Rolling the secrets Worker back to a version without
+`WebAiKeyRevocation` requires rolling `api-core` back first.
+
 Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
 authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
 to verify the production Google AI Studio default. After the gated database
@@ -170,10 +182,12 @@ The approval is pinned in
 `packages/utils/src/workspace-secrets/ai-byok-approval.ts`: two workspaces,
 the SHA-256 of their sorted, lowercased IDs joined with commas, and an expiry of
 2026-12-12T11:00:00Z (18:00 ICT). The CI check
-(`scripts/ci/check-ai-byok-cohort.mjs`) refuses a build whose configuration
-differs, and the gate shared by the Web handlers and the secrets Worker refuses
-every workspace when the configured list is not exactly that cohort, so changing
-configuration alone cannot admit another workspace. The broker also refuses
+(`scripts/ci/check-ai-byok-cohort.mjs`) refuses a secrets or Web build with
+the flag on whose configuration differs. The Meet build does not run it; Meet's
+keys are gated by the secrets Worker. The gate shared by the Web handlers and
+the secrets Worker refuses every workspace when the configured list is not
+exactly that cohort, so changing configuration alone cannot admit another
+workspace. The broker also refuses
 workspace keys after the expiry under RA-BYOK-20261201. The secrets Worker
 rechecks the grant immediately before every request that carries a workspace key
 (dispatch, Live token mint, save and test checks), so a grant that ends during
@@ -306,7 +320,7 @@ tier ships, so there is one encrypted store for every workspace credential.
 | Who | Holders of `manage_workspace_secrets` in that workspace. The root override in `getWorkspaceSecretsAccess` does **not** apply: platform operators can revoke for abuse through the operator path below, never read or replace. |
 | Operator revocation | `DELETE /api/v1/infrastructure/workspaces/[wsId]/ai-provider-keys/[provider]` in `apps/admin`. Requires the root workspace's `manage_workspace_secrets` and a verified staff session, and a `reason` from a fixed enum. It calls `revoke_workspace_ai_provider_key` with `actor_kind = 'operator'`, writes an `operator_revoked` event, and notifies the workspace's key holders. It never returns or replaces a key. |
 | Default | No key. Every feature uses platform keys and AI credits, as today. |
-| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab reports that keys are unavailable, saves, tests and settings changes are refused and `resolve` returns `none`, so every request takes the platform path. A holder can still remove a stored key from the tab or the API: the Web Worker always binds `WebSecrets`, and its revoke entrypoint is not gated by the flag. Credential helpers and the chat broker use that binding only while a flag is on. Flips need the release authority's acknowledgement. |
+| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab reports that keys are unavailable, saves, tests and settings changes are refused and `resolve` returns `none`, so every request takes the platform path. A holder can still remove a stored key from the tab or the API: the Web Worker always binds the revoke-only `WebAiKeyRevocation` entrypoint, and holds the full `WebSecrets` binding only while a flag is on. Flips need the release authority's acknowledgement. |
 
 ## Data model
 

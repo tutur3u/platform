@@ -5,8 +5,10 @@ import { bindings, defineConfig } from 'cf/config';
 // no public route: workers.dev, preview URLs and routes stay off, and callers
 // reach it only through service bindings to a named entrypoint
 // (`bindings.worker({ worker, exportName })`), which selects that caller's
-// allowlist: WebSecrets, AdminSecrets, MeetSecrets, StorageSecrets or KeyStatusSecrets. Not yet published; secrets are provisioned by the
-// release authority, never in this file.
+// allowlist: WebSecrets, AdminSecrets, MeetSecrets, StorageSecrets or
+// KeyStatusSecrets. WebAiKeyRevocation can only remove a workspace AI provider
+// key. Not yet published; secrets are provisioned by the release authority,
+// never in this file.
 const adminDatabase = process.env.PLATFORM_PROVIDER_ADMIN_HYPERDRIVE_ID;
 const verifyDatabase = process.env.PLATFORM_PROVIDER_VERIFY_HYPERDRIVE_ID;
 // Inference claims of the current verified default; its own scoped role.

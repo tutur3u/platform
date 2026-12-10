@@ -11,18 +11,23 @@ import {
 import { configureAiProviderBroker } from '@tuturuuu/ai/routing/runtime';
 import type { AbuseGuardBinding } from '@tuturuuu/utils/abuse-guard/client';
 import { configureAbuseGuardRuntime } from '@tuturuuu/utils/abuse-guard/select';
-import type { AiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
+import type {
+  AiProviderBrokerBinding,
+  AiProviderKeyAdminBinding,
+} from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import type { WorkspaceSecretsBinding } from '@tuturuuu/utils/workspace-secrets/protocol';
 import { configureWorkspaceSecretsRuntime } from '@tuturuuu/utils/workspace-secrets/runtime';
 
+type AiKeyRevoker = Pick<AiProviderKeyAdminBinding, 'revokeAiProviderKey'>;
+
 declare global {
   interface CloudflareEnv {
-    ADMIN_AI_PROVIDERS_ENABLED?: string;
     AI_BYOK_ENABLED?: string;
     ABUSE_GUARD?: AbuseGuardBinding;
     ABUSE_GUARD_FAMILIES?: string;
     ABUSE_GUARD_KEY_PEPPER?: string;
     ABUSE_GUARD_TIMEOUT_MS?: string;
+    WORKSPACE_AI_KEY_REVOKE?: AiKeyRevoker;
     WORKSPACE_SECRETS?: WorkspaceSecretsBinding & AiProviderBrokerBinding;
   }
 }
@@ -83,6 +88,15 @@ export function resolveWebAiProviderBroker(): unknown {
   return readWebAiProviderRuntime().broker;
 }
 
+/** The revoke-only secrets binding, present whatever the flags say. */
+export function resolveWebAiKeyRevoker(): AiKeyRevoker | null {
+  try {
+    return getCloudflareContext().env.WORKSPACE_AI_KEY_REVOKE ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Key administration may bind WebSecrets while shared chat stays on legacy credentials. */
 export function resolveWebChatAiProviderBroker(): unknown {
   const { policy, broker } = readWebAiProviderRuntime();
@@ -99,14 +113,7 @@ export function configureWebIdentityAbuseGuard() {
   if (!isAbuseGuardWorkerService()) return;
 
   const { env } = getCloudflareContext();
-  // The binding is always present so a stored workspace key can be revoked
-  // while BYOK is off. Credential helpers use it only when a flag is on;
-  // otherwise they keep their binding-less path.
-  const credentialTier =
-    env.AI_BYOK_ENABLED === 'true' || env.ADMIN_AI_PROVIDERS_ENABLED === 'true';
-  configureWorkspaceSecretsRuntime(
-    credentialTier ? (env.WORKSPACE_SECRETS ?? null) : null
-  );
+  configureWorkspaceSecretsRuntime(env.WORKSPACE_SECRETS ?? null);
   configureAiProviderBroker(
     aiProviderBrokerPolicy(env.AI_BYOK_ENABLED) === 'required'
       ? (env.WORKSPACE_SECRETS ?? null)

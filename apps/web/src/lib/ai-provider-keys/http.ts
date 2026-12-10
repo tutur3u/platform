@@ -14,7 +14,10 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
-import { resolveWebAiProviderBroker } from '@/lib/web-identity-abuse-guard';
+import {
+  resolveWebAiKeyRevoker,
+  resolveWebAiProviderBroker,
+} from '@/lib/web-identity-abuse-guard';
 import { canManageWorkspaceAiProviderKeys } from './authorization';
 
 /**
@@ -298,9 +301,11 @@ async function handle(
       return byokUnavailable();
     }
 
-    // Revoke works even while BYOK is off, so a key can always be removed.
-    if (!binding) return byokUnavailable();
-    const result = await binding.revokeAiProviderKey({
+    // Revoke works even while BYOK is off, so a key can always be removed. It
+    // has its own binding: the general one is absent while both flags are off.
+    const revoker = resolveWebAiKeyRevoker();
+    if (!revoker) return byokUnavailable();
+    const result = await revoker.revokeAiProviderKey({
       actorKind: 'user',
       actorUserId: userId,
       provider: provider.data,

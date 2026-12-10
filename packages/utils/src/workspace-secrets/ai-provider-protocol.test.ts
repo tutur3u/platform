@@ -115,6 +115,17 @@ describe('allowsWorkspaceAiProviderKeys rollout deadline', () => {
     ).toBe(false);
   });
 
+  // An unparseable date compares false both ways, so only the finite-date check
+  // refuses it.
+  it.each(['', 'not-a-date', '2026-13-45T99:00:00Z'])(
+    'refuses the approved cohort with the unreadable expiry %j',
+    (expiry) => {
+      expect(
+        allowsWorkspaceAiProviderKeys(env(cohort, expiry), WS, before)
+      ).toBe(false);
+    }
+  );
+
   it('refuses once the grant has expired', () => {
     expect(
       allowsWorkspaceAiProviderKeys(

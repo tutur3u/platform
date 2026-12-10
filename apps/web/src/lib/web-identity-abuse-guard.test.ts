@@ -1,12 +1,11 @@
 import { allowsLegacyAiProvider } from '@tuturuuu/ai/routing/legacy-provider-policy';
 import { resolveAiCredential } from '@tuturuuu/ai/routing/resolve';
-import { getWorkspaceSecretsBinding } from '@tuturuuu/utils/workspace-secrets/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   assertWebLegacyAiProviderAllowed,
-  configureWebIdentityAbuseGuard,
   isAbuseGuardWorkerService,
   withWebAiProviderPolicy,
+  resolveWebAiKeyRevoker,
   resolveWebAiProviderBroker,
   resolveWebChatAiProviderBroker,
   webAiProviderBrokerPolicy,
@@ -53,6 +52,24 @@ describe('resolveWebAiProviderBroker', () => {
       throw new Error('worker context unavailable');
     });
     expect(resolveWebAiProviderBroker()).toEqual({});
+  });
+});
+
+describe('resolveWebAiKeyRevoker', () => {
+  it('reads only the revoke binding, never the general one', () => {
+    const revoker = { revokeAiProviderKey: vi.fn() };
+    context
+      .mockReturnValueOnce({ env: { WORKSPACE_AI_KEY_REVOKE: revoker } })
+      .mockReturnValueOnce({ env: { WORKSPACE_SECRETS: revoker } });
+    expect(resolveWebAiKeyRevoker()).toBe(revoker);
+    expect(resolveWebAiKeyRevoker()).toBeNull();
+  });
+
+  it('has no revoker when the worker context cannot be read', () => {
+    context.mockImplementation(() => {
+      throw new Error('worker context unavailable');
+    });
+    expect(resolveWebAiKeyRevoker()).toBeNull();
   });
 });
 
@@ -163,32 +180,4 @@ it('refuses a Web legacy provider when only the Worker flag is set', () => {
   expect(assertWebLegacyAiProviderAllowed).toThrow(
     expect.objectContaining({ code: 'provider_not_configured', status: 503 })
   );
-});
-
-describe('configureWebIdentityAbuseGuard', () => {
-  const binding = { fetch: vi.fn(), resolveAiProvider: vi.fn() };
-  const install = (env: Record<string, unknown>) => {
-    vi.stubEnv('TUTURUUU_SERVICE_NAME', 'web-vinext-api-core');
-    context.mockReturnValue({ env: { WORKSPACE_SECRETS: binding, ...env } });
-    configureWebIdentityAbuseGuard();
-  };
-
-  it.each([[{}], [{ ADMIN_AI_PROVIDERS_ENABLED: 'false' }]])(
-    'keeps the credential helpers off the always-bound Worker while no flag is on',
-    (env) => {
-      install(env);
-      expect(getWorkspaceSecretsBinding()).toBeNull();
-      // Key revocation still reaches the binding.
-      expect(resolveWebAiProviderBroker()).toBe(binding);
-      expect(resolveWebChatAiProviderBroker()).toBeNull();
-    }
-  );
-
-  it.each([
-    [{ AI_BYOK_ENABLED: 'true' }],
-    [{ ADMIN_AI_PROVIDERS_ENABLED: 'true' }],
-  ])('installs the binding for credential helpers when a flag is on', (env) => {
-    install(env);
-    expect(getWorkspaceSecretsBinding()).toBe(binding);
-  });
 });
