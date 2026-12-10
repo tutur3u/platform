@@ -2,6 +2,7 @@
 -- and takes no lock beyond a catalog read.
 -- IF NOT EXISTS can skip an INVALID index left by a failed concurrent build.
 -- Do not continue while key revocation still depends on a table scan.
+-- tuturuuu: reviewed(dynamic-sql-review): read-only pg_index validity guard; static SQL, no EXECUTE.
 do $$
 declare
   v_index text;
