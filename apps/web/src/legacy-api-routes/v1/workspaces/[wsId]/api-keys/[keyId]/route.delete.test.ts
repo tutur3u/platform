@@ -153,11 +153,13 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect(body).toMatchObject({ revoked: true, deleted: false });
 
     expect(mocks.updateCalls).toHaveLength(1);
-    const [{ values, filters }] = mocks.updateCalls;
+    const [update] = mocks.updateCalls;
+    if (!update) throw new Error('expected one update call');
+    const { values, filters } = update;
     expect(Object.keys(values)).toEqual(['expires_at']);
-    expect(new Date(String(values.expires_at)).getTime()).toBeGreaterThanOrEqual(
-      before - 1
-    );
+    expect(
+      new Date(String(values.expires_at)).getTime()
+    ).toBeGreaterThanOrEqual(before - 1);
     expect(new Date(String(values.expires_at)).getTime()).toBeLessThanOrEqual(
       Date.now() + 1
     );
