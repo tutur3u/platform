@@ -44,6 +44,8 @@ describe('Wiki text and Markdown files', () => {
       title: 'Kịch bản',
       body,
       position: 12,
+      revision: 7,
+      page_id: '11111111-1111-4111-8111-111111111111',
       icon: 'book',
     };
     expect(

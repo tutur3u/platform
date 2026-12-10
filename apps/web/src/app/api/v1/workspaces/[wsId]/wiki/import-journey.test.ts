@@ -151,3 +151,33 @@ it('requires edit permission for the import preview in a readable space', async 
   await expect(allowed.json()).resolves.toMatchObject({ dry_run: true });
   expect(rpcRequests()).toHaveLength(0);
 });
+
+it('previews refusal reasons and treats identical stale content as unchanged', async () => {
+  setWikiFixture({
+    pages: [
+      page,
+      { ...page, id: 'archived', path: 'removed', archived_at: created },
+      { ...page, id: 'unchanged', path: 'same', revision: 7 },
+      { ...page, id: 'changed', path: 'stale', revision: 7 },
+    ],
+  });
+  const response = await submit({
+    protection: { overwrite: false, unarchive: false },
+    pages: [
+      { ...defaultPut, body: 'local edit' },
+      { ...defaultPut, path: 'removed' },
+      { ...defaultPut, path: 'same', base_revision: 3 },
+      { ...defaultPut, path: 'stale', body: 'local edit', base_revision: 3 },
+    ],
+  });
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({
+    pages: [
+      { status: 'conflict', reason: 'base_revision_required' },
+      { status: 'conflict', reason: 'archived' },
+      { status: 'unchanged' },
+      { status: 'conflict', reason: 'revision_mismatch' },
+    ],
+  });
+  expect(rpcRequests()).toHaveLength(0);
+});

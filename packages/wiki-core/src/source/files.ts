@@ -1,7 +1,7 @@
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import { extractWikiHeadings } from './headings';
-import { wikiSourcePathSchema } from './schemas';
+import { wikiRevisionNumberSchema, wikiSourcePathSchema } from './schemas';
 import { normalizeWikiPath } from './wikilinks';
 
 /**
@@ -12,6 +12,8 @@ import { normalizeWikiPath } from './wikilinks';
  * title: Run of show
  * slug: run-of-show        # last path segment; defaults from the file name
  * parent: overview         # parent page path; empty for top level
+ * page_id: 11111111-1111-4111-8111-111111111111
+ * revision: 4             # base revision of an exported page
  * position: 2
  * icon: list-checks
  * ---
@@ -22,6 +24,8 @@ export const wikiFileFrontmatterSchema = z
     slug: z.string().trim().max(100).optional(),
     path: z.string().trim().max(807).optional(),
     parent: z.string().trim().max(807).nullish(),
+    revision: wikiRevisionNumberSchema.optional(),
+    page_id: z.uuid().optional(),
     position: z.number().int().min(-1_000_000).max(1_000_000).optional(),
     icon: z.string().trim().max(64).nullish(),
   })
@@ -31,6 +35,8 @@ export interface WikiMarkdownFile {
   path: string;
   title: string;
   body: string;
+  revision?: number;
+  page_id?: string;
   position?: number;
   icon?: string | null;
   frontmatter: Record<string, unknown>;
@@ -103,6 +109,8 @@ export function parseWikiMarkdownFile(
     path,
     title,
     body,
+    ...(meta.page_id !== undefined && { page_id: meta.page_id }),
+    ...(meta.revision !== undefined && { revision: meta.revision }),
     ...(meta.position !== undefined && { position: meta.position }),
     ...(meta.icon !== undefined && { icon: meta.icon }),
     frontmatter: data,
@@ -114,6 +122,8 @@ export function stringifyWikiMarkdownFile(page: {
   path: string;
   title: string;
   body: string;
+  revision?: number;
+  page_id?: string;
   position?: number;
   icon?: string | null;
 }): string {
@@ -127,6 +137,8 @@ export function stringifyWikiMarkdownFile(page: {
         }
       : { path: page.path }),
   };
+  if (page.page_id !== undefined) meta.page_id = page.page_id;
+  if (page.revision !== undefined) meta.revision = page.revision;
   if (page.position !== undefined) meta.position = page.position;
   if (page.icon != null) meta.icon = page.icon;
   return `---\n${stringify(meta).trimEnd()}\n---\n${page.body}`;

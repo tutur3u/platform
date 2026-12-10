@@ -25,7 +25,11 @@ export const wikiSourcePathSchema = z
 export const wikiSourceSpaceSlugSchema = z.string().regex(wikiSpaceSlugPattern);
 export const wikiSourceVisibilitySchema = z.enum(wikiSpaceVisibilities);
 export const wikiSourceRoleSchema = z.enum(wikiSpaceRoles);
-const revision = z.number().int().min(1).max(2_147_483_647);
+export const wikiRevisionNumberSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(2_147_483_647);
 const position = z.number().int().min(-1_000_000).max(1_000_000);
 const title = z.string().trim().min(1).max(200);
 const icon = z
@@ -66,8 +70,15 @@ export const wikiSpaceMemberSchema = z.strictObject({
   role: wikiSourceRoleSchema,
 });
 
+const wikiWriteProtectionSchema = z.strictObject({
+  overwrite: z.boolean(),
+  unarchive: z.boolean(),
+});
+
+export type WikiWriteProtection = z.infer<typeof wikiWriteProtectionSchema>;
+
 /** Idempotent create-or-update by path (`ttr wiki put`). */
-export const wikiPagePutSchema = z.strictObject({
+const wikiPageInputSchema = z.strictObject({
   path: wikiSourcePathSchema,
   title,
   body: markdown,
@@ -76,14 +87,20 @@ export const wikiPagePutSchema = z.strictObject({
   message: z.string().max(500).optional(),
   agent_label: z.string().max(100).optional(),
   /** When set, the save fails with 409 unless the page is at this revision. */
-  base_revision: revision.optional(),
+  base_revision: wikiRevisionNumberSchema.optional(),
+  /** Exported page identity prevents a revision from authorizing another page. */
+  base_page_id: z.uuid().optional(),
   /** Create missing ancestor pages as empty placeholders. */
   create_parents: z.boolean().default(false),
 });
 
+export const wikiPagePutSchema = wikiPageInputSchema.extend({
+  protection: wikiWriteProtectionSchema.optional(),
+});
+
 export const wikiPageMoveSchema = z.strictObject({
   to_path: wikiSourcePathSchema,
-  base_revision: revision,
+  base_revision: wikiRevisionNumberSchema,
 });
 
 export const wikiPageReorderSchema = z.strictObject({
@@ -94,17 +111,25 @@ export const wikiPageReorderSchema = z.strictObject({
 });
 
 export const wikiPageRestoreSchema = z.strictObject({
-  revision,
-  base_revision: revision,
+  revision: wikiRevisionNumberSchema,
+  base_revision: wikiRevisionNumberSchema,
 });
 
-export const wikiImportPayloadSchema = z.strictObject({
-  dry_run: z.boolean().default(true),
-  pages: z
-    .array(wikiPagePutSchema.omit({ base_revision: true }))
-    .min(1)
-    .max(200),
-});
+export const wikiImportPayloadSchema = z
+  .strictObject({
+    dry_run: z.boolean().default(true),
+    protection: wikiWriteProtectionSchema.optional(),
+    pages: z.array(wikiPageInputSchema).min(1).max(200),
+  })
+  .refine(
+    ({ pages, protection }) =>
+      protection !== undefined ||
+      pages.every(
+        (page) =>
+          page.base_revision === undefined && page.base_page_id === undefined
+      ),
+    'Import base revisions require write protection'
+  );
 
 export const wikiImportSchema = wikiImportPayloadSchema.refine(
   (input) => wikiJsonByteLength(input) <= MAX_WIKI_IMPORT_BYTES,
@@ -175,9 +200,17 @@ export type WikiPutStatus =
   | 'conflict'
   | 'parent_missing';
 
+export type WikiPutRefusal =
+  | 'archived'
+  | 'base_revision_required'
+  | 'revision_mismatch'
+  | 'page_mismatch'
+  | 'path_exists';
+
 export interface WikiPutResult {
   path: string;
   status: WikiPutStatus;
+  reason?: WikiPutRefusal;
   page_id: string | null;
   revision: number | null;
 }

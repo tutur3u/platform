@@ -1,7 +1,9 @@
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { WikiImportResponse } from '@tuturuuu/internal-api/wiki';
 import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
 import {
   wikiPagePutSchema,
+  wikiRevisionNumberSchema,
   wikiSourcePathSchema,
   wikiSourceSpaceSlugSchema,
   wikiSpaceCreateSchema,
@@ -23,9 +25,9 @@ export const wikiCommands = [
   'spaces',
   'pages <space>',
   'get <space> <path> [--md]',
-  'put <space> <path> --file <md> [--title <title>] [--create-parents] [--message <message>]',
+  'put <space> <path> --file <md> [--title <title>] [--create-parents] [--message <message>] [--base-revision <n>] [--overwrite] [--unarchive]',
   'create-space <slug> --title <title> [--visibility workspace|restricted|authenticated|public]',
-  'import <space> <dir> [--apply] [--message <message>]',
+  'import <space> <dir> [--apply] [--message <message>] [--overwrite] [--unarchive]',
   'export <space> <out-dir>',
 ];
 
@@ -40,6 +42,30 @@ function switchFlag(flags: Record<string, FlagValue>, name: string) {
   if (!Object.hasOwn(flags, name)) return false;
   if (flags[name] === true) return true;
   throw new Error(`--${name} does not take a value`);
+}
+
+function writeProtection(flags: Record<string, FlagValue>) {
+  return {
+    overwrite: switchFlag(flags, 'overwrite'),
+    unarchive: switchFlag(flags, 'unarchive'),
+  };
+}
+
+async function requestProtectedWrite<T>(request: Promise<T>): Promise<T> {
+  try {
+    return await request;
+  } catch (error) {
+    if (
+      error instanceof InternalApiError &&
+      error.status === 400 &&
+      /unrecognized keys?.*(?:protection|base_revision)/i.test(error.message)
+    ) {
+      throw new Error(
+        'The server must support protected Wiki writes. Upgrade the server and retry.'
+      );
+    }
+    throw error;
+  }
 }
 
 export function parseWikiCommand(
@@ -78,11 +104,22 @@ export function parseWikiCommand(
     case 'put': {
       const file = stringFlag(flags, 'file');
       if (!file) throw new Error(`Usage: ttr wiki ${usage}`);
+      const base = stringFlag(flags, 'base-revision');
+      const baseRevision =
+        base === undefined
+          ? undefined
+          : wikiRevisionNumberSchema.safeParse(
+              /^\d+$/.test(base) ? Number(base) : NaN
+            );
+      if (baseRevision && !baseRevision.success)
+        throw new Error('--base-revision requires a positive revision number');
       return {
         action,
         slug,
         path: wikiSourcePathSchema.parse(target),
         file,
+        ...(baseRevision?.success && { baseRevision: baseRevision.data }),
+        protection: writeProtection(flags),
         title: stringFlag(flags, 'title'),
         createParents: switchFlag(flags, 'create-parents'),
         message: stringFlag(flags, 'message'),
@@ -103,6 +140,7 @@ export function parseWikiCommand(
         slug,
         directory: target!,
         apply: switchFlag(flags, 'apply'),
+        protection: writeProtection(flags),
         message: stringFlag(flags, 'message'),
       } as const;
     case 'export':
@@ -147,9 +185,19 @@ export async function runWikiCommand({
         icon: file.icon,
         position: file.position,
         create_parents: command.createParents,
+        base_revision:
+          command.baseRevision ??
+          (file.path === command.path ? file.revision : undefined),
+        base_page_id:
+          command.baseRevision === undefined && file.path === command.path
+            ? file.page_id
+            : undefined,
+        protection: command.protection,
         message: command.message,
       });
-      const result = await wiki.putPage(command.slug, payload);
+      const result = await requestProtectedWrite(
+        wiki.putPage(command.slug, payload)
+      );
       render(result, { json });
       if (result.status === 'parent_missing' || result.status === 'conflict')
         process.exitCode = 1;
@@ -164,7 +212,9 @@ export async function runWikiCommand({
         pages: [],
       };
       for (const chunk of chunkWikiImport(input)) {
-        const result = await wiki.importPages(command.slug, chunk);
+        const result = await requestProtectedWrite(
+          wiki.importPages(command.slug, chunk)
+        );
         plan.pages.push(...result.pages);
       }
       if (
@@ -178,7 +228,9 @@ export async function runWikiCommand({
       if (json) return render(plan, { json });
       process.stdout.write(`${plan.dry_run ? 'Dry run' : 'Import'}\n`);
       for (const page of plan.pages)
-        process.stdout.write(`${page.status}\t${page.path}\n`);
+        process.stdout.write(
+          `${page.status}\t${page.path}${page.reason ? `\t${page.reason}` : ''}\n`
+        );
       return;
     }
     case 'export': {
@@ -192,6 +244,7 @@ export async function runWikiCommand({
 
 const wikiFlags = new Set([
   'apply',
+  'base-revision',
   'create-parents',
   'file',
   'format',
@@ -201,7 +254,9 @@ const wikiFlags = new Set([
   'message',
   'no-update-check',
   'output',
+  'overwrite',
   'title',
+  'unarchive',
   'visibility',
   'workspace',
   'ws',
