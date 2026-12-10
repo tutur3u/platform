@@ -43,7 +43,7 @@ export async function assertWorkspaceApiKeysAccess(
   if (permissionError) {
     console.error(
       'Error checking manage_api_keys permission:',
-      permissionError
+      summarizeDatabaseError(permissionError)
     );
     return NextResponse.json(
       { message: 'Error checking permission' },

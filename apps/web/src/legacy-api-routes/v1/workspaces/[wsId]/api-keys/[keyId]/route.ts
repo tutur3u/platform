@@ -50,6 +50,38 @@ interface RouteParams {
 const SAFE_COLUMNS =
   'id, ws_id, name, description, key_prefix, role_id, last_used_at, expires_at, created_at, updated_at, created_by';
 
+const REVOKED_EXPIRES_AT = new Date(0).toISOString();
+
+/** The key can no longer authenticate, but its row still exists. */
+function removalPendingResponse() {
+  return NextResponse.json(
+    {
+      message: 'API key revoked. Removal is still pending; retry the delete.',
+      revoked: true,
+      deleted: false,
+    },
+    { status: 202 }
+  );
+}
+
+/** Revocation is unproven, so the key must be treated as still usable. */
+function revocationFailedResponse(deleteError: { code?: string | null }) {
+  if (isTransientDatabaseError(deleteError)) {
+    return NextResponse.json(
+      {
+        message: 'Could not revoke the API key right now. Try again.',
+        revoked: false,
+      },
+      { status: 503, headers: { 'Retry-After': '5' } }
+    );
+  }
+
+  return NextResponse.json(
+    { message: 'Error deleting workspace API key', revoked: false },
+    { status: 500 }
+  );
+}
+
 export const GET = withSessionAuth<RouteParams>(
   async (_req, { user, supabase }, rawParams) => {
     try {
@@ -203,47 +235,56 @@ export const DELETE = withSessionAuth<RouteParams>(
         );
 
         // Revocation must fail closed. The row delete can be slow or blocked
-        // (cascades, timeouts), so stop the key authenticating first: an
-        // expired key is rejected on the next request. The delete can then be
-        // retried; the key is already unusable.
-        const { error: expireError } = await sbAdmin
+        // (cascades, timeouts), so destroy the credential first: every key
+        // lookup requires a matching hash, and an edit cannot write one. The
+        // fixed past expiry reads as expired on any clock.
+        const { data: revokedKey, error: revokeError } = await sbAdmin
           .from('workspace_api_keys')
-          .update({ expires_at: new Date().toISOString() })
+          .update({ key_hash: null, expires_at: REVOKED_EXPIRES_AT })
           .eq('id', id)
           .eq('ws_id', wsId)
-          .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+          .select('id, key_hash')
+          .maybeSingle();
 
-        if (!expireError) {
+        if (revokeError) {
+          console.error(
+            'Error revoking workspace API key after failed delete:',
+            summarizeDatabaseError(revokeError)
+          );
+          return revocationFailedResponse(error);
+        }
+
+        if (revokedKey && revokedKey.key_hash === null) {
+          return removalPendingResponse();
+        }
+
+        // The write confirmed nothing. Read the row to tell apart a key that
+        // is gone, one without a credential, and one that may still work.
+        const { data: currentKey, error: readError } = await sbAdmin
+          .from('workspace_api_keys')
+          .select('id, key_hash')
+          .eq('id', id)
+          .eq('ws_id', wsId)
+          .maybeSingle();
+
+        if (readError) {
+          console.error(
+            'Error confirming workspace API key revocation:',
+            summarizeDatabaseError(readError)
+          );
+          return revocationFailedResponse(error);
+        }
+
+        if (!currentKey) {
           return NextResponse.json(
-            {
-              message:
-                'API key revoked. Removal is still pending; retry the delete.',
-              revoked: true,
-              deleted: false,
-            },
-            { status: 202 }
+            { message: 'API key not found' },
+            { status: 404 }
           );
         }
 
-        console.error(
-          'Error expiring workspace API key after failed delete:',
-          summarizeDatabaseError(expireError)
-        );
+        if (currentKey.key_hash === null) return removalPendingResponse();
 
-        if (isTransientDatabaseError(error)) {
-          return NextResponse.json(
-            {
-              message: 'Could not revoke the API key right now. Try again.',
-              revoked: false,
-            },
-            { status: 503, headers: { 'Retry-After': '5' } }
-          );
-        }
-
-        return NextResponse.json(
-          { message: 'Error deleting workspace API key', revoked: false },
-          { status: 500 }
-        );
+        return revocationFailedResponse(error);
       }
 
       return NextResponse.json({ message: 'success' });
