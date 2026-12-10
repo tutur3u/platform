@@ -19,16 +19,17 @@ const actorId = '00000000-0000-4000-8000-000000000002';
 const now = 1_800_000_000_000;
 const clock = () => now;
 
-const session = createAppSessionToken(
-  { targetApp: 'worlds', userId: actorId, expiresInSeconds: 120 },
-  { secret: next, now: new Date(now) }
-).token;
-const upgrade = (url: string) =>
+const session = (secret: string) =>
+  createAppSessionToken(
+    { targetApp: 'worlds', userId: actorId, expiresInSeconds: 120 },
+    { secret, now: new Date(now) }
+  ).token;
+const upgrade = (url: string, secret = next) =>
   new Request(url, {
     headers: {
       origin,
       upgrade: 'websocket',
-      cookie: `${WORLDS_SESSION_COOKIE}=${session}`,
+      cookie: `${WORLDS_SESSION_COOKIE}=${session(secret)}`,
     },
   });
 /** Node cannot build a 101, so the room answers 409 to show it was reached. */
@@ -91,5 +92,43 @@ test('the Labs upgrade admits a slot-signed session only while the slot is set',
     const admitted = 'APP_COORDINATION_TOKEN_NEXT_SECRET' in extra;
     expect(response.status).toBe(admitted ? 409 : 401);
     expect(room.fetch).toHaveBeenCalledTimes(admitted ? 1 : 0);
+  }
+});
+
+test('the hall upgrade admits a current-signed session with the slot set', async () => {
+  for (const extra of slot) {
+    const room = rooms();
+    const response = await handleRoomUpgrade(
+      upgrade(origin + ROOM_SOCKET_PATH, current),
+      {
+        ...base,
+        ...extra,
+        WORLDS_ROOM_ADMISSION_SECRET: admissionSecret,
+        WORLDS_ROOMS: room.binding,
+      },
+      clock
+    );
+    expect(response.status).toBe(409);
+    expect(room.fetch).toHaveBeenCalledOnce();
+  }
+});
+
+test('the Labs upgrade admits a current-signed session with the slot set', async () => {
+  for (const extra of slot) {
+    const room = rooms();
+    const response = await handleLabsRoomUpgrade(
+      upgrade(`${origin}${LABS_SOCKET_PATH}?serverId=${serverId}`, current),
+      {
+        ...base,
+        ...extra,
+        WORLDS_CONSOLIDATION_ENABLED: 'true',
+        WORLDS_LABS_ADMISSION_SECRET: admissionSecret,
+        WORLDS_LABS_ROOMS: room.binding,
+      },
+      async () => 'member',
+      clock
+    );
+    expect(response.status).toBe(409);
+    expect(room.fetch).toHaveBeenCalledOnce();
   }
 });

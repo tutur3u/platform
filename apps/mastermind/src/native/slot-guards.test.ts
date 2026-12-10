@@ -12,10 +12,14 @@ import {
   sessionSubject,
 } from './auth';
 import { mastermindRequest } from './request';
-import { loginRedirect } from './session';
+import { HOST_REFRESH_COOKIE, loginRedirect } from './session';
 
 const now = Date.now();
 const email = 'owner@example.invalid';
+const mfa = {
+  sessionId: 'web-session',
+  verifiedAt: Math.floor(now / 1000) - 60,
+};
 const current = randomBytes(48).toString('hex');
 const next = randomBytes(48).toString('hex');
 const base: MastermindEnvironment = {
@@ -41,13 +45,15 @@ const access = (secret: string, targetApp = 'mastermind') =>
       userId: 'owner',
       email,
       expiresInSeconds: 300,
-      mfa: {
-        sessionId: 'web-session',
-        verifiedAt: Math.floor(now / 1000) - 60,
-      },
+      mfa,
     },
     { secret, now: new Date(now - 1000) }
   ).token;
+const sessionPair = (secret: string, issuedAt = now - 1000) =>
+  createAppSessionTokenPair(
+    { targetApp: 'mastermind', userId: 'owner', email, mfa },
+    { secret, now: new Date(issuedAt) }
+  );
 const request = (headers: Record<string, string>) =>
   new Request('https://mastermind.tuturuuu.com/ship', { headers });
 const outbound = vi.fn<typeof fetch>();
@@ -88,6 +94,60 @@ test('a signed-out request is refused before any permission or render work', asy
   }
 });
 
+test.each([
+  { key: 'current', secret: current },
+  { key: 'next', secret: next },
+])(
+  'the sign-out fence blocks the refresh retry for the $key key',
+  async ({ secret }) => {
+    const { refresh } = sessionPair(secret);
+    const rotated = sessionPair(secret, now);
+    const rotationResponse = () =>
+      Response.json({
+        valid: true,
+        userId: 'owner',
+        appSessionToken: rotated.access.token,
+        appSessionExpiresAt: rotated.access.expiresAt,
+        appSessionRefreshToken: rotated.refresh.token,
+        appSessionRefreshExpiresAt: rotated.refresh.expiresAt,
+      });
+    const refreshCookie = `${HOST_REFRESH_COOKIE}=${refresh.token}`;
+    const render = vi.fn(() => new Response('page'));
+
+    outbound.mockResolvedValueOnce(rotationResponse());
+    const admitted = await mastermindRequest(
+      request({ cookie: refreshCookie }),
+      staged('next'),
+      render,
+      now
+    );
+    expect(admitted.status).toBe(200);
+    expect(render).toHaveBeenCalledOnce();
+
+    render.mockClear();
+    outbound.mockClear();
+    outbound.mockResolvedValueOnce(rotationResponse());
+    const response = await mastermindRequest(
+      request({
+        Authorization: `Bearer ${access(secret)}`,
+        cookie: `${APP_LOGOUT_COOKIE_NAME}=1; ${refreshCookie}`,
+      }),
+      staged('next'),
+      render,
+      now
+    );
+
+    expect(outbound).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        url: 'https://tuturuuu.com/api/v1/auth/cross-app-session/refresh',
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get('Set-Cookie')).toBeNull();
+    expect(render).not.toHaveBeenCalled();
+  }
+);
+
 test('a slot-signed session for another app is not a Mastermind session', () => {
   const foreign = request({
     Authorization: `Bearer ${access(next, 'calendar')}`,
@@ -106,14 +166,24 @@ test('an unusable configuration yields no access session user', () => {
   }
 });
 
-test('an unusable configuration names no subject for a valid refresh cookie', () => {
-  const { refresh } = createAppSessionTokenPair(
-    { targetApp: 'mastermind', userId: 'owner', email },
-    { secret: current, now: new Date(now - 1000) }
-  );
-  const refreshing = request({
-    cookie: `${APP_SESSION_REFRESH_COOKIE_NAME}=${refresh.token}`,
+const refreshSubjectRequest = (secret: string) =>
+  request({
+    cookie: `${APP_SESSION_REFRESH_COOKIE_NAME}=${sessionPair(secret).refresh.token}`,
   });
+
+test('the path gate resolves a current-signed refresh subject with the slot set', () => {
+  const refreshing = refreshSubjectRequest(current);
+  expect(sessionSubject(refreshing, staged('current'), now)).toBe('owner');
+  expect(sessionSubject(refreshing, staged('next'), now)).toBe('owner');
+});
+
+test('sessionSubject resolves a next-signed refresh while the signer is current', () => {
+  const refreshing = refreshSubjectRequest(next);
+  expect(sessionSubject(refreshing, staged('current'), now)).toBe('owner');
+});
+
+test('an unusable configuration names no subject for a valid refresh cookie', () => {
+  const refreshing = refreshSubjectRequest(current);
   expect(sessionSubject(refreshing, base, now)).toBe('owner');
   for (const env of unusable) {
     expect(sessionSubject(refreshing, env, now)).toBeNull();

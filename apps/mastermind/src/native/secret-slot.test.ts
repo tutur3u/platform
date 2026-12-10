@@ -11,7 +11,12 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { MastermindEnvironment } from './auth';
 import { mastermindRequest } from './request';
-import { exchangeHandoff, loginRedirect, refreshSession } from './session';
+import {
+  exchangeHandoff,
+  HOST_REFRESH_COOKIE,
+  loginRedirect,
+  refreshSession,
+} from './session';
 
 const now = Date.now();
 const email = 'owner@example.invalid';
@@ -218,6 +223,29 @@ test('a refresh credential signed with the slot is renewed through Web', async (
       now
     )
   ).toMatchObject({ userId: 'owner' });
+});
+
+test('refresh rotation accepts a current-signed credential with the slot set', async () => {
+  const incoming = issued(current);
+  const rotated = issued(next);
+  web.mockResolvedValueOnce(Response.json(rotated));
+
+  const session = await refreshSession(
+    new Request('https://mastermind.tuturuuu.com/', {
+      headers: {
+        cookie: `${HOST_REFRESH_COOKIE}=${incoming.appSessionRefreshToken}`,
+      },
+    }),
+    withSlot('next'),
+    now
+  );
+
+  expect(web).toHaveBeenCalledOnce();
+  expect(session).toMatchObject({
+    userId: 'owner',
+    access: rotated.appSessionToken,
+    refresh: rotated.appSessionRefreshToken,
+  });
 });
 
 test('the sign-in transaction is signed by the signer only', async () => {
