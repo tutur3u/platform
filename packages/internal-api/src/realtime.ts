@@ -1,5 +1,7 @@
 import {
   CloudflareRealtimeClient,
+  describeRealtimeJoinFailure,
+  isRealtimeChallengeError,
   type RealtimeIdentity,
   type RealtimeJoin,
 } from '@tuturuuu/realtime/channels';
@@ -7,19 +9,35 @@ import { getInternalApiClient, type InternalApiClientOptions } from './client';
 export function createRealtimeClient(options?: InternalApiClientOptions) {
   const api = getInternalApiClient(options);
   return new CloudflareRealtimeClient(
-    (topic) =>
+    (topic, turnstileToken) =>
       api.json<RealtimeJoin>('/api/v1/realtime/channels', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          // A solved step-up challenge answers ABUSE_CHALLENGE_REQUIRED.
+          ...(turnstileToken
+            ? { 'x-tuturuuu-turnstile-token': turnstileToken }
+            : {}),
+        },
         body: JSON.stringify({ topic }),
       }),
     () => api.json<RealtimeIdentity>('/api/v1/realtime/session')
   );
 }
 export type {
+  RealtimeJoinFailure,
+  RealtimeJoinFailureKind,
   ChannelOptions,
   RealtimeChannel,
   RealtimeIdentity,
   RealtimePresenceState,
 } from '@tuturuuu/realtime/channels';
-export { createRealtimeClient as createClient };
+export {
+  BOUNDED_RECONNECT,
+  resetRealtimeChallengeGate,
+} from '@tuturuuu/realtime/channels';
+export {
+  createRealtimeClient as createClient,
+  describeRealtimeJoinFailure,
+  isRealtimeChallengeError,
+};

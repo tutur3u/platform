@@ -9,6 +9,8 @@ const instances = vi.hoisted(
       id: number;
       destroyed: boolean;
       emit: (event: string, value: unknown) => void;
+      retryConnection: ReturnType<typeof vi.fn>;
+      resetAndReconnect: ReturnType<typeof vi.fn>;
     }[]
 );
 vi.mock('@tuturuuu/supabase/next/client', () => ({ createClient: () => ({}) }));
@@ -17,6 +19,8 @@ vi.mock('@tuturuuu/ui/hooks/supabase-provider', () => ({
     id: number;
     destroyed = false;
     hydrated = false;
+    retryConnection = vi.fn();
+    resetAndReconnect = vi.fn();
     awareness: { destroy: () => void };
     private listeners = new Map<string, (value: unknown) => void>();
     constructor(
@@ -141,6 +145,51 @@ describe('collaboration hook lifecycle', () => {
     act(() => provider.emit('hydrated', undefined));
     expect(result.current.hydrationFailed).toBe(false);
     expect(result.current.hydrated).toBe(true);
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+  });
+  it('exposes blocked separately from offline and retries only on request', async () => {
+    const { result, unmount } = renderHook(() => useYjsCollaboration(config), {
+      wrapper,
+    });
+    const provider = instances[0]!;
+    expect(result.current.connectionState).toBe('connecting');
+    act(() =>
+      provider.emit('join-failure', {
+        kind: 'challenge',
+        status: 403,
+        code: 'ABUSE_CHALLENGE_REQUIRED',
+        message: 'x',
+      })
+    );
+    act(() => provider.emit('connection-state', 'blocked'));
+    expect(result.current.connectionState).toBe('blocked');
+    expect(result.current.lastJoinFailure).toMatchObject({
+      kind: 'challenge',
+      status: 403,
+    });
+    expect(result.current.connected).toBe(false);
+    act(() => result.current.retryConnection());
+    expect(provider.retryConnection).toHaveBeenCalledTimes(1);
+    act(() => provider.emit('connection-state', 'offline'));
+    expect(result.current.connectionState).toBe('offline');
+    act(() => provider.emit('connection-state', 'connected'));
+    expect(result.current.lastJoinFailure).toBeNull();
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+  });
+  it('leaves restarts after the retry budget to the provider', async () => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    const { unmount } = renderHook(() => useYjsCollaboration(config), {
+      wrapper,
+    });
+    const provider = instances[0]!;
+    act(() => provider.emit('reconnect-failed', undefined));
+    await act(() => vi.advanceTimersByTimeAsync(60 * 60_000));
+    expect(provider.resetAndReconnect).not.toHaveBeenCalled();
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(100));
   });

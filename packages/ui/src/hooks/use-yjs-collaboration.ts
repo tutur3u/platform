@@ -1,6 +1,9 @@
 import { createClient } from '@tuturuuu/supabase/next/client';
-import SupabaseProvider from '@tuturuuu/ui/hooks/supabase-provider';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import SupabaseProvider, {
+  type CollaborationFailure,
+  type SupabaseProviderConnectionState,
+} from '@tuturuuu/ui/hooks/supabase-provider';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
@@ -9,6 +12,8 @@ export interface CollaborationUser {
   name: string;
   color: string;
 }
+
+export type YjsConnectionState = SupabaseProviderConnectionState;
 
 export interface YjsCollaborationConfig {
   channel: string;
@@ -36,6 +41,13 @@ export interface YjsCollaborationResult {
   hydrated: boolean;
   hydrationFailed: boolean;
   connected: boolean;
+  /** Transport state; the provider owns every automatic retry. */
+  connectionState: YjsConnectionState;
+  /** Typed reason for the latest join failure; null once connected. */
+  lastJoinFailure: CollaborationFailure | null;
+  /** Manual retry, optionally with a solved Turnstile token; the only way
+   * out of `blocked`. */
+  retryConnection: (turnstileToken?: string) => void;
 }
 
 /**
@@ -70,6 +82,10 @@ export function useYjsCollaboration(
     useState<SupabaseProvider | null>(null);
   const [synced, setSynced] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [connectionState, setConnectionState] =
+    useState<YjsConnectionState>('connecting');
+  const [lastJoinFailure, setLastJoinFailure] =
+    useState<CollaborationFailure | null>(null);
   const [providerState, setProviderState] = useState<SupabaseProvider | null>(
     null
   );
@@ -184,6 +200,22 @@ export function useYjsCollaboration(
     setProviderState(provider);
     setSynced(false);
     setConnected(false);
+    setConnectionState(provider.connectionState ?? 'connecting');
+    setLastJoinFailure(null);
+
+    provider.on('join-failure', (failure: CollaborationFailure) => {
+      if (!mountedRef.current || providerRef.current !== provider) return;
+      setLastJoinFailure(failure);
+    });
+
+    provider.on(
+      'connection-state',
+      (state: SupabaseProviderConnectionState) => {
+        if (!mountedRef.current || providerRef.current !== provider) return;
+        setConnectionState(state);
+        if (state === 'connected') setLastJoinFailure(null);
+      }
+    );
 
     provider.on('hydrated', () => {
       if (!mountedRef.current || providerRef.current !== provider) return;
@@ -258,29 +290,6 @@ export function useYjsCollaboration(
       );
     });
 
-    provider.on('reconnect-failed', () => {
-      if (!mountedRef.current || providerRef.current !== provider) return;
-      // If page is visible (user is active but network dropped), restart
-      // the backoff cycle after a short delay to avoid hammering
-      if (
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'visible'
-      ) {
-        console.warn(
-          '⚠️ All reconnect attempts exhausted while page visible — retrying in 5s'
-        );
-        setTimeout(() => {
-          if (
-            mountedRef.current &&
-            providerRef.current === provider &&
-            !provider.destroyed
-          ) {
-            providerRef.current.resetAndReconnect();
-          }
-        }, 5000);
-      }
-    });
-
     // Deferred cleanup — gives StrictMode a chance to cancel and reuse
     return () => {
       mountedRef.current = false;
@@ -318,6 +327,12 @@ export function useYjsCollaboration(
     });
   }, [awareness, user]);
 
+  const retryConnection = useCallback((turnstileToken?: string) => {
+    providerRef.current?.retryConnection(turnstileToken);
+  }, []);
+
+  const currentProvider = !!providerState && providerState.id === doc?.clientID;
+
   return {
     doc,
     awareness,
@@ -334,5 +349,8 @@ export function useYjsCollaboration(
     synced: !!providerState && providerState.id === doc?.clientID && synced,
     connected:
       !!providerState && providerState.id === doc?.clientID && connected,
+    connectionState: currentProvider ? connectionState : 'connecting',
+    lastJoinFailure: currentProvider ? lastJoinFailure : null,
+    retryConnection,
   };
 }

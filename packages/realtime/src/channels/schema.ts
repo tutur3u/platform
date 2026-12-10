@@ -54,6 +54,10 @@ export type ChannelOptions = {
   maxReconnectAttempts?: number;
   /** Limit retries until the first successful subscription. */
   maxInitialReconnectAttempts?: number;
+  /** Slow cycles (a minute apart) after `maxReconnectAttempts` is spent. */
+  slowRetryCycles?: number;
+  /** Stop on a 401 or a 403 without access instead of retrying. */
+  stopOnAuthRefusal?: boolean;
   terminalCloseCodes?: readonly number[];
   config?: {
     private?: boolean;

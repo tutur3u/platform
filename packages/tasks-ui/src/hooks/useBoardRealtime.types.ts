@@ -17,7 +17,15 @@ type BoardRealtimeEnvelope = {
 export const BOARD_REALTIME_CHANNEL_PREFIX = 'board-realtime';
 export const LOCAL_BROADCAST_CHANNEL_PREFIX = 'tuturuuu:board-realtime';
 export const SEEN_REALTIME_EVENT_LIMIT = 500;
+/**
+ * Board and task-user channels retry with the realtime package's bounded
+ * policy (`BOUNDED_RECONNECT`): ten backoff attempts, three slow cycles, then
+ * stop; a 401 or a 403 without access stops at once.
+ */
 export const PRIVATE_TASK_REALTIME_CHANNEL_CONFIG = {
+  maxReconnectAttempts: 10,
+  slowRetryCycles: 3,
+  stopOnAuthRefusal: true,
   config: {
     broadcast: { self: false },
     private: true,

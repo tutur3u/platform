@@ -15,7 +15,6 @@ import type { TaskList } from '@tuturuuu/types/primitives/TaskList';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
 import { SUPABASE_PROVIDER_SYNC_ORIGIN } from '@tuturuuu/ui/hooks/supabase-provider';
-import { useYjsCollaboration } from '@tuturuuu/ui/hooks/use-yjs-collaboration';
 import { getTaskApiUrl } from '@tuturuuu/ui/lib/tasks-app-url';
 import { toast } from '@tuturuuu/ui/sonner';
 import { scrollToCollaborationCaret } from '@tuturuuu/ui/text-editor/collaboration-carets';
@@ -106,6 +105,7 @@ import { useTaskDependencies } from './task-edit-dialog/hooks/use-task-dependenc
 import { useTaskDescriptionBaseline } from './task-edit-dialog/hooks/use-task-description-baseline';
 import { useTaskDescriptionClose } from './task-edit-dialog/hooks/use-task-description-close';
 import { useTaskDescriptionFallback } from './task-edit-dialog/hooks/use-task-description-fallback';
+import { useTaskDescriptionLiveSync } from './task-edit-dialog/hooks/use-task-description-live-sync';
 import { useTaskDescriptionReceipt } from './task-edit-dialog/hooks/use-task-description-receipt';
 import { useTaskDialogClose } from './task-edit-dialog/hooks/use-task-dialog-close';
 import { useTaskDialogKeyboardShortcuts } from './task-edit-dialog/hooks/use-task-dialog-keyboard-shortcuts';
@@ -567,27 +567,20 @@ export function TaskEditDialog({
     [boardId, effectiveTaskWsId, queryClient, task?.id, confirmSavedDescription]
   );
 
-  // Yjs collaboration — paid tiers get immediate broadcasts; free tier coalesces rapid edits
-  // Note: realtimeEnabled controls Yjs sync (all tiers), collaborationMode controls cursors (paid tiers)
-  const { doc, provider, synced, connected, hydrated, hydrationFailed } =
-    useYjsCollaboration({
-      channel: `task-editor-${task?.id || 'new'}`,
-      tableName: 'tasks',
-      columnName: 'description_yjs_state',
-      id: task?.id || '',
-      user: yjsUser,
-      enabled:
-        isOpen && !isCreateMode && descriptionRealtimeEnabled && !!task?.id,
-      broadcastDebounceMs: workspaceTier && workspaceTier !== 'FREE' ? 0 : 200,
-      saveDebounceMs: 5000,
-      loadDocumentState: loadTaskDescriptionState,
-      saveDocumentState: saveTaskDescriptionState,
-    });
-
-  useEffect(() => {
-    descriptionEditedRef.current = false;
-    if (!isOpen) setDescriptionFallbackTaskId(undefined);
-  }, [isOpen, task?.id]);
+  const descriptionSync = useTaskDescriptionLiveSync({
+    taskId: task?.id,
+    isOpen,
+    isCreateMode,
+    realtimeEnabled: effectiveRealtimeEnabled,
+    fallbackTaskId: descriptionFallbackTaskId,
+    setFallbackTaskId: setDescriptionFallbackTaskId,
+    editedRef: descriptionEditedRef,
+    user: yjsUser,
+    workspaceTier,
+    loadDocumentState: loadTaskDescriptionState,
+    saveDocumentState: saveTaskDescriptionState,
+  });
+  const { doc, provider, synced, connected, hydrated } = descriptionSync;
 
   useEffect(() => {
     if (
@@ -624,7 +617,7 @@ export function TaskEditDialog({
         ? task?.id
         : undefined,
     ready: hydrated && connected,
-    hydrationFailed,
+    hydrationFailed: descriptionSync.hydrationFailed,
     setFallbackTaskId: activateDescriptionFallback,
   });
 
@@ -2674,8 +2667,12 @@ export function TaskEditDialog({
                     collaborationMode={effectiveCollaborationMode}
                     realtimeEnabled={effectiveRealtimeEnabled}
                     isOpen={isOpen}
-                    synced={synced}
-                    connected={connected}
+                    synced={descriptionSync.liveSynced}
+                    connected={descriptionSync.liveConnected}
+                    descriptionFallback={descriptionSync.isDescriptionFallback}
+                    connectionState={descriptionSync.connectionState}
+                    joinFailure={descriptionSync.lastJoinFailure}
+                    onRetryConnection={descriptionSync.retryConnection}
                     taskId={task?.id}
                     parentTaskId={parentTaskId}
                     parentTaskName={parentTaskName}
@@ -2922,7 +2919,10 @@ export function TaskEditDialog({
                           realtimeEnabled={descriptionRealtimeEnabled}
                           isYjsSyncing={isYjsSyncing}
                           isYjsConnected={connected}
-                          isYjsHydrationFailed={hydrationFailed}
+                          isYjsHydrationFailed={descriptionSync.hydrationFailed}
+                          yjsConnectionState={descriptionSync.connectionState}
+                          yjsJoinFailure={descriptionSync.lastJoinFailure}
+                          onRetryYjsConnection={descriptionSync.retryConnection}
                           wsId={effectiveTaskWsId}
                           boardId={boardId}
                           taskId={task?.id}

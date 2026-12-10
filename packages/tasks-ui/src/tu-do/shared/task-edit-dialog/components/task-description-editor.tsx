@@ -2,12 +2,14 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { Editor, JSONContent } from '@tiptap/react';
-import { Loader2 } from '@tuturuuu/icons';
 import { getBoardRealtimeChannelName } from '@tuturuuu/tasks-ui/hooks/useBoardRealtime.types';
 import type { TaskList } from '@tuturuuu/types/primitives/TaskList';
+import type { CollaborationFailure } from '@tuturuuu/ui/hooks/supabase-provider';
+import type { YjsConnectionState } from '@tuturuuu/ui/hooks/use-yjs-collaboration';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useFormatter, useTranslations } from 'next-intl';
+import { DescriptionSyncNotice } from './description-sync-notice';
 import { useEffect, useRef } from 'react';
 import type * as Y from 'yjs';
 import { TaskDescriptionStorageToolbarItem } from '../../../../text-editor/task-description-storage-toolbar-item';
@@ -33,6 +35,11 @@ export interface TaskDescriptionEditorProps {
   isYjsSyncing: boolean;
   isYjsConnected: boolean;
   isYjsHydrationFailed: boolean;
+  /** Live-sync transport state; `blocked` shows a paused notice and Retry. */
+  yjsConnectionState?: YjsConnectionState;
+  /** Typed reason for the latest join failure (diagnostic). */
+  yjsJoinFailure?: CollaborationFailure | null;
+  onRetryYjsConnection?: (turnstileToken?: string) => void;
   wsId: string;
   boardId: string;
   taskId?: string;
@@ -100,6 +107,9 @@ export function TaskDescriptionEditor({
   isYjsSyncing,
   isYjsConnected,
   isYjsHydrationFailed,
+  yjsConnectionState,
+  yjsJoinFailure,
+  onRetryYjsConnection,
   wsId,
   boardId,
   taskId,
@@ -385,23 +395,15 @@ export function TaskDescriptionEditor({
           />
         )}
 
-        {/* Collaboration sync indicator - shows while Yjs is syncing */}
-        {(isYjsSyncing || (allowYjsSync && !isYjsConnected)) && (
-          <div className="pointer-events-none absolute top-4 right-4 flex items-center gap-2 rounded-lg border bg-background/95 px-3 py-2 shadow-lg backdrop-blur-sm md:right-8">
-            {!isYjsHydrationFailed && (
-              <Loader2 className="h-4 w-4 animate-spin text-dynamic-yellow" />
-            )}
-            <p className="text-muted-foreground text-xs">
-              {t(
-                isYjsHydrationFailed
-                  ? 'connection_lost'
-                  : isYjsSyncing
-                    ? 'syncing_collaboration_state'
-                    : 'reconnecting'
-              )}
-            </p>
-          </div>
-        )}
+        <DescriptionSyncNotice
+          allowYjsSync={allowYjsSync}
+          isYjsSyncing={isYjsSyncing}
+          isYjsConnected={isYjsConnected}
+          isYjsHydrationFailed={isYjsHydrationFailed}
+          connectionState={yjsConnectionState}
+          joinFailure={yjsJoinFailure}
+          onRetry={onRetryYjsConnection}
+        />
       </div>
     </div>
   );

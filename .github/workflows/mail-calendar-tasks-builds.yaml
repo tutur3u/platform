@@ -611,6 +611,9 @@ jobs:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_tasks_ci_placeholder' }}
       NEXT_PUBLIC_APP_URL: https://tasks.tuturuuu.com
       NEXT_PUBLIC_TASKS_APP_URL: https://tasks.tuturuuu.com
+      # Public Turnstile site key: the realtime step-up check renders only
+      # when the client bundle carries it.
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
       WRANGLER_SEND_METRICS: 'false'
       NODE_OPTIONS: --max-old-space-size=8192
@@ -649,6 +652,9 @@ jobs:
         run: |
           [[ "$NEXT_PUBLIC_SUPABASE_URL" == https://* && "$NEXT_PUBLIC_SUPABASE_URL" != *.invalid ]]
           [[ -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" && "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != sb_publishable_tasks_ci_placeholder ]]
+          if [[ -z "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" ]]; then
+            echo "::warning::NEXT_PUBLIC_TURNSTILE_SITE_KEY is empty; a session refused by the realtime step-up check can only reload."
+          fi
       - name: Refuse server-only APIs in the client bundle
         run: node scripts/ci/client-bundle-guard.mjs apps/tasks/dist/client
       - name: Record bounded emitted config receipt

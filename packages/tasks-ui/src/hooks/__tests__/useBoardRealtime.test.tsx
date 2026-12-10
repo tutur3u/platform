@@ -172,13 +172,13 @@ describe('useBoardRealtime', () => {
       renderHook(() => useBoardRealtime('board-1', { enabled: true }), {
         wrapper,
       });
-
-      const supabaseInstance = (
+      const { channel } = (
         createRealtimeClient as unknown as MockCreateClientFn
       )();
-      expect(supabaseInstance.channel).toHaveBeenCalledWith(
+      const config = { broadcast: { self: false }, private: true };
+      expect(channel).toHaveBeenCalledWith(
         'board-realtime-board-1',
-        { config: { broadcast: { self: false }, private: true } }
+        expect.objectContaining({ config, maxReconnectAttempts: 10 })
       );
     });
 

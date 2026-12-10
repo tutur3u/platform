@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import SupabaseProvider from '../supabase-provider';
 
 vi.mock('@tuturuuu/internal-api/realtime', () => ({
+  isRealtimeChallengeError: () => false,
   createRealtimeClient: () => {
     const channel = {
       on: () => channel,

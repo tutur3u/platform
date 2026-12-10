@@ -903,6 +903,35 @@ description endpoint on close and checks the response before dismissing the
 editor. Opening and closing without editing does not save the description.
 `task-board-realtime.spec.ts` exercises this flow with a failed hydration request.
 
+Live sync keeps running while the dialog uses that saved description, and the
+dialog returns to the live document once sync recovers, unless the description
+was edited meanwhile. Join failures follow one policy across shared realtime
+channels:
+
+- A step-up refusal (`403 ABUSE_CHALLENGE_REQUIRED`) pauses sync. Other
+  channels in the tab park instead of requesting. The park window runs ten
+  minutes from the first refusal; later refusals do not extend it. At its end
+  one parked channel re-joins as a probe, so an unverified tab costs at most
+  one refused join per window. The description area keeps the Turnstile check
+  visible after the fallback, and only a solved token re-joins. A passed check
+  or probe resumes every parked channel: board, task-user, presence, cursor
+  and description. When the check cannot render (no
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in the build) or fails to load, the dialog
+  shows "Sync stopped" with Reload.
+- A `401` or a `403` without access stops sync until the user selects Retry.
+- A `429`, `503`, network failure, or a ticket request with no answer within
+  15 seconds retries with backoff (ten attempts), then up to three slow cycles
+  a minute apart, then stops until Retry. Board and task-user channels use the
+  same bound. A hidden tab pauses the backoff and resumes it, within the same
+  budget, when it becomes visible; it never restarts a cycle or drops a join in
+  flight.
+
+Every failure logs `[realtime] join failed` with its typed kind. Coverage:
+`channel.test.ts`, `channel-retry.test.ts`,
+`supabase-provider-retry-policy.test.ts`,
+`supabase-provider-visibility.test.ts` and
+`use-task-description-challenge.test.tsx`.
+
 Tracked description recovery reconciles equivalent content through the active
 editor schema, including editor-filled defaults and JSON key ordering. It also
 recognizes a tracked version that matches both the saved current description and

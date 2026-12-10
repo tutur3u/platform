@@ -1,5 +1,21 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RealtimeChannel } from './channel';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  vi,
+} from 'vitest';
+import {
+  CHALLENGE_PARK_MS,
+  resetRealtimeChallengeGate,
+} from './challenge-gate';
+import {
+  describeRealtimeJoinFailure,
+  isRealtimeChallengeError,
+  RealtimeChannel,
+} from './channel';
 import { channelTicketSchema, channelTopicSchema } from './schema';
 
 class Socket extends EventTarget {
@@ -45,6 +61,8 @@ async function connected(options = {}) {
   await Promise.resolve();
   return { channel, socket, join, status };
 }
+// The challenge gate is module state shared by every channel.
+afterEach(() => resetRealtimeChallengeGate());
 describe('Cloudflare channel lifecycle', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -192,5 +210,244 @@ describe('ticket boundary', () => {
         exp: 1,
       }).success
     ).toBe(false);
+  });
+});
+describe('step-up refusals', () => {
+  // The shape InternalApiError gives a 403 ABUSE_CHALLENGE_REQUIRED refusal.
+  const challenge = () =>
+    Object.assign(new Error('Additional verification is required'), {
+      status: 403,
+      code: 'ABUSE_CHALLENGE_REQUIRED',
+    });
+  const unavailable = () =>
+    Object.assign(new Error('Realtime unavailable'), { status: 503 });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Socket.instances = [];
+    vi.stubGlobal('WebSocket', Socket);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+  it('recognises only a 403 challenge refusal', () => {
+    expect(isRealtimeChallengeError(challenge())).toBe(true);
+    expect(isRealtimeChallengeError(unavailable())).toBe(false);
+    expect(isRealtimeChallengeError({ status: 403, code: 'FORBIDDEN' })).toBe(
+      false
+    );
+    expect(isRealtimeChallengeError(null)).toBe(false);
+  });
+  it('stops joining after a challenge refusal instead of looping', async () => {
+    const join = vi.fn().mockRejectedValue(challenge());
+    const channel = new RealtimeChannel('board', {}, join);
+    const status = vi.fn();
+    channel.subscribe(status);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledExactlyOnceWith(
+      'CHANNEL_ERROR',
+      expect.objectContaining({ code: 'ABUSE_CHALLENGE_REQUIRED' })
+    );
+    expect(Socket.instances).toHaveLength(0);
+    // Only the challenge gate's park window remains.
+    expect(vi.getTimerCount()).toBe(1);
+    await channel.unsubscribe();
+  });
+  it('still retries a transient 503 with backoff', async () => {
+    const join = vi.fn().mockRejectedValue(unavailable());
+    const channel = new RealtimeChannel('board', {}, join);
+    channel.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(join).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(join).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(join).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(join).toHaveBeenCalledTimes(3);
+    await channel.unsubscribe();
+  });
+  it('resumes once with the solved Turnstile token', async () => {
+    const join = vi
+      .fn()
+      .mockRejectedValueOnce(challenge())
+      .mockResolvedValue(ticket);
+    const channel = new RealtimeChannel('board', {}, join);
+    const status = vi.fn();
+    channel.subscribe(status);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(join).toHaveBeenLastCalledWith(false, undefined);
+    channel.resume({ turnstileToken: 'solved' });
+    expect(join).toHaveBeenLastCalledWith(false, 'solved');
+    await Promise.resolve();
+    Socket.instances.at(-1)!.open();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(join).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenLastCalledWith('SUBSCRIBED');
+    await channel.unsubscribe();
+  });
+  it('ignores resume() after unsubscribe()', async () => {
+    const join = vi.fn().mockRejectedValue(challenge());
+    const channel = new RealtimeChannel('board', {}, join);
+    channel.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    await channel.unsubscribe();
+    channel.resume({ turnstileToken: 'solved' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(Socket.instances).toHaveLength(0);
+  });
+  it('ignores resume() on a channel that was never refused', async () => {
+    const { channel, join } = await connected();
+    channel.resume({ turnstileToken: 'solved' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(join).toHaveBeenCalledTimes(1);
+    expect(Socket.instances).toHaveLength(1);
+    await channel.unsubscribe();
+  });
+  it('ignores resume() during a transient backoff', async () => {
+    const join = vi.fn().mockRejectedValue(unavailable());
+    const channel = new RealtimeChannel('board', {}, join);
+    channel.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    channel.resume({ turnstileToken: 'solved' });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(join).toHaveBeenCalledOnce();
+    expect(join).not.toHaveBeenCalledWith(false, 'solved');
+    await channel.unsubscribe();
+  });
+  it('parks other joins after a refusal instead of requesting', async () => {
+    const boardJoin = vi.fn().mockRejectedValue(challenge());
+    const board = new RealtimeChannel('board', {}, boardJoin);
+    board.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    const presenceJoin = vi.fn().mockResolvedValue(ticket);
+    const presence = new RealtimeChannel('presence', {}, presenceJoin);
+    const status = vi.fn();
+    presence.subscribe(status);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(presenceJoin).not.toHaveBeenCalled();
+    expect(status).toHaveBeenCalledExactlyOnceWith(
+      'CHANNEL_ERROR',
+      expect.objectContaining({ code: 'ABUSE_CHALLENGE_REQUIRED' })
+    );
+    await board.unsubscribe();
+    await presence.unsubscribe();
+  });
+  it('lets a fresh join through once the park window ends', async () => {
+    // The window-end probe stays in flight, so the window does not reopen.
+    const board = new RealtimeChannel(
+      'board',
+      {},
+      vi
+        .fn()
+        .mockRejectedValueOnce(challenge())
+        .mockReturnValue(new Promise(() => {}))
+    );
+    board.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(CHALLENGE_PARK_MS);
+    const join = vi.fn().mockResolvedValue(ticket);
+    const later = new RealtimeChannel('presence', {}, join);
+    later.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(join).toHaveBeenCalledOnce();
+    await board.unsubscribe();
+    await later.unsubscribe();
+  });
+  it('re-joins every channel the refusal stopped once one passes the check', async () => {
+    const statuses = new Map<string, ReturnType<typeof vi.fn>>();
+    type Join = ConstructorParameters<typeof RealtimeChannel>[2];
+    const joins = new Map<string, Mock<Join>>();
+    const open = (topic: string, join: Mock<Join>) => {
+      const status = vi.fn();
+      statuses.set(topic, status);
+      joins.set(topic, join);
+      return new RealtimeChannel(topic, {}, join).subscribe(status);
+    };
+    // The board join is refused; the rest park without a request.
+    const board = open(
+      'board',
+      vi.fn<Join>().mockRejectedValueOnce(challenge()).mockResolvedValue(ticket)
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    const others = ['task-user', 'presence', 'cursor'].map((topic) =>
+      open(topic, vi.fn<Join>().mockResolvedValue(ticket))
+    );
+    const description = open(
+      'description',
+      vi.fn<Join>().mockResolvedValue(ticket)
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(joins.get('board')).toHaveBeenCalledTimes(1);
+    for (const topic of ['task-user', 'presence', 'cursor', 'description'])
+      expect(joins.get(topic)).not.toHaveBeenCalled();
+
+    description.resume({ turnstileToken: 'solved' });
+    expect(joins.get('description')).toHaveBeenCalledExactlyOnceWith(
+      false,
+      'solved'
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    Socket.instances.at(-1)!.open();
+    await vi.advanceTimersByTimeAsync(0);
+
+    for (const topic of ['board', 'task-user', 'presence', 'cursor'])
+      expect(joins.get(topic)).toHaveBeenLastCalledWith(false, undefined);
+    for (const socket of Socket.instances) socket.open();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const topic of statuses.keys())
+      expect(statuses.get(topic)).toHaveBeenLastCalledWith('SUBSCRIBED');
+    for (const channel of [board, description, ...others])
+      await channel.unsubscribe();
+  });
+  it('does not reconnect when a ticket refresh is refused by the challenge', async () => {
+    const { channel, join, status } = await connected();
+    join.mockRejectedValue(challenge());
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(join).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenCalledWith(
+      'CHANNEL_ERROR',
+      expect.objectContaining({ code: 'ABUSE_CHALLENGE_REQUIRED' })
+    );
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(join).toHaveBeenCalledTimes(2);
+    await channel.unsubscribe();
+  });
+});
+describe('typed join failures', () => {
+  const failure = (status: number, code?: string) =>
+    Object.assign(new Error(`status ${status}`), { status, code });
+  it.each([
+    [failure(403, 'ABUSE_CHALLENGE_REQUIRED'), 'challenge'],
+    [failure(401), 'auth'],
+    [failure(403, 'FORBIDDEN'), 'forbidden'],
+    [failure(429), 'rate_limited'],
+    [failure(503), 'server'],
+    [failure(500), 'server'],
+    [failure(413), 'client_error'],
+    [new Error('Realtime connection timed out'), 'socket_timeout'],
+    [new Error('Realtime connection failed'), 'socket_error'],
+    [new Error('Invalid realtime endpoint'), 'endpoint'],
+    [new TypeError('Failed to fetch'), 'network'],
+    [new Error('something else'), 'unknown'],
+    ['bare string', 'unknown'],
+  ])('classifies %s as %s', (error, kind) => {
+    expect(describeRealtimeJoinFailure(error).kind).toBe(kind);
+  });
+  it('keeps status and code and never adds fields it was not given', () => {
+    expect(
+      describeRealtimeJoinFailure(failure(403, 'ABUSE_CHALLENGE_REQUIRED'))
+    ).toEqual({
+      kind: 'challenge',
+      status: 403,
+      code: 'ABUSE_CHALLENGE_REQUIRED',
+      message: 'status 403',
+    });
+    expect(
+      describeRealtimeJoinFailure(new Error('Realtime connection failed'))
+    ).toEqual({ kind: 'socket_error', message: 'Realtime connection failed' });
   });
 });

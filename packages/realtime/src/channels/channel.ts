@@ -1,4 +1,12 @@
 import {
+  type ChallengeParkedChannel,
+  isChallengePending,
+  parkForChallenge,
+  releaseFromChallenge,
+  settleChallengeJoin,
+  unparkForChallenge,
+} from './challenge-gate';
+import {
   type BroadcastMessage,
   CHANNEL_FRAME_BYTES,
   type ChannelOptions,
@@ -15,7 +23,109 @@ export type PresenceListener<T> = (message: {
   leftPresences: T[];
 }) => void;
 type Listener = (message: unknown) => void;
-export class RealtimeChannel {
+
+/**
+ * True when a join or ticket refresh was refused by the abuse guard's step-up
+ * (HTTP 403 with code `ABUSE_CHALLENGE_REQUIRED`). Retrying the same request
+ * cannot succeed until the session is verified, so the channel stops instead
+ * of looping.
+ */
+export function isRealtimeChallengeError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { status, code } = error as { status?: unknown; code?: unknown };
+  return status === 403 && code === 'ABUSE_CHALLENGE_REQUIRED';
+}
+
+/** A ticket request that has not answered by then fails as `join_timeout`. */
+export const REALTIME_JOIN_TIMEOUT_MS = 15_000;
+/** Wait before each slow cycle of a channel with `slowRetryCycles`. */
+export const REALTIME_SLOW_RETRY_MS = 60_000;
+
+/**
+ * Bounded retry for long-lived channels (board, task-user): ten backoff
+ * attempts, three slow cycles a minute apart, then `TIMED_OUT`. A 401 or a
+ * 403 without access stops at once. The budget refills after each join.
+ */
+export const BOUNDED_RECONNECT = {
+  maxReconnectAttempts: 10,
+  slowRetryCycles: 3,
+  stopOnAuthRefusal: true,
+} as const satisfies ChannelOptions;
+
+/** The refusal a parked join reports without sending a request. */
+function pendingChallengeError() {
+  return Object.assign(
+    new Error('Additional verification is required before retrying.'),
+    { status: 403, code: 'ABUSE_CHALLENGE_REQUIRED' }
+  );
+}
+
+/** Why a realtime join (ticket mint or socket open) failed. */
+export type RealtimeJoinFailureKind =
+  | 'challenge' // 403 ABUSE_CHALLENGE_REQUIRED: needs Turnstile
+  | 'auth' // 401: no valid session
+  | 'forbidden' // other 403, e.g. no role on the topic
+  | 'rate_limited' // 429
+  | 'server' // 5xx, e.g. 503 realtime unavailable
+  | 'client_error' // other 4xx
+  | 'socket_timeout' // ticket minted, WebSocket never opened
+  | 'socket_error' // ticket minted, WebSocket failed
+  | 'endpoint' // ticket carried an unusable endpoint
+  | 'network' // the join request itself failed (offline, DNS, CORS)
+  | 'join_timeout' // the ticket request never answered
+  | 'unknown';
+
+export interface RealtimeJoinFailure {
+  kind: RealtimeJoinFailureKind;
+  status?: number;
+  code?: string;
+  message: string;
+}
+
+/**
+ * A typed, loggable reason for a join failure, so a client stuck
+ * reconnecting can show what it actually received. Never includes tokens.
+ */
+export function describeRealtimeJoinFailure(
+  error: unknown
+): RealtimeJoinFailure {
+  const { status, code, message } = (
+    error && typeof error === 'object' ? error : {}
+  ) as { status?: unknown; code?: unknown; message?: unknown };
+  const base = {
+    ...(typeof status === 'number' ? { status } : {}),
+    ...(typeof code === 'string' ? { code } : {}),
+    message: typeof message === 'string' ? message : String(error),
+  };
+  if (isRealtimeChallengeError(error)) return { kind: 'challenge', ...base };
+  if (typeof status === 'number') {
+    const kind: RealtimeJoinFailureKind =
+      status === 401
+        ? 'auth'
+        : status === 403
+          ? 'forbidden'
+          : status === 429
+            ? 'rate_limited'
+            : status >= 500
+              ? 'server'
+              : status >= 400
+                ? 'client_error'
+                : 'unknown';
+    return { kind, ...base };
+  }
+  if (base.message === 'Realtime join timed out')
+    return { kind: 'join_timeout', ...base };
+  if (base.message === 'Realtime connection timed out')
+    return { kind: 'socket_timeout', ...base };
+  if (base.message === 'Realtime connection failed')
+    return { kind: 'socket_error', ...base };
+  if (/realtime endpoint/i.test(base.message))
+    return { kind: 'endpoint', ...base };
+  if (error instanceof TypeError) return { kind: 'network', ...base };
+  return { kind: 'unknown', ...base };
+}
+
+export class RealtimeChannel implements ChallengeParkedChannel {
   private listeners: { type: string; event: string; callback: Listener }[] = [];
   private socket: WebSocket | null = null;
   private presence: RealtimePresenceState = {};
@@ -27,8 +137,11 @@ export class RealtimeChannel {
   private refresh: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  private slowCycles = 0;
   private hasSubscribed = false;
   private reconnectExhausted = false;
+  /** Stopped on a step-up refusal; only `resume()` leaves this state. */
+  private challenged = false;
   private generation = 0;
   private ready: Promise<void> | null = null;
   private endpoint: string | null = null;
@@ -37,7 +150,10 @@ export class RealtimeChannel {
   constructor(
     readonly topic: string,
     private options: ChannelOptions,
-    private join: (renewal?: boolean) => Promise<RealtimeJoin>
+    private join: (
+      renewal?: boolean,
+      turnstileToken?: string
+    ) => Promise<RealtimeJoin>
   ) {}
   on<T = unknown>(
     type: 'broadcast',
@@ -75,11 +191,60 @@ export class RealtimeChannel {
       )
         listener.callback(message);
   }
-  private async connect() {
+  /**
+   * Re-join a channel that stopped on a step-up refusal, once, optionally
+   * carrying a solved Turnstile token. Nothing else leaves that state, and a
+   * channel that was unsubscribed or never refused stays as it is.
+   */
+  resume({ turnstileToken }: { turnstileToken?: string } = {}) {
+    if (!this.challenged) return this;
+    if (this.state === 'joined' || this.state === 'joining') return this;
+    this.challenged = false;
+    unparkForChallenge(this);
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    this.stopped = false;
+    this.reconnectExhausted = false;
+    this.attempts = 0;
+    this.ready = this.connect(turnstileToken);
+    return this;
+  }
+  /** Another channel passed the session's challenge: re-join without one. */
+  resumeAfterChallenge() {
+    this.resume();
+  }
+  /** Stop on a step-up refusal and wait for `resume()`. */
+  private stopOnChallenge() {
+    this.challenged = true;
+    this.reconnectExhausted = true;
+    parkForChallenge(this);
+  }
+  private async connect(turnstileToken?: string) {
     const generation = ++this.generation;
+    if (!turnstileToken && isChallengePending()) {
+      // Another join was just refused by the step-up check; this one would be
+      // too, and each refusal lowers the session's abuse score. Park instead.
+      this.stopOnChallenge();
+      this.state = 'closed';
+      this.ready = null;
+      this.subscribed?.('CHANNEL_ERROR', pendingChallengeError());
+      return;
+    }
     this.state = 'joining';
     try {
-      const ticket = await this.join();
+      // A ticket request that never answers must not leave the channel
+      // joining forever: fail it and let the retry policy decide.
+      const deadline = setTimeout(() => {
+        if (generation !== this.generation || this.stopped) return;
+        this.generation++;
+        this.failJoin(new Error('Realtime join timed out'));
+      }, REALTIME_JOIN_TIMEOUT_MS);
+      let ticket: RealtimeJoin;
+      try {
+        ticket = await this.join(false, turnstileToken);
+      } finally {
+        clearTimeout(deadline);
+      }
       if (this.stopped || generation !== this.generation) return;
       this.role = ticket.role ?? 'editor';
       const url = new URL(ticket.endpoint);
@@ -179,25 +344,45 @@ export class RealtimeChannel {
       old?.close();
       this.state = 'joined';
       this.hasSubscribed = true;
-      if (this.options.maxReconnectAttempts === undefined) this.attempts = 0;
+      if (
+        this.options.maxReconnectAttempts === undefined ||
+        this.options.slowRetryCycles !== undefined
+      )
+        this.attempts = this.slowCycles = 0;
       if (this.tracked)
         socket.send(JSON.stringify({ type: 'track', payload: this.tracked }));
       this.subscribed?.('SUBSCRIBED');
+      // A solved check verifies the session: wake every parked channel.
+      settleChallengeJoin(this, !!turnstileToken);
       if (this.refresh) clearTimeout(this.refresh);
       this.refresh = setTimeout(() => {
         void this.refreshTicket();
       }, 45000);
     } catch (error) {
       if (this.stopped || generation !== this.generation) return;
-      this.socket?.close();
-      this.state = 'closed';
-      this.ready = null;
-      this.subscribed?.(
-        'CHANNEL_ERROR',
-        error instanceof Error ? error : new Error('Realtime unavailable')
-      );
-      this.scheduleReconnect();
+      this.failJoin(error);
     }
+  }
+  private failJoin(error: unknown) {
+    // A step-up refusal is not transient: stop before closing so nothing
+    // reschedules, and let the caller show the blocked state.
+    const blocked = isRealtimeChallengeError(error);
+    if (blocked) this.stopOnChallenge();
+    else settleChallengeJoin(this, false);
+    const { kind } = describeRealtimeJoinFailure(error);
+    if (
+      this.options.stopOnAuthRefusal &&
+      (kind === 'auth' || kind === 'forbidden')
+    )
+      this.reconnectExhausted = true;
+    this.socket?.close();
+    this.state = 'closed';
+    this.ready = null;
+    this.subscribed?.(
+      'CHANNEL_ERROR',
+      error instanceof Error ? error : new Error('Realtime unavailable')
+    );
+    if (!blocked) this.scheduleReconnect();
   }
   private async refreshTicket() {
     const generation = this.generation;
@@ -220,6 +405,7 @@ export class RealtimeChannel {
       }, 45000);
     } catch (error) {
       if (this.stopped || generation !== this.generation) return;
+      if (isRealtimeChallengeError(error)) this.stopOnChallenge();
       this.subscribed?.(
         'CHANNEL_ERROR',
         error instanceof Error ? error : new Error('Realtime unavailable')
@@ -234,6 +420,15 @@ export class RealtimeChannel {
       : (this.options.maxInitialReconnectAttempts ??
         this.options.maxReconnectAttempts);
     if (this.attempts >= (limit ?? Infinity)) {
+      if (this.slowCycles < (this.options.slowRetryCycles ?? 0)) {
+        this.slowCycles++;
+        this.retry = setTimeout(() => {
+          this.retry = null;
+          this.attempts = 0;
+          this.ready = this.connect();
+        }, REALTIME_SLOW_RETRY_MS);
+        return;
+      }
       this.reconnectExhausted = true;
       this.subscribed?.('TIMED_OUT');
       return;
@@ -283,6 +478,8 @@ export class RealtimeChannel {
       this.hasSubscribed = false;
     }
     this.reconnectExhausted = false;
+    this.challenged = false;
+    releaseFromChallenge(this);
     this.generation++;
     if (this.refresh) clearTimeout(this.refresh);
     if (this.retry) clearTimeout(this.retry);

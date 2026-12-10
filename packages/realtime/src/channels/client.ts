@@ -14,7 +14,10 @@ export class CloudflareRealtimeClient {
     }>;
   };
   constructor(
-    private join: (topic: string) => Promise<RealtimeJoin>,
+    private join: (
+      topic: string,
+      turnstileToken?: string
+    ) => Promise<RealtimeJoin>,
     identity: () => Promise<RealtimeIdentity>
   ) {
     this.auth = {
@@ -35,8 +38,10 @@ export class CloudflareRealtimeClient {
   }
   channel(topic: string, options: ChannelOptions = {}) {
     const validated = channelTopicSchema.parse(topic);
-    const channel = new RealtimeChannel(validated, options, () =>
-      this.join(validated)
+    const channel = new RealtimeChannel(
+      validated,
+      options,
+      (_renewal, turnstileToken) => this.join(validated, turnstileToken)
     );
     this.channels.add(channel);
     return channel;

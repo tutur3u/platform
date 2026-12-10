@@ -7,6 +7,7 @@ import SupabaseProvider, {
 
 const realtimeMock = vi.hoisted(() => ({ channel: null as unknown }));
 vi.mock('@tuturuuu/internal-api/realtime', () => ({
+  isRealtimeChallengeError: () => false,
   createRealtimeClient: () => ({
     channel: () => realtimeMock.channel,
     removeChannel: vi.fn(),

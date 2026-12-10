@@ -15,6 +15,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { DialogDescription, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Switch } from '@tuturuuu/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import type { CollaborationFailure } from '@tuturuuu/ui/hooks/supabase-provider';
+import type { YjsConnectionState } from '@tuturuuu/ui/hooks/use-yjs-collaboration';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -26,6 +28,7 @@ import type {
   PendingRelationshipType,
 } from '../types/pending-relationship';
 import { QuickSettingsPopover } from './quick-settings-popover';
+import { TaskSyncStatus } from './task-sync-status';
 
 // Re-export for external use
 export type { PendingRelationship, PendingRelationshipType };
@@ -215,6 +218,13 @@ interface TaskDialogHeaderProps {
   isOpen: boolean;
   synced: boolean;
   connected: boolean;
+  /** Live-sync transport state; `blocked` shows a paused state and Retry. */
+  connectionState?: YjsConnectionState;
+  /** Typed reason for the latest join failure (diagnostic). */
+  joinFailure?: CollaborationFailure | null;
+  /** The description is on board data instead of the live document. */
+  descriptionFallback?: boolean;
+  onRetryConnection?: (turnstileToken?: string) => void;
   taskId?: string;
   parentTaskId?: string | null;
   parentTaskName?: string | null;
@@ -276,6 +286,10 @@ export function TaskDialogHeader({
   isOpen,
   synced,
   connected,
+  connectionState,
+  joinFailure,
+  descriptionFallback,
+  onRetryConnection,
   taskId,
   parentTaskId,
   parentTaskName,
@@ -312,6 +326,7 @@ export function TaskDialogHeader({
   onPresentationChange,
 }: TaskDialogHeaderProps) {
   const t = useTranslations();
+
   const [activeHeaderOverlay, setActiveHeaderOverlay] = useState<
     'quick-settings' | 'more-menu' | null
   >(null);
@@ -412,81 +427,15 @@ export function TaskDialogHeader({
       >
         {/* Collaboration Sync Status */}
         {collaborationMode && realtimeEnabled && isOpen && !isCreateMode && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div
-                className={cn(
-                  'flex items-center gap-1.5 rounded-full px-2 py-1 text-xs transition-colors',
-                  synced && connected
-                    ? 'bg-dynamic-green/10 text-dynamic-green'
-                    : !connected
-                      ? 'bg-dynamic-red/10 text-dynamic-red'
-                      : 'bg-dynamic-yellow/10 text-dynamic-yellow'
-                )}
-              >
-                <span
-                  className={cn(
-                    'h-1.5 w-1.5 rounded-full',
-                    synced && connected
-                      ? 'animate-pulse bg-dynamic-green'
-                      : !connected
-                        ? 'bg-dynamic-red'
-                        : 'animate-pulse bg-dynamic-yellow'
-                  )}
-                />
-                <span
-                  className={cn(
-                    'font-medium',
-                    isPanel && '@md/task-panel-header:inline hidden'
-                  )}
-                >
-                  {synced && connected
-                    ? t('ws-task-boards.dialog.synced')
-                    : !connected
-                      ? t('ws-task-boards.dialog.reconnecting')
-                      : t('ws-task-boards.dialog.syncing')}
-                </span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs">
-              <div className="space-y-1.5">
-                <p className="font-medium">
-                  {synced && connected
-                    ? t('ws-task-boards.dialog.all_changes_synced')
-                    : !connected
-                      ? t('ws-task-boards.dialog.connection_lost')
-                      : t('ws-task-boards.dialog.syncing_in_progress')}
-                </p>
-                <div className="space-y-1 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-dynamic-green' : 'bg-dynamic-red'}`}
-                    />
-                    <span>
-                      {connected
-                        ? t('ws-task-boards.dialog.connected')
-                        : t('ws-task-boards.dialog.disconnected')}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${synced ? 'bg-dynamic-green' : 'bg-dynamic-yellow'}`}
-                    />
-                    <span>
-                      {synced
-                        ? t('ws-task-boards.dialog.synced')
-                        : t('ws-task-boards.dialog.syncing')}
-                    </span>
-                  </div>
-                </div>
-                {!connected && (
-                  <p className="text-muted-foreground text-xs">
-                    {t('ws-task-boards.dialog.reconnect_automatic')}
-                  </p>
-                )}
-              </div>
-            </TooltipContent>
-          </Tooltip>
+          <TaskSyncStatus
+            isPanel={isPanel}
+            synced={synced}
+            connected={connected}
+            connectionState={connectionState}
+            joinFailure={joinFailure}
+            descriptionFallback={descriptionFallback}
+            onRetryConnection={onRetryConnection}
+          />
         )}
 
         {/* Online Users - shown for all tiers when realtimeEnabled */}
