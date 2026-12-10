@@ -77,7 +77,7 @@ describe('Meet Live workspace keys', () => {
     { AI_BYOK_WORKSPACE_ALLOWLIST: USER },
     { AI_BYOK_WORKSPACE_ALLOWLIST: `${WS},invalid` },
     { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-01T00:00:00Z' },
-    { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-08T17:00:00Z' },
+    { AI_BYOK_ALLOWLIST_EXPIRES_AT: '2026-12-12T11:00:01Z' },
   ])('refuses Live minting outside a valid rollout grant', async (override) => {
     const { calls, db } = fakeDb({});
     const upstream = vi.fn();

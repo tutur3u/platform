@@ -121,7 +121,7 @@ describe('vinext route families', () => {
     }
   });
 
-  it('emits workspace AI bindings only when explicitly enabled', async () => {
+  it('emits the BYOK flag bindings only when enabled and the secrets binding on api-core and the unsplit Worker whatever the flag', async () => {
     try {
       for (const family of ['', ...config.families.map(({ id }) => id)]) {
         for (const flag of [undefined, 'false', 'true']) {
@@ -138,7 +138,8 @@ describe('vinext route families', () => {
           } else {
             expect(env.AI_BYOK_ENABLED).toBeFalsy();
           }
-          if (flag === 'true' && (!family || family === 'api-core')) {
+          // Present with the flag off so a stored key can be revoked.
+          if (!family || family === 'api-core') {
             expect(env.WORKSPACE_SECRETS).toMatchObject({
               type: 'worker',
               worker: 'tuturuuu-workspace-secrets',

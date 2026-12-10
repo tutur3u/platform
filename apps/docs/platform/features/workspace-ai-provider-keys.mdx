@@ -281,7 +281,7 @@ tier ships, so there is one encrypted store for every workspace credential.
 | Who | Holders of `manage_workspace_secrets` in that workspace. The root override in `getWorkspaceSecretsAccess` does **not** apply: platform operators can revoke for abuse through the operator path below, never read or replace. |
 | Operator revocation | `DELETE /api/v1/infrastructure/workspaces/[wsId]/ai-provider-keys/[provider]` in `apps/admin`. Requires the root workspace's `manage_workspace_secrets` and a verified staff session, and a `reason` from a fixed enum. It calls `revoke_workspace_ai_provider_key` with `actor_kind = 'operator'`, writes an `operator_revoked` event, and notifies the workspace's key holders. It never returns or replaces a key. |
 | Default | No key. Every feature uses platform keys and AI credits, as today. |
-| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab is hidden, saves are refused and `resolve` returns `none`, so every request takes the platform path. Flips need the release authority's acknowledgement. |
+| Release flag | `AI_BYOK_ENABLED` must equal exactly `true` in the Web and Meet builds and on `tuturuuu-workspace-secrets`; the builds default to off. While off, the tab is hidden, saves, tests and settings changes are refused and `resolve` returns `none`, so every request takes the platform path. A holder can still revoke a stored key: the Web Worker always binds `WebSecrets`, and its revoke entrypoint is not gated by the flag. Credential helpers and the chat broker use that binding only while a flag is on. Flips need the release authority's acknowledgement. |
 
 ## Data model
 

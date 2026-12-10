@@ -38,6 +38,9 @@ export function useAiProviderKeyMutations(wsId: string) {
       retry: false,
     }),
     save: useMutation({
+      // The typed key lives in the mutation variables; drop them as soon as
+      // the mutation is unobserved.
+      gcTime: 0,
       mutationFn: (input: { provider: WorkspaceAiProvider; apiKey: string }) =>
         saveWorkspaceAiProviderKey(wsId, input),
       onSettled: refresh,

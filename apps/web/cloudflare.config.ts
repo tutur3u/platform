@@ -83,9 +83,11 @@ export default defineConfig({
       CRON_CONTROL:
         (!family || family === 'api-core') &&
         bindings.worker({ worker: 'tuturuuu-cron-control' }),
-      // Key administration and the broker used by Web shared chat.
+      // Key administration and the broker used by Web shared chat. Always
+      // bound so a stored workspace key can be revoked while BYOK is off;
+      // the runtime installs it for credential helpers and the chat broker
+      // only when a flag is on.
       WORKSPACE_SECRETS:
-        (byokEnabled || providerAdminEnabled) &&
         (!family || family === 'api-core') &&
         bindings.worker({
           worker: 'tuturuuu-workspace-secrets',

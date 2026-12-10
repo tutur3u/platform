@@ -17,6 +17,7 @@ import { configureWorkspaceSecretsRuntime } from '@tuturuuu/utils/workspace-secr
 
 declare global {
   interface CloudflareEnv {
+    ADMIN_AI_PROVIDERS_ENABLED?: string;
     AI_BYOK_ENABLED?: string;
     ABUSE_GUARD?: AbuseGuardBinding;
     ABUSE_GUARD_FAMILIES?: string;
@@ -98,7 +99,14 @@ export function configureWebIdentityAbuseGuard() {
   if (!isAbuseGuardWorkerService()) return;
 
   const { env } = getCloudflareContext();
-  configureWorkspaceSecretsRuntime(env.WORKSPACE_SECRETS ?? null);
+  // The binding is always present so a stored workspace key can be revoked
+  // while BYOK is off. Credential helpers use it only when a flag is on;
+  // otherwise they keep their binding-less path.
+  const credentialTier =
+    env.AI_BYOK_ENABLED === 'true' || env.ADMIN_AI_PROVIDERS_ENABLED === 'true';
+  configureWorkspaceSecretsRuntime(
+    credentialTier ? (env.WORKSPACE_SECRETS ?? null) : null
+  );
   configureAiProviderBroker(
     aiProviderBrokerPolicy(env.AI_BYOK_ENABLED) === 'required'
       ? (env.WORKSPACE_SECRETS ?? null)

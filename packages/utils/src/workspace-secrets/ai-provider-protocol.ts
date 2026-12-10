@@ -20,8 +20,9 @@ export type WorkspaceAiKeyRollout = {
 const workspaceUuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-// RA-BYOK-20261201 applies only until the start of 8 December ICT.
-const rolloutDeadline = Date.parse('2026-12-07T17:00:00Z');
+// The rollout approval applies only until 12 December 2026, 18:00 ICT.
+export const AI_BYOK_ROLLOUT_DEADLINE = '2026-12-12T11:00:00Z';
+const rolloutDeadline = Date.parse(AI_BYOK_ROLLOUT_DEADLINE);
 
 export function allowsWorkspaceAiProviderKeys(
   env: WorkspaceAiKeyRollout,
