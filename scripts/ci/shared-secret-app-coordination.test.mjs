@@ -393,7 +393,7 @@ test('the signer cannot flip until every target holds the slot', async () => {
   );
 });
 
-test('a verifier that ignores the slot blocks next, never current', async () => {
+test('a verifier not yet shown deployed with the slot blocks next, never current', async () => {
   const signer = resolve(SIGNER);
   assert.deepEqual(
     signer.blockers.map(({ worker }) => worker),
@@ -406,7 +406,7 @@ test('a verifier that ignores the slot blocks next, never current', async () => 
       ...provider,
       log: () => {},
     }),
-    /tuturuuu-mastermind, tuturuuu-worlds/u
+    /deployed version of these verifiers is not yet shown to resolve the accept-only slot: tuturuuu-mastermind, tuturuuu-worlds/u
   );
   assert.equal(provider.puts().length, 0);
   // Returning to the current signer is always possible.
@@ -433,22 +433,39 @@ test('a verifier that ignores the slot blocks next, never current', async () => 
     }),
     /is a switch/u
   );
-  assert.match(
-    await cli(['plan', SIGNER, 'production']),
-    /blocks next: tuturuuu-mastermind/u
-  );
+  const plan = await cli(['plan', SIGNER, 'production']);
+  for (const { worker, source } of signer.blockers)
+    assert.ok(
+      plan.includes(
+        `blocks next: ${worker} deployed version not yet shown to resolve the slot (${source})`
+      )
+    );
 });
 
-test('the recorded slot-ignoring verifiers still pass one secret explicitly', async () => {
+// The entries record missing deployment evidence, not a source defect: this
+// pins that both listed sources resolve the slot, so publishing them is what
+// remains before an entry can be removed.
+test('verifiers awaiting deployed-version evidence resolve the slot in source', async () => {
   const { COORDINATION_SLOT_IGNORING } = await inventory();
-  assert.deepEqual(Object.keys(COORDINATION_SLOT_IGNORING), [
-    'mastermind',
-    'worlds',
-  ]);
-  // Remove an entry only once its verifier resolves the shared chain.
-  for (const source of Object.values(COORDINATION_SLOT_IGNORING))
-    assert.match(
-      readFileSync(join(repoRoot, source), 'utf8'),
-      /env\.TUTURUUU_APP_COORDINATION_SECRET/u
+  assert.deepEqual(COORDINATION_SLOT_IGNORING, {
+    mastermind: 'apps/mastermind/src/native/auth.ts',
+    worlds: 'apps/worlds/src/session/session.ts',
+  });
+  for (const source of Object.values(COORDINATION_SLOT_IGNORING)) {
+    const text = readFileSync(join(repoRoot, source), 'utf8');
+    assert.match(text, /from '@tuturuuu\/auth\/app-coordination-secrets';/u);
+    assert.match(text, /= resolveCoordinationSecrets\(env\);/u);
+    // One secret handed straight to a verifier or signer skips the slot.
+    assert.doesNotMatch(
+      text,
+      /\bsecret\s*[:=]\s*env\.TUTURUUU_APP_COORDINATION_SECRET/u
     );
+  }
+  assert.match(
+    readFileSync(
+      join(repoRoot, 'packages/auth/src/app-coordination-secrets.ts'),
+      'utf8'
+    ),
+    /env\.APP_COORDINATION_TOKEN_NEXT_SECRET/u
+  );
 });

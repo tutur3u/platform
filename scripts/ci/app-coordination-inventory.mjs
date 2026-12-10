@@ -87,9 +87,13 @@ export const COORDINATION_NON_CONSUMER_WORKERS = Object.freeze({
 });
 
 /**
- * Verifiers that pass TUTURUUU_APP_COORDINATION_SECRET explicitly, which skips
- * the env chain and so the accept-only slot. A `next` signer is refused while
- * any entry remains.
+ * Verifiers whose deployed version is not yet shown to resolve the accept-only
+ * slot. A `next` signer is refused while any entry remains.
+ *
+ * Each source listed here resolves the slot through
+ * `resolveCoordinationSecrets`, but source is not evidence of what a Worker
+ * serves. Remove an entry in its own change, after that Worker is published,
+ * with evidence that the deployed version contains this resolution.
  */
 export const COORDINATION_SLOT_IGNORING = Object.freeze({
   mastermind: 'apps/mastermind/src/native/auth.ts',

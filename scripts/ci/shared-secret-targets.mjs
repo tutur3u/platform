@@ -177,7 +177,8 @@ const coordinationEntry = (binding, rules) => ({
  *                  chosen literal `current` or `next` to every target
  * `allScopeOnly` refuses scope web. `refuseWhenBound` stops a mint while any
  * target holds that name. `requireBound` and `blockers` stop a switch to
- * `next` until every target holds that name and no verifier ignores it.
+ * `next` until every target holds that name and no verifier is listed as not
+ * yet shown, as deployed, to resolve it.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).

@@ -185,7 +185,9 @@ export function formatRotationPlan(plan) {
   for (const worker of plan.workers)
     lines.push(`  ${worker.group} ${worker.name}: ${worker.binding}`);
   for (const { worker, source } of plan.blockers ?? [])
-    lines.push(`blocks next: ${worker} ignores the slot (${source})`);
+    lines.push(
+      `blocks next: ${worker} deployed version not yet shown to resolve the slot (${source})`
+    );
   if (plan.workers.every((worker) => worker.group !== 'web'))
     lines.push(
       '  (no web Worker activated: mark it activated in apps/web/cloudflare/vinext/families.json)'

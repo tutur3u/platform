@@ -80,7 +80,7 @@ export async function switchSigner(
   if (selection === 'next')
     assert.ok(
       plan.blockers.length === 0,
-      `these verifiers ignore the accept-only slot: ${plan.blockers.map(({ worker }) => worker).join(', ')}`
+      `the deployed version of these verifiers is not yet shown to resolve the accept-only slot: ${plan.blockers.map(({ worker }) => worker).join(', ')}`
     );
   await preflight(plan, { env, fetchImpl, log });
   // Returning to `current` needs no slot, so a rollback is never held.
