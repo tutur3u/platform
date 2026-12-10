@@ -132,6 +132,15 @@ describe('coordination secret resolution', () => {
     }
   });
 
+  it('accepts a slot of exactly 32 characters', () => {
+    const slot = 'y'.repeat(32);
+    expect(
+      resolveCoordinationSecrets(
+        env({ APP_COORDINATION_TOKEN_NEXT_SECRET: slot })
+      )
+    ).toEqual({ accepted: [current, slot], signing: current });
+  });
+
   it('fails closed for a slot shorter than 32 characters', () => {
     expect(
       resolveCoordinationSecrets(
