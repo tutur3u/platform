@@ -147,8 +147,7 @@ export async function loginRedirect(
   // serves): until then Web answers a transaction it cannot claim with 503.
   const signTransaction = env.MASTERMIND_SIGNIN_TRANSACTION === 'true';
   const secrets = resolveCoordinationSecrets(env);
-  if (signTransaction && !secrets)
-    return new Response('Sign-in unavailable', { status: 503 });
+  if (!secrets) return new Response('Sign-in unavailable', { status: 503 });
   const state = randomToken(16);
   const verifier = randomToken(32);
   const next = new URL(safeNextPath(nextPath), MASTERMIND_ORIGIN);
@@ -161,7 +160,7 @@ export async function loginRedirect(
     WEB_ORIGIN
   );
   const challenge = await pkceChallenge(verifier);
-  if (signTransaction && secrets)
+  if (signTransaction)
     verify.searchParams.set(
       MASTERMIND_LOGIN_TRANSACTION_PARAM,
       createMastermindLoginTransaction(
