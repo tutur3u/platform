@@ -195,7 +195,9 @@ test('signed-in reviews fail closed on a read error and close the opened handle'
     closed.push(fd);
     closeSync(fd);
   });
-  t.mock.method(fs, 'readFileSync', () => {
+  const reads = [];
+  t.mock.method(fs, 'readFileSync', (target) => {
+    reads.push(target);
     throw Object.assign(new Error('read failed'), { code: 'EIO' });
   });
 
@@ -203,6 +205,41 @@ test('signed-in reviews fail closed on a read error and close the opened handle'
     matchesReviewedSignedIn(root, route, contents, entry, now),
     false
   );
+  assert.equal(opened.length, 1);
+  assert.deepEqual(closed, opened);
+  // Reading by path again would reopen the race the single handle closes.
+  assert.equal(reads.length, 1);
+  assert.equal(typeof reads[0], 'number');
+  assert.equal(reads[0], opened[0]);
+});
+
+test('signed-in reviews reject a matching import whose handle is not a regular file', (t) => {
+  const root = fixture(t);
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    true
+  );
+
+  const opened = [];
+  const closed = [];
+  const { closeSync, openSync } = fs;
+  t.mock.method(fs, 'openSync', (...args) => {
+    const fd = openSync(...args);
+    opened.push(fd);
+    return fd;
+  });
+  t.mock.method(fs, 'closeSync', (fd) => {
+    closed.push(fd);
+    closeSync(fd);
+  });
+  t.mock.method(fs, 'fstatSync', () => ({ isFile: () => false }));
+  const read = t.mock.method(fs, 'readFileSync');
+
+  assert.equal(
+    matchesReviewedSignedIn(root, route, contents, entry, now),
+    false
+  );
+  assert.equal(read.mock.callCount(), 0);
   assert.equal(opened.length, 1);
   assert.deepEqual(closed, opened);
 });
