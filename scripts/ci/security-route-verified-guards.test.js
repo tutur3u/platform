@@ -502,6 +502,25 @@ test("an `'error' in result` denial is recognized only when returned", () => {
   assert.equal(missingPermissionHelper(listed + returned), true);
 });
 
+// Only awaited calls ahead of the guard are inspected. A proof that rejects
+// these shapes flips the expectation to false.
+test('known limit: a call that is not awaited before the guard passes', () => {
+  for (const lines of [
+    ['write(wsId);', CHECK, DENY, READ],
+    ['void write(wsId);', CHECK, DENY, READ],
+    [
+      'const pending = read(wsId);',
+      CHECK,
+      DENY,
+      'return NextResponse.json(await pending);',
+    ],
+    ['const db = await createClient(write(wsId));', CHECK, DENY, READ],
+    ['const id = await normalizeWsId(write(wsId));', CHECK, DENY, READ],
+  ]) {
+    assert.equal(proven(ACCESS + get(...lines)), true, lines[0]);
+  }
+});
+
 test('every registered guard still exists in its defining file', () => {
   for (const table of Object.values(registry)) {
     for (const [name, entry] of Object.entries(table)) {

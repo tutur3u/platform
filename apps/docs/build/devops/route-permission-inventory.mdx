@@ -1,0 +1,34 @@
+---
+title: Route permission inventory
+description: What the nightly API route authorization scan accepts, and what it cannot see.
+---
+
+Security Checks runs `node scripts/ci/security-route-permissions.js`. It fails
+when an API route has no recognized authorization check and is not listed in
+`scripts/ci/security-route-baseline.json`.
+
+## What passes
+
+- A route that matches the file-wide list of permission helpers in the scanner.
+- A route where every exported HTTP method goes through a guard listed in
+  `scripts/ci/security-route-guard-registry.js` and returns when the guard
+  denies.
+- A public or service-credential route listed in
+  `scripts/ci/security-route-public-allowlist.js`, with the reason and the data
+  it returns. Entries are pinned by file digest, so an edit flags the route for
+  another review.
+
+## Fixing a finding
+
+Add the missing check, or use a registered guard and return its denial before
+any other work. Do not add a baseline entry to silence a new route.
+
+## What the scan cannot see
+
+A pass is not a review. Check these in code review:
+
+- Calls that are not awaited are not inspected, so work started before the guard
+  passes, including a call made inside another call's arguments.
+- The scan does not check that the resource the guard authorized is the one the
+  handler reads.
+- The file-wide helper match does not tell which method the check covers.
