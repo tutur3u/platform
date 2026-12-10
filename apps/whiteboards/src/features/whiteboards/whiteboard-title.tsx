@@ -2,10 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PencilIcon } from '@tuturuuu/icons';
-import {
-  updateWorkspaceWhiteboard,
-  type WorkspaceWhiteboardDetail,
-} from '@tuturuuu/internal-api/whiteboards';
+import { type WorkspaceWhiteboardDetail } from '@tuturuuu/internal-api/whiteboards';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
@@ -25,26 +22,24 @@ interface WhiteboardTitleProps {
   wsId: string;
   boardId: string;
   boardName: string;
+  onRename: (title: string) => Promise<void>;
 }
 
 export function WhiteboardTitle({
   wsId,
   boardId,
   boardName,
+  onRename,
 }: WhiteboardTitleProps) {
   const commonT = useTranslations('common');
   const queryClient = useQueryClient();
   const renameMutation = useMutation({
-    mutationFn: (title: string) =>
-      updateWorkspaceWhiteboard(wsId, boardId, {
-        title,
-        updated_at: new Date().toISOString(),
-      }),
-    onSuccess: (updated) => {
+    mutationFn: onRename,
+    onSuccess: (_result, title) => {
       // The board view keeps its snapshot; only the shown title changes.
       queryClient.setQueryData<WorkspaceWhiteboardDetail>(
         whiteboardKeys.detail(wsId, boardId),
-        (current) => current && { ...current, title: updated.title }
+        (current) => current && { ...current, title }
       );
       return queryClient.invalidateQueries({
         queryKey: whiteboardKeys.list(wsId),
@@ -55,7 +50,8 @@ export function WhiteboardTitle({
   const [isEditing, setIsEditing] = useState(false);
   const [editedTitle, setEditedTitle] = useState(boardName);
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const persistedTitle = useRef(boardName);
+  const lastRequested = useRef<string | null>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -71,20 +67,25 @@ export function WhiteboardTitle({
       const validationError = getWhiteboardTitleValidationError(newTitle);
       if (validationError) {
         toast.error(commonT(validationError));
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
         return;
       }
 
       const trimmedTitle = normalizeWhiteboardTitle(newTitle);
-      if (!trimmedTitle || trimmedTitle === boardName) {
-        setEditedTitle(boardName);
+      if (!trimmedTitle || trimmedTitle === persistedTitle.current) {
+        setEditedTitle(persistedTitle.current);
         return;
       }
 
+      if (lastRequested.current === trimmedTitle) return;
+      lastRequested.current = trimmedTitle;
       try {
         await renameMutation.mutateAsync(trimmedTitle);
+        persistedTitle.current = trimmedTitle;
         setEditedTitle(trimmedTitle);
       } catch (error) {
+        if (lastRequested.current === trimmedTitle)
+          lastRequested.current = null;
         console.error('Failed to save title:', error);
         const errorKey = getWhiteboardMutationErrorKey(
           error as Error & { details?: string }
@@ -92,10 +93,10 @@ export function WhiteboardTitle({
         toast.error(
           errorKey ? commonT(errorKey) : commonT('update_whiteboard_error')
         );
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
       }
     },
-    [boardName, commonT, renameMutation]
+    [commonT, renameMutation]
   );
 
   const handleChange = useCallback(
@@ -125,10 +126,10 @@ export function WhiteboardTitle({
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        inputRef.current?.blur();
+        e.currentTarget.blur();
       } else if (e.key === 'Escape') {
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
         setIsEditing(false);
       }
     },
@@ -137,14 +138,13 @@ export function WhiteboardTitle({
 
   const handleClick = useCallback(() => {
     setIsEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
   }, []);
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       {isEditing ? (
         <Input
-          ref={inputRef}
+          onFocus={(event) => event.currentTarget.select()}
           value={editedTitle}
           onChange={handleChange}
           onBlur={handleBlur}

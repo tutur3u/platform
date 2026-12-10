@@ -59,6 +59,9 @@ export function createMemoryTransportHub() {
       async sendElementChanges(batch) {
         for (const peer of others()) peer.onElementChanges(batch);
       },
+      async sendCommit(commit) {
+        for (const peer of others()) peer.onCommit?.(commit);
+      },
       async sendCursor(update) {
         for (const peer of others()) peer.onCursor(update);
       },

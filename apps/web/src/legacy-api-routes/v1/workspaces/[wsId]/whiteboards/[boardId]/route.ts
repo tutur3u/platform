@@ -250,7 +250,10 @@ export async function PATCH(
     if (Object.hasOwn(body, 'snapshot')) {
       if (!expected_updated_at)
         return NextResponse.json(
-          { error: 'A snapshot revision is required' },
+          {
+            error:
+              'Copy or export your changes, then reload this board before saving. Hãy sao chép hoặc xuất các thay đổi, sau đó tải lại bảng trước khi lưu.',
+          },
           { status: 428 }
         );
       const previousImageFileIds = extractWhiteboardImageFileIds(

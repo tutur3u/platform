@@ -31,7 +31,7 @@ paths in the app; until then Web serves boards itself (see
 | Access | Any workspace member can list, open, create boards and save canvas snapshots (`PATCH { snapshot, expected_updated_at }`). Changing board metadata (`title`, `description`), archiving (`archived_at`) and deleting a board require being the board creator or holding `manage_workspace_settings`. | Non-members and signed-out visitors get the sign-in redirect or a not-found page. |
 | Workspace tier | The tier gate stays in Web's sidebar entry (`requiredWorkspaceTier` for `whiteboards`, always shown). The app does not add a second gate. | None. |
 | Live collaboration | On in every workspace except a personal one, for every tier: shared canvas, cursors, presence avatars. | A personal workspace is edited alone, so no channel is opened. |
-| Concurrent saves | Web and Whiteboards compare the revision of the displayed scene on every save. A stale revision pauses saving and leaves the scene open for copying or export before Reload. | A missing revision also prevents a write. Meet checkpoints use their own revision protocol. |
+| Concurrent saves | Web and Whiteboards save local edits against the observed server revision. Applying a peer edit does not write it back. A successful save or header rename advances the base. A competing scene save pauses saving and leaves the losing scene available for copy or export before Reload. | A missing revision requires a reload. A metadata-only change can be retried once after comparing the stored scene. Meet checkpoints use their own revision protocol. |
 | Connection loss | A visible editor retries within a fixed budget. Reload is available when the budget runs out or access is refused. | A hidden tab pauses the retry clock. |
 | Data and API ownership | Boards, snapshots and images stay behind Web's `/api/v1/workspaces/<id>/whiteboards` routes and Web's realtime checkpoint route. The app reaches them through `@tuturuuu/internal-api/whiteboards`. | None. |
 | Creator names | The list shows the creator's display name; a nameless co-member is shown by email only when the workspace allows it (`HIDE_MEMBER_EMAIL`, same-workspace membership). | Guests and non-members never receive an email. |
@@ -39,6 +39,7 @@ paths in the app; until then Web serves boards itself (see
 
 ## Regression coverage
 
+- Live handoffs and header renames: `packages/whiteboard/src/react/coediting.test.tsx`, `packages/whiteboard/src/react/live-revision.test.tsx` and `apps/whiteboards/src/features/whiteboards/rename-and-save.test.tsx`.
 - Concurrent edits and stopped saves: `apps/web/src/__tests__/whiteboard-route.test.ts` and `packages/whiteboard/src/react/whiteboard-editor.test.tsx`.
 
 - Client contract: `packages/internal-api/src/whiteboards.test.ts`.

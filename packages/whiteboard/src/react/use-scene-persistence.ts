@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type {
   StoredWhiteboardSnapshot,
+  WhiteboardCommit,
   WhiteboardPersistence,
 } from '../adapters';
 import { isExcalidrawSnapshot, toStoredWhiteboardSnapshot } from '../snapshot';
@@ -16,6 +17,9 @@ import type { WhiteboardNotice, WhiteboardSyncStatus } from './notices';
 
 export interface ScenePersistenceOptions {
   persistence?: WhiteboardPersistence;
+  publish?: (commit: WhiteboardCommit) => Promise<void>;
+  refresh?: () => void;
+  applyingRemoteRef: MutableRefObject<boolean>;
   apiRef: MutableRefObject<ExcalidrawImperativeAPI | null>;
   previousElementsRef: MutableRefObject<readonly ExcalidrawElement[]>;
   initialData?: WhiteboardSnapshot;
@@ -26,17 +30,30 @@ export interface ScenePersistenceOptions {
   notify?: (notice: WhiteboardNotice) => void;
 }
 
-const snapshotKey = (elements: readonly ExcalidrawElement[]) =>
-  JSON.stringify({ elements });
-
-/**
- * Debounced auto-save plus catch-up: a stored snapshot the host hands in is
- * applied only when its revision is new and there are no unsaved local edits.
- */
+// Postgres jsonb can return object keys in a different order than the client.
+function canonicalScene(scene: WhiteboardSnapshot | null) {
+  return JSON.stringify(scene, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]])
+        )
+      : value
+  );
+}
+function httpStatus(error: unknown) {
+  return error && typeof error === 'object' && 'status' in error
+    ? error.status
+    : undefined;
+}
 export function useScenePersistence({
   persistence,
+  publish,
+  refresh,
   apiRef,
   previousElementsRef,
+  applyingRemoteRef,
   initialData,
   initialRevision,
   storedSnapshot,
@@ -45,155 +62,292 @@ export function useScenePersistence({
 }: ScenePersistenceOptions) {
   const [syncStatus, setSyncStatus] = useState<WhiteboardSyncStatus>('synced');
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
-
-  const lastSavedRef = useRef<string | null>(null);
-  const pendingChangesRef = useRef(false);
-  const autoSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastRevisionRef = useRef<string | null>(initialRevision ?? null);
-  const saving = useRef<AbortController | null>(null);
-  const queued = useRef(false);
-  const conflicted = useRef(false);
-  const mounted = useRef(false);
-  const notifyRef = useRef(notify);
-  notifyRef.current = notify;
-
-  const performSave = useCallback(async () => {
-    const api = apiRef.current;
-    if (!mounted.current || !api || !persistence || conflicted.current) return;
-    if (saving.current) {
-      queued.current = true;
-      return;
-    }
-    const controller = new AbortController();
-    saving.current = controller;
-    pendingChangesRef.current = true;
-
-    setSyncStatus('syncing');
-    setLastSyncError(null);
-
-    try {
-      const elements = api.getSceneElements();
-      const snapshot = toStoredWhiteboardSnapshot(elements, api.getAppState());
-
-      const result = await persistence.save(snapshot, {
-        revision: lastRevisionRef.current,
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) return;
-      lastRevisionRef.current = result.revision;
-
-      lastSavedRef.current = snapshotKey(elements);
-      pendingChangesRef.current =
-        snapshotKey(api.getSceneElements()) !== lastSavedRef.current;
-      setSyncStatus(pendingChangesRef.current ? 'syncing' : 'synced');
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      if (
-        error &&
-        typeof error === 'object' &&
-        'status' in error &&
-        (error.status === 409 || error.status === 428)
-      ) {
-        conflicted.current = true;
-        setSyncStatus('conflict');
-        return;
-      }
-      queued.current = false;
-      console.error('Save error:', error);
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      setLastSyncError(message);
-      setSyncStatus('error');
-      notifyRef.current?.({
-        kind: 'save-failed',
-        message,
-        retry: () => void performSave(),
-      });
-    } finally {
-      if (saving.current === controller) {
-        saving.current = null;
-        if (queued.current && !controller.signal.aborted) {
-          queued.current = false;
-          await performSave();
-        }
-      }
-    }
-  }, [apiRef, persistence]);
-
+  const [initialScene] = useState(() => structuredClone(initialData ?? null));
+  const revision = useRef<string | null>(initialRevision ?? null);
+  const committedScene = useRef<WhiteboardSnapshot | null>(initialScene);
+  const edits = useRef(0);
+  const savedEdits = useRef(0);
+  const frozen = useRef(false);
+  const lifetime = useRef<AbortController | null>(null);
+  const queue = useRef(Promise.resolve());
+  const pendingSave = useRef<Promise<void> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
+  const nextRefreshAt = useRef(0);
+  const callbacks = useRef({ publish, refresh, notify });
+  callbacks.current = { publish, refresh, notify };
   const cancelAutoSave = useCallback(() => {
-    if (autoSaveTimeoutRef.current) {
-      clearTimeout(autoSaveTimeoutRef.current);
-      autoSaveTimeoutRef.current = null;
-    }
+    clearTimeout(timer.current);
+    timer.current = undefined;
   }, []);
 
-  const triggerAutoSave = useCallback(() => {
-    cancelAutoSave();
-    if (conflicted.current) return;
+  useEffect(() => {
+    const owner = new AbortController();
+    lifetime.current = owner;
+    pendingSave.current = null;
+    queue.current = Promise.resolve();
+    return () => {
+      owner.abort();
+      clearTimeout(refreshTimer.current);
+      refreshTimer.current = undefined;
+      cancelAutoSave();
+    };
+  }, [persistence, cancelAutoSave]);
+  useEffect(() => {
+    previousElementsRef.current = (initialScene?.elements ?? []).map((el) => ({
+      ...el,
+    }));
+  }, [initialScene, previousElementsRef]);
 
-    pendingChangesRef.current = true;
-    setSyncStatus('syncing');
-
-    autoSaveTimeoutRef.current = setTimeout(() => {
-      void performSave();
-    }, autoSaveDebounceMs);
-  }, [autoSaveDebounceMs, cancelAutoSave, performSave]);
-
-  const saveNow = useCallback(async () => {
-    cancelAutoSave();
-    await performSave();
-  }, [cancelAutoSave, performSave]);
-
-  /** Whether the live (non-deleted) scene differs from what was last saved. */
-  const hasUnsavedChanges = useCallback(
-    (elements: readonly ExcalidrawElement[]) =>
-      JSON.stringify({ elements: elements.filter((el) => !el.isDeleted) }) !==
-      lastSavedRef.current,
+  // A queued rename and a scene save each acquire the revision returned by their predecessor.
+  const serialize = useCallback(
+    (write: (signal: AbortSignal) => Promise<void>) => {
+      const owner = lifetime.current;
+      const run = queue.current.then(async () => {
+        if (!owner || owner.signal.aborted) return;
+        await write(owner.signal);
+      });
+      queue.current = run.catch(() => {});
+      return run;
+    },
     []
   );
 
-  // Seed the saved baseline from the scene the editor starts with.
+  const announce = (commit: WhiteboardCommit) => {
+    // Storage already committed. A disconnected peer catches up on reconnect.
+    void callbacks.current.publish?.(commit).catch(() => {});
+  };
+
+  const applySnapshot = useCallback(
+    ({ snapshot, revision: next }: StoredWhiteboardSnapshot) => {
+      const api = apiRef.current;
+      if (
+        !api ||
+        frozen.current ||
+        edits.current !== savedEdits.current ||
+        !next ||
+        next === revision.current ||
+        (revision.current &&
+          Date.parse(next) <= Date.parse(revision.current)) ||
+        !isExcalidrawSnapshot(snapshot)
+      )
+        return;
+      applyingRemoteRef.current = true;
+      try {
+        const committed = structuredClone(snapshot);
+        const elements = snapshot.elements ?? [];
+        api.updateScene({
+          elements,
+          ...(snapshot.appState
+            ? {
+                appState: {
+                  viewBackgroundColor:
+                    snapshot.appState.viewBackgroundColor ??
+                    api.getAppState().viewBackgroundColor,
+                  gridSize:
+                    snapshot.appState.gridSize ?? api.getAppState().gridSize,
+                },
+              }
+            : {}),
+        });
+        previousElementsRef.current = api
+          .getSceneElementsIncludingDeleted()
+          .map((el) => ({ ...el }));
+        committedScene.current = committed;
+        revision.current = next;
+      } catch (error) {
+        console.error('Failed to apply stored whiteboard scene:', error);
+      } finally {
+        applyingRemoteRef.current = false;
+      }
+    },
+    [apiRef, applyingRemoteRef, previousElementsRef]
+  );
   useEffect(() => {
-    const elements = initialData?.elements ?? [];
-    lastSavedRef.current = snapshotKey(elements);
-    previousElementsRef.current = elements.map((el) => ({ ...el }));
-  }, [initialData, previousElementsRef]);
+    if (storedSnapshot) applySnapshot(storedSnapshot);
+  }, [storedSnapshot, applySnapshot]);
 
-  // Apply a newer stored snapshot the host read, unless local edits are unsaved.
-  useEffect(() => {
-    if (!storedSnapshot) return;
-
-    const { snapshot, revision } = storedSnapshot;
-
-    if (!revision || revision === lastRevisionRef.current) return;
-    if (pendingChangesRef.current) return;
-    if (!isExcalidrawSnapshot(snapshot)) return;
-
-    const api = apiRef.current;
-    if (!api) return;
-
-    try {
-      const nextElements = snapshot.elements ?? [];
-
-      api.updateScene({ elements: nextElements });
-
-      previousElementsRef.current = nextElements.map((el) => ({ ...el }));
-      lastSavedRef.current = snapshotKey(nextElements);
-      lastRevisionRef.current = revision;
-    } catch (error) {
-      console.error('Failed to apply whiteboard snapshot catchup:', error);
-    }
-  }, [storedSnapshot, apiRef, previousElementsRef]);
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      cancelAutoSave();
-      saving.current?.abort();
-      saving.current = null;
-      queued.current = false;
+  // Coalesce missed/oversized commit hints without a recurring polling timer.
+  const requestCatchUp = useCallback(() => {
+    if (refreshTimer.current !== undefined) return;
+    const run = () => {
+      refreshTimer.current = undefined;
+      if (frozen.current || edits.current !== savedEdits.current) return;
+      nextRefreshAt.current = Date.now() + 1000;
+      callbacks.current.refresh?.();
     };
-  }, [cancelAutoSave, persistence]);
+    const delay = nextRefreshAt.current - Date.now();
+    if (delay > 0) refreshTimer.current = setTimeout(run, delay);
+    else run();
+  }, []);
+  const receiveCommit = useCallback(
+    (commit: WhiteboardCommit) => {
+      if (
+        !commit ||
+        typeof commit.revision !== 'string' ||
+        frozen.current ||
+        commit.revision === revision.current
+      )
+        return;
+      if (
+        revision.current &&
+        Date.parse(commit.revision) <= Date.parse(revision.current)
+      )
+        return;
+      if (
+        commit.baseRevision === revision.current &&
+        commit.kind === 'metadata'
+      ) {
+        revision.current = commit.revision;
+        return;
+      }
+      if (edits.current !== savedEdits.current) return;
+      if (commit.kind === 'scene' && commit.baseRevision === revision.current) {
+        applySnapshot(commit);
+      } else if (
+        commit.kind === 'metadata' ||
+        commit.kind === 'scene' ||
+        commit.kind === 'refresh'
+      )
+        requestCatchUp();
+    },
+    [applySnapshot, requestCatchUp]
+  );
+
+  const performSave = useCallback(
+    (manual: boolean): Promise<void> => {
+      if (pendingSave.current) return pendingSave.current;
+      const pending = serialize(async (signal) => {
+        pendingSave.current = null;
+        const api = apiRef.current;
+        if (
+          !api ||
+          !persistence ||
+          frozen.current ||
+          (!manual && savedEdits.current === edits.current)
+        )
+          return;
+        const version = edits.current;
+        const snapshot = structuredClone(
+          toStoredWhiteboardSnapshot(api.getSceneElements(), api.getAppState())
+        );
+        let base = revision.current;
+        setSyncStatus('syncing');
+        setLastSyncError(null);
+        try {
+          let result;
+          try {
+            result = await persistence.save(snapshot, {
+              revision: base,
+              signal,
+            });
+          } catch (error) {
+            if (
+              signal.aborted ||
+              httpStatus(error) !== 409 ||
+              !persistence.load
+            )
+              throw error;
+            // A list-page rename can advance the row without changing the persisted scene.
+            const current = await persistence.load(signal).catch(() => {
+              throw error;
+            });
+            if (
+              signal.aborted ||
+              !current.revision ||
+              current.revision === base ||
+              canonicalScene(current.snapshot) !==
+                canonicalScene(committedScene.current)
+            )
+              throw error;
+            base = current.revision;
+            result = await persistence.save(snapshot, {
+              revision: base,
+              signal,
+            });
+          }
+          if (signal.aborted) return;
+          revision.current = result.revision;
+          committedScene.current = snapshot;
+          savedEdits.current = version;
+          setSyncStatus(edits.current === version ? 'synced' : 'syncing');
+          if (result.revision)
+            announce({
+              kind: 'scene',
+              baseRevision: base,
+              revision: result.revision,
+              snapshot,
+            });
+        } catch (error) {
+          if (signal.aborted) return;
+          const status = httpStatus(error);
+          if (status === 409 || status === 428) {
+            frozen.current = true;
+            cancelAutoSave();
+            setSyncStatus(status === 428 ? 'reload-required' : 'conflict');
+            return;
+          }
+          console.error('Save error:', error);
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          setLastSyncError(message);
+          setSyncStatus('error');
+          callbacks.current.notify?.({
+            kind: 'save-failed',
+            message,
+            retry: () => void performSave(true),
+          });
+        }
+      });
+      pendingSave.current = pending;
+      return pending;
+    },
+    [serialize, apiRef, persistence, cancelAutoSave]
+  );
+
+  const rename = useCallback(
+    async (title: string) => {
+      const owner = lifetime.current;
+      await serialize(async (signal) => {
+        if (!persistence?.rename || frozen.current)
+          throw new Error('Whiteboard rename unavailable');
+        const base = revision.current;
+        const result = await persistence.rename(title, {
+          revision: base,
+          signal,
+        });
+        if (signal.aborted) return;
+        if (result.revision && revision.current === base) {
+          revision.current = result.revision;
+          announce({
+            kind: 'metadata',
+            baseRevision: base,
+            revision: result.revision,
+          });
+        }
+      });
+      if (!owner || owner.signal.aborted)
+        throw new DOMException('Rename cancelled', 'AbortError');
+    },
+    [serialize, persistence]
+  );
+
+  const triggerAutoSave = useCallback(() => {
+    if (frozen.current) return;
+    edits.current++;
+    setSyncStatus('syncing');
+    cancelAutoSave();
+    timer.current = setTimeout(
+      () => void performSave(false),
+      autoSaveDebounceMs
+    );
+  }, [autoSaveDebounceMs, cancelAutoSave, performSave]);
+  const saveNow = useCallback(() => {
+    cancelAutoSave();
+    return performSave(true);
+  }, [cancelAutoSave, performSave]);
 
   // Cmd+S / Ctrl+S saves immediately.
   useEffect(() => {
@@ -213,6 +367,7 @@ export function useScenePersistence({
     lastSyncError,
     saveNow,
     triggerAutoSave,
-    hasUnsavedChanges,
+    receiveCommit,
+    rename,
   };
 }

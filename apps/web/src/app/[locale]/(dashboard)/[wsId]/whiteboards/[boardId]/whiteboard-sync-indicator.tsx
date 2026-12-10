@@ -6,7 +6,7 @@ import { cn } from '@tuturuuu/utils/format';
 import type { WhiteboardSyncStatus } from '@tuturuuu/whiteboard/react';
 
 interface WhiteboardSyncIndicatorProps {
-  status: Exclude<WhiteboardSyncStatus, 'conflict'>;
+  status: Exclude<WhiteboardSyncStatus, 'conflict' | 'reload-required'>;
   error: string | null;
   onRetry: () => void;
 }

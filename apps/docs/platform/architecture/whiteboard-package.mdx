@@ -29,13 +29,14 @@ renders nothing on the server.
 
 The host passes these to `WhiteboardEditor`; all are optional.
 
-- `WhiteboardPersistence`: `save(snapshot, { revision, signal })` conditionally stores the snapshot and returns the new
-  revision; `load()` is optional and is never called by the editor. The host reads
-  the stored snapshot with its own data layer (Workspace Whiteboards uses TanStack
-  Query, so retries, dedupe and refetch on focus, reconnect and live-connection
-  resume stay in the app) and passes `{snapshot, revision}` to the editor as
-  `storedSnapshot`. The editor applies it only when the revision is new and no
-  local edit is unsaved. It debounces saves and saves on Cmd/Ctrl+S.
+- `WhiteboardPersistence` conditionally saves the scene and returns the server revision.
+  The editor serializes scene saves with header renames. Live patches update the
+  canvas without scheduling a save. A committed scene carries its predecessor and
+  new revision so a clean peer can use it as the base for its next local edit.
+  The host supplies catch-up snapshots through TanStack Query on focus, reconnect
+  or a missed commit. After a 409, the editor can read the stored scene once and
+  retry once if a metadata-only update left the observed scene intact. A changed
+  scene stops saving and keeps the local canvas available for export.
 - `WhiteboardAssets`: `upload(file)` returns the file id the scene stores;
   `resolveUrl(fileId)` returns a fetchable URL or `null`. Without it the editor
   offers no image upload.
@@ -43,7 +44,7 @@ The host passes these to `WhiteboardEditor`; all are optional.
   `sendElementChanges`, `sendCursor` and `sendSelection` publish to peers. Errors
   reported through `onStatus` carry the channel (`elements` or `cursors`); only
   element failures reach the host's `onNotify`. A transport serves one editor at
-  a time. One socket on the board's elements topic carries elements, cursors and selections.
+  a time. One socket on the board's elements topic carries elements, cursors, selections and committed revisions. A committed scene that exceeds the 64 KiB channel frame limit sends a revision hint for a snapshot refetch.
   The transport sends departures on an open socket and closes it on unmount.
   A stable user ID keeps the subscription across roster updates.
 

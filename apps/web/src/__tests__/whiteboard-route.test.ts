@@ -103,7 +103,19 @@ describe('whiteboard route', () => {
 
   it('refuses a stale conditional snapshot without deleting any assets', async () => {
     mocks.existingMaybeSingle.mockResolvedValue({
-      data: { id: 'board', creator_id: 'user-1', snapshot: null },
+      data: {
+        id: 'board',
+        creator_id: 'user-1',
+        snapshot: {
+          elements: [
+            {
+              type: 'image',
+              fileId:
+                'ws-1/whiteboards/11111111-1111-4111-8111-111111111111/original.png',
+            },
+          ],
+        },
+      },
       error: null,
     });
     mocks.updatedMaybeSingle.mockResolvedValue({ data: null, error: null });
@@ -160,10 +172,65 @@ describe('whiteboard route', () => {
       }
     );
     expect(response?.status).toBe(428);
+    const message = (await response?.json())?.error;
+    expect(message).toMatch(/reload/i);
+    expect(message).toMatch(/tải lại/i);
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['2025-12-31T23:59:59.000Z', '2026-01-01T00:00:00.000Z'],
+    ['2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.001Z'],
+    ['2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.001Z'],
+  ])(
+    'sets the revision from server time and the stored revision %s',
+    async (base, expected) => {
+      const clock = vi
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.parse('2026-01-01T00:00:00.000Z'));
+      try {
+        mocks.existingMaybeSingle.mockResolvedValue({
+          data: {
+            id: 'board',
+            creator_id: 'user-1',
+            updated_at: base,
+            snapshot: null,
+          },
+          error: null,
+        });
+        mocks.updatedMaybeSingle.mockResolvedValue({
+          data: { updated_at: expected },
+          error: null,
+        });
+        const { PATCH } =
+          await import('@/legacy-api-routes/v1/workspaces/[wsId]/whiteboards/[boardId]/route');
+        const res = await PATCH(
+          new Request('http://localhost', {
+            method: 'PATCH',
+            body: JSON.stringify({
+              snapshot: { elements: [] },
+              expected_updated_at: base,
+              updated_at: '2099-12-31T00:00:00.000Z',
+            }),
+          }),
+          {
+            params: Promise.resolve({
+              wsId: 'ws-1',
+              boardId: '11111111-1111-4111-8111-111111111111',
+            }),
+          }
+        );
+        expect(res?.status).toBe(200);
+        expect(mocks.update).toHaveBeenCalledWith(
+          expect.objectContaining({ updated_at: expected })
+        );
+        expect((await res?.json())?.whiteboard.updated_at).toBe(expected);
+      } finally {
+        clock.mockRestore();
+      }
+    }
+  );
   it('deletes removed whiteboard image files from storage after a successful save', async () => {
     mocks.existingMaybeSingle.mockResolvedValue({
       data: {

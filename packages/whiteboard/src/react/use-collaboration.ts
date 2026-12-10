@@ -4,6 +4,7 @@ import type {
   WhiteboardChannelKind,
   WhiteboardConnectionStatus,
   WhiteboardTransport,
+  WhiteboardTransportHandlers,
 } from '../adapters';
 import {
   buildCollaborators,
@@ -26,6 +27,7 @@ export interface WhiteboardCollaborationOptions {
   /** Roster that decides who is listed as a collaborator. */
   presence?: readonly WhiteboardPresenceMember[];
   pageVisible?: boolean;
+  onCommit?: WhiteboardTransportHandlers['onCommit'];
   onRemoteElementsChange?: (elements: ExcalidrawElement[]) => void;
   onError?: (error: Error) => void;
 }
@@ -51,6 +53,7 @@ export function useWhiteboardCollaboration({
   presence,
   pageVisible = true,
   onRemoteElementsChange,
+  onCommit,
   onError,
 }: WhiteboardCollaborationOptions): WhiteboardCollaborationResult {
   const [status, setStatus] =
@@ -91,6 +94,7 @@ export function useWhiteboardCollaboration({
   const identity = useRef(user);
   identity.current = user;
   const handlers = {
+    onCommit,
     receiveElements,
     receiveCursor,
     receiveSelection,
@@ -138,6 +142,7 @@ export function useWhiteboardCollaboration({
           handlersRef.current.clearRemote();
         }
       },
+      onCommit: (commit) => handlersRef.current.onCommit?.(commit),
       onElementChanges: (batch) => handlersRef.current.receiveElements(batch),
       onCursor: (update) => handlersRef.current.receiveCursor(update),
       onSelection: (update) => handlersRef.current.receiveSelection(update),

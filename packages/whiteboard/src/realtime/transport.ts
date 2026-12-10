@@ -1,4 +1,8 @@
-import type { WhiteboardChannelKind, WhiteboardTransport } from '../adapters';
+import type {
+  WhiteboardCommit,
+  WhiteboardChannelKind,
+  WhiteboardTransport,
+} from '../adapters';
 
 /** The slice of a realtime broadcast channel the transport depends on. */
 export interface BroadcastChannelLike {
@@ -72,6 +76,9 @@ export function createRealtimeWhiteboardTransport<
         });
       }
       listen('element-changes', 'elements', handlers.onElementChanges);
+      listen<WhiteboardCommit>('scene-saved', 'elements', (commit) =>
+        handlers.onCommit?.(commit)
+      );
       listen('cursor-move', 'cursors', handlers.onCursor);
       listen('selection-change', 'cursors', handlers.onSelection);
       handlers.onStatus('connecting');
@@ -100,6 +107,23 @@ export function createRealtimeWhiteboardTransport<
       };
     },
     sendElementChanges: (batch) => send('element-changes', batch),
+    sendCommit: (commit) => {
+      // Large boards notify peers to fetch through their existing snapshot query.
+      const event = 'scene-saved';
+      const bytes = new TextEncoder().encode(
+        JSON.stringify({ type: 'broadcast', event, payload: commit })
+      ).length;
+      return send(
+        event,
+        bytes <= 65536
+          ? commit
+          : {
+              kind: 'refresh',
+              baseRevision: commit.baseRevision,
+              revision: commit.revision,
+            }
+      );
+    },
     sendCursor: (cursor) => send('cursor-move', cursor),
     sendSelection: (selection) => send('selection-change', selection),
   };

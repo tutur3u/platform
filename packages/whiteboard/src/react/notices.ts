@@ -5,7 +5,12 @@ export type WhiteboardNotice =
   | { kind: 'paste-image-unreadable' }
   | { kind: 'paste-image-restricted' };
 
-export type WhiteboardSyncStatus = 'synced' | 'syncing' | 'error' | 'conflict';
+export type WhiteboardSyncStatus =
+  | 'synced'
+  | 'syncing'
+  | 'error'
+  | 'conflict'
+  | 'reload-required';
 
 export interface WhiteboardEditorStatus {
   syncStatus: WhiteboardSyncStatus;
@@ -17,4 +22,5 @@ export interface WhiteboardEditorStatus {
 export interface WhiteboardEditorHandle {
   /** Saves immediately, cancelling any pending auto-save. */
   save: () => Promise<void>;
+  rename: (title: string) => Promise<void>;
 }

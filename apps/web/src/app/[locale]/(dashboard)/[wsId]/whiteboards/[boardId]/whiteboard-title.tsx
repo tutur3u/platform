@@ -16,22 +16,18 @@ import {
 const TITLE_SAVE_DEBOUNCE_MS = 500;
 
 interface WhiteboardTitleProps {
-  wsId: string;
-  boardId: string;
   boardName: string;
+  onRename: (title: string) => Promise<void>;
 }
 
-export function WhiteboardTitle({
-  wsId,
-  boardId,
-  boardName,
-}: WhiteboardTitleProps) {
+export function WhiteboardTitle({ boardName, onRename }: WhiteboardTitleProps) {
   const commonT = useTranslations('common');
 
   const [isEditing, setIsEditing] = useState(false);
   const [editedTitle, setEditedTitle] = useState(boardName);
 
-  const inputRef = useRef<HTMLInputElement>(null);
+  const persistedTitle = useRef(boardName);
+  const lastRequested = useRef<string | null>(null);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -47,36 +43,25 @@ export function WhiteboardTitle({
       const validationError = getWhiteboardTitleValidationError(newTitle);
       if (validationError) {
         toast.error(commonT(validationError));
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
         return;
       }
 
       const trimmedTitle = normalizeWhiteboardTitle(newTitle);
-      if (!trimmedTitle || trimmedTitle === boardName) {
-        setEditedTitle(boardName);
+      if (!trimmedTitle || trimmedTitle === persistedTitle.current) {
+        setEditedTitle(persistedTitle.current);
         return;
       }
 
+      if (lastRequested.current === trimmedTitle) return;
+      lastRequested.current = trimmedTitle;
       try {
-        const response = await fetch(
-          `/api/v1/workspaces/${wsId}/whiteboards/${boardId}`,
-          {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            cache: 'no-store',
-            body: JSON.stringify({
-              title: trimmedTitle,
-              updated_at: new Date().toISOString(),
-            }),
-          }
-        );
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => null);
-          throw new Error(error?.error || 'Failed to update whiteboard');
-        }
+        await onRename(trimmedTitle);
+        persistedTitle.current = trimmedTitle;
         setEditedTitle(trimmedTitle);
       } catch (error) {
+        if (lastRequested.current === trimmedTitle)
+          lastRequested.current = null;
         console.error('Failed to save title:', error);
         const errorKey = getWhiteboardMutationErrorKey(
           error as Error & { details?: string }
@@ -84,10 +69,10 @@ export function WhiteboardTitle({
         toast.error(
           errorKey ? commonT(errorKey) : commonT('update_whiteboard_error')
         );
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
       }
     },
-    [boardId, boardName, commonT, wsId]
+    [commonT, onRename]
   );
 
   const handleChange = useCallback(
@@ -117,9 +102,9 @@ export function WhiteboardTitle({
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        inputRef.current?.blur();
+        e.currentTarget.blur();
       } else if (e.key === 'Escape') {
-        setEditedTitle(boardName);
+        setEditedTitle(persistedTitle.current);
         setIsEditing(false);
       }
     },
@@ -128,14 +113,13 @@ export function WhiteboardTitle({
 
   const handleClick = useCallback(() => {
     setIsEditing(true);
-    setTimeout(() => inputRef.current?.select(), 0);
   }, []);
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
       {isEditing ? (
         <Input
-          ref={inputRef}
+          onFocus={(event) => event.currentTarget.select()}
           value={editedTitle}
           onChange={handleChange}
           onBlur={handleBlur}

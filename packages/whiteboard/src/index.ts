@@ -5,6 +5,7 @@ export type {
   StoredWhiteboardSnapshot,
   WhiteboardAssets,
   WhiteboardConnectionStatus,
+  WhiteboardCommit,
   WhiteboardPersistence,
   WhiteboardTransport,
   WhiteboardTransportHandlers,

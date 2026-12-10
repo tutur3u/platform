@@ -178,3 +178,20 @@ describe('workspace whiteboard adapters', () => {
     ).toEqual({ snapshot: null, revision: null });
   });
 });
+
+it('advances updated_at when the legacy API ignores the scene precondition', async () => {
+  const revision = '2026-01-01T00:00:00.000Z';
+  const request = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body));
+    expect(body.expected_updated_at).toBe(revision);
+    expect(body.updated_at).toEqual(expect.any(String));
+    expect(Date.parse(body.updated_at)).toBeGreaterThan(Date.parse(revision));
+    return Response.json({ whiteboard: { updated_at: body.updated_at } });
+  });
+  const adapter = createWorkspaceWhiteboardPersistence(
+    { wsId: 'ws-1', boardId: 'board-1' },
+    request
+  );
+  const result = await adapter.save({ elements: [] }, { revision });
+  expect(result.revision).toEqual(expect.any(String));
+});

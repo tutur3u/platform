@@ -90,6 +90,37 @@ describe('createRealtimeWhiteboardTransport', () => {
     });
   });
 
+  it('delivers committed scenes and uses a refresh hint when the encoded scene exceeds the channel limit', async () => {
+    const { client, bus } = createFakeClient();
+    const sender = createRealtimeWhiteboardTransport({
+      channelName: 'board',
+      createClient: () => client,
+    });
+    const peer = createRealtimeWhiteboardTransport({
+      channelName: 'board',
+      createClient: () => createFakeClient(bus).client,
+    });
+    const onCommit = vi.fn();
+    sender.connect(handlers());
+    peer.connect(handlers({ onCommit }));
+    const commit = {
+      kind: 'scene' as const,
+      baseRevision: 'r1',
+      revision: 'r2',
+      snapshot: { elements: [makeElement('one')] },
+    };
+    await sender.sendCommit?.(commit);
+    expect(onCommit).toHaveBeenCalledWith(commit);
+    await sender.sendCommit?.({
+      ...commit,
+      snapshot: { elements: [makeElement('字'.repeat(24_000))] },
+    });
+    expect(onCommit).toHaveBeenLastCalledWith({
+      kind: 'refresh',
+      baseRevision: 'r1',
+      revision: 'r2',
+    });
+  });
   it('uses one socket for scene, cursor and selection, and disposes immediately', () => {
     const { client, channels } = createFakeClient();
     const disconnect = createRealtimeWhiteboardTransport({
@@ -100,6 +131,7 @@ describe('createRealtimeWhiteboardTransport', () => {
     expect([...channels[0]!.listeners.keys()].sort()).toEqual([
       'cursor-move',
       'element-changes',
+      'scene-saved',
       'selection-change',
     ]);
     disconnect();

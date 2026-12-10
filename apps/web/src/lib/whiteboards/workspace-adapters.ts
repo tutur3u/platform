@@ -37,12 +37,27 @@ export function createWorkspaceWhiteboardPersistence(
         revision: whiteboard.updated_at,
       };
     },
+    async rename(title, base) {
+      const row = await updateWorkspaceWhiteboard(
+        board.wsId,
+        board.boardId,
+        {
+          title,
+          expected_updated_at: base.revision ?? undefined,
+        },
+        { fetch: fetchImpl, signal: base.signal }
+      );
+      return { revision: row.updated_at };
+    },
     async save(snapshot, base) {
       const signal = base?.signal;
       const row = await updateWorkspaceWhiteboard(
         board.wsId,
         board.boardId,
-        { snapshot, expected_updated_at: base?.revision ?? undefined },
+        {
+          snapshot,
+          expected_updated_at: base?.revision ?? undefined,
+        },
         { fetch: fetchImpl, signal }
       );
       return { revision: row.updated_at };

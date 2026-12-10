@@ -106,12 +106,23 @@ export async function updateWorkspaceWhiteboard(
   patch: WorkspaceWhiteboardPatch,
   options?: InternalApiClientOptions
 ) {
+  // Older workspace APIs store the supplied timestamp and ignore the precondition.
+  const expected = patch.expected_updated_at;
+  const body =
+    (expected || patch.snapshot !== undefined) && !patch.updated_at
+      ? {
+          ...patch,
+          updated_at: new Date(
+            Math.max(Date.now(), (Date.parse(expected ?? '') || 0) + 1)
+          ).toISOString(),
+        }
+      : patch;
   const payload = await getInternalApiClient(options).json<{
     whiteboard: WorkspaceWhiteboardDetail;
   }>(whiteboardPath(workspaceId, boardId), {
     method: 'PATCH',
     headers: JSON_HEADERS,
-    body: JSON.stringify(patch),
+    body: JSON.stringify(body),
     cache: 'no-store',
   });
 

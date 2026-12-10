@@ -19663,7 +19663,8 @@
   "surface-realtime": {
     "reload": "Tải lại",
     "stopped": "Cập nhật trực tiếp đã dừng.",
-    "whiteboard-conflict": "Một người khác đã lưu bảng này. Việc lưu đã tạm dừng. Hãy sao chép hoặc xuất các thay đổi của bạn trước khi tải lại."
+    "whiteboard-conflict": "Một người khác đã lưu bảng này. Việc lưu đã tạm dừng. Hãy sao chép hoặc xuất các thay đổi của bạn trước khi tải lại.",
+    "whiteboard-reload-required": "Hãy sao chép hoặc xuất các thay đổi, sau đó tải lại bảng trước khi lưu."
   },
   "task_project_detail": {
     "common": {

@@ -180,6 +180,10 @@ export function CustomWhiteboard({
     };
   }, [wsUpdateLocation, boardId]);
 
+  const rename = useCallback(async (title: string) => {
+    if (!editorRef.current) throw new Error('Whiteboard editor unavailable');
+    await editorRef.current.rename(title);
+  }, []);
   const retrySave = useCallback(() => {
     void editorRef.current?.save();
   }, []);
@@ -204,13 +208,23 @@ export function CustomWhiteboard({
           </Button>
         </Link>
 
-        <WhiteboardTitle wsId={wsId} boardId={boardId} boardName={boardName} />
+        <WhiteboardTitle
+          wsId={wsId}
+          boardId={boardId}
+          boardName={boardName}
+          onRename={rename}
+        />
 
         {/* Collaboration Status */}
         <div className="flex items-center gap-2">
-          {status.syncStatus === 'conflict' ? (
+          {status.syncStatus === 'conflict' ||
+          status.syncStatus === 'reload-required' ? (
             <SurfaceRealtimeNotice
-              message={recovery('whiteboard-conflict')}
+              message={
+                status.syncStatus === 'reload-required'
+                  ? recovery('whiteboard-reload-required')
+                  : recovery('whiteboard-conflict')
+              }
               reload={recovery('reload')}
             />
           ) : (
@@ -220,12 +234,14 @@ export function CustomWhiteboard({
               onRetry={retrySave}
             />
           )}
-          {status.isStopped && status.syncStatus !== 'conflict' && (
-            <SurfaceRealtimeNotice
-              message={recovery('stopped')}
-              reload={recovery('reload')}
-            />
-          )}
+          {status.isStopped &&
+            status.syncStatus !== 'conflict' &&
+            status.syncStatus !== 'reload-required' && (
+              <SurfaceRealtimeNotice
+                message={recovery('stopped')}
+                reload={recovery('reload')}
+              />
+            )}
 
           {/* Connection Status (only when collaboration is enabled) */}
           {realtimeEnabled && (
@@ -273,6 +289,9 @@ export function CustomWhiteboard({
       <div className="flex-1">
         {resolvedTheme ? (
           <WhiteboardEditor
+            onSnapshotRefresh={() =>
+              void refetchSnapshot({ cancelRefetch: false })
+            }
             ref={editorRef}
             key={boardId}
             initialData={initialData}

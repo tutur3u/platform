@@ -19,6 +19,16 @@ export interface ElementChangeBatch {
   timestamp: number;
 }
 
+/** A committed snapshot and its CAS predecessor on the board topic. */
+export type WhiteboardCommit = {
+  baseRevision: string | null;
+  revision: string;
+} & (
+  | { kind: 'scene'; snapshot: WhiteboardSnapshot }
+  | { kind: 'metadata' }
+  | { kind: 'refresh' }
+);
+
 export interface CursorUpdate {
   x: number;
   y: number;
@@ -45,6 +55,7 @@ export interface WhiteboardTransportHandlers {
     channel?: WhiteboardChannelKind
   ) => void;
   onElementChanges: (batch: ElementChangeBatch) => void;
+  onCommit?: (commit: WhiteboardCommit) => void;
   onCursor: (update: CursorUpdate) => void;
   onSelection: (update: SelectionUpdate) => void;
 }
@@ -57,6 +68,7 @@ export interface WhiteboardTransportHandlers {
 export interface WhiteboardTransport {
   connect(handlers: WhiteboardTransportHandlers): () => void;
   sendElementChanges(batch: ElementChangeBatch): Promise<void>;
+  sendCommit?(commit: WhiteboardCommit): Promise<void>;
   sendCursor(update: CursorUpdate): Promise<void>;
   sendSelection(update: SelectionUpdate): Promise<void>;
   /** Optional roster of who is on the board; consumers may pass their own. */
@@ -73,11 +85,14 @@ export interface StoredWhiteboardSnapshot {
 
 export interface WhiteboardPersistence {
   /**
-   * Reads the stored snapshot. The editor never calls this: hosts own
-   * fetching (caching, retries, refetch triggers) and hand the result to the
-   * editor as `storedSnapshot`.
+   * Reads the authoritative snapshot. Hosts own ordinary catch-up queries.
+   * The editor can use one read after a stale save to identify a metadata-only change.
    */
   load?(signal?: AbortSignal): Promise<StoredWhiteboardSnapshot>;
+  rename?(
+    title: string,
+    base: { revision: string | null; signal: AbortSignal }
+  ): Promise<{ revision: string | null }>;
   /** Stores the snapshot and returns the new revision, if the store has one. */
   save(
     snapshot: WhiteboardSnapshot,

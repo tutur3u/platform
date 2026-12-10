@@ -73,6 +73,7 @@ export interface WhiteboardEditorProps {
    * when its revision is new and no local edit is unsaved; refetching (on
    * focus, reconnect, ...) is the host's job.
    */
+  onSnapshotRefresh?: () => void;
   storedSnapshot?: StoredWhiteboardSnapshot | null;
   assets?: WhiteboardAssets;
   collaboration?: WhiteboardCollaborationConfig;
@@ -107,6 +108,7 @@ export const WhiteboardEditor = forwardRef<
     onChange,
     persistence,
     storedSnapshot,
+    onSnapshotRefresh,
     assets,
     collaboration,
     viewportStorageKey,
@@ -142,7 +144,8 @@ export const WhiteboardEditor = forwardRef<
     lastSyncError,
     saveNow,
     triggerAutoSave,
-    hasUnsavedChanges,
+    receiveCommit,
+    rename,
   } = useScenePersistence({
     persistence,
     storedSnapshot,
@@ -151,6 +154,12 @@ export const WhiteboardEditor = forwardRef<
     initialData,
     initialRevision,
     autoSaveDebounceMs,
+    applyingRemoteRef,
+    refresh: onSnapshotRefresh,
+    publish:
+      collaboration?.enabled !== false
+        ? collaboration?.transport.sendCommit
+        : undefined,
     notify: onNotify,
   });
 
@@ -159,7 +168,8 @@ export const WhiteboardEditor = forwardRef<
   const collaborationEnabled =
     !!collaboration &&
     collaboration.enabled !== false &&
-    syncStatus !== 'conflict';
+    syncStatus !== 'conflict' &&
+    syncStatus !== 'reload-required';
 
   const {
     collaborators,
@@ -174,6 +184,7 @@ export const WhiteboardEditor = forwardRef<
     enabled: collaborationEnabled,
     presence: collaboration?.presence,
     pageVisible: collaboration?.pageVisible,
+    onCommit: receiveCommit,
     onRemoteElementsChange: useCallback((remote: ExcalidrawElement[]) => {
       const api = apiRef.current;
       if (!api) return;
@@ -196,7 +207,10 @@ export const WhiteboardEditor = forwardRef<
     }, []),
   });
 
-  useImperativeHandle(ref, () => ({ save: saveNow }), [saveNow]);
+  useImperativeHandle(ref, () => ({ save: saveNow, rename }), [
+    saveNow,
+    rename,
+  ]);
 
   useEffect(() => {
     onStatusChange?.({ syncStatus, lastSyncError, isConnected, isStopped });
@@ -215,7 +229,23 @@ export const WhiteboardEditor = forwardRef<
       ensureImageFilesLoaded(elements);
       persistViewport(appState);
 
-      const hasChanges = hasUnsavedChanges(elements);
+      // The canvas reports remote updates synchronously and again on a later render.
+      // Compare against the scene read back after application, including index repairs.
+      const previous = previousElementsRef.current.filter(
+        (el) => !el.isDeleted
+      );
+      const visible = elements.filter((el) => !el.isDeleted);
+      const hasChanges =
+        !applyingRemoteRef.current &&
+        (previous.length !== visible.length ||
+          visible.some((el, index) => {
+            const last = previous[index];
+            return (
+              el.id !== last?.id ||
+              el.version !== last.version ||
+              el.versionNonce !== last.versionNonce
+            );
+          }));
 
       if (
         !applyingRemoteRef.current &&
@@ -244,7 +274,6 @@ export const WhiteboardEditor = forwardRef<
       broadcastElementChanges,
       broadcastSelectionChange,
       ensureImageFilesLoaded,
-      hasUnsavedChanges,
       persistViewport,
       persistence,
       triggerAutoSave,
