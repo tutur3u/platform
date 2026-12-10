@@ -146,7 +146,7 @@ describe('a key revoked through the delete fallback', () => {
     await expect(validateApiKey(key)).resolves.toMatchObject({ keyId: KEY_ID });
   });
 
-  it.each([
+  it.each<[string, string | null]>([
     ['no expiry', null],
     ['a future expiry', '2099-01-01T00:00:00.000Z'],
   ])('stays refused after a stale edit restores %s', async (_label, stale) => {

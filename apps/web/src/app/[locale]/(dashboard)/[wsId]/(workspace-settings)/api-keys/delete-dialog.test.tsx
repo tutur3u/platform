@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DeleteDialog from './delete-dialog';
@@ -84,7 +90,7 @@ describe('API key delete dialog', () => {
     renderDialog();
     click('delete_key');
 
-    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(mocks.toast.success).toHaveBeenCalledWith('delete_success');
   });
 
@@ -102,14 +108,14 @@ describe('API key delete dialog', () => {
     expect(mocks.toast.success).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         screen.getByRole('button', { name: 'retry_removal' })
       ).toBeEnabled()
     );
     click('retry_removal');
 
-    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(mocks.toast.success).toHaveBeenCalledWith('delete_success');
   });
@@ -121,14 +127,14 @@ describe('API key delete dialog', () => {
     renderDialog();
     click('delete_key');
 
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         screen.getByRole('button', { name: 'retry_removal' })
       ).toBeEnabled()
     );
     click('retry_removal');
 
-    await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 });
