@@ -343,3 +343,22 @@ it.each([
     expect(reload).toHaveBeenCalledOnce();
   }
 );
+
+it.each([
+  ['the dialog closes', { isOpen: false }],
+  ['another task opens', { taskId: 'task-2' }],
+])(
+  'closes an open Reload confirmation when %s, so the next opening shows none',
+  async (_change, props) => {
+    save.mockResolvedValue(false);
+    const [header] = openBlockedFallback(true);
+    fireEvent.click(header!);
+    await act(async () => {});
+    expect(screen.getByTestId('confirm').textContent).toBe('true');
+    view.rerender(<Dialog {...props} />);
+    expect(screen.getByTestId('confirm').textContent).toBe('false');
+    view.rerender(<Dialog />);
+    expect(screen.getByTestId('confirm').textContent).toBe('false');
+    expect(reload).not.toHaveBeenCalled();
+  }
+);

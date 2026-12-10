@@ -14,6 +14,7 @@ class Socket extends EventTarget {
   static OPEN = 1;
   static instances: Socket[] = [];
   readyState = 0;
+  sent: string[] = [];
   constructor(readonly url: string) {
     super();
     Socket.instances.push(this);
@@ -22,7 +23,9 @@ class Socket extends EventTarget {
     this.readyState = 1;
     this.dispatchEvent(new Event('open'));
   }
-  send() {}
+  send(frame: string) {
+    this.sent.push(frame);
+  }
   close() {
     this.readyState = 3;
     this.dispatchEvent(new Event('close'));
@@ -209,4 +212,55 @@ describe('issued ticket validation', () => {
     expect(Socket.instances[0]?.readyState).toBe(0);
     expect(peer).toHaveBeenCalledOnce();
   });
+});
+
+describe('renewal ticket validation', () => {
+  it.each([
+    ['an empty object', {}],
+    ['a missing token', { endpoint: ticket.endpoint }],
+    ['an empty token', { ...ticket, token: '' }],
+    ['a non-URL endpoint', { ...ticket, endpoint: 'not a url' }],
+    ['an http endpoint', { ...ticket, endpoint: 'https://example.com/c' }],
+    ['an insecure remote endpoint', { ...ticket, endpoint: 'ws://evil.test' }],
+  ])(
+    'a renewal answered with %s sends no token on the live socket and wakes no parked peer',
+    async (_name, malformed) => {
+      const join = vi
+        .fn<Join>()
+        .mockResolvedValueOnce(ticket)
+        .mockResolvedValueOnce(malformed as Ticket)
+        .mockResolvedValue(ticket);
+      const { status } = open('board', join, BOUNDED_RECONNECT);
+      await tick();
+      const socket = Socket.instances[0]!;
+      socket.open();
+      await tick();
+      // Another channel is refused and parks while this one is live.
+      const peer = vi.fn<Join>().mockRejectedValueOnce(challenge());
+      open('peer', peer, BOUNDED_RECONNECT);
+      await tick();
+      expect(peer).toHaveBeenCalledOnce();
+
+      await tick(45_000);
+      expect(join).toHaveBeenNthCalledWith(
+        2,
+        true,
+        undefined,
+        expect.anything()
+      );
+      expect(socket.sent.some((frame) => frame.includes('authenticate'))).toBe(
+        false
+      );
+      const failure = status.mock.calls.find(
+        ([state]) => state === 'CHANNEL_ERROR'
+      )?.[1];
+      expect(failure?.message).toMatch(
+        /^(Invalid|Insecure) realtime (ticket|endpoint)$/
+      );
+      expect(describeRealtimeJoinFailure(failure).kind).toBe('endpoint');
+      // Inside the park window: the renewal failure wakes nobody.
+      await tick(60_000);
+      expect(peer).toHaveBeenCalledOnce();
+    }
+  );
 });
