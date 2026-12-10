@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { PGlite } from '@electric-sql/pglite';
+import { PGlite, types } from '@electric-sql/pglite';
 import { expect, it } from 'vitest';
 
 it('lists a losing upload after reload and stops listing it after a later successful import', async () => {
@@ -16,7 +16,15 @@ it('lists a losing upload after reload and stops listing it after a later succes
     .replaceAll(":'board_id'", '$2');
   const db = new PGlite();
   const ws = 'aaaaaaaa-0000-4000-8000-000000000000';
+  const otherWorkspace = 'cccccccc-0000-4000-8000-000000000000';
   const board = 'bbbbbbbb-0000-4000-8000-000000000000';
+  // Declare both UUIDs so a missing SQL predicate is observable in the rows.
+  const listCandidates = async (workspaceId: string) =>
+    (
+      await db.query(sql, [workspaceId, board], {
+        paramTypes: [types.UUID, types.UUID],
+      })
+    ).rows;
   const prefix = ws + '/whiteboards/' + board + '/';
   const path = (name: string) => prefix + name + '.png';
   const image = (fileId: string) => ({ id: fileId, type: 'image', fileId });
@@ -41,13 +49,12 @@ it('lists a losing upload after reload and stops listing it after a later succes
         name,
       ]);
     }
-    expect((await db.query(sql, [ws, board])).rows).toEqual([
-      { name: path('loser') },
-    ]);
+    expect(await listCandidates(ws)).toEqual([{ name: path('loser') }]);
+    expect(await listCandidates(otherWorkspace)).toEqual([]);
     await db.query('UPDATE public.workspace_whiteboards SET snapshot = $1', [
       JSON.stringify(snapshot(['shared', 'loser'])),
     ]);
-    expect((await db.query(sql, [ws, board])).rows).toEqual([]);
+    expect(await listCandidates(ws)).toEqual([]);
   } finally {
     await db.close();
   }
