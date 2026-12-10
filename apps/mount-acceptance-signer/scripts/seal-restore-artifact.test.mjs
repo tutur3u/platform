@@ -28,7 +28,7 @@ const PROFILE = {
 function app(config = PROFILE) {
   const dir = mkdtempSync(join(tmpdir(), 'mount-seal-'));
   dirs.push(dir);
-  const worker = join(dir, '.cloudflare/output/v0/workers/default');
+  const worker = join(dir, '.cloudflare/output/v1/workers/default');
   mkdirSync(join(worker, 'bundle'), { recursive: true });
   writeFileSync(join(worker, 'worker.config.json'), JSON.stringify(config));
   writeFileSync(join(worker, 'bundle/index.js'), 'export default {};');
@@ -46,7 +46,7 @@ describe('seal and restore', () => {
     dirs.push(join(out, '..'));
     const { manifest, bundle } = sealAndRestore(out, dir);
     expect(manifest).toMatch(
-      /^[a-f0-9]{64} {2}v0\/workers\/default\/bundle\/index\.js\n/mu
+      /^[a-f0-9]{64} {2}v1\/workers\/default\/bundle\/index\.js\n/mu
     );
     expect(readFileSync(bundle, 'utf8')).toBe('export default {};');
     expect(readFileSync(join(out, 'SEALED.sha256'), 'utf8')).toBe(manifest);

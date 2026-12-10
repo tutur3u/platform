@@ -7,6 +7,7 @@ on:
       - '.github/workflows/turbo-cache-cloudflare.yaml'
       - '.github/workflows/ci-check.yml'
       - '.github/actions/setup-bun-with-retry/**'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/turbo-cache-workflow.test.js'
@@ -22,6 +23,7 @@ on:
       - '.github/workflows/turbo-cache-cloudflare.yaml'
       - '.github/workflows/ci-check.yml'
       - '.github/actions/setup-bun-with-retry/**'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/turbo-cache-workflow.test.js'
@@ -126,7 +128,9 @@ jobs:
         env:
           TURBO_CACHE_TEST_BUILD_OUTPUT: '1'
       - name: Stage the accepted cf Build Output
-        run: cp -R apps/turbo-cache/.cloudflare/output "$RUNNER_TEMP/turbo-cache-build-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/turbo-cache
+          cp -R apps/turbo-cache/.cloudflare/output "$RUNNER_TEMP/turbo-cache-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: turbo-cache-worker-${{ github.event.pull_request.head.sha || github.sha }}

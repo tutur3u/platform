@@ -212,7 +212,7 @@ names with the sealed Build Output and rejects a removal unless
 `scripts/ci/meet-frontend-release-vars.json` records its reason. It logs
 allowed removals by name and checks inherited secret names during readback.
 
-The pinned `cf@1.0.0-beta.20` hardcodes strict conflict handling for
+The pinned `cf@1.0.0` hardcodes strict conflict handling for
 `workers versions create`. Its embedded Wrangler preparation step stops CI
 when the last update came through the Workers Script API. The generated Build
 Output leaves `keep_vars` unset, so the uploader defaults it to false. That

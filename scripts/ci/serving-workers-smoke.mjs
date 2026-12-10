@@ -25,7 +25,7 @@ import { BUILD_STAMP_HEADER } from './serving-worker-stamp.mjs';
 import { boundedSleep, checkWindow } from './serving-workers-deadline.mjs';
 
 /** Where void-cf-output.mjs writes the static assets of a sealed build. */
-export const SEALED_ASSETS_DIR = '.cloudflare/output/v0/workers/default/assets';
+export const SEALED_ASSETS_DIR = '.cloudflare/output/v1/workers/default/assets';
 
 /** URL prefixes Cloudflare injects into pages; never sealed by an app. */
 export const CLOUDFLARE_INJECTED = [

@@ -29,8 +29,8 @@ test('Renovate holds cf prereleases for an explicitly qualified upgrade', () => 
       readFileSync(resolve(root, `apps/${app}/package.json`), 'utf8')
     );
     if (manifest.devDependencies.cf) {
-      assert.match(manifest.devDependencies.cf, /^\d+\.\d+\.\d+-beta\.\d+$/);
-      assert.ok(current.test(manifest.devDependencies.cf));
+      assert.equal(manifest.devDependencies.cf, '1.0.0');
+      assert.equal(current.test(manifest.devDependencies.cf), false);
     }
   }
 });

@@ -49,14 +49,14 @@ function fixture(t) {
       modules: { 'index.js': { type: 'esm' } },
     },
   };
-  const output = join(root, '.cloudflare/output/v0');
+  const output = join(root, '.cloudflare/output/v1');
   const bundle = join(output, 'workers/default/bundle');
   mkdirSync(bundle, { recursive: true });
   writeFileSync(join(bundle, 'index.js'), 'export default {};');
   writeFileSync(
     join(output, 'config.json'),
     JSON.stringify({
-      accountId: 'fixture-account',
+      settings: { accountId: 'fixture-account' },
       buildContext: { mode: 'production', isPreview: false },
     })
   );
@@ -99,6 +99,12 @@ test('production Wrangler consumes the qualified bundle with unchanged v1 migrat
 test('wrong account and changed migration history fail closed', (t) => {
   const { declaration, config, run } = fixture(t);
   assert.throws(() => run('other'), /deployment account/);
+  declaration.account_id = 'other-account';
+  writeFileSync(config, JSON.stringify(declaration));
+  assert.throws(run, {
+    message: 'deployment account must match the qualified account',
+  });
+  declaration.account_id = 'fixture-account';
   declaration.migrations[0].tag = 'v2';
   writeFileSync(config, JSON.stringify(declaration));
   assert.throws(() => run(), /retain the applied v1/);
@@ -113,6 +119,34 @@ test('undeclared modules and escaped module symlinks fail closed', (t) => {
   writeFileSync(join(root, 'outside.js'), 'outside');
   symlinkSync(join(root, 'outside.js'), join(bundle, 'index.js'));
   assert.throws(() => run(), /Build Output symlinks are not permitted/);
+});
+
+test('a partial manifest admits only modules reachable from the entrypoint', (t) => {
+  const { bundle, worker, workerFile, run } = fixture(t);
+  worker.manifest.type = 'partial';
+  worker.manifest.modules = {};
+  writeFileSync(workerFile, JSON.stringify(worker));
+  writeFileSync(join(bundle, 'extra.js'), 'export {};');
+  const main = join(bundle, 'index.js');
+  for (const source of [
+    'export default {};',
+    "// import './extra.js';\nexport default {};",
+    "/* import('./extra.js'); */ export default {};",
+    `export default "import('./extra.js')";`,
+    "export default `export * from './extra.js'`;",
+  ]) {
+    writeFileSync(main, source);
+    assert.throws(() => run(), /module unreachable from the entrypoint/);
+  }
+  for (const source of [
+    "import './extra.js';",
+    "export * from './extra.js';",
+    "export const load = () => import(/* chunk */ './extra.js');",
+    'export const load = () => import(`./extra.js`);',
+  ]) {
+    writeFileSync(main, source);
+    assert.ok(run());
+  }
 });
 
 test('dangling Vite metadata symlinks fail closed', (t) => {

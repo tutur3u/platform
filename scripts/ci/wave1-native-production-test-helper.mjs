@@ -30,7 +30,7 @@ function emittedManifestIn(runnerTemp) {
       join(
         runnerTemp,
         name,
-        'prebuilt/.cloudflare/output/v0/workers/default/worker.config.json'
+        'prebuilt/.cloudflare/output/v1/workers/default/worker.config.json'
       )
     )
     .filter((path) => existsSync(path))
@@ -436,6 +436,10 @@ export function setup(
   };
   const exec = (command, args, options) => {
     assert.ok(command.endsWith('/bin/cf'), command);
+    if (args[0] === 'workers' && args[1] === 'versions' && args[2] === 'list') {
+      assert.equal(args[args.indexOf('--worker') + 1], receipt.profile.name);
+      return JSON.stringify({ items: state.ids.map((id) => ({ id })) });
+    }
     const versionOnly = args[0] === 'workers';
     assert.deepEqual(
       args.slice(0, versionOnly ? 4 : 2),

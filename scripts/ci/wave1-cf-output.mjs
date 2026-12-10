@@ -61,8 +61,8 @@ export async function suppliers() {
   const api = {};
   const versions = { cf: cf.version };
   for (const [name, version] of [
-    ['@cloudflare/config', '0.27.0'],
-    ['@cloudflare/build-output-utils', '0.9.3'],
+    ['@cloudflare/config', '1.0.0'],
+    ['@cloudflare/build-output-utils', '1.0.0'],
   ]) {
     const metadataPath = findPackageJSON(name, pathToFileURL(cfPath));
     const metadata = JSON.parse(readFileSync(metadataPath));
@@ -212,8 +212,8 @@ async function inspect(
   environment,
   sourceSha
 ) {
-  supplied.api.OutputRootConfigSchema.parse(input.rootConfig);
-  supplied.api.OutputWorkerSchema.parse(input.workerConfig);
+  supplied.api.BuildOutputRootConfigSchema.parse(input.rootConfig);
+  supplied.api.BuildOutputWorkerConfigSchema.parse(input.workerConfig);
   const actual = inventory(destination);
   delete actual['parity.json'];
   assert.deepEqual(

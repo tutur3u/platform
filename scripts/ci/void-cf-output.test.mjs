@@ -260,7 +260,7 @@ test('emits schema-valid Build Output with a byte-addressed receipt', async () =
       sourceSha: 'a'.repeat(40),
       vars: { TTR_ONE_ORIGIN_APP: 'off' },
     });
-    const base = '.cloudflare/output/v0/workers/default/';
+    const base = '.cloudflare/output/v1/workers/default/';
     assert.deepEqual(result.workerConfig.observability, {
       enabled: true,
       headSamplingRate: 0.05,
@@ -303,7 +303,7 @@ test('--stamp-build makes a stamping module the entry and records it', async () 
       sourceSha: sha,
       stampBuild: true,
     });
-    const base = '.cloudflare/output/v0/workers/default/';
+    const base = '.cloudflare/output/v1/workers/default/';
     const stamp = '__tuturuuu_build_stamp.mjs';
     assert.equal(result.workerConfig.manifest.mainModule, stamp);
     assert.deepEqual(result.workerConfig.manifest.modules[stamp], {

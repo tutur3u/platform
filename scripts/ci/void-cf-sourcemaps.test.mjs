@@ -208,7 +208,7 @@ test('the emitted Build Output and its receipt agree on the dropped maps', async
       { name: 'assets/b.js.map', bytes: 500 },
     ]);
     assert.equal(receipt.sourceMaps.droppedBytes, 500);
-    const bundle = '.cloudflare/output/v0/workers/default/bundle/';
+    const bundle = '.cloudflare/output/v1/workers/default/bundle/';
     assert.equal(tight.files[`${bundle}assets/b.js.map`], undefined);
     assert.ok(tight.files[`${bundle}assets/a.js.map`]);
     // Every JS module ships byte-identical whether or not maps were dropped.

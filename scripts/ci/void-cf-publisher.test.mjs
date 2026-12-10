@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
 import {
   assign,
@@ -233,6 +234,8 @@ function fakeCf(state) {
       return JSON.stringify(state.live);
     if (cli.startsWith(`workers versions get ${V2}`))
       return JSON.stringify(uploaded());
+    if (cli.startsWith('workers versions list'))
+      return JSON.stringify([{ id: V2 }]);
     if (cli.startsWith('workers versions create'))
       return `Worker Version ID: ${V2}\n`;
     throw new Error(`unexpected cf ${cli}`);
@@ -324,12 +327,16 @@ for (const [name, readback, error] of [
 
 function buildDir(migrationTag) {
   const build = mkdtempSync(join(tmpdir(), 'void-cf-publisher-'));
-  const dir = join(build, '.cloudflare/output/v0/workers/default');
+  const dir = join(build, '.cloudflare/output/v1/workers/default');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'worker.config.json'), JSON.stringify(workerConfig));
   writeFileSync(
     join(build, 'void-cf-receipt.json'),
-    JSON.stringify({ ...receipt, migrationTag })
+    JSON.stringify({
+      ...receipt,
+      migrationTag,
+      treeSha256: buildOutputTreeDigest(build),
+    })
   );
   return build;
 }

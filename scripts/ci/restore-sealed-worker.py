@@ -23,8 +23,8 @@ LEGACY_ROOT_CONFIG = re.compile(
     + "|".join(map(re.escape, ARTIFACT_PATHS["rootConfigExtensions"])) + r")$",
     re.IGNORECASE | re.ASCII,
 )
-VAULT_WORKER = ".cloudflare/output/v0/workers/default"
-VAULT_CONFIGS = {".cloudflare/output/v0/config.json", f"{VAULT_WORKER}/worker.config.json"}
+VAULT_WORKER = ".cloudflare/output/v1/workers/default"
+VAULT_CONFIGS = {".cloudflare/output/v1/config.json", f"{VAULT_WORKER}/worker.config.json"}
 VAULT_BUNDLE = f"{VAULT_WORKER}/bundle/"
 
 

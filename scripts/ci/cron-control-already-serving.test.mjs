@@ -48,7 +48,7 @@ const plan = {
 function fixture(t) {
   const appDir = mkdtempSync(join(tmpdir(), 'cron-control-serving-'));
   t.after(() => rmSync(appDir, { recursive: true, force: true }));
-  const output = join(appDir, '.cloudflare/output/v0');
+  const output = join(appDir, '.cloudflare/output/v1');
   const worker = join(output, 'workers/default');
   const bundle = join(worker, 'bundle');
   mkdirSync(bundle, { recursive: true });

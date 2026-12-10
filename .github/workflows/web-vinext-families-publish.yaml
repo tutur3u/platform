@@ -186,6 +186,7 @@ jobs:
             packages/utils/src/app-mounts.ts
             scripts/active-app-mounts.mjs
             scripts/apex-migration.mjs
+            scripts/safe-fs.js
             scripts/ci
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

@@ -11,7 +11,7 @@ const buildOutputMarker = path.join(
   root,
   '.cloudflare',
   'output',
-  'v0',
+  'v1',
   'config.json'
 );
 const message =

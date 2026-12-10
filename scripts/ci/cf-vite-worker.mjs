@@ -1,7 +1,7 @@
 // Local Worker runtime harness for cf-migrated native Workers.
 // It drives the same Cloudflare Vite plugin runtime that `cf dev` starts:
 // `source` serves cloudflare.config.ts through the Vite dev server, while
-// `build-output` previews the emitted .cloudflare/output/v0 artifact that
+// `build-output` previews the emitted .cloudflare/output/v1 artifact that
 // `cf deploy --prebuilt` publishes. Both bind loopback only, disable remote
 // bindings, and receive validated disposable secrets via process env.
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readBuildOutputConfig } from './cf-worker-parity.mjs';
 
-export const BUILD_OUTPUT_ROOT = path.join('.cloudflare', 'output', 'v0');
+export const BUILD_OUTPUT_ROOT = path.join('.cloudflare', 'output', 'v1');
 
 const CONTROL_ENV = {
   CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'true',

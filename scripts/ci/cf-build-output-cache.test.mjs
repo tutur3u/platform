@@ -26,17 +26,23 @@ const CF_OUTPUT_GLOB = '.cloudflare/output/**';
 
 // Known bytes for a cf Build Output tree, including a non-UTF-8 module.
 const EMITTED = {
-  'v0/config.json': JSON.stringify({ buildContext: { mode: 'production' } }),
-  'v0/workers/default/worker.config.json': JSON.stringify({
-    name: 'fixture-worker',
-    manifest: { type: 'complete', mainModule: 'index.js' },
+  'v1/config.json': JSON.stringify({
+    buildContext: { mode: 'production', isPreview: false },
   }),
-  'v0/workers/default/index.js': 'export default { fetch() {} };\n',
-  'v0/workers/default/module.wasm': Buffer.from(
+  'v1/workers/default/worker.config.json': JSON.stringify({
+    name: 'fixture-worker',
+    manifest: {
+      type: 'complete',
+      mainModule: 'index.js',
+      modules: { 'index.js': { type: 'esm' }, 'module.wasm': { type: 'wasm' } },
+    },
+  }),
+  'v1/workers/default/bundle/index.js': 'export default { fetch() {} };\n',
+  'v1/workers/default/bundle/module.wasm': Buffer.from(
     Array.from({ length: 256 }, (_, byte) => byte)
   ).toString('base64'),
 };
-const BINARY = new Set(['v0/workers/default/module.wasm']);
+const BINARY = new Set(['v1/workers/default/bundle/module.wasm']);
 
 function expectedBytes(file) {
   return Buffer.from(EMITTED[file], BINARY.has(file) ? 'base64' : 'utf8');

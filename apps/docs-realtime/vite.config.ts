@@ -8,7 +8,6 @@ export default defineConfig({
       inspectorPort: false,
       remoteBindings: false,
       viteEnvironment: { name: 'worker' },
-      experimental: { newConfig: { cfBuildOutput: true } },
     }),
   ],
 });

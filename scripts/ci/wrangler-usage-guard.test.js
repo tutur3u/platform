@@ -248,6 +248,26 @@ test('no Wrangler usage outside the allowlist, and counts ratchet down', () => {
   assert.deepEqual(problems, []);
 });
 
+test('the v1 harness reference preserves the Void allowance and its limits', () => {
+  const gap = 'void-emitted-runtime';
+  const current = {
+    gaps: { [gap]: allowlist.gaps[gap] },
+    files: { 'run.js': { lines: 1, uses: 1, gap } },
+  };
+  const baseline = structuredClone(current);
+  const reason = current.gaps[gap].reason;
+  baseline.gaps[gap].reason = reason.replace('/output/v1 ', '/output/v0 ');
+  assert.notEqual(baseline.gaps[gap].reason, current.gaps[gap].reason);
+  assert.deepEqual(validateAllowlistTransition(baseline, current), []);
+  const widened = structuredClone(current);
+  widened.files['run.js'].uses++;
+  widened.gaps[gap].removal = 'later';
+  assert.match(
+    validateAllowlistTransition(baseline, widened).join('\n'),
+    /allowance grew.*gap changed.*fresh admitted/
+  );
+});
+
 test('allowlist transitions require structured, fresh admission for expansion or changed gaps', () => {
   const admission = (reason = 'REV-6485-1: reviewed scanner correction') => ({
     decision: 'https://github.com/tutur3u/platform/pull/6485',

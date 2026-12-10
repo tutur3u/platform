@@ -30,7 +30,7 @@ jobs:
           DOCS_REALTIME_PROXY_DRILL=1 bun x vitest run --root apps/web --config vitest.config.mts docs-realtime-proxy.test.ts --maxWorkers 1
       - run: bun run --cwd apps/docs-realtime build
       - name: Verify the disabled Worker artifact
-        working-directory: apps/docs-realtime/.cloudflare/output/v0
+        working-directory: apps/docs-realtime/.cloudflare/output/v1
         run: |
           jq -e '.name == "tuturuuu-docs-realtime"
             and .workersDev == false

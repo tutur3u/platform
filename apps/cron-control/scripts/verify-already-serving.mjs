@@ -105,7 +105,7 @@ function readQualifiedModule(appDir, proof) {
   const { worker } = readBuildOutputConfig(appDir);
   const directory = join(
     appDir,
-    '.cloudflare/output/v0/workers/default/bundle'
+    '.cloudflare/output/v1/workers/default/bundle'
   );
   assert.ok(
     worker.manifest.mainModule === ENTRY &&

@@ -23,7 +23,9 @@ import {
   cfCommand,
   publish,
   settledServing,
+  verifyVoidCfOutput,
 } from './void-cf-publisher.mjs';
+import { captureCfPublication } from './cf-publication-command.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 
 const WORKER = 'tuturuuu-meet';
@@ -84,7 +86,7 @@ function reviewedCfModule(env) {
     'Meet Script API override requires repository-pinned cf'
   );
   const manifest = wave1CfPackagePath();
-  assert.equal(JSON.parse(readFileSync(manifest)).version, '1.0.0-beta.20');
+  assert.equal(JSON.parse(readFileSync(manifest)).version, '1.0.0');
   const path = realpathSync(
     join(dirname(manifest), 'dist', CF_SCRIPT_CONFLICT_MODULE)
   );
@@ -116,7 +118,7 @@ export function publishMeetFrontend(
 
   const workerConfig = JSON.parse(
     readFileSync(
-      join(build, '.cloudflare/output/v0/workers/default/worker.config.json')
+      join(build, '.cloudflare/output/v1/workers/default/worker.config.json')
     )
   );
   assert.equal(
@@ -124,6 +126,7 @@ export function publishMeetFrontend(
     WORKER,
     'Build Output targets another Worker'
   );
+  verifyVoidCfOutput(build);
   const live = capture(WORKER, { exec, env: childEnv, sleep });
   verifyMeetPreimage(live, workerConfig.env, expectedVersion, log);
   const inheritedSecrets = live.version.bindings
@@ -158,23 +161,27 @@ export function publishMeetFrontend(
         }
       },
       exec: (binary, args, options) => {
-        if (
-          !preloadUrl ||
-          args.slice(0, 3).join(' ') !== 'workers versions create'
-        ) {
+        if (args.slice(0, 3).join(' ') !== 'workers versions create')
           return exec(binary, args, options);
-        }
+        const publishVersion =
+          run === execFileSync ? captureCfPublication : run;
+        if (!preloadUrl)
+          return publishVersion(command, [...prefix, ...args], options);
         const preloadPath = fileURLToPath(
           new URL('./meet-frontend-release-override.mjs', import.meta.url)
         );
-        return run(command, ['--import', preloadPath, ...prefix, ...args], {
-          ...options,
-          env: {
-            ...options.env,
-            CF_DELEGATION: '1',
-            MEET_CF_SCRIPT_CONFLICT_MODULE: preloadUrl,
-          },
-        });
+        return publishVersion(
+          command,
+          ['--import', preloadPath, ...prefix, ...args],
+          {
+            ...options,
+            env: {
+              ...options.env,
+              CF_DELEGATION: '1',
+              MEET_CF_SCRIPT_CONFLICT_MODULE: preloadUrl,
+            },
+          }
+        );
       },
     }
   );
@@ -279,7 +286,7 @@ export function preflightMeetFrontend(
 
   const workerConfig = JSON.parse(
     readFileSync(
-      join(build, '.cloudflare/output/v0/workers/default/worker.config.json')
+      join(build, '.cloudflare/output/v1/workers/default/worker.config.json')
     )
   );
   assert.equal(

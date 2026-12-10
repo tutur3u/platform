@@ -22,7 +22,7 @@ const configDir = fileURLToPath(
 const [configName] = globSync('*.api-identity.jsonc', { cwd: configDir });
 const configSource = join(configDir, configName);
 const publisher = new URL('./void-cf-publisher.mjs', import.meta.url);
-const bundlePrefix = '.cloudflare/output/v0/workers/default';
+const bundlePrefix = '.cloudflare/output/v1/workers/default';
 
 async function fixture(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'web-family-cf-')));

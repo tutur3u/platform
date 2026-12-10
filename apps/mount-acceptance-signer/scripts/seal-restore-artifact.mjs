@@ -6,7 +6,7 @@
  * then runs against the restored bundle:
  *
  *   node scripts/seal-restore-artifact.mjs <work-dir>
- *   MOUNT_SIGNER_ARTIFACT=<work-dir>/restored/v0/workers/default/bundle/index.js \
+ *   MOUNT_SIGNER_ARTIFACT=<work-dir>/restored/v1/workers/default/bundle/index.js \
  *     vitest run src/worker-runtime.test.ts
  *
  * Usage: node scripts/seal-restore-artifact.mjs <empty-or-new-work-dir> [appDir]
@@ -83,14 +83,14 @@ export function sealAndRestore(workDir, appDir) {
   assert.equal(manifestOf(restored), manifest, 'restored copy differs');
   const config = JSON.parse(
     readFileSync(
-      join(restored, 'v0/workers/default/worker.config.json'),
+      join(restored, 'v1/workers/default/worker.config.json'),
       'utf8'
     )
   );
   assertDarkProfile(config);
   return {
     manifest,
-    bundle: join(restored, 'v0/workers/default/bundle/index.js'),
+    bundle: join(restored, 'v1/workers/default/bundle/index.js'),
   };
 }
 

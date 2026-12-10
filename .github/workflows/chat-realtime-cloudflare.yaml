@@ -2,7 +2,7 @@ name: Chat Realtime Cloudflare Artifact
 
 # Build-only: verifies the chat-realtime Worker at the exact commit, including
 # the workerd runtime checks, and uploads its cf Build Output
-# (`.cloudflare/output/v0`) with a SHA-256 digest, so a publication can pin the
+# (`.cloudflare/output/v1`) with a SHA-256 digest, so a publication can pin the
 # run id and re-verify the digest before `cf deploy --prebuilt`. No deploy, no
 # secrets, no provider writes.
 on:
@@ -44,7 +44,7 @@ jobs:
       - run: bun run --cwd apps/chat-realtime test:runtime
       - run: bun run --cwd apps/chat-realtime build
       - name: Assert the publication shape
-        working-directory: apps/chat-realtime/.cloudflare/output/v0
+        working-directory: apps/chat-realtime/.cloudflare/output/v1
         run: |
           jq -e '.name == "tuturuuu-chat-realtime"
             and .workersDev == false

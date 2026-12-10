@@ -18,7 +18,7 @@ import { validateOutput, verify } from './calendar-native-artifact.mjs';
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 const posix = (value) => value.split(sep).join('/');
-const prefix = '.cloudflare/output/v0/';
+const prefix = '.cloudflare/output/v1/';
 
 function inventory(root) {
   assert.equal(realpathSync(root), root, 'output path must be canonical');
@@ -47,13 +47,13 @@ async function suppliers(app) {
   const cfPath = require.resolve('cf/package.json');
   const cf = JSON.parse(readFileSync(cfPath));
   const own = JSON.parse(readFileSync(join(app, 'package.json')));
-  assert.equal(own.devDependencies.cf, '1.0.0-beta.20');
+  assert.equal(own.devDependencies.cf, '1.0.0');
   assert.equal(cf.version, own.devDependencies.cf);
   const api = {};
   const versions = { cf: cf.version };
   for (const [name, version] of [
-    ['@cloudflare/config', '0.27.0'],
-    ['@cloudflare/build-output-utils', '0.9.3'],
+    ['@cloudflare/config', '1.0.0'],
+    ['@cloudflare/build-output-utils', '1.0.0'],
   ]) {
     const metadataPath = findPackageJSON(name, pathToFileURL(cfPath));
     const metadata = JSON.parse(readFileSync(metadataPath));
@@ -261,8 +261,8 @@ function parityReceipt(input, versions, files, sourceSha) {
 }
 
 async function inspect(destination, input, supplied, files, sourceSha) {
-  supplied.api.OutputRootConfigSchema.parse(input.rootConfig);
-  supplied.api.OutputWorkerSchema.parse(input.workerConfig);
+  supplied.api.BuildOutputRootConfigSchema.parse(input.rootConfig);
+  supplied.api.BuildOutputWorkerConfigSchema.parse(input.workerConfig);
   const actual = inventory(destination);
   delete actual['parity.json'];
   assert.deepEqual(

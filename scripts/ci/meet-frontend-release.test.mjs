@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
 import {
   CF_SCRIPT_CONFLICT_MODULE,
@@ -49,7 +50,7 @@ function release(
   const build = mkdtempSync(join(tmpdir(), 'meet-frontend-release-'));
   t.after(() => rmSync(build, { recursive: true, force: true }));
   const worker = 'tuturuuu-meet';
-  const configDir = join(build, '.cloudflare/output/v0/workers/default');
+  const configDir = join(build, '.cloudflare/output/v1/workers/default');
   mkdirSync(configDir, { recursive: true });
   writeFileSync(
     join(configDir, 'worker.config.json'),
@@ -57,7 +58,7 @@ function release(
   );
   writeFileSync(
     join(build, 'void-cf-receipt.json'),
-    JSON.stringify({ worker })
+    JSON.stringify({ worker, treeSha256: buildOutputTreeDigest(build) })
   );
   let listReads = 0;
   const writes = [];
@@ -82,6 +83,8 @@ function release(
                 ],
               });
             }
+            if (cli[1] === 'versions' && cli[2] === 'list')
+              return JSON.stringify([{ id: UPLOADED }]);
             if (cli[1] === 'versions' && cli[2] === 'get') {
               return JSON.stringify({
                 bindings: cli[3] === UPLOADED ? next : live,
@@ -301,7 +304,7 @@ test('the pinned cf patch changes only Script API confirmation', () => {
   );
   const original = readFileSync(modulePath, 'utf8');
   const patched = reviewedScriptApiOverride(original);
-  const condition = '!(i===`tuturuuu-meet`&&e.command===`versions upload`)&&';
+  const condition = '!(a===`tuturuuu-meet`&&e.command===`versions upload`)&&';
   assert.ok(patched.includes(condition));
   assert.equal(patched.replace(condition, ''), original);
   assert.throws(
@@ -347,7 +350,7 @@ test('the allowlist contains only the retired workspace flag and its reason', ()
 test('automated preflight checks bindings, records serving version, and detects drift', (t) => {
   const build = mkdtempSync(join(tmpdir(), 'meet-preflight-'));
   t.after(() => rmSync(build, { recursive: true, force: true }));
-  const configDir = join(build, '.cloudflare/output/v0/workers/default');
+  const configDir = join(build, '.cloudflare/output/v1/workers/default');
   mkdirSync(configDir, { recursive: true });
   writeFileSync(
     join(configDir, 'worker.config.json'),

@@ -35,7 +35,7 @@ function verifyBundle(directory, prefix = '') {
 }
 
 function verifySnapshot(appDir) {
-  const output = join(appDir, '.cloudflare', 'output', 'v0');
+  const output = join(appDir, '.cloudflare', 'output', 'v1');
   const workerDir = join(output, 'workers', 'default');
   const config = readBuildOutputConfig(appDir, { verifyEntrypoint: true });
   const cloudflare = join(appDir, '.cloudflare');
@@ -52,7 +52,7 @@ function verifySnapshot(appDir) {
   }
   assert.ok(entries.every((entry) => entry === 'output' || entry === 'types'));
   assert.deepEqual(readdirSync(join(appDir, '.cloudflare', 'output')).sort(), [
-    'v0',
+    'v1',
   ]);
   assert.deepEqual(readdirSync(output).sort(), ['config.json', 'workers']);
   assert.deepEqual(readdirSync(workerDir).sort(), [

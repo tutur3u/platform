@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
 import {
   assertTasksNotStopped,
@@ -142,7 +143,7 @@ for (const advanced of [false, true]) {
     const directory = mkdtempSync(join(tmpdir(), 'tasks-upload-pin-'));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     const build = join(directory, 'cf-output');
-    const output = join(build, '.cloudflare/output/v0');
+    const output = join(build, '.cloudflare/output/v1');
     const dir = join(output, 'workers/default');
     mkdirSync(join(dir, 'bundle'), { recursive: true });
     writeFileSync(join(dir, 'bundle/index.js'), 'export default {};');
@@ -167,7 +168,7 @@ for (const advanced of [false, true]) {
     );
     writeFileSync(
       join(build, 'void-cf-receipt.json'),
-      JSON.stringify({ worker })
+      JSON.stringify({ worker, treeSha256: buildOutputTreeDigest(build) })
     );
     const baseline = '10000000-0000-4000-8000-000000000000';
     const candidate = '20000000-0000-4000-8000-000000000000';
@@ -207,6 +208,8 @@ for (const advanced of [false, true]) {
                 script: { id: worker },
               },
             };
+          } else if (url.pathname.endsWith('/versions')) {
+            result = [{ id: candidate }];
           } else {
             result = {
               id: url.pathname.split('/').at(-1),

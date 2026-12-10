@@ -12,6 +12,7 @@ on:
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json'
       - 'scripts/ci/run-with-backoff.sh'
@@ -27,6 +28,7 @@ on:
       - '.github/workflows/ci-check.yml'
       - '.github/actions/deploy-coordinator/**'
       - '.github/actions/setup-bun-with-retry/**'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
@@ -144,7 +146,9 @@ jobs:
         working-directory: apps/deploy-coordinator
       # upload-artifact skips hidden paths, so stage the Build Output first.
       - name: Stage the cf Build Output artifact
-        run: cp -R apps/deploy-coordinator/.cloudflare/output "$RUNNER_TEMP/deploy-coordinator-build-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/deploy-coordinator
+          cp -R apps/deploy-coordinator/.cloudflare/output "$RUNNER_TEMP/deploy-coordinator-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: deploy-coordinator-worker-${{ github.event.pull_request.head.sha || github.sha }}
@@ -183,6 +187,8 @@ jobs:
         with:
           name: deploy-coordinator-worker-${{ github.sha }}
           path: apps/deploy-coordinator/.cloudflare/output
+      - name: Recheck the sealed Build Output bytes
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/deploy-coordinator
       - name: Recheck the downloaded artifact identity
         run: node scripts/ci/cf-worker-parity.mjs apps/deploy-coordinator scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$CLOUDFLARE_ACCOUNT_ID"
       # The first publication has no live Worker to read; every later one
@@ -220,6 +226,7 @@ jobs:
           trap 'rm -f "$secrets_file"' EXIT
           node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ DEPLOY_COORDINATOR_OPERATOR_TOKEN: process.env.DEPLOY_COORDINATOR_OPERATOR_TOKEN, DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: process.env.DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN }), { mode: 0o600 });' "$secrets_file"
           # --no-provision: a deploy must never create resources (cf defaults to provisioning).
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file"
       - name: Capture and compare settings after publication
         if: steps.live.outputs.published == 'true'

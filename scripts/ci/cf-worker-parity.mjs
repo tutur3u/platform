@@ -7,7 +7,7 @@
 // comparison instead of disappearing.
 //
 // CLI: node scripts/ci/cf-worker-parity.mjs <app-dir> <baseline.json>
-// compares the app's emitted .cloudflare/output/v0 tree with the baseline.
+// compares the app's emitted .cloudflare/output/v1 tree with the baseline.
 
 import assert from 'node:assert/strict';
 import {
@@ -20,7 +20,7 @@ import {
   readFileSync,
   realpathSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRegularFileSync } from '../safe-fs.js';
 
@@ -502,6 +502,36 @@ function requireRegularOutputTree(directory) {
   }
 }
 
+function resolvedManifest(workerDir, manifest) {
+  assert.ok(
+    manifest?.type === 'complete' || manifest?.type === 'partial',
+    'recognized bundle manifest required'
+  );
+  assert.ok(manifest.mainModule, 'emitted main module');
+  if (manifest.type === 'complete') return manifest;
+
+  const bundle = join(workerDir, 'bundle');
+  const inferred = Object.fromEntries(
+    readdirSync(bundle, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(?:m?js|map)$/u.test(entry.name))
+      .map((entry) => {
+        const name = relative(bundle, join(entry.parentPath, entry.name))
+          .split(sep)
+          .join('/');
+        return [name, { type: name.endsWith('.map') ? 'sourcemap' : 'esm' }];
+      })
+  );
+  assert.ok(
+    Object.hasOwn(inferred, manifest.mainModule) &&
+      inferred[manifest.mainModule].type === 'esm',
+    'partial manifest entry must be an emitted ES module'
+  );
+  return {
+    ...manifest,
+    modules: { ...inferred, ...manifest.modules },
+  };
+}
+
 /** Read the default Worker of an emitted Build Output tree, rejecting escapes. */
 export function readBuildOutputConfig(
   appDir,
@@ -513,7 +543,7 @@ export function readBuildOutputConfig(
   );
   const root = realpathSync(resolve(appDir));
   let directory = root;
-  for (const part of ['.cloudflare', 'output', 'v0', 'workers', 'default']) {
+  for (const part of ['.cloudflare', 'output', 'v1', 'workers', 'default']) {
     directory = join(directory, part);
     assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
   }
@@ -535,8 +565,7 @@ export function readBuildOutputConfig(
       encoding: 'utf8',
     })
   );
-  assert.equal(worker.manifest?.type, 'complete', 'complete bundle manifest');
-  assert.ok(worker.manifest.mainModule, 'emitted main module');
+  worker.manifest = resolvedManifest(directory, worker.manifest);
   if (verifyEntrypoint) {
     requireBundleFile(directory, worker.manifest.mainModule);
   } else {
@@ -552,7 +581,30 @@ export function readBuildOutputConfig(
       bundleFileParts(worker.manifest.mainModule);
     }
   }
-  return { ...rootConfig, worker, buildContext: rootConfig.buildContext };
+  const { producer: _producer, settings = {}, ...context } = rootConfig;
+  assert.ok(
+    !Object.hasOwn(context, 'accountId'),
+    'expected v1 account settings'
+  );
+  assert.ok(
+    settings && typeof settings === 'object' && !Array.isArray(settings),
+    'expected a Build Output settings object'
+  );
+  const reserved = new Set([
+    'buildContext',
+    'producer',
+    'settings',
+    'worker',
+    '__proto__',
+  ]);
+  assert.ok(
+    !Object.hasOwn(context, 'worker') &&
+      !Object.keys(settings).some(
+        (key) => reserved.has(key) || Object.hasOwn(context, key)
+      ),
+    'Build Output settings collide with a reserved field'
+  );
+  return { ...context, ...settings, worker };
 }
 
 export function assertBuildOutputParity(appDir, baselinePath, accountId) {
@@ -560,16 +612,25 @@ export function assertBuildOutputParity(appDir, baselinePath, accountId) {
   const emitted = readBuildOutputConfig(appDir);
   if (accountId !== undefined) {
     assert.ok(accountId.trim(), 'CLOUDFLARE_ACCOUNT_ID is required');
-    assert.equal(
-      emitted.accountId,
-      accountId,
+    assert.ok(
+      emitted.accountId === accountId,
       'deployment account must match emitted accountId'
     );
   }
   assert.equal(emitted.buildContext?.mode, 'production', 'production build');
   assert.equal(emitted.buildContext?.isPreview, false, 'non-preview build');
-  assert.deepEqual(normalizeCfConfig(emitted), baseline.identity);
+  assertDeploymentIdentity(normalizeCfConfig(emitted), baseline.identity);
   return baseline.identity;
+}
+
+export function assertDeploymentIdentity(actual, expected, message) {
+  const { accountId: actualAccount, ...actualSettings } = actual;
+  const { accountId: expectedAccount, ...expectedSettings } = expected;
+  assert.ok(
+    actualAccount === expectedAccount,
+    'deployment account must match the qualified account'
+  );
+  assert.deepEqual(actualSettings, expectedSettings, message);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -15,9 +15,20 @@ import {
   uploadLimits,
 } from './wave1-native-upload-limits.mjs';
 
-export const BUILD_OUTPUT_PREFIX = '.cloudflare/output/v0/';
-export const VERSION_ID = /^[0-9a-f-]{36}$/i;
+import {
+  assertBuildOutputAccount,
+  BUILD_OUTPUT_PREFIX,
+} from './cf-build-output-account.mjs';
+export { BUILD_OUTPUT_PREFIX } from './cf-build-output-account.mjs';
+import {
+  captureCfPublication,
+  cfVersionListArgs,
+  confirmCfVersion,
+  parseCfVersionId,
+} from './cf-publication-command.mjs';
+export { parseCfVersionId, VERSION_ID } from './cf-publication-command.mjs';
 
+/** @typedef {'activate' | 'version-only'} CfPublicationTraffic */
 const posixPath = (value) => value.split('\\').join('/');
 
 function moduleGlobs(config) {
@@ -550,23 +561,6 @@ export function measureBuildOutputUpload(
   };
 }
 
-export function parseCfVersionId(output) {
-  const combined = String(output);
-  try {
-    const json = JSON.parse(combined);
-    const candidate =
-      json.version_id ?? json.id ?? json.result?.id ?? json.result?.version_id;
-    if (typeof candidate === 'string' && VERSION_ID.test(candidate))
-      return candidate;
-  } catch {
-    // Fall through to table/text parsing.
-  }
-  const match = combined.match(
-    /(?:version[_\s-]*id|Worker Version ID):\s*([0-9a-f-]{36})/i
-  );
-  return match?.[1];
-}
-
 const CF_ENV_KEYS = [
   'PATH',
   'HOME',
@@ -592,12 +586,6 @@ export function cfChildEnv(env, { cfToken, accountId, dryRun } = {}) {
     ...(accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {}),
   };
 }
-
-/**
- * @typedef {'activate' | 'version-only'} CfPublicationTraffic
- * activate: cf deploy --prebuilt (private staging accept path).
- * version-only: cf workers versions create --prebuilt without changing traffic.
- */
 
 export function cfPrebuiltArgs({
   traffic,
@@ -661,18 +649,28 @@ export function runCfPrebuilt({
     workerName,
   });
   const cwd = resolve(appRoot);
+  assertBuildOutputAccount(cwd, accountId);
   if (dryRun) assert.equal(cfToken, undefined);
   const stdio = dryRun ? ['ignore', 'pipe', 'pipe'] : 'pipe';
   const encoding = dryRun ? undefined : 'utf8';
   try {
-    const result = exec(cfCli ?? 'bun', cfCli ? args.slice(3) : args, {
+    const execute =
+      !dryRun && exec === execFileSync ? captureCfPublication : exec;
+    const options = {
       cwd,
       env: cfChildEnv(env, { cfToken, accountId, dryRun }),
       stdio,
       encoding,
       timeout: dryRun ? 120000 : 180000,
       maxBuffer: 4 * 1024 * 1024,
-    });
+    };
+    const invoke = (run, cli) =>
+      run(cfCli ?? 'bun', cfCli ? cli : [...args.slice(0, 3), ...cli], options);
+    const result = invoke(execute, args.slice(3));
+    if (!dryRun)
+      confirmCfVersion(parseCfVersionId(result), () =>
+        invoke(exec, cfVersionListArgs(workerName))
+      );
     return typeof result === 'string' ? result : '';
   } catch (error) {
     if (dryRun && error && typeof error === 'object') {

@@ -217,7 +217,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /.node-version
+            /scripts/ci/cf-build-output-account.mjs
             /scripts/ci/cf-build-output-publisher.mjs
+            /scripts/ci/cf-publication-command.mjs
             /scripts/ci/wave1-native-upload-limits.mjs
             /scripts/ci/web-opennext-size.mjs
             /scripts/ci/web-opennext-smoke.mjs
@@ -225,6 +227,7 @@ jobs:
             /scripts/ci/web-vinext-seal.mjs
             /scripts/ci/web-vinext-sealed-artifact.mjs
             /scripts/ci/fixtures/web-vinext-published-wasm.json
+            /scripts/safe-fs.js
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

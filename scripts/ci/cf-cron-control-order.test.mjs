@@ -28,7 +28,10 @@ const cfPackage = pathToFileURL(
 );
 const { InputConfigSchema, convertToWranglerConfig } = await import(
   new URL('../@cloudflare/config/dist/index.mjs', cfPackage).href
-);
+).then((configApi) => ({
+  ...configApi,
+  InputConfigSchema: configApi.CloudflareConfigSchema,
+}));
 const { default: config } = await import(new URL('cloudflare.config.ts', app));
 const resolved =
   typeof config === 'function'
@@ -46,7 +49,7 @@ const baseline = JSON.parse(
 // Expose the installed private helper in memory; its implementation and imports
 // remain unchanged, and no installed file or network resource is modified.
 async function installedCfDiff() {
-  const url = new URL('dist/containers-CcZHRM9g.mjs', cfPackage);
+  const url = new URL('dist/secrets-file-description-Dfpi3ii8.mjs', cfPackage);
   url.searchParams.set('cron-diff-test', randomUUID());
   const hook = registerHooks({
     load(specifier, context, nextLoad) {
@@ -54,7 +57,7 @@ async function installedCfDiff() {
       return specifier === url.href
         ? {
             ...loaded,
-            source: `${loaded.source}\nexport { bE as getRemoteConfigDiff };\n`,
+            source: `${loaded.source}\nexport { Jh as getRemoteConfigDiff };\n`,
           }
         : loaded;
     },
@@ -126,8 +129,8 @@ test('same-Worker omission preserves cross-Worker Durable Object targets', () =>
 });
 
 test('installed cf reports no drift against the reviewed target settings', async () => {
-  const { i: resolveBuildOutputWorkerConfig } = await import(
-    new URL('dist/build-BJHRK6qE.mjs', cfPackage).href
+  const { c: resolveBuildOutputWorkerConfig } = await import(
+    new URL('dist/build-Bd92GCY7.mjs', cfPackage).href
   );
   const { entrypoint: _entrypoint, ...builtWorker } = validated.worker;
   const { wranglerConfig: local } = resolveBuildOutputWorkerConfig(
@@ -136,7 +139,7 @@ test('installed cf reports no drift against the reviewed target settings', async
       configPath: new URL('worker.config.json', app).pathname,
     },
     {
-      accountId: validated.accountId,
+      settings: { accountId: validated.accountId },
       buildContext: { mode: 'production', isPreview: false },
     }
   );

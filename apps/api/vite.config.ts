@@ -13,7 +13,6 @@ export default defineConfig({
       viteEnvironment: { name: 'worker' },
       remoteBindings: false,
       inspectorPort: false,
-      experimental: { newConfig: { cfBuildOutput: true } },
     }),
   ],
   environments: {

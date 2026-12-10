@@ -82,22 +82,25 @@ function outputFixture(t) {
     path.join(fs.realpathSync(tmpdir()), 'workspace-secrets-output-')
   );
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-  const output = path.join(fixture, '.cloudflare', 'output', 'v0');
+  const output = path.join(fixture, '.cloudflare', 'output', 'v1');
   const workerDir = path.join(output, 'workers', 'default');
   const bundle = path.join(workerDir, 'bundle');
   fs.mkdirSync(bundle, { recursive: true });
   fs.writeFileSync(path.join(bundle, 'index.js'), 'export default {};');
-  const { worker, ...config } = productionWorker();
+  const { worker, accountId, buildContext } = productionWorker();
   const rootConfig = path.join(output, 'config.json');
   const workerConfig = path.join(workerDir, 'worker.config.json');
-  fs.writeFileSync(rootConfig, JSON.stringify(config));
+  fs.writeFileSync(
+    rootConfig,
+    JSON.stringify({ buildContext, settings: { accountId } })
+  );
   const writeWorker = (name) =>
     fs.writeFileSync(
       workerConfig,
       JSON.stringify({
         ...worker,
         name,
-        manifest: { type: 'complete', mainModule: 'index.js' },
+        manifest: { type: 'partial', mainModule: 'index.js', modules: {} },
       })
     );
   writeWorker(worker.name);
@@ -129,6 +132,23 @@ test('Vault refuses nested container outputs, bundle type changes and legacy roo
   fs.writeFileSync(bundle, '');
   if (run().status !== 1) accepted.push('non-directory bundle');
   assert.deepEqual(accepted, []);
+});
+
+test('Vault admits v1 and rejects an extra or replacement v0 output', (t) => {
+  const { fixture, rootConfig } = outputFixture(t);
+  const v1 = path.dirname(rootConfig);
+  const v0 = path.join(path.dirname(v1), 'v0');
+  const run = () =>
+    spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    }).status;
+  assert.equal(run(), 0);
+  fs.cpSync(v1, v0, { recursive: true });
+  assert.equal(run(), 1);
+  fs.rmSync(v1, { recursive: true });
+  assert.equal(run(), 1);
 });
 
 test('Vault requires a regular main module inside the emitted bundle', (t) => {

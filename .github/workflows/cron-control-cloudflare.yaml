@@ -11,6 +11,7 @@ on:
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/cron-control.json'
       - 'apps/web/cron.config.json'
       - 'bun.lock'
@@ -24,6 +25,7 @@ on:
       - 'packages/realtime/**'
       - 'packages/edufest-ops/**'
       - '.github/workflows/cron-control-cloudflare.yaml'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
@@ -160,7 +162,9 @@ jobs:
           CF_SEND_TELEMETRY: 'false'
       # upload-artifact skips hidden paths, so stage the Build Output first.
       - name: Stage the cf Build Output artifact
-        run: cp -R apps/cron-control/.cloudflare/output "$RUNNER_TEMP/cron-control-build-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/cron-control
+          cp -R apps/cron-control/.cloudflare/output "$RUNNER_TEMP/cron-control-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cron-control-worker-${{ github.sha }}
@@ -211,6 +215,9 @@ jobs:
         with:
           name: cron-control-worker-${{ github.sha }}
           path: apps/cron-control/.cloudflare/output
+      - name: Recheck the sealed Build Output bytes
+        if: steps.coordinator.outputs.publish != 'false'
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/cron-control
       - name: Recheck the downloaded artifact identity
         if: steps.coordinator.outputs.publish != 'false'
         run: node scripts/ci/cf-worker-parity.mjs apps/cron-control scripts/ci/fixtures/cf-worker-parity/cron-control.json "$CLOUDFLARE_ACCOUNT_ID"
@@ -265,6 +272,7 @@ jobs:
           trap 'rm -f "$secrets_file"' EXIT
           node -e 'const fs = require("node:fs"); const names = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "CRON_CONTROL_DELIVERY_TOKEN", "CRON_CONTROL_OPERATOR_TOKEN"]; fs.writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(names.map((name) => [name, process.env[name]]))), { mode: 0o600 });' "$secrets_file"
           # --no-provision: a deploy must never create resources (cf defaults to provisioning).
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file"
       - name: Capture and compare settings after publication
         if: steps.coordinator.outputs.publish != 'false'

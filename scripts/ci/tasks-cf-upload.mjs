@@ -75,7 +75,7 @@ export function assertEsmOnly(receipt, configPath) {
 /**
  * Emit cf Build Output from the sealed config, upload it as a version and
  * prove its bindings against the serving version (strict: nothing serving is
- * dropped). `deps.onUploaded` receives the version id before its readback.
+ * dropped). `deps.onUploaded` receives the version ID after listing confirms Worker ownership.
  * Returns the verified version id.
  */
 export async function uploadTasksVersion(

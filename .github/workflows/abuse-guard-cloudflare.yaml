@@ -1,7 +1,7 @@
 name: Abuse Guard Cloudflare Artifact
 
 # Build-only: verifies the abuse-guard Worker at the exact commit and uploads
-# its cf Build Output (`.cloudflare/output/v0`) with a SHA-256 digest, so a
+# its cf Build Output (`.cloudflare/output/v1`) with a SHA-256 digest, so a
 # publication can pin the run id and re-verify the digest before
 # `cf deploy --prebuilt`. No deploy, no secrets, no provider writes.
 on:
@@ -42,7 +42,7 @@ jobs:
       - run: bun run --cwd apps/abuse-guard format:check
       - run: bun run --cwd apps/abuse-guard build
       - name: Assert the publication shape
-        working-directory: apps/abuse-guard/.cloudflare/output/v0
+        working-directory: apps/abuse-guard/.cloudflare/output/v1
         run: |
           jq -e '.name == "tuturuuu-abuse-guard"
             and .workersDev == false

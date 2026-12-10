@@ -21,7 +21,7 @@ import {
 } from './calendar-cf-types-proof.mjs';
 import { manifest, validateOutput } from './calendar-native-artifact.mjs';
 
-const PIN = '1.0.0-beta.20';
+const PIN = '1.0.0';
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 function regular(path) {
@@ -64,7 +64,7 @@ export function requireSupportedNode(version) {
     (major === 22 && minor >= 23) ||
       (major === 24 && minor >= 22) ||
       (major === 26 && minor >= 12),
-    'cf beta.20 requires Node ^22.23 || ^24.22 || ^26.12'
+    'cf 1.0 requires Node ^22.23 || ^24.22 || ^26.12'
   );
 }
 

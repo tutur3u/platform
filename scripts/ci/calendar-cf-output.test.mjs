@@ -22,7 +22,7 @@ import { manifest } from './calendar-native-artifact.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const sha = 'b'.repeat(40);
-const outputPrefix = '.cloudflare/output/v0/';
+const outputPrefix = '.cloudflare/output/v1/';
 
 function fixture(t) {
   const directory = calendarFixture(t, 'calendar-cf-output-');
@@ -108,8 +108,8 @@ test('complete output preserves module paths, binary/static assets and immutable
   const seal = readFileSync(join(f.app, 'calendar-artifact.json'));
   const receipt = await emitCalendarOutput(options(f));
   assert.equal(receipt.sourceSha, sha);
-  assert.equal(receipt.suppliers['@cloudflare/config'], '0.27.0');
-  assert.equal(receipt.suppliers['@cloudflare/build-output-utils'], '0.9.3');
+  assert.equal(receipt.suppliers['@cloudflare/config'], '1.0.0');
+  assert.equal(receipt.suppliers['@cloudflare/build-output-utils'], '1.0.0');
   assert.equal(receipt.publicationQualified, false);
   assert.equal(receipt.accountQualified, false);
   assert.deepEqual(receipt.unqualifiedAssetControlFiles, [

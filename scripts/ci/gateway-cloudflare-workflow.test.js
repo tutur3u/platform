@@ -38,7 +38,7 @@ test('gateway publication rehearsal uses fixture origins and leaves the Build Ou
   assert.ok(rehearsal);
   const appRoot = mkdtempSync(join(tmpdir(), 'gateway-build-output-'));
   t.after(() => rmSync(appRoot, { recursive: true, force: true }));
-  const workerDir = join(appRoot, '.cloudflare/output/v0/workers/default');
+  const workerDir = join(appRoot, '.cloudflare/output/v1/workers/default');
   mkdirSync(workerDir, { recursive: true });
   const workerConfig = join(workerDir, 'worker.config.json');
   // The emitted cloudflare.config.ts env: committed text vars only.
@@ -68,7 +68,7 @@ test('gateway publication rehearsal uses fixture origins and leaves the Build Ou
         readFileSync(
           join(
             options.cwd,
-            '.cloudflare/output/v0/workers/default/worker.config.json'
+            '.cloudflare/output/v1/workers/default/worker.config.json'
           ),
           'utf8'
         )
@@ -86,14 +86,14 @@ test('the rehearsal resolves the pinned cf and dry-runs a real Build Output', as
     await import('./gateway-cf-publication.mjs');
   const appRoot = mkdtempSync(join(tmpdir(), 'gateway-real-cf-'));
   t.after(() => rmSync(appRoot, { recursive: true, force: true }));
-  const v0 = join(appRoot, '.cloudflare/output/v0');
-  mkdirSync(join(v0, 'workers/default/bundle'), { recursive: true });
+  const output = join(appRoot, '.cloudflare/output/v1');
+  mkdirSync(join(output, 'workers/default/bundle'), { recursive: true });
   writeFileSync(
-    join(v0, 'config.json'),
+    join(output, 'config.json'),
     JSON.stringify({ buildContext: { mode: 'production', isPreview: false } })
   );
   writeFileSync(
-    join(v0, 'workers/default/worker.config.json'),
+    join(output, 'workers/default/worker.config.json'),
     JSON.stringify({
       name: 'tuturuuu-gateway',
       compatibilityDate: '2026-09-28',
@@ -107,7 +107,7 @@ test('the rehearsal resolves the pinned cf and dry-runs a real Build Output', as
     })
   );
   writeFileSync(
-    join(v0, 'workers/default/bundle/index.js'),
+    join(output, 'workers/default/bundle/index.js'),
     'export default { fetch() { return new Response("ok"); } };\n'
   );
   const result = rehearseGatewayCfPublication({

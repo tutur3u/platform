@@ -6,12 +6,17 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  sealBuildOutput,
+  verifyBuildOutputSeal,
+} from './cf-build-output-tree.mjs';
 import {
   assertBuildOutputParity,
   normalizeCfConfig as normalizeCfRaw,
@@ -91,21 +96,22 @@ test('unknown source class in a rename is rejected', () => {
 test('Build Output permits only the default Worker and pins deployment account', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cf-parity-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const output = join(root, '.cloudflare/output/v0');
+  const output = join(root, '.cloudflare/output/v1');
   mkdirSync(join(output, 'workers/default/bundle'), { recursive: true });
   writeFileSync(
     join(output, 'workers/default/bundle/index.js'),
     'export default {};'
   );
   const rootConfig = {
-    accountId: 'fixture-account',
+    producer: { name: 'test', version: '1.0.0' },
+    settings: { accountId: 'fixture-account' },
     buildContext: { mode: 'production', isPreview: false },
   };
   const worker = {
     name: 'fixture',
     previewUrls: true,
     observability,
-    manifest: { type: 'complete', mainModule: 'index.js', modules: {} },
+    manifest: { type: 'partial', mainModule: 'index.js', modules: {} },
   };
   writeFileSync(join(output, 'config.json'), JSON.stringify(rootConfig));
   writeFileSync(
@@ -115,19 +121,106 @@ test('Build Output permits only the default Worker and pins deployment account',
   const baseline = join(root, 'baseline.json');
   writeFileSync(
     baseline,
-    JSON.stringify({ identity: normalizeCfRaw({ ...rootConfig, worker }) })
+    JSON.stringify({
+      identity: normalizeCfRaw({ accountId: 'fixture-account', worker }),
+    })
   );
+  assert.deepEqual(readBuildOutputConfig(root).worker.manifest.modules, {
+    'index.js': { type: 'esm' },
+  });
   assertBuildOutputParity(root, baseline, 'fixture-account');
   assert.throws(
     () => assertBuildOutputParity(root, baseline, 'wrong-account'),
-    /deployment account/
+    (error) => {
+      assert.match(error.message, /deployment account/u);
+      assert.doesNotMatch(error.message, /fixture-account|wrong-account/u);
+      return true;
+    }
   );
   assert.throws(
     () => assertBuildOutputParity(root, baseline, ''),
     /ACCOUNT_ID is required/
   );
+  const baselineConfig = JSON.parse(readFileSync(baseline, 'utf8'));
+  writeFileSync(
+    baseline,
+    JSON.stringify({
+      identity: { ...baselineConfig.identity, accountId: 'different-account' },
+    })
+  );
+  assert.throws(
+    () => assertBuildOutputParity(root, baseline, 'fixture-account'),
+    { message: 'deployment account must match the qualified account' }
+  );
+  writeFileSync(
+    baseline,
+    JSON.stringify({
+      identity: { ...baselineConfig.identity, name: 'different-worker' },
+    })
+  );
+  assert.throws(
+    () => assertBuildOutputParity(root, baseline),
+    (error) => {
+      assert.doesNotMatch(error.message, /fixture-account/u);
+      return true;
+    }
+  );
+  writeFileSync(baseline, JSON.stringify(baselineConfig));
+  for (const key of [
+    'worker',
+    'buildContext',
+    'producer',
+    'settings',
+    'other',
+  ]) {
+    writeFileSync(
+      join(output, 'config.json'),
+      JSON.stringify({
+        ...rootConfig,
+        other: 'root field',
+        settings: { ...rootConfig.settings, [key]: 'collision' },
+      })
+    );
+    assert.throws(() => readBuildOutputConfig(root), /reserved field/, key);
+  }
+  writeFileSync(join(output, 'config.json'), JSON.stringify(rootConfig));
   mkdirSync(join(output, 'workers/extra'));
   assert.throws(() => readBuildOutputConfig(root), /only the default Worker/);
+});
+
+test('the build seal covers every file in the uploaded tree and binds the source', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cf-tree-seal-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = join(root, '.cloudflare/output');
+  const bundle = join(output, 'v1/workers/default/bundle');
+  mkdirSync(bundle, { recursive: true });
+  const main = join(bundle, 'index.js');
+  writeFileSync(main, 'original');
+  const source = 'a'.repeat(40);
+  assert.match(sealBuildOutput(root, source), /^[a-f0-9]{64}$/u);
+  assert.doesNotThrow(() => verifyBuildOutputSeal(root, source));
+  assert.throws(
+    () => verifyBuildOutputSeal(root, 'b'.repeat(40)),
+    /source differs/
+  );
+  writeFileSync(main, 'changed');
+  assert.throws(() => verifyBuildOutputSeal(root, source), /tree differs/);
+  writeFileSync(main, 'original');
+  const extra = join(bundle, 'unlisted.js');
+  writeFileSync(extra, 'introduced after the seal');
+  assert.throws(() => verifyBuildOutputSeal(root, source), /tree differs/);
+  rmSync(extra);
+  symlinkSync(main, extra);
+  assert.throws(
+    () => verifyBuildOutputSeal(root, source),
+    /unlinked Build Output file/
+  );
+  rmSync(extra);
+  mkdirSync(join(output, 'v0'));
+  assert.throws(
+    () => verifyBuildOutputSeal(root, source),
+    /outside Build Output v1/
+  );
 });
 
 test('unmapped settings stay visible so they fail parity', () => {

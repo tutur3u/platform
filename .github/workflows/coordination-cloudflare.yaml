@@ -10,6 +10,7 @@ on:
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/coordination.json'
       - 'tuturuuu.ci.ts'
   push:
@@ -19,6 +20,7 @@ on:
       - 'packages/utils/src/coordination*'
       - 'bun.lock'
       - '.github/workflows/coordination-cloudflare.yaml'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
@@ -148,7 +150,9 @@ jobs:
           CF_SEND_TELEMETRY: 'false'
       # upload-artifact skips hidden paths, so stage the Build Output first.
       - name: Stage the cf Build Output artifact
-        run: cp -R apps/coordination/.cloudflare/output "$RUNNER_TEMP/coordination-build-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/coordination
+          cp -R apps/coordination/.cloudflare/output "$RUNNER_TEMP/coordination-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coordination-worker-${{ github.sha }}
@@ -195,6 +199,17 @@ jobs:
           node-version: 24
       - run: bun install --frozen-lockfile
         if: steps.coordinator.outputs.publish != 'false'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.coordinator.outputs.publish != 'false'
+        with:
+          name: coordination-worker-${{ github.sha }}
+          path: apps/coordination/.cloudflare/output
+      - name: Recheck the sealed Build Output bytes
+        if: steps.coordinator.outputs.publish != 'false'
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/coordination
+      - name: Recheck the downloaded artifact identity
+        if: steps.coordinator.outputs.publish != 'false'
+        run: node scripts/ci/cf-worker-parity.mjs apps/coordination scripts/ci/fixtures/cf-worker-parity/coordination.json "$CLOUDFLARE_ACCOUNT_ID"
       - name: Capture and verify settings before publication
         if: steps.coordinator.outputs.publish != 'false'
         env:
@@ -204,14 +219,6 @@ jobs:
         if: steps.coordinator.outputs.publish != 'false'
         run: |
           jq -e '(.secrets | type == "array") and (.secrets | index("COORDINATION_TOKEN") != null)' "$RUNNER_TEMP/coordination-settings-before.json" > /dev/null
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          name: coordination-worker-${{ github.sha }}
-          path: apps/coordination/.cloudflare/output
-      - name: Recheck the downloaded artifact identity
-        if: steps.coordinator.outputs.publish != 'false'
-        run: node scripts/ci/cf-worker-parity.mjs apps/coordination scripts/ci/fixtures/cf-worker-parity/coordination.json "$CLOUDFLARE_ACCOUNT_ID"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -237,6 +244,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COORDINATION_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing Coordination Cloudflare API token'; exit 1; }
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA"
       - name: Capture and compare settings after publication
         if: steps.coordinator.outputs.publish != 'false'

@@ -12,6 +12,7 @@ on:
       - 'bun.lock'
       - 'patches/@opennextjs%2Fcloudflare@1.20.17.patch'
       - '.github/workflows/web-opennext.yaml'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/web-opennext-*.mjs'
       - 'scripts/ci/gateway-deploy-config.mjs'
       - 'scripts/ci/gateway-cf-publication.mjs'
@@ -423,6 +424,16 @@ jobs:
             "$RUNNER_TEMP/gateway-settings.json" apps/gateway/wrangler.deploy.json
       - name: Build the gateway Worker
         run: bun run --cwd apps/gateway build
+      - name: Seal the prepared gateway version
+        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        id: gateway-seal
+        env:
+          WEB_ORIGIN: ${{ env.WEB_ORIGIN }}
+          MARKETING_ORIGIN: ${{ env.MARKETING_ORIGIN }}
+          GATEWAY_WEB_FAMILIES: ${{ env.GATEWAY_WEB_FAMILIES }}
+        run: |
+          prepared=$(env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_API_KEY -u CLOUDFLARE_EMAIL node scripts/ci/gateway-cf-publication.mjs prepare-version-only "$RUNNER_TEMP/gateway-settings.json")
+          echo "directory=$(jq -er .staged <<< "$prepared")" >> "$GITHUB_OUTPUT"
       - name: Rehearse cf gateway version-only publication (no traffic; Wrangler still live)
         if: vars.GATEWAY_CF_VERSION_UPLOAD_REHEARSAL == 'true'
         env:
@@ -456,11 +467,13 @@ jobs:
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
         env:
           GATEWAY_CF_VERSION_UPLOAD_LIVE: 'true'
+          GATEWAY_SEALED_BUILD: ${{ steps.gateway-seal.outputs.directory }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
           WEB_ORIGIN: ${{ env.WEB_ORIGIN }}
           MARKETING_ORIGIN: ${{ env.MARKETING_ORIGIN }}
           GATEWAY_WEB_FAMILIES: ${{ env.GATEWAY_WEB_FAMILIES }}
         run: |
+          node scripts/ci/cf-build-output-tree.mjs verify "$GATEWAY_SEALED_BUILD"
           node scripts/ci/gateway-deploy-config.mjs assert-current "$RUNNER_TEMP/gateway-settings.json"
           version=$(node scripts/ci/gateway-cf-publication.mjs publish-version-only \
             "$RUNNER_TEMP/gateway-settings.json" | jq -r .versionId)

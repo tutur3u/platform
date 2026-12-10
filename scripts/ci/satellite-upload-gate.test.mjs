@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
 import {
   executeGatedPublisher,
@@ -289,7 +290,7 @@ for (const advance of [false, true]) {
   test(`pinned cf publish ${advance ? 'refuses advanced main at POST' : 'creates a version on pinned main'}`, async (t) => {
     const build = mkdtempSync(join(tmpdir(), 'pinned-cf-upload-'));
     t.after(() => rmSync(build, { recursive: true, force: true }));
-    const output = join(build, '.cloudflare/output/v0');
+    const output = join(build, '.cloudflare/output/v1');
     const dir = join(output, 'workers/default');
     mkdirSync(join(dir, 'bundle'), { recursive: true });
     writeFileSync(join(dir, 'bundle/index.js'), 'export default {};');
@@ -315,7 +316,10 @@ for (const advance of [false, true]) {
     );
     writeFileSync(
       join(build, 'void-cf-receipt.json'),
-      JSON.stringify({ worker: servingWorker })
+      JSON.stringify({
+        worker: servingWorker,
+        treeSha256: buildOutputTreeDigest(build),
+      })
     );
     const baseline = '10000000-0000-4000-8000-000000000000';
     const uploaded = '20000000-0000-4000-8000-000000000000';
@@ -323,6 +327,7 @@ for (const advance of [false, true]) {
     let serviceReads = 0;
     let admittedPosts = 0;
     let forwardedPosts = 0;
+    let versionListReads = 0;
     const run = () =>
       executeGatedPublisher(
         process.execPath,
@@ -374,6 +379,10 @@ for (const advance of [false, true]) {
             ) {
               forwardedPosts += 1;
               result = { id: uploaded, metadata: { has_preview: false } };
+            } else if (url.pathname.endsWith('/versions')) {
+              assert.equal(method, 'GET');
+              versionListReads += 1;
+              result = [{ id: uploaded }];
             } else {
               result = {
                 id: url.pathname.split('/').at(-1),
@@ -391,6 +400,7 @@ for (const advance of [false, true]) {
     assert.equal(serviceReads, 1);
     assert.equal(admittedPosts, 1);
     assert.equal(forwardedPosts, advance ? 0 : 1);
+    assert.equal(versionListReads, advance ? 0 : 1);
   });
 }
 
@@ -449,6 +459,30 @@ setInterval(() => {}, 1000);
     }
   }
 );
+
+test('the GA versions list alias preserves the authorized Worker and query scope', () => {
+  const alias =
+    '/client/v4' +
+    path.replace('/workers/scripts/', '/workers/workers/') +
+    '/versions';
+  const exact = resolveSatelliteUpstreamUrl(`${alias}?per_page=20`, 'GET', {
+    account,
+    worker,
+  });
+  assert.equal(exact?.url.pathname, '/client/v4' + path + '/versions');
+  assert.equal(exact?.url.search, '?per_page=20');
+  assert.equal(
+    resolveSatelliteUpstreamUrl(alias, 'POST', { account, worker }),
+    null
+  );
+  assert.equal(
+    resolveSatelliteUpstreamUrl(alias.replace(worker, 'foreign'), 'GET', {
+      account,
+      worker,
+    }),
+    null
+  );
+});
 
 test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and rejects SSRF and query smuggling', async () => {
   const versionId = '20000000-0000-4000-8000-000000000000';

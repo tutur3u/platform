@@ -65,7 +65,7 @@ test('multi-chunk Wave-1 emit passes cf Build Output inspection', async (t) => {
     readFileSync(
       join(
         destination,
-        '.cloudflare/output/v0/workers/default/worker.config.json'
+        '.cloudflare/output/v1/workers/default/worker.config.json'
       ),
       'utf8'
     )
@@ -185,7 +185,7 @@ test('hashed assets entry modules pass cf deploy prebuilt dry-run', async (t) =>
     readFileSync(
       join(
         destination,
-        '.cloudflare/output/v0/workers/default/worker.config.json'
+        '.cloudflare/output/v1/workers/default/worker.config.json'
       ),
       'utf8'
     )

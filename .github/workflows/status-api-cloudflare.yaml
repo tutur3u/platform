@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/status-api/**'
       - '.github/workflows/status-api-cloudflare.yaml'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/status-api-cloudflare-workflow.test.js'
       - 'scripts/ci/fixtures/cf-worker-parity/status-api.json'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'apps/status-api/**'
       - '.github/workflows/status-api-cloudflare.yaml'
+      - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/status-api-cloudflare-workflow.test.js'
       - 'scripts/ci/fixtures/cf-worker-parity/status-api.json'
@@ -72,7 +74,9 @@ jobs:
         run: bun x --no-install cf deploy --prebuilt --mode production --dry-run --no-provision
         working-directory: apps/status-api
       - name: Stage the cf Build Output artifact
-        run: cp -R apps/status-api/.cloudflare/output "$RUNNER_TEMP/status-api-build-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/status-api
+          cp -R apps/status-api/.cloudflare/output "$RUNNER_TEMP/status-api-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: status-api-worker-${{ github.event.pull_request.head.sha || github.sha }}

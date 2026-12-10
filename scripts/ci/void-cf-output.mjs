@@ -26,6 +26,7 @@ import {
   selectSourceMaps,
   sourceMapBudget,
 } from './void-cf-sourcemaps.mjs';
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import { suppliers } from './wave1-cf-output.mjs';
 
 // Converts a sealed Void Worker artifact (its emitted deploy config, server
@@ -262,7 +263,7 @@ export function readEmittedConfig(configPath) {
 }
 
 /**
- * Emit `<destination>/.cloudflare/output/v0` from a sealed Void config and
+ * Emit `<destination>/.cloudflare/output/v1` from a sealed Void config and
  * write `void-cf-receipt.json` beside it. The destination must be new.
  */
 export async function emitVoidCfOutput({
@@ -295,12 +296,14 @@ export async function emitVoidCfOutput({
   const stamp = stampBuild ? applyBuildStamp(converted, sourceSha) : null;
   const workerConfig = stamp?.workerConfig ?? converted;
   const rootConfig = {
-    ...(config.account_id ? { accountId: config.account_id } : {}),
+    ...(config.account_id
+      ? { settings: { accountId: config.account_id } }
+      : {}),
     buildContext: { mode: 'production', isPreview: false },
   };
   const { api, versions } = await suppliers();
-  api.OutputRootConfigSchema.parse(rootConfig);
-  api.OutputWorkerSchema.parse(workerConfig);
+  api.BuildOutputRootConfigSchema.parse(rootConfig);
+  api.BuildOutputWorkerConfigSchema.parse(workerConfig);
 
   const target = resolve(destination);
   assert.ok(!existsSync(target), 'destination must not exist');
@@ -341,6 +344,7 @@ export async function emitVoidCfOutput({
     kind: 'void-cf-output',
     sourceSha: sourceSha ?? null,
     sourceConfigHash: hash(readFileSync(absoluteConfig)),
+    treeSha256: buildOutputTreeDigest(target),
     suppliers: versions,
     worker: workerConfig.name,
     sourceWorker: config.name,

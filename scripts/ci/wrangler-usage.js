@@ -496,6 +496,20 @@ function gatewayMountReuseProblems(previous, current) {
   return [...new Set(problems)];
 }
 
+function sameGap(name, before, after) {
+  if (isDeepStrictEqual(before, after)) return true;
+  if (name !== 'void-emitted-runtime' || typeof before?.reason !== 'string')
+    return false;
+  // The qualified harness supports v1 with the same limits on Void artifacts.
+  return isDeepStrictEqual(after, {
+    ...before,
+    reason: before.reason.replace(
+      '.cloudflare/output/v0 and has no equivalent sealed Void-config runner',
+      '.cloudflare/output/v1 and has no equivalent sealed Void-config runner'
+    ),
+  });
+}
+
 /** Pure transition check; equal structured admissions never authorize growth. */
 function validateAllowlistTransition(
   previous,
@@ -525,10 +539,9 @@ function validateAllowlistTransition(
           );
       if (entry.digest !== before.digest)
         changes.push('Wrangler lines changed');
-      if (
-        entry.gap !== before.gap ||
-        !isDeepStrictEqual(current.gaps[entry.gap], previous.gaps[before.gap])
-      )
+      const priorGap = previous.gaps[entry.gap];
+      const nextGap = current.gaps[entry.gap];
+      if (entry.gap !== before.gap || !sameGap(entry.gap, priorGap, nextGap))
         changes.push('gap changed');
     }
     if (

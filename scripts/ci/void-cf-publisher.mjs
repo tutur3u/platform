@@ -6,6 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { parseCfVersionId, VERSION_ID } from './cf-build-output-publisher.mjs';
 import { redact } from './production-migration-only.mjs';
 import { allowedNewBinding } from './strict-binding-allowance.mjs';
+import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
+import { readRegularFileSync } from '../safe-fs.js';
+import { assertBuildOutputAccount } from './cf-build-output-account.mjs';
+import {
+  captureCfPublication,
+  cfVersionListArgs,
+  confirmCfVersion,
+} from './cf-publication-command.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 import { assertScriptObservability } from './wave1-native-profile.mjs';
 
@@ -84,10 +92,15 @@ export function cfCallTimeout(env = process.env) {
   return Math.min(600000, Math.max(1, value));
 }
 
-function cf(args, { cwd, exec = execFileSync, env = process.env } = {}) {
+function cf(
+  args,
+  { cwd, exec = execFileSync, env = process.env, publication = false } = {}
+) {
   const [command, prefix] = exec === execFileSync ? cfCommand(env) : ['cf', []];
   try {
-    return exec(command, [...prefix, ...args], {
+    const execute =
+      publication && exec === execFileSync ? captureCfPublication : exec;
+    return execute(command, [...prefix, ...args], {
       cwd,
       env: { ...env, CF_SEND_TELEMETRY: 'false' },
       encoding: 'utf8',
@@ -365,14 +378,31 @@ export function verifyVersion({
   return problems;
 }
 
+export function verifyVoidCfOutput(build) {
+  const receipt = JSON.parse(
+    readRegularFileSync(join(build, 'void-cf-receipt.json'), {
+      encoding: 'utf8',
+    })
+  );
+  assert.ok(
+    receipt.treeSha256 === buildOutputTreeDigest(build),
+    'Converted Build Output differs from its seal'
+  );
+  return receipt;
+}
+
 export function publish(
   { build, worker, message, strict = false, secretsFile },
   deps = {}
 ) {
-  const receipt = readJson(join(build, 'void-cf-receipt.json'));
+  assertBuildOutputAccount(
+    build,
+    (deps.env ?? process.env).CLOUDFLARE_ACCOUNT_ID
+  );
+  const receipt = verifyVoidCfOutput(build);
   assert.equal(receipt.worker, worker, 'Build Output names another Worker');
   const workerConfig = readJson(
-    join(build, '.cloudflare/output/v0/workers/default/worker.config.json')
+    join(build, '.cloudflare/output/v1/workers/default/worker.config.json')
   );
   const live = capture(worker, deps);
   // Versioned uploads cannot apply tag migrations; refuse before uploading.
@@ -394,10 +424,12 @@ export function publish(
       message,
       ...(secretsFile ? ['--secrets-file', resolve(secretsFile)] : []),
     ],
-    { ...deps, cwd: build }
+    { ...deps, cwd: build, publication: true }
   );
-  const versionId = parseCfVersionId(output);
-  assert.ok(VERSION_ID.test(versionId ?? ''), 'cf returned no version id');
+  const versionId = confirmCfVersion(parseCfVersionId(output), () =>
+    cf(cfVersionListArgs(worker), deps)
+  );
+  assert.notEqual(versionId, live.versionId, 'cf returned the serving version');
   // Let the caller record the uploaded version before its readback can fail.
   deps.onUploaded?.(versionId);
   const uploaded = JSON.parse(

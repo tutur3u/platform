@@ -37,7 +37,7 @@ test('wave-one independent publication requires its protected exact dispatch', (
 test('Wave 1 checks the pin at the real cf version POST', async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'wave1-upload-pin-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  const output = join(cwd, '.cloudflare/output/v0');
+  const output = join(cwd, '.cloudflare/output/v1');
   const dir = join(output, 'workers/default');
   const name = 'tuturuuu-calendar';
   mkdirSync(join(dir, 'bundle'), { recursive: true });

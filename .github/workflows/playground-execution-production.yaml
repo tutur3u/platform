@@ -99,7 +99,9 @@ jobs:
           grep -rqF "$PLAYGROUND_INGRESS_HOST" .cloudflare/output
           grep -rqF "$PLAYGROUND_SOURCE_ORIGIN" .cloudflare/output
       - name: Stage the build output
-        run: cp -R apps/playground-execution/.cloudflare/output "$RUNNER_TEMP/playground-execution-output"
+        run: |
+          node scripts/ci/cf-build-output-tree.mjs seal apps/playground-execution
+          cp -R apps/playground-execution/.cloudflare/output "$RUNNER_TEMP/playground-execution-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playground-execution-production-${{ github.run_id }}
@@ -133,6 +135,8 @@ jobs:
         with:
           name: playground-execution-production-${{ github.run_id }}
           path: apps/playground-execution/.cloudflare/output
+      - name: Recheck the sealed Build Output bytes
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/playground-execution
       - name: Recheck the downloaded output names only the pinned image
         working-directory: apps/playground-execution
         run: |
@@ -181,6 +185,8 @@ jobs:
           trap 'rm -f "$secrets"' EXIT
           umask 077
           printf 'PLAYGROUND_INGRESS_SECRET=${PLAYGROUND_INGRESS_SECRET}\nPLAYGROUND_OPERATOR_SECRET=${PLAYGROUND_OPERATOR_SECRET}\n' > "$secrets"
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
+          node ../../scripts/ci/cf-build-output-account.mjs
           bun x --no-install cf deploy --prebuilt --no-provision \
             --containers-rollout immediate \
             --secrets-file "$secrets" \

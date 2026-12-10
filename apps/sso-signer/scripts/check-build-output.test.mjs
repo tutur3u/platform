@@ -30,8 +30,8 @@ afterEach(() => {
 describe('signer build output check', () => {
   it('accepts emitted scripts without the unchecked path', () => {
     const dir = app({
-      '.cloudflare/output/v0/worker/index.js': 'export default {};',
-      '.cloudflare/output/v0/config.json': '{"name":"tuturuuu-sso-signer"}',
+      '.cloudflare/output/v1/worker/index.js': 'export default {};',
+      '.cloudflare/output/v1/config.json': '{"name":"tuturuuu-sso-signer"}',
     });
     expect(checkBuildOutput(dir)).toMatchObject({ ok: true });
   });
@@ -40,12 +40,12 @@ describe('signer build output check', () => {
     'refuses an artifact that contains %s',
     (marker) => {
       for (const path of [
-        '.cloudflare/output/v0/worker/chunk.js',
-        '.cloudflare/output/v0/worker/nested/deep/chunk.mjs',
+        '.cloudflare/output/v1/worker/chunk.js',
+        '.cloudflare/output/v1/worker/nested/deep/chunk.mjs',
         'dist/worker/index.js',
       ]) {
         const dir = app({
-          '.cloudflare/output/v0/worker/index.js': 'export default {};',
+          '.cloudflare/output/v1/worker/index.js': 'export default {};',
           [path]: `const mode = "${marker}";`,
         });
         const result = checkBuildOutput(dir);
@@ -58,7 +58,7 @@ describe('signer build output check', () => {
   it('refuses when nothing was emitted', () => {
     expect(checkBuildOutput(app({}))).toMatchObject({ ok: false });
     expect(
-      checkBuildOutput(app({ '.cloudflare/output/v0/config.json': '{}' }))
+      checkBuildOutput(app({ '.cloudflare/output/v1/config.json': '{}' }))
     ).toMatchObject({ ok: false });
   });
 
@@ -72,7 +72,7 @@ describe('signer build output check', () => {
       checkBuildOutput(
         app({
           'dist/worker/index.js': 'export default {};',
-          '.cloudflare/output/v0/config.json': '{}',
+          '.cloudflare/output/v1/config.json': '{}',
         })
       )
     ).toMatchObject({ ok: false });
@@ -80,7 +80,7 @@ describe('signer build output check', () => {
 
   it('does not count a source map as an emitted Worker script', () => {
     const mapOnly = app({
-      '.cloudflare/output/v0/worker/index.js.map': '{"version":3}',
+      '.cloudflare/output/v1/worker/index.js.map': '{"version":3}',
       'dist/worker/index.js': 'export default {};',
     });
     const result = checkBuildOutput(mapOnly);
@@ -91,8 +91,8 @@ describe('signer build output check', () => {
 
   it.each(FORBIDDEN_MARKERS)('still scans source maps for %s', (marker) => {
     const dir = app({
-      '.cloudflare/output/v0/worker/index.js': 'export default {};',
-      '.cloudflare/output/v0/worker/index.js.map': `{"sources":["${marker}"]}`,
+      '.cloudflare/output/v1/worker/index.js': 'export default {};',
+      '.cloudflare/output/v1/worker/index.js.map': `{"sources":["${marker}"]}`,
     });
     const result = checkBuildOutput(dir);
     expect(result.ok).toBe(false);
@@ -101,8 +101,8 @@ describe('signer build output check', () => {
 
   it('counts the deployed scripts in its success message', () => {
     const dir = app({
-      '.cloudflare/output/v0/worker/index.js': 'export default {};',
-      '.cloudflare/output/v0/worker/chunk.mjs': 'export {};',
+      '.cloudflare/output/v1/worker/index.js': 'export default {};',
+      '.cloudflare/output/v1/worker/chunk.mjs': 'export {};',
       'dist/worker/index.js': 'export default {};',
     });
     expect(checkBuildOutput(dir)).toEqual({
@@ -120,9 +120,9 @@ describe('signer build output check', () => {
 
   it('exits non-zero from the command line on a marker', () => {
     const bad = app({
-      '.cloudflare/output/v0/worker/index.js': 'x("unchecked-local")',
+      '.cloudflare/output/v1/worker/index.js': 'x("unchecked-local")',
     });
-    const good = app({ '.cloudflare/output/v0/worker/index.js': 'x()' });
+    const good = app({ '.cloudflare/output/v1/worker/index.js': 'x()' });
     expect(spawnSync(process.execPath, [SCRIPT, bad]).status).toBe(1);
     expect(spawnSync(process.execPath, [SCRIPT, good]).status).toBe(0);
   });

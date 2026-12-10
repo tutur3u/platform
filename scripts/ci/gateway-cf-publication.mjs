@@ -11,9 +11,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { apexMigrationActive } from '../active-app-mounts.mjs';
+import {
+  buildOutputTreeDigest,
+  sealBuildOutput,
+  verifyBuildOutputSeal,
+} from './cf-build-output-tree.mjs';
 import {
   BUILD_OUTPUT_PREFIX,
   parseCfVersionId,
@@ -101,13 +106,9 @@ export function injectMergedBindings(appRoot, merged) {
  */
 function disposableOutput(appRoot, env) {
   const root = mkdtempSync(join(env.RUNNER_TEMP ?? tmpdir(), 'gateway-cf-'));
-  cpSync(
-    join(appRoot, '.cloudflare/output'),
-    join(root, '.cloudflare/output'),
-    {
-      recursive: true,
-    }
-  );
+  cpSync(join(appRoot, BUILD_OUTPUT_PREFIX), join(root, BUILD_OUTPUT_PREFIX), {
+    recursive: true,
+  });
   return root;
 }
 
@@ -136,7 +137,7 @@ export function writeMergedDeployConfig(
 }
 
 export function assertBuildOutputPresent(appRoot = GATEWAY) {
-  const tree = resolve(appRoot, '.cloudflare/output/v0');
+  const tree = resolve(appRoot, '.cloudflare/output/v1');
   assert.ok(
     existsSync(tree),
     'Gateway cf Build Output missing; run vp build first'
@@ -244,9 +245,36 @@ export function rehearseGatewayCfPublication({
  * GATEWAY_CF_VERSION_UPLOAD_LIVE=true; Wrangler remains the default publisher
  * until merge parity is owner-verified.
  */
-export function publishGatewayVersionOnly({
+function gatewayMergedConfigPath(deploymentEnvironment) {
+  return resolve(
+    deploymentEnvironment.RUNNER_TEMP ?? tmpdir(),
+    'gateway-wrangler.deploy.json'
+  );
+}
+
+export function prepareGatewayVersionOutput({
   settingsPath,
   appRoot = GATEWAY,
+  env = process.env,
+  sha,
+}) {
+  const mergedPath = gatewayMergedConfigPath(env);
+  const merged = writeMergedDeployConfig(settingsPath, mergedPath, env);
+  buildOutputTreeDigest(appRoot);
+  const staged = disposableOutput(appRoot, env);
+  try {
+    injectMergedBindings(staged, merged);
+    sealBuildOutput(staged, sha);
+    return staged;
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export function publishGatewayVersionOnly({
+  settingsPath,
+  staged,
   env = process.env,
   exec = execFileSync,
   sha,
@@ -266,17 +294,22 @@ export function publishGatewayVersionOnly({
   assert.equal(env.GATEWAY_CF_VERSION_UPLOAD_LIVE, 'true');
   assert.ok(cfToken, 'Missing Cloudflare deploy credential');
   assert.ok(accountId?.trim(), 'Missing CLOUDFLARE_ACCOUNT_ID');
-  const mergedPath = resolve(
-    env.RUNNER_TEMP ?? '/tmp',
-    'gateway-wrangler.deploy.json'
+  assert.ok(
+    dirname(resolve(staged)) === resolve(env.RUNNER_TEMP ?? tmpdir()) &&
+      /^gateway-cf-[A-Za-z0-9]{6}$/u.test(basename(staged)),
+    'Expected a prepared Gateway output in the runner temporary directory'
   );
-  const merged = writeMergedDeployConfig(settingsPath, mergedPath, env);
-  assertBuildOutputPresent(appRoot);
-  const staged = disposableOutput(appRoot, env);
+  verifyBuildOutputSeal(staged, sha);
+  const mergedPath = gatewayMergedConfigPath(env);
+  const merged = readJsonc(mergedPath);
   let stdout = '';
   let workerConfig;
   try {
-    workerConfig = injectMergedBindings(staged, merged);
+    workerConfig = JSON.parse(
+      readFileSync(join(staged, WORKER_CONFIG), 'utf8')
+    );
+    assert.equal(workerConfig.name, GATEWAY_WORKER);
+    assert.deepEqual(workerConfig.env, mergedBindings(merged));
     stdout = runCfPrebuilt({
       env,
       appRoot: staged,
@@ -340,17 +373,26 @@ async function main(argv) {
   assert.ok(settingsPath, 'settings JSON path required');
   if (command === 'rehearse')
     return rehearseGatewayCfPublication({ settingsPath });
+  if (command === 'prepare-version-only') {
+    return {
+      staged: prepareGatewayVersionOutput({
+        settingsPath,
+        sha: process.env.GITHUB_SHA,
+      }),
+    };
+  }
   if (command === 'publish-version-only') {
     return publishGatewayVersionOnly({
       settingsPath,
-      sha: process.env.GITHUB_SHA ?? '0'.repeat(40),
+      staged: process.env.GATEWAY_SEALED_BUILD,
+      sha: process.env.GITHUB_SHA,
       digest: process.env.GITHUB_SHA ?? '0'.repeat(40),
       cfToken: process.env.CLOUDFLARE_API_TOKEN,
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
     });
   }
   throw new Error(
-    'usage: gateway-cf-publication.mjs rehearse|publish-version-only <settings.json> | serve <version-id> <message>'
+    'usage: gateway-cf-publication.mjs rehearse|prepare-version-only|publish-version-only <settings.json> | serve <version-id> <message>'
   );
 }
 

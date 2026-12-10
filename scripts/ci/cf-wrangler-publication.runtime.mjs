@@ -35,14 +35,18 @@ function artifact(t) {
     recursive: true,
     verbatimSymlinks: true,
   });
-  const bundle = join(output, 'v0/workers/default/bundle');
+  const bundle = join(output, 'v1/workers/default/bundle');
   const metadata = join(bundle, '.vite/manifest.json');
-  const vite = JSON.parse(readFileSync(metadata, 'utf8'));
-  assert.ok(
-    vite['virtual:cloudflare/worker-entry'],
-    'requires real vp build metadata'
+  const { producer } = JSON.parse(
+    readFileSync(join(output, 'v1/config.json'), 'utf8')
   );
+  const manifest = JSON.parse(
+    readFileSync(join(source, 'package.json'), 'utf8')
+  );
+  assert.equal(producer?.name, '@cloudflare/vite-plugin');
+  assert.equal(producer.version, manifest.devDependencies[producer.name]);
   const { worker, accountId } = readBuildOutputConfig(temp);
+  assert.equal(worker.manifest.type, 'partial');
   const declaration = join(source, 'wrangler.publish.jsonc');
   const baseline = join(
     root,
@@ -75,8 +79,9 @@ test('real vp output prepares unchanged modules and applied v1 migrations', (t) 
 });
 
 test('real output still rejects every other undeclared metadata file', (t) => {
-  const { bundle, run } = artifact(t);
-  writeFileSync(join(bundle, '.vite/other.json'), '{}');
+  const { metadata, run } = artifact(t);
+  mkdirSync(dirname(metadata), { recursive: true });
+  writeFileSync(join(dirname(metadata), 'other.json'), '{}');
   assert.throws(run, /exactly the qualified modules/);
 });
 
@@ -85,7 +90,8 @@ test('real output rejects a manifest symlink and a metadata directory symlink', 
   const outside = join(temp, 'outside');
   mkdirSync(outside);
   writeFileSync(join(outside, 'manifest.json'), '{}');
-  rmSync(metadata);
+  mkdirSync(dirname(metadata), { recursive: true });
+  rmSync(metadata, { force: true });
   symlinkSync(join(outside, 'manifest.json'), metadata);
   assert.throws(run, /Build Output symlinks are not permitted/);
   rmSync(join(bundle, '.vite'), { recursive: true });

@@ -1,7 +1,7 @@
 {
   "$schemaNote": "Shrink-only cf toolchain operation queue. Each switched operation records parity evidence, allowlist deltas and Wrangler gaps that remain.",
   "pin": {
-    "cf": "1.0.0-beta.20",
+    "cf": "1.0.0",
     "allowlistPath": "scripts/ci/wrangler-usage-allowlist.json"
   },
   "order": [

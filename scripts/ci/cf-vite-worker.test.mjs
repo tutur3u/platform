@@ -240,7 +240,6 @@ test('the pinned Cloudflare plugin previews regular output and refuses a config 
           remoteBindings: false,
           inspectorPort: false,
           persistState: false,
-          experimental: { newConfig: { cfBuildOutput: true } },
         }),
       ],
     });

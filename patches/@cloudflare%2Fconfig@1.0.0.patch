@@ -1,8 +1,8 @@
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 78489d87f32d54462aa46aae10a20887fa672e8e..a9396d90532cea2946b6d99f958e1afa8b46a829 100644
+index 75efb00c85d3d4d14be42a5bad117b515202f398..81e4656f4560f80b0390289032ba08d7666f6469 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -1093,7 +1093,7 @@ function convertBindingsAndAssets(config, result) {
+@@ -1187,7 +1187,7 @@ function convertBindingsAndAssets(config, result) {
  				durableObjectBindings.push({
  					name,
  					class_name: binding.exportName,

@@ -14,12 +14,13 @@ import test from 'node:test';
 import {
   injectMergedBindings,
   mergedBindings,
+  prepareGatewayVersionOutput,
   publishGatewayVersionOnly,
   rehearseGatewayCfPublication,
   stageGatewayMountRollback,
   writeMergedDeployConfig,
 } from './gateway-cf-publication.mjs';
-import { cfPrebuiltArgs } from './cf-build-output-publisher.mjs';
+import { cfPrebuiltArgs, runCfPrebuilt } from './cf-build-output-publisher.mjs';
 
 const fixture = new URL(
   './fixtures/gateway-settings-fixture.json',
@@ -129,8 +130,9 @@ test('rehearse rejects credentials and requires rehearsal flag', () => {
 
 function buildOutput(env) {
   const root = mkdtempSync(join(tmpdir(), 'gateway-output-'));
-  const dir = join(root, '.cloudflare/output/v0/workers/default');
+  const dir = join(root, '.cloudflare/output/v1/workers/default');
   mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '../../config.json'), '{}');
   writeFileSync(
     join(dir, 'worker.config.json'),
     JSON.stringify({
@@ -165,7 +167,7 @@ test('stages only the qualified rollback bindings in a disposable prebuilt copy'
     uploadMode: 'cf-prebuilt',
     deployDigest: createHash('sha256').update(deployJson).digest('hex'),
   };
-  const workerFile = '.cloudflare/output/v0/workers/default/worker.config.json';
+  const workerFile = '.cloudflare/output/v1/workers/default/worker.config.json';
   try {
     writeFileSync(join(root, 'deploy.json'), deployJson);
     writeFileSync(join(root, 'receipt.json'), JSON.stringify(receipt));
@@ -183,6 +185,39 @@ test('stages only the qualified rollback bindings in a disposable prebuilt copy'
     assert.throws(
       () => stageGatewayMountRollback({ plan: root, output, appRoot: root }),
       /digest mismatch/u
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('version publication rejects a different embedded account without logging it', () => {
+  const root = buildOutput({});
+  try {
+    writeFileSync(
+      join(root, '.cloudflare/output/v1/config.json'),
+      JSON.stringify({ settings: { accountId: 'artifact-account' } })
+    );
+    assert.throws(
+      () =>
+        runCfPrebuilt({
+          env: {},
+          appRoot: root,
+          traffic: 'version-only',
+          accountId: 'deployment-account',
+          exec: () => assert.fail('cf must not start when accounts differ'),
+        }),
+      (error) => {
+        assert.match(
+          error.message,
+          /differs from the sealed Build Output account/u
+        );
+        assert.doesNotMatch(
+          error.message,
+          /artifact-account|deployment-account/u
+        );
+        return true;
+      }
     );
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -258,27 +293,34 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
     })
   );
   const emitted = readFileSync(
-    join(root, '.cloudflare/output/v0/workers/default/worker.config.json'),
+    join(root, '.cloudflare/output/v1/workers/default/worker.config.json'),
     'utf8'
   );
+  const publicationEnv = {
+    GATEWAY_CF_VERSION_UPLOAD_LIVE: 'true',
+    RUNNER_TEMP: root,
+    WEB_ORIGIN: 'https://web.example',
+    MARKETING_ORIGIN: 'https://marketing.example',
+    GATEWAY_WEB_FAMILIES: '',
+  };
   const upload = (bindings) =>
     publishGatewayVersionOnly({
       settingsPath,
-      appRoot: root,
-      env: {
-        GATEWAY_CF_VERSION_UPLOAD_LIVE: 'true',
-        RUNNER_TEMP: root,
-        WEB_ORIGIN: 'https://web.example',
-        MARKETING_ORIGIN: 'https://marketing.example',
-        GATEWAY_WEB_FAMILIES: '',
-      },
-      exec: (_command, _args, options) => {
+      staged: prepareGatewayVersionOutput({
+        settingsPath,
+        appRoot: root,
+        env: publicationEnv,
+        sha: 'a'.repeat(40),
+      }),
+      env: publicationEnv,
+      exec: (_command, args, options) => {
+        if (args[2] === 'list') return JSON.stringify([{ id: V2 }]);
         // The upload sees the injected bindings; record them as text wire.
         uploadedEnv = JSON.parse(
           readFileSync(
             join(
               options.cwd,
-              '.cloudflare/output/v0/workers/default/worker.config.json'
+              '.cloudflare/output/v1/workers/default/worker.config.json'
             ),
             'utf8'
           )
@@ -320,7 +362,7 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
     );
     assert.equal(
       readFileSync(
-        join(root, '.cloudflare/output/v0/workers/default/worker.config.json'),
+        join(root, '.cloudflare/output/v1/workers/default/worker.config.json'),
         'utf8'
       ),
       emitted
@@ -333,7 +375,7 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
 test('stages a version upload preserving an unrelated non-default environment', () => {
   const root = buildOutput({ GATEWAY_MODE: { type: 'text', value: 'active' } });
   const output = join(root, 'rollback-output');
-  const workerDir = join(root, '.cloudflare/output/v0/workers/default');
+  const workerDir = join(root, '.cloudflare/output/v1/workers/default');
   const workerFile = join(workerDir, 'worker.config.json');
   const worker = JSON.parse(readFileSync(workerFile, 'utf8'));
   worker.manifest = {

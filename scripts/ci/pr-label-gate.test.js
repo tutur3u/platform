@@ -143,18 +143,28 @@ const PROTECTED_TRIGGERS = {
   'workspace-cloudflare.yaml': '9708b26510aea8f6',
 };
 
+const sealHelper = 'scripts/ci/cf-build-output-tree.mjs';
 const EXTRA_PROTECTED_INPUTS = {
   'ai-cloudflare.yaml': ['scripts/ci/ai-cutover-smoke.mjs'],
+  'api-cloudflare.yaml': [sealHelper],
   // The registry check must run for a Web API handler pushed straight to
   // main, which the pull-request trigger never sees.
   'api-worker.yaml': ['apps/web/src/app/api/**'],
   'cms-cloudflare.yaml': ['scripts/ci/cms-cutover-smoke.mjs'],
   'contacts-cloudflare.yaml': ['scripts/ci/contacts-native-artifact.test.py'],
+  'coordination-cloudflare.yaml': [sealHelper],
+  'cron-control-cloudflare.yaml': [sealHelper],
+  'deploy-coordinator-cloudflare.yaml': [sealHelper],
+  'devbox-control-cloudflare.yaml': [sealHelper],
   'finance-cloudflare.yaml': ['scripts/ci/finance-cutover-*'],
-  'mastermind-cloudflare.yaml': ['apps/web/src/lib/mastermind/fleet/**'],
+  'mastermind-cloudflare.yaml': [
+    'apps/web/src/lib/mastermind/fleet/**',
+    sealHelper,
+  ],
   'gateway-cloudflare.yaml': [
     'scripts/ci/gateway-cf-traffic.mjs',
     'scripts/ci/void-cf-publisher.mjs',
+    sealHelper,
   ],
   'mail-calendar-tasks-builds.yaml': [
     'scripts/ci/tasks-cf-upload*',
@@ -163,11 +173,16 @@ const EXTRA_PROTECTED_INPUTS = {
     'scripts/ci/void-cf-*',
     'scripts/ci/wave1-cf-output.mjs',
     'scripts/ci/cf-build-output-publisher.mjs',
+    sealHelper,
   ],
+  'meet-cloudflare.yaml': [sealHelper],
   'mobile.yaml': [
     'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
     'packages/ui/src/sorbet.css',
   ],
+  'status-api-cloudflare.yaml': [sealHelper],
+  'turbo-cache-cloudflare.yaml': [sealHelper],
+  'worlds-cloudflare.yaml': [sealHelper],
 };
 
 function assertProtectedTriggers(file, on) {

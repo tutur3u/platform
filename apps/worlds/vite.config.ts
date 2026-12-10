@@ -12,7 +12,6 @@ export default defineConfig({
     cloudflare({
       viteEnvironment: { name: 'ssr' },
       remoteBindings: false,
-      experimental: { newConfig: { cfBuildOutput: true } },
     }),
     tanstackStart(),
     react(),

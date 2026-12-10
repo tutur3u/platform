@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   assertMeasuredLimits,
   assertUploadNameParity,
@@ -36,11 +37,13 @@ function runWave1CfPrebuilt(options) {
 }
 
 function fixtureBuildOutput(buildRoot, moduleBytes) {
-  const bundle = join(
-    buildRoot,
-    '.cloudflare/output/v0/workers/default/bundle'
-  );
+  const output = join(buildRoot, BUILD_OUTPUT_PREFIX);
+  const bundle = join(output, 'workers/default/bundle');
   mkdirSync(bundle, { recursive: true });
+  writeFileSync(
+    join(output, 'config.json'),
+    JSON.stringify({ buildContext: { mode: 'production', isPreview: false } })
+  );
   writeFileSync(join(bundle, 'index.js'), moduleBytes);
 }
 
@@ -182,7 +185,11 @@ export async function publishWave1Artifact({
       stdout = await guardedUpload(
         process.execPath,
         [
+          fileURLToPath(
+            new URL('./cf-publication-command.mjs', import.meta.url)
+          ),
           join(dirname(wave1CfPackagePath()), 'bin/cf'),
+          p.name,
           ...cfPrebuiltArgs(options).slice(3),
         ],
         appRoot

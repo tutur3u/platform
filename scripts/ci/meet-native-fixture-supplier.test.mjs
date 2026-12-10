@@ -542,12 +542,13 @@ test('fixture producer observes owned child close and refuses a bounded timeout'
     term: process.listenerCount('SIGTERM'),
     int: process.listenerCount('SIGINT'),
   };
+  // The successful control allows Node startup overhead on a shared runner.
   const control = await runFixtureStage(
     process.execPath,
     ['-e', 'process.stdout.write("fixture-stage-control\\n")'],
     process.cwd(),
     { PATH: process.env.PATH },
-    5_000
+    30_000
   );
   assert.equal(control.exitCode, 0);
   assert.equal(control.closeObserved, true);

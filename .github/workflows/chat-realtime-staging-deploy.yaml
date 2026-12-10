@@ -40,7 +40,7 @@ jobs:
       - run: bun run --cwd apps/chat-realtime test:runtime
       - run: bun run --cwd apps/chat-realtime build
       - name: Assert the staging publication shape
-        working-directory: apps/chat-realtime/.cloudflare/output/v0
+        working-directory: apps/chat-realtime/.cloudflare/output/v1
         run: |
           jq -e '.name == "tuturuuu-chat-realtime-staging"
             and .workersDev == true
@@ -62,6 +62,7 @@ jobs:
       - name: Package with a digest
         working-directory: apps/chat-realtime/.cloudflare
         run: |
+          node ../../../scripts/ci/cf-build-output-tree.mjs seal ..
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
             -cf chat-realtime-staging.tar output
           sha256sum chat-realtime-staging.tar > chat-realtime-staging.tar.sha256
@@ -110,7 +111,9 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/apps/chat-realtime/.cloudflare"
           tar -xf chat-realtime-staging.tar -C "$GITHUB_WORKSPACE/apps/chat-realtime/.cloudflare"
           jq -e '.name == env.WORKER' \
-            "$GITHUB_WORKSPACE/apps/chat-realtime/.cloudflare/output/v0/workers/default/worker.config.json"
+            "$GITHUB_WORKSPACE/apps/chat-realtime/.cloudflare/output/v1/workers/default/worker.config.json"
+          node "$GITHUB_WORKSPACE/scripts/ci/cf-build-output-tree.mjs" verify "$GITHUB_WORKSPACE/apps/chat-realtime"
+          node "$GITHUB_WORKSPACE/scripts/ci/cf-build-output-account.mjs" "$GITHUB_WORKSPACE/apps/chat-realtime"
       - name: Resolve the workers.dev origin
         run: |
           set -euo pipefail
@@ -137,6 +140,7 @@ jobs:
           # JSON, written from the environment, so no dotenv parsing or
           # expansion can alter the value.
           node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ CHAT_REALTIME_TOKEN_SECRET: process.env.CHAT_REALTIME_TOKEN_SECRET, CHAT_REALTIME_STOPPED: "false" }), { mode: 0o600 })' "$secrets"
+          node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --no-provision \
             --secrets-file "$secrets" \
             --tag "${GITHUB_SHA:0:12}" \

@@ -208,7 +208,7 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   and re-reads anything else: a page up to 6 reads, 5 s apart, an asset up to
   3 reads, 3 s apart. Every script and stylesheet an accepted page references
   must also be a file of the sealed build output
-  (`.cloudflare/output/v0/workers/default/assets`), matched by file name. Only
+  (`.cloudflare/output/v1/workers/default/assets`), matched by file name. Only
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
   paths are exempt, and only when the seal holds no file at that path; any
   other `/cdn-cgi/` reference is checked like an app asset. Every such asset

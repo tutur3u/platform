@@ -150,12 +150,11 @@ This is a phased tooling decision, separate from framework migration and product
 promotion. Existing Wrangler commands/configurations remain authoritative until
 that scope passes its replacement gates.
 
-[Cloudflare's launch announcement](https://blog.cloudflare.com/cloudflare-cf-cli-launch/)
-introduces cf in open beta, with JSON output and a generated API command surface.
-Vite-built Workers can migrate to typed `cloudflare.config.ts`; configuration uses
-Vite modes, whose semantics differ from Wrangler environments. cf still delegates
-some development/deployment paths to Wrangler. Recheck upstream support before
-implementing a scope; the announcement is not evidence of repository compatibility.
+[Cloudflare's GA release](https://developers.cloudflare.com/changelog/post/2026-12-08-general-availability/)
+provides structured JSON, a generated API command surface and Build Output v1.
+Typed Vite Worker configuration uses Vite modes. Review mode-specific bindings,
+account settings and emitted output for each app. cf uses Wrangler 4.163.0 or
+later when a build selects the Wrangler bundler.
 
 1. **Read-only discovery first.** Pin a reviewed cf version through the owning
    workspace's package manager. Verify help/schema, authentication and selected
@@ -184,7 +183,7 @@ implementing a scope; the announcement is not evidence of repository compatibili
 
 ### Discovery runtime and authentication
 
-Use Node.js 22.18 or later to execute cf. Installing a dependency with Bun does
+Use Node `^22.23 || ^24.22 || ^26.12` to execute cf 1.0. Installing a dependency with Bun does
 not mean the CLI should run on Bun: Cloudflare documents that commands loading
 `cloudflare.config.ts` fail on the Bun runtime. Verify the executor separately
 from the package manager. See [installation and authentication](https://developers.cloudflare.com/cf/get-started/).
@@ -202,17 +201,17 @@ alone does not establish authentication. An unauthenticated result can return
 failure instead of proceeding to API calls. cf uses separate credentials from
 Wrangler; do not copy credential files or assume a prior Wrangler login applies.
 
-API commands can remember selected accounts in project-local cache files. Use
-explicit target identity and isolate discovery before touching app worktrees;
+API commands select an account for each invocation. Use explicit target identity
+and isolate discovery before touching app worktrees;
 review any resulting local files. Neither command discovery nor `--dry-run`
 authorizes migration, configuration mutation, resource creation or deployment.
 
-Cron Control, Devbox Control and Coordination pin `cf@1.0.0-beta.20` and use
+Cron Control, Devbox Control and Coordination pin `cf@1.0.0` and use
 `cloudflare.config.ts`, `vp dev` and `cf workers types`. Their existing per-service
 CI checks qualify configuration and emitted output; this does not qualify legacy
 Void or OpenNext configuration consumers. See the operation matrix for retained
-publication gaps. The package pin requires Node `^22.23 || ^24.22 || ^26.12`;
-the older Node 22.18 discovery minimum does not satisfy that package's engines.
+publication gaps. CI compares the selected deployment account against the restored
+artifact's `settings.accountId` when the build declares an account.
 
 Do not replace `wrangler types --config <emitted-config>` with a bare cf command:
 type generation must read the same Worker identity and preserve the declarations

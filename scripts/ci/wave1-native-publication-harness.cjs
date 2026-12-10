@@ -222,6 +222,8 @@ async function publisher(t, app = 'apps', { preFetch } = {}) {
       assert.equal(args[0], 'deploy');
       return '';
     }
+    if (args.includes('versions') && args.includes('list'))
+      return JSON.stringify(state.versions);
     if (args.includes('versions') && args.includes('create'))
       return `Worker Version ID: ${newId}\n`;
     state.writes++;

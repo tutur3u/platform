@@ -108,7 +108,7 @@ planning. Follow the phased plan in the adoption guidance above and recheck
 [upstream coverage](https://blog.cloudflare.com/cloudflare-cf-cli-launch/) before edits.
 
 Execute the pinned cf CLI with a Node version satisfying its package engines
-(`cf@1.0.0-beta.20`: `^22.23 || ^24.22 || ^26.12`); Bun cannot run typed-config commands.
+(`cf@1.0.0`: `^22.23 || ^24.22 || ^26.12`); Bun cannot run typed-config commands.
 The older discovery minimum does not suffice. Native scripts use typed config and `.cloudflare/types/index.d.ts`.
 Calendar's `calendar-cf-types.mjs` emits ASSETS-only template declarations after cf/artifact checks; keep fixtures/restores under Calendar for isolated dependency lookup and read verified descriptors rather than checked paths.
 `calendar-cf-output.mjs` companion compares sealed ESM/assets and tar-preserved restored output.

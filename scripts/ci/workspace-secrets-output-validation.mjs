@@ -36,7 +36,10 @@ export function verifyWorkspaceSecretsOutput(config, byokEnabled) {
     Object.keys(config).every((name) => ROOT_FIELDS.has(name)),
     'Vault output fields'
   );
-  assert.equal(config.accountId, 'e8912e2867beecc673d171907bf09649');
+  assert.ok(
+    config.accountId === 'e8912e2867beecc673d171907bf09649',
+    'unexpected Workspace Secrets deployment account'
+  );
   assert.equal(config.buildContext?.mode, 'production');
   assert.equal(config.buildContext?.isPreview, false);
   const worker = config.worker;

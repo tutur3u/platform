@@ -91,7 +91,7 @@ function fakeCf({ serving = V1, live = latestBindings() } = {}) {
         readFileSync(
           join(
             options.cwd,
-            '.cloudflare/output/v0/workers/default/worker.config.json'
+            '.cloudflare/output/v1/workers/default/worker.config.json'
           ),
           'utf8'
         )
@@ -107,6 +107,8 @@ function fakeCf({ serving = V1, live = latestBindings() } = {}) {
       };
       return `Worker Version ID: ${V2}\n`;
     }
+    if (cli.startsWith('workers versions list'))
+      return JSON.stringify([{ id: V2 }]);
     if (cli.startsWith(`workers versions get ${V2}`))
       return JSON.stringify(uploaded);
     throw new Error(`unexpected cf ${cli}`);
@@ -205,7 +207,7 @@ test('uploads the sealed artifact through cf without moving traffic', async () =
       readFileSync(
         join(
           root,
-          'cf-output/.cloudflare/output/v0/workers/default/worker.config.json'
+          'cf-output/.cloudflare/output/v1/workers/default/worker.config.json'
         ),
         'utf8'
       )

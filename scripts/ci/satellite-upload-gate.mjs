@@ -128,6 +128,12 @@ export function resolveSatelliteUpstreamUrl(
     if (rawPath === script) {
       kind = 'read';
       canonicalPath = script;
+    } else if (
+      rawPath === `${accountPath}/workers/workers/${worker}/versions`
+    ) {
+      // GA's version-list alias reaches the existing Worker-scoped read endpoint.
+      kind = 'read';
+      canonicalPath = `${script}/versions`;
     } else if (rawPath === service) {
       kind = 'read';
       canonicalPath = service;
