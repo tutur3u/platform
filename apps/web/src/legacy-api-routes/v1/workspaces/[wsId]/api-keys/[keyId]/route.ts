@@ -9,13 +9,7 @@ import { NextResponse } from 'next/server';
 import * as z from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-import {
-  assertWorkspaceApiKeysAccess,
-  isApiKeyId,
-  isTransientDatabaseError,
-  rejectUnwritableApiKey,
-  summarizeDatabaseError,
-} from '../shared';
+import { assertWorkspaceApiKeysAccess } from '../shared';
 
 const ApiKeyUpdateSchema = z
   .object({
@@ -50,46 +44,6 @@ interface RouteParams {
 
 const SAFE_COLUMNS =
   'id, ws_id, name, description, key_prefix, role_id, last_used_at, expires_at, created_at, updated_at, created_by';
-
-const REVOKED_EXPIRES_AT = new Date(0).toISOString();
-
-/** Only DELETE sends this code: clients read it as proof the record is gone. */
-function deletedKeyAbsentResponse() {
-  return NextResponse.json(
-    { message: 'API key not found', code: 'WORKSPACE_API_KEY_NOT_FOUND' },
-    { status: 404 }
-  );
-}
-
-/** The key can no longer authenticate, but its row still exists. */
-function removalPendingResponse() {
-  return NextResponse.json(
-    {
-      message: 'API key revoked. Removal is still pending; retry the delete.',
-      revoked: true,
-      deleted: false,
-    },
-    { status: 202 }
-  );
-}
-
-/** Revocation is unproven, so the key must be treated as still usable. */
-function revocationFailedResponse(deleteError: { code?: string | null }) {
-  if (isTransientDatabaseError(deleteError)) {
-    return NextResponse.json(
-      {
-        message: 'Could not revoke the API key right now. Try again.',
-        revoked: false,
-      },
-      { status: 503, headers: { 'Retry-After': '5' } }
-    );
-  }
-
-  return NextResponse.json(
-    { message: 'Error deleting workspace API key', revoked: false },
-    { status: 500 }
-  );
-}
 
 export const GET = withSessionAuth<RouteParams>(
   async (_req, { user, supabase }, rawParams) => {
@@ -169,12 +123,17 @@ export const PUT = withSessionAuth<RouteParams>(
       const { data: updatedKey, error } = await sbAdmin
         .from('workspace_api_keys')
         .update(data)
+        .select('id')
         .eq('id', id)
         .eq('ws_id', wsId)
-        // A key without a hash is revoked and must stay that way.
-        .not('key_hash', 'is', null)
-        .select('id')
         .maybeSingle();
+
+      if (!error && !updatedKey) {
+        return NextResponse.json(
+          { message: 'API key not found' },
+          { status: 404 }
+        );
+      }
 
       if (error) {
         console.error('Error updating API key:', error);
@@ -182,10 +141,6 @@ export const PUT = withSessionAuth<RouteParams>(
           { message: 'Error updating workspace API key' },
           { status: 500 }
         );
-      }
-
-      if (!updatedKey) {
-        return await rejectUnwritableApiKey(sbAdmin, { keyId: id, wsId });
       }
 
       return NextResponse.json({ message: 'success' });
@@ -212,13 +167,6 @@ export const DELETE = withSessionAuth<RouteParams>(
       );
       if (denied) return denied;
 
-      if (!isApiKeyId(id)) {
-        return NextResponse.json(
-          { message: 'Invalid API key id' },
-          { status: 400 }
-        );
-      }
-
       const sbAdmin = await createAdminClient();
 
       const { data: deletedKey, error } = await sbAdmin
@@ -229,71 +177,26 @@ export const DELETE = withSessionAuth<RouteParams>(
         .eq('ws_id', wsId)
         .maybeSingle();
 
-      if (!error && !deletedKey) return deletedKeyAbsentResponse();
+      if (!error && !deletedKey) {
+        return NextResponse.json(
+          { message: 'API key not found' },
+          { status: 404 }
+        );
+      }
 
       if (error) {
-        console.error(
-          'Error deleting workspace API key:',
-          summarizeDatabaseError(error)
+        console.error('Error deleting workspace API key:', error);
+        return NextResponse.json(
+          { message: 'Error deleting workspace API key' },
+          { status: 500 }
         );
-
-        // Revocation must fail closed. The row delete can be slow or blocked
-        // (cascades, timeouts), so destroy the credential first: every key
-        // lookup requires a matching hash, and an edit cannot write one. The
-        // fixed past expiry reads as expired on any clock.
-        const { data: revokedKey, error: revokeError } = await sbAdmin
-          .from('workspace_api_keys')
-          .update({ key_hash: null, expires_at: REVOKED_EXPIRES_AT })
-          .eq('id', id)
-          .eq('ws_id', wsId)
-          .select('id, key_hash')
-          .maybeSingle();
-
-        if (revokeError) {
-          console.error(
-            'Error revoking workspace API key after failed delete:',
-            summarizeDatabaseError(revokeError)
-          );
-          return revocationFailedResponse(error);
-        }
-
-        if (revokedKey && revokedKey.key_hash === null) {
-          return removalPendingResponse();
-        }
-
-        // The write confirmed nothing. Read the row to tell apart a key that
-        // is gone, one without a credential, and one that may still work.
-        const { data: currentKey, error: readError } = await sbAdmin
-          .from('workspace_api_keys')
-          .select('id, key_hash')
-          .eq('id', id)
-          .eq('ws_id', wsId)
-          .maybeSingle();
-
-        if (readError) {
-          console.error(
-            'Error confirming workspace API key revocation:',
-            summarizeDatabaseError(readError)
-          );
-          return revocationFailedResponse(error);
-        }
-
-        if (!currentKey) return deletedKeyAbsentResponse();
-
-        if (currentKey.key_hash === null) return removalPendingResponse();
-
-        return revocationFailedResponse(error);
       }
 
       return NextResponse.json({ message: 'success' });
     } catch (error) {
-      // Log the error type only: a thrown message can embed request values.
-      console.error(
-        'Error in DELETE workspace API key:',
-        error instanceof Error ? error.name : typeof error
-      );
+      console.error('Error in DELETE workspace API key:', error);
       return NextResponse.json(
-        { message: 'Internal server error', revoked: false },
+        { message: 'Internal server error' },
         { status: 500 }
       );
     }

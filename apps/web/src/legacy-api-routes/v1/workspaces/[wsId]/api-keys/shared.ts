@@ -43,7 +43,7 @@ export async function assertWorkspaceApiKeysAccess(
   if (permissionError) {
     console.error(
       'Error checking manage_api_keys permission:',
-      summarizeDatabaseError(permissionError)
+      permissionError
     );
     return NextResponse.json(
       { message: 'Error checking permission' },
@@ -59,84 +59,4 @@ export async function assertWorkspaceApiKeysAccess(
   }
 
   return null;
-}
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isApiKeyId(value: unknown): value is string {
-  return typeof value === 'string' && UUID_PATTERN.test(value);
-}
-
-type DatabaseErrorLike = { code?: string | null } | null | undefined;
-
-// Postgres conditions that mean "the database could not finish in time or hit a
-// transient conflict": statement timeout / cancel, lock timeout, serialization
-// failure and deadlock. A retry can succeed, so these map to 503, not 500.
-const TRANSIENT_DATABASE_ERROR_CODES = new Set([
-  '57014',
-  '55P03',
-  '40001',
-  '40P01',
-]);
-
-export function isTransientDatabaseError(error: DatabaseErrorLike): boolean {
-  return (
-    typeof error?.code === 'string' &&
-    TRANSIENT_DATABASE_ERROR_CODES.has(error.code)
-  );
-}
-
-/**
- * What may be logged about a database error: the SQLSTATE and a coarse kind.
- * Never the message (it can embed submitted values), details, hints or SQL.
- */
-export function summarizeDatabaseError(
-  error: { code?: string | null } | null | undefined
-) {
-  return {
-    code: error?.code ?? null,
-    kind: isTransientDatabaseError(error) ? 'transient' : 'other',
-  };
-}
-
-/**
- * The answer to an edit or rotation whose write matched no row. Those writes
- * require a key hash, and revoking a key clears it for good, so an existing row
- * without one is refused as revoked.
- */
-export async function rejectUnwritableApiKey(
-  sbAdmin: TypedSupabaseClient,
-  { keyId, wsId }: { keyId: string; wsId: string }
-): Promise<NextResponse> {
-  const { data, error } = await sbAdmin
-    .from('workspace_api_keys')
-    .select('id, key_hash')
-    .eq('id', keyId)
-    .eq('ws_id', wsId)
-    .maybeSingle();
-
-  if (!error && !data) {
-    return NextResponse.json({ message: 'API key not found' }, { status: 404 });
-  }
-
-  if (!error && data?.key_hash === null) {
-    return NextResponse.json(
-      {
-        message:
-          'This API key no longer works and cannot be changed. Create a new key to replace it.',
-        code: 'WORKSPACE_API_KEY_REVOKED',
-      },
-      { status: 409 }
-    );
-  }
-
-  console.error(
-    'Error checking workspace API key state:',
-    summarizeDatabaseError(error)
-  );
-  return NextResponse.json(
-    { message: 'Error writing workspace API key' },
-    { status: 500 }
-  );
 }

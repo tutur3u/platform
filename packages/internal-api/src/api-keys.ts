@@ -47,16 +47,6 @@ export interface WorkspaceApiKeyMutationResponse {
   message: string;
 }
 
-/**
- * A completed delete answers 200 with `message` only. A 202 means the key no
- * longer authenticates but its record remains (`revoked: true`,
- * `deleted: false`); repeat the delete to remove it.
- */
-export interface WorkspaceApiKeyDeleteResponse extends WorkspaceApiKeyMutationResponse {
-  deleted?: boolean;
-  revoked?: boolean;
-}
-
 export interface WorkspaceApiKeyUsageLogsParams {
   endpoint?: string;
   from?: string;
@@ -187,7 +177,7 @@ export async function deleteWorkspaceApiKey(
 ) {
   const client = getInternalApiClient(options);
 
-  return client.json<WorkspaceApiKeyDeleteResponse>(
+  return client.json<WorkspaceApiKeyMutationResponse>(
     workspaceApiKeyPath(workspaceId, keyId),
     {
       cache: 'no-store',
