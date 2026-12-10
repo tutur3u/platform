@@ -19,7 +19,7 @@ const ids = {
 type Result = { data: unknown; error: unknown };
 
 interface Recorder {
-  calls: { table: string; filters: [string, unknown][] }[];
+  calls: { table: string; selection?: string; filters: [string, unknown][] }[];
 }
 
 /**
@@ -30,13 +30,14 @@ function fakeClient(results: Result[]) {
   const recorder: Recorder = { calls: [] };
   const queue = [...results];
   const from = (table: string) => {
-    const call = { table, filters: [] as [string, unknown][] };
+    const call: Recorder['calls'][number] = { table, filters: [] };
     recorder.calls.push(call);
     const result = () => queue.shift() ?? { data: null, error: null };
     const builder: Record<string, unknown> = {};
     for (const method of ['select', 'eq', 'in']) {
       builder[method] = (column: string, value?: unknown) => {
-        if (method !== 'select') call.filters.push([column, value]);
+        if (method === 'select') call.selection = column;
+        else call.filters.push([column, value]);
         return builder;
       };
     }
@@ -172,18 +173,25 @@ describe('buildTutoringSessionSlots', () => {
 });
 
 describe('validateTutoringSessionScope', () => {
-  const scope = (client: TypedSupabaseClient, body = {}) =>
+  const scope = (
+    client: TypedSupabaseClient,
+    sbAdmin: TypedSupabaseClient,
+    body = {}
+  ) =>
     validateTutoringSessionScope({
       normalizedWsId: 'ws-1',
       payload: parse(body),
+      sbAdmin,
       supabase: client,
     });
   const found = { data: { id: 'x' }, error: null };
 
   it('passes when the group, learner and membership all belong to the workspace', async () => {
     const { client, recorder } = fakeClient([found, found, found]);
+    const admin = fakeClient([]);
 
-    await expect(scope(client)).resolves.toBeNull();
+    await expect(scope(client, admin.client)).resolves.toBeNull();
+    expect(admin.recorder.calls).toEqual([]);
     expect(recorder.calls.map((call) => call.table)).toEqual([
       'workspace_user_groups',
       'workspace_users',
@@ -216,50 +224,65 @@ describe('validateTutoringSessionScope', () => {
     async (_, results, status) => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       const { client } = fakeClient(results);
+      const admin = fakeClient([found]);
 
-      expect((await statusOf(await scope(client)))?.status).toBe(status);
+      const response = await scope(client, admin.client, {
+        sourceFeedbackId: ids.feedbackId,
+      });
+      expect((await statusOf(response))?.status).toBe(status);
+      expect(admin.recorder.calls).toEqual([]);
     }
   );
 
   it('checks the source feedback belongs to the learner in this workspace', async () => {
-    const { client, recorder } = fakeClient([found, found, found, found]);
+    const { client } = fakeClient([found, found, found]);
+    const admin = fakeClient([found]);
 
     await expect(
-      scope(client, { sourceFeedbackId: ids.feedbackId })
+      scope(client, admin.client, { sourceFeedbackId: ids.feedbackId })
     ).resolves.toBeNull();
-    expect(recorder.calls.at(-1)).toMatchObject({ table: 'user_feedbacks' });
-    expect(recorder.calls.at(-1)?.filters).toEqual(
-      expect.arrayContaining([
-        ['id', ids.feedbackId],
-        ['user_id', ids.studentUserId],
-        ['user.ws_id', 'ws-1'],
-      ])
-    );
+    expect(admin.recorder.calls).toEqual([
+      {
+        table: 'user_feedbacks',
+        selection:
+          'id,user:workspace_users!user_feedbacks_user_id_fkey!inner(ws_id)',
+        filters: [
+          ['id', ids.feedbackId],
+          ['group_id', ids.groupId],
+          ['user_id', ids.studentUserId],
+          ['user.ws_id', 'ws-1'],
+        ],
+      },
+    ]);
   });
 
   it('rejects feedback that is missing or fails to load', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const body = { sourceFeedbackId: ids.feedbackId };
+    const inScope = [found, found, found];
 
-    const missing = fakeClient([
-      found,
-      found,
-      found,
-      { data: null, error: null },
-    ]);
-    expect(await statusOf(await scope(missing.client, body))).toMatchObject({
-      status: 400,
-    });
+    const missing = fakeClient([{ data: null, error: null }]);
+    expect(
+      await statusOf(
+        await scope(fakeClient(inScope).client, missing.client, body)
+      )
+    ).toMatchObject({ status: 400 });
 
     const failed = fakeClient([
-      found,
-      found,
-      found,
-      { data: null, error: new Error('db') },
+      { data: null, error: { code: '42501', message: 'database detail' } },
     ]);
-    expect(await statusOf(await scope(failed.client, body))).toMatchObject({
+    expect(
+      await statusOf(
+        await scope(fakeClient(inScope).client, failed.client, body)
+      )
+    ).toMatchObject({
+      body: { message: 'Failed to validate source feedback' },
       status: 500,
     });
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Failed to validate tutoring source feedback',
+      { code: '42501' }
+    );
   });
 });
 

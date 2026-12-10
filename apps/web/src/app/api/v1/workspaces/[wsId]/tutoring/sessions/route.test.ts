@@ -5,6 +5,7 @@ const wsId = '5d23287f-9094-4714-b8e0-dcce877464a0';
 const groupId = '35d890d8-a79a-4648-b448-a206ac534d5c';
 const studentId = '9a2f5b7e-3d10-4f64-8a5e-6c7d8e9f0a02';
 const teacherId = '18a911d9-358c-4fe7-936f-ef6f17be1eb8';
+const feedbackId = '0b6f1c3a-6a4e-4a43-9d7a-0d9a4d8f3c11';
 
 type Result = { data: unknown; error: unknown; count?: number | null };
 
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   denyWeak: vi.fn(),
   excluded: vi.fn(),
   linked: vi.fn(),
+  requestClient: vi.fn(),
   resolveActor: vi.fn(),
   scope: vi.fn(),
   teachers: vi.fn(),
@@ -40,6 +42,7 @@ function builder(result: () => Result) {
     state.inserted = rows;
     return b;
   };
+  b.maybeSingle = async () => result();
   b.then = (
     resolve: (value: unknown) => unknown,
     reject: (error: unknown) => unknown
@@ -49,10 +52,11 @@ function builder(result: () => Result) {
 
 function fakeAdmin() {
   return {
-    from: (table: string) =>
+    from: vi.fn((table: string) =>
       builder(() =>
         table === 'workspace_user_groups' ? state.groups : state.users
-      ),
+      )
+    ),
     schema: () => ({ from: () => builder(() => state.sessions) }),
   };
 }
@@ -68,7 +72,7 @@ vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: mocks.resolveActor,
 }));
 vi.mock('@/lib/tutoring/route-access', () => ({
-  createTutoringRequestClient: async () => ({}),
+  createTutoringRequestClient: mocks.requestClient,
   resolveTutoringRouteAccess: mocks.access,
 }));
 vi.mock('@/lib/tutoring/teachers', () => ({
@@ -162,6 +166,7 @@ beforeEach(() => {
   mocks.denyWeak.mockResolvedValue(null);
   mocks.excluded.mockResolvedValue(null);
   mocks.linked.mockResolvedValue(new Map());
+  mocks.requestClient.mockResolvedValue({});
   mocks.resolveActor.mockResolvedValue({ user: { id: 'session-actor' } });
   mocks.scope.mockResolvedValue(null);
   mocks.teachers.mockResolvedValue({
@@ -344,17 +349,20 @@ describe('GET /tutoring/sessions', () => {
 
 describe('POST /tutoring/sessions', () => {
   it('answers 404 without access and 403 without edit permission', async () => {
+    const body = slotBody({ sourceFeedbackId: feedbackId });
     mocks.access.mockResolvedValueOnce({
       normalizedWsId: wsId,
       permissions: null,
     });
-    expect((await create(slotBody())).status).toBe(404);
+    expect((await create(body)).status).toBe(404);
 
     mocks.access.mockResolvedValueOnce({
       normalizedWsId: wsId,
       permissions: { withoutPermission: () => true },
     });
-    expect((await create(slotBody())).status).toBe(403);
+    expect((await create(body)).status).toBe(403);
+    expect(mocks.admin).not.toHaveBeenCalled();
+    expect(mocks.scope).not.toHaveBeenCalled();
   });
 
   it('rejects malformed JSON and an invalid payload', async () => {
@@ -365,10 +373,32 @@ describe('POST /tutoring/sessions', () => {
     expect((await invalid.json()).message).toBe('Invalid request');
   });
 
-  it('stops at the weak-content denial', async () => {
+  it('stops at the write-scope denial before reading source feedback', async () => {
+    const admin = fakeAdmin();
+    mocks.admin.mockResolvedValueOnce(admin);
+    mocks.access.mockResolvedValueOnce({
+      normalizedWsId: wsId,
+      permissions: { withoutPermission: (p: string) => p === 'view_payroll' },
+      user: { id: 'actor' },
+    });
+    state.users = { data: null, error: null };
+
+    expect(
+      (await create(slotBody({ sourceFeedbackId: feedbackId }))).status
+    ).toBe(403);
+    expect(admin.from).not.toHaveBeenCalledWith('user_feedbacks');
+    expect(mocks.scope).not.toHaveBeenCalled();
+  });
+
+  it('stops at the weak-content denial before reading source feedback', async () => {
+    const admin = fakeAdmin();
+    mocks.admin.mockResolvedValueOnce(admin);
     mocks.denyWeak.mockResolvedValue(Response.json({}, { status: 403 }));
 
-    expect((await create(slotBody())).status).toBe(403);
+    expect(
+      (await create(slotBody({ sourceFeedbackId: feedbackId }))).status
+    ).toBe(403);
+    expect(admin.from).not.toHaveBeenCalledWith('user_feedbacks');
     expect(mocks.scope).not.toHaveBeenCalled();
   });
 
@@ -394,6 +424,74 @@ describe('POST /tutoring/sessions', () => {
     expect((await create(slotBody())).status).toBe(200);
     expect(state.inserted).toMatchObject([{ created_by: 'session-actor' }]);
   });
+
+  it.each([1, 2])(
+    'creates %i feedback-linked sessions when the authenticated database role cannot read feedback',
+    async (sessionCount) => {
+      const { validateTutoringSessionScope } = await vi.importActual<
+        typeof import('@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers')
+      >(
+        '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/sessions/session-create-helpers'
+      );
+      mocks.scope.mockImplementationOnce(validateTutoringSessionScope);
+      mocks.access.mockResolvedValueOnce({
+        normalizedWsId: wsId,
+        permissions: { withoutPermission: () => false },
+        user: null,
+      });
+      const requestFrom = vi.fn((table: string) =>
+        builder(() =>
+          table === 'user_feedbacks'
+            ? {
+                data: null,
+                error: {
+                  code: '42501',
+                  message: 'permission denied for table user_feedbacks',
+                },
+              }
+            : { data: { id: 'in-scope' }, error: null }
+        )
+      );
+      mocks.requestClient.mockResolvedValueOnce({ from: requestFrom });
+      const adminFrom = vi.fn(() =>
+        builder(() => ({ data: { id: feedbackId }, error: null }))
+      );
+      mocks.admin.mockResolvedValueOnce({
+        ...fakeAdmin(),
+        from: adminFrom,
+      });
+      state.sessions = {
+        data: Array.from({ length: sessionCount }, (_, i) => ({
+          id: `new-${i}`,
+        })),
+        error: null,
+      };
+
+      const response = await create(
+        slotBody({
+          reasonType: 'WEAK_SUPPORT',
+          sessionCount,
+          sourceFeedbackId: feedbackId,
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        createdCount: sessionCount,
+      });
+      expect(adminFrom).toHaveBeenCalledExactlyOnceWith('user_feedbacks');
+      expect(requestFrom.mock.calls).toEqual([
+        ['workspace_user_groups'],
+        ['workspace_users'],
+        ['workspace_user_groups_users'],
+      ]);
+      expect(state.inserted).toEqual(
+        Array.from({ length: sessionCount }, () =>
+          expect.objectContaining({ source_feedback_id: feedbackId })
+        )
+      );
+    }
+  );
 
   it('passes a scope failure straight through', async () => {
     mocks.scope.mockResolvedValue(

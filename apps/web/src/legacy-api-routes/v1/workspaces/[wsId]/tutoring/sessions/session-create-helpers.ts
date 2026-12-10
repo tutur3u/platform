@@ -121,13 +121,47 @@ export function buildTutoringSessionRows({
   }));
 }
 
+async function hasMatchingSourceFeedback({
+  feedbackId,
+  groupId,
+  normalizedWsId,
+  sbAdmin,
+  studentUserId,
+}: {
+  feedbackId: string;
+  groupId: string;
+  normalizedWsId: string;
+  sbAdmin: TypedSupabaseClient;
+  studentUserId: string;
+}): Promise<boolean> {
+  const { data, error } = await sbAdmin
+    .from('user_feedbacks')
+    .select('id,user:workspace_users!user_feedbacks_user_id_fkey!inner(ws_id)')
+    .eq('id', feedbackId)
+    .eq('group_id', groupId)
+    .eq('user_id', studentUserId)
+    .eq('user.ws_id', normalizedWsId)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Failed to validate tutoring source feedback', {
+      code: error.code,
+    });
+    throw error;
+  }
+
+  return Boolean(data);
+}
+
 export async function validateTutoringSessionScope({
   normalizedWsId,
   payload,
+  sbAdmin,
   supabase,
 }: {
   normalizedWsId: string;
   payload: TutoringSessionCreatePayload;
+  sbAdmin: TypedSupabaseClient;
   supabase: TypedSupabaseClient;
 }) {
   const { data: group, error: groupError } = await supabase
@@ -210,38 +244,28 @@ export async function validateTutoringSessionScope({
     return null;
   }
 
-  const { data: feedback, error: feedbackError } = await supabase
-    .from('user_feedbacks')
-    .select(
-      'id,group_id,user_id,user:workspace_users!user_feedbacks_user_id_fkey!inner(ws_id)'
-    )
-    .eq('id', payload.sourceFeedbackId)
-    .eq('group_id', payload.groupId)
-    .eq('user_id', payload.studentUserId)
-    .eq('user.ws_id', normalizedWsId)
-    .maybeSingle();
-
-  if (feedbackError) {
-    console.error('Failed to validate tutoring source feedback', {
-      error: feedbackError,
-      sourceFeedbackId: payload.sourceFeedbackId,
-      wsId: normalizedWsId,
+  try {
+    // Feedback is restricted to server APIs. Keep this scoped admin read
+    // behind the authorization checks and leave browser role grants revoked.
+    const feedbackMatches = await hasMatchingSourceFeedback({
+      feedbackId: payload.sourceFeedbackId,
+      groupId: payload.groupId,
+      normalizedWsId,
+      sbAdmin,
+      studentUserId: payload.studentUserId,
     });
-
+    if (feedbackMatches) return null;
+  } catch {
     return NextResponse.json(
       { message: 'Failed to validate source feedback' },
       { status: 500 }
     );
   }
 
-  if (!feedback) {
-    return NextResponse.json(
-      { message: 'Source feedback does not match the selected student' },
-      { status: 400 }
-    );
-  }
-
-  return null;
+  return NextResponse.json(
+    { message: 'Source feedback does not match the selected student' },
+    { status: 400 }
+  );
 }
 
 export async function listGroupTeacherIds({
