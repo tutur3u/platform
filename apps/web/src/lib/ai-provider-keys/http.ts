@@ -1,5 +1,6 @@
 import 'server-only';
 import { invalidateAiCredentialCache } from '@tuturuuu/ai/routing/resolve';
+import { WORKSPACE_AI_PROVIDER_KEY_NOT_STORED } from '@tuturuuu/internal-api/ai-provider-keys';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   AI_KEY_FEATURE_GROUPS,
@@ -307,7 +308,12 @@ async function handle(
     });
     invalidateAiCredentialCache(wsId);
     if (result.status === 'ok') return json({ ok: true });
-    if (result.status === 'not_found') return json({ error: 'not_found' }, 404);
+    if (result.status === 'not_found') {
+      return json(
+        { code: WORKSPACE_AI_PROVIDER_KEY_NOT_STORED, error: 'not_found' },
+        404
+      );
+    }
     return byokUnavailable();
   } catch {
     // Names the action only: request bodies may hold a key.

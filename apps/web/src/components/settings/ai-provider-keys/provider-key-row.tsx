@@ -1,8 +1,9 @@
 'use client';
 
-import type {
-  WorkspaceAiProvider,
-  WorkspaceAiProviderKey,
+import {
+  WORKSPACE_AI_PROVIDER_KEY_NOT_STORED,
+  type WorkspaceAiProvider,
+  type WorkspaceAiProviderKey,
 } from '@tuturuuu/internal-api/ai-provider-keys';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
@@ -63,7 +64,10 @@ export function ProviderKeyRow({
   const runRemove = () =>
     remove.mutate(provider, {
       onError: (error) => {
-        if (error instanceof InternalApiError && error.status === 404)
+        if (
+          error instanceof InternalApiError &&
+          error.code === WORKSPACE_AI_PROVIDER_KEY_NOT_STORED
+        )
           toast.info(t('no_stored_key', { provider: name }));
         else toast.error(errorMessage(error));
       },

@@ -398,6 +398,35 @@ describe('ai provider keys route', () => {
     expect(configuredBinding?.saveAiProviderKey).toHaveBeenCalledOnce();
   });
 
+  it('names an absent key only to a caller who passed authorization', async () => {
+    vi.stubEnv('AI_BYOK_ENABLED', 'false');
+    mocks.binding?.revokeAiProviderKey?.mockResolvedValue({
+      status: 'not_found',
+    });
+    const revoke = () =>
+      aiProviderKeysRoute('revoke')(actions.revoke(), params);
+
+    const absent = await revoke();
+    expect(absent.status).toBe(404);
+    await expect(absent.json()).resolves.toEqual({
+      code: 'ai_provider_key_not_stored',
+      error: 'not_found',
+    });
+
+    for (const gate of [
+      'isWorkspaceAdmin',
+      'canManage',
+      'workspaceFound',
+      'signedIn',
+    ] as const) {
+      mocks[gate] = false;
+      const denied = await revoke();
+      expect(denied.status).toBe(404);
+      await expect(denied.json()).resolves.toEqual({ error: 'not_found' });
+      mocks[gate] = true;
+    }
+  });
+
   it('refuses everything but removal while BYOK is off', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
     for (const action of ['save', 'settings', 'test'] as const) {

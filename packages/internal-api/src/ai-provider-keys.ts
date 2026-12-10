@@ -57,6 +57,14 @@ export type WorkspaceAiProviderKeyTestResult =
   | { ok: true; latencyMs: number }
   | { ok: false; latencyMs: number; errorClass: string };
 
+/**
+ * The `code` of the DELETE 404 that means no key is stored, sent only to an
+ * authorized caller. Any other 404, such as a denial, proves nothing about
+ * stored keys.
+ */
+export const WORKSPACE_AI_PROVIDER_KEY_NOT_STORED =
+  'ai_provider_key_not_stored';
+
 function oneOf<T extends string>(values: readonly T[], value: unknown) {
   return values.find((candidate) => candidate === value);
 }

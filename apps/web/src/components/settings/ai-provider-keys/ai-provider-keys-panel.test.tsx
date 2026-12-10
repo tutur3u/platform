@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   listWorkspaceAiProviderKeys,
   revokeWorkspaceAiProviderKey,
+  WORKSPACE_AI_PROVIDER_KEY_NOT_STORED,
 } from '@tuturuuu/internal-api/ai-provider-keys';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -86,8 +87,14 @@ describe('AI provider keys panel while keys are unavailable', () => {
     expect(screen.queryByText('status.not_set')).not.toBeInTheDocument();
   });
 
-  it('says so when there is no stored key', async () => {
-    revoke.mockRejectedValue(new InternalApiError('not_found', 404));
+  it('says so when the API confirms there is no stored key', async () => {
+    revoke.mockRejectedValue(
+      new InternalApiError(
+        'not_found',
+        404,
+        WORKSPACE_AI_PROVIDER_KEY_NOT_STORED
+      )
+    );
     load(false);
 
     await removeOpenAiKey();
@@ -96,6 +103,28 @@ describe('AI provider keys panel while keys are unavailable', () => {
       expect(toast.info).toHaveBeenCalledWith('no_stored_key')
     );
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    // The handler's answer to a caller who lost access.
+    ['a denied', new InternalApiError('not_found', 404)],
+    ['a plain', new InternalApiError('Internal API request failed: 404', 404)],
+  ])('reports %s 404 as a failure and keeps the row', async (_, error) => {
+    revoke.mockRejectedValue(error);
+    load(false);
+
+    await removeOpenAiKey();
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('errors.generic')
+    );
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('button', { name: 'remove_stored' })
+      ).toHaveLength(3)
+    );
   });
 });
 
