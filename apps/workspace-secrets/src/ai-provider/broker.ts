@@ -36,6 +36,7 @@ import {
   resolvePlatform,
   withPlatformKey,
 } from './platform';
+import { sendUnderGrant, WorkspaceKeyGrantEnded } from './rollout-grant';
 import {
   admitWorkspaceKeyProbe,
   admitWorkspaceKeyUse,
@@ -199,10 +200,15 @@ export async function brokerFetch(
       )
         throw new MeetSendFenceRefused();
     }
+    const transmit = () => {
+      dispatched = true;
+      return upstream(outbound);
+    };
     // RA-IRI328-SEND-WINDOW (Iris, expires 2027-01-31) accepts network latency
     // after the final check only. Any intervening await or I/O voids it.
-    dispatched = true;
-    return upstream(outbound);
+    return source === 'workspace'
+      ? sendUnderGrant(deps.env, wsId, transmit)
+      : transmit();
   };
 
   try {
@@ -251,10 +257,12 @@ export async function brokerFetch(
               wsId,
             });
             return admitted
-              ? (deps.verify ?? verifyProviderCredential)({
-                  apiKey,
-                  provider: REGISTRY_PROVIDER[provider],
-                })
+              ? sendUnderGrant(deps.env, wsId, () =>
+                  (deps.verify ?? verifyProviderCredential)({
+                    apiKey,
+                    provider: REGISTRY_PROVIDER[provider],
+                  })
+                )
               : 'unavailable';
           });
           return answer;
@@ -279,6 +287,9 @@ export async function brokerFetch(
     }
     if (error instanceof MeetSendFenceRefused)
       return brokerRefusal('fence_refused', 409);
+    // The same answer as for a request that arrives after the grant ended.
+    if (error instanceof WorkspaceKeyGrantEnded)
+      return brokerRefusal('invalid_request', 400);
     if (
       error instanceof PlatformKeyChanged ||
       error instanceof WorkspaceKeyChanged

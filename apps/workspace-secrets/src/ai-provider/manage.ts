@@ -13,12 +13,14 @@ import {
   type AiProviderKeyTestInput,
   type AiProviderKeyTestResult,
   isAiProvider,
+  type WorkspaceAiKeyRollout,
   workspaceAiProviderSecretName,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { toByteaHex } from '../db';
 import { sealAndVerify, type ServiceDeps } from '../service';
 import { verifyProviderCredential } from '../platform-provider/verify';
 import { REGISTRY_PROVIDER } from './platform';
+import { sendUnderGrant, WorkspaceKeyGrantEnded } from './rollout-grant';
 import {
   admitWorkspaceKeyProbe,
   readWorkspaceKeyMeta,
@@ -32,6 +34,7 @@ const KEY_FORMAT = /^[!-~]{8,4096}$/u;
 type Verify = typeof verifyProviderCredential;
 
 export interface ManageDeps extends ServiceDeps {
+  env: ServiceDeps['env'] & WorkspaceAiKeyRollout;
   verify?: Verify;
   now?: () => number;
 }
@@ -50,6 +53,13 @@ function ids(...values: unknown[]) {
 function unavailable(): { status: 'unavailable' } {
   console.error('workspace_ai_provider_key_unavailable');
   return { status: 'unavailable' };
+}
+
+/** A grant that ended before the provider check refuses like the entry gate. */
+function failure(error: unknown): { status: 'forbidden' | 'unavailable' } {
+  return error instanceof WorkspaceKeyGrantEnded
+    ? { status: 'forbidden' }
+    : unavailable();
 }
 
 export async function saveWorkspaceAiProviderKey(
@@ -82,10 +92,12 @@ export async function saveWorkspaceAiProviderKey(
     if (currentRev !== null && !Number.isSafeInteger(currentRev)) {
       return unavailable();
     }
-    const verdict = await (deps.verify ?? verifyProviderCredential)({
-      provider: REGISTRY_PROVIDER[input.provider],
-      apiKey: input.apiKey,
-    });
+    const verdict = await sendUnderGrant(deps.env, input.wsId, () =>
+      (deps.verify ?? verifyProviderCredential)({
+        provider: REGISTRY_PROVIDER[input.provider],
+        apiKey: input.apiKey,
+      })
+    );
     if (verdict === 'rejected') {
       return { errorClass: 'auth', status: 'key_rejected' };
     }
@@ -127,8 +139,8 @@ export async function saveWorkspaceAiProviderKey(
       last4: sealed.last4,
       status: 'ok',
     };
-  } catch {
-    return unavailable();
+  } catch (error) {
+    return failure(error);
   }
 }
 
@@ -163,11 +175,13 @@ export async function testWorkspaceAiProviderKey(
         provider: input.provider,
         wsId: input.wsId,
       },
-      (apiKey) =>
-        (deps.verify ?? verifyProviderCredential)({
-          provider: REGISTRY_PROVIDER[input.provider],
-          apiKey,
-        })
+      async (apiKey) =>
+        sendUnderGrant(deps.env, input.wsId, () =>
+          (deps.verify ?? verifyProviderCredential)({
+            provider: REGISTRY_PROVIDER[input.provider],
+            apiKey,
+          })
+        )
     );
     const latencyMs = Math.max(0, Math.round(now() - started));
     if (verdict === 'unavailable') {
@@ -192,8 +206,8 @@ export async function testWorkspaceAiProviderKey(
     return ok
       ? { latencyMs, status: 'ok' }
       : { errorClass: 'auth', latencyMs, status: 'failed' };
-  } catch {
-    return unavailable();
+  } catch (error) {
+    return failure(error);
   }
 }
 

@@ -31,6 +31,20 @@ vi.mock(
   })
 );
 
+// Live providers reject token lifetimes in the past, so the send guard bounds
+// them from wall time instead of the fixed grant below.
+vi.mock('./rollout-grant', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./rollout-grant')>()),
+  sendUnderGrant: <T>(
+    _env: unknown,
+    _wsId: string,
+    send: (grant: { now: number; expiresAt: number }) => T
+  ) => {
+    const now = Date.now();
+    return send({ expiresAt: now + 3_600_000, now });
+  },
+}));
+
 // Exercise the real allowlist against a disposable cohort at a fixed date.
 // The clock sent to live providers still uses wall time.
 vi.mock(

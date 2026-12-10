@@ -11,6 +11,7 @@ import {
   resolvePlatform,
   withPlatformKey,
 } from './platform';
+import { sendUnderGrant } from './rollout-grant';
 import {
   admitWorkspaceKeyUse,
   withWorkspaceKey,
@@ -43,8 +44,14 @@ export async function mintMeetLiveKeyToken(
 
   const key = { ...input, group: 'meet', provider: 'google' } as const;
   const upstream = deps.upstream ?? fetch;
-  const mint = async (apiKey: string): Promise<MeetLiveKeyMintResult> => {
-    const now = Date.now();
+  // A workspace token must not outlive the rollout grant (`notAfter`).
+  const mint = async (
+    apiKey: string,
+    now: number,
+    notAfter = Number.POSITIVE_INFINITY
+  ): Promise<MeetLiveKeyMintResult> => {
+    const within = (ms: number) =>
+      new Date(Math.min(now + ms, notAfter)).toISOString();
     const response = await upstream(
       new Request(new URL('/v1alpha/auth_tokens', AI_PROVIDER_ORIGINS.google), {
         method: 'POST',
@@ -56,8 +63,8 @@ export async function mintMeetLiveKeyToken(
         },
         body: JSON.stringify({
           uses: 1,
-          expireTime: new Date(now + 5 * 60_000).toISOString(),
-          newSessionExpireTime: new Date(now + 30_000).toISOString(),
+          expireTime: within(5 * 60_000),
+          newSessionExpireTime: within(30_000),
           fieldMask: 'model,generationConfig.responseModalities',
           bidiGenerateContentSetup: {
             model: `models/${MEET_GEMINI_LIVE_MODEL}`,
@@ -84,14 +91,21 @@ export async function mintMeetLiveKeyToken(
     const platform = await resolvePlatform(deps.env, key.provider);
     if (platform.state !== 'active') return { status: 'unavailable' };
     if (input.source === 'platform') {
-      return await withPlatformKey(deps.env, key.provider, input.keyRef, mint);
+      return await withPlatformKey(
+        deps.env,
+        key.provider,
+        input.keyRef,
+        (apiKey) => mint(apiKey, Date.now())
+      );
     }
     return await withWorkspaceKey(deps, key, async (apiKey) => {
       const admitted = await admitWorkspaceKeyUse(deps.db, key);
       if (admitted === 'key_changed' || admitted === 'rate_limited')
         return { status: admitted };
       if (admitted !== 'admitted') return { status: 'unavailable' };
-      return mint(apiKey);
+      return sendUnderGrant(deps.env, input.wsId, ({ expiresAt, now }) =>
+        mint(apiKey, now, expiresAt)
+      );
     });
   } catch (error) {
     return {
