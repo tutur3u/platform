@@ -257,7 +257,8 @@ export async function getWorkspaceTier(
 }
 
 type WorkspaceLookupRow = Workspace & {
-  actor_membership: Pick<Tables<'workspace_members'>, 'user_id'>[];
+  actor_membership?: Pick<Tables<'workspace_members'>, 'user_id'>[] | null;
+  workspace_members?: unknown;
 };
 
 /**
@@ -278,9 +279,7 @@ export async function getWorkspace(
     })
   | null
 > {
-  if (!isDirectWorkspaceLookupIdentifier(id)) {
-    return null;
-  }
+  if (!isDirectWorkspaceLookupIdentifier(id)) return null;
 
   const supabase = options.user ? null : await createClient();
   const workspaceClient =
@@ -335,9 +334,11 @@ export async function getWorkspace(
     return null;
   }
 
-  const workspaceJoined = data.actor_membership.some(
-    (member) => member.user_id === principal.id
-  );
+  const { actor_membership: membership, workspace_members: _, ...rest } = data;
+  // Only the actor embed establishes membership for this lookup.
+  const workspaceJoined =
+    Array.isArray(membership) &&
+    membership.some((member) => member?.user_id === principal.id);
   const tier = workspaceJoined
     ? await readWorkspaceTier(
         options.useAdmin || options.user
@@ -346,8 +347,6 @@ export async function getWorkspace(
         data.id
       )
     : null;
-
-  const { actor_membership: _, ...rest } = data;
 
   return { ...rest, joined: workspaceJoined, tier };
 }

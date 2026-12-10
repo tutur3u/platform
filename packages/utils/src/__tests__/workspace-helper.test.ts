@@ -217,6 +217,27 @@ describe('workspace-helper tier lookup', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('denies membership when the actor embed is missing from a legacy row', async () => {
+    const query = createSingleWorkspaceQuery({
+      id: workspaceOneId,
+      workspace_members: [{ user_id: 'user-1' }],
+    });
+    const rpc = vi.fn();
+    mockCreateAdminClient.mockResolvedValue({ from: () => query, rpc });
+
+    const workspace = await getWorkspace(workspaceOneId, {
+      user: { id: 'user-1' },
+    });
+
+    expect(workspace).toMatchObject({
+      id: workspaceOneId,
+      joined: false,
+      tier: null,
+    });
+    expect(workspace).not.toHaveProperty('workspace_members');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('hydrates effective tiers only for the current member workspace list', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {

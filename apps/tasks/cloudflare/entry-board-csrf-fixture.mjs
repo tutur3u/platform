@@ -71,22 +71,33 @@ export async function runEntryBoardCsrfChecks(startWorker) {
   const lists = [];
   const loopbackMutations = [];
   const unexpectedEgress = [];
+  let omitActorMembership = false;
   let worker;
 
   const handleSupabaseRest = async (request, url) => {
     const table = url.pathname.slice('/rest/v1/'.length);
     if (table === 'workspaces') {
-      return postgrestResponse(request, [
-        {
-          id: TEAM_WS_ID,
-          name: 'Team Fixture',
-          personal: false,
-          creator_id: ACTOR_ID,
-          avatar_url: null,
-          logo_url: null,
-          workspace_members: [{ user_id: ACTOR_ID, type: 'MEMBER' }],
-        },
-      ]);
+      const select = url.searchParams.get('select') ?? '';
+      const workspace = {
+        id: TEAM_WS_ID,
+        name: 'Team Fixture',
+        personal: false,
+        creator_id: ACTOR_ID,
+        avatar_url: null,
+        logo_url: null,
+      };
+      if (select.includes('actor_membership:workspace_members')) {
+        if (!omitActorMembership) {
+          workspace.actor_membership =
+            url.searchParams.get('actor_membership.user_id') ===
+            `eq.${ACTOR_ID}`
+              ? [{ user_id: ACTOR_ID }]
+              : [];
+        }
+      } else if (select.includes('workspace_members!inner(')) {
+        workspace.workspace_members = [{ user_id: ACTOR_ID }];
+      }
+      return postgrestResponse(request, [workspace]);
     }
     if (table === 'workspace_members') {
       return postgrestResponse(request, [
@@ -282,6 +293,13 @@ export async function runEntryBoardCsrfChecks(startWorker) {
 
       if (
         url.origin === `https://${APEX}` &&
+        url.pathname === `/api/workspaces/${TEAM_WS_ID}/invite-status`
+      ) {
+        return Response.json({ status: 'none', workspace: null });
+      }
+
+      if (
+        url.origin === `https://${APEX}` &&
         url.pathname.startsWith('/api/v1/workspaces/') &&
         url.pathname.includes('/users/configs/')
       ) {
@@ -292,6 +310,16 @@ export async function runEntryBoardCsrfChecks(startWorker) {
       return new Response('Outbound denied by fixture', { status: 401 });
     },
   });
+
+  omitActorMembership = true;
+  const deniedEntry = await worker.fetch(
+    `https://${APEX}/tasks/${TEAM_WS_ID}/tasks`,
+    { headers: { cookie }, redirect: 'manual' }
+  );
+  assert.equal(deniedEntry.status, 307, 'Missing membership redirects to root');
+  assert.match(deniedEntry.headers.get('location') ?? '', /^\/tasks\/?$/u);
+  assert.equal(boards.length, 0, 'Missing membership cannot provision a board');
+  omitActorMembership = false;
 
   // 1. Signed-in GET /tasks/<teamWsId>/tasks on a zero-board team workspace.
   const tasksEntry = await worker.fetch(
