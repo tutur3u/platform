@@ -79,3 +79,26 @@ test('fingerprint rejects a FIFO without blocking', async (t) => {
     /Unsupported supplier state/
   );
 });
+
+test('a parent stall after the deadline starts does not fail a finished probe', async (t) => {
+  const home = tempHome(t);
+  mkfifo(path.join(home, 'bin/pipe'));
+  const spawn = cp.spawn;
+  t.mock.method(cp, 'spawn', (...args) => {
+    const child = spawn(...args);
+    // Registered before the deadline timer: block the parent past the deadline
+    // once the probe reports ready, so its exit is reaped after the timer fires.
+    child.stdio[3].once('data', () =>
+      setImmediate(() =>
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_500)
+      )
+    );
+    return child;
+  });
+  await assertRejectsFifo(
+    'state',
+    'fingerprint',
+    [home],
+    /Unsupported supplier state/
+  );
+});

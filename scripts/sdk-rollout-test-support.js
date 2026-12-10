@@ -80,11 +80,14 @@ async function assertRejectsFifo(name, method, args, expectedError) {
   // The dedicated pipe signals readiness even if the next operation blocks.
   child.stdio[3].once('data', () => {
     deadline = setTimeout(() => {
-      timedOut = child.kill('SIGKILL');
+      child.kill('SIGKILL');
     }, fifoDeadlineMs);
   });
   try {
     const [status, signal] = await once(child, 'close');
+    // kill() also succeeds for a child that exited before the parent reaped it,
+    // so only a SIGKILL termination proves the deadline fired.
+    timedOut = signal === 'SIGKILL';
     assert.ok(
       !timedOut,
       `FIFO rejection exceeded ${fifoDeadlineMs} ms after loading rollout code`
