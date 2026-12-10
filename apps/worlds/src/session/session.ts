@@ -1,10 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
-  type CoordinationSecrets,
-  resolveCoordinationSecrets,
-  verifyWithAcceptedSecrets,
-} from '@tuturuuu/auth/app-coordination-secrets';
-import {
   APP_REDEEM_PROOF_HEADER,
   createAppRedeemProof,
 } from '@tuturuuu/auth/app-redeem-proof';
@@ -27,10 +22,6 @@ const STATE_COOKIE = '__Secure-worlds_login_state';
 export const WORLDS_SESSION_COOKIE = '__Secure-worlds_session';
 
 export type WorldsSessionEnv = {
-  /** Accept-only slot that stages a new coordination secret. */
-  APP_COORDINATION_TOKEN_NEXT_SECRET?: string;
-  /** `next` signs with the slot; `current` (default) keeps it accept-only. */
-  APP_COORDINATION_TOKEN_SIGNER?: string;
   WORLDS_CONSOLIDATION_ENABLED?: string;
   WORLDS_VIEWER_ORIGIN?: string;
   TUTURUUU_APP_COORDINATION_SECRET?: string;
@@ -44,18 +35,12 @@ function readCookie(request: Request, name: string) {
   return matches.length === 1 ? matches[0]?.slice(name.length + 1) : undefined;
 }
 
-function verifyWorldsActor(
-  token: string,
-  secrets: CoordinationSecrets,
-  now: number
-) {
-  const result = verifyWithAcceptedSecrets(secrets, (secret) =>
-    verifyAppSessionToken(token, {
-      targetApp: TARGET,
-      secret,
-      now: new Date(now),
-    })
-  );
+function verifyWorldsActor(token: string, secret: string, now: number) {
+  const result = verifyAppSessionToken(token, {
+    targetApp: TARGET,
+    secret,
+    now: new Date(now),
+  });
   if (!result.ok) return null;
   const { sub, exp, iat } = result.claims;
   if (!isActorId(sub) || iat * 1000 > now || exp * 1000 <= now) return null;
@@ -68,9 +53,9 @@ export function resolveWorldsActor(
   now = Date.now()
 ) {
   const { origin, pathname } = new URL(request.url);
-  const secrets = resolveCoordinationSecrets(env);
+  const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
   if (
-    !secrets ||
+    !secret ||
     origin !== env.WORLDS_VIEWER_ORIGIN ||
     (pathname !== WORLDS_BASE_PATH &&
       !pathname.startsWith(`${WORLDS_BASE_PATH}/`)) ||
@@ -80,7 +65,7 @@ export function resolveWorldsActor(
   const token = readCookie(request, WORLDS_SESSION_COOKIE);
   if (!token) return null;
   try {
-    return verifyWorldsActor(token, secrets, now);
+    return verifyWorldsActor(token, secret, now);
   } catch {
     return null;
   }
@@ -175,8 +160,8 @@ export async function handleWorldsSession(
   if (legacyPath)
     return redirect(`${WORLDS_BASE_PATH}${pathname}${url.search}`);
 
-  const secrets = resolveCoordinationSecrets(env);
-  if (!secrets) return reject(503);
+  const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
+  if (!secret) return reject(503);
 
   if (pathname === WORLDS_LOGIN_PATH) {
     const nonce = randomBytes(16).toString('base64url');
@@ -242,7 +227,7 @@ export async function handleWorldsSession(
             [APP_REDEEM_PROOF_HEADER]: createAppRedeemProof(
               TARGET,
               token,
-              secrets.signing
+              secret
             ),
           },
           body: JSON.stringify({
@@ -264,7 +249,7 @@ export async function handleWorldsSession(
     )
       return reject(401);
     const now = Date.now();
-    const actor = verifyWorldsActor(body.appSessionToken, secrets, now);
+    const actor = verifyWorldsActor(body.appSessionToken, secret, now);
     if (!actor || actor.id !== body.userId) return reject(401);
     setCookie(
       headers,

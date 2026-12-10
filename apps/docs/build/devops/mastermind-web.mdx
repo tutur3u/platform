@@ -110,15 +110,7 @@ Missing configuration fails closed with 503 before storage, API or hub reads.
    `TUTURUUU_APP_COORDINATION_SECRET`, target `mastermind`, access scope and a
    maximum lifetime of 300 seconds. Its subject is the actor. The
    request-injected `getSatelliteAppSessionUser` adapter uses shared auth core
-   without the legacy helper's database fallback. The Worker also accepts the
-   optional `APP_COORDINATION_TOKEN_NEXT_SECRET` slot and signs only with the
-   secret that `APP_COORDINATION_TOKEN_SIGNER` selects (`current` by default;
-   `next` moves the slot to the signer and keeps the current secret accepted).
-   An unknown signer value, a slot shorter than 32 characters, or `next`
-   without a slot disables sign-in and refuses every session; it never falls
-   back to the current secret. Neither name is declared as a required Worker
-   secret, so the publish-time secret-name check stays unchanged.
-   `Cf-Access-*` and other
+   without the legacy helper's database fallback. `Cf-Access-*` and other
    identity headers are ignored.
 3. An id in `OWNER_IDS` is the owner. It must carry
    `MASTERMIND_OWNER_EMAIL`, an MFA (aal2) proof that Web signed into the

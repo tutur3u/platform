@@ -79,14 +79,6 @@ access, plus these runtime secrets by name:
 - `WORLDS_LABS_ADMISSION_SECRET`
 - `WORLDS_LABS_STOP_SECRET`
 
-The Worker also reads the optional `APP_COORDINATION_TOKEN_NEXT_SECRET`
-accept-only slot and the `APP_COORDINATION_TOKEN_SIGNER` switch. Sessions
-verify against the current secret and the slot; the redeem proof is signed only
-by the selected signer. An unknown signer value, a slot shorter than 32
-characters, or `next` without a slot refuses every session and closes sign-in
-instead of falling back. The two names are not declared in the Worker
-configuration, so publishing does not require them.
-
 Set `CLOUDFLARE_ACCOUNT_ID` to the account pinned in the parity fixture. The
 active deployment coordinator must recognize the `worlds` project and both
 authorized workflow identities. The job requires

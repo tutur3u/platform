@@ -1,21 +1,13 @@
 import {
-  resolveCoordinationSecrets,
-  verifyAppSessionRequestWithAcceptedSecrets,
-  verifyWithAcceptedSecrets,
-} from '@tuturuuu/auth/app-coordination-secrets';
-import {
   APP_SESSION_REFRESH_COOKIE_NAME,
   verifyAppSessionRefreshToken,
+  verifyAppSessionRequestWithToken,
 } from '@tuturuuu/auth/app-session-core';
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
 import { isMfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
 import { hasLiveFleetGrant, hasLiveRootAccess } from './permission';
 
 export interface MastermindEnvironment {
-  /** Accept-only slot that stages a new coordination secret. */
-  APP_COORDINATION_TOKEN_NEXT_SECRET?: string;
-  /** `next` signs with the slot; `current` (default) keeps it accept-only. */
-  APP_COORDINATION_TOKEN_SIGNER?: string;
   ASSETS?: AssetsBinding;
   MASTERMIND_OWNER_EMAIL?: string;
   OWNER_IDS?: string;
@@ -33,10 +25,7 @@ export function assertMastermindEnvironment(env: MastermindEnvironment): void {
     env.OWNER_IDS,
     env.TUTURUUU_APP_COORDINATION_SECRET,
   ];
-  if (
-    required.some((value) => !value?.trim()) ||
-    !resolveCoordinationSecrets(env)
-  ) {
+  if (required.some((value) => !value?.trim())) {
     throw new Error('Required Mastermind environment is missing');
   }
 }
@@ -66,10 +55,10 @@ export function getSatelliteAppSessionUser(
   env: MastermindEnvironment,
   now: number
 ): Owner | null {
-  const secrets = resolveCoordinationSecrets(env);
-  if (!secrets) return null;
-  const result = verifyAppSessionRequestWithAcceptedSecrets(request, secrets, {
+  if (!env.TUTURUUU_APP_COORDINATION_SECRET?.trim()) return null;
+  const result = verifyAppSessionRequestWithToken(request, {
     targetApp: app,
+    secret: env.TUTURUUU_APP_COORDINATION_SECRET,
     now: new Date(now),
   });
   if (!result.ok) return null;
@@ -120,20 +109,18 @@ export function sessionSubject(
   env: MastermindEnvironment,
   now = Date.now()
 ): string | null {
-  const secrets = resolveCoordinationSecrets(env);
-  if (!secrets) return null;
+  const secret = env.TUTURUUU_APP_COORDINATION_SECRET?.trim();
+  if (!secret) return null;
   const access = getSatelliteAppSessionUser('mastermind', request, env, now);
   if (access) return access.id;
   for (const part of (request.headers.get('cookie') ?? '').split(';')) {
     const [key, ...value] = part.trim().split('=');
     if (key !== APP_SESSION_REFRESH_COOKIE_NAME) continue;
-    const refresh = verifyWithAcceptedSecrets(secrets, (secret) =>
-      verifyAppSessionRefreshToken(value.join('='), {
-        secret,
-        targetApp: 'mastermind',
-        now: new Date(now),
-      })
-    );
+    const refresh = verifyAppSessionRefreshToken(value.join('='), {
+      secret,
+      targetApp: 'mastermind',
+      now: new Date(now),
+    });
     return refresh.ok ? refresh.claims.sub : null;
   }
   return null;
