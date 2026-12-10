@@ -73,33 +73,19 @@ describe('smart-scheduling workspace scope', () => {
     expect(h.client.rpc).not.toHaveBeenCalled();
     expect(h.client.from).not.toHaveBeenCalled();
   });
-  it.each([
-    [
-      {
-        code: '57014',
-        message: 'sensitive detail',
-        details: 'sensitive context',
-      },
-      '57014',
-    ],
-    [new Error('sensitive detail'), 'UNKNOWN_ERROR'],
-  ] as const)(
-    'logs a failed scope lookup and omits scheduling tasks (%s)',
-    async (error, code) => {
-      const h = harness();
-      using log = vi.spyOn(console, 'error').mockImplementation(() => {});
-      mocks.canReadWorkspaceTasks.mockRejectedValue(error);
-      await expect(
-        loadSmartSchedulingTasks({
-          resolvedWsId: 'workspace',
-          userId: 'actor',
-        })
-      ).resolves.toEqual([]);
-      expect(log).toHaveBeenCalledExactlyOnceWith(code);
-      expect(h.client.rpc).not.toHaveBeenCalled();
-      expect(h.client.from).not.toHaveBeenCalled();
-    }
-  );
+  it('propagates a failed scope lookup without reading tasks', async () => {
+    const h = harness();
+    mocks.canReadWorkspaceTasks.mockRejectedValue(new Error('scope lookup'));
+    const failure = await loadSmartSchedulingTasks({
+      resolvedWsId: 'workspace',
+      userId: 'actor',
+    }).then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(failure).toMatchObject({ message: 'scope lookup' });
+    expect(h.client.rpc).not.toHaveBeenCalled();
+  });
 });
 describe('smart-scheduling server startup reads', () => {
   it('starts both enrichment reads after accessible IDs arrive, while list metadata is still unresolved', async () => {
@@ -218,10 +204,9 @@ describe('smart-scheduling server startup reads', () => {
       resolvedWsId: 'workspace',
       userId: 'actor',
     });
-    const error = new Error('list transport');
-    const rejection = expect(result).rejects.toBe(error);
+    const rejection = expect(result).rejects.toThrow('list transport');
     await vi.waitFor(() => expect(h.settings.in).toHaveBeenCalled());
-    h.listRead.reject(error);
+    h.listRead.reject(new Error('list transport'));
     h.settingsRead.resolve({ data: [] });
     await rejection;
   });

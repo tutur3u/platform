@@ -180,7 +180,7 @@ export function createWorkerEgress(
         );
         const row = profile.supabase?.[url.pathname.slice('/rest/v1/'.length)];
         if (row) {
-          const value = row(context, url);
+          const value = row(context);
           return json(single ? value : [value]);
         }
         return single

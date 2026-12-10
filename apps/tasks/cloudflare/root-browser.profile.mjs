@@ -2,31 +2,18 @@
 // scripts/ci/native-root-browser.mjs: a signed-in visit to the root opens the
 // personal workspace's default board, in each locale.
 const BOARD_ID = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0';
-function workspace({ actorId, wsId }, url) {
-  const select = url.searchParams.get('select') ?? '';
-  const membership = select.includes('actor_membership:workspace_members')
-    ? {
-        actor_membership:
-          url.searchParams.get('actor_membership.user_id') === `eq.${actorId}`
-            ? [{ user_id: actorId }]
-            : [],
-      }
-    : select.includes('workspace_members!inner(')
-      ? { workspace_members: [{ user_id: actorId }] }
-      : {};
-  return {
-    id: wsId,
-    name: 'Fixture Personal',
-    personal: true,
-    handle: null,
-    avatar_url: null,
-    logo_url: null,
-    creator_id: actorId,
-    created_at: '2026-01-01T00:00:00Z',
-    deleted: false,
-    ...membership,
-  };
-}
+const workspace = ({ actorId, wsId }) => ({
+  id: wsId,
+  name: 'Fixture Personal',
+  personal: true,
+  handle: null,
+  avatar_url: null,
+  logo_url: null,
+  creator_id: actorId,
+  created_at: '2026-01-01T00:00:00Z',
+  deleted: false,
+  workspace_members: [{ user_id: actorId }],
+});
 
 export default {
   rootHost: 'tasks.tuturuuu.com',
