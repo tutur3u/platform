@@ -440,7 +440,7 @@ module.exports = {
       ...appTokenImports,
       ...commonImports,
       'apps/web/src/lib/web-identity-abuse-guard.ts':
-        '689736a4f2f5bf4063db5fd52d8a467cb0c6c385a765ca8e4a336152253d24ff',
+        'fce21749d020caec8f87c4694de42283f650d34484d2f48ed3491828b87d94f9',
       'packages/ai/src/chat/ai-data-consent.ts':
         '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
       'packages/ai/src/chat/google/route-auth.ts':
@@ -476,7 +476,7 @@ module.exports = {
       ...appTokenImports,
       ...commonImports,
       'apps/web/src/lib/web-identity-abuse-guard.ts':
-        '689736a4f2f5bf4063db5fd52d8a467cb0c6c385a765ca8e4a336152253d24ff',
+        'fce21749d020caec8f87c4694de42283f650d34484d2f48ed3491828b87d94f9',
       'packages/ai/src/chat/ai-data-consent.ts':
         '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
       'packages/ai/src/chat/google/route-auth.ts':
@@ -510,7 +510,7 @@ module.exports = {
       ...appTokenImports,
       ...commonImports,
       'apps/web/src/lib/web-identity-abuse-guard.ts':
-        '689736a4f2f5bf4063db5fd52d8a467cb0c6c385a765ca8e4a336152253d24ff',
+        'fce21749d020caec8f87c4694de42283f650d34484d2f48ed3491828b87d94f9',
       'packages/ai/src/chat/ai-data-consent.ts':
         '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
       'packages/ai/src/chat/google/route-auth.ts':
@@ -546,7 +546,7 @@ module.exports = {
       ...appTokenImports,
       ...commonImports,
       'apps/web/src/lib/web-identity-abuse-guard.ts':
-        '689736a4f2f5bf4063db5fd52d8a467cb0c6c385a765ca8e4a336152253d24ff',
+        'fce21749d020caec8f87c4694de42283f650d34484d2f48ed3491828b87d94f9',
       'packages/ai/src/chat/ai-data-consent.ts':
         '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
       'packages/ai/src/chat/google/route-auth.ts':
