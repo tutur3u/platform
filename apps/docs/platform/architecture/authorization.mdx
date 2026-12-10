@@ -209,6 +209,14 @@ The API key evaluator:
 
 That keeps permission IDs consistent across browser/session routes and external API routes, even though the authentication mechanism is different.
 
+Deleting a key (`DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]`) revokes it
+even when its row cannot be removed. The route then clears `key_hash`, which
+every key lookup requires and an edit cannot write, and answers 202 with
+`revoked: true, deleted: false`. The delete dialogs in Web and Workspace show
+the pending removal with a retry. A response never reports `revoked: true`
+unless the cleared hash is confirmed. Coverage:
+`api-keys/[keyId]/route.revoke.test.ts` and `route.delete.test.ts`.
+
 Legacy routes that validate an `API_KEY` header and then switch to an admin
 client must also prove that every path resource belongs to `[wsId]` before any
 other query, and keep `ws_id` on every later query. The dataset routes
