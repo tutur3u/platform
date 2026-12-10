@@ -50,7 +50,7 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'ba8eae8f8516235b0e2c867d12f149dd715d6d5830bd1d90ecd005178abc36b3',
+        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
@@ -86,7 +86,7 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'ba8eae8f8516235b0e2c867d12f149dd715d6d5830bd1d90ecd005178abc36b3',
+        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
@@ -120,7 +120,7 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'ba8eae8f8516235b0e2c867d12f149dd715d6d5830bd1d90ecd005178abc36b3',
+        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
@@ -148,7 +148,7 @@ module.exports = {
       'packages/auth/src/app-coordination.ts':
         '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
       'packages/auth/src/app-session-core.ts':
-        'ba8eae8f8516235b0e2c867d12f149dd715d6d5830bd1d90ecd005178abc36b3',
+        'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
       'packages/auth/src/app-session-policy.ts':
         '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
       'packages/auth/src/app-session-user.ts':
