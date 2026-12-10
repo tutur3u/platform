@@ -255,8 +255,7 @@ test('restored follows qualify and publish keeps its production gate', () => {
   const environment = jobField('qualify', 'environment');
   for (const [ref, expected] of [
     [`refs/heads/release-candidate/${sha}`, 'wave1-mail-artifact'],
-    ['refs/heads/main', 'wave1-mail-production'],
-    ['refs/heads/production', 'wave1-mail-production'],
+    ['refs/heads/main', 'wave1-mail-artifact'],
   ])
     assert.equal(
       evaluate(

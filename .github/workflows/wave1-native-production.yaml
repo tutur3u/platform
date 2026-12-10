@@ -126,7 +126,7 @@ jobs:
     if: ${{ !cancelled() && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}
     runs-on: ubuntu-latest
     # A release-candidate seal runs in the artifact environment, which holds no publish credential.
-    environment: ${{ startsWith(github.ref, 'refs/heads/release-candidate/') && format('wave1-{0}-artifact', inputs.app) || format('wave1-{0}-production', inputs.app) }}
+    environment: ${{ (inputs['release-artifact'] == true || startsWith(github.ref, 'refs/heads/release-candidate/')) && format('wave1-{0}-artifact', inputs.app) || format('wave1-{0}-production', inputs.app) }}
     timeout-minutes: 45
     env:
       APP: ${{ inputs.app }}
