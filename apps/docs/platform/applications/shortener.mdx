@@ -1,7 +1,7 @@
 ---
 title: "Shortener"
 description: "Workspace link management, the staff manager and the separate redirect runtime."
-updatedAt: '2026-12-09'
+updatedAt: '2026-12-10'
 audience: users
 ---
 
@@ -104,10 +104,10 @@ click totals and first and last click times.
 
 - **Scope.** The same root-workspace links the manager API covers. Workspace
   links stay in `/{wsId}/link-shortener`; Meet links stay in Meet.
-- **Access.** Staff only, decided on the server. The page loader runs the
-  manager's `list` operation as the signed-in actor; a missing session or a
-  database refusal renders the not-found page, so people outside the manager
-  role never learn the page exists. Every later read and write goes through
+- **Access.** Staff only, decided on the server. Signed-out visitors are
+  redirected to sign in. For a signed-in account, the page loader runs the
+  manager's `list` operation as that actor, and a database refusal renders the
+  not-found page. Every later read and write goes through
   `/api/v1/shortener/links`, which applies the same check again.
 - **Defaults.** Slugs are generated unless a custom slug is entered. Custom
   (vanity) slugs follow the shared slug rule: lowercase letters, numbers, `-`
