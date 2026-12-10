@@ -1,4 +1,3 @@
-import type { PostgrestSingleResponse } from '@supabase/supabase-js';
 import { ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID } from '@tuturuuu/internal-api/workspace-config-ids';
 import {
   createAdminClient,
@@ -8,7 +7,6 @@ import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type {
   PermissionId,
-  Tables,
   Workspace,
   WorkspaceProductTier,
 } from '@tuturuuu/types';
@@ -256,14 +254,15 @@ export async function getWorkspaceTier(
   return (await readWorkspaceTier(admin, workspaceId)) ?? 'FREE';
 }
 
-type WorkspaceLookupRow = Workspace & {
-  actor_membership: Pick<Tables<'workspace_members'>, 'user_id'>[];
-};
-
 /**
- * Looks up a workspace by UUID, handle, or `PERSONAL`.
- * Returns the workspace and membership status, or `null` when the actor or
- * workspace cannot be resolved. Callers handle navigation and responses.
+ * Fetches a workspace by ID or the 'PERSONAL' keyword.
+ *
+ * @param id - Workspace ID (UUID) or 'PERSONAL' to fetch the current user's personal workspace.
+ *
+ * @returns The workspace object with a `joined` boolean indicating membership status.
+ *
+ * Returns `null` when the user is not authenticated or the workspace cannot be fetched.
+ * Callers are responsible for handling navigation/response behavior.
  */
 export async function getWorkspace(
   id: string,
@@ -296,23 +295,17 @@ export async function getWorkspace(
 
   if (!principal) return null;
 
-  const isPersonal = id.toUpperCase() === 'PERSONAL';
-  // Filter the actor alias so PostgREST leaves the populated inner join
-  // unfiltered. A workspace with other members must remain visible to invitees.
   const queryBuilder = workspaceClient
     .from('workspaces')
-    .select(
-      isPersonal
-        ? '*, actor_membership:workspace_members!inner(user_id)'
-        : '*, populated:workspace_members!inner(), actor_membership:workspace_members(user_id)'
-    )
-    .eq('actor_membership.user_id', principal.id);
+    .select('*, workspace_members!inner(user_id)');
 
   const resolvedWorkspaceId = resolveWorkspaceId(id);
-  if (isPersonal) {
-    queryBuilder.eq('personal', true);
+
+  if (id.toUpperCase() === 'PERSONAL') {
+    queryBuilder
+      .eq('personal', true)
+      .eq('workspace_members.user_id', principal.id);
   } else {
-    queryBuilder.limit(1, { referencedTable: 'populated' });
     if (isWorkspaceUuidLiteral(resolvedWorkspaceId)) {
       queryBuilder.eq('id', resolvedWorkspaceId);
     } else {
@@ -320,10 +313,9 @@ export async function getWorkspace(
     }
   }
 
-  // PostgREST accepts the empty embed, which the Supabase type parser cannot parse.
-  const { data, error } =
-    (await queryBuilder.single()) as PostgrestSingleResponse<WorkspaceLookupRow>;
+  const { data, error } = await queryBuilder.single();
 
+  // If there's an error, log it for debugging with structured logging
   if (error) {
     logWorkspaceError('Failed to fetch workspace', error, {
       workspaceId: id,
@@ -335,7 +327,7 @@ export async function getWorkspace(
     return null;
   }
 
-  const workspaceJoined = data.actor_membership.some(
+  const workspaceJoined = data.workspace_members.some(
     (member) => member.user_id === principal.id
   );
   const tier = workspaceJoined
@@ -347,9 +339,18 @@ export async function getWorkspace(
       )
     : null;
 
-  const { actor_membership: _, ...rest } = data;
+  const { workspace_members: _, ...rest } = data;
 
-  return { ...rest, joined: workspaceJoined, tier };
+  const ws = {
+    ...rest,
+    joined: workspaceJoined,
+    tier,
+  };
+
+  return ws as Workspace & {
+    joined: boolean;
+    tier: WorkspaceProductTier | null;
+  };
 }
 
 export async function getWorkspaces(

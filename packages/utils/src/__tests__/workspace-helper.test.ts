@@ -134,7 +134,7 @@ describe('workspace-helper tier lookup', () => {
       id: workspaceOneId,
       name: 'Workspace One',
       personal: false,
-      actor_membership: [{ user_id: 'user-1' }],
+      workspace_members: [{ user_id: 'user-1' }],
     });
     const rpc = vi.fn().mockResolvedValue({ data: 'PRO', error: null });
     mockCreateClient.mockResolvedValue(
@@ -152,54 +152,10 @@ describe('workspace-helper tier lookup', () => {
     });
   });
 
-  it('filters the actor membership without filtering the populated workspace join', async () => {
-    const query = createSingleWorkspaceQuery({
-      id: workspaceOneId,
-      actor_membership: [{ user_id: 'user-1' }],
-    });
-    mockCreateAdminClient.mockResolvedValue({
-      from: () => query,
-      rpc: vi.fn().mockResolvedValue({ data: 'FREE', error: null }),
-    });
-    const workspace = await getWorkspace(workspaceOneId, {
-      user: { id: 'user-1' },
-    });
-    expect(query.select).toHaveBeenCalledWith(
-      '*, populated:workspace_members!inner(), actor_membership:workspace_members(user_id)'
-    );
-    expect(query.eq).toHaveBeenCalledWith('actor_membership.user_id', 'user-1');
-    expect(query.eq).not.toHaveBeenCalledWith(
-      'workspace_members.user_id',
-      'user-1'
-    );
-    expect(workspace).toMatchObject({ id: workspaceOneId, joined: true });
-    expect(workspace).not.toHaveProperty('actor_membership');
-  });
-
-  it('requires the current actor in the personal workspace join', async () => {
-    const query = createSingleWorkspaceQuery({
-      id: workspaceOneId,
-      personal: true,
-      actor_membership: [{ user_id: 'user-1' }],
-    });
-    mockCreateAdminClient.mockResolvedValue({
-      from: () => query,
-      rpc: vi.fn().mockResolvedValue({ data: 'FREE', error: null }),
-    });
-    expect(
-      await getWorkspace('personal', { user: { id: 'user-1' } })
-    ).toMatchObject({ id: workspaceOneId, joined: true });
-    expect(query.select).toHaveBeenCalledWith(
-      '*, actor_membership:workspace_members!inner(user_id)'
-    );
-    expect(query.eq).toHaveBeenCalledWith('personal', true);
-    expect(query.eq).toHaveBeenCalledWith('actor_membership.user_id', 'user-1');
-  });
-
   it('withholds the tier when an admin-backed workspace read returns only other members', async () => {
     const workspaceQuery = createSingleWorkspaceQuery({
       id: workspaceOneId,
-      actor_membership: [{ user_id: 'other-user' }],
+      workspace_members: [{ user_id: 'other-user' }],
     });
     const rpc = vi.fn();
     mockCreateAdminClient.mockResolvedValue({
@@ -251,7 +207,7 @@ describe('workspace-helper tier lookup', () => {
       id: workspaceOneId,
       name: 'Workspace Handle Match',
       personal: false,
-      actor_membership: [{ user_id: 'user-1' }],
+      workspace_members: [{ user_id: 'user-1' }],
     });
 
     mockCreateClient.mockResolvedValue(
@@ -276,7 +232,7 @@ describe('workspace-helper tier lookup', () => {
       id: fixtureWorkspaceId,
       name: 'Fixture Workspace',
       personal: false,
-      actor_membership: [{ user_id: 'user-1' }],
+      workspace_members: [{ user_id: 'user-1' }],
     });
 
     mockCreateClient.mockResolvedValue(
@@ -535,7 +491,6 @@ function createUserClient({
 function createSingleWorkspaceQuery(data: Record<string, unknown>) {
   const query = {
     select: vi.fn(),
-    limit: vi.fn().mockReturnThis(),
     eq: vi.fn(),
     single: vi.fn(),
   };
