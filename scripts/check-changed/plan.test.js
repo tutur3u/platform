@@ -188,6 +188,7 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
     'sdk-portable',
     'oxfmt',
     'oxlint',
+    'shadcn-lint',
     'server-console',
     'fetch-receiver',
     'crypto-update-encoding',

@@ -36,6 +36,7 @@ const { selectAffectedWorkspaces } = require('./check-changed/affected.js');
 const {
   findWorkflowScanningTests,
 } = require('./check-changed/workflow-scanners.js');
+const { findPinningTests } = require('./check-changed/pinning-tests.js');
 const {
   withoutRepeatedGuard,
 } = require('./check-changed/cli-usage-ratchet.js');
@@ -283,6 +284,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
     readMeetDurableRoomTests: () => readMeetDurableRoomTests(root),
     readSource: (file) => fs.readFileSync(path.join(root, file), 'utf8'),
     workflowScanningTests: () => findWorkflowScanningTests(root),
+    pinningTests: (files) => findPinningTests(root, files),
     workspaces,
     hasVitest: (workspace) =>
       ['ts', 'mts', 'js', 'mjs'].some((ext) =>

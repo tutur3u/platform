@@ -16,6 +16,7 @@ function validateMap(value = map) {
     'migration-timestamps',
     'api-route-wrappers',
     'mobile-lucide-sync',
+    'shadcn-lint',
     'mobile-shadcn-ratchet',
     'mobile-api-mappings',
     'api-registry',

@@ -238,6 +238,8 @@ function addRepositoryTests({
     ...new Set([
       ...scriptTests,
       ...selectedContractTests(changes),
+      ...(context.pinningTests?.(all.filter((file) => !isPausedPath(file))) ??
+        []),
       ...(selected.has('mobile-api-mappings')
         ? ['scripts/check-mobile-api-mappings.test.js']
         : []),

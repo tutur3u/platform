@@ -56,6 +56,8 @@ those outputs on an admitted validation host before running the gate there.
 | A workspace's source, `tsconfig*.json` or `package.json`                                | Type-check with `tsc --noEmit` of the dry-graph packages (changed packages and dependents). A failed dry graph uses reverse dependents instead. The gate does not run the Turbo `type-check` task, because that task depends on `^build`.                                                                                                                                                                                      |
 | A workspace's related tests                                                             | Changed and colocated tests use `node --test --test-concurrency=2` when they import `node:test` or their package's `test` script uses `node --test`; explicit Vitest imports retain Vitest; files that import `bun:test` run with `bun test` from their workspace directory. The Meet durable room workflow list takes precedence for its files. Vitest steps run `vitest related` on the changed source files with `--maxWorkers=2`. Each test file runs under one runner. Vitest steps also write a structured result through `scripts/check-changed/vitest-reporter.mjs`; an exit-0 run still fails the gate when that result reports a tsconfig, transform, load or collection error, or when a changed test file has no passing test. A changed test file that Vitest's `include` excludes, or that has no collected tests, fails by design; one passing test is enough (`1 passed \| 2 todo` passes). A file whose collected tests are all skipped or todo passes only under the narrow escape described in the nested-worktrees section below. Ordinary log text such as "Failed to load settings" is never matched. Oxfmt and Oxlint stay on the changed files. |
 | `apps/meet-realtime/**`, `packages/realtime/src/**`, `packages/realtime/package.json`, `packages/utils/src/playground-schema.ts`, root `package.json`, `bun.lock`, `.github/workflows/meet-cloudflare.yaml` | `meet-durable-room-tests` reads the full file list from **Test durable room lifecycle and recovery** in the workflow. It runs `bun test` with absolute paths from a temporary directory to avoid the repository's Bun test preload. The parser accepts only test paths under `apps/meet-realtime/`. If CI adds a test elsewhere, extend `TEST_ARGUMENT` in `scripts/check-changed/meet-durable-room.js` in the same change. The gate fails on paths outside the allowed scope. |
+| JS, TS or CSS under `apps/*` or `packages/*` (not `apps/mobile`, `apps/backend` or `apps/tanstack-web`); a workspace `package.json`; the root `package.json`; `bun.lock`; `.oxlintrc.shadcn.json`; `scripts/ci/shadcn-lint.mjs` and its baseline | `shadcn-lint`: the shadcn ratchet, the same `node scripts/ci/shadcn-lint.mjs` that `bun lint` and `oxc-check.yaml` run. The `oxlint` step does not include these rules. It scans all of `apps` and `packages`, so it needs `bun install` |
+| Any file that a test under `scripts/` names | Every such `node --test` file, sibling or not, also when the named file is deleted. See [Tests that pin a file by name](#tests-that-pin-a-file-by-name) |
 | `scripts/`, `.github/actions/`, `plugins/`                                              | Changed and sibling `node --test` files                                                                                                                                                                                                                                                                                                                                                                                  |
 | `.github/workflows/` or `.github/actions/`                                              | Workflow concurrency (including the main validation inventory), Bun pin, workflow-config and `pr-label-gate` policy tests, plus every `scripts/ci` test that scans all workflows or composite actions (it calls `readAllWorkflows()`, lists `.github/workflows` or `.github/actions` itself, or loads a workflow inventory), for example secret scope, permissions, action pins and script injection, because any workflow edit can break them. Paused-runtime tests stay excluded                                                                                                                                                                                                                                                                                                 |
 | `apps/mobile/`                                                                          | `flutter pub get` first when `apps/mobile/.dart_tool/package_config.json` is missing (an unresolved checkout makes `dart format` use defaults and report false drift), `flutter gen-l10n` when ARB files changed, `dart format` on changed Dart files, then `flutter analyze lib test` exactly as `mobile.yaml` runs it                                                                                                                                                                                                                                                                   |
@@ -225,6 +227,23 @@ has a separate API-before-render test. Existing collisions in VHP-374 have
 exact route exceptions. Remove each exception when its collision is fixed. The
 check rejects stale exceptions and exceptions past their expiry.
 
+
+## Tests that pin a file by name
+
+A test can assert on a workflow, script or config that lives elsewhere, so
+editing that file runs every test under `scripts/` that names it. A test names
+a changed file when its source contains:
+
+- the repository path, also written as `path.join` segments;
+- the file name alone, as in `readWorkflow('release.yaml')`;
+- a relative path or import that resolves to it, with or without the extension.
+
+File names that many directories repeat, such as `package.json`, `index.ts`,
+`route.ts` or `action.yml`, need their parent directory (`web/package.json`) or
+a relative path. The list is `REPEATED_NAMES` in
+`scripts/check-changed/pinning-tests.js`. The match is static: a name built at
+run time is not found, and Python and TypeScript tests under `scripts/` are not
+selected this way.
 
 ## Type-checking without built declarations
 
@@ -413,6 +432,10 @@ a passing frozen install alone does not prove a normal install leaves it stable.
 and `scripts/ts-diagnostics.test.js` cover path mapping, the branch pattern's parity with the workflow, hook opt-in,
 ttr queueing, cold-declaration classification and tsc confirmation of tsrs
 failures.
+`scripts/check-changed/pinning-tests.test.js` covers the name matching and runs
+the planner on a workflow whose pinning test only a name reference selects.
+`scripts/check-changed/shadcn-lint-step.test.js` covers the shadcn ratchet step,
+its inputs and its parity with `bun lint:shadcn`.
 `scripts/check-changed/environment-gap.test.js` verifies that same-file unknown
 values retain blocking status, including an unrelated value beside a missing
 import, and that the report separates unverified environment-gap candidates.

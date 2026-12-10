@@ -159,6 +159,21 @@ function addGuardSteps({
     }
   }
 
+  if (selected.has('shadcn-lint')) {
+    steps.push(
+      nodeStep(
+        'shadcn-lint',
+        'shadcn lint ratchet (apps and packages)',
+        ['scripts/ci/shadcn-lint.mjs'],
+        {
+          heavy: true,
+          fixHint:
+            'Use component variants or theme tokens; `bun lint:shadcn` lists each finding.',
+        }
+      )
+    );
+  }
+
   for (const guard of AUTH_GUARDS) {
     const {
       name,

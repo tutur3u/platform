@@ -112,6 +112,7 @@
     "public-schema": "^(apps/database/(supabase/migrations/|public-schema-allowlist\\.json$|scripts/(verify-)?public-schema-catalog)|packages/types/src/supabase\\.ts$|scripts/(check-public-schema-objects|public-schema-guard/)|apps/mobile/lib/|apps/discord/|apps/[^/]+/src/|packages/[^/]+/src/)",
     "api-route-wrappers": "^(?:apps/web/src/(?:app/api|legacy-api-routes)/|scripts/generate-web-api-route-wrappers\\.js$)",
     "mobile-lucide-sync": "^(bun\\.lock$|apps/mobile/(lib/core/ui/icons/generated|assets/fonts/lucide|test/fixtures/lucide)/|scripts/(mobile-lucide/|check-mobile-lucide-sync\\.js$))",
+    "shadcn-lint": "^(?:(?:apps|packages)/(?!mobile/|backend/|tanstack-web/).+\\.(?:[cm]?[jt]sx?|css)|(?:apps|packages)/[^/]+/package\\.json|package\\.json|bun\\.lock|\\.oxlintrc\\.shadcn\\.json|scripts/ci/shadcn-lint(?:\\.mjs|\\.baseline\\.json))$",
     "mobile-shadcn-ratchet": "^(apps/mobile/(lib|test)/|apps/mobile/tool/shadcn_import_allowlist\\.txt$|scripts/(check-mobile-shadcn-imports|dart-directive-uris)\\.js$)",
     "mobile-api-mappings": "^(?:apps/mobile/lib/|apps/[^/]+/src/(?:app/api/(?:.*/)?route\\.ts$|proxy\\.ts$)|apps/web/src/legacy-api-routes/(?:.*/)?route\\.ts$|apps/tanstack-web/migration/route-manifest\\.json$|packages/sdk/src/(?!.*\\.(?:test|d)\\.ts$).*\\.ts$|scripts/(?:check-mobile-api-mappings\\.js|cli-api-route-ownership\\.json|app-directories\\.json)$|\\.github/workflows/mobile-api-mappings\\.yaml$)",
     "api-registry": "^apps/(api/|web/src/app/api/)",
