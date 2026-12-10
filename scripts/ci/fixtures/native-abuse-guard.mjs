@@ -26,15 +26,18 @@ async function enterQuotaWindow(now = Date.now()) {
   );
 }
 
-export async function startNativeAbuseGuard(t, sdk, registry) {
+export async function startNativeAbuseGuard(
+  t,
+  sdk,
+  registry,
+  { firstBindingDelayMs } = {}
+) {
   const scratch = await mkdtemp(join(tmpdir(), 'native-guard-'));
   t.after(() => rm(scratch, { recursive: true, force: true }));
   const secret = randomBytes(32).toString('hex');
   const operator = randomBytes(32).toString('hex');
   const { build } = require('esbuild');
-  await build({
-    entryPoints: [join(guardRoot, 'src/worker.ts')],
-    outfile: join(scratch, 'worker.mjs'),
+  const bundleOptions = {
     bundle: true,
     format: 'esm',
     platform: 'neutral',
@@ -43,7 +46,37 @@ export async function startNativeAbuseGuard(t, sdk, registry) {
     conditions: ['workerd', 'worker', 'import'],
     external: ['cloudflare:*'],
     logLevel: 'silent',
+  };
+  await build({
+    ...bundleOptions,
+    entryPoints: [join(guardRoot, 'src/worker.ts')],
+    outfile: join(scratch, 'worker.mjs'),
   });
+  let main = './worker.mjs';
+  if (firstBindingDelayMs) {
+    assert.ok(Number.isSafeInteger(firstBindingDelayMs));
+    main = './delayed-binding.mjs';
+    await build({
+      ...bundleOptions,
+      outfile: join(scratch, main),
+      stdin: {
+        resolveDir: scratch,
+        contents: `import { AbuseGuardEntrypoint as Guard } from './worker.mjs';
+export { default, GuardControl, GuardSubject } from './worker.mjs';
+let first = true;
+export class AbuseGuardEntrypoint extends Guard {
+  async run(rpc) {
+    if (first) {
+      first = false;
+      await new Promise((resolve) => setTimeout(resolve, ${firstBindingDelayMs}));
+    }
+    return super.run(rpc);
+  }
+}
+`,
+      },
+    });
+  }
   if (process.env.NATIVE_RUNTIME_RECEIPT_DIR) {
     await mkdir(process.env.NATIVE_RUNTIME_RECEIPT_DIR, { recursive: true });
     await writeFile(
@@ -54,7 +87,7 @@ export async function startNativeAbuseGuard(t, sdk, registry) {
       JSON.stringify({
         source: 'apps/abuse-guard/src/worker.ts',
         artifactHash: createHash('sha256')
-          .update(await readFile(join(scratch, 'worker.mjs')))
+          .update(await readFile(join(scratch, main)))
           .digest('hex'),
         compatibilityDate: '2026-09-28',
       })
@@ -65,7 +98,7 @@ export async function startNativeAbuseGuard(t, sdk, registry) {
     config,
     JSON.stringify({
       name: 'tuturuuu-abuse-guard',
-      main: './worker.mjs',
+      main,
       compatibility_date: '2026-09-28',
       workers_dev: false,
       preview_urls: false,

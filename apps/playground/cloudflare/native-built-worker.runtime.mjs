@@ -60,7 +60,8 @@ test(
     const guardBindings = await startNativeAbuseGuard(
       t,
       { unstable_startWorker: startWorker },
-      registry
+      registry,
+      { firstBindingDelayMs: 325 }
     );
     const authOrigin = 'https://playground-auth.invalid';
     const syntheticSecret = 'playground-synthetic-coordination-secret';
@@ -201,6 +202,18 @@ test(
         req.end();
       });
     const call = (...args) => callAt(origin, ...args);
+    await t.test(
+      'a slow first guard read still denies an unverified cookie',
+      async () => {
+        const before = egress.length;
+        const response = await call('/playground', {
+          cookie: 'unverified=fixture',
+          'cf-connecting-ip': '192.0.2.42',
+        });
+        assert.equal(response.status, 401);
+        assert.equal(egress.length, before);
+      }
+    );
     for (const [name, headers, expected, lookups] of [
       ['signed-out refused', {}, 401, 0],
       ['non-staff refused', session(outside), 403, 1],

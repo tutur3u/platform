@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { workspaceMembershipProjection } from '../../../scripts/ci/fixtures/workspace-membership-projection.mjs';
 
 export const fixtureUserId = '46cb11ba-cf10-44db-9f66-d47a4fc9df14';
 export const fixtureWorkspaceId = 'd9c23fb9-4a0d-4708-bc72-264e02f3c75a';
@@ -19,7 +20,6 @@ const workspace = {
   creator_id: fixtureUserId,
   personal: false,
   handle: 'native-fixture',
-  workspace_members: [{ user_id: fixtureUserId }],
 };
 
 export function syntheticSessionHeaders(secret) {
@@ -222,7 +222,9 @@ export function signedSsrFixtureResponse(
     const table = url.pathname.slice('/rest/v1/'.length);
     const single = request.headers.get('accept')?.includes('vnd.pgrst.object');
     const fixtures = {
-      workspaces: [workspace],
+      workspaces: [
+        { ...workspace, ...workspaceMembershipProjection(url, fixtureUserId) },
+      ],
       workspace_members: [
         { ws_id: fixtureWorkspaceId, user_id: fixtureUserId, role: 'MEMBER' },
       ],

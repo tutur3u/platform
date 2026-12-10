@@ -21,6 +21,7 @@ interface Context {
   waitUntil(work: Promise<unknown>): void;
 }
 
+const STAFF_GUARD_DEADLINE_MS = 750;
 const STAFF_CHECK_DEADLINE_MS = 1500;
 const STAFF_CHECK_MAX_REQUESTS = 4;
 type StaffModule = typeof import('../src/lib/staff-access');
@@ -53,7 +54,10 @@ async function staffOnly(request: Request, env: PublicEnvironment) {
     const guard = createAbuseGuardClient({
       family: 'proxy',
       pepper,
-      transport: createBindingGuardTransport(env.ABUSE_GUARD, 250),
+      transport: createBindingGuardTransport(
+        env.ABUSE_GUARD,
+        STAFF_GUARD_DEADLINE_MS
+      ),
     });
     // A verified app session spends its own budget; anything else (any
     // cookie, any bearer) spends its client address's. No shared bucket, so

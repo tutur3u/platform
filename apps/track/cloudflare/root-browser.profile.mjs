@@ -1,7 +1,9 @@
 // Track's signed-in native root-browser profile for
 // scripts/ci/native-root-browser.mjs: a signed-in visit to the root lands on
 // the personal workspace's timer in each locale.
-const workspace = ({ actorId, wsId }) => ({
+import { workspaceMembershipProjection } from '../../../scripts/ci/fixtures/workspace-membership-projection.mjs';
+
+const workspace = ({ actorId, wsId }, url) => ({
   id: wsId,
   name: 'Fixture Personal',
   personal: true,
@@ -11,7 +13,7 @@ const workspace = ({ actorId, wsId }) => ({
   creator_id: actorId,
   created_at: '2026-01-01T00:00:00Z',
   deleted: false,
-  workspace_members: [{ user_id: actorId }],
+  ...workspaceMembershipProjection(url, actorId),
 });
 
 export default {
