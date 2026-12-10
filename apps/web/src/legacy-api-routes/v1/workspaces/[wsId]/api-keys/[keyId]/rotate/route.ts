@@ -5,7 +5,10 @@ import { NextResponse } from 'next/server';
 import * as z from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-import { assertWorkspaceApiKeysAccess } from '../../shared';
+import {
+  assertWorkspaceApiKeysAccess,
+  rejectUnwritableApiKey,
+} from '../../shared';
 
 const paramsSchema = z.object({
   wsId: z.string().min(1),
@@ -40,25 +43,10 @@ export const POST = withSessionAuth<RouteParams>(
 
       const sbAdmin = await createAdminClient();
 
-      const { data: existingKey, error: fetchError } = await sbAdmin
-        .from('workspace_api_keys')
-        .select('id')
-        .eq('id', validatedKeyId)
-        .eq('ws_id', wsId)
-        .maybeSingle();
-
-      if (fetchError || !existingKey) {
-        console.error('Error fetching API key for rotation:', fetchError);
-        return NextResponse.json(
-          { message: 'API key not found' },
-          { status: 404 }
-        );
-      }
-
       const { key, prefix } = generateApiKey();
       const keyHash = await hashApiKey(key);
 
-      const { error: updateError } = await sbAdmin
+      const { data: rotatedKey, error: updateError } = await sbAdmin
         .from('workspace_api_keys')
         .update({
           key_hash: keyHash,
@@ -66,7 +54,12 @@ export const POST = withSessionAuth<RouteParams>(
           last_used_at: null,
         })
         .eq('id', validatedKeyId)
-        .eq('ws_id', wsId);
+        .eq('ws_id', wsId)
+        // A key without a hash is revoked. The condition is part of the write,
+        // so a revocation cannot slip in between a check and the new hash.
+        .not('key_hash', 'is', null)
+        .select('id')
+        .maybeSingle();
 
       if (updateError) {
         console.error('Error rotating API key:', updateError);
@@ -74,6 +67,13 @@ export const POST = withSessionAuth<RouteParams>(
           { message: 'Error rotating API key' },
           { status: 500 }
         );
+      }
+
+      if (!rotatedKey) {
+        return await rejectUnwritableApiKey(sbAdmin, {
+          keyId: validatedKeyId,
+          wsId,
+        });
       }
 
       return NextResponse.json(

@@ -104,7 +104,10 @@ export default function ApiKeyEditDialog({
       try {
         const errorData = await res.json();
         toast.error(t(`failed_to_${data.id ? 'edit' : 'create'}_key`), {
-          description: errorData.message,
+          description:
+            errorData.code === 'WORKSPACE_API_KEY_REVOKED'
+              ? t('key_revoked_message')
+              : errorData.message,
         });
       } catch (_) {
         // Fallback to status text if JSON parsing fails

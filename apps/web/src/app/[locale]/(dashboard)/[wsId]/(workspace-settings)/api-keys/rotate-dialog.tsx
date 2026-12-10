@@ -58,7 +58,10 @@ export default function RotateDialog({ apiKey, open, onOpenChange }: Props) {
         let errorMessage = t('common.error');
         try {
           const errorData = await res.json();
-          errorMessage = errorData.message || errorMessage;
+          errorMessage =
+            errorData.code === 'WORKSPACE_API_KEY_REVOKED'
+              ? t('key_revoked_message')
+              : errorData.message || errorMessage;
         } catch {
           // If JSON parsing fails, try to get text response
           try {

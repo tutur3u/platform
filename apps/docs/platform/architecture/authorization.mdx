@@ -214,7 +214,12 @@ even when its row cannot be removed. The route then clears `key_hash`, which
 every key lookup requires and an edit cannot write, and answers 202 with
 `revoked: true, deleted: false`. The delete dialogs in Web and Workspace show
 the pending removal with a retry. A response never reports `revoked: true`
-unless the cleared hash is confirmed. Coverage:
+unless the cleared hash is confirmed. A retry counts as removed only on a
+success or on a 404 carrying `code: WORKSPACE_API_KEY_NOT_FOUND`.
+
+A key without a hash is revoked for good: edit and rotation require a hash in
+the write itself and answer 409 (`WORKSPACE_API_KEY_REVOKED`). This includes
+older rows that never had one. Creating a new key replaces such a key. Coverage:
 `api-keys/[keyId]/route.revoke.test.ts` and `route.delete.test.ts`.
 
 Legacy routes that validate an `API_KEY` header and then switch to an admin

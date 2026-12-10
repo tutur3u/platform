@@ -22,6 +22,17 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
+// Only the delete handler's own answer proves the record is gone. A routing or
+// proxy 404 says nothing about the key.
+async function isKeyAbsent(res: Response) {
+  if (res.status !== 404) return false;
+  const body = await res
+    .clone()
+    .json()
+    .catch(() => null);
+  return body?.code === 'WORKSPACE_API_KEY_NOT_FOUND';
+}
+
 export default function DeleteDialog({ apiKey, open, onOpenChange }: Props) {
   const t = useTranslations('ws-api-keys');
   const router = useRouter();
@@ -49,7 +60,7 @@ export default function DeleteDialog({ apiKey, open, onOpenChange }: Props) {
         setRemovalPending(true);
         toast.warning(t('delete_pending_title'));
         router.refresh();
-      } else if (res.ok || (removalPending && res.status === 404)) {
+      } else if (res.ok || (removalPending && (await isKeyAbsent(res)))) {
         toast.success(t('delete_success'));
         handleOpenChange(false);
         router.refresh();

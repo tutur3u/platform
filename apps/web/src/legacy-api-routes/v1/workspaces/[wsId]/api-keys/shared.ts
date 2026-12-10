@@ -99,3 +99,44 @@ export function summarizeDatabaseError(
     kind: isTransientDatabaseError(error) ? 'transient' : 'other',
   };
 }
+
+/**
+ * The answer to an edit or rotation whose write matched no row. Those writes
+ * require a key hash, and revoking a key clears it for good, so an existing row
+ * without one is refused as revoked.
+ */
+export async function rejectUnwritableApiKey(
+  sbAdmin: TypedSupabaseClient,
+  { keyId, wsId }: { keyId: string; wsId: string }
+): Promise<NextResponse> {
+  const { data, error } = await sbAdmin
+    .from('workspace_api_keys')
+    .select('id, key_hash')
+    .eq('id', keyId)
+    .eq('ws_id', wsId)
+    .maybeSingle();
+
+  if (!error && !data) {
+    return NextResponse.json({ message: 'API key not found' }, { status: 404 });
+  }
+
+  if (!error && data?.key_hash === null) {
+    return NextResponse.json(
+      {
+        message:
+          'This API key no longer works and cannot be changed. Create a new key to replace it.',
+        code: 'WORKSPACE_API_KEY_REVOKED',
+      },
+      { status: 409 }
+    );
+  }
+
+  console.error(
+    'Error checking workspace API key state:',
+    summarizeDatabaseError(error)
+  );
+  return NextResponse.json(
+    { message: 'Error writing workspace API key' },
+    { status: 500 }
+  );
+}
