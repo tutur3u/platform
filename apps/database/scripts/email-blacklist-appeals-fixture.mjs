@@ -63,7 +63,8 @@ async function fixture() {
     CREATE TABLE public.workspaces(id uuid PRIMARY KEY,name text DEFAULT 'Trusted workspace');
     CREATE TABLE public.users(id uuid PRIMARY KEY);
     CREATE TABLE public.workspace_users(id uuid DEFAULT gen_random_uuid(),ws_id uuid,email text);
-    CREATE TABLE public.workspace_secrets(ws_id uuid,name text,value text);
+    CREATE TABLE public.workspace_secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),ws_id uuid,name text,value text,created_at timestamptz DEFAULT clock_timestamp());
+    CREATE TABLE private.workspace_secret_name_tiers(priority integer PRIMARY KEY,kind text,match text,tier text,client_visible boolean,value_type text);
     CREATE TABLE public.email_audit(ws_id uuid,to_addresses text[],cc_addresses text[] DEFAULT '{}',bcc_addresses text[] DEFAULT '{}');
     CREATE TABLE public.email_blacklist(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),entry_type text,value text,reason text,created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp());
     CREATE TABLE private.external_user_monthly_reports(id uuid PRIMARY KEY,user_id uuid,report_approval_status text);
@@ -86,8 +87,8 @@ async function fixture() {
     CREATE FUNCTION public.has_workspace_permission(uuid,uuid,text) RETURNS boolean LANGUAGE sql AS $$ SELECT $2='${actor}'::uuid AND $1='${ws}'::uuid AND $3='admin' $$;
     INSERT INTO public.workspaces(id) VALUES ('${ws}'),('${otherWs}');
     INSERT INTO public.users VALUES ('${actor}'),('${guest}');
-    INSERT INTO public.workspace_secrets VALUES ('${ws}','email_blacklist_appeals','true');
-    INSERT INTO auth.users(id,email,email_confirmed_at) VALUES ('${recipient}','${email}',clock_timestamp()),('${guest}','other@example.com',clock_timestamp());
+    INSERT INTO public.workspace_secrets(ws_id,name,value) VALUES ('${ws}','email_blacklist_appeals','true');
+    INSERT INTO auth.users(id,email,email_confirmed_at) VALUES ('${recipient}','${email}',clock_timestamp()),('${guest}','other@example.com',clock_timestamp()),('${actor}','appeal-admin@internal.test',clock_timestamp());
   `);
   await db.exec(migration);
   assert.equal(
@@ -99,6 +100,15 @@ async function fixture() {
     [binding, reportBinding]
   );
   return db;
+}
+
+async function setFlagRows(db, flagRows) {
+  await db.exec('DELETE FROM public.workspace_secrets');
+  for (const { id, value, createdAt } of flagRows)
+    await db.query(
+      "INSERT INTO public.workspace_secrets(id,ws_id,name,value,created_at) VALUES ($1,$2,'email_blacklist_appeals',$3,$4)",
+      [id, ws, value, createdAt]
+    );
 }
 
 async function seed(db, address = email, reason = 'ses_hard_bounce') {
@@ -283,6 +293,7 @@ export {
   row,
   result,
   fixture,
+  setFlagRows,
   seed,
   providerStatus,
   request,

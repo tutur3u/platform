@@ -402,7 +402,13 @@ test('account deletion keeps the consent evidence and ends the grant', async () 
     assert.equal((await row(db, appeal.id)).recipient_id, recipient);
 
     await db.query('DELETE FROM auth.users WHERE id=$1', [recipient]);
-    await db.query('DELETE FROM public.users WHERE id=$1', [actor]);
+    // Account erasure removes the auth identity and keeps the public.users row.
+    await db.query('DELETE FROM auth.users WHERE id=$1', [actor]);
+    assert.equal(
+      (await db.query('SELECT id FROM public.users WHERE id=$1', [actor])).rows
+        .length,
+      1
+    );
 
     const kept = await row(db, appeal.id);
     assert.equal(kept.recipient_id, null);

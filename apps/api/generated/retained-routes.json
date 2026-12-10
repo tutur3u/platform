@@ -4584,7 +4584,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/email-appeals/route.ts",
-    "sourceSha256": "70c837b747c73e544672368988bca8150eb8f5726e422d111450a2e8c541c2d2",
+    "sourceSha256": "bfd277dbf67581cb5bfba022d41366cd36d0db18bed7086069acc8153c5acc97",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

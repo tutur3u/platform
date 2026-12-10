@@ -200,6 +200,31 @@ export async function bootstrapRecipientAppeal(
   } catch {
     suppression = { status: 'unknown', hardBounce: false };
   }
+  if (suppression.status === 'blocked') {
+    // A known block is recorded before the appeal ends: a changed provider
+    // status reblocks it. An unchanged one leaves it open, so it fails here.
+    try {
+      await dependencies.store.recordProviderStatus(
+        row.ws_id,
+        input.actorId,
+        row.email,
+        {
+          account_id: suppression.accountId,
+          region: suppression.region,
+          suppressed: true,
+          reason: suppression.hardBounce ? 'BOUNCE' : 'COMPLAINT',
+          provider_generation: suppression.generation,
+        }
+      );
+    } finally {
+      const current = parseRecipient(
+        await dependencies.store.recipientView(row.id, input.actorId)
+      );
+      if (current.status === 'verifying')
+        await dependencies.store.markDelivery(row.id, 'failed');
+    }
+    return { status: 'unavailable' };
+  }
   if (suppression.status !== 'eligible' || row.reason === 'manual') {
     await dependencies.store.markDelivery(row.id, 'failed');
     return { status: 'unavailable' };

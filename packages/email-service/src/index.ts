@@ -441,12 +441,19 @@ export async function createEmailServiceForWorkspace(
 }
 
 /**
+ * A Supabase client created with the service-role key. Workspace sends call
+ * `email_appeal_block_statuses`, which only the service role may execute. With
+ * any other client the suppression lookup fails and nothing is sent.
+ */
+export type ServiceRoleSupabaseClient = SupabaseClient<Database>;
+
+/**
  * Create an EmailService instance with explicit credentials.
  * Useful when credentials come from a different source.
  *
  * @param credentials Provider credentials
  * @param source Default sender information
- * @param supabase Supabase client for database operations
+ * @param supabase Service-role client; required for sends that name a workspace
  * @returns Configured EmailService instance
  */
 export function createEmailService(
@@ -457,7 +464,7 @@ export function createEmailService(
     secretAccessKey: string;
   },
   source: { name: string; email: string },
-  supabase: SupabaseClient<Database>
+  supabase: ServiceRoleSupabaseClient
 ): EmailService {
   const service = EmailService.create(credentials, source);
   service.setSupabaseClient(supabase);

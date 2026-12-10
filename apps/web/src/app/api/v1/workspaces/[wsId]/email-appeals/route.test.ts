@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   requireAppealAdmin: vi.fn(),
   refreshAppealInventory: vi.fn(),
+  refreshAppealRecipient: vi.fn(),
   listAppeals: vi.fn(),
   requestAppeal: vi.fn(),
 }));
@@ -13,6 +14,7 @@ vi.mock('@/lib/email-appeals/http', async (importOriginal) => ({
 }));
 vi.mock('@/lib/email-appeals/inventory', () => ({
   refreshAppealInventory: state.refreshAppealInventory,
+  refreshAppealRecipient: state.refreshAppealRecipient,
 }));
 vi.mock('@/lib/email-appeals/store', () => ({
   createAppealStore: vi.fn(),
@@ -92,22 +94,21 @@ describe('workspace appeal request route', () => {
     state.requestAppeal.mockResolvedValue({ status: 'waiting_recipient' });
   });
 
-  it.each(['unavailable', 'partial'])(
-    'creates no appeal when the provider check is %s',
-    async (outcome) => {
-      state.refreshAppealInventory.mockResolvedValue(outcome);
-      const response = await create();
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({
-        error: 'transport_unavailable',
-      });
-      expect(state.requestAppeal).not.toHaveBeenCalled();
-    }
-  );
+  it('creates no appeal when the address was not observed', async () => {
+    state.refreshAppealRecipient.mockResolvedValue('unavailable');
+    const response = await create();
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'transport_unavailable' });
+    expect(state.requestAppeal).not.toHaveBeenCalled();
+  });
 
-  it('creates the appeal after a complete provider check', async () => {
-    state.refreshAppealInventory.mockResolvedValue('checked');
+  it('creates the appeal after observing the requested address', async () => {
+    state.refreshAppealRecipient.mockResolvedValue('checked');
     expect((await create()).status).toBe(200);
+    expect(state.refreshAppealRecipient).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'blocked@example.com' })
+    );
+    expect(state.refreshAppealInventory).not.toHaveBeenCalled();
     expect(state.requestAppeal).toHaveBeenCalledTimes(1);
   });
 });

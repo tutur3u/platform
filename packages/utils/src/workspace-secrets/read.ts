@@ -54,11 +54,26 @@ export async function verifyHasSecrets(
   return allSecretsVerified;
 }
 
+/**
+ * The newest row for a name decides its value. Rows arrive newest first; rows
+ * created at the same instant are ordered by id, as the SQL flag checks order
+ * them.
+ */
 export function getSecret(
   secretName: string,
   secrets: WorkspaceSecret[]
 ): WorkspaceSecret | undefined {
-  return secrets.find(({ name }) => name === secretName);
+  let newest: WorkspaceSecret | undefined;
+  for (const secret of secrets) {
+    if (secret.name !== secretName) continue;
+    if (
+      !newest ||
+      (secret.created_at === newest.created_at &&
+        (secret.id ?? '') > (newest.id ?? ''))
+    )
+      newest = secret;
+  }
+  return newest;
 }
 
 export async function verifySecret({

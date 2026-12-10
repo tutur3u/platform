@@ -7,7 +7,10 @@ import {
   readAppealJson,
   requireAppealAdmin,
 } from '@/lib/email-appeals/http';
-import { refreshAppealInventory } from '@/lib/email-appeals/inventory';
+import {
+  refreshAppealInventory,
+  refreshAppealRecipient,
+} from '@/lib/email-appeals/inventory';
 import { requestAppeal } from '@/lib/email-appeals/service';
 import { createAppealStore, listAppeals } from '@/lib/email-appeals/store';
 
@@ -55,14 +58,12 @@ export async function POST(
     const access = await requireAppealAdmin(request, wsId);
     if (!access.ok) return access.response;
     // Bootstrap reblocks an appeal whose provider status it sees for the first
-    // time, so an appeal is only created after a complete check.
-    const providerInventory = await refreshAppealInventory({
+    // time, so an appeal is only created after this exact address is observed.
+    const observed = await refreshAppealRecipient({
       ...access,
-      search: body.data.email,
-      page: 1,
+      email: body.data.email,
     });
-    if (providerInventory !== 'checked')
-      throw new AppealError('transport_unavailable');
+    if (observed !== 'checked') throw new AppealError('transport_unavailable');
     return appealJson(
       await requestAppeal(
         { ...access, ...body.data },

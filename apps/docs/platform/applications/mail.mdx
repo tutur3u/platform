@@ -2202,6 +2202,21 @@ never appealable. While the flag rolls out, only freshly verified `@tuturuuu.com
 administrators who hold the workspace `admin` permission (or created the
 workspace) can list and initiate appeals.
 
+<Warning>
+  The two recipient pages are not yet present: the request page
+  (`/en/email-appeals/request`) and the confirmation page (`/en/email-appeals`).
+  The API routes exist and an accepted request returns the request page path, but
+  a recipient cannot finish the flow in a browser. Do not turn the flag on for any
+  workspace until both pages are routed.
+</Warning>
+
+The newest `email_blacklist_appeals` secret decides whether a workspace has the
+flag: newest by creation time, then by id for rows created at the same instant.
+The web routes and every database check apply this order. The rule is looser
+than treating any `true` row as on: one newer row with another value turns the
+flag off, including its bounce-history blocking and its grants, while older
+`true` rows remain.
+
 A workspace without the flag gets exactly the platform suppression answer:
 `email_appeal_block_statuses` returns the `get_email_block_statuses` result for it
 (`public.email_blacklist` entries and domain blocks only, no grants), so bounce
@@ -2218,8 +2233,10 @@ for the flag-off parity includes the pgTAP file
 the real schema.
 
 An administrator supplies a reason. An appeal is created only when the address
-has a provider status checked within the last ten minutes: the request route
-refreshes it and answers `transport_unavailable` unless that check completed, and
+has a provider status checked within the last ten minutes. The request route
+checks exactly the requested address (trimmed and lower-cased; a plus tag makes a
+different address), spending one inventory check, and answers
+`transport_unavailable` unless that address was observed.
 `email_appeal_request` enforces the same age. A provider status that changes
 afterwards still reblocks the appeal. The recipient opens the resulting shareable
 request page and signs in through an already confirmed identity matching the
@@ -2260,7 +2277,9 @@ suppression-deletion permission. No account-level suppression is removed.
 The adapter checks actual STS account identities, account health, sender/DKIM,
 configuration/pool mapping, and exact account suppression in both regions/accounts.
 An unknown/read error denies sending. A suppression in the recovery account stays
-blocked. Historical ordinary-account bounce/complaint suppression can only reach
+blocked: when bootstrap sees one, it records it, which reblocks the appeal, and
+sends nothing. An unreadable lookup is not recorded and only fails the appeal.
+Historical ordinary-account bounce/complaint suppression can only reach
 the recipient-initiated verification path. Hard bounces require bounded fresh DNS
 MX lookup; missing/Null MX fails. SMTP RCPT probing is excluded because it creates
 unsolicited traffic and cannot prove ownership. Local and provider generations,
@@ -2291,12 +2310,37 @@ checks pass. The bounded historical binding allowlist remains available after
 sending is stopped, allowing late complaints to revoke consent. Subscription confirmation
 is an operator provisioning step; the webhook never auto-fetches subscription URLs.
 
-### Account deletion
+`createEmailService` takes a service-role client. Sends that name a workspace call
+the appeal suppression RPC, which `anon` and `authenticated` cannot execute, and
+fail closed with any other client.
 
-Deleting an account never fails because of an appeal. The appeal and its events
-remain as consent evidence with the deleted recipient or administrator link
-cleared, and a grant without its recipient account no longer sends. Inventory
-budget reservations are removed with the administrator.
+### Account and workspace deletion
+
+Deleting an account never fails because of an appeal. Account erasure deletes the
+auth user and keeps the `public.users` row; foreign keys on the auth user then
+clear the recipient and administrator links and delete that administrator's
+inventory reservations. The appeal and its events remain as consent evidence, and
+a grant without its recipient account no longer sends.
+
+Deleting a workspace deletes its appeals and their events, with the feedback,
+provider status, report dispatch and reservation rows. This includes the
+single-member workspaces that self-service account deletion removes, so consent
+evidence lasts only as long as its workspace.
+
+### Stored address data
+
+Account erasure removes none of these values, and nothing prunes them by age.
+
+| Column in `private` | Form | Retained until |
+| --- | --- | --- |
+| `email_blacklist_appeals.email` | Plaintext address | The workspace is deleted |
+| `email_blacklist_appeals.email_hash` | First 16 hex characters of the address SHA-256 | The workspace is deleted |
+| `email_blacklist_appeals.reason` | Administrator free text, which may name the address | The workspace is deleted |
+| `email_blacklist_appeals.token_hash` | SHA-256 of a token; the signed token includes the address SHA-256 | The workspace is deleted |
+| `email_appeal_provider_status.email` | Plaintext address | The workspace is deleted |
+| `email_appeal_report_dispatches.email` | Plaintext address | The workspace is deleted |
+| `email_appeal_report_dispatches.content_hash` | SHA-256 of the message, recipients included | The workspace is deleted |
+| `email_bounce_complaints.email_hash` | First 16 hex characters of the address SHA-256, added by appeal feedback | Not tied to a workspace; appeals never delete it |
 
 ### Releasing a stuck appeal
 
@@ -2325,10 +2369,13 @@ INSERT INTO private.email_blacklist_appeal_events (appeal_id, outcome)
 SELECT id, 'operator_released' FROM released;
 ```
 
-The usual limits and cooldown still apply to the next request. If the released
-dispatch never recorded a provider message ID, later feedback for it is accepted
-only while its transport binding is still listed by the transport control or by
-another dispatch.
+The usual limits and cooldown still apply to the next request. The released
+dispatch keeps its feedback binding with no time limit, so a later bounce or
+complaint for it is accepted even after the transport configuration rotates,
+provided its SNS topic stays in `EMAIL_APPEAL_FEEDBACK_TOPIC_ARNS`. That feedback
+suppresses the address and reblocks any open appeal or grant for it. It never
+resends, reopens the released appeal or lifts a suppression. The webhook reads at
+most the 32 most recently used distinct bindings.
 
 ### Workspace report delivery
 

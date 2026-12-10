@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(19);
+select plan(29);
 
 select is(
   (select count(*)::integer
@@ -228,6 +228,92 @@ select is(
    where table_name = 'private.email_appeal_report_dispatches' and column_name = 'ws_id'),
   'c',
   'report dispatches follow their workspace'
+);
+
+select is(
+  (select count(*)::integer
+   from pg_catalog.pg_constraint c
+   where c.contype = 'f'
+     and c.confrelid = 'auth.users'::regclass
+     and c.conrelid in (
+       'private.email_blacklist_appeals'::regclass,
+       'private.email_appeal_inventory_reservations'::regclass
+     )),
+  3,
+  'the admin and recipient links follow the auth user'
+);
+
+-- Account erasure deletes the auth.users row and keeps public.users.
+insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at)
+values
+  ('f9000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'appeal-erased@example.com', now()),
+  ('f9000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'appeal-keeper@example.com', now());
+insert into public.users (id)
+values ('f9000000-0000-4000-8000-000000000001'), ('f9000000-0000-4000-8000-000000000002')
+on conflict (id) do nothing;
+insert into public.workspaces (id, name, creator_id)
+values ('f9000000-0000-4000-8000-0000000000a0', 'Appeal erasure probe', 'f9000000-0000-4000-8000-000000000002');
+insert into private.email_blacklist_appeals
+  (ws_id, actor_id, recipient_id, email, email_hash, reason, suppression, token_hash, status, confirmed_at)
+values
+  ('f9000000-0000-4000-8000-0000000000a0', 'f9000000-0000-4000-8000-000000000001',
+   'f9000000-0000-4000-8000-000000000001', 'appeal-erased@example.com', 'erasurehash',
+   'Account erasure probe row', '{}'::jsonb, repeat('f', 64), 'confirmed', now());
+insert into private.email_appeal_inventory_reservations (ws_id, actor_id)
+values ('f9000000-0000-4000-8000-0000000000a0', 'f9000000-0000-4000-8000-000000000001');
+
+select lives_ok(
+  $$delete from auth.users where id = 'f9000000-0000-4000-8000-000000000001'$$,
+  'erasing an account with appeal rows succeeds'
+);
+select ok(
+  exists (select 1 from public.users where id = 'f9000000-0000-4000-8000-000000000001'),
+  'account erasure keeps the public.users row'
+);
+select is(
+  (select count(*)::integer from private.email_blacklist_appeals
+   where ws_id = 'f9000000-0000-4000-8000-0000000000a0' and status = 'confirmed'),
+  1,
+  'the appeal stays as consent evidence'
+);
+select ok(
+  (select actor_id is null from private.email_blacklist_appeals
+   where ws_id = 'f9000000-0000-4000-8000-0000000000a0'),
+  'account erasure clears the admin link'
+);
+select ok(
+  (select recipient_id is null from private.email_blacklist_appeals
+   where ws_id = 'f9000000-0000-4000-8000-0000000000a0'),
+  'account erasure clears the recipient link'
+);
+select is(
+  (select count(*)::integer from private.email_appeal_inventory_reservations
+   where ws_id = 'f9000000-0000-4000-8000-0000000000a0'),
+  0,
+  'account erasure removes the inventory reservations'
+);
+
+set local role anon;
+select throws_ok(
+  $$select public.email_appeal_block_statuses(gen_random_uuid(), array['someone@example.com'])$$,
+  '42501',
+  null,
+  'anon cannot call the appeal suppression RPC'
+);
+reset role;
+set local role authenticated;
+select throws_ok(
+  $$select public.email_appeal_block_statuses(gen_random_uuid(), array['someone@example.com'])$$,
+  '42501',
+  null,
+  'authenticated cannot call the appeal suppression RPC'
+);
+reset role;
+
+select is(
+  private.workspace_secret_name_tier('email_blacklist_appeals'),
+  'config',
+  'the flag is config tier, so its value stays readable'
 );
 
 select * from finish();

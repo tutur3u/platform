@@ -579,7 +579,7 @@ INSERT INTO definer_added_later VALUES
   ('public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb)'),
   ('public.email_appeal_transport_binding()'),
   ('public.email_appeal_feedback_bindings()'),
-  ('public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer)'),
+  ('public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean)'),
   ('public.email_appeal_record_provider_status(uuid,uuid,text,jsonb)'),
   ('public.email_appeal_report_grant(uuid,text)'),
   ('public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid)'),
