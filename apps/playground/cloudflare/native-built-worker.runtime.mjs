@@ -79,7 +79,7 @@ test(
           secret: syntheticSecret,
         }),
     });
-    const launch = (patch = (bindings) => bindings) =>
+    const launch = (patch = (bindings) => bindings, localRegistry = registry) =>
       startWorker({
         config: join(scratch, relative(app, configPath)),
         envFiles: [envFile],
@@ -109,7 +109,7 @@ test(
           liveReload: false,
           generateTypes: false,
           enableContainers: false,
-          registry,
+          registry: localRegistry,
           server: { hostname: '127.0.0.1', port: 0 },
           inferOriginFromRoutes: false,
           routeRequestsByRoutes: false,
@@ -211,6 +211,36 @@ test(
           'cf-connecting-ip': '192.0.2.42',
         });
         assert.equal(response.status, 401);
+        assert.equal(egress.length, before);
+      }
+    );
+    await t.test(
+      'guard deadline expiry denies staff before identity egress',
+      async (context) => {
+        const expiryRegistry = join(scratch, 'expiry-registry');
+        await mkdir(expiryRegistry, { mode: 0o700 });
+        const delayedGuard = await startNativeAbuseGuard(
+          context,
+          { unstable_startWorker: startWorker },
+          expiryRegistry,
+          { firstBindingDelayMs: 1000 }
+        );
+        const delayedWorker = await launch(
+          (bindings) => ({ ...bindings, ...delayedGuard }),
+          expiryRegistry
+        );
+        context.after(() => delayedWorker.dispose());
+        await delayedWorker.ready;
+
+        const before = egress.length;
+        const response = await callAt(
+          await delayedWorker.url,
+          '/playground',
+          session(staff)
+        );
+        assert.equal(response.status, 503);
+        assert.equal(response.body, '');
+        assert.equal(response.headers['cache-control'], 'private, no-store');
         assert.equal(egress.length, before);
       }
     );
