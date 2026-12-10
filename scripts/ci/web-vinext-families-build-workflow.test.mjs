@@ -132,6 +132,13 @@ test('the build env is exactly the public variables, from vars', () => {
   assert.match(workflow, /web-vinext-seal\.mjs env-guard/u);
 });
 
+test('the sticky key revoke variable reaches the family build', () => {
+  assert.match(
+    workflow,
+    /^ {6}AI_BYOK_REVOKE_BINDING_ENABLED: \$\{\{ vars\.AI_BYOK_REVOKE_BINDING_ENABLED == 'true' && 'true' \|\| 'false' \}\}$/mu
+  );
+});
+
 test('actions are pinned to full commit SHAs', () => {
   const uses = [...workflow.matchAll(/^\s+(?:- )?uses: (\S+)/gmu)].map(
     (match) => match[1]

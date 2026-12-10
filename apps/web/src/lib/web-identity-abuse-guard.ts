@@ -88,7 +88,7 @@ export function resolveWebAiProviderBroker(): unknown {
   return readWebAiProviderRuntime().broker;
 }
 
-/** The revoke-only secrets binding, present whatever the flags say. */
+/** The revoke-only secrets binding; cloudflare.config.ts says when it exists. */
 export function resolveWebAiKeyRevoker(): AiKeyRevoker | null {
   try {
     return getCloudflareContext().env.WORKSPACE_AI_KEY_REVOKE ?? null;

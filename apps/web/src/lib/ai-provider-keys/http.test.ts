@@ -460,6 +460,23 @@ describe('ai provider keys route', () => {
     });
   });
 
+  it('refuses removal without the revoke binding and never falls back to the general one', async () => {
+    vi.stubEnv('AI_BYOK_ENABLED', 'false');
+    mocks.revoker = null;
+    mocks.webBinding = mocks.binding;
+
+    const response = await aiProviderKeysRoute('revoke')(
+      actions.revoke(),
+      params
+    );
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({
+      error: 'byok_unavailable',
+    });
+    expect(mocks.binding?.revokeAiProviderKey).not.toHaveBeenCalled();
+  });
+
   it('returns the broker save-admission refusal without scanning audit events', async () => {
     mocks.binding?.saveAiProviderKey?.mockResolvedValueOnce({
       status: 'rate_limited',

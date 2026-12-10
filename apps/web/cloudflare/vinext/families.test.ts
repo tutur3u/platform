@@ -121,19 +121,79 @@ describe('vinext route families', () => {
     }
   });
 
-  it('emits the general secrets binding only behind a flag and the revoke binding whatever the flags', async () => {
+  // The hosted publisher refuses a version whose binding names differ from the
+  // serving one, so a build with the workspace key variables off must match the
+  // serving set name for name.
+  it('adds no binding to any Worker with every workspace key variable off', async () => {
+    const everyWorker = [
+      'ABUSE_GUARD',
+      'ABUSE_GUARD_FAMILIES',
+      'ABUSE_GUARD_KEY_PEPPER',
+      'ADMIN_AI_PROVIDERS_ENABLED',
+      'APP_COORDINATION_TOKEN_DISABLE_SUPABASE_FALLBACK',
+      'ASSETS',
+      'IMAGES',
+      'MEET_CLASSROOM_LIMITS_ENABLED',
+      'MEET_PAID_TIER_HOSTING_ENABLED',
+      'NATIVE_INTEGRITY_STORE',
+      'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+      'NEXT_PUBLIC_SUPABASE_URL',
+      'ROOT_WORKSPACE_ID',
+      'SUPABASE_SECRET_KEY',
+      'SUPABASE_URL',
+      'TRUSTED_PROXY',
+      'TUTURUUU_APP_COORDINATION_SECRET',
+      'TUTURUUU_DEPLOY_ENV',
+      'TUTURUUU_SERVICE_NAME',
+    ];
+    try {
+      // `false` is what the build workflow passes for an unset variable.
+      for (const off of [undefined, 'false']) {
+        for (const family of ['', ...config.families.map(({ id }) => id)]) {
+          vi.resetModules();
+          vi.stubEnv('WEB_VINEXT_FAMILY', family);
+          vi.stubEnv('AI_BYOK_ENABLED', off);
+          vi.stubEnv('ADMIN_AI_PROVIDERS_ENABLED', off);
+          vi.stubEnv('AI_BYOK_REVOKE_BINDING_ENABLED', off);
+          vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+          vi.stubEnv('PLATFORM_DEPLOYMENT_STAMP', '');
+          const { default: web } = await import('../../cloudflare.config');
+          const emitted = Object.entries(web.worker.env)
+            .filter(([, binding]) => binding)
+            .map(([name]) => name);
+          const servesApiCore = !family || family === 'api-core';
+          const servesApiOps = !family || family === 'api-ops';
+          expect(emitted.sort(), family || 'unsplit').toEqual(
+            [
+              ...everyWorker,
+              ...(servesApiCore
+                ? ['CRON_CONTROL', 'MEET_REALTIME_TOKEN_SECRET']
+                : []),
+              ...(servesApiOps ? ['CHATGPT_FILES'] : []),
+            ].sort()
+          );
+        }
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('emits the secrets bindings only behind their variables', async () => {
     try {
       for (const family of ['', ...config.families.map(({ id }) => id)]) {
-        for (const [flag, adminFlag] of [
-          [undefined, undefined],
-          ['false', 'false'],
-          ['true', 'false'],
-          ['false', 'true'],
+        for (const [flag, adminFlag, sticky] of [
+          [undefined, undefined, undefined],
+          ['false', 'false', 'false'],
+          ['false', 'false', 'true'],
+          ['true', 'false', 'false'],
+          ['false', 'true', 'false'],
         ]) {
           vi.resetModules();
           vi.stubEnv('WEB_VINEXT_FAMILY', family);
           vi.stubEnv('AI_BYOK_ENABLED', flag);
           vi.stubEnv('ADMIN_AI_PROVIDERS_ENABLED', adminFlag);
+          vi.stubEnv('AI_BYOK_REVOKE_BINDING_ENABLED', sticky);
           const { default: config } = await import('../../cloudflare.config');
           const { env } = config.worker;
           if (flag === 'true') {
@@ -145,7 +205,8 @@ describe('vinext route families', () => {
             expect(env.AI_BYOK_ENABLED).toBeFalsy();
           }
           const servesKeys = !family || family === 'api-core';
-          if (servesKeys && (flag === 'true' || adminFlag === 'true')) {
+          const flagOn = flag === 'true' || adminFlag === 'true';
+          if (servesKeys && flagOn) {
             expect(env.WORKSPACE_SECRETS).toMatchObject({
               type: 'worker',
               worker: 'tuturuuu-workspace-secrets',
@@ -154,8 +215,8 @@ describe('vinext route families', () => {
           } else {
             expect(env.WORKSPACE_SECRETS).toBeFalsy();
           }
-          // Present with every flag off so a stored key can be revoked.
-          if (servesKeys) {
+          // The sticky variable alone keeps stored keys removable.
+          if (servesKeys && (flagOn || sticky === 'true')) {
             expect(env.WORKSPACE_AI_KEY_REVOKE).toMatchObject({
               type: 'worker',
               worker: 'tuturuuu-workspace-secrets',

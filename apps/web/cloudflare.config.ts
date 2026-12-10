@@ -7,6 +7,9 @@ import { bindings, defineConfig, defineWorker } from 'cf/config';
 const family = process.env.WEB_VINEXT_FAMILY?.trim();
 const byokEnabled = process.env.AI_BYOK_ENABLED === 'true';
 const providerAdminEnabled = process.env.ADMIN_AI_PROVIDERS_ENABLED === 'true';
+// Sticky: set at the first key rollout and left on when the flags go off.
+const keyRevokeBindingEnabled =
+  process.env.AI_BYOK_REVOKE_BINDING_ENABLED === 'true';
 // build-family.sh sets the build commit; the service-worker URL uses it as
 // its cache-buster.
 const deploymentStamp = process.env.PLATFORM_DEPLOYMENT_STAMP?.trim();
@@ -91,9 +94,11 @@ export default defineConfig({
           worker: 'tuturuuu-workspace-secrets',
           exportName: 'WebSecrets',
         }),
-      // Bound whatever the flags say, so a stored workspace key can always be
-      // removed. This entrypoint can do nothing else.
+      // Removes a stored workspace key and can do nothing else. The sticky
+      // variable keeps it bound with both flags off; with all three off the
+      // binding set is the same as a build without workspace keys.
       WORKSPACE_AI_KEY_REVOKE:
+        (byokEnabled || providerAdminEnabled || keyRevokeBindingEnabled) &&
         (!family || family === 'api-core') &&
         bindings.worker({
           worker: 'tuturuuu-workspace-secrets',

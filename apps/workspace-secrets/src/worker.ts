@@ -119,7 +119,8 @@ export class WebSecrets extends CallerEntrypoint {
 }
 
 /**
- * Web's binding for removing a workspace key, emitted whatever the flags say.
+ * Web's binding for removing a workspace key, which it can hold with both flags
+ * off.
  * It does not extend CallerEntrypoint: revoke is its whole RPC surface, with
  * the same user-actor rule as WebSecrets.
  */

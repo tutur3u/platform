@@ -301,8 +301,8 @@ async function handle(
       return byokUnavailable();
     }
 
-    // Revoke works even while BYOK is off, so a key can always be removed. It
-    // has its own binding: the general one is absent while both flags are off.
+    // Revoke is not gated on the rollout, so a key can be removed while BYOK is
+    // off. It uses only its own binding, never the general one.
     const revoker = resolveWebAiKeyRevoker();
     if (!revoker) return byokUnavailable();
     const result = await revoker.revokeAiProviderKey({
