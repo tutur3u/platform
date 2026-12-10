@@ -1,5 +1,5 @@
 -- Workspace suppression appeals: recipient-verified recovery of SES-suppressed addresses.
--- Rollback: apps/database/rollbacks/20261208130000_email_blacklist_appeals.rollback.sql
+-- Rollback: apps/database/rollbacks/20261211000100_email_blacklist_appeals.rollback.sql
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
