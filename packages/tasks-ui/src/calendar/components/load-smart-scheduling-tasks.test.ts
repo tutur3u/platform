@@ -73,20 +73,33 @@ describe('smart-scheduling workspace scope', () => {
     expect(h.client.rpc).not.toHaveBeenCalled();
     expect(h.client.from).not.toHaveBeenCalled();
   });
-  it('logs a failed scope lookup and omits scheduling tasks', async () => {
-    const h = harness();
-    using log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mocks.canReadWorkspaceTasks.mockRejectedValue(new Error('scope lookup'));
-    await expect(
-      loadSmartSchedulingTasks({
-        resolvedWsId: 'workspace',
-        userId: 'actor',
-      })
-    ).resolves.toEqual([]);
-    expect(log).toHaveBeenCalledOnce();
-    expect(h.client.rpc).not.toHaveBeenCalled();
-    expect(h.client.from).not.toHaveBeenCalled();
-  });
+  it.each([
+    [
+      {
+        code: '57014',
+        message: 'sensitive detail',
+        details: 'sensitive context',
+      },
+      '57014',
+    ],
+    [new Error('sensitive detail'), 'UNKNOWN_ERROR'],
+  ] as const)(
+    'logs a failed scope lookup and omits scheduling tasks (%s)',
+    async (error, code) => {
+      const h = harness();
+      using log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mocks.canReadWorkspaceTasks.mockRejectedValue(error);
+      await expect(
+        loadSmartSchedulingTasks({
+          resolvedWsId: 'workspace',
+          userId: 'actor',
+        })
+      ).resolves.toEqual([]);
+      expect(log).toHaveBeenCalledExactlyOnceWith(code);
+      expect(h.client.rpc).not.toHaveBeenCalled();
+      expect(h.client.from).not.toHaveBeenCalled();
+    }
+  );
 });
 describe('smart-scheduling server startup reads', () => {
   it('starts both enrichment reads after accessible IDs arrive, while list metadata is still unresolved', async () => {

@@ -35,29 +35,42 @@ export function internalCalendarFixture({
       if (q.get('id') !== `eq.${ROOT_WORKSPACE_ID}`)
         throw new Error('Expected the resolved root workspace');
       if (selected?.includes('workspace_members')) {
-        const members =
-          q.get('workspace_members.user_id') === `eq.${actorId}`
-            ? roster.filter((m) => m.user_id === actorId)
-            : roster;
-        const actorInner = selected.includes(
-          'workspace_members!inner(user_id)'
+        const embeds = Array.from(
+          selected.matchAll(
+            /(?:(\w+):)?(workspace_members)(!inner)?\((user_id)?\)/g
+          ),
+          ([, alias, relation, inner, field]) => ({
+            key: alias || 'workspace_members',
+            relation,
+            inner: !!inner,
+            field,
+            members: roster,
+          })
         );
-        const populationInner = selected.includes(
-          'populated:workspace_members!inner()'
-        );
-        if (
-          (actorInner && !members.length) ||
-          (populationInner && !roster.length)
-        )
+        // PostgREST resolves each filter to the first matching name or alias.
+        for (const [key, value] of q) {
+          if (!key.endsWith('.user_id')) continue;
+          const name = key.slice(0, -'.user_id'.length);
+          const embed = embeds.find(
+            (e) => e.key === name || e.relation === name
+          );
+          if (!embed || !value.startsWith('eq.'))
+            throw new Error('Unexpected membership filter');
+          embed.members = roster.filter((m) => m.user_id === value.slice(3));
+        }
+        if (embeds.some((e) => e.inner && !e.members.length))
           return Response.json(
             { code: 'PGRST116', message: 'No matching workspace' },
             { status: 406 }
           );
-        // PostgREST applies the configured max_rows to embedded resources too.
         return json({
           ...workspace,
           creator_id: creatorId,
-          workspace_members: members.slice(0, 1000),
+          ...Object.fromEntries(
+            embeds
+              .filter((e) => e.field)
+              .map((e) => [e.key, e.members.slice(0, 1000)])
+          ),
         });
       }
       if (selected === 'creator_id') return json({ creator_id: creatorId });
