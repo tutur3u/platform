@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { launcherHashes } = require('./sdk-rollout-engine');
 const { fingerprint } = require('./sdk-rollout-state');
-const { assertChildCompletes } = require('./sdk-rollout-test-support');
+const { assertRejectsFifo } = require('./sdk-rollout-test-support');
 
 // Launchers reject symlinks; supplier fingerprints record and resolve them.
 // Descriptor classification rejects special files without waiting on a FIFO.
@@ -40,16 +40,10 @@ test('launcher hashes reject a symlinked launcher without following it', (t) => 
 test('launcher hashes reject a FIFO launcher without blocking', (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/bun'));
-  assertChildCompletes(
-    `
-    const assert = require('node:assert/strict');
-    const { loadRollout } = require('./sdk-rollout-test-support');
-    assert.throws(
-      () => loadRollout('engine').launcherHashes(process.argv[1], { shims: ['bun'] }),
-      /Resource launchers must be regular files/
-    );
-  `,
-    [home]
+  assertRejectsFifo(
+    'engine',
+    (rollout) => rollout.launcherHashes(home, { shims: ['bun'] }),
+    /Resource launchers must be regular files/
   );
 });
 
@@ -77,15 +71,9 @@ test('fingerprint records a symlink and hashes its resolved target', (t) => {
 test('fingerprint rejects a FIFO without blocking', (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/pipe'));
-  assertChildCompletes(
-    `
-    const assert = require('node:assert/strict');
-    const { loadRollout } = require('./sdk-rollout-test-support');
-    assert.throws(
-      () => loadRollout('state').fingerprint(process.argv[1]),
-      /Unsupported supplier state/
-    );
-  `,
-    [home]
+  assertRejectsFifo(
+    'state',
+    (rollout) => rollout.fingerprint(home),
+    /Unsupported supplier state/
   );
 });
