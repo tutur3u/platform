@@ -91,12 +91,18 @@ export function isTransientDatabaseError(error: DatabaseErrorLike): boolean {
  * What may be logged about a database error: the SQLSTATE and a coarse kind.
  * Never the message (it can embed submitted values), details, hints or SQL.
  */
-export function summarizeDatabaseError(
-  error: { code?: string | null } | null | undefined
-) {
+export function summarizeDatabaseError(error: unknown) {
+  const code =
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string'
+      ? error.code
+      : null;
+
   return {
-    code: error?.code ?? null,
-    kind: isTransientDatabaseError(error) ? 'transient' : 'other',
+    code,
+    kind: isTransientDatabaseError({ code }) ? 'transient' : 'other',
   };
 }
 

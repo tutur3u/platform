@@ -10,7 +10,7 @@ import { NextResponse } from 'next/server';
 import * as z from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-import { assertWorkspaceApiKeysAccess } from './shared';
+import { assertWorkspaceApiKeysAccess, summarizeDatabaseError } from './shared';
 
 const ApiKeyCreateSchema = z.object({
   name: z.string().max(MAX_NAME_LENGTH).min(1),
@@ -100,7 +100,10 @@ export const GET = withSessionAuth<RouteParams>(
       const { data, error, count } = await queryBuilder;
 
       if (error) {
-        console.error(error);
+        console.error(
+          'Error fetching workspace API keys:',
+          summarizeDatabaseError(error)
+        );
         return NextResponse.json(
           { message: 'Error fetching workspace API configs' },
           { status: 500 }
@@ -133,7 +136,10 @@ export const GET = withSessionAuth<RouteParams>(
 
       return NextResponse.json(data ?? []);
     } catch (error) {
-      console.error('Error in GET workspace API keys:', error);
+      console.error(
+        'Error in GET workspace API keys:',
+        summarizeDatabaseError(error)
+      );
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }
@@ -183,7 +189,7 @@ export const POST = withSessionAuth<RouteParams>(
       });
 
       if (error) {
-        console.error('Error creating API key:', error);
+        console.error('Error creating API key:', summarizeDatabaseError(error));
         return NextResponse.json(
           { message: 'Error creating workspace API key' },
           { status: 500 }
@@ -196,7 +202,10 @@ export const POST = withSessionAuth<RouteParams>(
         prefix,
       });
     } catch (error) {
-      console.error('Error in POST workspace API keys:', error);
+      console.error(
+        'Error in POST workspace API keys:',
+        summarizeDatabaseError(error)
+      );
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }

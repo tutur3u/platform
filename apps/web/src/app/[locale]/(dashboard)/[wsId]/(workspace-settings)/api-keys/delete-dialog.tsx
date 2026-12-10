@@ -1,7 +1,6 @@
 'use client';
 
 import { AlertTriangle, Trash2 } from '@tuturuuu/icons';
-import type { WorkspaceApiKey } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
@@ -15,9 +14,10 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import type { ApiKeyTableRow } from './api-key-table-row';
 
 interface Props {
-  apiKey: WorkspaceApiKey;
+  apiKey: ApiKeyTableRow;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }

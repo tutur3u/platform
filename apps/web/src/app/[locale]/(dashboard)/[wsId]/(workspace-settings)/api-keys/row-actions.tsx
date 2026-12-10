@@ -7,7 +7,6 @@ import {
   RefreshCcw,
   Trash2,
 } from '@tuturuuu/icons';
-import type { WorkspaceApiKey } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
 import type { Row } from '@tuturuuu/ui/custom/tables/data-table';
 import {
@@ -21,12 +20,13 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import type { ApiKeyTableRow } from './api-key-table-row';
 import DeleteDialog from './delete-dialog';
 import ApiKeyEditDialog from './edit-dialog';
 import RotateDialog from './rotate-dialog';
 
 interface ApiKeyRowActionsProps {
-  row: Row<WorkspaceApiKey>;
+  row: Row<ApiKeyTableRow>;
 }
 
 export function ApiKeyRowActions({ row }: ApiKeyRowActionsProps) {

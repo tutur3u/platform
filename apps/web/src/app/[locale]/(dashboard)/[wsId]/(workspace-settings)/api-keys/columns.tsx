@@ -1,7 +1,6 @@
 'use client';
 
 import { Check, Copy } from '@tuturuuu/icons';
-import type { WorkspaceApiKey } from '@tuturuuu/types';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import type {
@@ -12,6 +11,7 @@ import { DataTableColumnHeader } from '@tuturuuu/ui/custom/tables/data-table-col
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import moment from 'moment';
 import { useState } from 'react';
+import type { ApiKeyTableRow } from './api-key-table-row';
 import { ApiKeyRowActions } from './row-actions';
 
 // Separate component for key prefix cell to handle React hooks correctly
@@ -51,7 +51,7 @@ function KeyPrefixCell({ t, prefix }: { t: any; prefix: string | null }) {
 export const apiKeyColumns = ({
   t,
   namespace,
-}: ColumnGeneratorOptions<WorkspaceApiKey>): ColumnDef<WorkspaceApiKey>[] => [
+}: ColumnGeneratorOptions<ApiKeyTableRow>): ColumnDef<ApiKeyTableRow>[] => [
   // {
   //   id: 'select',
   //   header: ({ table }) => (

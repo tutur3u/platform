@@ -121,7 +121,7 @@ export const GET = withSessionAuth<RouteParams>(
       }
 
       if (error) {
-        console.error('Error fetching API key:', error);
+        console.error('Error fetching API key:', summarizeDatabaseError(error));
         return NextResponse.json(
           { message: 'Error fetching workspace API key' },
           { status: 500 }
@@ -130,7 +130,10 @@ export const GET = withSessionAuth<RouteParams>(
 
       return NextResponse.json({ data });
     } catch (error) {
-      console.error('Error in GET workspace API key:', error);
+      console.error(
+        'Error in GET workspace API key:',
+        summarizeDatabaseError(error)
+      );
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }
@@ -177,7 +180,7 @@ export const PUT = withSessionAuth<RouteParams>(
         .maybeSingle();
 
       if (error) {
-        console.error('Error updating API key:', error);
+        console.error('Error updating API key:', summarizeDatabaseError(error));
         return NextResponse.json(
           { message: 'Error updating workspace API key' },
           { status: 500 }
@@ -190,7 +193,10 @@ export const PUT = withSessionAuth<RouteParams>(
 
       return NextResponse.json({ message: 'success' });
     } catch (error) {
-      console.error('Error in PUT workspace API key:', error);
+      console.error(
+        'Error in PUT workspace API key:',
+        summarizeDatabaseError(error)
+      );
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }

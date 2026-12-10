@@ -3,7 +3,6 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
-import type { WorkspaceApiKey } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
@@ -124,9 +123,10 @@ async function getApiKeys(
 
   const queryBuilder = sbAdmin
     .from('workspace_api_keys')
-    .select('*', {
-      count: 'exact',
-    })
+    .select(
+      'id, ws_id, name, description, key_prefix, role_id, expires_at, created_at, last_used_at',
+      { count: 'exact' }
+    )
     .eq('ws_id', wsId)
     .order('created_at', { ascending: false });
 
@@ -168,7 +168,7 @@ async function getApiKeys(
     }
   }
 
-  return { data, count } as { data: WorkspaceApiKey[]; count: number };
+  return { data: data ?? [], count };
 }
 
 async function getWorkspaceRoles(wsId: string) {

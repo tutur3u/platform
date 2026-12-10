@@ -11,7 +11,10 @@ import { NextResponse } from 'next/server';
 import * as z from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 
-import { assertWorkspaceApiKeysAccess } from '../../shared';
+import {
+  assertWorkspaceApiKeysAccess,
+  summarizeDatabaseError,
+} from '../../shared';
 
 const UsageLogsQuerySchema = z.object({
   page: z.string().max(MAX_LONG_TEXT_LENGTH).optional().default('1'),
@@ -124,7 +127,10 @@ export const GET = withSessionAuth<RouteParams>(
       const { data: logs, error: logsError, count } = await queryBuilder;
 
       if (logsError) {
-        console.error('Error fetching usage logs:', logsError);
+        console.error(
+          'Error fetching usage logs:',
+          summarizeDatabaseError(logsError)
+        );
         return NextResponse.json(
           { message: 'Error fetching usage logs' },
           { status: 500 }
@@ -198,7 +204,7 @@ export const GET = withSessionAuth<RouteParams>(
         stats,
       });
     } catch (error) {
-      console.error('Error in usage logs API:', error);
+      console.error('Error in usage logs API:', summarizeDatabaseError(error));
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }

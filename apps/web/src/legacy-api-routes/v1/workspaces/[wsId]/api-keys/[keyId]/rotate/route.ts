@@ -8,6 +8,7 @@ import { withSessionAuth } from '@/lib/api-auth';
 import {
   assertWorkspaceApiKeysAccess,
   rejectUnwritableApiKey,
+  summarizeDatabaseError,
 } from '../../shared';
 
 const paramsSchema = z.object({
@@ -62,7 +63,10 @@ export const POST = withSessionAuth<RouteParams>(
         .maybeSingle();
 
       if (updateError) {
-        console.error('Error rotating API key:', updateError);
+        console.error(
+          'Error rotating API key:',
+          summarizeDatabaseError(updateError)
+        );
         return NextResponse.json(
           { message: 'Error rotating API key' },
           { status: 500 }
@@ -92,7 +96,10 @@ export const POST = withSessionAuth<RouteParams>(
         }
       );
     } catch (error) {
-      console.error('Error in POST rotate API key:', error);
+      console.error(
+        'Error in POST rotate API key:',
+        summarizeDatabaseError(error)
+      );
       return NextResponse.json(
         { message: 'Internal server error' },
         { status: 500 }
