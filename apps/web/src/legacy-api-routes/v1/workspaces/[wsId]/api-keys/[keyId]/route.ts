@@ -13,6 +13,7 @@ import {
   assertWorkspaceApiKeysAccess,
   isApiKeyId,
   isTransientDatabaseError,
+  rejectUnwritableApiKey,
   summarizeDatabaseError,
 } from '../shared';
 
@@ -51,6 +52,14 @@ const SAFE_COLUMNS =
   'id, ws_id, name, description, key_prefix, role_id, last_used_at, expires_at, created_at, updated_at, created_by';
 
 const REVOKED_EXPIRES_AT = new Date(0).toISOString();
+
+/** Only DELETE sends this code: clients read it as proof the record is gone. */
+function deletedKeyAbsentResponse() {
+  return NextResponse.json(
+    { message: 'API key not found', code: 'WORKSPACE_API_KEY_NOT_FOUND' },
+    { status: 404 }
+  );
+}
 
 /** The key can no longer authenticate, but its row still exists. */
 function removalPendingResponse() {
@@ -160,17 +169,12 @@ export const PUT = withSessionAuth<RouteParams>(
       const { data: updatedKey, error } = await sbAdmin
         .from('workspace_api_keys')
         .update(data)
-        .select('id')
         .eq('id', id)
         .eq('ws_id', wsId)
+        // A key without a hash is revoked and must stay that way.
+        .not('key_hash', 'is', null)
+        .select('id')
         .maybeSingle();
-
-      if (!error && !updatedKey) {
-        return NextResponse.json(
-          { message: 'API key not found' },
-          { status: 404 }
-        );
-      }
 
       if (error) {
         console.error('Error updating API key:', error);
@@ -178,6 +182,10 @@ export const PUT = withSessionAuth<RouteParams>(
           { message: 'Error updating workspace API key' },
           { status: 500 }
         );
+      }
+
+      if (!updatedKey) {
+        return await rejectUnwritableApiKey(sbAdmin, { keyId: id, wsId });
       }
 
       return NextResponse.json({ message: 'success' });
@@ -221,12 +229,7 @@ export const DELETE = withSessionAuth<RouteParams>(
         .eq('ws_id', wsId)
         .maybeSingle();
 
-      if (!error && !deletedKey) {
-        return NextResponse.json(
-          { message: 'API key not found' },
-          { status: 404 }
-        );
-      }
+      if (!error && !deletedKey) return deletedKeyAbsentResponse();
 
       if (error) {
         console.error(
@@ -275,12 +278,7 @@ export const DELETE = withSessionAuth<RouteParams>(
           return revocationFailedResponse(error);
         }
 
-        if (!currentKey) {
-          return NextResponse.json(
-            { message: 'API key not found' },
-            { status: 404 }
-          );
-        }
+        if (!currentKey) return deletedKeyAbsentResponse();
 
         if (currentKey.key_hash === null) return removalPendingResponse();
 

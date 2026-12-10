@@ -22683,6 +22683,7 @@
     "key_generated_title": "API Key Generated Successfully",
     "key_generated_warning": "This is the only time you'll see this key. Make sure to copy it now and store it securely.",
     "key_prefix": "Key Prefix",
+    "key_revoked_message": "This key no longer works and cannot be changed. Create a new key to replace it.",
     "key_updated_successfully": "API key updated successfully",
     "last_used": "Last used",
     "method": "Method",
