@@ -41,6 +41,9 @@ function ticket(
 function socket(userId: string, role: CollaborationTicket['role']) {
   let attachment = {
     ticket: ticket(userId, role),
+    connectionId: userId,
+    windowAt: Date.now(),
+    messages: 0,
     presence: {
       userId: `presence-${userId}`,
       displayName: 'Person',
@@ -57,11 +60,14 @@ function socket(userId: string, role: CollaborationTicket['role']) {
     get attachment() {
       return attachment;
     },
-    deserializeAttachment: () => attachment,
+    deserializeAttachment: () => structuredClone(attachment),
     serializeAttachment: (value: typeof attachment) => {
-      attachment = value;
+      attachment = structuredClone(value);
     },
     send: (message: string) => sent.push(message),
+    close: () => {
+      throw new Error('Unexpected WebSocket close');
+    },
   };
 }
 
@@ -219,28 +225,69 @@ describe('collaboration access handoff', () => {
   });
 });
 
+function policyBody(
+  revision: number,
+  downgrade: string[],
+  viewerCursors: boolean
+) {
+  return JSON.stringify({ downgrade, viewerCursors, revision });
+}
+
 function accessRoom(
-  put: (key: string, value: { access: CollaborationAccess }) => Promise<void>
+  put: (key: string, value: { access: CollaborationAccess }) => Promise<void>,
+  onAccept?: (accepted: ReturnType<typeof socket>) => void
 ) {
   const owner = ticket(EDITOR, 'owner', 'access');
+  const secret = randomUUID();
   const sockets: ReturnType<typeof socket>[] = [];
   const room = new CollaborationRoomDurableObject(
     {
       storage: {
         get: async (key: string) => (key === 'metadata' ? owner : undefined),
         put,
+        getAlarm: async () => 1,
       },
       getWebSockets: () => [...sockets],
+      acceptWebSocket: (accepted: ReturnType<typeof socket>) => {
+        onAccept?.(accepted);
+        sockets.push(accepted);
+      },
       blockConcurrencyWhile: (run: () => Promise<void>) => run(),
     } as unknown as DurableObjectState,
     {
       COLLABORATION_ROOM: {} as DurableObjectNamespace,
-      MEET_REALTIME_TOKEN_SECRET: randomUUID(),
+      MEET_REALTIME_TOKEN_SECRET: secret,
     }
   );
+  function message(target: ReturnType<typeof socket>, message: unknown) {
+    return room.webSocketMessage(
+      target as unknown as WebSocket,
+      JSON.stringify(message)
+    );
+  }
   return {
     sockets,
-    push(body: BodyInit) {
+    message,
+    join(joinTicket: CollaborationTicket) {
+      return room.fetch(
+        new Request('https://realtime.test/collaboration', {
+          headers: {
+            Upgrade: 'websocket',
+            'x-collaboration-ticket': serializeJsonHeader(joinTicket),
+          },
+        })
+      );
+    },
+    refresh(
+      target: ReturnType<typeof socket>,
+      joinTicket: CollaborationTicket
+    ) {
+      return message(target, {
+        type: 'authenticate',
+        token: signRealtimePayload(joinTicket, secret),
+      });
+    },
+    push(body?: BodyInit) {
       return room.fetch(
         new Request('https://realtime.test/collaboration/access', {
           method: 'POST',
@@ -266,13 +313,9 @@ describe('concurrent collaboration access pushes', () => {
       }
       writes.push(snapshot);
     });
-    const first = room.push(
-      JSON.stringify({ downgrade: [EDITOR], viewerCursors: true, revision: 1 })
-    );
+    const first = room.push(policyBody(1, [EDITOR], true));
     await firstWrite.promise;
-    const second = room.push(
-      JSON.stringify({ downgrade: [KEPT], viewerCursors: false, revision: 2 })
-    );
+    const second = room.push(policyBody(2, [KEPT], false));
     try {
       await new Promise<void>((resolve) => setImmediate(resolve));
       expect(started).toBe(1);
@@ -303,13 +346,7 @@ describe('concurrent collaboration access pushes', () => {
             reading.resolve();
             await joined.promise;
             controller.enqueue(
-              new TextEncoder().encode(
-                JSON.stringify({
-                  downgrade: [EDITOR],
-                  viewerCursors: false,
-                  revision: 2,
-                })
-              )
+              new TextEncoder().encode(policyBody(2, [EDITOR], false))
             );
             controller.close();
           },
@@ -320,9 +357,7 @@ describe('concurrent collaboration access pushes', () => {
     await reading.promise;
     try {
       room.sockets.push(editor);
-      const newer = await room.push(
-        JSON.stringify({ downgrade: [KEPT], viewerCursors: true, revision: 3 })
-      );
+      const newer = await room.push(policyBody(3, [KEPT], true));
       expect(newer.status).toBe(200);
     } finally {
       joined.resolve();
@@ -338,6 +373,125 @@ describe('concurrent collaboration access pushes', () => {
       revokedAt: { [EDITOR]: expect.any(Number), [KEPT]: expect.any(Number) },
     });
   });
+});
+
+function roomWithPendingTicketPolicy(
+  onAccept?: (accepted: ReturnType<typeof socket>) => void
+) {
+  const policyWrite = Promise.withResolvers<void>();
+  const finishPolicy = Promise.withResolvers<void>();
+  const room = accessRoom(async (_key, { access }) => {
+    if (access.revision === 1) {
+      policyWrite.resolve();
+      await finishPolicy.promise;
+    }
+  }, onAccept);
+  const editorTicket = {
+    ...ticket(EDITOR, 'editor'),
+    viewerCursors: true,
+    accessRevision: 1,
+    iat: Date.now(),
+  };
+  return {
+    room,
+    editorTicket,
+    async revokeDuringPolicyWrite() {
+      try {
+        await policyWrite.promise;
+        return await (await room.push(policyBody(2, [EDITOR], false))).json();
+      } finally {
+        finishPolicy.resolve();
+      }
+    },
+  };
+}
+
+describe('collaboration ticket acceptance during revocation', () => {
+  it('accepts a join as viewer after a concurrent revocation during its policy write', async () => {
+    const acceptedRoles: string[] = [];
+    const { room, editorTicket, revokeDuringPolicyWrite } =
+      roomWithPendingTicketPolicy((accepted) => {
+        acceptedRoles.push(accepted.attachment.ticket.role);
+      });
+    const editor = socket(EDITOR, 'editor');
+    const nativePair = Object.getOwnPropertyDescriptor(
+      globalThis,
+      'WebSocketPair'
+    );
+    const NativeResponse = globalThis.Response;
+    Object.defineProperty(globalThis, 'WebSocketPair', {
+      configurable: true,
+      value: class {
+        0 = socket(EDITOR, 'editor');
+        1 = editor;
+      },
+    });
+    // Bun's Response does not support the Worker-only 101 upgrade response.
+    globalThis.Response = class extends NativeResponse {
+      constructor(body?: BodyInit | null, init?: ResponseInit) {
+        super(body, init?.status === 101 ? { ...init, status: 200 } : init);
+      }
+    };
+    try {
+      const joining = room.join(editorTicket);
+      expect(await revokeDuringPolicyWrite()).toEqual({ downgraded: 0 });
+      expect((await joining).ok).toBe(true);
+      expect(acceptedRoles).toEqual(['viewer']);
+      await room.message(editor, { type: 'update', update: 'AA==' });
+      expect(editor.sent).toContain(REJECTED_UPDATE);
+    } finally {
+      globalThis.Response = NativeResponse;
+      if (nativePair)
+        Object.defineProperty(globalThis, 'WebSocketPair', nativePair);
+      else Reflect.deleteProperty(globalThis, 'WebSocketPair');
+    }
+  });
+
+  it('keeps a live editor demoted when its pending refresh finishes', async () => {
+    const { room, editorTicket, revokeDuringPolicyWrite } =
+      roomWithPendingTicketPolicy();
+    const editor = socket(EDITOR, 'editor');
+    room.sockets.push(editor);
+
+    const refreshing = room.refresh(editor, editorTicket);
+    expect(await revokeDuringPolicyWrite()).toEqual({ downgraded: 1 });
+    await refreshing;
+    expect(editor.attachment.ticket.role).toBe('viewer');
+    await room.message(editor, { type: 'update', update: 'AA==' });
+    expect(editor.sent).toContain(REJECTED_UPDATE);
+  });
+});
+
+it('applies the next push after a failed access write', async () => {
+  const diskError = new Error('Injected storage write error');
+  const writes: CollaborationAccess[] = [];
+  const room = accessRoom(async (_key, { access }) => {
+    if (access.revision === 1) throw diskError;
+    writes.push(structuredClone(access));
+  });
+  const editor = socket(EDITOR, 'editor');
+  room.sockets.push(editor);
+
+  await expect(room.push(policyBody(1, [], true))).rejects.toBe(diskError);
+  const next = await room.push(policyBody(2, [EDITOR], false));
+  expect(next.status).toBe(200);
+  expect(await next.json()).toEqual({ downgraded: 1 });
+  expect(editor.attachment.ticket.role).toBe('viewer');
+  expect(writes).toMatchObject([{ revision: 2, viewerCursors: false }]);
+});
+
+it('returns 400 for an access push without a body', async () => {
+  const room = accessRoom(async () => {
+    throw new Error('An empty push cannot write access state');
+  });
+  expect((await room.push()).status).toBe(400);
+});
+
+it('accepts an 8192-byte access body and rejects 8193 bytes', async () => {
+  const room = accessRoom(async () => {});
+  const body = policyBody(1, [], true);
+  expect((await room.push(body.padEnd(8192))).status).toBe(200);
+  expect((await room.push(body.padEnd(8193))).status).toBe(413);
 });
 
 describe('viewer presence', () => {
