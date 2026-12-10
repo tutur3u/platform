@@ -306,6 +306,7 @@ export async function POST(request: Request, { params }: Params) {
   const scopeValidationResponse = await validateTutoringSessionScope({
     normalizedWsId,
     payload,
+    sbAdmin,
     supabase,
   });
   if (scopeValidationResponse) {
