@@ -5,8 +5,25 @@ import { readRegularFileSync } from '../safe-fs.js';
 
 export const BUILD_OUTPUT_PREFIX = '.cloudflare/output/v1/';
 
-export function assertBuildOutputAccount(buildRoot, accountId) {
-  if (!accountId) return;
+/**
+ * Checks the deployment account against the sealed v1 Build Output before a
+ * Cloudflare operation. Credentialed operations require a non-blank account
+ * (`required`, the default). An artifact that embeds no account skips only the
+ * comparison. Messages never include either account or any credential.
+ */
+export function assertBuildOutputAccount(
+  buildRoot,
+  accountId,
+  { required = true } = {}
+) {
+  const present = typeof accountId === 'string' && accountId.trim() !== '';
+  if (!present) {
+    assert.ok(
+      !required,
+      'CLOUDFLARE_ACCOUNT_ID is required for a credentialed Cloudflare publication'
+    );
+    return;
+  }
   const path = join(buildRoot, BUILD_OUTPUT_PREFIX, 'config.json');
   const config = JSON.parse(readRegularFileSync(path, { encoding: 'utf8' }));
   const embedded = config.settings?.accountId;
@@ -20,8 +37,14 @@ export function assertBuildOutputAccount(buildRoot, accountId) {
   );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url))
-  assertBuildOutputAccount(
-    process.argv[2] ?? '.',
-    process.env.CLOUDFLARE_ACCOUNT_ID
-  );
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    assertBuildOutputAccount(
+      process.argv[2] ?? '.',
+      process.env.CLOUDFLARE_ACCOUNT_ID
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
+}

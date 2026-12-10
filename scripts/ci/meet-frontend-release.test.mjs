@@ -56,6 +56,7 @@ function release(
     join(configDir, 'worker.config.json'),
     JSON.stringify({ name: worker, env: proposed })
   );
+  writeFileSync(join(build, '.cloudflare/output/v1/config.json'), '{}');
   writeFileSync(
     join(build, 'void-cf-receipt.json'),
     JSON.stringify({ worker, treeSha256: buildOutputTreeDigest(build) })
@@ -70,7 +71,8 @@ function release(
       return publishMeetFrontend(
         { build, message: 'source', expectedVersion },
         {
-          env,
+          // The upload is credentialed, so the account preflight needs one.
+          env: { CLOUDFLARE_ACCOUNT_ID: 'e'.repeat(32), ...env },
           sleep: () => {},
           log: (line) => logs.push(line),
           run: (_command, args) => {

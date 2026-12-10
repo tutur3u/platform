@@ -325,10 +325,14 @@ for (const [name, readback, error] of [
   });
 }
 
+// Publication is credentialed, so the account preflight needs an account.
+const PUBLISH_ACCOUNT = 'c'.repeat(32);
+
 function buildDir(migrationTag) {
   const build = mkdtempSync(join(tmpdir(), 'void-cf-publisher-'));
   const dir = join(build, '.cloudflare/output/v1/workers/default');
   mkdirSync(dir, { recursive: true });
+  writeFileSync(join(build, '.cloudflare/output/v1/config.json'), '{}');
   writeFileSync(join(dir, 'worker.config.json'), JSON.stringify(workerConfig));
   writeFileSync(
     join(build, 'void-cf-receipt.json'),
@@ -345,6 +349,7 @@ test('publish uploads without traffic and proves the version', () => {
   const build = buildDir('live-v1');
   try {
     const deps = fakeCf({ serving: V1, live: live() });
+    deps.env = { CLOUDFLARE_ACCOUNT_ID: PUBLISH_ACCOUNT };
     assert.deepEqual(
       publish({ build, worker: 'app', message: 'sha', strict: true }, deps),
       {
@@ -368,7 +373,10 @@ test('publish surfaces cf stdout from a failed upload, redacted', () => {
   try {
     const deps = fakeCf({ serving: V1, live: live() });
     const fake = deps.exec;
-    deps.env = { CLOUDFLARE_API_TOKEN: token };
+    deps.env = {
+      CLOUDFLARE_ACCOUNT_ID: PUBLISH_ACCOUNT,
+      CLOUDFLARE_API_TOKEN: token,
+    };
     deps.exec = (bin, args, options) => {
       if (args.join(' ').includes('workers versions create'))
         throw Object.assign(new Error('Command failed: cf'), {
@@ -414,6 +422,7 @@ test('publish refuses a pending tag migration before uploading', () => {
   const build = buildDir('live-v2');
   try {
     const deps = fakeCf({ serving: V1, live: live() });
+    deps.env = { CLOUDFLARE_ACCOUNT_ID: PUBLISH_ACCOUNT };
     assert.throws(
       () => publish({ build, worker: 'app', message: 'sha' }, deps),
       /pending Durable Object migration/
@@ -598,4 +607,22 @@ test('a per-call cf timeout comes from the caller, clamped to its bounds', () =>
   assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '0' }), 1);
   assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '-5' }), 1);
   assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '600001' }), 600000);
+});
+
+test('publish refuses before reading the Worker when no account is set', () => {
+  const build = buildDir('live-v1');
+  try {
+    for (const account of [undefined, '', '  ']) {
+      const deps = fakeCf({ serving: V1, live: live() });
+      deps.env =
+        account === undefined ? {} : { CLOUDFLARE_ACCOUNT_ID: account };
+      assert.throws(
+        () => publish({ build, worker: 'app', message: 'sha' }, deps),
+        /CLOUDFLARE_ACCOUNT_ID is required/u
+      );
+      assert.deepEqual(deps.calls, []);
+    }
+  } finally {
+    rmSync(build, { recursive: true, force: true });
+  }
 });

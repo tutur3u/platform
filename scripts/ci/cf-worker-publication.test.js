@@ -5,25 +5,36 @@ const {
   readWorkflow,
 } = require('./workflow-yaml-test-helper');
 
-test('workflows that seal or verify Worker output watch the seal helper', () => {
-  const helper = 'scripts/ci/cf-build-output-tree.mjs';
+// The seal helper, the receipt parser and the account preflight decide what a
+// publication uploads and whether it may proceed.
+const PUBLICATION_INPUTS = [
+  'scripts/ci/cf-build-output-tree.mjs',
+  'scripts/ci/cf-publication-command.mjs',
+  'scripts/ci/cf-build-output-account.mjs',
+];
+
+test('workflows that seal, verify or publish Worker output watch the publication inputs', () => {
   const callers =
-    /scripts\/ci\/(?:cf-build-output-tree|gateway-cf-publication|tasks-cf-upload|void-cf-output|void-cf-publisher)\.mjs\b/u;
+    /scripts\/ci\/(?:cf-build-output-(?:tree|account)|cf-publication-command|gateway-cf-publication|meet-frontend-release|tasks-cf-upload|void-cf-output|void-cf-publisher|wave1-cf-publisher)\.mjs\b/u;
   let checked = 0;
   for (const [file, workflow] of Object.entries(readAllWorkflows())) {
-    if (
-      !Object.values(workflow.jobs ?? {}).some((job) =>
-        job.steps?.some((step) => callers.test(step.run ?? ''))
-      )
-    )
-      continue;
-    for (const event of ['pull_request', 'push']) {
+    const filters = ['pull_request', 'push'].flatMap((event) => {
       const paths = workflow.on?.[event]?.paths;
-      if (!paths) continue;
-      assert.ok(
-        paths.includes(helper),
-        `${file} ${event} must watch ${helper}`
-      );
+      return paths ? [[event, paths]] : [];
+    });
+    const publishes = Object.values(workflow.jobs ?? {}).some((job) =>
+      job.steps?.some((step) => callers.test(step.run ?? ''))
+    );
+    const watchesSibling = filters.some(([, paths]) =>
+      paths.some((path) => PUBLICATION_INPUTS.includes(path))
+    );
+    if (!publishes && !watchesSibling) continue;
+    for (const [event, paths] of filters) {
+      for (const input of PUBLICATION_INPUTS)
+        assert.ok(
+          paths.includes(input),
+          `${file} ${event} must watch ${input}`
+        );
       checked++;
     }
   }

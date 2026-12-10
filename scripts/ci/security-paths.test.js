@@ -307,3 +307,20 @@ test('camel-case Rls filenames remain database-sensitive', () => {
     !result.categories.some(({ category }) => category === 'rls-database')
   );
 });
+
+test('Cloudflare publication preflight modules need CI review and full scans', () => {
+  for (const filePath of [
+    'scripts/ci/cf-build-output-tree.mjs',
+    'scripts/ci/cf-publication-command.mjs',
+    'scripts/ci/cf-build-output-account.mjs',
+  ]) {
+    assert.deepEqual(categoriesOf([filePath]), ['ci'], filePath);
+    assert.equal(ownerForPath(filePath), 'ci-cd', filePath);
+    const scope = classifyScope([filePath]);
+    assert.equal(scope.workflows, true, filePath);
+    assert.ok(
+      scope.codeqlLanguages.includes('javascript-typescript'),
+      filePath
+    );
+  }
+});

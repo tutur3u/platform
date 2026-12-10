@@ -74,8 +74,12 @@ where a retained Wrangler config or publisher requires it. Wrangler 4.163.0 or
 later is required when cf delegates a build to Wrangler.
 
 The root of a v1 artifact records the account under `settings.accountId`.
-The publish preflight compares an embedded account with the deployment
-environment without logging either value. CI verifies the emitted Worker,
+Every credentialed publication requires a non-blank `CLOUDFLARE_ACCOUNT_ID`;
+the preflight (`scripts/ci/cf-build-output-account.mjs`) refuses an unset,
+empty or whitespace-only value. It compares an embedded account with that value
+without logging either one. An artifact without an embedded account skips only
+the comparison. An uncredentialed dry run compares a supplied account and needs
+none otherwise. CI verifies the emitted Worker,
 resolves a partial manifest against regular bundle files, and checks artifact
 identity and inventory before publication. Preserve an existing traffic split
 until its rollout is authorized.

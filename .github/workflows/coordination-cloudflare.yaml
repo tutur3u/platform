@@ -11,6 +11,8 @@ on:
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/coordination.json'
       - 'tuturuuu.ci.ts'
   push:
@@ -21,6 +23,8 @@ on:
       - 'bun.lock'
       - '.github/workflows/coordination-cloudflare.yaml'
       - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'

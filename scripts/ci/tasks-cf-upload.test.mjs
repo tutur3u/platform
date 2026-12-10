@@ -67,6 +67,12 @@ function tasksArtifact() {
 }
 
 /** A cf fake whose uploaded version carries exactly the Build Output env. */
+// The upload is credentialed, so the account preflight needs an account.
+const UPLOAD_ENV = {
+  CF_BIN: 'cf-fixture',
+  CLOUDFLARE_ACCOUNT_ID: 'd'.repeat(32),
+};
+
 function fakeCf({ serving = V1, live = latestBindings() } = {}) {
   const calls = [];
   let uploaded;
@@ -183,7 +189,7 @@ test('uploads the sealed artifact through cf without moving traffic', async () =
         servingVersion: V1,
         latestBindings: latestBindings(),
         sourceSha: SHA,
-        env: { CF_BIN: 'cf-fixture' },
+        env: UPLOAD_ENV,
       },
       { exec: deps.exec, sleep: () => {}, onUploaded: (id) => uploads.push(id) }
     );
@@ -236,7 +242,7 @@ test('refuses when the serving version moved during the upload', async () => {
           servingVersion: '33333333-3333-4333-8333-333333333333',
           latestBindings: latestBindings(),
           sourceSha: SHA,
-          env: { CF_BIN: 'cf-fixture' },
+          env: UPLOAD_ENV,
         },
         { exec: deps.exec, sleep: () => {} }
       ),
@@ -378,7 +384,7 @@ test('a secret added on the latest undeployed version is accepted as inherited',
         servingVersion: V1,
         latestBindings: latest,
         sourceSha: SHA,
-        env: { CF_BIN: 'cf-fixture' },
+        env: UPLOAD_ENV,
       },
       { exec, sleep: () => {} }
     );
@@ -535,7 +541,7 @@ test('a stale latest is not the candidate: the upload-returned id is used and it
         latestBindings: stale,
         varBindings: latestBindings(),
         sourceSha: SHA,
-        env: { CF_BIN: 'cf-fixture' },
+        env: UPLOAD_ENV,
       },
       { exec: deps.exec, sleep: () => {} }
     );
@@ -570,7 +576,7 @@ test('an upload that returns no version id fails closed', async () => {
           servingVersion: V1,
           latestBindings: latestBindings(),
           sourceSha: SHA,
-          env: { CF_BIN: 'cf-fixture' },
+          env: UPLOAD_ENV,
         },
         { exec, sleep: () => {} }
       ),

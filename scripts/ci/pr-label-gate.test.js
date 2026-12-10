@@ -143,28 +143,33 @@ const PROTECTED_TRIGGERS = {
   'workspace-cloudflare.yaml': '9708b26510aea8f6',
 };
 
-const sealHelper = 'scripts/ci/cf-build-output-tree.mjs';
+// The seal helper, receipt parser and account preflight gate every publish.
+const PUBLICATION_INPUTS = [
+  'scripts/ci/cf-build-output-tree.mjs',
+  'scripts/ci/cf-publication-command.mjs',
+  'scripts/ci/cf-build-output-account.mjs',
+];
 const EXTRA_PROTECTED_INPUTS = {
   'ai-cloudflare.yaml': ['scripts/ci/ai-cutover-smoke.mjs'],
-  'api-cloudflare.yaml': [sealHelper],
+  'api-cloudflare.yaml': PUBLICATION_INPUTS,
   // The registry check must run for a Web API handler pushed straight to
   // main, which the pull-request trigger never sees.
   'api-worker.yaml': ['apps/web/src/app/api/**'],
   'cms-cloudflare.yaml': ['scripts/ci/cms-cutover-smoke.mjs'],
   'contacts-cloudflare.yaml': ['scripts/ci/contacts-native-artifact.test.py'],
-  'coordination-cloudflare.yaml': [sealHelper],
-  'cron-control-cloudflare.yaml': [sealHelper],
-  'deploy-coordinator-cloudflare.yaml': [sealHelper],
-  'devbox-control-cloudflare.yaml': [sealHelper],
+  'coordination-cloudflare.yaml': PUBLICATION_INPUTS,
+  'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
+  'deploy-coordinator-cloudflare.yaml': PUBLICATION_INPUTS,
+  'devbox-control-cloudflare.yaml': PUBLICATION_INPUTS,
   'finance-cloudflare.yaml': ['scripts/ci/finance-cutover-*'],
   'mastermind-cloudflare.yaml': [
     'apps/web/src/lib/mastermind/fleet/**',
-    sealHelper,
+    ...PUBLICATION_INPUTS,
   ],
   'gateway-cloudflare.yaml': [
     'scripts/ci/gateway-cf-traffic.mjs',
     'scripts/ci/void-cf-publisher.mjs',
-    sealHelper,
+    ...PUBLICATION_INPUTS,
   ],
   'mail-calendar-tasks-builds.yaml': [
     'scripts/ci/tasks-cf-upload*',
@@ -173,16 +178,16 @@ const EXTRA_PROTECTED_INPUTS = {
     'scripts/ci/void-cf-*',
     'scripts/ci/wave1-cf-output.mjs',
     'scripts/ci/cf-build-output-publisher.mjs',
-    sealHelper,
+    ...PUBLICATION_INPUTS,
   ],
-  'meet-cloudflare.yaml': [sealHelper],
+  'meet-cloudflare.yaml': PUBLICATION_INPUTS,
   'mobile.yaml': [
     'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
     'packages/ui/src/sorbet.css',
   ],
-  'status-api-cloudflare.yaml': [sealHelper],
-  'turbo-cache-cloudflare.yaml': [sealHelper],
-  'worlds-cloudflare.yaml': [sealHelper],
+  'status-api-cloudflare.yaml': PUBLICATION_INPUTS,
+  'turbo-cache-cloudflare.yaml': PUBLICATION_INPUTS,
+  'worlds-cloudflare.yaml': PUBLICATION_INPUTS,
 };
 
 function assertProtectedTriggers(file, on) {

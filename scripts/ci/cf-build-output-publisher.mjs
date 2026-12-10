@@ -649,7 +649,8 @@ export function runCfPrebuilt({
     workerName,
   });
   const cwd = resolve(appRoot);
-  assertBuildOutputAccount(cwd, accountId);
+  // A dry run carries no credential, so it compares only a supplied account.
+  assertBuildOutputAccount(cwd, accountId, { required: !dryRun });
   if (dryRun) assert.equal(cfToken, undefined);
   const stdio = dryRun ? ['ignore', 'pipe', 'pipe'] : 'pipe';
   const encoding = dryRun ? undefined : 'utf8';
