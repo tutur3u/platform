@@ -1,13 +1,9 @@
 #!/usr/bin/env node
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { REVIEWED_PUBLIC_ROUTES } = require('./security-route-public-allowlist');
-const {
-  digest,
-  matchesReviewedSignedIn,
-  REVIEWED_SIGNED_IN_ROUTES,
-} = require('./security-route-reviewed-signed-in');
 const { everyMethodIsGuarded } = require('./security-route-verified-guards');
 const {
   codeOnly,
@@ -244,6 +240,9 @@ function routeIsGuarded(root, file, source, depth = 0) {
   });
 }
 
+function digest(source) {
+  return crypto.createHash('sha256').update(source).digest('hex');
+}
 function matchesPin(root, file, pinned) {
   const absolute = path.join(root, file);
   return (
@@ -251,7 +250,7 @@ function matchesPin(root, file, pinned) {
     digest(fs.readFileSync(absolute, 'utf8')) === pinned
   );
 }
-function scanInventory(root = process.cwd()) {
+function inventory(root = process.cwd()) {
   const files = execFileSync(
     'git',
     [
@@ -264,46 +263,22 @@ function scanInventory(root = process.cwd()) {
   )
     .trim()
     .split('\n');
-  const entries = [];
-  let reviewedSignedInCount = 0;
-  const now = Date.now();
-  for (const file of files) {
-    if (
-      !/^apps\/(?!backend\/|tanstack-web\/)[^/]+\/src\/(?:app\/api\/|legacy-api-routes\/).*\/route\.[cm]?[jt]sx?$/.test(
+  return files
+    .filter((file) =>
+      /^apps\/(?!backend\/|tanstack-web\/)[^/]+\/src\/(?:app\/api\/|legacy-api-routes\/).*\/route\.[cm]?[jt]sx?$/.test(
         file
       )
-    ) {
-      continue;
-    }
-    const contents = fs.readFileSync(path.join(root, file));
-    const source = contents.toString('utf8');
-    if (Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, file)) {
-      if (
-        matchesReviewedSignedIn(
-          root,
-          file,
-          contents,
-          REVIEWED_SIGNED_IN_ROUTES[file],
-          now
-        )
-      ) {
-        reviewedSignedInCount++;
-        continue;
-      }
-    } else if (routeIsGuarded(root, file, source)) {
-      continue;
-    }
-    entries.push({ file, digest: digest(source) });
-  }
-  return { entries, reviewedSignedInCount };
-}
-function inventory(root) {
-  return scanInventory(root).entries;
+    )
+    .flatMap((file) => {
+      const source = fs.readFileSync(path.join(root, file), 'utf8');
+      return routeIsGuarded(root, file, source)
+        ? []
+        : [{ file, digest: digest(source) }];
+    });
 }
 function newFindings(entries, baseline) {
   return entries.filter(
     (entry) =>
-      Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, entry.file) ||
       !baseline.some(
         (old) => old.file === entry.file && old.digest === entry.digest
       )
@@ -321,20 +296,11 @@ if (require.main === module) {
       );
     }
     const baselinePath = path.join(__dirname, 'security-route-baseline.json');
-    const { entries, reviewedSignedInCount } = scanInventory();
-    console.log(
-      `Route permission inventory: ${reviewedSignedInCount} reviewed-signed-in.`
-    );
+    const entries = inventory();
     if (output === '--write-baseline') {
-      const baselineEntries = entries.filter(
-        ({ file }) => !Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, file)
-      );
-      fs.writeFileSync(
-        baselinePath,
-        `${JSON.stringify(baselineEntries, null, 2)}\n`
-      );
+      fs.writeFileSync(baselinePath, `${JSON.stringify(entries, null, 2)}\n`);
       console.log(
-        `Route permission baseline: ${baselineEntries.length} entries written.`
+        `Route permission baseline: ${entries.length} entries written.`
       );
       return;
     }

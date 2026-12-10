@@ -245,7 +245,7 @@
       "upskii": "Upskii"
     },
     "production": "Live production",
-    "productionUnknown": "Production version not tracked yet",
+    "productionUnknown": "Production SHA unavailable",
     "productsSubtitle": "Commits and roadmap progress by product.",
     "productsTitle": "Product activity",
     "pulls": "{count} merged PRs",

@@ -122,9 +122,8 @@ function mergeFacts(store: LedgerStore, facts: readonly LedgerFact[]) {
 /**
  * Advances the ledger toward `head` by at most `budget` commit pages. Every
  * page is stored with the walk's next page in one write, so an interrupted run
- * loses at most the page in flight. A resumed walk ends at the head it pinned,
- * so a second walk then covers the commits main gained since. Returns whether
- * the ledger now reaches `head`; the caller publishes a snapshot only then.
+ * loses at most the page in flight. Returns whether the ledger now reaches the
+ * head; the caller publishes a snapshot only then.
  */
 export async function advanceLedger(
   { store, commit }: LedgerContext,
@@ -135,7 +134,6 @@ export async function advanceLedger(
 ): Promise<{ complete: boolean; pages: number }> {
   const meta = readMeta(store);
   if (!meta.walk && meta.head === head) return { complete: true, pages: 0 };
-  let reached = meta.head;
   let walk: LedgerWalk = meta.walk ?? {
     target: head,
     since,
@@ -160,13 +158,13 @@ export async function advanceLedger(
       !/rel="next"/.test(reply.headers.get('link') ?? '');
     const next: LedgerMeta = done
       ? { head: walk.target, walk: null }
-      : { head: reached, walk: { ...walk, page: walk.page + 1 } };
+      : { head: meta.head, walk: { ...walk, page: walk.page + 1 } };
     const written = commit(() => {
       mergeFacts(store, facts);
       store.put(META, next);
     });
     if (!written) throw new Error('Refresh slot superseded');
-    if (done && walk.target === head) return { complete: true, pages };
+    if (done) return { complete: true, pages };
     // Stop with the cursor stored while a few core requests remain, instead
     // of spending the last ones and being refused mid-run.
     const remaining = Number(reply.headers.get('x-ratelimit-remaining'));
@@ -175,10 +173,7 @@ export async function advanceLedger(
       remaining <= LOW_QUOTA
     )
       return { complete: false, pages };
-    if (done) {
-      reached = walk.target;
-      walk = { target: head, since, page: 1, stop: reached };
-    } else walk = next.walk as LedgerWalk;
+    walk = next.walk as LedgerWalk;
   }
   return { complete: false, pages: budget };
 }

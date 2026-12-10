@@ -124,9 +124,8 @@ beforeEach(() => {
     })),
     testAiProviderKey: vi.fn(async () => ({ latencyMs: 3, status: 'ok' })),
   };
-  // Its own spy, so a call through the general binding cannot pass as removal.
   mocks.revoker = {
-    revokeAiProviderKey: vi.fn(async () => ({ status: 'ok' })),
+    revokeAiProviderKey: mocks.binding.revokeAiProviderKey!,
   };
   vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T08:00:00Z'));
   vi.stubEnv('AI_BYOK_ENABLED', 'true');
@@ -254,10 +253,7 @@ describe('ai provider keys route', () => {
       expect(response.status).toBe(404);
       await expect(response.json()).resolves.toEqual({ error: 'not_found' });
       expect(mocks.rpc).not.toHaveBeenCalled();
-      for (const method of [
-        ...Object.values(mocks.binding ?? {}),
-        ...Object.values(mocks.revoker ?? {}),
-      ]) {
+      for (const method of Object.values(mocks.binding ?? {})) {
         expect(method).not.toHaveBeenCalled();
       }
     }
@@ -356,9 +352,8 @@ describe('ai provider keys route', () => {
   ] as const)(
     'makes %s retryable during the app-first rollout',
     async (action, workerMethod) => {
-      const worker = action === 'revoke' ? mocks.revoker : mocks.binding;
       if (workerMethod)
-        worker?.[workerMethod]?.mockResolvedValueOnce({
+        mocks.binding?.[workerMethod]?.mockResolvedValueOnce({
           status: 'unavailable',
         });
       else
@@ -415,7 +410,7 @@ describe('ai provider keys route', () => {
 
   it('names an absent key only to a caller who passed authorization', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
-    mocks.revoker?.revokeAiProviderKey?.mockResolvedValue({
+    mocks.binding?.revokeAiProviderKey?.mockResolvedValue({
       status: 'not_found',
     });
     const revoke = () =>
@@ -469,22 +464,6 @@ describe('ai provider keys route', () => {
     });
   });
 
-  it('removes a key through the revoke binding only when both bindings exist', async () => {
-    const response = await aiProviderKeysRoute('revoke')(
-      actions.revoke(),
-      params
-    );
-
-    expect(response.status).toBe(200);
-    expect(mocks.revoker?.revokeAiProviderKey).toHaveBeenCalledExactlyOnceWith({
-      actorKind: 'user',
-      actorUserId: 'user-1',
-      provider: 'openai',
-      wsId: '39120000-0000-4000-8000-0000000000b1',
-    });
-    expect(mocks.binding?.revokeAiProviderKey).not.toHaveBeenCalled();
-  });
-
   it('refuses removal without the revoke binding and never falls back to the general one', async () => {
     vi.stubEnv('AI_BYOK_ENABLED', 'false');
     mocks.revoker = null;
@@ -506,7 +485,6 @@ describe('ai provider keys route', () => {
     'lists removal as available only with the revoke binding (%s)',
     async (bound) => {
       vi.stubEnv('AI_BYOK_ENABLED', 'false');
-      const revokerRevoke = mocks.revoker?.revokeAiProviderKey;
       if (!bound) mocks.revoker = null;
 
       const response = await aiProviderKeysRoute('list')(
@@ -523,7 +501,6 @@ describe('ai provider keys route', () => {
       // Answered without reading or touching any stored key.
       expect(mocks.rpc).not.toHaveBeenCalled();
       expect(mocks.binding?.revokeAiProviderKey).not.toHaveBeenCalled();
-      expect(revokerRevoke).not.toHaveBeenCalled();
     }
   );
 

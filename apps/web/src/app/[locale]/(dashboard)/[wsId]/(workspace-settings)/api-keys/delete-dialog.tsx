@@ -1,10 +1,6 @@
 'use client';
 
 import { AlertTriangle, Trash2 } from '@tuturuuu/icons';
-import {
-  deleteWorkspaceApiKey,
-  InternalApiError,
-} from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
@@ -26,6 +22,17 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
+// Only the delete handler's own answer proves the record is gone. A routing or
+// proxy 404 says nothing about the key.
+async function isKeyAbsent(res: Response) {
+  if (res.status !== 404) return false;
+  const body = await res
+    .clone()
+    .json()
+    .catch(() => null);
+  return body?.code === 'WORKSPACE_API_KEY_NOT_FOUND';
+}
+
 export default function DeleteDialog({ apiKey, open, onOpenChange }: Props) {
   const t = useTranslations('ws-api-keys');
   const router = useRouter();
@@ -37,39 +44,48 @@ export default function DeleteDialog({ apiKey, open, onOpenChange }: Props) {
     onOpenChange(nextOpen);
   };
 
-  const finishDelete = () => {
-    toast.success(t('delete_success'));
-    handleOpenChange(false);
-    router.refresh();
-  };
-
   const handleDelete = async () => {
     setIsDeleting(true);
 
     try {
-      const result = await deleteWorkspaceApiKey(apiKey.ws_id, apiKey.id);
-      if (result.revoked) {
+      const res = await fetch(
+        `/api/v1/workspaces/${apiKey.ws_id}/api-keys/${apiKey.id}`,
+        {
+          method: 'DELETE',
+        }
+      );
+
+      // 202: the key no longer works, but its record is not removed yet.
+      if (res.status === 202) {
         setRemovalPending(true);
         toast.warning(t('delete_pending_title'));
         router.refresh();
+      } else if (res.ok || (removalPending && (await isKeyAbsent(res)))) {
+        toast.success(t('delete_success'));
+        handleOpenChange(false);
+        router.refresh();
       } else {
-        finishDelete();
-      }
-    } catch (error) {
-      const apiError: InternalApiError | null =
-        error instanceof InternalApiError ? error : null;
-      // Only the delete handler's coded absence confirms removal on retry.
-      if (
-        removalPending &&
-        apiError?.status === 404 &&
-        apiError.code === 'WORKSPACE_API_KEY_NOT_FOUND'
-      ) {
-        finishDelete();
-      } else {
+        let errorMessage = t('common.error');
+        try {
+          const errorData = await res.json();
+          errorMessage = errorData.message || errorMessage;
+        } catch {
+          // If JSON parsing fails, try to get text response
+          try {
+            const errorText = await res.text();
+            errorMessage = errorText.trim() || `HTTP ${res.status}`;
+          } catch {
+            errorMessage = `HTTP ${res.status}`;
+          }
+        }
         toast.error(t('delete_failed'), {
-          description: apiError?.message ?? t('common.error'),
+          description: errorMessage,
         });
       }
+    } catch (_) {
+      toast.error(t('delete_failed'), {
+        description: t('common.error'),
+      });
     } finally {
       setIsDeleting(false);
     }

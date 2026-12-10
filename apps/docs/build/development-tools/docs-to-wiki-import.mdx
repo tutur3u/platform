@@ -103,11 +103,8 @@ for explicit reconciliation. Treat renames as a move and redirect decision
 and removals as an explicit archive or unpublish decision. Stable no-op
 retries preserve revisions. Space manager access means a dry run plus digest
 check alone cannot prevent concurrent editing. Use an exclusive write window
-for the pilot. A repeat sync can update changed content when the staged file
-carries the destination page's exported `page_id` and current `revision`.
-Preserve those fields only after reconciling the export with the last-applied
-digest. Use `--overwrite` only for a deliberate, reviewed replacement.
-Archived destinations still require explicit `--unarchive`.
+for the pilot. Establish server-side expected-revision checks before allowing
+automated sync to run alongside editors.
 
 Generate parent-first directories with at most 200 Markdown files per
 invocation. Use explicit slug and parent front matter. Respect the 1,000,000-byte page
@@ -115,11 +112,8 @@ body cap and the CLI's 8 MiB serialized JSON request limit. Preview each
 directory with `ttr wiki import SPACE STAGED_DIR --workspace ROOT_WS_ID --json`.
 Review the complete plan, then repeat with `--apply` on the same immutable
 staging output after target revalidation. Record the per-page receipts and
-reconcile partial results before retrying. The import applies sequentially.
-Changed pages without a current exported revision are refused unless you
-choose `--overwrite`. Identical live content reports `unchanged`. An
-exported page that has moved within the destination space is refused at
-its old path, even if that path is vacant.
+reconcile partial results before retrying. The import applies sequentially
+and omits `base_revision`. The database treats identical content as unchanged.
 Re-export and dry run again to prove convergence.
 [CLI import:160](https://github.com/tutur3u/platform/blob/4e3709499d/packages/sdk/src/cli/wiki.ts#L160-L181),
 [CLI directory and batching:20](https://github.com/tutur3u/platform/blob/4e3709499d/packages/sdk/src/cli/wiki-files.ts#L20-L87),
@@ -184,20 +178,7 @@ visibility. Eligible `build/` and `reference/` pages and in-scope Section B
 pages go to `developer-docs` with Restricted visibility. Section C and
 explicitly held directories stay out of both spaces. Unclassified pages
 and eligible pages changed since the classification base require review.
-An internal run emits neither audience tags nor public share settings.
-
-A public run (`--mode public --approved FILE`) tags files `audience: public`
-only when the approval status is `APPROVED`. A staging run with
-`--allow-unapproved-staging` tags every file `audience: draft` and marks the
-manifest `publishable: false`. When the approval names a `cohortFile`
-(relative to the approval file), its SHA-256 must equal `cohortSha256` or the
-run stops. Each manifest page lists `presortMatches`, the names of the
-default-internal rules its source matches; re-read any approved page with a
-match before importing.
-
-Never import staging output (`publishable: false`) into the live `public-docs`
-space. The `audience` tag is only a front matter marker: the public reader serves
-every page that is not archived.
+The converter emits neither audience tags nor public share settings.
 
 A held or unresolved destination blocks the source page. Links from
 Workspace pages to Restricted pages also block. The converter repeats

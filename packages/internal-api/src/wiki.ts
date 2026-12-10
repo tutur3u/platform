@@ -47,8 +47,6 @@ export interface WikiPageDetail extends WikiPageSummary {
   redirected_from?: string;
 }
 
-type WikiWriteProtection = { overwrite: boolean; unarchive: boolean };
-
 export interface WikiPagePut {
   path: string;
   title: string;
@@ -58,28 +56,19 @@ export interface WikiPagePut {
   message?: string | undefined;
   agent_label?: string | undefined;
   base_revision?: number | undefined;
-  base_page_id?: string | undefined;
   create_parents?: boolean | undefined;
-  protection?: WikiWriteProtection | undefined;
 }
 
 export interface WikiPutResult {
   path: string;
   status: 'created' | 'updated' | 'unchanged' | 'conflict' | 'parent_missing';
-  reason?:
-    | 'archived'
-    | 'base_revision_required'
-    | 'revision_mismatch'
-    | 'page_mismatch'
-    | 'path_exists';
   page_id: string | null;
   revision: number | null;
 }
 
 export interface WikiImport {
   dry_run?: boolean | undefined;
-  protection?: WikiWriteProtection | undefined;
-  pages: Omit<WikiPagePut, 'protection'>[];
+  pages: Omit<WikiPagePut, 'base_revision'>[];
 }
 
 export interface WikiSpaceCreate {
@@ -92,7 +81,6 @@ export interface WikiSpaceCreate {
 
 export type WikiSpaceUpdate = Partial<Omit<WikiSpaceCreate, 'slug'>> & {
   share_link?: boolean | undefined;
-  share_link_if_missing?: true | undefined;
 };
 
 export type WikiActivityPage = WikiPageSummary & { space_slug: string };
@@ -250,21 +238,12 @@ export function workspaceWiki(
     movePage: (
       space: string,
       path: string,
-      payload: {
-        to_path: string;
-        base_revision: number;
-        expected_page_id?: string;
-      }
+      payload: { to_path: string; base_revision: number }
     ) =>
       json<{ status: 'moved'; path: string }>(`${spacePath(space)}/page/move`, {
         ...mutation('POST', payload),
         query: { path },
       }),
-    previewArchive: (space: string, path: string, cursor?: string) =>
-      json<{ paths: string[]; next_cursor: string | null }>(
-        `${spacePath(space)}/pages`,
-        { query: { archive_path: path, cursor } }
-      ),
     archivePage: (space: string, path: string) =>
       json<{ archived: number }>(`${spacePath(space)}/page/archive`, {
         method: 'POST',
@@ -293,12 +272,7 @@ export function workspaceWiki(
     restorePage: (
       space: string,
       path: string,
-      payload: {
-        revision: number;
-        base_revision: number;
-        require_live?: true;
-        expected_page_id?: string;
-      }
+      payload: { revision: number; base_revision: number }
     ) =>
       putResult(`${spacePath(space)}/page/restore`, {
         ...mutation('POST', payload),

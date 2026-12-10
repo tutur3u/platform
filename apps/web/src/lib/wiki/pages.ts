@@ -4,13 +4,13 @@ import {
   type WikiPagePut,
   type WikiPageSummary,
   type WikiPutResult,
+  type WikiPutStatus,
+  wikiExcerpt,
+  wikiLinkIndex,
   wikiSearchColumns,
   wikiSourcePathSchema,
 } from '@tuturuuu/wiki-core/source';
 import { type WikiPageRow, type WikiSpaceRow, wikiDb } from './db';
-import { createMissingWikiParents, saveWikiPage } from './page-save';
-import { putProtectedWikiPage } from './protected-put';
-import { wikiParentPaths } from './write-protection';
 
 export const summaryColumns =
   'id, path, title, icon, position, revision, excerpt, updated_at' as const;
@@ -85,52 +85,47 @@ export async function putWikiPage(
   space: Pick<WikiSpaceRow, 'id' | 'slug'>,
   input: WikiPagePut,
   actorId: string,
-  {
-    createOnly = false,
-    requireLivePageId,
-  }: {
-    createOnly?: boolean;
-    requireLivePageId?: string;
-  } = {}
+  { createOnly = false }: { createOnly?: boolean } = {}
 ): Promise<WikiPutResult> {
   const db = await wikiDb();
-  if (requireLivePageId) {
-    const { data: current, error } = await db
-      .from('wiki_pages')
-      .select('id, revision, archived_at')
-      .eq('id', requireLivePageId)
-      .eq('space_id', space.id)
-      .eq('path', input.path)
-      .maybeSingle();
-    if (error) fail('restore target lookup', error);
-    if (
-      !current ||
-      current.archived_at !== null ||
-      current.revision !== input.base_revision
-    ) {
-      const reason = !current
-        ? 'page_mismatch'
-        : current.archived_at !== null
-          ? 'archived'
-          : 'revision_mismatch';
-      const refusal = {
-        path: input.path,
-        status: 'conflict',
-        reason,
-        page_id: current?.id ?? null,
-        revision: current?.revision ?? null,
-      } as const;
-      return refusal;
-    }
-  }
   const { search_title, search_body } = wikiSearchColumns(
     input.title,
     input.body
   );
-  return saveWikiPage(db, space, input, actorId, createOnly, {
-    search_title,
-    search_body,
+  const { data, error } = await db.rpc('wiki_put_page', {
+    p_space_id: space.id,
+    p_path: input.path,
+    p_title: input.title.trim(),
+    p_body_md: input.body,
+    p_excerpt: wikiExcerpt(input.body, 380),
+    p_search_title: search_title.slice(0, 400),
+    p_search_body: search_body,
+    p_icon: input.icon ?? null,
+    p_position: input.position ?? null,
+    p_base_revision: input.base_revision ?? null,
+    p_message: input.message ?? null,
+    p_agent_label: input.agent_label ?? null,
+    p_actor: actorId,
+    p_links: wikiLinkIndex(input.body, space.slug),
+    ...(createOnly && { p_create_only: true }),
   });
+  // A simultaneous insert at an absent path can violate the unique key.
+  if (error?.code === '23505') {
+    return {
+      path: input.path,
+      status: 'conflict',
+      page_id: null,
+      revision: null,
+    };
+  }
+  const row = data?.[0];
+  if (error || !row) fail('page save', error);
+  return {
+    path: input.path,
+    status: row.status as WikiPutStatus,
+    page_id: row.page_id,
+    revision: row.revision,
+  };
 }
 
 /**
@@ -142,19 +137,39 @@ export async function putWikiPageWithParents(
   input: WikiPagePut,
   actorId: string
 ): Promise<WikiPutResult> {
-  if (input.protection)
-    return putProtectedWikiPage(space, input, actorId, input.protection);
   const first = await putWikiPage(space, input, actorId);
   if (first.status !== 'parent_missing' || !input.create_parents) return first;
+  const segments = input.path.split('/');
+  const ancestors = segments
+    .slice(1)
+    .map((_, index) => segments.slice(0, index + 1).join('/'));
   const db = await wikiDb();
-  const blocked = await createMissingWikiParents(
-    db,
-    space,
-    wikiParentPaths(input.path),
-    actorId
-  );
-  if (blocked) return { ...first, status: blocked };
-  return saveWikiPage(db, space, input, actorId, false);
+  const { data: existing, error } = await db
+    .from('wiki_pages')
+    .select('path, archived_at')
+    .eq('space_id', space.id)
+    .in('path', ancestors);
+  if (error) fail('parent lookup', error);
+  if (existing.some((page) => page.archived_at !== null)) return first;
+  const live = new Set(existing.map((page) => page.path));
+  for (const [index, path] of ancestors.entries()) {
+    if (live.has(path)) continue;
+    const slug = segments[index] ?? path;
+    const title = slug
+      .replace(/-/g, ' ')
+      .replace(/^./, (c) => c.toUpperCase())
+      .slice(0, 200)
+      .trimEnd();
+    const result = await putWikiPage(
+      space,
+      { path, title, body: '', message: 'Created as a parent page' },
+      actorId,
+      { createOnly: true }
+    );
+    if (result.status === 'parent_missing' || result.status === 'conflict')
+      return { ...first, status: result.status };
+  }
+  return putWikiPage(space, { ...input, create_parents: false }, actorId);
 }
 
 /** Archives a page and its subtree. */

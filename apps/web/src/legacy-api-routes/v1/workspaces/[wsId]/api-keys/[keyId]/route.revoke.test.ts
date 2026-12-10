@@ -27,7 +27,6 @@ vi.mock('@/lib/api-auth', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  isWorkspaceUuidLiteral: (wsId: string) => wsId === WS_ID,
   normalizeWorkspaceId: async (wsId: string) => wsId,
 }));
 

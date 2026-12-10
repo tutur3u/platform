@@ -245,7 +245,7 @@
       "upskii": "Upskii"
     },
     "production": "Production đang chạy",
-    "productionUnknown": "Chưa theo dõi phiên bản production",
+    "productionUnknown": "Chưa xác minh được SHA production",
     "productsSubtitle": "Commit và tiến độ theo từng sản phẩm.",
     "productsTitle": "Hoạt động sản phẩm",
     "pulls": "{count} PR đã hợp nhất",

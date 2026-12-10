@@ -13,7 +13,6 @@ import {
   loadWikiSpaceRoles,
   type WikiWorkspaceViewer,
   wikiSpaceAccessFor,
-  withPublishGrant,
 } from './access';
 import { type WikiSpaceRow, wikiDb } from './db';
 import { WikiHttpError } from './http';
@@ -48,7 +47,7 @@ export async function listReadableWikiSpaces(
     for (const space of spaces) {
       const access = wikiSpaceAccessFor(
         space,
-        await withPublishGrant(viewer, space),
+        viewer,
         roles.get(space.id) ?? null
       );
       if (access.canRead) readable.push({ space, access });
@@ -108,7 +107,7 @@ export async function createWikiSpace(
 
 export async function updateWikiSpace(
   spaceId: string,
-  { share_link, share_link_if_missing, ...input }: WikiSpaceUpdate
+  { share_link, ...input }: WikiSpaceUpdate
 ) {
   const leavingPublic =
     input.visibility !== undefined && input.visibility !== 'public';
@@ -133,23 +132,9 @@ export async function updateWikiSpace(
   // Bind link issuance to visibility in the same write as token rotation.
   if (share_link && input.visibility === undefined)
     update.eq('visibility', 'public');
-  if (share_link_if_missing) update.is('share_token', null);
 
   const { data, error } = await update.select('*').maybeSingle();
   if (error) throw error;
-  if (!data && share_link_if_missing) {
-    const { data: existing, error: lookupError } = await db
-      .from('wiki_spaces')
-      .select('id')
-      .eq('id', spaceId)
-      .eq('visibility', 'public')
-      .is('archived_at', null)
-      .not('share_token', 'is', null)
-      .maybeSingle();
-    if (lookupError) throw lookupError;
-    if (existing)
-      throw new WikiHttpError(409, 'Wiki share link already exists');
-  }
   if (!data) throw new WikiHttpError(409, 'Wiki space sharing state changed');
   return data;
 }

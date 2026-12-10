@@ -246,7 +246,6 @@ describe('ttr wiki HTTP and filesystem integration', () => {
     ]);
     expect(JSON.parse(String(transport.mock.calls[2]?.[1]?.body))).toEqual({
       dry_run: false,
-      protection: { overwrite: false, unarchive: false },
       pages: [
         {
           path: 'ops',

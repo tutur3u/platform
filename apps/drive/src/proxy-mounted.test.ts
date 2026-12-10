@@ -3,24 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authProxy: vi.fn(),
-  clearSupabaseAuthCookies: vi.fn(),
   consumeVerifyTokenRequest: vi.fn(),
   getCurrentUserDefaultWorkspace: vi.fn(),
   guardApiProxyRequest: vi.fn(),
   hasSupabaseCookie: vi.fn(),
   mountedAuth: vi.fn(),
-  preserveMfaRecoveryCookies: vi.fn(),
-  propagateAuthCookies: vi.fn(),
   refreshAppSessionForRequest: vi.fn(),
   resolveSession: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/auth/app-session', async (actual) => ({
   ...(await actual<typeof import('@tuturuuu/auth/app-session')>()),
-  clearSupabaseAuthCookies: (request: NextRequest, response: NextResponse) => {
-    mocks.clearSupabaseAuthCookies(request, response);
-    return response;
-  },
+  clearSupabaseAuthCookies: (_request: NextRequest, response: NextResponse) =>
+    response,
   getAppSessionClaimsFromRequest: () => null,
   hasSupportedSupabaseAuthCookie: () => mocks.hasSupabaseCookie(),
   hasWebAppSessionTokenFromRequest: () => false,
@@ -40,16 +35,7 @@ vi.mock('@tuturuuu/auth/proxy', async (actual) => ({
     resolveSession: mocks.resolveSession,
   }),
   getRequestHeadersWithResponseCookies: () => new Headers(),
-  preserveMfaRecoveryCookies: (
-    request: NextRequest,
-    response: NextResponse
-  ) => {
-    mocks.preserveMfaRecoveryCookies(request, response);
-    return response;
-  },
-  propagateAuthCookies: (
-    ...args: Parameters<typeof mocks.propagateAuthCookies>
-  ) => mocks.propagateAuthCookies(...args),
+  propagateAuthCookies: vi.fn(),
   refreshAppSessionForRequest: (
     ...args: Parameters<typeof mocks.refreshAppSessionForRequest>
   ) => mocks.refreshAppSessionForRequest(...args),
@@ -163,85 +149,6 @@ describe('Drive proxy on the tuturuuu.com/drive mount', () => {
 
     expect(response.status).toBeGreaterThanOrEqual(400);
     expect(mocks.guardApiProxyRequest).not.toHaveBeenCalled();
-  });
-
-  const sharedCookie = { cookie: 'sb-test-auth-token=shared' };
-  const subdomain = (path: string) =>
-    new NextRequest(`https://drive.tuturuuu.com${path}`, {
-      headers: sharedCookie,
-    });
-
-  it('passes mounted /api/auth/* through without touching cookies', async () => {
-    const response = await proxy(
-      based('/api/auth/logout', { headers: sharedCookie })
-    );
-
-    expect(response.status).toBe(200);
-    expect(response.headers.getSetCookie()).toEqual([]);
-    expect(mocks.clearSupabaseAuthCookies).not.toHaveBeenCalled();
-    expect(mocks.resolveSession).not.toHaveBeenCalled();
-    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
-  });
-
-  it('answers a mounted session failure without clearing cookies', async () => {
-    mocks.resolveSession.mockResolvedValueOnce({
-      ok: false,
-      error: 'Shared session unavailable',
-    });
-
-    const response = await proxy(
-      based('/api/v1/drive', { headers: sharedCookie })
-    );
-
-    expect(response.status).toBe(401);
-    expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.getSetCookie()).toEqual([]);
-    expect(mocks.clearSupabaseAuthCookies).not.toHaveBeenCalled();
-  });
-
-  it('keeps a rewritten session cookie and drops deletions on a guarded mounted response', async () => {
-    mocks.guardApiProxyRequest.mockResolvedValueOnce(
-      NextResponse.json({ error: 'Too many requests' }, { status: 429 })
-    );
-    // Stands in for the real copy, which the module mock replaces.
-    mocks.propagateAuthCookies.mockImplementationOnce(
-      (_source: NextResponse, target: NextResponse) => {
-        target.headers.append('set-cookie', 'sb-test-auth-token=new; Path=/');
-        target.headers.append('set-cookie', 'sb-other-auth-token=; Max-Age=0');
-      }
-    );
-
-    const response = await proxy(
-      based('/api/v1/drive', { headers: sharedCookie })
-    );
-
-    expect(response.status).toBe(429);
-    expect(response.headers.getSetCookie()).toEqual([
-      'sb-test-auth-token=new; Path=/',
-    ]);
-    expect(mocks.preserveMfaRecoveryCookies).not.toHaveBeenCalled();
-    expect(mocks.clearSupabaseAuthCookies).not.toHaveBeenCalled();
-  });
-
-  it('keeps clearing stale cookies on subdomain /api/auth/* requests', async () => {
-    await proxy(subdomain('/api/auth/logout'));
-
-    expect(mocks.clearSupabaseAuthCookies).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the cookie cleanup on a guarded subdomain response', async () => {
-    mocks.refreshAppSessionForRequest.mockResolvedValueOnce({
-      ok: true,
-      response: NextResponse.next(),
-    });
-    mocks.guardApiProxyRequest.mockResolvedValueOnce(
-      NextResponse.json({ error: 'Too many requests' }, { status: 429 })
-    );
-
-    const response = await proxy(subdomain('/api/v1/drive'));
-
-    expect(response.status).toBe(429);
-    expect(mocks.preserveMfaRecoveryCookies).toHaveBeenCalledOnce();
   });
 
   it('keeps the subdomain on the Drive app-session refresh', async () => {

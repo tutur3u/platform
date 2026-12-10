@@ -66,7 +66,6 @@ describe('ttr wiki', () => {
       title: 'Runbook',
       createParents: true,
       message: 'Add checklist',
-      protection: { overwrite: false, unarchive: false },
     });
     expect(parse(['get', 'guide', 'operations/runbook', '--md'])).toMatchObject(
       { markdown: true }
@@ -180,36 +179,6 @@ describe('ttr wiki transfer limits', () => {
         MAX_WIKI_IMPORT_BYTES
       );
       expect(wikiImportSchema.safeParse(payload).success).toBe(true);
-    }
-  });
-
-  it('reserves space to turn off parent creation in an import chunk', () => {
-    const page = {
-      path: 'guide',
-      title: 'Guide',
-      body: '\u0001'.repeat(600_000),
-      create_parents: true,
-    };
-    const child = { ...page, path: 'guide/child' };
-    const input = { dry_run: false, pages: [page, child] };
-    const remaining = MAX_WIKI_IMPORT_BYTES - wikiJsonByteLength(input);
-    child.body +=
-      '\u0001'.repeat(Math.floor(remaining / 6)) + 'x'.repeat(remaining % 6);
-    expect(wikiJsonByteLength(input)).toBe(MAX_WIKI_IMPORT_BYTES);
-    expect(wikiImportSchema.safeParse(input).success).toBe(true);
-
-    const chunks = [...chunkWikiImport(input)];
-    expect(chunks.flatMap(({ pages }) => pages)).toEqual(input.pages);
-    for (const chunk of chunks) {
-      expect(
-        wikiJsonByteLength({
-          ...chunk,
-          pages: chunk.pages.map((entry) => ({
-            ...entry,
-            create_parents: false,
-          })),
-        })
-      ).toBeLessThanOrEqual(MAX_WIKI_IMPORT_BYTES);
     }
   });
 

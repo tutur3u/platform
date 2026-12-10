@@ -1,7 +1,7 @@
 /**
  * Name of the singleton RoadmapActivity object that the scheduled writer and
- * the page loaders share. It keeps the failure fence and the resumable commit
- * ledger beside its snapshot, so a new name for both sides starts all three
- * afresh.
+ * the page loaders share. A fenced object (three consecutive failed slots)
+ * admits no further work, so recovery deploys a new name for both sides; the
+ * active object keeps the resumable commit ledger beside its snapshot.
  */
-export const ROADMAP_ACTIVITY_INSTANCE = 'v4';
+export const ROADMAP_ACTIVITY_INSTANCE = 'v3';

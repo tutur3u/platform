@@ -27,7 +27,7 @@ export async function exportWikiMarkdownFiles(
     const limit = Math.min(BATCH_SIZE, MAX_EXPORT_PAGES + 1 - files.length);
     const query = db
       .from('wiki_pages')
-      .select('id, path, title, body_md, position, icon, revision')
+      .select('path, title, body_md, position, icon')
       .eq('space_id', spaceId)
       .is('archived_at', null)
       .order('path')
@@ -37,17 +37,13 @@ export async function exportWikiMarkdownFiles(
       : query);
     if (error) throw error;
 
-    for (const { id, body_md, ...page } of data) {
+    for (const { body_md, ...page } of data) {
       if (files.length === MAX_EXPORT_PAGES) {
         return { files, next_cursor: afterPath! };
       }
       const file = {
         name: wikiExportFileName(page.path),
-        content: stringifyWikiMarkdownFile({
-          ...page,
-          body: body_md,
-          page_id: id,
-        }),
+        content: stringifyWikiMarkdownFile({ ...page, body: body_md }),
       };
       const additionalBytes = wikiJsonByteLength(file) + (files.length ? 1 : 0);
       // Reserve the JSON envelope and the candidate's cursor in case another

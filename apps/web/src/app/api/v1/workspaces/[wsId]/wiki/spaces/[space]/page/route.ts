@@ -7,13 +7,7 @@ export const GET = wikiPageRoute('canRead', async (context) => {
   const { page, space, redirectedFrom, query } = context;
   if (query.get('format') === 'md') {
     return new Response(
-      stringifyWikiMarkdownFile({
-        path: page.path,
-        title: page.title,
-        body: page.body_md,
-        position: page.position,
-        icon: page.icon,
-      }),
+      stringifyWikiMarkdownFile({ ...page, body: page.body_md }),
       {
         headers: {
           'Content-Type': 'text/markdown; charset=utf-8',

@@ -251,11 +251,10 @@ target SHA down to the previous complete head, or to the window start on the
 first run, reading at most 20 commit pages. Each page and the next cursor are
 written in one transaction that checks the run still owns its slot, so an
 interrupted run loses only the page in flight and the next slot resumes the
-same pinned walk. A resumed walk ends at the head it pinned, so a second walk
-then covers the commits main gained since. A snapshot is published only when
-the ledger reaches the head the run observed; until then the page keeps the
-previous snapshot or the build fallback. A steady hour reads main, one or two
-commit pages and the pull request searches. Days before the window are deleted. Each request
+same pinned walk. A snapshot is published only when the walk reaches its
+target; until then the page keeps the previous snapshot or the build fallback.
+A steady hour reads main, one or two commit pages, the pull request searches
+and the public Web build-info. Days before the window are deleted. Each request
 has an eight-second timeout and no retries.
 
 The main and search reads are conditional: the object stores each reply's ETag
@@ -296,13 +295,12 @@ filter. The Mind product key is `mind`. Unmapped work rolls up to `other`.
 A recent commit is marked live only when the fetched parent links prove
 ancestry from the verified production SHA. Missing ancestry is null.
 
-The release train groups the build artifact's public app observations by SHA.
-Each production marker uses the earliest observed build time and the distinct
-app count. Across refreshes it retains the highest observed app count for each
-SHA. The scheduled refresh does not read Web's build-info: a Worker's `fetch` of
-its own zone skips Workers Routes and reaches the zone origin, which does not
-serve Web. The response records a null production SHA, and recent commits carry
-no live mark, until a service binding supplies that read.
+The release train groups the build artifact's public app observations and the
+scheduled Web build observation by SHA. Each production marker uses the
+earliest observed build time and the distinct app count. Across refreshes it
+retains the highest observed app count for each SHA. This source currently
+observes production builds. When the Web endpoint cannot verify the active
+SHA, the response records a null production SHA and retains earlier markers.
 
 To stop the job, remove the cron trigger and set `ROADMAP_REFRESH_ENABLED` to
 `false` in the Worker configuration. This also stops snapshot reads and returns
@@ -311,26 +309,21 @@ after the change takes effect. A GitHub reply that reports an exhausted quota
 (429, or 403 with no remaining requests or a `retry-after`) defers the slot:
 the run logs `roadmap.refresh.deferred`, keeps its stored pages and does not
 count as a failure. After three consecutive failed or interrupted slots for
-any other reason, the fence closes and admits one probe run every six hours. A
-successful run reopens the hourly schedule, so a fault that clears needs no
-release. To retry at once after a fix, deploy a new singleton identity for both
-readers and writers (`ROADMAP_ACTIVITY_INSTANCE` in
-`apps/roadmap/src/activity-instance.ts`).
+any other reason, the object stops admitting outbound work until an operator
+diagnoses the cause and deploys a new singleton identity for both readers and
+writers (`ROADMAP_ACTIVITY_INSTANCE` in `apps/roadmap/src/activity-instance.ts`).
 The previous snapshot retains its observation time until the next successful
-publish or a newer build. An object that has never completed a walk shows on
-the public page as `observation:null` in the loader data and a header that reads
-Build snapshot; a closed fence on a populated object keeps its last snapshot.
-Neither names the cause, so read the cron outcomes and the
-`roadmap.github.rate_limit` events in the Worker logs. Workers reject `fetch` with
-`redirect: 'error'` by throwing before any request leaves, so every read in the
-refresh uses `redirect: 'manual'` and treats a 3xx reply as a failure.
+publish or a newer build. A fenced object shows on the public page as
+`observation:null` in the loader data and a header that reads Build snapshot
+with no production SHA; the Worker logs carry the matching
+`roadmap.github.rate_limit` events.
 
 Run `node --test apps/roadmap/src/activity-fence.test.ts
 apps/roadmap/src/activity-ledger.test.ts apps/roadmap/src/roadmap-snapshot.test.ts`
 for the admission, ledger and snapshot rules. In the Worker acceptance run,
 exercise duplicate scheduled delivery, restart with an outstanding reservation,
-a walk that spans several slots, a quota deferral, three failures and the
-six-hour probe, a disabled cron, and a successful observation. Verify the emitted configuration carries the cron,
+a walk that spans several slots, a quota deferral, three failures, a disabled
+cron, and a successful observation. Verify the emitted configuration carries the cron,
 binding and SQLite migration, and both locales render the same cached
 timestamp. The build artifact workflow produces an artifact. Production
 deployment remains a separate release operation.

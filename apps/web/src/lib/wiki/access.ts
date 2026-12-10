@@ -14,21 +14,12 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { timingSafeEqual } from 'node:crypto';
 import { type WikiSpaceRow, wikiDb } from './db';
-import {
-  holdsManageDocumentsByGrant,
-  isPublicDocsSpace,
-} from './publish-grant';
 
 /** Workspace-level facts for one viewer, computed once per request. */
 export interface WikiWorkspaceViewer {
   userId: string | null;
   workspaceMember: boolean;
   canManageDocuments: boolean;
-  /**
-   * `manage_documents` held as creator or through a role, not by a workspace
-   * default. Set by `withPublishGrant` for the public docs space only.
-   */
-  manageDocumentsByGrant?: boolean;
 }
 
 export class WikiAccessError extends Error {
@@ -86,30 +77,6 @@ export async function loadWikiWorkspaceViewer({
   };
 }
 
-/**
- * Adds the publishing grant to the viewer when `space` is the public docs space.
- * No other space or app depends on that lookup, and when it fails only explicit
- * space roles apply.
- */
-export async function withPublishGrant(
-  viewer: WikiWorkspaceViewer,
-  space: Pick<WikiSpaceRow, 'ws_id' | 'slug'>
-): Promise<WikiWorkspaceViewer> {
-  if (
-    !viewer.userId ||
-    !viewer.canManageDocuments ||
-    !isPublicDocsSpace(space.ws_id, space.slug)
-  )
-    return viewer;
-  return {
-    ...viewer,
-    manageDocumentsByGrant: await holdsManageDocumentsByGrant(
-      space.ws_id,
-      viewer.userId
-    ),
-  };
-}
-
 export async function loadWikiSpaceRoles(
   userId: string | null,
   spaceIds: readonly string[]
@@ -138,10 +105,7 @@ function tokenMatches(expected: string | null, given?: string | null) {
 }
 
 export function wikiSpaceAccessFor(
-  space: Pick<
-    WikiSpaceRow,
-    'ws_id' | 'slug' | 'visibility' | 'share_token' | 'archived_at'
-  >,
+  space: Pick<WikiSpaceRow, 'visibility' | 'share_token' | 'archived_at'>,
   viewer: WikiWorkspaceViewer,
   role: WikiSpaceRole | null,
   shareToken?: string | null
@@ -149,9 +113,7 @@ export function wikiSpaceAccessFor(
   const access = resolveWikiSpaceAccess(space.visibility, {
     authenticated: viewer.userId !== null,
     workspaceMember: viewer.workspaceMember,
-    canManageDocuments: isPublicDocsSpace(space.ws_id, space.slug)
-      ? viewer.manageDocumentsByGrant === true
-      : viewer.canManageDocuments,
+    canManageDocuments: viewer.canManageDocuments,
     spaceRole: role,
     viaShareToken:
       space.visibility === 'public' &&
@@ -196,11 +158,6 @@ export async function loadWikiSpaceForViewer({
   if (!space) return null;
   const roles = await loadWikiSpaceRoles(viewer.userId, [space.id]);
   const spaceRole = roles.get(space.id) ?? null;
-  const access = wikiSpaceAccessFor(
-    space,
-    await withPublishGrant(viewer, space),
-    spaceRole,
-    shareToken
-  );
+  const access = wikiSpaceAccessFor(space, viewer, spaceRole, shareToken);
   return access.canRead ? { space, access, spaceRole } : null;
 }

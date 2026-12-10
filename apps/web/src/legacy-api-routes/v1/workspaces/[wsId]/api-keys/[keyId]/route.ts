@@ -3,10 +3,7 @@ import {
   MAX_LONG_TEXT_LENGTH,
   MAX_NAME_LENGTH,
 } from '@tuturuuu/utils/constants';
-import {
-  isWorkspaceUuidLiteral,
-  normalizeWorkspaceId,
-} from '@tuturuuu/utils/workspace-helper';
+import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import * as z from 'zod';
@@ -18,7 +15,6 @@ import {
   isTransientDatabaseError,
   rejectUnwritableApiKey,
   summarizeDatabaseError,
-  workspaceApiKeysAccessDenied,
 } from '../shared';
 
 const ApiKeyUpdateSchema = z
@@ -213,8 +209,6 @@ export const DELETE = withSessionAuth<RouteParams>(
   async (_req, { user, supabase }, rawParams) => {
     try {
       const wsId = await normalizeWorkspaceId(rawParams.wsId, supabase);
-      if (!isWorkspaceUuidLiteral(wsId)) return workspaceApiKeysAccessDenied();
-
       const { keyId: id } = rawParams;
 
       const denied = await assertWorkspaceApiKeysAccess(

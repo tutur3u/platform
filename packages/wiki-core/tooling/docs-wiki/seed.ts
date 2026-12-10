@@ -33,14 +33,13 @@ function formatPage(
     body: string;
     sourcePath?: string;
   },
-  audience: Inventory['publicAudience'],
   publicWikiPaths?: ReadonlySet<string>
 ): SeedFile {
   const title = page.title.trim();
   const baseContent = stringifyWikiMarkdownFile({ ...page, title });
   const content =
     page.space === 'public-docs'
-      ? baseContent.replace(/\n---\n/, `\naudience: ${audience}\n---\n`)
+      ? baseContent.replace(/\n---\n/, '\naudience: public\n---\n')
       : baseContent;
   const parsed = parseWikiMarkdownFile(content);
   const label = page.sourcePath ?? page.path;
@@ -50,7 +49,7 @@ function formatPage(
     !title ||
     parsed.position !== page.position ||
     parsed.body !== page.body ||
-    (page.space === 'public-docs' && parsed.frontmatter.audience !== audience)
+    (page.space === 'public-docs' && parsed.frontmatter.audience !== 'public')
   )
     throw new Error('Wiki front matter did not round-trip');
 
@@ -164,11 +163,7 @@ export function generateSeed(inventory: Inventory, allowPlainText: boolean) {
                 .map((candidate) => candidate.path)
             )
           : undefined;
-      const file = formatPage(
-        { ...page, body },
-        inventory.publicAudience,
-        publicWikiPaths
-      );
+      const file = formatPage({ ...page, body }, publicWikiPaths);
       const written = extractWikiLinks(body);
       const expected = new Set(
         links.edges.map(
@@ -273,10 +268,7 @@ export function generateSeed(inventory: Inventory, allowPlainText: boolean) {
       .split('-')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
-    files.set(
-      key,
-      formatPage({ ...parent, title, body: '' }, inventory.publicAudience)
-    );
+    files.set(key, formatPage({ ...parent, title, body: '' }));
   }
   validateGraph([...files.values()]);
   return { blocked, files: [...files.values()], assets, degraded };

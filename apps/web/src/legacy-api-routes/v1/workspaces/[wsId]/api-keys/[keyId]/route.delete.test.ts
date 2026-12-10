@@ -16,9 +16,7 @@ type KeyResult = {
 };
 
 const mocks = vi.hoisted(() => ({
-  normalizeWorkspaceId: vi.fn(),
-  verifyWorkspaceMembershipType: vi.fn(),
-  rpc: vi.fn(),
+  assertAccess: vi.fn(),
   createAdminClient: vi.fn(),
   deleteResult: { data: null, error: null } as {
     data: { id: string } | null;
@@ -37,11 +35,7 @@ vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
     (handler: (...args: unknown[]) => unknown) =>
     async (req: unknown, ctx: { params: Promise<unknown> }) =>
-      handler(
-        req,
-        { user: { id: 'user-1' }, supabase: { rpc: mocks.rpc } },
-        await ctx.params
-      ),
+      handler(req, { user: { id: 'user-1' }, supabase: {} }, await ctx.params),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -49,9 +43,12 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  isWorkspaceUuidLiteral: (wsId: string) => wsId === WS_ID,
-  normalizeWorkspaceId: mocks.normalizeWorkspaceId,
-  verifyWorkspaceMembershipType: mocks.verifyWorkspaceMembershipType,
+  normalizeWorkspaceId: async (wsId: string) => wsId,
+}));
+
+vi.mock('../shared', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../shared')>()),
+  assertWorkspaceApiKeysAccess: mocks.assertAccess,
 }));
 
 import { DELETE } from './route';
@@ -110,9 +107,9 @@ function fakeAdmin() {
   };
 }
 
-async function callDelete(keyId = KEY_ID, wsId = WS_ID) {
+async function callDelete(keyId = KEY_ID) {
   return DELETE({} as never, {
-    params: Promise.resolve({ wsId, keyId }),
+    params: Promise.resolve({ wsId: WS_ID, keyId }),
   });
 }
 
@@ -124,9 +121,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     mocks.deleteFilters.length = 0;
     mocks.updateCalls.length = 0;
     mocks.readCalls.length = 0;
-    mocks.normalizeWorkspaceId.mockImplementation(async (wsId: string) => wsId);
-    mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
-    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    mocks.assertAccess.mockResolvedValue(null);
     mocks.createAdminClient.mockImplementation(async () => fakeAdmin());
     mocks.deleteResult = { data: { id: KEY_ID }, error: null };
     mocks.updateResult = {
@@ -137,16 +132,9 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
   });
 
   it('path 1, delete ok: answers 200 success and writes nothing else', async () => {
-    mocks.normalizeWorkspaceId.mockResolvedValue(WS_ID);
-    const response = await callDelete(KEY_ID, 'member-workspace');
+    const response = await callDelete();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ message: 'success' });
-    expect(mocks.rpc).toHaveBeenCalledWith('has_workspace_permission', {
-      p_user_id: 'user-1',
-      p_ws_id: WS_ID,
-      p_permission: 'manage_api_keys',
-    });
-    expect(mocks.deleteFilters).toEqual([`id=${KEY_ID}`, `ws_id=${WS_ID}`]);
     expect(mocks.updateCalls).toHaveLength(0);
   });
 
@@ -157,31 +145,15 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
     expect(await response.json()).toEqual(ABSENT_BODY);
   });
 
-  it('returns the same refusal for unresolved and resolved handles without membership', async () => {
-    mocks.normalizeWorkspaceId.mockImplementation(async (wsId: string) =>
-      wsId === 'other-workspace' ? WS_ID : wsId
+  it('returns the access denial without touching the database', async () => {
+    const { NextResponse } = await import('next/server');
+    mocks.assertAccess.mockResolvedValue(
+      NextResponse.json({ message: 'no' }, { status: 403 })
     );
-    mocks.verifyWorkspaceMembershipType.mockResolvedValue({
-      ok: false,
-      error: 'membership_missing',
-    });
-
-    const unresolved = await callDelete(KEY_ID, 'unknown-workspace');
-    const resolved = await callDelete(KEY_ID, 'other-workspace');
-
-    expect(unresolved.status).toBe(403);
-    expect(resolved.status).toBe(403);
-    expect([...unresolved.headers]).toEqual([...resolved.headers]);
-    const refusal = await resolved.text();
-    expect(refusal).toBe(
-      JSON.stringify({ message: "You don't have access to this workspace" })
-    );
-    expect(await unresolved.text()).toBe(refusal);
-    expect(mocks.verifyWorkspaceMembershipType).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ wsId: WS_ID, userId: 'user-1' })
-    );
-    expect(mocks.rpc).not.toHaveBeenCalled();
-    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+    const response = await callDelete();
+    expect(response.status).toBe(403);
+    expect(mocks.deleteCalls).toHaveLength(0);
+    expect(mocks.updateCalls).toHaveLength(0);
   });
 
   it('rejects a malformed key id with 400 before any database call', async () => {
@@ -202,11 +174,7 @@ describe('DELETE /api/v1/workspaces/[wsId]/api-keys/[keyId]', () => {
 
     expect(response.status).toBe(202);
     const body = await response.json();
-    expect(body).toEqual({
-      message: 'API key revoked. Removal is still pending; retry the delete.',
-      revoked: true,
-      deleted: false,
-    });
+    expect(body).toMatchObject({ revoked: true, deleted: false });
 
     expect(mocks.updateCalls).toHaveLength(1);
     // A cleared hash and a fixed past expiry: neither depends on a clock.

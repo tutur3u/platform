@@ -2,13 +2,6 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 
-export function workspaceApiKeysAccessDenied() {
-  return NextResponse.json(
-    { message: "You don't have access to this workspace" },
-    { status: 403 }
-  );
-}
-
 /**
  * Verifies the user is a workspace member and has `manage_api_keys` on the workspace.
  * Returns a NextResponse when the caller should return early, or null when access is allowed.
@@ -31,7 +24,12 @@ export async function assertWorkspaceApiKeysAccess(
     );
   }
 
-  if (!workspaceMember.ok) return workspaceApiKeysAccessDenied();
+  if (!workspaceMember.ok) {
+    return NextResponse.json(
+      { message: "You don't have access to this workspace" },
+      { status: 403 }
+    );
+  }
 
   const { data: hasPermission, error: permissionError } = await supabase.rpc(
     'has_workspace_permission',

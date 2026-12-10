@@ -16,7 +16,6 @@ import {
   WIKI_READER_COOKIE,
 } from './public-share';
 import { PUBLIC_DOCS_BASE_PATH } from './public-share-policy';
-import { handlePublicWikiRequest } from './public-share-proxy';
 import { proxyPublicPageRequest } from '../public-page-proxy';
 import { createWikiShareToken } from './share-token';
 
@@ -360,7 +359,6 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
     visibility: 'public',
     archived_at: null as string | null,
     share_token: docsShareToken as string | null,
-    absent: false,
   };
   const docsPage = {
     space_id: docsSpaceId,
@@ -381,7 +379,6 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
       visibility: 'public',
       archived_at: null,
       share_token: docsShareToken,
-      absent: false,
     });
     docsPage.archived_at = null;
     mocks.fetch.mockImplementation(async (input) => {
@@ -397,7 +394,6 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
         return Response.json(visible ? [docsPage] : []);
       }
       const eligible =
-        !docsSpace.absent &&
         q.get('ws_id') === `eq.${docsSpace.ws_id}` &&
         q.get('slug') === `eq.${docsSpace.slug}` &&
         q.get('visibility') === `eq.${docsSpace.visibility}` &&
@@ -425,8 +421,6 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
       expect(gate?.headers.get('referrer-policy')).toBe(
         'strict-origin-when-cross-origin'
       );
-      expect(gate?.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-      expect(gate?.headers.get('set-cookie')).toBeNull();
     }
 
     const view = await PublicDocsWikiReader({
@@ -446,28 +440,7 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
     expect(html).not.toContain(docsShareToken);
   });
 
-  it('sets no cookie for a request that carries a session cookie', async () => {
-    const gate = await proxyPublicPageRequest(
-      new NextRequest(`${origin}${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`, {
-        headers: { Cookie: 'sb-project-auth-token=base64-eyJhIjoxfQ' },
-      })
-    );
-    expect(gate?.status).toBe(200);
-    expect(gate?.headers.get('set-cookie')).toBeNull();
-  });
-
-  it.each(['/wiki/tuturuuu-evil', '/wiki/Tuturuuu', '/fr/wiki/tuturuuu'])(
-    'leaves a look-alike path to the other routes (%s)',
-    async (pathname) => {
-      expect(
-        await handlePublicWikiRequest(readerRequest(undefined, pathname))
-      ).toBeNull();
-      expect(mocks.fetch).not.toHaveBeenCalled();
-    }
-  );
-
   it.each([
-    ['absent space', { absent: true }],
     ['workspace visibility', { visibility: 'workspace' }],
     ['restricted visibility', { visibility: 'restricted' }],
     ['authenticated visibility', { visibility: 'authenticated' }],
