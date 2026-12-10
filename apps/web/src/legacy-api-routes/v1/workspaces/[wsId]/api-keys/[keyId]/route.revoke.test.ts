@@ -13,7 +13,11 @@ type Row = {
   expires_at: string | null;
 };
 
-const db = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const db = vi.hoisted(() => ({
+  rows: [] as unknown[],
+  // Runs as an update reaches the table, after any earlier read by the route.
+  beforeUpdate: null as null | (() => void),
+}));
 
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
@@ -41,6 +45,7 @@ import {
   validateApiKey,
 } from '@tuturuuu/auth/api-keys';
 import { DELETE, PUT } from './route';
+import { POST as ROTATE } from './rotate/route';
 
 // An in-memory key table whose row delete is always blocked, so every DELETE
 // takes the fallback. The route and the real verifier read the same rows.
@@ -52,6 +57,7 @@ function fakeAdmin() {
     values: Partial<Row> = {}
   ) {
     const filters: [keyof Row, unknown][] = [];
+    const present: (keyof Row)[] = [];
     let activeOnly = false;
 
     const run = () => {
@@ -61,9 +67,11 @@ function fakeAdmin() {
           error: { code: '57014', message: 'canceling statement' },
         };
       }
+      if (operation === 'update') db.beforeUpdate?.();
       const matched = keys().filter(
         (row) =>
           filters.every(([column, value]) => row[column] === value) &&
+          present.every((column) => row[column] !== null) &&
           (!activeOnly ||
             row.expires_at === null ||
             Date.parse(row.expires_at) > Date.now())
@@ -78,6 +86,13 @@ function fakeAdmin() {
       select: () => builder,
       eq: (column: keyof Row, value: unknown) => {
         filters.push([column, value]);
+        return builder;
+      },
+      not: (column: keyof Row, operator: string, value: unknown) => {
+        if (operator !== 'is' || value !== null) {
+          throw new Error(`Unexpected negation: ${operator}`);
+        }
+        present.push(column);
         return builder;
       },
       or: (filter: string) => {
@@ -124,61 +139,153 @@ function storedKey() {
   return row;
 }
 
+const remove = () => DELETE({} as never, { params: params() });
+const edit = (body: Record<string, unknown>) =>
+  PUT({ json: async () => body } as never, { params: params() });
+const rotate = () => ROTATE({} as never, { params: params() });
+
+const REVOKED_BODY = {
+  message:
+    'This API key no longer works and cannot be changed. Create a new key to replace it.',
+  code: 'WORKSPACE_API_KEY_REVOKED',
+};
+const STALE_EXPIRIES: [string, string | null][] = [
+  ['no expiry', null],
+  ['a future expiry', '2099-01-01T00:00:00.000Z'],
+];
+
+const { key, prefix } = generateApiKey();
+
+beforeEach(async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  db.beforeUpdate = null;
+  db.rows = [
+    {
+      id: KEY_ID,
+      ws_id: WS_ID,
+      name: 'server key',
+      key_prefix: prefix,
+      key_hash: await hashApiKey(key),
+      role_id: null,
+      expires_at: null,
+    } satisfies Row,
+  ];
+});
+
+async function expectRefusedAsRevoked(response: Response) {
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual(REVOKED_BODY);
+}
+
 describe('a key revoked through the delete fallback', () => {
-  const { key, prefix } = generateApiKey();
-
-  beforeEach(async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    db.rows = [
-      {
-        id: KEY_ID,
-        ws_id: WS_ID,
-        name: 'server key',
-        key_prefix: prefix,
-        key_hash: await hashApiKey(key),
-        role_id: null,
-        expires_at: null,
-      } satisfies Row,
-    ];
-  });
-
   it('authenticates before the delete is attempted', async () => {
     await expect(validateApiKey(key)).resolves.toMatchObject({ keyId: KEY_ID });
   });
 
-  it.each<[string, string | null]>([
-    ['no expiry', null],
-    ['a future expiry', '2099-01-01T00:00:00.000Z'],
-  ])('stays refused after a stale edit restores %s', async (_label, stale) => {
-    storedKey().expires_at = stale;
+  it.each(STALE_EXPIRIES)(
+    'stays refused after a stale edit restores %s',
+    async (_label, stale) => {
+      storedKey().expires_at = stale;
 
-    const deleted = await DELETE({} as never, { params: params() });
-    expect(deleted.status).toBe(202);
-    await expect(validateApiKey(key)).resolves.toBeNull();
+      expect((await remove()).status).toBe(202);
+      await expect(validateApiKey(key)).resolves.toBeNull();
 
-    // An edit form loaded before the delete submits the expiry it loaded.
-    const edited = await PUT(
-      { json: async () => ({ name: 'renamed', expires_at: stale }) } as never,
-      { params: params() }
+      // An edit form loaded before the delete submits the expiry it loaded.
+      await expectRefusedAsRevoked(
+        await edit({ name: 'renamed', expires_at: stale })
+      );
+      expect(storedKey()).toMatchObject({
+        name: 'server key',
+        key_hash: null,
+        expires_at: '1970-01-01T00:00:00.000Z',
+      });
+      await expect(validateApiKey(key)).resolves.toBeNull();
+    }
+  );
+
+  it('cannot get its hash back through an edit', async () => {
+    await remove();
+    const original = await hashApiKey(key);
+
+    await expectRefusedAsRevoked(
+      await edit({ name: 'renamed', key_hash: original })
     );
-    expect(edited.status).toBe(200);
-    expect(storedKey()).toMatchObject({
-      name: 'renamed',
-      expires_at: stale,
-    });
+    expect(storedKey().key_hash).toBeNull();
+  });
 
+  it('cannot be rotated while its removal is pending', async () => {
+    await remove();
+
+    await expectRefusedAsRevoked(await rotate());
+    expect(storedKey().key_hash).toBeNull();
+  });
+
+  it.each(STALE_EXPIRIES)(
+    'cannot be reactivated by a stale edit with %s, then a rotation',
+    async (_label, stale) => {
+      await remove();
+
+      await expectRefusedAsRevoked(await edit({ expires_at: stale }));
+      await expectRefusedAsRevoked(await rotate());
+      expect(storedKey().key_hash).toBeNull();
+    }
+  );
+
+  it.each(STALE_EXPIRIES)(
+    'cannot be reactivated by a rotation, then a stale edit with %s',
+    async (_label, stale) => {
+      await remove();
+
+      await expectRefusedAsRevoked(await rotate());
+      await expectRefusedAsRevoked(await edit({ expires_at: stale }));
+      expect(storedKey().key_hash).toBeNull();
+    }
+  );
+});
+
+describe('a key revoked while a request is in flight', () => {
+  beforeEach(() => {
+    db.beforeUpdate = () => {
+      storedKey().key_hash = null;
+    };
+  });
+
+  it('refuses an edit when the key is revoked just before the write', async () => {
+    await expectRefusedAsRevoked(await edit({ name: 'renamed' }));
+    expect(storedKey().name).toBe('server key');
+  });
+
+  it('refuses a rotation when the key is revoked just before the write', async () => {
+    await expectRefusedAsRevoked(await rotate());
+    expect(storedKey().key_hash).toBeNull();
+  });
+});
+
+describe('edit and rotation of other keys', () => {
+  it('edits a working key', async () => {
+    expect((await edit({ name: 'renamed' })).status).toBe(200);
+    expect(storedKey().name).toBe('renamed');
+  });
+
+  it('rotates a working key to a new secret', async () => {
+    const response = await rotate();
+    expect(response.status).toBe(200);
+    const rotated = (await response.json()) as { key: string };
+
+    await expect(validateApiKey(rotated.key)).resolves.toMatchObject({
+      keyId: KEY_ID,
+    });
     await expect(validateApiKey(key)).resolves.toBeNull();
   });
 
-  it('cannot get its hash back through an edit', async () => {
-    await DELETE({} as never, { params: params() });
-    const original = await hashApiKey(key);
+  it.each([
+    ['an edit', () => edit({ name: 'renamed' })],
+    ['a rotation', () => rotate()],
+  ])('answers 404 to %s of a missing key', async (_label, send) => {
+    db.rows = [];
 
-    await PUT(
-      { json: async () => ({ name: 'renamed', key_hash: original }) } as never,
-      { params: params() }
-    );
-
-    expect(storedKey().key_hash).toBeNull();
+    const response = await send();
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ message: 'API key not found' });
   });
 });
