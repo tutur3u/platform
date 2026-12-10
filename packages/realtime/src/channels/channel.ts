@@ -1,4 +1,5 @@
 import {
+  abandonChallengeProbe,
   type ChallengeParkedChannel,
   isChallengePending,
   parkForChallenge,
@@ -36,7 +37,10 @@ export function isRealtimeChallengeError(error: unknown): boolean {
   return status === 403 && code === 'ABUSE_CHALLENGE_REQUIRED';
 }
 
-/** A ticket request that has not answered by then fails as `join_timeout`. */
+/**
+ * A ticket request (join or renewal) that has not answered by then is aborted
+ * and fails as `join_timeout`.
+ */
 export const REALTIME_JOIN_TIMEOUT_MS = 15_000;
 /** Wait before each slow cycle of a channel with `slowRetryCycles`. */
 export const REALTIME_SLOW_RETRY_MS = 60_000;
@@ -143,6 +147,9 @@ export class RealtimeChannel implements ChallengeParkedChannel {
   /** Stopped on a step-up refusal; only `resume()` leaves this state. */
   private challenged = false;
   private generation = 0;
+  /** The ticket request in flight, aborted by its deadline or a teardown. */
+  private ticketRequest: AbortController | null = null;
+  private ticketDeadline: ReturnType<typeof setTimeout> | null = null;
   private ready: Promise<void> | null = null;
   private endpoint: string | null = null;
   private role: 'editor' | 'viewer' = 'editor';
@@ -152,7 +159,8 @@ export class RealtimeChannel implements ChallengeParkedChannel {
     private options: ChannelOptions,
     private join: (
       renewal?: boolean,
-      turnstileToken?: string
+      turnstileToken?: string,
+      signal?: AbortSignal
     ) => Promise<RealtimeJoin>
   ) {}
   on<T = unknown>(
@@ -221,7 +229,7 @@ export class RealtimeChannel implements ChallengeParkedChannel {
   }
   private async connect(turnstileToken?: string) {
     const generation = ++this.generation;
-    if (!turnstileToken && isChallengePending()) {
+    if (!turnstileToken && isChallengePending(this)) {
       // Another join was just refused by the step-up check; this one would be
       // too, and each refusal lowers the session's abuse score. Park instead.
       this.stopOnChallenge();
@@ -233,19 +241,23 @@ export class RealtimeChannel implements ChallengeParkedChannel {
     this.state = 'joining';
     try {
       // A ticket request that never answers must not leave the channel
-      // joining forever: fail it and let the retry policy decide.
-      const deadline = setTimeout(() => {
+      // joining forever: abort it and let the retry policy decide.
+      const signal = this.startTicketRequest(() => {
         if (generation !== this.generation || this.stopped) return;
         this.generation++;
         this.failJoin(new Error('Realtime join timed out'));
-      }, REALTIME_JOIN_TIMEOUT_MS);
+      });
       let ticket: RealtimeJoin;
       try {
-        ticket = await this.join(false, turnstileToken);
+        ticket = await this.join(false, turnstileToken, signal);
       } finally {
-        clearTimeout(deadline);
+        this.endTicketRequest(signal);
       }
       if (this.stopped || generation !== this.generation) return;
+      // An issued ticket proves the session passed the step-up check: with a
+      // solved token, or as the window-end probe, wake every parked channel
+      // even if this socket then fails.
+      settleChallengeJoin(this, !!turnstileToken);
       this.role = ticket.role ?? 'editor';
       const url = new URL(ticket.endpoint);
       this.endpoint = url.toString();
@@ -352,8 +364,6 @@ export class RealtimeChannel implements ChallengeParkedChannel {
       if (this.tracked)
         socket.send(JSON.stringify({ type: 'track', payload: this.tracked }));
       this.subscribed?.('SUBSCRIBED');
-      // A solved check verifies the session: wake every parked channel.
-      settleChallengeJoin(this, !!turnstileToken);
       if (this.refresh) clearTimeout(this.refresh);
       this.refresh = setTimeout(() => {
         void this.refreshTicket();
@@ -363,18 +373,46 @@ export class RealtimeChannel implements ChallengeParkedChannel {
       this.failJoin(error);
     }
   }
+  /**
+   * Starts one ticket request (join or renewal) with a deadline: when it has
+   * not answered by `REALTIME_JOIN_TIMEOUT_MS` it is aborted and `onTimeout`
+   * runs. A newer request or a teardown aborts it too.
+   */
+  private startTicketRequest(onTimeout: () => void) {
+    this.cancelTicketRequest();
+    const controller = new AbortController();
+    this.ticketRequest = controller;
+    this.ticketDeadline = setTimeout(() => {
+      this.cancelTicketRequest();
+      onTimeout();
+    }, REALTIME_JOIN_TIMEOUT_MS);
+    return controller.signal;
+  }
+  /** The request answered: drop its deadline. */
+  private endTicketRequest(signal: AbortSignal) {
+    if (this.ticketRequest?.signal !== signal) return;
+    if (this.ticketDeadline) clearTimeout(this.ticketDeadline);
+    this.ticketRequest = this.ticketDeadline = null;
+  }
+  private cancelTicketRequest() {
+    if (this.ticketDeadline) clearTimeout(this.ticketDeadline);
+    this.ticketRequest?.abort();
+    this.ticketRequest = this.ticketDeadline = null;
+  }
+  /** A 401, or a 403 without access, that this channel treats as final. */
+  private stopsOnAuthRefusal(error: unknown) {
+    const { kind } = describeRealtimeJoinFailure(error);
+    return (
+      !!this.options.stopOnAuthRefusal &&
+      (kind === 'auth' || kind === 'forbidden')
+    );
+  }
   private failJoin(error: unknown) {
     // A step-up refusal is not transient: stop before closing so nothing
     // reschedules, and let the caller show the blocked state.
     const blocked = isRealtimeChallengeError(error);
     if (blocked) this.stopOnChallenge();
-    else settleChallengeJoin(this, false);
-    const { kind } = describeRealtimeJoinFailure(error);
-    if (
-      this.options.stopOnAuthRefusal &&
-      (kind === 'auth' || kind === 'forbidden')
-    )
-      this.reconnectExhausted = true;
+    if (this.stopsOnAuthRefusal(error)) this.reconnectExhausted = true;
     this.socket?.close();
     this.state = 'closed';
     this.ready = null;
@@ -386,8 +424,18 @@ export class RealtimeChannel implements ChallengeParkedChannel {
   }
   private async refreshTicket() {
     const generation = this.generation;
+    let timedOut = false;
+    const signal = this.startTicketRequest(() => {
+      timedOut = true;
+      this.failRenewal(generation, new Error('Realtime join timed out'));
+    });
     try {
-      const ticket = await this.join(true);
+      let ticket: RealtimeJoin;
+      try {
+        ticket = await this.join(true, undefined, signal);
+      } finally {
+        this.endTicketRequest(signal);
+      }
       if (
         this.stopped ||
         generation !== this.generation ||
@@ -404,17 +452,28 @@ export class RealtimeChannel implements ChallengeParkedChannel {
         void this.refreshTicket();
       }, 45000);
     } catch (error) {
-      if (this.stopped || generation !== this.generation) return;
-      if (isRealtimeChallengeError(error)) this.stopOnChallenge();
-      this.subscribed?.(
-        'CHANNEL_ERROR',
-        error instanceof Error ? error : new Error('Realtime unavailable')
-      );
-      this.socket?.close();
+      if (!timedOut) this.failRenewal(generation, error);
     }
   }
+  private failRenewal(generation: number, error: unknown) {
+    if (this.stopped || generation !== this.generation) return;
+    if (isRealtimeChallengeError(error)) this.stopOnChallenge();
+    // A known authorization refusal is final here too: the socket's close
+    // must not schedule another join.
+    else if (this.stopsOnAuthRefusal(error)) this.reconnectExhausted = true;
+    this.subscribed?.(
+      'CHANNEL_ERROR',
+      error instanceof Error ? error : new Error('Realtime unavailable')
+    );
+    this.socket?.close();
+  }
   private scheduleReconnect() {
-    if (this.stopped || this.retry || this.reconnectExhausted) return;
+    if (this.stopped || this.retry) return;
+    if (this.reconnectExhausted) {
+      // A probe that stops retrying leaves its verdict open.
+      abandonChallengeProbe(this);
+      return;
+    }
     const limit = this.hasSubscribed
       ? this.options.maxReconnectAttempts
       : (this.options.maxInitialReconnectAttempts ??
@@ -430,6 +489,7 @@ export class RealtimeChannel implements ChallengeParkedChannel {
         return;
       }
       this.reconnectExhausted = true;
+      abandonChallengeProbe(this);
       this.subscribed?.('TIMED_OUT');
       return;
     }
@@ -481,6 +541,7 @@ export class RealtimeChannel implements ChallengeParkedChannel {
     this.challenged = false;
     releaseFromChallenge(this);
     this.generation++;
+    this.cancelTicketRequest();
     if (this.refresh) clearTimeout(this.refresh);
     if (this.retry) clearTimeout(this.retry);
     this.refresh = this.retry = null;

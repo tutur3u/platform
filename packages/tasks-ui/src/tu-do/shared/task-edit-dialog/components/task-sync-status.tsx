@@ -2,7 +2,7 @@
 
 import { RefreshCw, RotateCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import { canRenderRealtimeVerification } from '@tuturuuu/ui/custom/realtime-verification';
+import { useRealtimeVerificationAvailable } from '@tuturuuu/ui/custom/realtime-verification';
 import type { CollaborationFailure } from '@tuturuuu/ui/hooks/supabase-provider';
 import type { YjsConnectionState } from '@tuturuuu/ui/hooks/use-yjs-collaboration';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
@@ -22,6 +22,7 @@ export function TaskSyncStatus({
   joinFailure,
   descriptionFallback,
   onRetryConnection,
+  onReload,
 }: {
   isPanel?: boolean;
   synced: boolean;
@@ -30,14 +31,17 @@ export function TaskSyncStatus({
   joinFailure?: CollaborationFailure | null;
   descriptionFallback?: boolean;
   onRetryConnection?: (turnstileToken?: string) => void;
+  /** Reloads the page through the dialog's description-persistence guard. */
+  onReload: () => void;
 }) {
   const t = useTranslations('ws-task-boards.dialog');
+  const canVerify = useRealtimeVerificationAvailable();
   const syncStatus = getRealtimeSyncStatus({
     connected,
     synced,
     connectionState,
     descriptionFallback,
-    canVerify: canRenderRealtimeVerification(),
+    canVerify,
   });
   const failure = connected ? null : formatJoinFailure(joinFailure);
   return (
@@ -122,12 +126,7 @@ export function TaskSyncStatus({
         </Button>
       )}
       {syncStatus.canReload && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() => window.location.reload()}
-        >
+        <Button type="button" variant="ghost" size="xs" onClick={onReload}>
           <RotateCw />
           {t('reload_page')}
         </Button>

@@ -40,6 +40,8 @@ export interface TaskDescriptionEditorProps {
   /** Typed reason for the latest join failure (diagnostic). */
   yjsJoinFailure?: CollaborationFailure | null;
   onRetryYjsConnection?: (turnstileToken?: string) => void;
+  /** Reloads the page through the dialog's description-persistence guard. */
+  onReloadPage: () => void;
   wsId: string;
   boardId: string;
   taskId?: string;
@@ -110,6 +112,7 @@ export function TaskDescriptionEditor({
   yjsConnectionState,
   yjsJoinFailure,
   onRetryYjsConnection,
+  onReloadPage,
   wsId,
   boardId,
   taskId,
@@ -403,6 +406,7 @@ export function TaskDescriptionEditor({
           connectionState={yjsConnectionState}
           joinFailure={yjsJoinFailure}
           onRetry={onRetryYjsConnection}
+          onReload={onReloadPage}
         />
       </div>
     </div>

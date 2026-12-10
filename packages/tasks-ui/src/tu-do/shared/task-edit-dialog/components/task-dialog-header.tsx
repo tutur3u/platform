@@ -225,6 +225,8 @@ interface TaskDialogHeaderProps {
   /** The description is on board data instead of the live document. */
   descriptionFallback?: boolean;
   onRetryConnection?: (turnstileToken?: string) => void;
+  /** Reloads the page through the dialog's description-persistence guard. */
+  onReloadPage: () => void;
   taskId?: string;
   parentTaskId?: string | null;
   parentTaskName?: string | null;
@@ -290,6 +292,7 @@ export function TaskDialogHeader({
   joinFailure,
   descriptionFallback,
   onRetryConnection,
+  onReloadPage,
   taskId,
   parentTaskId,
   parentTaskName,
@@ -435,6 +438,7 @@ export function TaskDialogHeader({
             joinFailure={joinFailure}
             descriptionFallback={descriptionFallback}
             onRetryConnection={onRetryConnection}
+            onReload={onReloadPage}
           />
         )}
 

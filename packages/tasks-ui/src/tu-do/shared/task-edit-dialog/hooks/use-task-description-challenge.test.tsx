@@ -6,7 +6,13 @@ import { TaskSyncStatus } from '../components/task-sync-status';
 import { useTaskDescriptionFallback } from './use-task-description-fallback';
 import { useTaskDescriptionLiveSync } from './use-task-description-live-sync';
 
-const live = vi.hoisted(() => ({ retryConnection: vi.fn(), canVerify: true }));
+const live = vi.hoisted(() => ({
+  retryConnection: vi.fn(),
+  reload: vi.fn(),
+  canVerify: true,
+  failed: false,
+  listeners: new Set<() => void>(),
+}));
 
 // The provider after the reviewer's scenario: the description GET succeeded
 // (hydrated) and the join was refused with ABUSE_CHALLENGE_REQUIRED.
@@ -29,25 +35,38 @@ vi.mock('@tuturuuu/ui/hooks/use-yjs-collaboration', () => ({
     retryConnection: live.retryConnection,
   }),
 }));
-vi.mock('@tuturuuu/ui/custom/realtime-verification', () => ({
-  canRenderRealtimeVerification: () => live.canVerify,
-  RealtimeVerificationChallenge: ({
-    onToken,
-    onError,
-  }: {
-    onToken: (token: string) => void;
-    onError?: () => void;
-  }) => (
-    <>
-      <button type="button" onClick={() => onToken('solved-token')}>
-        turnstile
-      </button>
-      <button type="button" onClick={() => onError?.()}>
-        turnstile-fails
-      </button>
-    </>
-  ),
-}));
+// The page-wide availability the real wrapper records when the check fails.
+vi.mock('@tuturuuu/ui/custom/realtime-verification', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const fail = () => {
+    live.failed = true;
+    for (const listener of live.listeners) listener();
+  };
+  return {
+    useRealtimeVerificationAvailable: () =>
+      useSyncExternalStore(
+        (listener) => {
+          live.listeners.add(listener);
+          return () => live.listeners.delete(listener);
+        },
+        () => live.canVerify && !live.failed
+      ),
+    RealtimeVerificationChallenge: ({
+      onToken,
+    }: {
+      onToken: (token: string) => void;
+    }) => (
+      <>
+        <button type="button" onClick={() => onToken('solved-token')}>
+          turnstile
+        </button>
+        <button type="button" onClick={fail}>
+          turnstile-fails
+        </button>
+      </>
+    ),
+  };
+});
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('@tuturuuu/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => children,
@@ -90,6 +109,7 @@ function Dialog() {
         joinFailure={sync.lastJoinFailure}
         descriptionFallback={sync.isDescriptionFallback}
         onRetryConnection={sync.retryConnection}
+        onReload={live.reload}
       />
       <DescriptionSyncNotice
         allowYjsSync={descriptionRealtimeEnabled}
@@ -99,6 +119,7 @@ function Dialog() {
         connectionState={sync.connectionState}
         joinFailure={sync.lastJoinFailure}
         onRetry={sync.retryConnection}
+        onReload={live.reload}
       />
     </>
   );
@@ -107,7 +128,9 @@ function Dialog() {
 beforeEach(() => {
   vi.useFakeTimers();
   live.retryConnection.mockClear();
+  live.reload.mockClear();
   live.canVerify = true;
+  live.failed = false;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -154,6 +177,12 @@ it('falls back to Reload when the check fails to load', () => {
   fireEvent.click(screen.getByText('turnstile-fails'));
   expect(screen.queryByText('turnstile')).toBeNull();
   expect(screen.getByText('sync_verification_unavailable')).toBeTruthy();
-  expect(screen.getByRole('button', { name: /reload_page/ })).toBeTruthy();
+  // The header reads the same failure: stopped, with its own Reload.
+  expect(screen.getByTestId('task-sync-status').dataset.state).toBe(
+    'sync_stopped'
+  );
+  expect(screen.getAllByRole('button', { name: /reload_page/ })).toHaveLength(
+    2
+  );
   expect(live.retryConnection).not.toHaveBeenCalled();
 });

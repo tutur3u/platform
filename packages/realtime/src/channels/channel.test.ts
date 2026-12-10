@@ -278,9 +278,17 @@ describe('step-up refusals', () => {
     channel.subscribe(status);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(join).toHaveBeenCalledTimes(1);
-    expect(join).toHaveBeenLastCalledWith(false, undefined);
+    expect(join).toHaveBeenLastCalledWith(
+      false,
+      undefined,
+      expect.any(AbortSignal)
+    );
     channel.resume({ turnstileToken: 'solved' });
-    expect(join).toHaveBeenLastCalledWith(false, 'solved');
+    expect(join).toHaveBeenLastCalledWith(
+      false,
+      'solved',
+      expect.any(AbortSignal)
+    );
     await Promise.resolve();
     Socket.instances.at(-1)!.open();
     await Promise.resolve();
@@ -316,7 +324,11 @@ describe('step-up refusals', () => {
     channel.resume({ turnstileToken: 'solved' });
     await vi.advanceTimersByTimeAsync(499);
     expect(join).toHaveBeenCalledOnce();
-    expect(join).not.toHaveBeenCalledWith(false, 'solved');
+    expect(join).not.toHaveBeenCalledWith(
+      false,
+      'solved',
+      expect.any(AbortSignal)
+    );
     await channel.unsubscribe();
   });
   it('parks other joins after a refusal instead of requesting', async () => {
@@ -337,21 +349,29 @@ describe('step-up refusals', () => {
     await board.unsubscribe();
     await presence.unsubscribe();
   });
-  it('lets a fresh join through once the park window ends', async () => {
-    // The window-end probe stays in flight, so the window does not reopen.
+  it('keeps a fresh join parked until the window-end probe is issued a ticket', async () => {
+    let issue!: (value: typeof ticket) => void;
     const board = new RealtimeChannel(
       'board',
       {},
       vi
         .fn()
         .mockRejectedValueOnce(challenge())
-        .mockReturnValue(new Promise(() => {}))
+        .mockReturnValue(
+          new Promise((resolve) => {
+            issue = resolve;
+          })
+        )
     );
     board.subscribe(vi.fn());
     await vi.advanceTimersByTimeAsync(CHALLENGE_PARK_MS);
     const join = vi.fn().mockResolvedValue(ticket);
     const later = new RealtimeChannel('presence', {}, join);
     later.subscribe(vi.fn());
+    await vi.advanceTimersByTimeAsync(0);
+    // Only the probe asks while its answer is out.
+    expect(join).not.toHaveBeenCalled();
+    issue(ticket);
     await vi.advanceTimersByTimeAsync(0);
     expect(join).toHaveBeenCalledOnce();
     await board.unsubscribe();
@@ -388,14 +408,19 @@ describe('step-up refusals', () => {
     description.resume({ turnstileToken: 'solved' });
     expect(joins.get('description')).toHaveBeenCalledExactlyOnceWith(
       false,
-      'solved'
+      'solved',
+      expect.any(AbortSignal)
     );
     await vi.advanceTimersByTimeAsync(0);
     Socket.instances.at(-1)!.open();
     await vi.advanceTimersByTimeAsync(0);
 
     for (const topic of ['board', 'task-user', 'presence', 'cursor'])
-      expect(joins.get(topic)).toHaveBeenLastCalledWith(false, undefined);
+      expect(joins.get(topic)).toHaveBeenLastCalledWith(
+        false,
+        undefined,
+        expect.any(AbortSignal)
+      );
     for (const socket of Socket.instances) socket.open();
     await vi.advanceTimersByTimeAsync(0);
     for (const topic of statuses.keys())

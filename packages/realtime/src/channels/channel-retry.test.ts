@@ -63,10 +63,14 @@ describe('challenge park window', () => {
     // The probe comes due ten minutes after the first refusal.
     await vi.advanceTimersByTimeAsync(1);
     expect(join).toHaveBeenCalledTimes(3);
-    expect(join).toHaveBeenLastCalledWith(false, undefined);
+    expect(join).toHaveBeenLastCalledWith(
+      false,
+      undefined,
+      expect.any(AbortSignal)
+    );
   });
 
-  it('probes once at the window end and wakes the rest when it joins', async () => {
+  it('probes once at the window end and wakes the rest when its ticket is issued', async () => {
     const boardJoin = vi
       .fn<Join>()
       .mockRejectedValueOnce(challenge())
@@ -83,11 +87,15 @@ describe('challenge park window', () => {
     // Board-only recovery: one probe, no token.
     await vi.advanceTimersByTimeAsync(1);
     expect(boardJoin).toHaveBeenCalledTimes(2);
-    expect(boardJoin).toHaveBeenLastCalledWith(false, undefined);
-    expect(presenceJoin).not.toHaveBeenCalled();
-    Socket.instances.at(-1)!.open();
-    await vi.advanceTimersByTimeAsync(0);
+    expect(boardJoin).toHaveBeenLastCalledWith(
+      false,
+      undefined,
+      expect.any(AbortSignal)
+    );
+    // The probe's issued ticket is the evidence: the rest wake at once.
     expect(presenceJoin).toHaveBeenCalledOnce();
+    Socket.instances.at(-2)!.open();
+    await vi.advanceTimersByTimeAsync(0);
     Socket.instances.at(-1)!.open();
     await vi.advanceTimersByTimeAsync(0);
     expect(presenceStatus).toHaveBeenLastCalledWith('SUBSCRIBED');

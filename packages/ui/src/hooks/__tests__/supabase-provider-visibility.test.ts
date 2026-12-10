@@ -115,4 +115,35 @@ describe('SupabaseProvider visibility and stalled joins', () => {
     expect(provider.connectionState).toBe('stopped');
     provider.destroy();
   });
+
+  it('aborts the stalled join request at the deadline', async () => {
+    server.respond = () => new Promise<Response>(() => {});
+    const provider = createProvider();
+    await vi.advanceTimersByTimeAsync(15_000);
+    const [input, init] = fetchMock.mock.calls[0]!;
+    const signal = input instanceof Request ? input.signal : init?.signal;
+    expect(signal?.aborted).toBe(true);
+    provider.destroy();
+  });
+
+  it('a retry first scheduled while hidden waits for visibility', async () => {
+    let release!: (response: Response) => void;
+    server.respond = () =>
+      new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    const provider = createProvider();
+    await vi.advanceTimersByTimeAsync(0);
+    // Hidden while the join is in flight; its failure arrives afterwards.
+    toggleVisibility(false);
+    server.respond = () => json(503, { error: 'Realtime unavailable' });
+    release(json(503, { error: 'Realtime unavailable' }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(joinRequests()).toBe(1);
+    // Becoming visible resumes the paused retry within the same budget.
+    toggleVisibility(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(joinRequests()).toBe(2);
+    provider.destroy();
+  });
 });

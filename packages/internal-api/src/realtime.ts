@@ -9,9 +9,11 @@ import { getInternalApiClient, type InternalApiClientOptions } from './client';
 export function createRealtimeClient(options?: InternalApiClientOptions) {
   const api = getInternalApiClient(options);
   return new CloudflareRealtimeClient(
-    (topic, turnstileToken) =>
+    (topic, turnstileToken, signal) =>
       api.json<RealtimeJoin>('/api/v1/realtime/channels', {
         method: 'POST',
+        // Aborted at the join deadline or when the channel is torn down.
+        signal,
         headers: {
           'Content-Type': 'application/json',
           // A solved step-up challenge answers ABUSE_CHALLENGE_REQUIRED.

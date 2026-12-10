@@ -183,7 +183,9 @@ describe('SupabaseProvider retry policy', () => {
     server.respond = ticketResponse;
     provider.retryConnection('solved-token');
     await vi.advanceTimersByTimeAsync(0);
-    Socket.instances.at(-1)!.open();
+    // The solved token's ticket wakes the parked channels before its socket
+    // opens, so the provider's socket is the first one.
+    Socket.instances[0]!.open();
     await vi.advanceTimersByTimeAsync(0);
     expect(provider.connectionState).toBe('connected');
 

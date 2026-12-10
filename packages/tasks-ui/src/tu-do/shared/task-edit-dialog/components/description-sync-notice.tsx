@@ -3,14 +3,13 @@
 import { Loader2, RefreshCw, RotateCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import {
-  canRenderRealtimeVerification,
   RealtimeVerificationChallenge,
+  useRealtimeVerificationAvailable,
 } from '@tuturuuu/ui/custom/realtime-verification';
 import type { CollaborationFailure } from '@tuturuuu/ui/hooks/supabase-provider';
 import type { YjsConnectionState } from '@tuturuuu/ui/hooks/use-yjs-collaboration';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
 
 type Notice =
   | { kind: 'hidden' }
@@ -70,6 +69,7 @@ export function DescriptionSyncNotice({
   connectionState,
   joinFailure,
   onRetry,
+  onReload,
   ...state
 }: {
   allowYjsSync: boolean;
@@ -79,14 +79,16 @@ export function DescriptionSyncNotice({
   connectionState?: YjsConnectionState;
   joinFailure?: CollaborationFailure | null;
   onRetry?: (turnstileToken?: string) => void;
+  /** Reloads the page through the dialog's description-persistence guard. */
+  onReload: () => void;
 }) {
   const t = useTranslations('ws-task-boards.dialog');
-  const [widgetFailed, setWidgetFailed] = useState(false);
+  const canVerify = useRealtimeVerificationAvailable();
   const notice = getDescriptionSyncNotice({
     ...state,
     connectionState,
     canRetry: !!onRetry,
-    canVerify: !widgetFailed && canRenderRealtimeVerification(),
+    canVerify,
   });
   if (notice.kind === 'hidden') return null;
   const interactive = notice.kind !== 'progress';
@@ -125,12 +127,7 @@ export function DescriptionSyncNotice({
         </Button>
       )}
       {notice.kind === 'reload' && (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          onClick={() => window.location.reload()}
-        >
+        <Button type="button" variant="outline" size="xs" onClick={onReload}>
           <RotateCw />
           {t('reload_page')}
         </Button>
@@ -141,7 +138,6 @@ export function DescriptionSyncNotice({
         <div className="basis-full">
           <RealtimeVerificationChallenge
             onToken={(token) => onRetry?.(token)}
-            onError={() => setWidgetFailed(true)}
           />
         </div>
       )}

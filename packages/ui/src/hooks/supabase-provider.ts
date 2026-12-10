@@ -512,6 +512,8 @@ export default class SupabaseProvider extends EventEmitter {
       this.goOffline();
       return;
     }
+    // A hidden tab waits, as a paused backoff does: becoming visible resumes.
+    if (!isPageVisible()) return void (this.resumeOnVisible = true);
 
     const delay = this.reconnectRetry.schedule(
       () => {

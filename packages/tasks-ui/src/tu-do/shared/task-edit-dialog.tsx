@@ -58,6 +58,10 @@ import {
 } from './task-dialog-presentation';
 import { CompactTaskDialogPanel } from './task-edit-dialog/components/compact-task-create-popover';
 import { CompactTaskDescriptionPreview } from './task-edit-dialog/components/compact-task-description-preview';
+import {
+  DescriptionCloseFailedDialog,
+  DescriptionReloadUnsavedDialog,
+} from './task-edit-dialog/components/description-unsaved-dialogs';
 import { QuickCreatePropertyChips } from './task-edit-dialog/components/quick-create/quick-create-property-chips';
 import { MobileFloatingSaveButton } from './task-edit-dialog/components/mobile-floating-save-button';
 import {
@@ -104,6 +108,7 @@ import {
 import { useTaskDependencies } from './task-edit-dialog/hooks/use-task-dependencies';
 import { useTaskDescriptionBaseline } from './task-edit-dialog/hooks/use-task-description-baseline';
 import { useTaskDescriptionClose } from './task-edit-dialog/hooks/use-task-description-close';
+import { useTaskReloadGuard } from './task-edit-dialog/hooks/use-task-reload-guard';
 import { useTaskDescriptionFallback } from './task-edit-dialog/hooks/use-task-description-fallback';
 import { useTaskDescriptionLiveSync } from './task-edit-dialog/hooks/use-task-description-live-sync';
 import { useTaskDescriptionReceipt } from './task-edit-dialog/hooks/use-task-description-receipt';
@@ -2071,6 +2076,17 @@ export function TaskEditDialog({
     onClose();
   }, [flushNameUpdate, isCreateMode, draftStorageKey, onClose]);
 
+  const persistDescriptionBeforeReload = useCallback(async () => {
+    const saved = await persistTaskDescriptionOnClose();
+    // Oversized content cannot be saved: the Reload confirmation stands in
+    // for the close-time overflow warning.
+    if (!saved) setShowDescriptionOverflowWarning(false);
+    return saved;
+  }, [persistTaskDescriptionOnClose]);
+  const reloadGuard = useTaskReloadGuard({
+    persistDescription: persistDescriptionBeforeReload,
+  });
+
   const handleConfirmCloseWithUnconfirmedDescription = useCallback(async () => {
     setShowDescriptionCloseWarning(false);
     await handleForceClose();
@@ -2673,6 +2689,7 @@ export function TaskEditDialog({
                     connectionState={descriptionSync.connectionState}
                     joinFailure={descriptionSync.lastJoinFailure}
                     onRetryConnection={descriptionSync.retryConnection}
+                    onReloadPage={reloadGuard.requestReload}
                     taskId={task?.id}
                     parentTaskId={parentTaskId}
                     parentTaskName={parentTaskName}
@@ -2923,6 +2940,7 @@ export function TaskEditDialog({
                           yjsConnectionState={descriptionSync.connectionState}
                           yjsJoinFailure={descriptionSync.lastJoinFailure}
                           onRetryYjsConnection={descriptionSync.retryConnection}
+                          onReloadPage={reloadGuard.requestReload}
                           wsId={effectiveTaskWsId}
                           boardId={boardId}
                           taskId={task?.id}
@@ -3043,35 +3061,15 @@ export function TaskEditDialog({
         onForceClose={handleForceClose}
       />
 
-      <DescriptionOverflowWarningDialog
+      <DescriptionCloseFailedDialog
         open={showDescriptionCloseWarning}
         onOpenChange={setShowDescriptionCloseWarning}
-        onConfirmClose={handleConfirmCloseWithUnconfirmedDescription}
-        title={
-          dialogT.has('description_close_failed_title')
-            ? dialogT('description_close_failed_title')
-            : 'Task description is still syncing'
-        }
-        description={
-          dialogT.has('description_close_failed_description')
-            ? dialogT('description_close_failed_description')
-            : 'The latest description changes have not been confirmed on the server yet. You can wait and try closing again, or close now without saving those description changes.'
-        }
-        cancelLabel={
-          dialogT.has('description_overflow_close_warning_cancel')
-            ? dialogT('description_overflow_close_warning_cancel')
-            : 'Go back and edit'
-        }
-        confirmLabel={
-          dialogT.has('description_overflow_close_warning_confirm')
-            ? dialogT('description_overflow_close_warning_confirm')
-            : 'Close without saving description'
-        }
-        warningMessage={
-          dialogT.has('description_close_failed_warning')
-            ? dialogT('description_close_failed_warning')
-            : 'Unconfirmed description changes may be lost if you close now.'
-        }
+        onConfirm={handleConfirmCloseWithUnconfirmedDescription}
+      />
+      <DescriptionReloadUnsavedDialog
+        open={reloadGuard.confirmDiscardOpen}
+        onOpenChange={reloadGuard.setConfirmDiscardOpen}
+        onConfirm={reloadGuard.discardAndReload}
       />
 
       <DescriptionOverflowWarningDialog
