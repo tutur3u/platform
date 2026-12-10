@@ -86,7 +86,7 @@ export interface StoredWhiteboardSnapshot {
 export interface WhiteboardPersistence {
   /**
    * Reads the authoritative snapshot. Hosts own ordinary catch-up queries.
-   * The editor can use one read after a stale save to identify a metadata-only change.
+   * The editor can use one read after a stale save to reconcile overlapping edits.
    */
   load?(signal?: AbortSignal): Promise<StoredWhiteboardSnapshot>;
   rename?(

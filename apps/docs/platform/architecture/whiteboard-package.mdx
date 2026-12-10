@@ -34,9 +34,11 @@ The host passes these to `WhiteboardEditor`; all are optional.
   canvas without scheduling a save. A committed scene carries its predecessor and
   new revision so a clean peer can use it as the base for its next local edit.
   The host supplies catch-up snapshots through TanStack Query on focus, reconnect
-  or a missed commit. After a 409, the editor can read the stored scene once and
-  retry once if a metadata-only update left the observed scene intact. A changed
-  scene stops saving and keeps the local canvas available for export.
+  or a missed commit. After a 409, the editor reads the stored scene once. If it already
+  contains the local changes, the editor adopts its revision without a write.
+  Otherwise it reconciles elements by ID, version and nonce, including deletion
+  markers, and retries once. A second 409 retains the canvas for export and shows Reload.
+  A failed read keeps the changes available for a manual retry.
 - `WhiteboardAssets`: `upload(file)` returns the file id the scene stores;
   `resolveUrl(fileId)` returns a fetchable URL or `null`. Without it the editor
   offers no image upload.

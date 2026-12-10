@@ -201,6 +201,7 @@ export async function PATCH(
       parsedParams.boardId
     );
     let removedImagePaths: string[] = [];
+    let addsImage = false;
 
     const { data: existingWhiteboard, error: existingWhiteboardError } =
       await sbAdmin
@@ -265,6 +266,9 @@ export async function PATCH(
         storagePrefix
       );
 
+      addsImage = Array.from(nextImageFileIds).some(
+        (path) => !previousImageFileIds.has(path)
+      );
       removedImagePaths = Array.from(previousImageFileIds).filter(
         (path) => !nextImageFileIds.has(path)
       );
@@ -295,6 +299,12 @@ export async function PATCH(
     }
 
     if (!data) {
+      // Operators can list unreferenced objects for this board after a tab reloads.
+      if (addsImage)
+        console.warn('Whiteboard image cleanup candidates', {
+          wsId,
+          boardId: parsedParams.boardId,
+        });
       return NextResponse.json(
         { error: 'The whiteboard has changed' },
         { status: 409 }

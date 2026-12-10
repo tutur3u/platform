@@ -139,44 +139,66 @@ it('saves a stroke after a header rename with the revision returned by the works
 });
 
 it.each([
-  [
-    'en',
-    'Reload',
-    'Copy or export your changes, then reload this board before saving.',
-  ],
-  [
-    'vi',
-    'Tải lại',
-    'Hãy sao chép hoặc xuất các thay đổi, sau đó tải lại bảng trước khi lưu.',
-  ],
+  {
+    locale: 'en',
+    label: 'Reload',
+    status: 428,
+    notice:
+      'Copy or export your changes, then reload this board before saving.',
+  },
+  {
+    locale: 'vi',
+    label: 'Tải lại',
+    status: 428,
+    notice:
+      'Hãy sao chép hoặc xuất các thay đổi, sau đó tải lại bảng trước khi lưu.',
+  },
+  {
+    locale: 'en',
+    label: 'Reload',
+    status: 409,
+    notice:
+      'Another editor saved this board. Saving is paused. Copy or export your changes before reloading.',
+  },
+  {
+    locale: 'vi',
+    label: 'Tải lại',
+    status: 409,
+    notice:
+      'Một người khác đã lưu bảng này. Việc lưu đã tạm dừng. Hãy sao chép hoặc xuất các thay đổi của bạn trước khi tải lại.',
+  },
 ])(
-  'shows the reload instruction for a 428 in %s',
-  async (locale, label, notice) => {
-    const revision = '2026-01-01T00:00:00.000Z';
-    const patch = vi.fn(() =>
-      Response.json({ error: 'Reload required' }, { status: 428 })
-    );
+  'shows the reload instruction for a $status in $locale',
+  async ({ locale, label, status, notice }) => {
+    const first = '2026-01-01T00:00:00.000Z',
+      second = '2026-01-01T00:00:00.001Z';
+    const patches: string[] = [];
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === 'PATCH'
-          ? patch()
-          : Response.json({
-              whiteboard: { updated_at: revision, snapshot: { elements: [] } },
-            })
-      )
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          patches.push(JSON.parse(String(init.body)).expected_updated_at);
+          return Response.json({ error: 'Reload required' }, { status });
+        }
+        return Response.json({
+          whiteboard: {
+            updated_at: patches.length ? second : first,
+            snapshot: { elements: [] },
+          },
+        });
+      })
     );
-    const { mounted, cache } = await openBoard(revision, locale);
+    const { mounted, cache } = await openBoard(first, locale);
     try {
       await screen.findByRole('button', { name: 'Draw' });
       vi.useFakeTimers();
       fireEvent.click(screen.getByRole('button', { name: 'Draw' }));
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1500);
+        await vi.advanceTimersByTimeAsync(3000);
       });
       expect(screen.getByRole('alert').textContent).toContain(notice);
       expect(screen.getByRole('button', { name: label })).toBeTruthy();
-      expect(patch).toHaveBeenCalledOnce();
+      expect(patches).toEqual(status === 428 ? [first] : [first, second]);
     } finally {
       mounted.unmount();
       cache.clear();

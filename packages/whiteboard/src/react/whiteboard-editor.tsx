@@ -193,7 +193,7 @@ export const WhiteboardEditor = forwardRef<
       applyingRemoteRef.current = true;
       try {
         previousElementsRef.current = applyRemoteElements(
-          api.getSceneElements(),
+          api.getSceneElementsIncludingDeleted(),
           remote,
           (elements) => api.updateScene({ elements }),
           () => api.getSceneElementsIncludingDeleted()

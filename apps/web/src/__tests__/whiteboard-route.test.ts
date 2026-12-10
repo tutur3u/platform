@@ -149,6 +149,89 @@ describe('whiteboard route', () => {
     );
     expect(mocks.remove).not.toHaveBeenCalled();
   });
+  it('flags the board for image cleanup when a losing upload never reaches a saved scene', async () => {
+    const wsId = 'ws-1';
+    const boardId = '11111111-1111-4111-8111-111111111111';
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      mocks.existingMaybeSingle.mockResolvedValue({
+        data: { id: boardId, creator_id: 'user-1', snapshot: { elements: [] } },
+        error: null,
+      });
+      mocks.updatedMaybeSingle.mockResolvedValue({ data: null, error: null });
+      const { PATCH } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/whiteboards/[boardId]/route');
+      const response = await PATCH(
+        new Request('http://localhost', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            expected_updated_at: '2026-01-01T00:00:00Z',
+            snapshot: {
+              elements: [
+                {
+                  id: 'upload',
+                  type: 'image',
+                  fileId: wsId + '/whiteboards/' + boardId + '/local.png',
+                },
+              ],
+            },
+          }),
+        }),
+        { params: Promise.resolve({ wsId, boardId }) }
+      );
+      expect(response?.status).toBe(409);
+      expect(log).toHaveBeenCalledWith('Whiteboard image cleanup candidates', {
+        wsId,
+        boardId,
+      });
+      expect(mocks.remove).not.toHaveBeenCalled();
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it('keeps every image referenced by a reconciled winner and removes only the deleted image', async () => {
+    const wsId = 'ws-1';
+    const boardId = '11111111-1111-4111-8111-111111111111';
+    const image = (id: string) => ({
+      id,
+      type: 'image',
+      fileId: wsId + '/whiteboards/' + boardId + '/' + id + '.png',
+      version: 1,
+      versionNonce: 1,
+    });
+    const remote = image('remote');
+    const local = image('local');
+    const deleted = image('deleted');
+    const merged = {
+      elements: [remote, local, { ...deleted, version: 2, isDeleted: true }],
+    };
+    mocks.existingMaybeSingle.mockResolvedValue({
+      data: {
+        id: boardId,
+        creator_id: 'user-1',
+        snapshot: { elements: [remote, deleted] },
+      },
+      error: null,
+    });
+    mocks.updatedMaybeSingle.mockResolvedValue({
+      data: { id: boardId, snapshot: merged },
+      error: null,
+    });
+    const { PATCH } =
+      await import('@/legacy-api-routes/v1/workspaces/[wsId]/whiteboards/[boardId]/route');
+    const res = await PATCH(
+      new Request('http://localhost', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          snapshot: merged,
+          expected_updated_at: '2026-01-01T00:00:00Z',
+        }),
+      }),
+      { params: Promise.resolve({ wsId, boardId }) }
+    );
+    expect(res?.status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith([deleted.fileId]);
+  });
   it('requires an observed revision from older clients before writing a scene', async () => {
     mocks.existingMaybeSingle.mockResolvedValue({
       data: { id: 'board', creator_id: 'user-1', snapshot: null },

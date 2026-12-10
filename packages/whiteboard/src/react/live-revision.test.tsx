@@ -105,10 +105,10 @@ async function openReceiver(load?: WhiteboardPersistence['load']) {
     status,
     advance,
     changed,
-    local() {
+    local(id = 'fromB') {
       scene = [
         ...scene,
-        { ...makeElement('fromB'), index: 'a1' } as ExcalidrawElement,
+        { ...makeElement(id), index: 'a1' } as ExcalidrawElement,
       ];
       changed();
     },
@@ -191,7 +191,7 @@ describe('whiteboard revision handoff', () => {
       expect.objectContaining({ syncStatus: 'synced' })
     );
   });
-  it('retains the losing local scene when a competing commit arrives while dirty', async () => {
+  it('merges a competing commit while dirty and preserves the peer stroke on the following save', async () => {
     const b = await openReceiver(async () => ({
       revision: second,
       snapshot: { elements: [makeElement('peer')] },
@@ -207,16 +207,47 @@ describe('whiteboard revision handoff', () => {
       })
     );
     await b.advance();
-    expect(b.save).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        elements: [expect.objectContaining({ id: 'fromB' })],
-      }),
-      expect.objectContaining({ revision: first })
-    );
+    expect(b.save.mock.calls.map(([, base]) => base?.revision)).toEqual([
+      first,
+      second,
+    ]);
+    expect(b.save.mock.calls[1]?.[0]).toMatchObject({
+      elements: expect.arrayContaining([
+        expect.objectContaining({ id: 'peer' }),
+        expect.objectContaining({ id: 'fromB' }),
+      ]),
+    });
+    const ids = canvas.api
+      .getSceneElements()
+      .map((el) => (el as ExcalidrawElement).id);
+    expect(ids.sort()).toEqual(['fromB', 'peer']);
     expect(b.status).toHaveBeenLastCalledWith(
-      expect.objectContaining({ syncStatus: 'conflict' })
+      expect.objectContaining({ syncStatus: 'synced' })
     );
   });
+  it.each([false, true])(
+    'uses the peer rename revision directly with dirty=%s',
+    async (dirty) => {
+      const load = vi.fn(async () => ({ revision: second, snapshot: null }));
+      const b = await openReceiver(load);
+      if (dirty) b.local();
+      b.peerSave();
+      act(() =>
+        b.handlers.onCommit?.({
+          kind: 'metadata',
+          baseRevision: first,
+          revision: second,
+        })
+      );
+      if (!dirty) b.local();
+      await b.advance();
+      expect(load).not.toHaveBeenCalled();
+      expect(b.save).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        expect.objectContaining({ revision: second })
+      );
+    }
+  );
   it('parks a missing precondition with a reload-required status', async () => {
     const b = await openReceiver();
     b.save.mockRejectedValueOnce(
@@ -258,7 +289,7 @@ it('aborts a pending save and never announces its late response after unmount', 
   expect(b.transport.sendCommit).not.toHaveBeenCalled();
   vi.useRealTimers();
 });
-it('recovers once from an external rename only if the stored scene still equals the observed base', async () => {
+it('recovers from an external rename against its stored revision', async () => {
   const load = vi.fn(async () => ({ revision: second, snapshot: null }));
   const b = await openReceiver(load);
   try {
@@ -277,7 +308,7 @@ it('recovers once from an external rename only if the stored scene still equals 
     vi.useRealTimers();
   }
 });
-it('keeps a conflicting scene when the authoritative read fails', async () => {
+it('keeps local edits available for retry when the authoritative read fails', async () => {
   const b = await openReceiver(async () => {
     throw new Error('Read unavailable');
   });
@@ -287,8 +318,44 @@ it('keeps a conflicting scene when the authoritative read fails', async () => {
     await b.advance();
     expect(b.save).toHaveBeenCalledTimes(1);
     expect(b.status).toHaveBeenLastCalledWith(
-      expect.objectContaining({ syncStatus: 'conflict' })
+      expect.objectContaining({ syncStatus: 'error' })
     );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('includes local strokes made while the conflict read is pending in the single retry', async () => {
+  let loaded!: (current: {
+    revision: string;
+    snapshot: { elements: ExcalidrawElement[] };
+  }) => void;
+  const b = await openReceiver(
+    () =>
+      new Promise((resolve) => {
+        loaded = resolve;
+      })
+  );
+  try {
+    b.local();
+    b.peerSave();
+    await b.advance();
+    b.local('during-read');
+    await act(async () => {
+      loaded({
+        revision: second,
+        snapshot: { elements: [makeElement('peer')] },
+      });
+    });
+    await b.advance();
+    expect(b.save).toHaveBeenCalledTimes(2);
+    expect(b.save.mock.calls[1]?.[0]).toMatchObject({
+      elements: expect.arrayContaining(
+        ['fromB', 'during-read', 'peer'].map((id) =>
+          expect.objectContaining({ id })
+        )
+      ),
+    });
   } finally {
     vi.useRealTimers();
   }

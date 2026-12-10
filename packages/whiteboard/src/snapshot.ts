@@ -50,9 +50,14 @@ export function extractWhiteboardImageFileIds(
     const candidate = element as {
       type?: unknown;
       fileId?: unknown;
+      isDeleted?: unknown;
     };
 
-    if (candidate.type !== 'image' || typeof candidate.fileId !== 'string') {
+    if (
+      candidate.isDeleted === true ||
+      candidate.type !== 'image' ||
+      typeof candidate.fileId !== 'string'
+    ) {
       continue;
     }
 

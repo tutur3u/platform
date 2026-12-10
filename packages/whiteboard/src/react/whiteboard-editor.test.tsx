@@ -35,6 +35,10 @@ describe('WhiteboardEditor', () => {
   beforeEach(() => {
     canvas.props = null;
     vi.clearAllMocks();
+    canvas.api.getSceneElements.mockReturnValue([]);
+    canvas.api.getSceneElementsIncludingDeleted.mockImplementation(() =>
+      canvas.api.getSceneElements()
+    );
   });
   afterEach(() => vi.useRealTimers());
 
@@ -194,7 +198,10 @@ describe('WhiteboardEditor', () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
-  it('freezes saving on a stale revision and retains the editable scene until reload', async () => {
+  it('freezes only after the reconciled write also conflicts and retains the editable scene until reload', async () => {
+    const local = [makeElement('local')];
+    canvas.api.getSceneElements.mockReturnValue(local);
+    canvas.api.getSceneElementsIncludingDeleted.mockReturnValue(local);
     const save = vi
       .fn()
       .mockRejectedValue(Object.assign(new Error('Conflict'), { status: 409 }));
@@ -204,7 +211,10 @@ describe('WhiteboardEditor', () => {
       <WhiteboardEditor
         ref={ref}
         theme="light"
-        persistence={{ save }}
+        persistence={{
+          save,
+          load: async () => ({ revision: 'r2', snapshot: { elements: [] } }),
+        }}
         collaboration={{
           user: { id: 'editor', displayName: 'Editor' },
           transport: createMemoryTransportHub().createPeer(),
@@ -218,7 +228,10 @@ describe('WhiteboardEditor', () => {
       await ref.current?.save();
       await ref.current?.save();
     });
-    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls.map(([, opts]) => opts.revision)).toEqual([
+      'r1',
+      'r2',
+    ]);
     expect(save.mock.calls[0]?.[1]).toMatchObject({ revision: 'r1' });
     expect(onStatusChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ syncStatus: 'conflict', isConnected: false })

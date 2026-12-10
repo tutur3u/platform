@@ -14,7 +14,6 @@ it('loads the Vietnamese tools without changing the document language', async ()
   try {
     html.lang = 'vi';
     expect(html.lang).toBe('vi');
-    vi.stubGlobal('Path2D', class {});
     vi.stubGlobal('FontFace', class {});
     Object.defineProperty(document, 'fonts', {
       configurable: true,
@@ -30,15 +29,6 @@ it('loads the Vietnamese tools without changing the document language', async ()
         unobserve() {}
         disconnect() {}
       }
-    );
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
-      () =>
-        new Proxy(
-          { measureText: () => ({ width: 10 }) },
-          {
-            get: (target, name) => Reflect.get(target, name) ?? (() => {}),
-          }
-        ) as unknown as CanvasRenderingContext2D
     );
     const { unmount } = render(<WhiteboardEditor locale="vi" theme="light" />);
     expect(
@@ -56,4 +46,15 @@ it('loads the Vietnamese tools without changing the document language', async ()
     if (original === null) html.removeAttribute('lang');
     else html.lang = original;
   }
+});
+
+it('keeps the canvas path implementation available for deferred Excalidraw rendering', () => {
+  const path = new Path2D();
+  path.moveTo(0, 0);
+  path.bezierCurveTo(0, 0, 1, 1, 2, 2);
+  path.closePath();
+  const ctx = document.createElement('canvas').getContext('2d');
+  expect(ctx).toBeTruthy();
+  ctx!.stroke(path);
+  expect(ctx!.measureText('Bảng').width).toBeGreaterThan(0);
 });

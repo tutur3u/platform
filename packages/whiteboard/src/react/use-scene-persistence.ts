@@ -12,6 +12,7 @@ import type {
   WhiteboardPersistence,
 } from '../adapters';
 import { isExcalidrawSnapshot, toStoredWhiteboardSnapshot } from '../snapshot';
+import { reconcileSnapshot, sameScene } from '../sync/reconcile-snapshot';
 import type { ExcalidrawElement, WhiteboardSnapshot } from '../types';
 import type { WhiteboardNotice, WhiteboardSyncStatus } from './notices';
 
@@ -30,18 +31,6 @@ export interface ScenePersistenceOptions {
   notify?: (notice: WhiteboardNotice) => void;
 }
 
-// Postgres jsonb can return object keys in a different order than the client.
-function canonicalScene(scene: WhiteboardSnapshot | null) {
-  return JSON.stringify(scene, (_key, value) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((key) => [key, value[key]])
-        )
-      : value
-  );
-}
 function httpStatus(error: unknown) {
   return error && typeof error === 'object' && 'status' in error
     ? error.status
@@ -120,6 +109,36 @@ export function useScenePersistence({
     void callbacks.current.publish?.(commit).catch(() => {});
   };
 
+  const writeCanvas = useCallback(
+    (api: ExcalidrawImperativeAPI, snapshot: WhiteboardSnapshot) => {
+      applyingRemoteRef.current = true;
+      try {
+        api.updateScene({
+          elements: structuredClone(snapshot.elements ?? []),
+          ...(snapshot.appState
+            ? {
+                appState: {
+                  viewBackgroundColor:
+                    snapshot.appState.viewBackgroundColor ??
+                    api.getAppState().viewBackgroundColor,
+                  gridSize:
+                    snapshot.appState.gridSize === undefined
+                      ? api.getAppState().gridSize
+                      : snapshot.appState.gridSize,
+                },
+              }
+            : {}),
+        });
+        previousElementsRef.current = api
+          .getSceneElementsIncludingDeleted()
+          .map((el) => ({ ...el }));
+      } finally {
+        applyingRemoteRef.current = false;
+      }
+    },
+    [applyingRemoteRef, previousElementsRef]
+  );
+
   const applySnapshot = useCallback(
     ({ snapshot, revision: next }: StoredWhiteboardSnapshot) => {
       const api = apiRef.current;
@@ -134,36 +153,15 @@ export function useScenePersistence({
         !isExcalidrawSnapshot(snapshot)
       )
         return;
-      applyingRemoteRef.current = true;
       try {
-        const committed = structuredClone(snapshot);
-        const elements = snapshot.elements ?? [];
-        api.updateScene({
-          elements,
-          ...(snapshot.appState
-            ? {
-                appState: {
-                  viewBackgroundColor:
-                    snapshot.appState.viewBackgroundColor ??
-                    api.getAppState().viewBackgroundColor,
-                  gridSize:
-                    snapshot.appState.gridSize ?? api.getAppState().gridSize,
-                },
-              }
-            : {}),
-        });
-        previousElementsRef.current = api
-          .getSceneElementsIncludingDeleted()
-          .map((el) => ({ ...el }));
-        committedScene.current = committed;
+        writeCanvas(api, snapshot);
+        committedScene.current = structuredClone(snapshot);
         revision.current = next;
       } catch (error) {
         console.error('Failed to apply stored whiteboard scene:', error);
-      } finally {
-        applyingRemoteRef.current = false;
       }
     },
-    [apiRef, applyingRemoteRef, previousElementsRef]
+    [apiRef, writeCanvas]
   );
   useEffect(() => {
     if (storedSnapshot) applySnapshot(storedSnapshot);
@@ -229,11 +227,18 @@ export function useScenePersistence({
           (!manual && savedEdits.current === edits.current)
         )
           return;
-        const version = edits.current;
-        const snapshot = structuredClone(
-          toStoredWhiteboardSnapshot(api.getSceneElements(), api.getAppState())
-        );
+        const readCanvas = () =>
+          structuredClone(
+            toStoredWhiteboardSnapshot(
+              api.getSceneElementsIncludingDeleted(),
+              api.getAppState()
+            )
+          );
+        let version = edits.current;
+        let snapshot = readCanvas();
         let base = revision.current;
+        let retrying = false;
+        let wrote = true;
         setSyncStatus('syncing');
         setLastSyncError(null);
         try {
@@ -250,30 +255,46 @@ export function useScenePersistence({
               !persistence.load
             )
               throw error;
-            // A list-page rename can advance the row without changing the persisted scene.
-            const current = await persistence.load(signal).catch(() => {
-              throw error;
-            });
+            const current = await persistence.load(signal);
+            if (signal.aborted) return;
             if (
-              signal.aborted ||
               !current.revision ||
-              current.revision === base ||
-              canonicalScene(current.snapshot) !==
-                canonicalScene(committedScene.current)
-            )
-              throw error;
+              (current.snapshot !== null &&
+                !isExcalidrawSnapshot(current.snapshot))
+            ) {
+              throw new Error(
+                'Cannot reconcile an unreadable whiteboard revision'
+              );
+            }
+            // Incorporate strokes made during the save and read before retrying.
+            const local = readCanvas();
+            const stored = current.snapshot ?? { elements: [] };
+            version = edits.current;
             base = current.revision;
-            result = await persistence.save(snapshot, {
-              revision: base,
-              signal,
-            });
+            const alreadyStored = sameScene(local, stored);
+            snapshot = alreadyStored
+              ? local
+              : reconcileSnapshot(committedScene.current, local, stored);
+            if (!sameScene(local, snapshot)) writeCanvas(api, snapshot);
+            revision.current = base;
+            committedScene.current = current.snapshot;
+            if (alreadyStored || sameScene(snapshot, stored)) {
+              result = { revision: base };
+              wrote = false;
+            } else {
+              retrying = true;
+              result = await persistence.save(snapshot, {
+                revision: base,
+                signal,
+              });
+            }
           }
           if (signal.aborted) return;
           revision.current = result.revision;
           committedScene.current = snapshot;
           savedEdits.current = version;
           setSyncStatus(edits.current === version ? 'synced' : 'syncing');
-          if (result.revision)
+          if (wrote && result.revision)
             announce({
               kind: 'scene',
               baseRevision: base,
@@ -283,7 +304,7 @@ export function useScenePersistence({
         } catch (error) {
           if (signal.aborted) return;
           const status = httpStatus(error);
-          if (status === 409 || status === 428) {
+          if ((retrying && status === 409) || status === 428) {
             frozen.current = true;
             cancelAutoSave();
             setSyncStatus(status === 428 ? 'reload-required' : 'conflict');
@@ -304,7 +325,7 @@ export function useScenePersistence({
       pendingSave.current = pending;
       return pending;
     },
-    [serialize, apiRef, persistence, cancelAutoSave]
+    [serialize, apiRef, persistence, cancelAutoSave, writeCanvas]
   );
 
   const rename = useCallback(
