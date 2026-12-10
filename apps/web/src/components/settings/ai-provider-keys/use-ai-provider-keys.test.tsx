@@ -1,37 +1,109 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { saveWorkspaceAiProviderKey } from '@tuturuuu/internal-api/ai-provider-keys';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@tuturuuu/internal-api/ai-provider-keys', () => ({
-  listWorkspaceAiProviderKeys: vi.fn(),
-  revokeWorkspaceAiProviderKey: vi.fn(),
-  saveWorkspaceAiProviderKey: vi.fn(async () => ({ last4: '1234' })),
-  testWorkspaceAiProviderKey: vi.fn(),
-  updateWorkspaceAiProviderKeySettings: vi.fn(),
+vi.mock('@tuturuuu/internal-api/ai-provider-keys', async (original) => ({
+  ...(await original<
+    typeof import('@tuturuuu/internal-api/ai-provider-keys')
+  >()),
+  saveWorkspaceAiProviderKey: vi.fn(),
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn() },
 }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 
-import { useAiProviderKeyMutations } from './use-ai-provider-keys';
+import { SaveKeyDialog } from './save-key-dialog';
 
-describe('useAiProviderKeyMutations', () => {
-  it('drops the typed key from the mutation cache once the save is unobserved', async () => {
-    const client = new QueryClient();
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+const KEY = 'sk-fixture-0000000000001234';
+const save = vi.mocked(saveWorkspaceAiProviderKey);
+
+function openDialog() {
+  const client = new QueryClient();
+  const onClose = vi.fn();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SaveKeyDialog
+        onClose={onClose}
+        provider="openai"
+        replacing={false}
+        wsId="ws"
+      />
+    </QueryClientProvider>
+  );
+  return { client, onClose, ...view };
+}
+
+function submit(key: string) {
+  fireEvent.change(screen.getByLabelText('key_label'), {
+    target: { value: key },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'save' }));
+}
+
+const cached = (client: QueryClient) =>
+  JSON.stringify(
+    client
+      .getMutationCache()
+      .getAll()
+      .map((mutation) => mutation.state)
+  );
+
+beforeEach(() => save.mockReset());
+
+describe('saving a provider key', () => {
+  it('keeps the key out of the mutation cache when the save fails and the dialog stays open', async () => {
+    save.mockRejectedValue(new InternalApiError('key_rejected', 422));
+    const { client, onClose } = openDialog();
+
+    submit(KEY);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'errors.key_rejected'
     );
-    const { result, unmount } = renderHook(
-      () => useAiProviderKeyMutations('ws'),
-      { wrapper }
-    );
-    await act(async () => {
-      await result.current.save.mutateAsync({
-        apiKey: 'sk-fixture-0000000000001234',
-        provider: 'openai',
-      });
+    expect(save).toHaveBeenCalledWith('ws', {
+      apiKey: KEY,
+      provider: 'openai',
     });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    // The failed mutation is still observed, so it is still cached.
+    const [mutation] = client.getMutationCache().getAll();
+    expect(mutation?.state.status).toBe('error');
+    expect(mutation?.state.variables).toBe('openai');
+    expect(cached(client)).not.toContain(KEY);
+    expect(screen.getByLabelText('key_label')).toHaveValue('');
+  });
+
+  it('sends the newly typed key on a second attempt', async () => {
+    save
+      .mockRejectedValueOnce(new InternalApiError('key_rejected', 422))
+      .mockResolvedValueOnce({ last4: '5678' });
+    const { client, onClose } = openDialog();
+    submit(KEY);
+    await screen.findByRole('alert');
+
+    submit('sk-fixture-0000000000005678');
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(save).toHaveBeenLastCalledWith('ws', {
+      apiKey: 'sk-fixture-0000000000005678',
+      provider: 'openai',
+    });
+    expect(cached(client)).not.toContain('sk-fixture');
+  });
+
+  it('drops a settled save from the cache once the dialog is gone', async () => {
+    save.mockResolvedValue({ last4: '1234' });
+    const { client, onClose, unmount } = openDialog();
+    submit(KEY);
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+
     unmount();
+
     await waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
   });
 });

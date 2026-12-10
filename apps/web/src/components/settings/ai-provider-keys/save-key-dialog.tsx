@@ -49,7 +49,7 @@ export function SaveKeyDialog({
     const value = apiKey.trim();
     setApiKey('');
     if (!value) return;
-    save.mutate(
+    save.submit(
       { apiKey: value, provider },
       {
         onSuccess: () => {
