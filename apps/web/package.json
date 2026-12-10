@@ -268,9 +268,9 @@
     "typescript": "7.0.2",
     "undici": "^8.12.3",
     "vinext": "1.4.6",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
     "vite-css-modules": "1.16.1",
-    "vite-plus": "1.5.1",
+    "vite-plus": "1.10.0",
     "vitest": "^5.1.2",
     "void": "1.1.12",
     "wrangler": "4.151.2"

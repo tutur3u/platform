@@ -89,8 +89,8 @@
     "jsdom": "^30.1.3",
     "postcss": "^8.5.31",
     "typescript": "7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
-    "vite-plus": "1.5.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+    "vite-plus": "1.10.0",
     "void": "1.1.12",
     "wrangler": "4.151.2"
   },

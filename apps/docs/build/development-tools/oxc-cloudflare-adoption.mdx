@@ -244,6 +244,15 @@ lockfile check do not prove the installer uses those placements. Resolve package
 from each owning app and tool after installation, record intentional peer changes,
 and retain CI and emitted-runtime gates for the affected apps.
 
+
+Vite+ 1.10.0 pairs its CLI with the exact Vite alias
+`npm:@voidzero-dev/vite-plus-core@8.4.2000`. Update both pins together in an
+owning workspace. The alias encodes its bundled Vite 8.4.2 version so plugin
+peer resolution uses the underlying Vite major. Keep the standalone Vite
+pin explicit where workspaces use it directly. Vite+ task commands
+`vp check`, `vp pack`, `vp run` and `vp staged` read task configuration
+without running Vite plugin hooks.
+
 ## Use the tooling foundation
 
 From the repository root, pass **explicit files you own**:
