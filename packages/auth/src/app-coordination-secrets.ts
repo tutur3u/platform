@@ -6,6 +6,12 @@
  * slot, and `APP_COORDINATION_TOKEN_SIGNER=next` moves the slot to the
  * signer while the current secret stays accepted.
  */
+import {
+  type AppSessionRequest,
+  getAppSessionTokenCandidatesFromRequest,
+  hasAppLogoutFence,
+  verifyAppSessionToken,
+} from './app-session-core';
 
 export const COORDINATION_CURRENT_SECRET_ENV_NAME =
   'TUTURUUU_APP_COORDINATION_SECRET';
@@ -70,4 +76,32 @@ export function verifyWithAcceptedSecrets<R extends { ok: boolean }>(
 ): R {
   const results = secrets.accepted.map((secret) => attempt(secret));
   return results.find((result) => result.ok) ?? results[0]!;
+}
+
+/**
+ * `verifyAppSessionRequestWithToken` across the accepted secrets. Each
+ * credential is tried with every secret before the next credential, so the
+ * request's credential order decides the subject, never the secret order.
+ */
+export function verifyAppSessionRequestWithAcceptedSecrets(
+  request: AppSessionRequest,
+  secrets: CoordinationSecrets,
+  options: Omit<
+    NonNullable<Parameters<typeof verifyAppSessionToken>[1]>,
+    'secret'
+  > = {}
+) {
+  if (hasAppLogoutFence(request))
+    return { ok: false as const, error: 'App signed out' };
+  let failure = { ok: false as const, error: 'Missing app session' };
+
+  for (const token of getAppSessionTokenCandidatesFromRequest(request)) {
+    const verification = verifyWithAcceptedSecrets(secrets, (secret) =>
+      verifyAppSessionToken(token, { ...options, secret })
+    );
+    if (verification.ok) return { ...verification, token };
+    failure = { ok: false, error: verification.error };
+  }
+
+  return failure;
 }

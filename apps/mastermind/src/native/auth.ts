@@ -1,11 +1,11 @@
 import {
   resolveCoordinationSecrets,
+  verifyAppSessionRequestWithAcceptedSecrets,
   verifyWithAcceptedSecrets,
 } from '@tuturuuu/auth/app-coordination-secrets';
 import {
   APP_SESSION_REFRESH_COOKIE_NAME,
   verifyAppSessionRefreshToken,
-  verifyAppSessionRequestWithToken,
 } from '@tuturuuu/auth/app-session-core';
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
 import { isMfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
@@ -68,13 +68,10 @@ export function getSatelliteAppSessionUser(
 ): Owner | null {
   const secrets = resolveCoordinationSecrets(env);
   if (!secrets) return null;
-  const result = verifyWithAcceptedSecrets(secrets, (secret) =>
-    verifyAppSessionRequestWithToken(request, {
-      targetApp: app,
-      secret,
-      now: new Date(now),
-    })
-  );
+  const result = verifyAppSessionRequestWithAcceptedSecrets(request, secrets, {
+    targetApp: app,
+    now: new Date(now),
+  });
   if (!result.ok) return null;
   const { claims, token } = result;
   // Require a short-lived access session; refresh credentials cannot pass.

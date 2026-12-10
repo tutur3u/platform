@@ -399,7 +399,10 @@ export function hasWebAppSessionTokenFromRequest(request: AppSessionRequest) {
   return Boolean(getWebAppSessionTokenFromRequest(request));
 }
 
-function getAppSessionTokenCandidatesFromRequest(request: AppSessionRequest) {
+/** The request's access credentials in precedence order: bearer, then cookies. */
+export function getAppSessionTokenCandidatesFromRequest(
+  request: AppSessionRequest
+) {
   const tokens = new Set<string>();
   const bearerToken = getBearerAppCoordinationToken(request);
 
