@@ -403,7 +403,7 @@ test('a release-candidate ref is admitted only for its own commit while it is on
   );
   assert.equal(
     calls[0].url,
-    `https://api.github.com/repos/tutur3u/platform/compare/${sha}...main`
+    `https://api.github.com/repos/tutur3u/platform/compare/${sha}...main?per_page=1&page=2`
   );
   assert.equal(calls[0].auth, 'Bearer fixture-token');
   await assertReleaseCandidateOnMain(

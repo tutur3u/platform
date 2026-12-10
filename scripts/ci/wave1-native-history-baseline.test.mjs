@@ -109,6 +109,13 @@ function fixture({
         base_commit: { sha: servingSha },
         merge_base_commit: { sha: servingSha },
         ...comparison,
+        ...(url.searchParams.get('page') === '2'
+          ? {}
+          : {
+              files: [
+                { filename: 'large.diff', patch: '+'.repeat(1024 * 1024) },
+              ],
+            }),
       });
     if (url.pathname.endsWith('/actions/runs/' + cutoffRun)) {
       const original = [...runs, ...planner].find(
@@ -249,6 +256,11 @@ test('a matching signed-off baseline clears only the covered job history', async
     sha: servingSha,
   });
   assert.deepEqual(history.jobsCompleted, [currentRun, 999]);
+  assert.ok(
+    history.reads.includes(
+      `/repos/${repository}/compare/${servingSha}...${sha}?per_page=1&page=2`
+    )
+  );
 });
 
 test('a missing protected ref refuses even if its annotation pin is configured', async () => {
@@ -316,18 +328,19 @@ for (const [field, value] of [
   });
 }
 
-test('a baseline source must be a proven ancestor of the exact release SHA', async () => {
-  for (const comparison of [
-    { status: 'diverged' },
-    { status: 'behind' },
-    { base_commit: { sha: cutoffSha } },
-    { merge_base_commit: { sha: cutoffSha } },
-  ]) {
+for (const [name, comparison] of [
+  ['diverged', { status: 'diverged', merge_base_commit: { sha: cutoffSha } }],
+  ['behind', { status: 'behind', merge_base_commit: { sha: cutoffSha } }],
+  ['unknown status', { status: 'unknown' }],
+  ['wrong base SHA', { base_commit: { sha: cutoffSha } }],
+  ['wrong merge base SHA', { merge_base_commit: { sha: cutoffSha } }],
+]) {
+  test(`the owner baseline refuses a comparison with ${name}`, async () => {
     const h = fixture({ comparison });
     await assert.rejects(h.run(), baselineError('non-ancestor'));
     assert.equal(h.jobReads().length, 0);
-  }
-});
+  });
+}
 
 test('a cutoff must be the exact completed run and attempt in both reads', async () => {
   const wrong = fixture({

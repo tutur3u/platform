@@ -80,7 +80,7 @@ export async function assertReleaseCandidateOnMain(env, fetcher = fetch) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(env.GITHUB_REPOSITORY || '') || !env.GH_TOKEN)
     throw new Error('release-candidate ancestry check is not configured');
   const response = await fetcher(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${admission.sourceSha}...main`,
+    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${admission.sourceSha}...main?per_page=1&page=2`,
     {
       headers: {
         Accept: 'application/vnd.github+json',

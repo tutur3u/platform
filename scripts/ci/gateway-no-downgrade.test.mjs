@@ -121,7 +121,7 @@ test('githubCompare sends only validated SHAs and the repository slug', async ()
   );
   assert.equal(
     calls[0].url,
-    `https://api.github.com/repos/tutur3u/platform/compare/${base}...${head}?per_page=1`
+    `https://api.github.com/repos/tutur3u/platform/compare/${base}...${head}?per_page=1&page=2`
   );
   assert.equal(calls[0].init.redirect, 'error');
   for (const bad of [

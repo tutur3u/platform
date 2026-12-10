@@ -84,7 +84,7 @@ function assertLiveAncestor(live, source, gh = ghCli) {
   assertSha(source);
   const comparison = gh([
     'api',
-    `${REPO}/compare/${live}...${source}?per_page=1`,
+    `${REPO}/compare/${live}...${source}?per_page=1&page=2`,
   ]);
   assert.ok(
     comparison.status === 'ahead' || comparison.status === 'identical',

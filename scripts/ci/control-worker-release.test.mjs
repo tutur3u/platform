@@ -53,7 +53,7 @@ test('an independent release cannot overwrite an unverified, newer or divergent 
   );
 });
 
-test('the forward-release check requests only the comparison status fields', () => {
+test('the forward-release check requests the compare page without file patches', () => {
   let requested;
   requireForwardRelease({
     live: prior,
@@ -66,7 +66,7 @@ test('the forward-release check requests only the comparison status fields', () 
   });
   assert.deepEqual(requested, [
     'api',
-    `repos/tutur3u/platform/compare/${prior}...${source}?per_page=1`,
+    `repos/tutur3u/platform/compare/${prior}...${source}?per_page=1&page=2`,
     '--jq',
     COMPARE_FIELDS,
   ]);

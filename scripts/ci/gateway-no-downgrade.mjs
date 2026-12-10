@@ -93,6 +93,7 @@ export async function githubCompare({
     `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/compare/${baseSha}...${headSha}`
   );
   url.searchParams.set('per_page', '1');
+  url.searchParams.set('page', '2');
   const response = await fetchImpl(url, {
     redirect: 'error',
     headers: {

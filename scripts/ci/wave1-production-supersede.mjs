@@ -22,7 +22,7 @@ export function annotatedSourceSha(version) {
   return typeof message === 'string' && fullSha.test(message) ? message : null;
 }
 
-/** GitHub's compare status of head against base. */
+/** GitHub's compare status of head against base, without page 1's file patches. */
 export async function sourceRelation({
   env,
   base,
@@ -30,7 +30,7 @@ export async function sourceRelation({
   fetcher,
   observeRead = (_url, operation) => operation(),
 }) {
-  const url = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1`;
+  const url = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`;
   return observeRead(url, async () => {
     const comparison = await boundedJson(url, env.GITHUB_TOKEN, fetcher);
     assert.ok(

@@ -37,11 +37,10 @@ export function requireForwardRelease({
   assert.match(source ?? '', SHA);
   if (!live && !release) return;
   assert.match(live ?? '', SHA, 'Live Worker does not identify its source');
-  // Only the comparison status is needed; the full response also carries
-  // every changed file, which grows with the distance between the commits.
+  // The status is available on page 2 without page 1's file patches.
   const { status } = gh([
     'api',
-    `repos/tutur3u/platform/compare/${live}...${source}?per_page=1`,
+    `repos/tutur3u/platform/compare/${live}...${source}?per_page=1&page=2`,
     '--jq',
     COMPARE_FIELDS,
   ]);

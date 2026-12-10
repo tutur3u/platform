@@ -85,6 +85,28 @@ test('a rejected GitHub history read identifies the workflow and page', async (t
   assert.equal(p.state.writes, 0);
 });
 
+test('an unknown status on comparison page 2 is diagnosed and refuses before upload', async (t) => {
+  const p = preflight(t);
+  p.state.liveSha = 'b'.repeat(40);
+  let comparison;
+  await assert.rejects(
+    p.run({
+      fetcher: (url, options) => {
+        if (!url.includes('/compare/')) return p.fetcher(url, options);
+        comparison = new URL(url);
+        return Response.json({ status: 'unknown' });
+      },
+    }),
+    /Unknown production source relation/u
+  );
+  assert.equal(comparison.search, '?per_page=1&page=2');
+  const failure = p.readFailure();
+  assert.equal(failure.check, 'GitHub publication source comparison');
+  assert.equal(failure.target, 'tuturuuu-calendar');
+  assert.doesNotMatch(p.publicOutput(), /\/compare\/|per_page=/u);
+  assert.equal(p.state.writes, 0);
+});
+
 test('a missing binding receipt uses the binding name and no provider values', async (t) => {
   const p = preflight(t);
   await assert.rejects(

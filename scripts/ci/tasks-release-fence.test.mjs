@@ -65,7 +65,7 @@ test('Tasks admission rejects a downgrade before capturing a release receipt', (
         assert.equal(command, 'api');
         assert.equal(
           endpoint,
-          `repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1`
+          `repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2`
         );
         return { status };
       },
@@ -118,7 +118,7 @@ test('Tasks refuses a production commit behind the serving standalone source in 
       sourceSha,
       gh: ([, endpoint]) => {
         const comparison =
-          /^repos\/tutur3u\/platform\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=1$/u.exec(
+          /^repos\/tutur3u\/platform\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=1&page=2$/u.exec(
             endpoint
           );
         assert.ok(comparison);
@@ -322,7 +322,7 @@ test('Tasks ancestry uses the default GitHub API when no dependency is injected'
   writeFileSync(
     join(directory, 'gh'),
     `#!/bin/sh
-[ "$1" = api ] && [ "$2" = 'repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1' ] || exit 77
+[ "$1" = api ] && [ "$2" = 'repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2' ] || exit 77
 printf '%s\\n' '{"status":"behind"}'
 `,
     { mode: 0o700 }

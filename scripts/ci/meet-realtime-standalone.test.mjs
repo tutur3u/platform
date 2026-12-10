@@ -59,7 +59,7 @@ test('full Meet refuses to overwrite a newer standalone Realtime version', () =>
             assert.equal(command, 'api');
             assert.equal(
               resource,
-              `repos/tutur3u/platform/compare/${newer}...${source}?per_page=1`
+              `repos/tutur3u/platform/compare/${newer}...${source}?per_page=1&page=2`
             );
             return { status };
           },

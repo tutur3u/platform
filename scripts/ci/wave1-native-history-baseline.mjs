@@ -163,8 +163,8 @@ export async function readOwnerBaseline({
     'reviewed app, Worker, serving SHA and earlier cutoff identity'
   );
 
-  const compare =
-    base + '/compare/' + marker.servingSha + '...' + sha + '?per_page=1';
+  // GitHub includes file patches only on page 1. The ancestry proof uses summary fields.
+  const compare = `${base}/compare/${marker.servingSha}...${sha}?per_page=1&page=2`;
   await observeRead(
     compare,
     async () => {
