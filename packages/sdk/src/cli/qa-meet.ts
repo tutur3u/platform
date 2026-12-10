@@ -14,6 +14,7 @@ import type {
   QaUsersAdminClient,
 } from '../platform-qa-users';
 import { type FlagValue, getFlag } from './args';
+import { cleanupQaRun, describeRunWorkspace } from './qa-cleanup-workspace';
 import {
   ensurePrivateDirectory,
   qaHome,
@@ -565,21 +566,20 @@ export async function runMeetQaCleanup(
     removedCacheFiles += 1;
   }
 
-  const usersResult = await options.client.qa.users.cleanup(
-    runId ? { runId } : { expired: true }
-  );
+  const { report: usersResult } = await cleanupQaRun(options.client, runId);
   const revokedAdminGrants = usersResult.revokedAdminGrants ?? 0;
   const summary = {
     product: 'meet',
     revokedGuestSessions: revokedGuests,
     revokedAdminGrants,
     removedCacheFiles,
+    workspaceDeleted: usersResult.workspaceDeleted,
     users: usersResult,
   };
   options.write(
     options.json
       ? `${JSON.stringify(summary, null, 2)}\n`
-      : `Meet QA cleanup complete: revoked ${revokedGuests} guest session(s), ${revokedAdminGrants} workspace admin grant(s), removed ${removedCacheFiles} cache file(s), deleted ${usersResult.deleted.length} QA user(s).\n`
+      : `Meet QA cleanup complete: revoked ${revokedGuests} guest session(s), ${revokedAdminGrants} workspace admin grant(s), removed ${removedCacheFiles} cache file(s), deleted ${usersResult.deleted.length} QA user(s), ${describeRunWorkspace(usersResult)}.\n`
   );
   return summary;
 }

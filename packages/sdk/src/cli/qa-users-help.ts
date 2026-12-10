@@ -42,5 +42,7 @@ expiry (default cleanup deletes them automatically). --staff uses @tuturuuu.com
 shared [QA] workspace owned by the run's first account. Passwords go only to the
 macOS Keychain (service tuturuuu-qa) or 0600 files under ~/.tuturuuu/qa;
 sessions are written as 0600 Playwright storage state. Secrets never print.
+Cleanup reports workspaceDeleted true only once a read-back shows the run
+workspace gone; a pending or async delete reads as false (NOT confirmed deleted).
 `;
 }

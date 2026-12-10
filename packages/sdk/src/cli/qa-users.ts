@@ -12,6 +12,7 @@ import type {
   QaUsersAdminClient,
 } from '../platform-qa-users';
 import { type FlagValue, getFlag } from './args';
+import { cleanupQaRun, describeRunWorkspace } from './qa-cleanup-workspace';
 import { runMeetQaCleanup, runMeetQaSession } from './qa-meet';
 import {
   grantQaWorkspaceAdminCommand,
@@ -322,21 +323,15 @@ async function cleanup(options: QaCliOptions, deps: QaCliDeps) {
   if (Boolean(runId) === expired)
     throw new Error('Pass exactly one of --run <id> or --expired.');
   if (runId && !RUN_ID.test(runId)) throw new Error('Invalid --run ID.');
-  const { users }: { users: QaUser[] } = await options.client.qa.users.list({
-    ...(runId ? { runId } : {}),
-    includeDeleted: true,
-  });
-  const result = await options.client.qa.users.cleanup(
-    runId ? { runId } : { expired: true }
-  );
-  await forget(deps, users, result.deleted);
+  const { before, report: result } = await cleanupQaRun(options.client, runId);
+  await forget(deps, before, result.deleted);
   emit(
     deps,
     options.json,
     result,
     result.fenced
       ? 'Cleanup is fenced (disabled in private.qa_test_user_control).'
-      : `Deleted ${result.deleted.length}, pending ${result.pending.length}, skipped ${result.skipped.length}${typeof result.revokedAdminGrants === 'number' && result.revokedAdminGrants > 0 ? `, revoked ${result.revokedAdminGrants} admin grant(s)` : ''}.`
+      : `Deleted ${result.deleted.length}, pending ${result.pending.length}, skipped ${result.skipped.length}${typeof result.revokedAdminGrants === 'number' && result.revokedAdminGrants > 0 ? `, revoked ${result.revokedAdminGrants} admin grant(s)` : ''}, ${describeRunWorkspace(result)}.`
   );
   if (result.pending.length || result.skipped.length) process.exitCode = 1;
 }
