@@ -97,7 +97,10 @@ export function* chunkWikiImport(input: WikiImport): Generator<WikiImport> {
   let bytes = overhead;
   let pages: WikiImport['pages'] = [];
   for (const page of input.pages) {
-    const pageBytes = wikiJsonByteLength(page);
+    // Later chunks can disable parent creation, and false takes one more byte.
+    const pageBytes = wikiJsonByteLength(
+      page.create_parents ? { ...page, create_parents: false } : page
+    );
     if (pageBytes + overhead > MAX_WIKI_IMPORT_BYTES) {
       throw new Error(
         `Wiki page exceeds the import request limit: ${page.path}`

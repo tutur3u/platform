@@ -243,3 +243,93 @@ it('uses the exported put base or the caller-supplied revision without a preflig
   expect(cli.recorded[1]?.jsonBody).not.toHaveProperty('base_page_id');
   expect(cli.recorded.map(({ method }) => method)).toEqual(['PUT', 'PUT']);
 });
+
+it.each([false, true])(
+  'preserves moved ancestor refusals across three chunks (apply=%s)',
+  async (apply) => {
+    const dir = join(cli.root, 'moved-guide');
+    await mkdir(dir);
+    const exportedId = 'd9dabae2-d044-4632-90bf-5886a452cdfe';
+    // JSON escapes these bytes, so any two large files exceed the chunk limit.
+    const largeBody = '\u0001'.repeat(900_000);
+    const paths = [
+      'guide',
+      'guide/child',
+      'guide/child/grandchild',
+      'guidebook/branch/leaf/other',
+    ];
+    for (const [index, path] of paths.entries()) {
+      const base = index === 0 ? `revision: 4\npage_id: ${exportedId}\n` : '';
+      await writeFile(
+        join(dir, `page-${index}.md`),
+        `---\npath: ${path}\n${base}---\n# Page\n${index < 3 ? largeBody : ''}`
+      );
+    }
+
+    cli.setHandler((request) => {
+      const body = request.jsonBody as {
+        dry_run: boolean;
+        pages: { path: string; create_parents: boolean }[];
+      };
+      return {
+        json: {
+          dry_run: body.dry_run,
+          pages: body.pages.map(({ path, create_parents }) => {
+            if (path === 'guide') {
+              return {
+                path,
+                status: 'conflict',
+                reason: 'page_mismatch',
+                page_id: null,
+                revision: null,
+              };
+            }
+            // This fixture has no live parents for later pages in the request.
+            return {
+              path,
+              status: create_parents ? 'created' : 'parent_missing',
+              page_id: create_parents ? path : null,
+              revision: create_parents ? 1 : null,
+            };
+          }),
+        },
+      };
+    });
+
+    const result = await cli.invoke(
+      'import',
+      'handbook',
+      dir,
+      '--json',
+      ...(apply ? ['--apply'] : [])
+    );
+    expect(result.exitCode).toBe(apply ? 1 : 0);
+    expect(result.stderr).toBe('');
+    expect(cli.recorded).toHaveLength(3);
+    expect(cli.recorded.map(({ jsonBody }) => jsonBody)).toMatchObject([
+      {
+        dry_run: !apply,
+        pages: [
+          { path: paths[0], base_page_id: exportedId, create_parents: true },
+        ],
+      },
+      { dry_run: !apply, pages: [{ path: paths[1], create_parents: false }] },
+      {
+        dry_run: !apply,
+        pages: [
+          { path: paths[2], create_parents: false },
+          { path: paths[3], create_parents: true },
+        ],
+      },
+    ]);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      dry_run: !apply,
+      pages: [
+        { path: paths[0], status: 'conflict', reason: 'page_mismatch' },
+        { path: paths[1], status: 'parent_missing' },
+        { path: paths[2], status: 'parent_missing' },
+        { path: paths[3], status: 'created' },
+      ],
+    });
+  }
+);
