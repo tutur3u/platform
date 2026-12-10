@@ -24,7 +24,6 @@ import { githubRateLimit } from './github-rate-limit.ts';
 import {
   buildRoadmapSnapshot,
   DAY_MS as DAY,
-  readProduction,
   ROADMAP_DAYS,
   type RoadmapSnapshot,
 } from './roadmap-snapshot.ts';
@@ -59,7 +58,9 @@ export async function observeActivity(
     try {
       response = await fetcher(url, {
         ...init,
-        redirect: 'error',
+        // Workers reject `redirect: 'error'` with a TypeError before sending.
+        // A manual redirect stays unfollowed and fails the `ok` check.
+        redirect: 'manual',
         signal: AbortSignal.timeout(8_000),
         headers: {
           accept: 'application/vnd.github+json',
@@ -108,7 +109,6 @@ export async function observeActivity(
   if (!mergedComplete)
     console.warn(JSON.stringify({ event: 'roadmap.refresh.merged_capped' }));
   reads.prune();
-  const deployed = await readProduction(fetcher, now);
   const window = commitWindow(facts, {
     now,
     days: ROADMAP_DAYS,
@@ -132,7 +132,10 @@ export async function observeActivity(
       window,
       facts,
       prs,
-      deployed,
+      // A Worker's fetch of its own zone skips Workers Routes, so Web's
+      // build-info is unreachable from here without a service binding. The
+      // production SHA stays unknown rather than read from the zone origin.
+      deployed: null,
       previousDeploys: previousDeploys ?? [],
       buildDeploys: BUILD_ACTIVITY.deploys,
       parentsBySha,

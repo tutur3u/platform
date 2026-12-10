@@ -9,7 +9,6 @@ import {
   isNoiseCommit,
 } from '@tuturuuu/roadmap-core/insights/commits.ts';
 import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
-import { readBounded } from '@tuturuuu/roadmap-core/live/host-probe.ts';
 import type { PrFact } from '@tuturuuu/roadmap-core/live/model.ts';
 
 export const DAY_MS = 86_400_000;
@@ -35,7 +34,6 @@ const PRODUCT_KEYS = [
   'forms',
   'other',
 ] as const;
-const SHA = /^[a-f0-9]{40}$/;
 
 type RecentCommit = {
   sha: string;
@@ -69,40 +67,6 @@ export type RoadmapSnapshot = {
   productionSha: string | null;
   generatedAt: string;
 };
-
-export async function readProduction(
-  fetcher: typeof fetch,
-  now: number
-): Promise<DeployFact | null> {
-  try {
-    const response = await fetcher('https://tuturuuu.com/api/build-info', {
-      redirect: 'error',
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(8_000),
-    });
-    if (!response.ok) return null;
-    const { commitHash, builtAt, environment, appName } = JSON.parse(
-      await readBounded(response)
-    );
-    const timestamp = typeof builtAt === 'string' ? Date.parse(builtAt) : NaN;
-    if (
-      appName !== 'web' ||
-      environment !== 'production' ||
-      typeof commitHash !== 'string' ||
-      !SHA.test(commitHash) ||
-      !Number.isFinite(timestamp) ||
-      timestamp > now
-    )
-      return null;
-    return {
-      app: 'web',
-      commit: commitHash,
-      builtAt: new Date(timestamp).toISOString(),
-    };
-  } catch {
-    return null;
-  }
-}
 
 export function buildRoadmapSnapshot({
   now,
