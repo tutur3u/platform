@@ -250,12 +250,21 @@ export function workspaceWiki(
     movePage: (
       space: string,
       path: string,
-      payload: { to_path: string; base_revision: number }
+      payload: {
+        to_path: string;
+        base_revision: number;
+        expected_page_id?: string;
+      }
     ) =>
       json<{ status: 'moved'; path: string }>(`${spacePath(space)}/page/move`, {
         ...mutation('POST', payload),
         query: { path },
       }),
+    previewArchive: (space: string, path: string, cursor?: string) =>
+      json<{ paths: string[]; next_cursor: string | null }>(
+        `${spacePath(space)}/pages`,
+        { query: { archive_path: path, cursor } }
+      ),
     archivePage: (space: string, path: string) =>
       json<{ archived: number }>(`${spacePath(space)}/page/archive`, {
         method: 'POST',
@@ -284,7 +293,12 @@ export function workspaceWiki(
     restorePage: (
       space: string,
       path: string,
-      payload: { revision: number; base_revision: number }
+      payload: {
+        revision: number;
+        base_revision: number;
+        require_live?: true;
+        expected_page_id?: string;
+      }
     ) =>
       putResult(`${spacePath(space)}/page/restore`, {
         ...mutation('POST', payload),

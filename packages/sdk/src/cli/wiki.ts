@@ -12,6 +12,12 @@ import type { TuturuuuUserClient } from '../platform';
 import { getClient } from './account-group';
 import { type FlagValue, getFlag, parseArgs } from './args';
 import { readCommandConfig } from './command-config';
+import {
+  parseWikiEditingCommand,
+  runWikiEditingCommand,
+  wikiEditingCommands,
+  wikiEditingFlags,
+} from './wiki-editing';
 import { formatHelp } from './help-format';
 import { render } from './render';
 import {
@@ -80,6 +86,8 @@ export function parseWikiCommand(
   positionals: readonly string[],
   flags: Record<string, FlagValue>
 ) {
+  const editing = parseWikiEditingCommand(positionals, flags);
+  if (editing) return editing;
   const [action, space, target, ...extra] = positionals;
   const usage = wikiCommands.find((entry) => entry.split(' ')[0] === action);
   if (!usage) throw new Error('Choose a Wiki command. Run `ttr wiki --help`.');
@@ -212,6 +220,13 @@ export async function runWikiCommand({
         process.exitCode = 1;
       return;
     }
+    case 'search':
+    case 'history':
+    case 'revision':
+    case 'restore':
+    case 'move':
+    case 'archive':
+      return runWikiEditingCommand(wiki, command, json);
     case 'create-space':
       return render(await wiki.createSpace(command.input), { json });
     case 'import': {
@@ -265,6 +280,7 @@ const wikiFlags = new Set([
   'help',
   'json',
   'md',
+  ...wikiEditingFlags,
   'message',
   'no-update-check',
   'output',
@@ -291,7 +307,7 @@ export async function runWikiCli(argv: string[]) {
           usage: 'ttr wiki <command> [options]',
           description:
             'Wiki import previews its changes until you pass --apply.',
-          commands: wikiCommands,
+          commands: [...wikiCommands, ...wikiEditingCommands],
           options: [
             '--workspace <id>  override the selected workspace',
             '--json            print machine-readable JSON',
