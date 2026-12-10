@@ -682,6 +682,18 @@ there is no fixed total-spend guarantee. Set mode off to stop artifact storage/D
 calls or disable the Worker route to stop invocations. The
 [runbook](../devops/turbo-remote-cache.mdx) owns migration, pricing review and stop.
 
+### Roadmap live refresh envelope
+
+The Roadmap Worker's cron admits at most one run an hour in a SQLite-backed
+Durable Object. A run reads main, at most 20 commit pages and the pull request
+searches from GitHub, all anonymously, with an eight-second timeout and no
+retries. Three failed runs in a row slow admission to one probe
+every six hours, so a lasting fault costs at most four runs a day. The failure
+count is durable, and one success restores the hourly schedule.
+`ROADMAP_REFRESH_ENABLED=false` is the permanent stop; roll back with that flag
+or the prior Worker version. Rules and regressions are in
+[Active runtime](/build/devops/active-runtime).
+
 ## Incident evidence
 
 Correlate scoped failing requests with authenticated Worker tail exceptions and
