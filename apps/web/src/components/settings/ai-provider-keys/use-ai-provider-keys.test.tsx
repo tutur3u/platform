@@ -55,7 +55,11 @@ const cached = (client: QueryClient) =>
       .map((mutation) => mutation.state)
   );
 
-beforeEach(() => save.mockReset());
+// Returns nothing: Vitest calls a function returned by `beforeEach` as teardown,
+// and `mockReset` returns the mock, whose configured rejection would fail the test.
+beforeEach(() => {
+  save.mockReset();
+});
 afterEach(() => onlineManager.setOnline(true));
 
 describe('saving a provider key', () => {
