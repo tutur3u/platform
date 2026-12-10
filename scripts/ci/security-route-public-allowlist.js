@@ -241,11 +241,11 @@ const REVIEWED_PUBLIC_ROUTES = {
     returns: 'A CLI session for the token owner.',
   },
   'apps/web/src/legacy-api-routes/invite/[code]/route.ts': {
-    digest: '383ce9ae9f4b2d2e34cfdb5c070ad7c50e87851b86947748e514d86d537e5ba5',
+    digest: '722491385fe816554ca7215031947581946e0a29ef92de71478f4558ac20a35f',
     reason:
       'Invite landing page read by a 10-character random code under the anonymous rate limit; joining requires a session.',
     returns:
-      'Workspace name and branding, member count, and seat status including the price per seat.',
+      'GET: workspace id, name and branding, member type and count, seat availability. POST, signed in: the join result and a workspace summary.',
   },
   'apps/wiki/src/app/api/auth/refresh-app-session/route.ts': {
     digest: '239c7c083d0e7838187de264552cfd37b28fedb42979230f83f47fa8900754dc',

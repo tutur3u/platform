@@ -138,8 +138,8 @@ export async function GET(_: Request, { params }: Params) {
       {
         workspace: workspacePayload,
         memberCount: memberCount || 0,
+        // Anyone holding the code can read this: no seat counts or pricing.
         seatLimitReached: !seatCheck.allowed,
-        seatStatus: seatCheck.status,
         memberType: memberTypeFromInviteStatsRow(
           inviteLink as unknown as Record<string, unknown>
         ),
@@ -222,8 +222,7 @@ export async function POST(_: Request, { params }: Params) {
       return NextResponse.json(
         {
           errorCode: 'SEAT_LIMIT_REACHED',
-          message: seatCheck.message,
-          seatStatus: seatCheck.status,
+          message: 'This workspace has no free seats.',
         },
         { status: 403 }
       );
@@ -241,7 +240,8 @@ export async function POST(_: Request, { params }: Params) {
       return NextResponse.json(
         {
           errorCode: 'POLAR_SEAT_ASSIGNMENT_FAILED',
-          message: seatAssignment.error,
+          // The provider's error text stays in the server log.
+          message: 'A seat could not be assigned.',
         },
         { status: 403 }
       );
