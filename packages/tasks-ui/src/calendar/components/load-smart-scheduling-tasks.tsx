@@ -47,9 +47,17 @@ export async function loadSmartSchedulingTasks({
   const supabase = await createAdminClient({ noCookie: true });
   // This read runs as the service role, which the RPC's own workspace check
   // skips, and a member row does not open someone else's personal workspace.
-  if (!(await canReadWorkspaceTasks(supabase, userId, resolvedWsId))) {
-    return [];
-  }
+  const canRead = await canReadWorkspaceTasks(
+    supabase,
+    userId,
+    resolvedWsId
+  ).catch(() => {
+    console.error(
+      'Failed to verify workspace task access for smart scheduling.'
+    );
+    return false;
+  });
+  if (!canRead) return [];
   const { data: rpcTasks } = await supabase.rpc('get_user_accessible_tasks', {
     p_user_id: userId,
     p_ws_id: resolvedWsId,

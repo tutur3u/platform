@@ -73,18 +73,19 @@ describe('smart-scheduling workspace scope', () => {
     expect(h.client.rpc).not.toHaveBeenCalled();
     expect(h.client.from).not.toHaveBeenCalled();
   });
-  it('propagates a failed scope lookup without reading tasks', async () => {
+  it('logs a failed scope lookup and omits scheduling tasks', async () => {
     const h = harness();
+    using log = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.canReadWorkspaceTasks.mockRejectedValue(new Error('scope lookup'));
-    const failure = await loadSmartSchedulingTasks({
-      resolvedWsId: 'workspace',
-      userId: 'actor',
-    }).then(
-      () => null,
-      (error: unknown) => error
-    );
-    expect(failure).toMatchObject({ message: 'scope lookup' });
+    await expect(
+      loadSmartSchedulingTasks({
+        resolvedWsId: 'workspace',
+        userId: 'actor',
+      })
+    ).resolves.toEqual([]);
+    expect(log).toHaveBeenCalledOnce();
     expect(h.client.rpc).not.toHaveBeenCalled();
+    expect(h.client.from).not.toHaveBeenCalled();
   });
 });
 describe('smart-scheduling server startup reads', () => {
@@ -204,9 +205,10 @@ describe('smart-scheduling server startup reads', () => {
       resolvedWsId: 'workspace',
       userId: 'actor',
     });
-    const rejection = expect(result).rejects.toThrow('list transport');
+    const error = new Error('list transport');
+    const rejection = expect(result).rejects.toBe(error);
     await vi.waitFor(() => expect(h.settings.in).toHaveBeenCalled());
-    h.listRead.reject(new Error('list transport'));
+    h.listRead.reject(error);
     h.settingsRead.resolve({ data: [] });
     await rejection;
   });
