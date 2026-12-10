@@ -11,6 +11,8 @@ const supabaseCookieImports = {
 };
 
 const workspaceRolePermissionImports = {
+  'apps/database/supabase/migrations/20261202141608_qa_workspace_admin_grants.sql':
+    '51638b0982670a803d39b7de75d13838ce30728f73a3958160829b215f5e6be6',
   'packages/utils/src/workspace-role-permissions.ts':
     '675d63d40b7e628ddfc28f985b241e596338d13dd01652b3e8d0485e7be3a129',
 };
