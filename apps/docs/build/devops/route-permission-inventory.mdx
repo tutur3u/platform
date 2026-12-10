@@ -3,9 +3,8 @@ title: Route permission inventory
 description: What the nightly API route authorization scan accepts, and what it cannot see.
 ---
 
-Security Checks runs `node scripts/ci/security-route-permissions.js`. It fails
-when an API route has no recognized authorization check and is not listed in
-`scripts/ci/security-route-baseline.json`.
+Security Checks runs `node scripts/ci/security-route-permissions.js` to
+report uncovered API routes and expired or changed signed-in reviews.
 
 ## What passes
 
@@ -17,6 +16,13 @@ when an API route has no recognized authorization check and is not listed in
   `scripts/ci/security-route-public-allowlist.js`, with the reason and the data
   it returns. Entries are pinned by file digest, so an edit flags the route for
   another review.
+- A signed-in route whose reviewer has verified every exported HTTP method.
+  Its entry records the enforced permissions or scope, reviewer, review-by
+  date and SHA-256 digests of the route and its imported authorization
+  modules. Reviewers verify that the entry pins every module that enforces
+  the scope. The scanner requires at least one import pin. The UTC review-by
+  date must be today through 30 days ahead. The scan reports `reviewed-signed-in` separately from the baseline
+  and flags incomplete, expired or changed entries for review.
 
 ## Fixing a finding
 
