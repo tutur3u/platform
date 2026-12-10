@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import {
   assertNoEarlierUpload,
   isPublicationJob,
@@ -675,8 +676,7 @@ test('a later release proceeds after a restored failure on an unannotated baseli
     deployment: { versions: [{ version_id: versionId, percentage: 100 }] },
     readVersion: async () => ({ annotations: {} }),
     baseline: await p.run(),
-    fetcher: () =>
-      Response.json({ status: 'behind', ahead_by: 0, behind_by: 1 }),
+    fetcher: (url) => Response.json(comparisonFor(url, 'behind')),
   });
   assert.deepEqual(result, { live: earlierSha, newer: null });
 });

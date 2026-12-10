@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { compareUrl } from './github-compare-summary.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import { sourceRelation } from './wave1-production-supersede.mjs';
 
 const env = { GITHUB_REPOSITORY: 'fixture/repo', GITHUB_TOKEN: 'fixture' };
@@ -59,7 +60,8 @@ for (const [name, status, ahead, behind, mergeBase, secondPageCommits] of [
 }
 
 test('a file-free source comparison refuses one byte over the 1 MiB cap', async () => {
-  const empty = JSON.stringify(compareSummary('ahead', { padding: '' }));
+  const url = compareUrl(env.GITHUB_REPOSITORY, base, head);
+  const empty = JSON.stringify(comparisonFor(url, 'ahead', { padding: '' }));
   const fits = responseLimit - Buffer.byteLength(empty);
   const relationWithPadding = (length) =>
     sourceRelation({
@@ -67,7 +69,9 @@ test('a file-free source comparison refuses one byte over the 1 MiB cap', async 
       base,
       head,
       fetcher: async () =>
-        Response.json(compareSummary('ahead', { padding: 'x'.repeat(length) })),
+        Response.json(
+          comparisonFor(url, 'ahead', { padding: 'x'.repeat(length) })
+        ),
     });
 
   assert.equal(await relationWithPadding(fits), 'ahead');

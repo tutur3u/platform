@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import {
   releaseVersionSha,
   requireForwardRelease,
@@ -35,7 +35,7 @@ test('an independent release cannot overwrite an unverified, newer or divergent 
           source,
           release: true,
           token: 'fixture-token',
-          fetcher: () => Response.json(compareSummary(status)),
+          fetcher: (url) => Response.json(comparisonFor(url, status)),
         }),
       /downgrade/
     );
@@ -50,7 +50,7 @@ test('an independent release cannot overwrite an unverified, newer or divergent 
       source,
       release: true,
       token: 'fixture-token',
-      fetcher: () => Response.json(compareSummary('ahead')),
+      fetcher: (url) => Response.json(comparisonFor(url, 'ahead')),
     })
   );
 });
@@ -64,7 +64,7 @@ test('the forward-release check requests the compare page without file patches',
     token: 'fixture-token',
     fetcher: (url, init) => {
       requested = { url, init };
-      return Response.json(compareSummary('ahead', { ahead_by: 3 }));
+      return Response.json(comparisonFor(url, 'ahead', { ahead_by: 3 }));
     },
   });
   assert.equal(

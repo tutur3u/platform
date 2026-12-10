@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import {
   realtimeVersion,
   requireFullRealtimeForward,
@@ -62,7 +62,7 @@ test('full Meet refuses to overwrite a newer standalone Realtime version', async
               resource,
               `https://api.github.com/repos/tutur3u/platform/compare/${newer}...${source}?per_page=1&page=2`
             );
-            return Response.json(compareSummary(status));
+            return Response.json(comparisonFor(resource, status));
           },
         }),
       /would downgrade the active source/u
@@ -73,7 +73,7 @@ test('full Meet refuses to overwrite a newer standalone Realtime version', async
       current,
       source,
       token: 'fixture-token',
-      fetcher: () => Response.json(compareSummary('ahead')),
+      fetcher: (url) => Response.json(comparisonFor(url, 'ahead')),
     })
   );
   const deploy = readWorkflow('meet-cloudflare.yaml').jobs.deploy.steps;

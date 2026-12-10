@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import { fileURLToPath } from 'node:url';
 import { publicInputsDigest } from './wave1-native-artifact.mjs';
 import { profileFor } from './wave1-native-profile.mjs';
@@ -393,7 +393,7 @@ test('a release-candidate ref is admitted only for its own commit while it is on
     (body, status = 200) =>
     async (url, options) => {
       calls.push({ url, auth: options.headers.Authorization });
-      return Response.json(compareSummary(body.status, body), { status });
+      return Response.json(comparisonFor(url, body.status, body), { status });
     };
   assert.deepEqual(
     await assertReleaseCandidateOnMain(
@@ -413,12 +413,12 @@ test('a release-candidate ref is admitted only for its own commit while it is on
   );
   for (const body of [
     { status: 'diverged', merge_base_commit: { sha: 'a'.repeat(40) } },
-    { status: 'behind', merge_base_commit: { sha } },
+    { status: 'behind' },
     { status: 'ahead', merge_base_commit: { sha: 'a'.repeat(40) } },
   ])
     await assert.rejects(
       assertReleaseCandidateOnMain(env, compare(body)),
-      /not on main/
+      /not on main|Invalid GitHub compare summary/u
     );
   await assert.rejects(
     assertReleaseCandidateOnMain(env, compare({}, 404)),

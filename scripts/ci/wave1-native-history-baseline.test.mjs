@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  compareSummary,
+  comparisonFor,
+  contradictions,
   refusedCompareFixtures,
 } from './github-compare-test-fixtures.mjs';
 import {
@@ -109,9 +110,7 @@ function fixture({
       });
     if (url.pathname.endsWith('/compare/' + servingSha + '...' + sha))
       return Response.json(
-        compareSummary(comparison.status ?? 'ahead', {
-          base_commit: { sha: servingSha },
-          merge_base_commit: { sha: servingSha },
+        comparisonFor(url, comparison.status ?? 'ahead', {
           ...comparison,
           ...(url.searchParams.get('page') === '2'
             ? {}
@@ -335,7 +334,7 @@ for (const [field, value] of [
 
 for (const [name, comparison] of [
   ['diverged', { status: 'diverged', merge_base_commit: { sha: cutoffSha } }],
-  ['behind', { status: 'behind', merge_base_commit: { sha: cutoffSha } }],
+  ['behind', { status: 'behind' }],
   ['unknown status', { status: 'unknown' }],
   ['wrong base SHA', { base_commit: { sha: cutoffSha } }],
   ['wrong merge base SHA', { merge_base_commit: { sha: cutoffSha } }],
@@ -344,7 +343,7 @@ for (const [name, comparison] of [
     const h = fixture({ comparison });
     await assert.rejects(
       h.run(),
-      name === 'unknown status'
+      name === 'unknown status' || name.startsWith('wrong')
         ? /Invalid GitHub compare summary/u
         : baselineError('non-ancestor')
     );
@@ -357,17 +356,25 @@ for (const { name, response, error } of refusedCompareFixtures) {
     const h = fixture({
       intercept: (url) =>
         url.pathname.includes('/compare/')
-          ? response(
-              compareSummary('ahead', {
-                base_commit: { sha: servingSha },
-                merge_base_commit: { sha: servingSha },
-              })
-            )
+          ? response(comparisonFor(url, 'ahead'))
           : undefined,
     });
     await assert.rejects(h.run(), error);
     assert.equal(h.jobReads().length, 0);
     assert.equal(h.reads.filter((url) => url.includes('/compare/')).length, 1);
+  });
+}
+
+for (const [description, contradict] of contradictions) {
+  test(`R3 owner history baseline refuses ${description}`, async () => {
+    const h = fixture({
+      intercept: (url) =>
+        url.pathname.includes('/compare/')
+          ? Response.json(contradict(comparisonFor(url, 'ahead')))
+          : undefined,
+    });
+    await assert.rejects(h.run(), /Invalid GitHub compare summary/u);
+    assert.equal(h.jobReads().length, 0);
   });
 }
 

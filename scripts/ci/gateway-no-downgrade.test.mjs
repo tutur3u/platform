@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import {
   decide,
   evaluate,
@@ -108,7 +108,7 @@ test('githubCompare sends only validated SHAs and the repository slug', async ()
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), init });
-    return Response.json(compareSummary('behind'));
+    return Response.json(comparisonFor(url, 'behind'));
   };
   assert.equal(
     await githubCompare({

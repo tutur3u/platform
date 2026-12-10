@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { compareSummary } from './github-compare-test-fixtures.mjs';
+import { comparisonFor } from './github-compare-test-fixtures.mjs';
 import {
   HEALTH_DEFAULTS,
   HEALTH_TARGETS,
@@ -611,7 +611,7 @@ test('a split serving deployment is refused before any write', async () => {
 });
 
 const deployment = (versions) => ({ versions });
-const compare = (status) => async () => Response.json(compareSummary(status));
+const compare = (status) => (url) => Response.json(comparisonFor(url, status));
 const env = { GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't' };
 
 test('the serving SHA must be proven, never assumed', async () => {

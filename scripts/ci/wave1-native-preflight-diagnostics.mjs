@@ -1,4 +1,7 @@
-import { CompareHttpError } from './github-compare-summary.mjs';
+import {
+  CompareHttpError,
+  CompareResponseError,
+} from './github-compare-summary.mjs';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -183,6 +186,7 @@ function observedHttpStatus(error, check) {
 function observedFailure(error, check) {
   const status = observedHttpStatus(error, check);
   if (status) return status;
+  if (error instanceof CompareResponseError) return error.message;
   if (error?.code === 'ERR_WAVE1_RECEIPT_DECODE')
     return 'publication receipt archive decode failed';
   if (error instanceof PublicationHistoryBudgetError)
