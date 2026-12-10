@@ -87,7 +87,6 @@ export {
   listWorkspaceApiKeyUsageLogs,
   rotateWorkspaceApiKey,
   updateWorkspaceApiKey,
-  type WorkspaceApiKeyDeleteResponse,
   type WorkspaceApiKeyMutationResponse,
   type WorkspaceApiKeyPayload,
   type WorkspaceApiKeyResponse,
