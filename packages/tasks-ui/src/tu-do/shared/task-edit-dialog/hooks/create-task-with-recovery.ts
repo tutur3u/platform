@@ -35,6 +35,21 @@ import {
 } from './task-create-relationships';
 import { fetchCurrentUserIdentity } from '@tuturuuu/ui/hooks/use-current-user-identity';
 
+/** Recovery record for one create submission (form snapshot, confirmed row). */
+export interface TaskCreateDraftStore {
+  load: () => any | null;
+  save: (draft: any) => void;
+  clear: () => void;
+}
+
+export function boardTaskDraftStore(storageKey: string): TaskCreateDraftStore {
+  return {
+    load: () => loadDraft(storageKey),
+    save: (draft) => saveDraft(storageKey, draft),
+    clear: () => clearDraft(storageKey),
+  };
+}
+
 export async function handleCreateTask({
   wsId,
   failureDescription,
@@ -79,6 +94,10 @@ export async function handleCreateTask({
   setSelectedLabels,
   setSelectedAssignees,
   setSelectedProjects,
+  draftStore,
+  closeImmediately = false,
+  onFailure,
+  shouldRefetchBoardTasks,
 }: {
   wsId: string;
   failureDescription?: (error?: string) => string;
@@ -156,6 +175,14 @@ export async function handleCreateTask({
   setSelectedProjects: React.Dispatch<
     React.SetStateAction<Array<{ id: string; name: string }>>
   >;
+  /** Defaults to the board draft in local storage. */
+  draftStore?: TaskCreateDraftStore;
+  /** Close (or reset for create-multiple) once the optimistic card is shown. */
+  closeImmediately?: boolean;
+  /** Replaces the default failure toast. */
+  onFailure?: (error: unknown) => void;
+  /** Whether the settled create may refetch the board task lists. */
+  shouldRefetchBoardTasks?: () => boolean;
 }) {
   const normalizedPendingRelationships =
     pendingTaskRelationships ??
@@ -196,8 +223,8 @@ export async function handleCreateTask({
     ) as Task & { _localMutationAt?: number }),
     _localMutationAt: Date.now(),
   } as Task;
-  const draftKey = getDraftStorageKey(boardId);
-  const recoveryDraft = loadDraft(draftKey);
+  const draft = draftStore ?? boardTaskDraftStore(getDraftStorageKey(boardId));
+  const recoveryDraft = draft.load();
   let persistedTask: Task | null =
     recoveryDraft?.persistedWorkspaceId === wsId
       ? (recoveryDraft.persistedTask ?? null)
@@ -209,6 +236,28 @@ export async function handleCreateTask({
   if (!instantSync) {
     insertOptimisticTaskIntoBoardCaches(queryClient, boardId, optimisticTask);
   }
+
+  const resetFormAfterSubmit = () => {
+    setName('');
+    setDescription(null);
+    if (createMultiple) {
+      setTimeout(() => {
+        document
+          .querySelector<HTMLInputElement>('input[data-task-name-input]')
+          ?.focus();
+      }, 0);
+      return;
+    }
+    setPriority(null);
+    setStartDate(undefined);
+    setEndDate(undefined);
+    setEstimationPoints(null);
+    setSelectedLabels([]);
+    setSelectedAssignees([]);
+    setSelectedProjects([]);
+    onClose();
+  };
+  if (closeImmediately) resetFormAfterSubmit();
 
   try {
     let desiredAssignees = [...selectedAssignees];
@@ -299,8 +348,8 @@ export async function handleCreateTask({
     });
     persistedTask = newTask;
     // Keep the confirmed row identity across a reload during follow-up writes.
-    saveDraft(draftKey, {
-      ...loadDraft(draftKey),
+    draft.save({
+      ...draft.load(),
       persistedTask,
       persistedWorkspaceId: wsId,
     });
@@ -353,12 +402,9 @@ export async function handleCreateTask({
       normalizedPendingRelationships,
       queryClient,
       {
-        confirmed: loadDraft(draftKey)?.confirmedRelationships ?? [],
+        confirmed: draft.load()?.confirmedRelationships ?? [],
         save: (confirmedRelationships) =>
-          saveDraft(draftKey, {
-            ...loadDraft(draftKey),
-            confirmedRelationships,
-          }),
+          draft.save({ ...draft.load(), confirmedRelationships }),
       }
     );
 
@@ -386,9 +432,14 @@ export async function handleCreateTask({
       queryClient,
       pendingTaskRelationships: normalizedPendingRelationships,
     });
+    // Another optimistic create on this board would vanish during a list
+    // refetch; the last create to settle refreshes the lists.
+    const refetchBoardTasks = shouldRefetchBoardTasks?.() ?? true;
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['tasks', boardId] }),
-      queryClient.invalidateQueries({ queryKey: ['tasks-full', boardId] }),
+      refetchBoardTasks &&
+        queryClient.invalidateQueries({ queryKey: ['tasks', boardId] }),
+      refetchBoardTasks &&
+        queryClient.invalidateQueries({ queryKey: ['tasks-full', boardId] }),
       queryClient.invalidateQueries({
         queryKey: ['task-list-counts', boardId],
       }),
@@ -410,44 +461,25 @@ export async function handleCreateTask({
       });
     }
 
-    toast({
-      title: normalizedPendingRelationships.parentTask
-        ? 'Sub-task created'
-        : 'Task created',
-      description: normalizedPendingRelationships.parentTask
-        ? 'New sub-task added.'
-        : 'New task added.',
-    });
+    // The optimistic card is the confirmation for an immediately closed form.
+    if (!closeImmediately) {
+      toast({
+        title: normalizedPendingRelationships.parentTask
+          ? 'Sub-task created'
+          : 'Task created',
+        description: normalizedPendingRelationships.parentTask
+          ? 'New sub-task added.'
+          : 'New task added.',
+      });
+    }
     dispatchTaskSoundCue('create');
     onUpdate();
-    clearDraft(getDraftStorageKey(boardId));
-    if (!createMultiple) {
-      setName('');
-      setDescription(null);
-      setPriority(null);
-      setStartDate(undefined);
-      setEndDate(undefined);
-      setEstimationPoints(null);
-      setSelectedLabels([]);
-      setSelectedAssignees([]);
-      setSelectedProjects([]);
-      onClose();
-    }
-
-    if (createMultiple) {
-      setName('');
-      setDescription(null);
-      setTimeout(() => {
-        const input = document.querySelector<HTMLInputElement>(
-          'input[data-task-name-input]'
-        );
-        input?.focus();
-      }, 0);
-    }
+    draft.clear();
+    if (!closeImmediately) resetFormAfterSubmit();
   } catch (error: unknown) {
     if (persistedTask) {
-      saveDraft(draftKey, {
-        ...loadDraft(draftKey),
+      draft.save({
+        ...draft.load(),
         persistedTask,
         persistedWorkspaceId: wsId,
       });
@@ -465,6 +497,10 @@ export async function handleCreateTask({
       );
     }
     console.error('Error creating task:', error);
+    if (onFailure) {
+      onFailure(error);
+      return;
+    }
     toast({
       title: 'Error creating task',
       description:
@@ -474,7 +510,10 @@ export async function handleCreateTask({
       duration: Number.POSITIVE_INFINITY,
     });
   } finally {
-    setIsLoading(false);
-    setIsSaving(false);
+    // A closed form may already hold the next submission.
+    if (!closeImmediately) {
+      setIsLoading(false);
+      setIsSaving(false);
+    }
   }
 }

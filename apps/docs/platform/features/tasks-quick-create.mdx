@@ -46,6 +46,22 @@ auto-schedule) is also set there.
 
 This applies to the shared task dialog used by Web and Tasks.
 
+## Instant create
+
+Every surface that creates through the shared task dialog (board, list and
+My Tasks views in Tasks, Web and Workspace) creates instantly. On submit the
+card appears in its list and the dialog closes, or clears with Create more,
+and the save continues in the background; the server stays authoritative and
+the server's task replaces the temporary card without a duplicate. There is no
+success toast: the card confirms it. A failed save removes the card (or keeps
+it when the server already created the row) and shows one error that stays
+until dismissed. Its Retry reopens the create dialog with everything typed, or
+saves the same input again in the background when another task form or an
+unsaved board draft is open. A repeated submit of identical input on the same
+list is ignored while it is saving. Draft saves, recurring tasks and
+AI-suggested tasks keep their existing flow. A failed submission's input is
+held in memory until Retry, so a reload before Retry loses it.
+
 ## Exceptions
 
 Editing a task in the compact presentation keeps the existing compact property
@@ -55,6 +71,8 @@ full editor instead of the plain-text line. Tasks have no recurrence model, so
 the quick dialog has no Repeat property.
 
 Regression coverage:
+
+- `packages/tasks-ui/src/tu-do/shared/task-edit-dialog/hooks/background-task-create.test.ts`
 
 - `packages/tasks-ui/src/tu-do/shared/task-edit-dialog/components/compact-task-create-popover.test.tsx`
 - `packages/tasks-ui/src/tu-do/shared/task-edit-dialog/components/quick-create/quick-create-property-chips.test.tsx`

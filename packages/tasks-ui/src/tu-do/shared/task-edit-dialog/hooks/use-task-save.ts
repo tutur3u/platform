@@ -30,7 +30,6 @@ import {
   serializeTaskDescriptionContent,
   updateTaskDescriptionCaches,
 } from '../utils';
-import { handleCreateTask } from './create-task-with-recovery';
 import { beginTaskDraftSave } from './task-draft-save-session';
 
 export { handleCreateTask } from './create-task-with-recovery';
@@ -49,6 +48,7 @@ import type {
   SaveSchedulingSettingsOptions,
   SchedulingSettings,
 } from './use-task-mutations';
+import { useBackgroundTaskCreate } from './use-background-task-create';
 import { useUpdateSharedTask } from './use-update-shared-task';
 
 export { getLegacyPendingTaskRelationships } from './optimistic-task-creation';
@@ -235,6 +235,7 @@ export function useTaskSave({
   const contextBroadcast = useBoardBroadcast();
   const broadcast = contextBroadcast ?? getActiveBroadcast();
   const handleSaveRef = useRef<() => void>(() => {});
+  const submitCreate = useBackgroundTaskCreate();
 
   const handleSave = useCallback(async () => {
     if (!name?.trim()) return;
@@ -285,8 +286,6 @@ export function useTaskSave({
           }),
           variant: 'destructive',
         });
-        setIsLoading(false);
-        setIsSaving(false);
         return;
       }
 
@@ -301,8 +300,6 @@ export function useTaskSave({
           }),
           variant: 'destructive',
         });
-        setIsLoading(false);
-        setIsSaving(false);
         return;
       }
 
@@ -399,10 +396,9 @@ export function useTaskSave({
         return;
       }
       if (isCreateMode) {
-        await handleCreateTask({
+        submitCreate({
           wsId,
-          failureDescription: (error) =>
-            t('create_recovery', { error: error || t('create_unconfirmed') }),
+          draftStorageKey,
           name: trimmedName,
           descriptionString,
           descriptionYjsState,
@@ -534,6 +530,7 @@ export function useTaskSave({
     sharedPermission,
     broadcast,
     t,
+    submitCreate,
   ]);
 
   handleSaveRef.current = handleSave;

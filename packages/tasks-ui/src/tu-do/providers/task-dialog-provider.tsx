@@ -57,6 +57,11 @@ export function useTaskDialogContext() {
   return context;
 }
 
+/** The task dialog controller, or null outside a TaskDialogProvider. */
+export function useOptionalTaskDialogContext() {
+  return useContext(TaskDialogContext);
+}
+
 interface TaskDialogProviderProps {
   children: ReactNode;
   onUpdate?: () => void;

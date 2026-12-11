@@ -14928,6 +14928,7 @@
       "connection_lost": "Connection lost",
       "create_blocked_task": "Create blocked task",
       "create_blocking_task": "Create blocking task",
+      "create_failed_title": "Task not saved",
       "create_label": "Create Label",
       "create_labels_description": "Create labels to organize your tasks",
       "create_multiple": "Create Multiple",

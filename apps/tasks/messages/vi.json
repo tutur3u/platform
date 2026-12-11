@@ -14928,6 +14928,7 @@
       "connection_lost": "Mất kết nối",
       "create_blocked_task": "Tạo công việc bị chặn",
       "create_blocking_task": "Tạo công việc chặn",
+      "create_failed_title": "Chưa lưu được công việc",
       "create_label": "Tạo nhãn",
       "create_labels_description": "Tạo nhãn để tổ chức công việc",
       "create_multiple": "Tạo nhiều",
