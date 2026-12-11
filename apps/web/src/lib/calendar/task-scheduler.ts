@@ -4,10 +4,9 @@
  * Schedules tasks on the calendar by creating events.
  * Integrates with the habit scheduling system via the unified scheduler.
  *
- * This module has been updated to use:
- * - Priority-based scheduling with deadline inference
- * - Unified scheduling for coordinated habit/task scheduling
- * - Habit bumping for urgent tasks
+ * Uses priority-based scheduling with deadline inference, unified habit/task
+ * scheduling and habit bumping. Every read and write is scoped to the caller's
+ * verified calendar workspace: app-session requests pass a service-role client.
  */
 
 import {
@@ -268,7 +267,6 @@ export async function scheduleTask(
   wsId: string,
   task: TaskWithScheduling
 ): Promise<ScheduleResult> {
-  // Fetch hour settings (returns defaults if none configured)
   const hourSettings = await fetchHourSettings(supabase, wsId);
 
   // Get workspace encryption key (read-only, does not auto-create)
@@ -280,7 +278,6 @@ export async function scheduleTask(
   // Re-optimization: Remove existing future events for this task and recalculate
   let pastMinutes = 0;
   try {
-    // Get existing events linked to this task
     const { data: existingLinks } = await (supabase as any)
       .from('task_calendar_events')
       .select(`
@@ -288,7 +285,8 @@ export async function scheduleTask(
         scheduled_minutes,
         workspace_calendar_events!inner(start_at, ws_id)
       `)
-      .eq('task_id', task.id);
+      .eq('task_id', task.id)
+      .eq('workspace_calendar_events.ws_id', wsId);
 
     if (existingLinks && existingLinks.length > 0) {
       const futureEventIds: string[] = [];
@@ -296,9 +294,8 @@ export async function scheduleTask(
       for (const link of existingLinks) {
         const eventStartAt = link.workspace_calendar_events?.start_at;
         const eventWsId = link.workspace_calendar_events?.ws_id;
-        // Only re-optimize events that belong to the target calendar workspace.
-        // This prevents one user's personal scheduling from deleting another user's events.
-        if (eventWsId && eventWsId !== wsId) continue;
+        // Never re-optimize another user's events for a shared task.
+        if (eventWsId !== wsId) continue;
         if (eventStartAt) {
           const eventStart = new Date(eventStartAt);
           if (eventStart >= now) {
@@ -316,6 +313,7 @@ export async function scheduleTask(
         await supabase
           .from('workspace_calendar_events')
           .delete()
+          .eq('ws_id', wsId)
           .in('id', futureEventIds);
       }
     }
@@ -379,9 +377,10 @@ export async function scheduleTask(
           event_id,
           task_id,
           tasks!inner(id, end_date),
-          workspace_calendar_events!inner(id, start_at, end_at)
+          workspace_calendar_events!inner(id, ws_id, start_at, end_at)
         `)
         .neq('task_id', task.id)
+        .eq('workspace_calendar_events.ws_id', wsId)
         .gt('workspace_calendar_events.end_at', now.toISOString())
         .lt(
           'workspace_calendar_events.start_at',
@@ -393,6 +392,7 @@ export async function scheduleTask(
         const eventsToMove: string[] = [];
 
         for (const be of blockingEvents) {
+          if (be.workspace_calendar_events?.ws_id !== wsId) continue;
           const otherTaskEndDate = be.tasks?.end_date
             ? new Date(be.tasks.end_date)
             : null;
@@ -408,6 +408,7 @@ export async function scheduleTask(
           await supabase
             .from('workspace_calendar_events')
             .delete()
+            .eq('ws_id', wsId)
             .in('id', eventsToMove);
 
           // Re-fetch existing events after clearing blocking ones
@@ -485,7 +486,6 @@ export async function scheduleTask(
       workspaceKey
     );
 
-    // Note: task_id is optional - only include if the column exists
     const eventData: Record<string, unknown> = {
       ws_id: wsId,
       title: encryptedData.title,
