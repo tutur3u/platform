@@ -3,7 +3,7 @@ import { TaskBoardLoadingState } from '@tuturuuu/tasks-ui/tu-do/shared/task-boar
 import { LoadingRegion, SkeletonList } from '@tuturuuu/ui/skeleton';
 import en from '../../messages/en.json';
 import vi from '../../messages/vi.json';
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useContext, useEffect } from 'react';
 import {
   rendersInWorkspaceShell,
   tasksLoadingShape,
@@ -84,6 +84,21 @@ export function TasksShellPageLoading() {
       </LoadingRegion>
     </main>
   );
+}
+
+/**
+ * The catch-all route shows `TasksPageLoading` at once while a page loads.
+ * With `retainShell` (the navigation shell is on for the loaded workspace
+ * page), the route offers no pending placeholder, so the router keeps the
+ * loaded page mounted and `PageTransition` swaps only its content region.
+ */
+export function useRetainedShellPending(
+  routeOptions: { pendingMs?: number },
+  retainShell: boolean
+) {
+  useEffect(() => {
+    routeOptions.pendingMs = retainShell ? Number.POSITIVE_INFINITY : 0;
+  }, [retainShell, routeOptions]);
 }
 
 /** The workspace a path belongs to; a change remounts the workspace shell. */

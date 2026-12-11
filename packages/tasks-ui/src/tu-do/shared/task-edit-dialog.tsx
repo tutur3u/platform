@@ -320,6 +320,7 @@ export function TaskEditDialog({
     isCreateMode,
     isSaving,
     keepDraftOnLeave: shell,
+    readEditorDescription: () => flushEditorPendingRef.current?.(),
   });
   const showTicketIdentifier = useShowTaskIdentifier();
   const ticketLabel =

@@ -14,7 +14,8 @@ import createIntlMiddleware from 'next-intl/middleware';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withTasksDocumentUrl } from './document-start.server';
 
-const { loadTasksPage, workspaceModel } = vi.hoisted(() => ({
+const { loadTasksPage, TasksPageLoading, workspaceModel } = vi.hoisted(() => ({
+  TasksPageLoading: () => null,
   loadTasksPage: vi.fn(
     async (_input: { data: { path: string; preload?: boolean } }) => ({
       locale: 'vi',
@@ -44,7 +45,8 @@ vi.mock('./app-providers', () => ({ AppProviders: () => null }));
 vi.mock('./page-view', () => ({ PageView: () => null }));
 vi.mock('./page-transition', () => ({
   PageTransition: () => null,
-  TasksPageLoading: () => null,
+  TasksPageLoading,
+  useRetainedShellPending: () => {},
 }));
 vi.mock('./router-shell', () => ({
   Document: () => null,
@@ -185,4 +187,11 @@ describe('workspace entry redirects through the locale middleware and router', (
     expect(first.headers.get('location')).toBe(destination + query);
     expect(second.headers.get('location')).toBe(destination + otherQuery);
   });
+});
+
+it('shows the full-page placeholder at once while the catch-all route loads', () => {
+  const options = getRouter().routesById['/$'].options;
+  expect(options.pendingComponent).toBe(TasksPageLoading);
+  expect(options.pendingMs).toBe(0);
+  expect(options.pendingMinMs).toBe(0);
 });

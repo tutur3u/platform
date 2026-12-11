@@ -1,14 +1,17 @@
 'use client';
 
-import { type RefObject, useCallback } from 'react';
+import { type RefObject, useCallback, useRef } from 'react';
 import { NAME_UPDATE_DEBOUNCE_MS } from '../constants';
 
 /**
  * The editor's debounced rename and its flush before a close.
  *
- * With the navigation shell, a failed rename keeps the pending name, so the
- * flush resolves false and the close stays refused. Without it, the pending
- * name clears once the save is sent and the flush always resolves true.
+ * With the navigation shell, every title edit takes the next revision. A
+ * save's result clears the pending name only when no newer edit replaced it,
+ * a failed rename keeps it, and the flush awaits the newest requested write
+ * even when no edit is pending, so the close sees the last title the user
+ * typed. Without the shell, the pending name clears once the save is sent and
+ * the flush always resolves true.
  */
 export function useTaskNameUpdates({
   shell,
@@ -21,10 +24,30 @@ export function useTaskNameUpdates({
   nameUpdateTimerRef: RefObject<ReturnType<typeof setTimeout> | null>;
   pendingNameRef: RefObject<string | null>;
 }) {
+  const revisionRef = useRef(0);
+  const pendingRevisionRef = useRef(0);
+  const latestWriteRef = useRef<Promise<boolean> | null>(null);
+
+  const writeRevision = useCallback(
+    (name: string, revision: number) => {
+      const write = saveNameToDatabase(name).then((saved) => {
+        if (saved && pendingRevisionRef.current === revision)
+          pendingNameRef.current = null;
+        return saved;
+      });
+      latestWriteRef.current = write;
+      return write;
+    },
+    [pendingNameRef, saveNameToDatabase]
+  );
+
   const updateName = useCallback(
     (newName: string) => {
       if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
       pendingNameRef.current = newName;
+      revisionRef.current += 1;
+      const revision = revisionRef.current;
+      pendingRevisionRef.current = revision;
       nameUpdateTimerRef.current = setTimeout(() => {
         nameUpdateTimerRef.current = null;
         if (!shell) {
@@ -32,30 +55,39 @@ export function useTaskNameUpdates({
           pendingNameRef.current = null;
           return;
         }
-        void saveNameToDatabase(newName).then((saved) => {
-          if (saved && pendingNameRef.current === newName)
-            pendingNameRef.current = null;
-        });
+        void writeRevision(newName, revision);
       }, NAME_UPDATE_DEBOUNCE_MS);
     },
-    [nameUpdateTimerRef, pendingNameRef, saveNameToDatabase, shell]
+    [
+      nameUpdateTimerRef,
+      pendingNameRef,
+      saveNameToDatabase,
+      shell,
+      writeRevision,
+    ]
   );
 
   const flushNameUpdate = useCallback(async () => {
     if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
     nameUpdateTimerRef.current = null;
     const pendingName = pendingNameRef.current;
-    if (!pendingName) return true;
     if (!shell) {
+      if (!pendingName) return true;
       await saveNameToDatabase(pendingName);
       pendingNameRef.current = null;
       return true;
     }
-    const saved = await saveNameToDatabase(pendingName);
-    if (saved && pendingNameRef.current === pendingName)
-      pendingNameRef.current = null;
-    return saved;
-  }, [nameUpdateTimerRef, pendingNameRef, saveNameToDatabase, shell]);
+    // Renames run in order, so the newest write settles after every earlier one.
+    if (pendingName)
+      return writeRevision(pendingName, pendingRevisionRef.current);
+    return latestWriteRef.current ? latestWriteRef.current : true;
+  }, [
+    nameUpdateTimerRef,
+    pendingNameRef,
+    saveNameToDatabase,
+    shell,
+    writeRevision,
+  ]);
 
   return { updateName, flushNameUpdate };
 }

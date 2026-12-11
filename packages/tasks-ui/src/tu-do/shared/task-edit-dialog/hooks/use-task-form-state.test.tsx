@@ -158,6 +158,30 @@ describe('task draft recovery', () => {
     );
   });
 
+  it('writes text still inside the editor debounce when the page is hidden', () => {
+    const key = getDraftStorageKey('board-1');
+    const typed = {
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Notes' }] },
+      ],
+    };
+    renderHook(() =>
+      useTaskFormState({
+        boardId: 'board-1',
+        isOpen: true,
+        isCreateMode: true,
+        isSaving: false,
+        keepDraftOnLeave: true,
+        readEditorDescription: () => typed,
+      })
+    );
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(JSON.parse(localStorage.getItem(key)!).description).toEqual(typed);
+  });
+
   it('never writes a discarded draft back on unmount', () => {
     const key = getDraftStorageKey('board-1');
     const { result, unmount } = renderHook(() =>

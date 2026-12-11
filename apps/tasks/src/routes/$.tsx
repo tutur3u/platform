@@ -6,7 +6,11 @@ import {
   tasksPageHref,
 } from '../runtime/page-path';
 import { PageView } from '../runtime/page-view';
-import { PageTransition } from '../runtime/page-transition';
+import {
+  PageTransition,
+  TasksPageLoading,
+  useRetainedShellPending,
+} from '../runtime/page-transition';
 
 // Pin the browser clock for SSR data even if the hydrated route later remounts.
 const initialHydratedAt = typeof window === 'undefined' ? 0 : Date.now();
@@ -23,20 +27,18 @@ export const Route = createFileRoute('/$')({
       requestStartedAt,
     };
   },
-  // No pending component: the router keeps the loaded page mounted while the
-  // next model loads, and `PageTransition` hides its content at once with the
-  // full-page placeholder. With the navigation shell, the workspace shell
-  // (sidebar and top bar) stays mounted and only its content region shows
-  // the destination's skeleton.
+  pendingMs: 0,
+  pendingMinMs: 0,
+  pendingComponent: TasksPageLoading,
   component: function TasksPage() {
     const { model, path, requestStartedAt } = Route.useLoaderData();
+    const retainShell =
+      model.page.kind === 'workspace' && model.page.shell.navigationShell;
+    // With the navigation shell, the loaded workspace shell stays mounted
+    // while the next page loads instead of the pending placeholder.
+    useRetainedShellPending(Route.options, retainShell);
     return (
-      <PageTransition
-        loadedPath={path}
-        shell={
-          model.page.kind === 'workspace' && model.page.shell.navigationShell
-        }
-      >
+      <PageTransition loadedPath={path} shell={retainShell}>
         <AppProviders
           locale={model.locale}
           actorId={model.actorId}

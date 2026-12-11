@@ -15,6 +15,7 @@ import {
   PageTransition,
   TasksPageLoading,
   usePendingTasksPath,
+  useRetainedShellPending,
 } from './page-transition';
 
 afterEach(() => {
@@ -95,8 +96,9 @@ it('keeps the workspace shell mounted while the router opens another workspace p
     );
   }
   const root = createRootRoute({ component: Outlet });
-  // Mirrors the Tasks catch-all route: no pending component, so the router
-  // retains the loaded match and the transition swaps only the content.
+  // Mirrors the Tasks catch-all route with the navigation shell on: the
+  // pending placeholder is withheld, so the router retains the loaded match
+  // and the transition swaps only the content.
   const route = createRoute({
     getParentRoute: () => root,
     path: '$',
@@ -104,8 +106,12 @@ it('keeps the workspace shell mounted while the router opens another workspace p
       if (location.pathname === '/ws-a/cycles') await slow;
       return { path: location.pathname };
     },
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: TasksPageLoading,
     component: () => {
       const { path } = route.useLoaderData();
+      useRetainedShellPending(route.options, true);
       return (
         <PageTransition loadedPath={path} shell>
           <Shell>
@@ -144,6 +150,59 @@ it('keeps the workspace shell mounted while the router opens another workspace p
   });
   expect(screen.getByText('Page /ws-a/cycles')).toBeTruthy();
   expect(shellMounts).toBe(1);
+});
+
+it('shows the placeholder when no catch-all page is loaded yet', async () => {
+  let finish: (() => void) | undefined;
+  const slow = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const root = createRootRoute({ component: Outlet });
+  const login = createRoute({
+    getParentRoute: () => root,
+    path: 'login',
+    component: () => <div>Login</div>,
+  });
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: '$',
+    loader: async ({ location }) => {
+      await slow;
+      return { path: location.pathname };
+    },
+    pendingMs: 0,
+    pendingMinMs: 0,
+    pendingComponent: TasksPageLoading,
+    component: () => {
+      const { path } = route.useLoaderData();
+      useRetainedShellPending(route.options, false);
+      return (
+        <PageTransition loadedPath={path}>
+          <div>Board {path}</div>
+        </PageTransition>
+      );
+    },
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([login, route]),
+    history: createMemoryHistory({ initialEntries: ['/login'] }),
+  });
+  await router.load();
+  render(<RouterProvider router={router} />);
+  let navigation: Promise<void> | undefined;
+  await act(async () => {
+    navigation = router.navigate({
+      to: '/$',
+      params: { _splat: 'ws-a/boards/a' },
+    });
+  });
+  await waitFor(() => expect(screen.getByRole('progressbar')).toBeTruthy());
+  expect(screen.queryByText('Login')).toBeNull();
+  await act(async () => {
+    finish?.();
+    await navigation;
+  });
+  expect(screen.getByText('Board /ws-a/boards/a')).toBeTruthy();
 });
 
 it.each([false, true])(

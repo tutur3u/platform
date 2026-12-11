@@ -1,8 +1,14 @@
 import {
-  createRuntimeReader,
+  evaluateRuntimeFlag,
   type FeatureAudienceUser,
+  featureFlagCatalog,
   isInternalFeatureAudience,
   type PrivateRpcResult,
+  RULE_ENVIRONMENTS,
+  type RuleEnvironment,
+  type RuntimeSnapshot,
+  type RuntimeSnapshotRead,
+  readRuntimePlatformSnapshot,
   resolveRuntimeFlagEnvironment,
 } from '@tuturuuu/feature-flags';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -37,23 +43,60 @@ function getAdminClient(): Promise<AbortablePrivateRpcAdmin> {
   return pending;
 }
 
-const reader = createRuntimeReader({
-  rpc: async (name, args, signal) =>
-    (await getAdminClient())
-      .schema('private')
-      .rpc(name, args)
-      .abortSignal(signal),
-  readEnv: (name) => process.env[name],
-});
+const rpc = async (
+  name: string,
+  args: Record<string, unknown>,
+  signal: AbortSignal
+) =>
+  (await getAdminClient())
+    .schema('private')
+    .rpc(name, args)
+    .abortSignal(signal);
+
+const SNAPSHOT_TTL_MS = 60_000;
+const snapshots = new Map<
+  RuleEnvironment,
+  { readAt: number; snapshot: RuntimeSnapshot }
+>();
+const snapshotReads = new Map<RuleEnvironment, Promise<RuntimeSnapshotRead>>();
+
+/**
+ * The platform rule snapshot, read again once a minute. A read that fails
+ * drops the cached snapshot instead of serving it, so an outage after the
+ * rule was turned off never keeps the shell on.
+ */
+async function freshPlatformSnapshot(environment: RuleEnvironment) {
+  const cached = snapshots.get(environment);
+  if (cached && Date.now() - cached.readAt < SNAPSHOT_TTL_MS)
+    return cached.snapshot;
+  let read = snapshotReads.get(environment);
+  if (!read) {
+    read = readRuntimePlatformSnapshot(rpc, environment).finally(() => {
+      snapshotReads.delete(environment);
+    });
+    snapshotReads.set(environment, read);
+  }
+  const result = await read;
+  if (result.status !== 'ready') {
+    snapshots.delete(environment);
+    return null;
+  }
+  if (snapshots.get(environment) === cached)
+    snapshots.set(environment, {
+      readAt: Date.now(),
+      snapshot: result.snapshot,
+    });
+  return result.snapshot;
+}
 
 /**
  * Whether the task navigation shell (in-place task open, the navigation
  * guard and router-aware task history) is on for this actor and workspace.
- * The flag declares only the platform scope, so evaluation reads the
- * per-isolate cached platform snapshot. A `staff` platform rule turns it on
- * for verified internal accounts; a `rollout` rule at 0% with an allow-list
- * turns it on for named QA and staff accounts only. Off by default, and off
- * on any evaluation failure.
+ * The flag declares only the platform scope. A `staff` platform rule turns it
+ * on for verified internal accounts; a `rollout` rule at 0% with an
+ * allow-list turns it on for named QA and staff accounts only. Off by
+ * default, and off whenever the platform snapshot cannot be read fresh or
+ * the evaluation fails.
  */
 export async function isNavigationShellEnabled({
   user,
@@ -63,18 +106,33 @@ export async function isNavigationShellEnabled({
   workspaceId: string;
 }) {
   try {
-    const decision = await reader.evaluateFlag(NAVIGATION_SHELL_FLAG, {
-      environment: resolveRuntimeFlagEnvironment({
-        nodeEnv: process.env.NODE_ENV,
-        vercelEnv: process.env.VERCEL_ENV,
-      }),
-      userId: user.id,
-      workspaceId,
-      isStaff: isInternalFeatureAudience(user),
+    const flag = featureFlagCatalog.flags.find(
+      (entry) => entry.key === NAVIGATION_SHELL_FLAG
+    );
+    const environment = resolveRuntimeFlagEnvironment({
+      nodeEnv: process.env.NODE_ENV,
+      vercelEnv: process.env.VERCEL_ENV,
     });
-    return decision.enabled;
+    if (!flag || !isIncludedEnvironment(environment)) return false;
+    const snapshot = await freshPlatformSnapshot(environment);
+    if (!snapshot) return false;
+    return evaluateRuntimeFlag({
+      flag,
+      context: {
+        userId: user.id,
+        workspaceId,
+        isStaff: isInternalFeatureAudience(user),
+      },
+      rules: snapshot.rules,
+    }).enabled;
   } catch (error) {
     console.warn('Task navigation shell flag evaluation failed:', error);
     return false;
   }
+}
+
+function isIncludedEnvironment(
+  environment: string
+): environment is RuleEnvironment {
+  return (RULE_ENVIRONMENTS as readonly string[]).includes(environment);
 }

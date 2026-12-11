@@ -26,6 +26,34 @@ interface UseTaskFormStateProps {
    * (navigation shell). Off, a pending draft write is dropped with the editor.
    */
   keepDraftOnLeave?: boolean;
+  /**
+   * The rich-text editor's latest content, flushed on read. A hidden page
+   * writes the draft with it, so text still inside the editor's debounce is
+   * kept (navigation shell).
+   */
+  readEditorDescription?: () => JSONContent | null | undefined;
+}
+
+/** The stored draft fields for a form state. */
+function draftRecord(state: TaskFormState) {
+  return {
+    name: (state.name || '').trim(),
+    description: state.description,
+    priority: state.priority,
+    startDate: state.startDate?.toISOString() || null,
+    endDate: state.endDate?.toISOString() || null,
+    selectedListId: state.selectedListId,
+    estimationPoints: state.estimationPoints ?? null,
+    selectedLabels: state.selectedLabels,
+    selectedAssignees: state.selectedAssignees,
+    selectedProjects: state.selectedProjects,
+    totalDuration: state.totalDuration,
+    isSplittable: state.isSplittable,
+    minSplitDurationMinutes: state.minSplitDurationMinutes,
+    maxSplitDurationMinutes: state.maxSplitDurationMinutes,
+    calendarHours: state.calendarHours,
+    autoSchedule: state.autoSchedule,
+  };
 }
 
 export function useTaskFormState({
@@ -36,6 +64,7 @@ export function useTaskFormState({
   isCreateMode,
   isSaving,
   keepDraftOnLeave = false,
+  readEditorDescription,
 }: UseTaskFormStateProps) {
   // Core form state
   const [name, setName] = useState(task?.name || '');
@@ -95,12 +124,14 @@ export function useTaskFormState({
   const unmountingRef = useRef(false);
   /** The scheduled draft write, run early when the page is left. */
   const pendingDraftSaveRef = useRef<(() => void) | null>(null);
+  /** Writes the draft from the latest form and editor state at once. */
+  const writeLatestDraftRef = useRef<() => void>(() => {});
 
   // Declared before the draft save so its cleanup sees the unmount first.
   useEffect(() => {
     unmountingRef.current = false;
     if (!keepDraftOnLeave) return;
-    const saveNow = () => pendingDraftSaveRef.current?.();
+    const saveNow = () => writeLatestDraftRef.current();
     window.addEventListener('pagehide', saveNow);
     return () => {
       unmountingRef.current = true;
@@ -255,6 +286,23 @@ export function useTaskFormState({
       setAutoSchedule(draft.autoSchedule);
     setHasDraft(true);
   }, [isOpen, isCreateMode, draftStorageKey]);
+
+  writeLatestDraftRef.current = () => {
+    if (!isOpen || !isCreateMode || isSaving) return;
+    const latest = readEditorDescription?.();
+    const state = getFormState();
+    const current =
+      latest === undefined ? state : { ...state, description: latest };
+    if (!pendingDraftSaveRef.current && latest === undefined) return;
+    if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+    draftSaveTimerRef.current = null;
+    pendingDraftSaveRef.current = null;
+    if (!hasDraftContent(current)) return;
+    saveDraft(draftStorageKey, {
+      ...loadDraft(draftStorageKey),
+      ...draftRecord(current),
+    });
+  };
 
   // Debounced save draft while editing in create mode
   useEffect(() => {

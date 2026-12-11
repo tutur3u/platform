@@ -20,9 +20,12 @@ The behaviour below is a dark release behind the `TASKS_NAVIGATION_SHELL`
 runtime flag. It is off by default in every environment and on only where a
 platform rule turns it on: a `staff` rule for verified internal accounts, or a
 `rollout` rule at 0% that allow-lists ttr QA and staff accounts. The native
-Tasks app reads the decision with the workspace model
-(`apps/tasks/src/lib/navigation-shell/access.ts`); a failed or stalled read
-keeps it off. Every other mount of the task dialog (the Web dashboard,
+Tasks app reads the decision alongside the workspace model
+(`apps/tasks/src/lib/navigation-shell/access.ts`) without waiting for it: a
+decision that has not settled when the page's required reads finish counts as
+off. The read uses the platform rule snapshot at most a minute old and fails
+closed: when a refresh fails, the cached snapshot is dropped and the shell is
+off, so an outage never keeps it on after the rule is turned off. Every other mount of the task dialog (the Web dashboard,
 Calendar and the legacy Next.js Tasks layout) has no decision and always runs
 with it off. Off, the task
 dialog keeps its original close, save, URL and history behaviour, and the
@@ -47,9 +50,11 @@ one departure runs at a time, and any other navigation meanwhile is refused.
 **More options > View board** saves and closes the task before loading the
 board, and reloading or closing the tab asks the browser's confirmation while
 the task holds unsaved edits. A new task's latest draft is kept in the browser
-even when the editor unmounts before the draft is written. Renames and
+even when the editor unmounts or the page is hidden before the draft is
+written, including text still inside the editor's debounce. Renames and
 description saves run one at a time, so a slow save never lands over a later
-edit. Browser history the router does not block closes the task afterwards the
+edit; a rename's response clears only its own edit, and closing waits for the
+newest requested title. Browser history the router does not block closes the task afterwards the
 same way, without rewriting the destination URL: a refused close keeps the
 task open, and returning to its URL hands it back, so closing it restores the
 page. Returning to the task's URL while that close is saving opens it again,
@@ -68,9 +73,13 @@ Regression coverage: the flag-off suites
 and `task-edit-dialog/hooks/__tests__/use-task-dialog-close.test.ts`) run
 unchanged from the release before the shell; the shell suites
 (`task-dialog-manager-navigation.test.tsx`, `use-task-dialog-close.test.ts`,
-`use-task-unsaved-edits.test.tsx`, `use-close-task-on-navigation.test.ts`)
-turn it on explicitly, and `apps/tasks/src/runtime/workspace-model.test.ts`
-covers the flag read.
+`use-task-unsaved-edits.test.tsx`, `use-task-name-updates.test.ts`,
+`use-close-task-on-navigation.test.ts`) turn it on explicitly.
+`apps/tasks/src/lib/navigation-shell/access.test.ts` covers the flag read
+against the real rule evaluation, including an outage after an enabling rule,
+and `apps/tasks/src/runtime/workspace-model.test.ts` covers that a stalled
+read never holds the page. `apps/tasks/src/runtime/page-route.test.tsx` pins
+the catch-all route's immediate placeholder.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays

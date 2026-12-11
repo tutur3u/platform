@@ -243,10 +243,8 @@ export function TaskListPicker({
                 disabled={disabled}
                 onSelect={modifierEnter.guard(openCreateDialog)}
               >
-                <Plus className="size-4 text-muted-foreground in-data-[selected=true]:text-accent-foreground" />
-                <span className="text-muted-foreground in-data-[selected=true]:text-accent-foreground">
-                  {addNewListLabel}
-                </span>
+                <Plus className="size-4 text-muted-foreground" />
+                <span className="text-muted-foreground">{addNewListLabel}</span>
               </CommandItem>
             </CommandGroup>
           </>

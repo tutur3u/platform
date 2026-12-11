@@ -116,18 +116,36 @@ describe('workspaceModel', () => {
     mocks.isNavigationShellEnabled.mockResolvedValue(false);
   });
 
-  it('carries the navigation shell flag decision for the actor and workspace', async () => {
-    await expect(workspaceModel('personal')).resolves.toMatchObject({
-      navigationShell: false,
-    });
-    expect(mocks.isNavigationShellEnabled).toHaveBeenCalledWith({
-      user,
-      workspaceId: workspace.id,
-    });
-
+  it('carries a navigation shell decision that settled with the required reads', async () => {
+    let finishProfile: ((value: { id: string }) => void) | undefined;
+    mocks.readShellProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishProfile = resolve;
+        })
+    );
     mocks.isNavigationShellEnabled.mockResolvedValueOnce(true);
+    const model = workspaceModel('personal');
+    await vi.waitFor(() =>
+      expect(mocks.isNavigationShellEnabled).toHaveBeenCalledWith({
+        user,
+        workspaceId: workspace.id,
+      })
+    );
+    await vi.waitFor(() => expect(finishProfile).toBeDefined());
+    finishProfile?.({ id: 'user-1' });
+
+    await expect(model).resolves.toMatchObject({ navigationShell: true });
+  });
+
+  it('never waits for the navigation shell flag and keeps it off when it stalls', async () => {
+    mocks.isNavigationShellEnabled.mockImplementationOnce(
+      () => new Promise<never>(() => {})
+    );
     await expect(workspaceModel('personal')).resolves.toMatchObject({
-      navigationShell: true,
+      kind: 'workspace',
+      canManageCycles: true,
+      navigationShell: false,
     });
   });
 
