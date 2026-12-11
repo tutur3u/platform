@@ -2,8 +2,10 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+const MAX_ROLE_MEMBERS_PER_REQUEST = 100;
+
 const MembersSchema = z.object({
-  memberIds: z.array(z.guid()).min(1),
+  memberIds: z.array(z.guid()).min(1).max(MAX_ROLE_MEMBERS_PER_REQUEST),
 });
 
 export async function addWorkspaceRoleMembers({
