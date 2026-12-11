@@ -310,6 +310,11 @@ export function readInventory(
     redirects,
     classificationBase,
     classificationSha256,
+    // Only an APPROVED run may tag files public; anything else stays a draft.
+    publicAudience:
+      approval?.status === 'APPROVED'
+        ? ('public' as const)
+        : ('draft' as const),
     absent: [...classification.keys()].filter(
       (source) => !files.has(prefix + source)
     ),

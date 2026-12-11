@@ -11,6 +11,8 @@ export const publicDocsHeaders = {
   'CDN-Cache-Control': 'no-store',
   'Vercel-CDN-Cache-Control': 'no-store',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  // Not indexed until the anonymous route has a rate limit or shared cache.
+  'X-Robots-Tag': 'noindex, nofollow',
 } as const;
 
 export const PUBLIC_DOCS_HANDLE = 'tuturuuu';

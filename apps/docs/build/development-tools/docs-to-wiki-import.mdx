@@ -178,7 +178,20 @@ visibility. Eligible `build/` and `reference/` pages and in-scope Section B
 pages go to `developer-docs` with Restricted visibility. Section C and
 explicitly held directories stay out of both spaces. Unclassified pages
 and eligible pages changed since the classification base require review.
-The converter emits neither audience tags nor public share settings.
+An internal run emits neither audience tags nor public share settings.
+
+A public run (`--mode public --approved FILE`) tags files `audience: public`
+only when the approval status is `APPROVED`. A staging run with
+`--allow-unapproved-staging` tags every file `audience: draft` and marks the
+manifest `publishable: false`. When the approval names a `cohortFile`
+(relative to the approval file), its SHA-256 must equal `cohortSha256` or the
+run stops. Each manifest page lists `presortMatches`, the names of the
+default-internal rules its source matches; re-read any approved page with a
+match before importing.
+
+Never import staging output (`publishable: false`) into the live `public-docs`
+space. The `audience` tag is only a front matter marker: the public reader serves
+every page that is not archived.
 
 A held or unresolved destination blocks the source page. Links from
 Workspace pages to Restricted pages also block. The converter repeats

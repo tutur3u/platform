@@ -26,6 +26,7 @@ function inventory(...pages: DocsPage[]): Inventory {
     redirects: new Map([['old-guide', 'platform/guide']]),
     classificationBase: '',
     classificationSha256: '',
+    publicAudience: 'draft',
     absent: [],
     asset: (route) =>
       route === 'images/diagram.png' ? { bytes: 5, sha256: 'hash' } : undefined,
