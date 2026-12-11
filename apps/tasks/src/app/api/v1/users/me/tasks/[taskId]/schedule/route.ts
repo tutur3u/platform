@@ -395,6 +395,8 @@ export const PATCH = withSessionAuth<{ taskId: string }>(
   { allowAppSessionAuth: USER_TASK_SCHEDULE_APP_SESSION_AUTH }
 );
 
+// Scheduling deletes and recreates calendar events, so it runs on the request's
+// own Supabase client; app-session admission would hand it a service-role one.
 export const POST = withSessionAuth<{ taskId: string }>(
   async (_req, { user, supabase }, { taskId }) => {
     try {
@@ -533,6 +535,5 @@ export const POST = withSessionAuth<{ taskId: string }>(
         { status: 500 }
       );
     }
-  },
-  { allowAppSessionAuth: USER_TASK_SCHEDULE_APP_SESSION_AUTH }
+  }
 );
