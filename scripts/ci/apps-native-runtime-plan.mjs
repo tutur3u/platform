@@ -93,6 +93,8 @@ const MANIFEST_FIELDS = new Set([
   'src',
   'isEntry',
   'isDynamicEntry',
+  'isWorker',
+  'isWorkerEntry',
   'imports',
   'dynamicImports',
   'css',
@@ -135,10 +137,11 @@ export function validateAppsViteManifest(bytes, seal) {
       entry && typeof entry === 'object' && !Array.isArray(entry),
       'Apps Vite manifest entry object required'
     );
-    assert.ok(
-      Object.keys(entry).every((key) => MANIFEST_FIELDS.has(key)),
-      'Unknown Apps Vite manifest field'
-    );
+    for (const key of Object.keys(entry))
+      assert.ok(
+        MANIFEST_FIELDS.has(key),
+        `Unknown Apps Vite manifest field ${JSON.stringify(key)}`
+      );
     assert.ok(
       Object.hasOwn(entry, 'file'),
       'Incomplete Apps Vite manifest entry'
@@ -186,7 +189,12 @@ export function validateAppsViteManifest(bytes, seal) {
           metadataString(entry[key]),
           'Invalid Apps Vite manifest metadata'
         );
-    for (const key of ['isEntry', 'isDynamicEntry'])
+    for (const key of [
+      'isEntry',
+      'isDynamicEntry',
+      'isWorker',
+      'isWorkerEntry',
+    ])
       if (Object.hasOwn(entry, key))
         assert.equal(
           typeof entry[key],

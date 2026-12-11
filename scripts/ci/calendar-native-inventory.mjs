@@ -14,6 +14,8 @@ const recordKeys = new Set([
   'name',
   'isEntry',
   'isDynamicEntry',
+  'isWorker',
+  'isWorkerEntry',
   'imports',
   'dynamicImports',
   'css',
@@ -35,7 +37,7 @@ function emittedPath(value) {
     'Invalid Vite emitted path'
   );
 }
-function validateVite(bytes, files) {
+export function validateCalendarViteManifest(bytes, files, prefix = '') {
   const manifest = JSON.parse(bytes.toString('utf8'));
   assert.ok(
     manifest && !Array.isArray(manifest) && typeof manifest === 'object',
@@ -51,16 +53,24 @@ function validateVite(bytes, files) {
       'Invalid Vite record'
     );
     for (const field of Object.keys(record))
-      assert.ok(recordKeys.has(field), 'Unknown Vite metadata field');
+      assert.ok(
+        recordKeys.has(field),
+        `Unknown Vite metadata field ${JSON.stringify(field)}`
+      );
     emittedPath(record.file);
     assert.ok(
-      Object.hasOwn(files, `server/${record.file}`),
+      Object.hasOwn(files, `${prefix}${record.file}`),
       'Missing Vite emitted file'
     );
     for (const field of ['src', 'name'])
       if (Object.hasOwn(record, field))
         assert.ok(text(record[field]), 'Invalid Vite metadata string');
-    for (const field of ['isEntry', 'isDynamicEntry'])
+    for (const field of [
+      'isEntry',
+      'isDynamicEntry',
+      'isWorker',
+      'isWorkerEntry',
+    ])
       if (Object.hasOwn(record, field))
         assert.equal(
           typeof record[field],
@@ -80,13 +90,14 @@ function validateVite(bytes, files) {
         else {
           emittedPath(item);
           assert.ok(
-            Object.hasOwn(files, `server/${item}`),
+            Object.hasOwn(files, `${prefix}${item}`),
             'Missing Vite emitted asset'
           );
         }
       }
     }
   }
+  return manifest;
 }
 
 // Source identifiers in Vite metadata are data, never paths to open.
@@ -149,7 +160,7 @@ export function sealCalendarArtifact(root, finalizing = false) {
   const files = Object.fromEntries(entries);
   if (Object.hasOwn(files, 'server/.vite/')) {
     assert.ok(vite, 'Missing Vite manifest');
-    validateVite(vite, files);
+    validateCalendarViteManifest(vite, files, 'server/');
   }
   return files;
 }

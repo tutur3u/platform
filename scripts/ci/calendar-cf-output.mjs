@@ -14,6 +14,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readCalendarFile } from './calendar-cf-files.mjs';
 import { validateOutput, verify } from './calendar-native-artifact.mjs';
+import { validateCalendarViteManifest } from './calendar-native-inventory.mjs';
 
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
@@ -87,8 +88,9 @@ function source(appDirectory, sourceSha, receiptPath) {
   const assets = inventory(qualified.assets);
   const staticFiles = new Set();
   if (typeof serverFiles['.vite/manifest.json'] === 'string') {
-    const vite = JSON.parse(
-      readCalendarFile(join(server, '.vite/manifest.json')).bytes
+    const vite = validateCalendarViteManifest(
+      readCalendarFile(join(server, '.vite/manifest.json')).bytes,
+      serverFiles
     );
     for (const record of Object.values(vite))
       for (const name of [

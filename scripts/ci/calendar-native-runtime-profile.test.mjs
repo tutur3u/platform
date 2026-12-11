@@ -293,6 +293,44 @@ test('Calendar finite inventory rejects hidden credentials, unknown metadata and
   }
 });
 
+test('Calendar inventory admits Vite worker manifest booleans', async () => {
+  await calendarFixture(async ({ options, put }) => {
+    await put('dist/server/.vite/manifest.json', {
+      '_worker_worker.js': {
+        file: 'worker.js',
+        isWorker: true,
+        isWorkerEntry: true,
+      },
+    });
+    assert.ok(sealCalendarArtifact(options.root)['server/.vite/manifest.json']);
+  });
+});
+
+test('Calendar inventory rejects non-boolean Vite worker metadata', async () => {
+  await calendarFixture(async ({ options, put }) => {
+    for (const key of ['isWorker', 'isWorkerEntry']) {
+      await put('dist/server/.vite/manifest.json', {
+        '_worker_worker.js': { file: 'worker.js', [key]: 'true' },
+      });
+      assert.throws(
+        () => sealCalendarArtifact(options.root),
+        /Invalid Vite metadata boolean/
+      );
+    }
+  });
+});
+
+test('Calendar inventory names an unknown Vite field without its value', async () => {
+  await calendarFixture(async ({ options, put }) => {
+    await put('dist/server/.vite/manifest.json', {
+      'worker.js': { file: 'worker.js', futureField: 'PRIVATE_VALUE' },
+    });
+    assert.throws(() => sealCalendarArtifact(options.root), {
+      message: 'Unknown Vite metadata field "futureField"',
+    });
+  });
+});
+
 test('Calendar finalization detects each hidden-file mutation independently and retains evidence', async () => {
   for (const original of [true, false]) {
     for (const name of ['client/.assetsignore', 'server/.vite/manifest.json']) {

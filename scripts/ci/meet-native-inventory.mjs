@@ -18,6 +18,8 @@ const metadataFields = new Set([
   'src',
   'isEntry',
   'isDynamicEntry',
+  'isWorker',
+  'isWorkerEntry',
   'imports',
   'dynamicImports',
   'css',
@@ -70,15 +72,21 @@ function validateVite(bytes, files) {
       entry && Object.getPrototypeOf(entry) === Object.prototype,
       'Vite entry object required'
     );
-    assert.ok(
-      Object.keys(entry).every((field) => metadataFields.has(field)),
-      'Unsupported Vite metadata field'
-    );
+    for (const field of Object.keys(entry))
+      assert.ok(
+        metadataFields.has(field),
+        `Unsupported Vite metadata field ${JSON.stringify(field)}`
+      );
     outputPath(entry.file, files);
     // Source IDs are sealed provenance, never file-discovery or import authority.
     for (const field of ['name', 'src'])
       if (Object.hasOwn(entry, field)) text(entry[field]);
-    for (const field of ['isEntry', 'isDynamicEntry'])
+    for (const field of [
+      'isEntry',
+      'isDynamicEntry',
+      'isWorker',
+      'isWorkerEntry',
+    ])
       if (Object.hasOwn(entry, field))
         assert.equal(typeof entry[field], 'boolean', 'Vite boolean required');
     for (const field of ['imports', 'dynamicImports', 'css', 'assets']) {

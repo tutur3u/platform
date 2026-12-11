@@ -74,6 +74,30 @@ test('exact server metadata is admitted, hashed and preserves own __proto__ inve
   );
 });
 
+test('Apps Vite worker flags enforce the typed manifest contract', async (t) => {
+  const { root, manifest } = await fixture(t);
+  const worker = { file: 'chunk.mjs', isWorker: true, isWorkerEntry: true };
+  const writeManifest = (entry) =>
+    writeFile(manifest, JSON.stringify({ '_worker_chunk.mjs': entry }));
+  await writeManifest(worker);
+  assert.equal(
+    (await inventoryApps(root))['server/.vite/manifest.json'],
+    hash(await readFile(manifest))
+  );
+
+  for (const field of ['isWorker', 'isWorkerEntry']) {
+    await writeManifest({ ...worker, [field]: 'true' });
+    await assert.rejects(
+      inventoryApps(root),
+      /Invalid Apps Vite manifest flag/
+    );
+  }
+  await writeManifest({ ...worker, futureField: 'private-fixture' });
+  await assert.rejects(inventoryApps(root), {
+    message: 'Unknown Apps Vite manifest field "futureField"',
+  });
+});
+
 test('unknown hidden, credential and misplaced metadata paths stay denied in an otherwise admitted fixture', async (t) => {
   for (const name of [
     'server/.env',

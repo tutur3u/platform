@@ -137,6 +137,29 @@ const viteEntry = {
   src: 'main.ts',
   isEntry: true,
 };
+
+test('Meet Vite worker flags enforce the typed manifest contract', async (t) => {
+  const f = await emittedHiddenFixture(t);
+  const manifestPath = join(f.app, 'dist/server/.vite/manifest.json');
+  const worker = { ...viteEntry, isWorker: true, isWorkerEntry: true };
+  const writeManifest = async (entry) => {
+    await writeFile(manifestPath, JSON.stringify({ entry }));
+    await f.save();
+  };
+  await writeManifest(worker);
+  const plan = await inspectMeetGraph(f.options);
+  assert.match(plan.seal['server/.vite/manifest.json'], /^[a-f0-9]{64}$/u);
+
+  for (const field of ['isWorker', 'isWorkerEntry']) {
+    await writeManifest({ ...worker, [field]: 'true' });
+    await assert.rejects(inspectMeetGraph(f.options), /Vite boolean required/);
+  }
+  await writeManifest({ ...worker, futureField: 'private-fixture' });
+  await assert.rejects(inspectMeetGraph(f.options), {
+    message: 'Unsupported Vite metadata field "futureField"',
+  });
+});
+
 for (const [name, metadata] of [
   ['null', null],
   ['array', []],

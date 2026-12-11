@@ -300,6 +300,33 @@ test('manifest-listed hashed server CSS and fonts become sealed static assets', 
   );
 });
 
+test('Calendar CF output enforces the typed Vite worker manifest contract', async (t) => {
+  const f = fixture(t);
+  const worker = {
+    file: 'nested/chunk.js',
+    isWorker: true,
+    isWorkerEntry: true,
+  };
+  const writeManifest = (entry) =>
+    f.put('dist/server/.vite/manifest.json', { '_worker_chunk.js': entry });
+  writeManifest(worker);
+  f.seal();
+  const receipt = await emitCalendarOutput(options(f));
+  assert.ok(receipt.excludedServerMetadata.includes('.vite/manifest.json'));
+
+  for (const field of ['isWorker', 'isWorkerEntry']) {
+    writeManifest({ ...worker, [field]: 'true' });
+    await assert.rejects(
+      verifyCalendarOutput(options(f)),
+      /Invalid Vite metadata boolean/
+    );
+  }
+  writeManifest({ ...worker, futureField: 'private-fixture' });
+  await assert.rejects(verifyCalendarOutput(options(f)), {
+    message: 'Unknown Vite metadata field "futureField"',
+  });
+});
+
 test('orphan, unhashed and unknown server assets remain unqualified', async (t) => {
   for (const [name, listed] of [
     ['assets/orphan-BYSzYMf3.woff2', false],
