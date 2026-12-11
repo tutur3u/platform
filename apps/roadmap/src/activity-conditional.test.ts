@@ -56,8 +56,6 @@ function hub(size = 3) {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
     calls.push({ url: url.pathname + url.search, headers });
-    if (url.hostname === 'tuturuuu.com')
-      return Response.json({}, { status: 503 });
     const etag = `"v${state.version}-${state.head}-${url.pathname}"`;
     const revalidates =
       url.pathname.endsWith('/commits/main') ||
@@ -176,8 +174,8 @@ test('a slot stays within one main read, the page budget and the search reads', 
   const complete = hub();
   complete.state.head = 6;
   await observeActivity(NOW, undefined, memoryLedger(), complete.fetcher, 20);
-  // main + commit pages + 4 search pages + build-info
-  assert.ok(complete.calls.length <= 1 + 20 + 6 + 1);
+  // main + commit pages + search pages
+  assert.ok(complete.calls.length <= 1 + 20 + 6);
 });
 
 test('a low remaining quota ends the slot with the cursor stored', async () => {

@@ -43,6 +43,7 @@ function memoryLedger(): LedgerContext & { data: Map<string, unknown> } {
  */
 function fakeGitHub(origin: number, size = 3) {
   const calls: string[] = [];
+  const redirects: [string, RequestRedirect | undefined][] = [];
   const state = { head: 0, quota: Infinity, failPage: 0 };
   const row = (n: number) => ({
     sha: sha(n),
@@ -54,16 +55,18 @@ function fakeGitHub(origin: number, size = 3) {
     author: { login: 'dev' },
     parents: n > 1 ? [{ sha: sha(n - 1) }] : [],
   });
-  const fetcher = async (input: string | URL | Request) => {
+  const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
+    redirects.push([url.hostname, init?.redirect]);
+    // The Workers runtime refuses this mode before sending anything.
+    if (init?.redirect === 'error')
+      throw new TypeError('Invalid redirect value');
     calls.push(url.pathname + url.search);
     if (state.quota-- <= 0)
       return new Response('{}', {
         status: 403,
         headers: { 'x-ratelimit-remaining': '0' },
       });
-    if (url.hostname === 'tuturuuu.com')
-      return Response.json({}, { status: 503 });
     if (url.pathname.endsWith('/commits/main'))
       return Response.json(row(state.head));
     if (url.pathname.startsWith('/search/'))
@@ -79,7 +82,7 @@ function fakeGitHub(origin: number, size = 3) {
     const link = page * size < all.length ? '<next>; rel="next"' : '';
     return Response.json(rows, { headers: { link } });
   };
-  return { calls, state, fetcher: fetcher as typeof fetch };
+  return { calls, redirects, state, fetcher: fetcher as typeof fetch };
 }
 
 const github = (fetcher: typeof fetch) => (url: string) => fetcher(url);
@@ -111,7 +114,8 @@ test('a walk larger than the budget resumes its pinned head across runs', async 
     since,
     2
   );
-  assert.deepEqual(second, { complete: true, pages: 2 });
+  // The pinned walk is done, but the ledger does not reach the new head yet.
+  assert.deepEqual(second, { complete: false, pages: 2 });
   assert.ok(
     hub.calls.slice(2).every((call) => call.includes(`sha=${sha(10)}`))
   );
@@ -139,6 +143,21 @@ test('a walk larger than the budget resumes its pinned head across runs', async 
     { complete: true, pages: 0 }
   );
   assert.equal(hub.calls.length, calls);
+});
+
+test('a resumed walk is complete only once it reaches the current head', async () => {
+  const origin = Date.parse('2026-12-01T00:00:00Z');
+  const ledger = memoryLedger();
+  const hub = fakeGitHub(origin);
+  const since = new Date(origin).toISOString();
+  await advanceLedger(ledger, github(hub.fetcher), sha(10), since, 2);
+  // Two pages finish the pinned walk and one more reads what landed since.
+  assert.deepEqual(
+    await advanceLedger(ledger, github(hub.fetcher), sha(12), since, 5),
+    { complete: true, pages: 3 }
+  );
+  assert.deepEqual(readMeta(ledger.store), { head: sha(12), walk: null });
+  assert.equal(readLedger(ledger.store, '2026-12-01').facts.length, 12);
 });
 
 test('an interrupted run keeps its stored pages and resumes after them', async () => {
@@ -230,5 +249,27 @@ test('the scheduled observation fits the anonymous budget and defers on quota', 
   await assert.rejects(
     observeActivity(now + 2 * HOUR, undefined, ledger, hub.fetcher, 20),
     GitHubRateLimited
+  );
+});
+
+test('every request of a full refresh goes to GitHub, as Workers allow', async () => {
+  const now = Date.parse('2026-12-06T04:00:00Z');
+  const hub = fakeGitHub(Date.parse(windowStart(now, 30)));
+  hub.state.head = 6;
+  const observation = await observeActivity(
+    now,
+    undefined,
+    memoryLedger(),
+    hub.fetcher
+  );
+  assert.equal(observation?.roadmap.productionSha, null);
+  // No request to this zone: from a Worker it would skip Web's route.
+  assert.deepEqual(
+    [...new Set(hub.redirects.map(([host]) => host))],
+    ['api.github.com']
+  );
+  assert.deepEqual(
+    [...new Set(hub.redirects.map(([, mode]) => mode))],
+    ['manual']
   );
 });
