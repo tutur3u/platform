@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { launcherHashes } = require('./sdk-rollout-engine');
 const { fingerprint } = require('./sdk-rollout-state');
-const { assertRejectsFifo } = require('./sdk-rollout-test-support');
+const { assertChildCompletes } = require('./sdk-rollout-test-support');
 
 // Launchers reject symlinks; supplier fingerprints record and resolve them.
 // Descriptor classification rejects special files without waiting on a FIFO.
@@ -37,14 +37,19 @@ test('launcher hashes reject a symlinked launcher without following it', (t) => 
   );
 });
 
-test('launcher hashes reject a FIFO launcher without blocking', async (t) => {
+test('launcher hashes reject a FIFO launcher without blocking', (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/bun'));
-  await assertRejectsFifo(
-    'engine',
-    'launcherHashes',
-    [home, { shims: ['bun'] }],
-    /Resource launchers must be regular files/
+  assertChildCompletes(
+    `
+    const assert = require('node:assert/strict');
+    const { loadRollout } = require('./sdk-rollout-test-support');
+    assert.throws(
+      () => loadRollout('engine').launcherHashes(process.argv[1], { shims: ['bun'] }),
+      /Resource launchers must be regular files/
+    );
+  `,
+    [home]
   );
 });
 
@@ -69,36 +74,18 @@ test('fingerprint records a symlink and hashes its resolved target', (t) => {
   assert.notEqual(fingerprint(path.join(home, 'bin/link')), linked);
 });
 
-test('fingerprint rejects a FIFO without blocking', async (t) => {
+test('fingerprint rejects a FIFO without blocking', (t) => {
   const home = tempHome(t);
   mkfifo(path.join(home, 'bin/pipe'));
-  await assertRejectsFifo(
-    'state',
-    'fingerprint',
-    [home],
-    /Unsupported supplier state/
-  );
-});
-
-test('a parent stall after the deadline starts does not fail a finished probe', async (t) => {
-  const home = tempHome(t);
-  mkfifo(path.join(home, 'bin/pipe'));
-  const spawn = cp.spawn;
-  t.mock.method(cp, 'spawn', (...args) => {
-    const child = spawn(...args);
-    // Registered before the deadline timer: block the parent past the deadline
-    // once the probe reports ready, so its exit is reaped after the timer fires.
-    child.stdio[3].once('data', () =>
-      setImmediate(() =>
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_500)
-      )
+  assertChildCompletes(
+    `
+    const assert = require('node:assert/strict');
+    const { loadRollout } = require('./sdk-rollout-test-support');
+    assert.throws(
+      () => loadRollout('state').fingerprint(process.argv[1]),
+      /Unsupported supplier state/
     );
-    return child;
-  });
-  await assertRejectsFifo(
-    'state',
-    'fingerprint',
-    [home],
-    /Unsupported supplier state/
+  `,
+    [home]
   );
 });

@@ -40,8 +40,8 @@ Integrity regressions live in [`scripts/sdk-rollout-descriptor.test.js`](../../.
 against historical source with `SDK_ROLLOUT_TEST_REF=<git-ref>`; confirm actual
 swap/assertion failures rather than loader errors. Directory identity checks
 cover enumeration and recursive hashing. Cache manifests deliberately follow
-symlinks and classify/read one descriptor. The FIFO fixtures check for
-`O_NONBLOCK` on any FIFO open and assert the rejection error under a two-second child deadline that starts after loading the rollout code.
+symlinks and classify/read one descriptor. Run FIFO controls in children with
+an explicit kill deadline so a blocking-open defect cannot hang the test runner.
 
 ## Balancer controller lock protocol
 

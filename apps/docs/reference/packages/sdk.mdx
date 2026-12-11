@@ -585,7 +585,7 @@ Run `node --test scripts/sdk-rollout-descriptor.test.js scripts/sdk-rollout-race
 for deterministic check/read and directory-swap regressions. The test loader
 injects filesystem hooks without changing the production functions. Set
 `SDK_ROLLOUT_TEST_REF=<git-ref>` to exercise the race tests against historical
-source. FIFO fixtures require `O_NONBLOCK` on any FIFO open and start a two-second child deadline after loading the rollout code.
+source; FIFO controls run in child processes with a two-second kill deadline.
 These checks do not replace exclusive use of the global package manager during
 rollout and restore.
 

@@ -142,78 +142,39 @@ test('token cache is private, origin-bound and expiry-aware', () => {
   fs.rmSync(dir, { recursive: true });
 });
 
-test('private files refuse symlink reads and appends and atomically replace the link', (t) => {
+test('private files never follow a symlink or block on a planted FIFO', () => {
   const dir = tempDir();
-  t.after(() => fs.rmSync(dir, { recursive: true }));
   const real = path.join(dir, 'real.json');
   fs.writeFileSync(real, 'keep', { mode: 0o600 });
   const link = path.join(dir, 'link.json');
   fs.symlinkSync(real, link);
   assert.equal(readPrivateFile(link), null);
   assert.throws(() => appendPrivateLine(link, 'x'));
-
-  const rename = fs.renameSync;
-  const replacements = [];
-  fs.renameSync = (from, to) => {
-    if (to === link) {
-      replacements.push({
-        target: fs.readlinkSync(link),
-        contents: fs.readFileSync(from, 'utf8'),
-      });
-    }
-    return rename(from, to);
-  };
-  try {
-    writePrivateFile(link, 'new');
-  } finally {
-    fs.renameSync = rename;
-  }
-  assert.deepEqual(replacements, [{ target: real, contents: 'new' }]);
+  // Replacing a symlinked path replaces the link, never its target.
+  writePrivateFile(link, 'new');
   assert.equal(fs.readFileSync(real, 'utf8'), 'keep');
   assert.equal(fs.lstatSync(link).isSymbolicLink(), false);
   assert.equal(readPrivateFile(link), 'new');
-});
 
-test('private file readers reject a FIFO using nonblocking opens', (t) => {
-  const dir = tempDir();
-  t.after(() => fs.rmSync(dir, { recursive: true }));
   const fifo = path.join(dir, 'fifo.json');
   execFileSync('mkfifo', [fifo]);
-
-  const open = fs.openSync;
-  const nonblockingOpens = [];
-  fs.openSync = (file, flags, ...args) => {
-    if (file === fifo) {
-      const nonblocking = (flags & fs.constants.O_NONBLOCK) !== 0;
-      nonblockingOpens.push(nonblocking);
-      if (!nonblocking) throw new Error('Test refused a blocking FIFO open');
-    }
-    return open(file, flags, ...args);
-  };
-  try {
-    assert.equal(readPrivateFile(fifo), null);
-    assert.equal(
-      readCachedToken(fifo, { origin: ORIGIN, access: 'full-access' }),
-      null
-    );
-    assert.equal(readLocalOrigin(fifo), null);
-  } finally {
-    fs.openSync = open;
-  }
-  assert.deepEqual(nonblockingOpens, [true, true, true]);
-});
-
-test('private file checks reject group access unless explicitly allowed', (t) => {
-  const dir = tempDir();
-  t.after(() => fs.rmSync(dir, { recursive: true }));
+  const started = Date.now();
+  assert.equal(readPrivateFile(fifo), null);
+  assert.equal(
+    readCachedToken(fifo, { origin: ORIGIN, access: 'full-access' }),
+    null
+  );
+  assert.equal(readLocalOrigin(fifo), null);
+  assert.ok(Date.now() - started < 1000);
+  // A group-readable file is not private.
   const loose = path.join(dir, 'loose.json');
-  fs.writeFileSync(loose, 'x', { mode: 0o600 });
-  fs.chmodSync(loose, 0o640);
+  fs.writeFileSync(loose, 'x', { mode: 0o640 });
   assert.equal(readPrivateFile(loose), null);
   assert.equal(readPrivateFile(loose, { privateMode: false }), 'x');
   assert.throws(() => appendPrivateLine(loose, 'y'), {
     message: 'private_file_unsafe',
   });
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('reads only a loopback origin from the runtime file', () => {

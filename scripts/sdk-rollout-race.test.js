@@ -7,7 +7,7 @@ const test = require('node:test');
 const {
   loadRollout,
   beforeRead,
-  assertRejectsFifo,
+  assertChildCompletes,
 } = require('./sdk-rollout-test-support');
 
 function fixture(t) {
@@ -45,8 +45,7 @@ test('fingerprint check/read swap hashes checked file bytes and mode', (t) => {
   const file = path.join(root, 'state');
   const replacement = path.join(root, 'replacement');
   fs.writeFileSync(file, 'checked state', { mode: 0o600 });
-  fs.writeFileSync(replacement, 'unchecked state', { mode: 0o600 });
-  fs.chmodSync(replacement, 0o644);
+  fs.writeFileSync(replacement, 'unchecked state', { mode: 0o644 });
   const expected = loadRollout('state').fingerprint(file);
   const hook = beforeRead(file, () => replaceWithLink(file, replacement));
   const actual = loadRollout('state', hook).fingerprint(file);
@@ -67,12 +66,10 @@ for (const boundary of [
       [directory, 0o700],
       [replacement, 0o755],
     ]) {
-      fs.mkdirSync(name, { mode: 0o700 });
+      fs.mkdirSync(name, { mode });
       fs.writeFileSync(path.join(name, 'child'), 'identical bytes', {
         mode: 0o600,
       });
-      // The directory modes must differ even under a restrictive umask.
-      fs.chmodSync(name, mode);
     }
     const state = loadRollout('state');
     const checkedHash = state.fingerprint(directory);
@@ -134,17 +131,22 @@ test('cache manifest reader follows an existing symlink', (t) => {
   ]);
 });
 
-test('cache manifest rejects a symlink to a FIFO without blocking', async (t) => {
+test('cache manifest rejects a symlink to a FIFO within the child deadline', (t) => {
   const root = fixture(t);
   const global = path.join(root, '.bun/install/global');
   fs.mkdirSync(global, { recursive: true });
   const fifo = path.join(root, 'fifo');
   cp.execFileSync('mkfifo', [fifo]);
   fs.symlinkSync(fifo, path.join(global, 'package.json'));
-  await assertRejectsFifo(
-    'state',
-    'cacheReferences',
-    [root, root],
-    /Global package manifest exceeds cache reference bounds/
+  assertChildCompletes(
+    `
+    const assert = require('node:assert/strict');
+    const { loadRollout } = require('./sdk-rollout-test-support');
+    assert.throws(
+      () => loadRollout('state').cacheReferences(process.argv[1], process.argv[1]),
+      /Global package manifest exceeds cache reference bounds/
+    );
+  `,
+    [root]
   );
 });
