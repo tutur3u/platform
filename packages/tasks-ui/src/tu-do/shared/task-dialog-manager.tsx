@@ -29,7 +29,7 @@ import {
 } from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
 import {
-  toPathname,
+  forgetTaskUrl,
   useCloseTaskOnNavigation,
 } from './use-close-task-on-navigation';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
@@ -63,6 +63,7 @@ export function TaskDialogManager({
     state,
     isPersonalWorkspace,
     triggerClose,
+    requestGuardedClose,
     triggerUpdate,
     openTask,
     openTaskById,
@@ -80,7 +81,9 @@ export function TaskDialogManager({
   // Store the original pathname before URL manipulation
   const originalPathnameRef = useRef<string | null>(null);
   const hasChangedUrlRef = useRef(false);
-  const ownPathnamesRef = useRef<string[]>([]);
+  // Set once the router left the open task: the dialog stops writing the URL
+  // and its close never navigates, so the router's destination stays put.
+  const urlDetachedRef = useRef(false);
   const handledCanonicalTaskQueryRef = useRef<string | null>(null);
   const pageNavigationRef = useRef<string | null>(null);
   const previousStandaloneTaskIdRef = useRef(standaloneTaskId);
@@ -105,6 +108,20 @@ export function TaskDialogManager({
     ]
   );
 
+  const closeForNavigation = useCallback(() => {
+    urlDetachedRef.current = true;
+    forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef });
+    return requestGuardedClose();
+  }, [requestGuardedClose]);
+
+  // Declared before the URL effects below so a navigation close detaches the
+  // URL before they run in the same commit.
+  const { markUrlSeen } = useCloseTaskOnNavigation({
+    isOpen: state.isOpen,
+    taskId: state.task?.id,
+    closeForNavigation,
+  });
+
   useEffect(() => {
     // Code warm-up, not data: the first opened task should not wait on it.
     const warm = () => void loadTaskEditDialog().catch(() => {});
@@ -120,10 +137,7 @@ export function TaskDialogManager({
     const leftStandalonePage =
       previousStandaloneTaskIdRef.current && !standaloneTaskId;
     previousStandaloneTaskIdRef.current = standaloneTaskId;
-    if (leftStandalonePage && state.isOpen) {
-      triggerClose();
-      return;
-    }
+    if (leftStandalonePage) pageNavigationRef.current = null;
     if (!state.isOpen) {
       pageNavigationRef.current = null;
       return;
@@ -151,7 +165,6 @@ export function TaskDialogManager({
     state.isOpen,
     state.task?.id,
     state.taskLoadError,
-    triggerClose,
   ]);
 
   useEffect(() => {
@@ -181,6 +194,7 @@ export function TaskDialogManager({
       !state.isHydratingTask &&
       !state.taskLoadError
     ) {
+      if (urlDetachedRef.current) return;
       const currentPath = `${window.location.pathname}${window.location.search}`;
       if (!originalPathnameRef.current) {
         originalPathnameRef.current = currentPath;
@@ -207,24 +221,18 @@ export function TaskDialogManager({
           taskUrl
         );
         hasChangedUrlRef.current = true;
-        ownPathnamesRef.current = [
-          toPathname(originalPathnameRef.current),
-          toPathname(taskUrl),
-        ];
+        markUrlSeen();
       }
-    } else if (
-      !state.isOpen &&
-      hasChangedUrlRef.current &&
-      originalPathnameRef.current
-    ) {
+    } else if (!state.isOpen) {
+      urlDetachedRef.current = false;
+      if (!hasChangedUrlRef.current || !originalPathnameRef.current) return;
       // replaceState so browser back goes to real previous page, not the fake URL
       window.history.replaceState(null, '', originalPathnameRef.current);
-      originalPathnameRef.current = null;
-      hasChangedUrlRef.current = false;
-      ownPathnamesRef.current = [];
+      forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef });
     }
   }, [
     fullPage,
+    markUrlSeen,
     state.isHydratingTask,
     state.taskLoadError,
     state.isOpen,
@@ -238,13 +246,6 @@ export function TaskDialogManager({
     wsId,
   ]);
 
-  useCloseTaskOnNavigation({
-    isOpen: state.isOpen,
-    standalone: Boolean(standaloneTaskId || pageNavigationRef.current),
-    urlRefs: { hasChangedUrlRef, originalPathnameRef, ownPathnamesRef },
-    triggerClose,
-  });
-
   const { data: currentUser } = useQuery<TaskDialogCurrentUser>({
     queryKey: ['task-dialog-current-user'],
     queryFn: () => getCurrentUserProfile(),
@@ -257,7 +258,7 @@ export function TaskDialogManager({
 
   const handleClose = () => {
     triggerClose();
-    if (!standaloneTaskId) return;
+    if (!standaloneTaskId || urlDetachedRef.current) return;
     if (pageNavigationRef.current) {
       router.back();
       return;

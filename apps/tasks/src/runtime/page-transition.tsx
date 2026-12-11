@@ -6,6 +6,7 @@ import { createContext, type ReactNode, useContext } from 'react';
 import {
   rendersInWorkspaceShell,
   tasksLoadingShape,
+  tasksPathSegments,
 } from '../components/route-loading/loading-shape';
 import { TasksContentSkeleton } from '../components/route-loading/tasks-content-loading';
 import { appPathname } from './page-path';
@@ -43,12 +44,18 @@ export function TasksPageLoading() {
   );
 }
 
+function workspaceSegment(path: string) {
+  return tasksPathSegments(appPathname(path).pathname)[0];
+}
+
 /**
  * Pairs the loaded page model with the router location. While the router
  * opens another path, the loaded page content never shows: with `shell` (the
  * loaded model renders the workspace shell) and a destination inside that
  * shell, the shell stays mounted and its content region shows the
- * destination's skeleton; otherwise the whole page is replaced.
+ * destination's skeleton; otherwise the whole page is replaced. A shell that
+ * still belongs to another workspace is inert until the destination loads, so
+ * its links and settings never act on the workspace being left.
  */
 export function PageTransition({
   loadedPath,
@@ -67,9 +74,18 @@ export function PageTransition({
   if (pending && !(shell && rendersInWorkspaceShell(destination))) {
     return <TasksPageLoading />;
   }
+  const leavingWorkspace =
+    pending && workspaceSegment(loadedPath) !== workspaceSegment(requestedPath);
   return (
     <PendingTasksPath.Provider value={pending ? destination : null}>
-      {children}
+      <div
+        aria-busy={leavingWorkspace || undefined}
+        className="contents"
+        data-slot="tasks-shell-boundary"
+        inert={leavingWorkspace}
+      >
+        {children}
+      </div>
     </PendingTasksPath.Provider>
   );
 }

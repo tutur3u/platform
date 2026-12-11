@@ -166,4 +166,7 @@ export interface TaskDialogContextValue {
   registerCloseRequestHandler: (
     handler: (() => boolean | undefined | Promise<boolean | undefined>) | null
   ) => void;
+
+  // Close through the registered handler; resolves false when it declines
+  requestGuardedClose: () => Promise<boolean>;
 }

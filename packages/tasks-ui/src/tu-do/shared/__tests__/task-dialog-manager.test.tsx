@@ -298,6 +298,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
+const browserLocation = window.location;
 let pushStateSpy: ReturnType<typeof vi.spyOn>;
 let replaceStateSpy: ReturnType<typeof vi.spyOn>;
 const fetchMock = vi.fn();
@@ -943,19 +944,14 @@ describe('TaskDialogManager', () => {
       </Wrapper>
     );
 
-    // Wait for dialog to open and pushState to be called
     await waitFor(() => {
       expect(getByTestId('dialog-open-state')).toHaveTextContent('true');
       expect(pushStateSpy).toHaveBeenCalled();
     });
-
-    // Close dialog
-    const closeButton = getByTestId('close-button');
-    fireEvent.click(closeButton);
+    fireEvent.click(getByTestId('close-button'));
 
     await waitFor(() => {
       expect(getByTestId('dialog-open-state')).toHaveTextContent('false');
-      // Should replaceState back to original pathname
       expect(replaceStateSpy).toHaveBeenCalledWith(
         null,
         '',
@@ -965,20 +961,21 @@ describe('TaskDialogManager', () => {
   });
 
   it('should close dialog on popstate (browser back) when fakeTaskUrl is active', async () => {
+    Object.defineProperty(window, 'location', { value: browserLocation });
+    window.history.replaceState(null, '', '/workspace-1/tasks');
     const { getByTestId } = render(
       <Wrapper>
         <OpenTaskOnMount />
       </Wrapper>
     );
-
-    // Wait for dialog to open
     await waitFor(() => {
       expect(getByTestId('dialog-open-state')).toHaveTextContent('true');
-      expect(pushStateSpy).toHaveBeenCalled();
+      expect(window.location.search).toBe('?task=task-1');
     });
 
-    // Simulate browser back button
+    // Browser Back: the page URL returns, then popstate fires.
     act(() => {
+      window.history.replaceState(null, '', '/workspace-1/tasks');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
 

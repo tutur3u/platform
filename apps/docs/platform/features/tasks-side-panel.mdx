@@ -13,8 +13,14 @@ the link can be shared, but the board does not navigate or remount. A task
 opens as a full page (`?taskView=page`) only from a direct link or the task's
 **More options > Open as full page**, which the full page itself does not show.
 Accounts that saved the retired **Full page** option open the side panel.
-Navigating to another page closes an open preview and keeps the destination
-URL.
+Leaving the task's URL closes it once, wherever the task is open: Back from a
+preview or a `?task=` link, leaving its full page, or navigating to another
+page. The close runs the editor's usual close, so edits are saved first; when
+they cannot be saved (or a new task has unsaved fields) the task stays open over
+the new page behind the usual warning, and the destination URL is never
+rewritten. Back from a full page to the task's preview URL keeps it open as the
+preview. While a workspace switch loads, the old workspace's shell stays visible
+but inert, and its content shows the destination's skeleton.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays

@@ -1,29 +1,46 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { type RefObject, useEffect, useRef } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { type RefObject, useCallback, useEffect, useRef } from 'react';
 
-/**
- * Whether a pathname change left the open task's page. The task's own URL
- * writes (the page it opened on and its `?task=` URL) are not navigation.
- */
-export function didNavigateAwayFromTask({
-  previousPathname,
-  nextPathname,
-  ownPathnames,
-}: {
-  previousPathname: string;
-  nextPathname: string;
-  ownPathnames: readonly string[];
-}) {
-  return (
-    nextPathname !== previousPathname && !ownPathnames.includes(nextPathname)
-  );
+/** The parts of a browser URL that say which page it shows and which task it names. */
+export interface TaskUrlSnapshot {
+  pathname: string;
+  task: string | null;
 }
 
-/** The pathname part of a same-origin URL or path. */
-export function toPathname(url: string) {
-  return new URL(url, 'http://app.invalid').pathname;
+export function readTaskUrl(): TaskUrlSnapshot {
+  return {
+    pathname: window.location.pathname,
+    task: new URLSearchParams(window.location.search).get('task'),
+  };
+}
+
+/**
+ * Whether moving from `previous` to `next` left the open task.
+ *
+ * - A URL that names the open task (its `?task=` preview URL or its full page)
+ *   keeps it open, so Back from the full page returns to the preview.
+ * - Leaving a URL that named the task leaves it: Back from a preview or a deep
+ *   link, leaving the full page, or a route to any other page.
+ * - A preview whose URL never named it leaves when the page changes; a
+ *   query-only change is the page's own state.
+ */
+export function leftTaskUrl({
+  previous,
+  next,
+  taskId,
+}: {
+  previous: TaskUrlSnapshot;
+  next: TaskUrlSnapshot;
+  taskId?: string;
+}) {
+  if (previous.pathname === next.pathname && previous.task === next.task) {
+    return false;
+  }
+  if (taskId && next.task === taskId) return false;
+  if (taskId && previous.task === taskId) return true;
+  return previous.pathname !== next.pathname;
 }
 
 export interface TaskUrlRefs {
@@ -31,86 +48,74 @@ export interface TaskUrlRefs {
   hasChangedUrlRef: RefObject<boolean>;
   /** The page URL to restore when the preview closes in place. */
   originalPathnameRef: RefObject<string | null>;
-  /** Browser pathnames the preview itself wrote. */
-  ownPathnamesRef: RefObject<string[]>;
 }
 
-function forgetTaskUrl({
+/** Drops the stored page URL so closing never writes it over another page. */
+export function forgetTaskUrl({
   hasChangedUrlRef,
   originalPathnameRef,
-  ownPathnamesRef,
 }: TaskUrlRefs) {
   hasChangedUrlRef.current = false;
   originalPathnameRef.current = null;
-  ownPathnamesRef.current = [];
 }
 
 /**
- * Closes the task preview when the browser or the app leaves its page.
+ * Closes the open task once when the browser or the app leaves its URL. The
+ * workspace shell stays mounted across pages, so without this the task would
+ * stay open over the next page.
  *
- * - Browser Back: the browser already restored the page URL.
- * - App navigation: the workspace shell stays mounted, so the preview would
- *   otherwise stay open over the new page, and closing it would write the old
- *   page's URL over the destination.
- *
- * Both paths forget the stored page URL before closing. A standalone task page
- * never closes here.
+ * `closeForNavigation` owns the close: it runs the editor's guarded close, and
+ * a close the editor declines leaves the task open with its edits. URL changes
+ * the router does not report arrive through `popstate` or `markUrlSeen`.
  */
 export function useCloseTaskOnNavigation({
   isOpen,
-  standalone,
-  urlRefs,
-  triggerClose,
+  taskId,
+  closeForNavigation,
 }: {
   isOpen: boolean;
-  standalone: boolean;
-  urlRefs: TaskUrlRefs;
-  triggerClose: () => void;
+  taskId?: string;
+  closeForNavigation: () => unknown;
 }) {
-  // A re-render trigger: router navigation and history writes both update it.
   const routerPathname = usePathname();
-  const previousRef = useRef<string | null>(null);
-  const { hasChangedUrlRef, originalPathnameRef, ownPathnamesRef } = urlRefs;
+  const routerSearch = useSearchParams()?.toString();
+  const openUrlRef = useRef<TaskUrlSnapshot | null>(null);
+  const stateRef = useRef({ isOpen, taskId, closeForNavigation });
+  const closingRef = useRef(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handlePopState = () => {
-      if (!hasChangedUrlRef.current) return;
-      forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef, ownPathnamesRef });
-      triggerClose();
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [
-    hasChangedUrlRef,
-    isOpen,
-    originalPathnameRef,
-    ownPathnamesRef,
-    triggerClose,
-  ]);
-
-  useEffect(() => {
-    const nextPathname = window.location.pathname;
-    const previousPathname = previousRef.current ?? nextPathname;
-    previousRef.current = nextPathname;
-    if (!isOpen || standalone) return;
-    if (
-      didNavigateAwayFromTask({
-        previousPathname,
-        nextPathname,
-        ownPathnames: ownPathnamesRef.current,
-      })
-    ) {
-      forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef, ownPathnamesRef });
-      triggerClose();
+  const evaluate = useCallback(() => {
+    const { isOpen, taskId, closeForNavigation } = stateRef.current;
+    if (!isOpen) {
+      openUrlRef.current = null;
+      return;
     }
-  }, [
-    hasChangedUrlRef,
-    isOpen,
-    originalPathnameRef,
-    ownPathnamesRef,
-    routerPathname,
-    standalone,
-    triggerClose,
-  ]);
+    const next = readTaskUrl();
+    const previous = openUrlRef.current;
+    openUrlRef.current = next;
+    if (!previous || closingRef.current) return;
+    if (!leftTaskUrl({ previous, next, taskId })) return;
+    closingRef.current = true;
+    void Promise.resolve(closeForNavigation()).finally(() => {
+      closingRef.current = false;
+    });
+  }, []);
+
+  const markUrlSeen = useCallback(() => {
+    if (stateRef.current.isOpen) openUrlRef.current = readTaskUrl();
+  }, []);
+
+  useEffect(() => {
+    stateRef.current = { isOpen, taskId, closeForNavigation };
+  });
+
+  useEffect(() => {
+    evaluate();
+  }, [evaluate, isOpen, routerPathname, routerSearch, taskId]);
+
+  useEffect(() => {
+    window.addEventListener('popstate', evaluate);
+    return () => window.removeEventListener('popstate', evaluate);
+  }, [evaluate]);
+
+  return { markUrlSeen };
 }

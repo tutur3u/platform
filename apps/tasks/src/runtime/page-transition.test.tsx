@@ -107,6 +107,37 @@ describe('Workspace shell retention', () => {
     expect(shellMounts).toBe(1);
   });
 
+  it('makes the shell inert while it still belongs to the workspace being left', () => {
+    shellMounts = 0;
+    const view = (loadedPath: string) => (
+      <PageTransition loadedPath={loadedPath} shell>
+        <Shell>
+          <button type="button">Cycles</button>
+        </Shell>
+      </PageTransition>
+    );
+    const boundary = () =>
+      screen.getByTestId('shell').closest('[data-slot="tasks-shell-boundary"]');
+    location.pathname = '/en/ws-a/boards/a';
+    const { rerender } = render(view(location.pathname));
+    expect(boundary()?.hasAttribute('inert')).toBe(false);
+
+    location.pathname = '/en/ws-a/cycles';
+    rerender(view('/en/ws-a/boards/a'));
+    expect(boundary()?.hasAttribute('inert')).toBe(false);
+    expect(boundary()?.getAttribute('aria-busy')).toBeNull();
+
+    location.pathname = '/en/ws-b/boards/c';
+    rerender(view('/en/ws-a/cycles'));
+    expect(boundary()?.hasAttribute('inert')).toBe(true);
+    expect(boundary()?.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByText('Skeleton /ws-b/boards/c')).toBeTruthy();
+
+    rerender(view(location.pathname));
+    expect(boundary()?.hasAttribute('inert')).toBe(false);
+    expect(shellMounts).toBe(1);
+  });
+
   it('replaces the whole page when the destination has no workspace shell', () => {
     location.pathname = '/ws-a/boards/a';
     const { rerender } = render(

@@ -142,6 +142,26 @@ export function TaskDialogProvider({
     });
   }, []);
 
+  // Closes through the open editor's guarded close, which saves or keeps the
+  // dialog (and its draft) open; resolves false when the editor declines.
+  const requestGuardedClose = useCallback(async () => {
+    if (!isDialogOpenRef.current) return true;
+    if (closeRequestInFlightRef.current) return false;
+    const requestClose = closeRequestHandlerRef.current;
+    if (!requestClose) {
+      closeDialog();
+      return true;
+    }
+    closeRequestInFlightRef.current = true;
+    try {
+      if ((await requestClose()) !== false) return true;
+    } catch (error) {
+      console.error('Failed to request task dialog close:', error);
+    }
+    closeRequestInFlightRef.current = false;
+    return false;
+  }, [closeDialog]);
+
   const queueDialogState = useCallback(
     (nextDialogState: TaskDialogState) => {
       if (
@@ -154,32 +174,9 @@ export function TaskDialogProvider({
       }
 
       queuedDialogStatesRef.current.push(nextDialogState);
-
-      if (closeRequestInFlightRef.current || !isDialogOpenRef.current) {
-        return;
-      }
-
-      closeRequestInFlightRef.current = true;
-
-      const requestClose = closeRequestHandlerRef.current;
-
-      if (requestClose) {
-        void Promise.resolve(requestClose())
-          .then((closeAccepted) => {
-            if (closeAccepted === false) {
-              closeRequestInFlightRef.current = false;
-            }
-          })
-          .catch((error) => {
-            closeRequestInFlightRef.current = false;
-            console.error('Failed to request task dialog close:', error);
-          });
-        return;
-      }
-
-      closeDialog();
+      void requestGuardedClose();
     },
-    [closeDialog]
+    [requestGuardedClose]
   );
 
   const replaceHydratingDialogState = useCallback(
@@ -707,10 +704,6 @@ export function TaskDialogProvider({
 
   // Call the registered close callback (used internally by TaskEditDialog)
   const triggerClose = useCallback(() => {
-    console.log('🔔 TaskDialogProvider: Triggering close callback', {
-      hasCallback: !!closeCallbackRef.current,
-    });
-
     // Always close the dialog first for immediate UI feedback
     closeDialog();
 
@@ -737,6 +730,7 @@ export function TaskDialogProvider({
       triggerUpdate,
       triggerClose,
       registerCloseRequestHandler,
+      requestGuardedClose,
     }),
     [
       state,
@@ -753,6 +747,7 @@ export function TaskDialogProvider({
       triggerUpdate,
       triggerClose,
       registerCloseRequestHandler,
+      requestGuardedClose,
     ]
   );
 

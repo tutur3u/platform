@@ -46,7 +46,9 @@ describe('createTasksLocaleResolver', () => {
   });
 
   it('resolves every server request through the loader', async () => {
-    const load = vi.fn(async () => 'en' as const);
+    const load = vi.fn<(path: string) => Promise<'en' | 'vi'>>(
+      async () => 'en'
+    );
     const resolve = createTasksLocaleResolver(load, () => false);
     await resolve('/vi/ws/tasks');
     await resolve('/ws/tasks');
