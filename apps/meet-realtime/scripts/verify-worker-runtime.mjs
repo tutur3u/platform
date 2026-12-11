@@ -53,22 +53,26 @@ function signRoomToken(claims) {
   return `${encoded}.${signature}`;
 }
 
-const server = createTestHarness({
-  workers: [
-    {
-      configPath,
-      vars: { PLATFORM_API_BASE_URL: 'http://127.0.0.1:1' },
-      secrets: {
-        MEET_REALTIME_TOKEN_SECRET: secret,
-        MEET_AI_PROTECTED_WORKSPACE_IDS: protectedWorkspace,
-        CLOUDFLARE_REALTIME_APP_ID: 'disposable-unused-fixture',
-        CLOUDFLARE_REALTIME_APP_SECRET: 'disposable-unused-fixture',
-        CLOUDFLARE_TURN_KEY_ID: 'disposable-unused-fixture',
-        CLOUDFLARE_TURN_API_TOKEN: 'disposable-unused-fixture',
+function createRuntimeHarness(vars = {}) {
+  return createTestHarness({
+    workers: [
+      {
+        configPath,
+        vars: { PLATFORM_API_BASE_URL: 'http://127.0.0.1:1', ...vars },
+        secrets: {
+          MEET_REALTIME_TOKEN_SECRET: secret,
+          MEET_AI_PROTECTED_WORKSPACE_IDS: protectedWorkspace,
+          CLOUDFLARE_REALTIME_APP_ID: 'disposable-unused-fixture',
+          CLOUDFLARE_REALTIME_APP_SECRET: 'disposable-unused-fixture',
+          CLOUDFLARE_TURN_KEY_ID: 'disposable-unused-fixture',
+          CLOUDFLARE_TURN_API_TOKEN: 'disposable-unused-fixture',
+        },
       },
-    },
-  ],
-});
+    ],
+  });
+}
+
+const server = createRuntimeHarness();
 const origin = 'https://tuturuuu.com';
 before(async () => {
   await server.listen();
@@ -481,21 +485,30 @@ function roomTicket({
   });
 }
 
-test('a paid-and-staff realtime worker persists a host’s after-meeting sharing change', async () => {
-  const ticket = roomTicket({ notesSharing: true });
-  const headers = {
-    Authorization: `Bearer ${ticket}`,
-    'Content-Type': 'application/json',
-  };
-  const update = await server.fetch('/room-state', {
+function setAfterMeetingSharing(harness, ticket, shareNotesAfterMeeting) {
+  return harness.fetch('/room-state', {
     method: 'PATCH',
-    headers,
-    body: JSON.stringify({ shareNotesAfterMeeting: true }),
+    headers: {
+      Authorization: `Bearer ${ticket}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ shareNotesAfterMeeting }),
   });
+}
+
+test('a paid-and-staff realtime worker persists a host’s after-meeting sharing change', async (t) => {
+  const paid = createRuntimeHarness({ MEET_AI_DISABLED: 'false' });
+  t.after(() => paid.close());
+  await paid.listen();
+
+  const ticket = roomTicket({ notesSharing: true });
+  const update = await setAfterMeetingSharing(paid, ticket, true);
   assert.equal(update.status, 200);
   assert.equal((await update.json()).settings.shareNotesAfterMeeting, true);
 
-  const saved = await server.fetch('/room-state', { headers });
+  const saved = await paid.fetch('/room-state', {
+    headers: { Authorization: `Bearer ${ticket}` },
+  });
   assert.equal(saved.status, 200);
   assert.equal((await saved.json()).settings.shareNotesAfterMeeting, true);
 
@@ -504,20 +517,23 @@ test('a paid-and-staff realtime worker persists a host’s after-meeting sharing
     roomTicket({ wsId: protectedWorkspace, notesSharing: true }),
     roomTicket(),
   ]) {
-    const refused = await server.fetch('/room-state', {
-      method: 'PATCH',
-      headers: { ...headers, Authorization: `Bearer ${restricted}` },
-      body: JSON.stringify({ shareNotesAfterMeeting: true }),
-    });
+    const refused = await setAfterMeetingSharing(paid, restricted, true);
     assert.equal(refused.status, 403);
     await refused.text();
   }
 
-  const disable = await server.fetch('/room-state', {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ shareNotesAfterMeeting: false }),
-  });
+  const disable = await setAfterMeetingSharing(paid, ticket, false);
+  assert.equal(disable.status, 200);
+  assert.equal((await disable.json()).settings.shareNotesAfterMeeting, false);
+});
+
+test('the held production config refuses after-meeting sharing even with a scoped host ticket', async () => {
+  const ticket = roomTicket({ notesSharing: true });
+  const enable = await setAfterMeetingSharing(server, ticket, true);
+  assert.equal(enable.status, 403);
+  assert.equal((await enable.json()).code, 'MEET_AI_WORKSPACE_NOT_ENABLED');
+
+  const disable = await setAfterMeetingSharing(server, ticket, false);
   assert.equal(disable.status, 200);
   assert.equal((await disable.json()).settings.shareNotesAfterMeeting, false);
 });
