@@ -66,7 +66,18 @@ jobs:
           key: mail-e2e-chromium-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'apps/mail/package.json') }}
       - name: Install Chromium
         working-directory: apps/mail
-        run: bun x playwright install --with-deps chromium
+        run: |
+          # Resolve Chromium OS dependencies from Ubuntu's package sources.
+          apt_sources=/etc/apt/sources.list.d/ubuntu.sources
+          test -s "$apt_sources"
+          apt_config=$(mktemp "$RUNNER_TEMP/mail-e2e-apt.XXXXXX")
+          trap 'rm -f "$apt_config"' EXIT
+          cat > "$apt_config" <<EOF
+          Dir::Etc::sourcelist "$apt_sources";
+          Dir::Etc::sourceparts "-";
+          EOF
+          sudo env APT_CONFIG="$apt_config" "$BUN_INSTALL/bin/bun" x --no-install playwright install-deps chromium
+          bun x --no-install playwright install chromium
       - name: Save exact trusted E2E Bun packages
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.bun-packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

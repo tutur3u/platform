@@ -185,3 +185,25 @@ test('mail-e2e-report-only workflow stays main-only and report-only', () => {
     /run: node scripts\/ci\/run-mail-e2e-report-only\.js run/
   );
 });
+
+test('Chromium uses Ubuntu sources and installs the browser as the runner user', () => {
+  const workflowPath = path.resolve(
+    __dirname,
+    '../../.github/workflows/mail-e2e-report-only.yaml'
+  );
+  const source = fs.readFileSync(workflowPath, 'utf8');
+  const install = source.match(
+    /- name: Install Chromium\n([\s\S]*?)\n      - name:/
+  )?.[1];
+  assert.ok(install);
+  assert.match(
+    install,
+    /apt_sources=\/etc\/apt\/sources\.list\.d\/ubuntu\.sources/
+  );
+  assert.match(install, /Dir::Etc::sourcelist "\$apt_sources";/);
+  assert.match(install, /Dir::Etc::sourceparts "-";/);
+  assert.match(
+    install,
+    /sudo env APT_CONFIG="\$apt_config" "\$BUN_INSTALL\/bin\/bun" x --no-install playwright install-deps chromium\n          bun x --no-install playwright install chromium/
+  );
+});
