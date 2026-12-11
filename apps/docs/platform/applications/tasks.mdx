@@ -226,9 +226,12 @@ email through this route.
   are literal characters, not wildcards.
 - A request that names a user id must name a workspace member. Any other id,
   whether or not the account exists, gets the same `404 User not found`.
-- Responses return `shared_with_user_id` only for a workspace member. Every
-  other share returns it empty, including a stored share that holds another
-  account's id, so the share list shows non-members by address.
+- `POST` responses return `shared_with_user_id` only for a workspace member.
+  Every other share comes back with it empty, including an existing share that
+  holds another account's id.
+- `GET` and `PATCH` return the stored row. A share created before this rule can
+  still hold a non-member's account id, and `GET` also returns that account's
+  profile. Redacting those rows is tracked on GH-1296.
 
 Default: email invites for everyone outside the workspace. Exceptions: none on
 this route. Board shares use their own route and rules. Regression coverage:
