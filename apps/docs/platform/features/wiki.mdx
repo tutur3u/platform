@@ -217,6 +217,22 @@ sessions are limited to members of the route workspace for workspace members
 and to the caller's own name for other viewers. Regression coverage lives in
 `apps/web/src/app/api/v1/workspaces/[wsId]/wiki/wiki-cli-session.test.ts`.
 
+Use `ttr wiki search <query>` to find pages. Add `--space <slug>` for a
+single space or `--limit <n>` to limit results. For a page, use
+`ttr wiki history <space> <path>` to list revisions, or
+`ttr wiki revision <space> <path> <n>` to inspect one. Add `--md` to
+print just that revision's Markdown.
+
+Use `ttr wiki restore <space> <path> <n> --yes` to apply a historical
+revision to a live page. Restore checks for archive immediately before saving.
+An archive can still be undone if it lands between that check and the save,
+because archiving leaves the revision unchanged.
+Use `ttr wiki move <space> <path> <new-path> --yes` to move a page.
+Restore and move check the page ID from the CLI read before writing.
+`ttr wiki archive <space> <path>` lists the live pages in the subtree and
+exits nonzero. This preview requires server support. With `--yes`, the
+command sends the archive directly and archives the entire subtree.
+
 ## EduFest workshop preparation
 
 `https://tuturuuu.com/workshops/edufest-2026/prep` requires sign-in. It renders

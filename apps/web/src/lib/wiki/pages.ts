@@ -85,9 +85,44 @@ export async function putWikiPage(
   space: Pick<WikiSpaceRow, 'id' | 'slug'>,
   input: WikiPagePut,
   actorId: string,
-  { createOnly = false }: { createOnly?: boolean } = {}
+  {
+    createOnly = false,
+    requireLivePageId,
+  }: {
+    createOnly?: boolean;
+    requireLivePageId?: string;
+  } = {}
 ): Promise<WikiPutResult> {
   const db = await wikiDb();
+  if (requireLivePageId) {
+    const { data: current, error } = await db
+      .from('wiki_pages')
+      .select('id, revision, archived_at')
+      .eq('id', requireLivePageId)
+      .eq('space_id', space.id)
+      .eq('path', input.path)
+      .maybeSingle();
+    if (error) fail('restore target lookup', error);
+    if (
+      !current ||
+      current.archived_at !== null ||
+      current.revision !== input.base_revision
+    ) {
+      const reason = !current
+        ? 'page_mismatch'
+        : current.archived_at !== null
+          ? 'archived'
+          : 'revision_mismatch';
+      const refusal = {
+        path: input.path,
+        status: 'conflict',
+        reason,
+        page_id: current?.id ?? null,
+        revision: current?.revision ?? null,
+      } as const;
+      return refusal;
+    }
+  }
   const { search_title, search_body } = wikiSearchColumns(
     input.title,
     input.body
