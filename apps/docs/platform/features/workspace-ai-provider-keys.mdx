@@ -178,12 +178,21 @@ on:
    serving one. Once these serve, it publishes later builds with the same
    variables as usual.
 
-To roll back, turn the flags off, keep `AI_BYOK_REVOKE_BINDING_ENABLED=true`,
-rebuild, and publish by version-only publication. Restoring a Web version from
-before the first rollout is faster but drops the revoke binding, so removal
-answers 503 until a build with the variable serves. Do not roll the secrets
-Worker back to a version without `WebAiKeyRevocation` while a Web version binds
-it.
+Roll back in this order:
+
+1. Publish a secrets Worker version built with `AI_BYOK_ENABLED` off that still
+   exports every entrypoint the serving Web and Meet versions bind, including
+   `WebAiKeyRevocation`. It refuses workspace keys, so from this step no new
+   request sends one, whichever Web and Meet versions still serve.
+2. Publish the flag-off Web and Meet versions: turn the flags off, keep
+   `AI_BYOK_REVOKE_BINDING_ENABLED=true`, rebuild, and publish by version-only
+   publication. The Web versions keep the revoke binding, so customers can
+   still remove stored keys.
+
+A Web version from before the first rollout is unsuitable while any workspace
+key is stored: it has no revoke binding, so removal answers 503. Do not roll
+the secrets Worker back to a version without `WebAiKeyRevocation` while a Web
+version binds it.
 
 Set `ADMIN_AI_PROVIDERS_ENABLED=true` for the Web vinext build to admit
 authorized registry operators. Use the [platform provider credential registry](/platform/ai/model-catalog#platform-provider-credentials)
