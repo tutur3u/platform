@@ -10833,6 +10833,7 @@
     "generate_module_with_ai": "Generate course module with AI",
     "joined_on": "Joined on",
     "link_copied": "Link copied to clipboard",
+    "manage_courses_required": "Ask the workspace owner for the Manage courses permission",
     "manager": "Manager",
     "managers": "Managers",
     "managers_added": "Managers added",

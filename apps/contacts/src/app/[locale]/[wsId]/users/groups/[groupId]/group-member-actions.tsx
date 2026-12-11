@@ -208,8 +208,14 @@ export default function GroupMemberActions({
               setSelectedUsersMap({});
             }}
             disabled={!canManageManagers}
+            className={canManageManagers ? undefined : 'flex-col items-start'}
           >
             {t('ws-user-group-details.add_managers')}
+            {!canManageManagers && (
+              <span className="text-muted-foreground text-xs">
+                {t('ws-user-group-details.manage_courses_required')}
+              </span>
+            )}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

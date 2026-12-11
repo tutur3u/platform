@@ -250,6 +250,11 @@ export default function GroupMembers({
         </GroupSectionEmpty>
       ) : (
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+          {!canManageManagers && managersOnly.length > 0 && (
+            <p className="text-muted-foreground text-xs md:col-span-2">
+              {t('ws-user-group-details.manage_courses_required')}
+            </p>
+          )}
           {filteredList.map((person) => (
             <GroupMemberCard
               key={person.id}

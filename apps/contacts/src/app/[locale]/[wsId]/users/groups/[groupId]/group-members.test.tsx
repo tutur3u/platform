@@ -65,6 +65,9 @@ vi.mock('@tuturuuu/ui/hover-card', () => ({
   HoverCardContent: () => null,
 }));
 
+const ADD_MANAGERS = /ws-user-group-details\.add_managers/;
+const MANAGE_COURSES_REQUIRED = 'ws-user-group-details.manage_courses_required';
+
 const student: GroupMember = {
   id: 'student-1',
   full_name: 'Student One',
@@ -113,15 +116,19 @@ describe('GroupMembers permission gating', () => {
     expect(
       screen.getByRole('button', { name: 'ws-user-group-details.add_members' })
     ).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'ws-user-group-details.add_managers' })
-    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: ADD_MANAGERS })).toBeDisabled();
 
     // Only the STUDENT card exposes a remove button; the TEACHER card does not.
     const removeButtons = screen.getAllByRole('button', {
       name: 'common.remove',
     });
     expect(removeButtons).toHaveLength(1);
+
+    // The disabled menu item and the member list both say why.
+    expect(
+      screen.getByRole('button', { name: ADD_MANAGERS })
+    ).toHaveTextContent(MANAGE_COURSES_REQUIRED);
+    expect(screen.getAllByText(MANAGE_COURSES_REQUIRED)).toHaveLength(2);
   });
 
   it('enables both student and manager add/remove for manage_courses holders', () => {
@@ -133,12 +140,11 @@ describe('GroupMembers permission gating', () => {
     expect(
       screen.getByRole('button', { name: 'ws-user-group-details.add_members' })
     ).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'ws-user-group-details.add_managers' })
-    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: ADD_MANAGERS })).toBeEnabled();
     expect(
       screen.getAllByRole('button', { name: 'common.remove' })
     ).toHaveLength(2);
+    expect(screen.queryByText(MANAGE_COURSES_REQUIRED)).not.toBeInTheDocument();
   });
 
   it('hides manage actions and remove controls on published or LMS course groups without manage_courses', () => {
@@ -153,12 +159,12 @@ describe('GroupMembers permission gating', () => {
       })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', {
-        name: 'ws-user-group-details.add_managers',
-      })
+      screen.queryByRole('button', { name: ADD_MANAGERS })
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'common.remove' })
     ).not.toBeInTheDocument();
+    // The hidden manager remove control is explained once in the list.
+    expect(screen.getAllByText(MANAGE_COURSES_REQUIRED)).toHaveLength(1);
   });
 });
