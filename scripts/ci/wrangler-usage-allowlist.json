@@ -1512,11 +1512,11 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "00695585d4563648e92fa847bebdcc5bccef423983bc756aaf14da53e0f143c2",
+      "digest": "d743b44bf82730b14cb2fa62fa98cd684fa9ca9ba2c7a54e069f2013111ffb00",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/fdec959b3c99c46e29df6bf6a4f47675d834d74f",
-        "reason": "Meet Realtime carries default-off flags for event rooms and the synthetic Mira attendee. The bindings, deployment commands, and publication scope stay fixed."
+        "decision": "https://github.com/tutur3u/platform/commit/7b19f7d64afc0a4389c81f47def138049240e687",
+        "reason": "Meet Realtime defaults transcription and notes off during consent containment. The digest covers the landed flag value with the existing bindings and Wrangler usage counts."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {

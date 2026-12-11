@@ -33,7 +33,26 @@ const tooling = [
   'scripts/run-script-tests.js',
 ];
 
+function stubEnv(t, values) {
+  const prior = Object.keys(values).map((name) => [name, process.env[name]]);
+  const apply = ([name, value]) => {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  };
+  t.after(() => prior.forEach(apply));
+  Object.entries(values).forEach(apply);
+}
+
 function fixture(t) {
+  stubEnv(t, {
+    ...Object.fromEntries(
+      Object.keys(process.env)
+        .filter((name) => name.startsWith('GIT_'))
+        .map((name) => [name, undefined])
+    ),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  });
   const rootDir = mkdtempSync(join(tmpdir(), 'production-database-tooling-'));
   t.after(() => rmSync(rootDir, { recursive: true, force: true }));
   function git(...args) {
@@ -75,25 +94,13 @@ function mockMarkers(
   baseSha,
   { tasksHasMarker = false, appSha = baseSha, databaseStatus = 200 } = {}
 ) {
-  const names = [
-    'GITHUB_API_URL',
-    'GITHUB_TOKEN',
-    'GITHUB_REPOSITORY',
-    'DEPLOYMENT_MARKER_SHA',
-    'VERCEL_DEPLOYMENT_MARKER_SHA',
-  ];
-  const prior = names.map((name) => [name, process.env[name]]);
-  t.after(() => {
-    for (const [name, value] of prior) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+  stubEnv(t, {
+    GITHUB_API_URL: 'https://api.github.invalid',
+    GITHUB_TOKEN: 'fixture',
+    GITHUB_REPOSITORY: 'fixture/repository',
+    DEPLOYMENT_MARKER_SHA: undefined,
+    VERCEL_DEPLOYMENT_MARKER_SHA: undefined,
   });
-  delete process.env.DEPLOYMENT_MARKER_SHA;
-  delete process.env.VERCEL_DEPLOYMENT_MARKER_SHA;
-  process.env.GITHUB_API_URL = 'https://api.github.invalid';
-  process.env.GITHUB_TOKEN = 'fixture';
-  process.env.GITHUB_REPOSITORY = 'fixture/repository';
   t.mock.method(globalThis, 'fetch', async (value) => {
     const url = new URL(value);
     if (url.pathname === '/marker/statuses') {
@@ -174,16 +181,18 @@ for (const [description, reason] of [
     const data = fixture(t);
     const markerSha =
       description === 'off the target history'
-        ? data.push(['apps/meet/src/old-route.ts'])
+        ? data.push(['apps/cron-control/src/old-route.ts'])
         : 'f'.repeat(40);
     data.git('switch', '--detach', data.baseSha);
     const headSha = data.push(tooling);
     mockMarkers(t, data.baseSha, { appSha: markerSha });
     const { decisions } = await plan(data, headSha, {
-      targets: [{ productionWorkflow: 'meet-cloudflare.yaml' }],
+      targets: [{ productionWorkflow: 'cron-control-cloudflare.yaml' }],
     });
     const [decision] = decisions;
+    assert.equal(decision.changeResult.source, 'deployment-marker');
     assert.equal(decision.changeResult.available, false);
+    assert.equal(decision.changeResult.baseSha, markerSha);
     assert.match(decision.changeResult.reason, reason);
     assert.equal(decision.shouldRun, true);
   });
