@@ -61,6 +61,23 @@ test('installed Linux smoke provisions Secret Service before testing the GUI', (
   );
 });
 
+test('macOS beta validates production Dart defines before compiling', () => {
+  const validation = step('Validate macOS production Dart defines');
+  assert.match(validation, /if: matrix.platform == 'macos'/);
+  assert.match(
+    validation,
+    /run: node scripts\/mobile-validate-dart-defines\.js "\$RUNNER_TEMP\/desktop-public\.json"/
+  );
+  assert(
+    build.indexOf('Validate public build configuration') <
+      build.indexOf('Validate macOS production Dart defines')
+  );
+  assert(
+    build.indexOf('Validate macOS production Dart defines') <
+      build.indexOf('Build macOS beta')
+  );
+});
+
 test('macOS keeps strict signing admission and Windows retains separate direct and vault steps', () => {
   const early = step('Require desktop signing configuration');
   assert.match(early, /if: matrix.platform != 'windows'/);

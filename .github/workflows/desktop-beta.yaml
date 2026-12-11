@@ -217,6 +217,10 @@ jobs:
           DESKTOP_PUBLIC_CONFIG: ${{ vars.DESKTOP_PUBLIC_CONFIG }}
         run: |
           node scripts/desktop-deployment/write-ci-config.mjs
+      - name: Validate macOS production Dart defines
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: node scripts/mobile-validate-dart-defines.js "$RUNNER_TEMP/desktop-public.json"
       - name: Install Linux build dependencies
         if: matrix.platform == 'linux'
         run: |

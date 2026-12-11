@@ -362,8 +362,8 @@ have no built-in guidance.
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. | [Supabase dashboard](https://supabase.com/dashboard) → Project Settings → Data API. |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key. | Supabase dashboard → Project Settings → API Keys. |
 | `API_BASE_URL` | Base URL of the Tuturuuu platform API. | Your production web deployment URL (internal). |
-| `TURNSTILE_SITE_KEY` | Cloudflare Turnstile site key for bot protection. | [Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile). |
-| `TURNSTILE_BASE_URL` | URL hosting the Turnstile challenge page. | Your production web app URL (internal). |
+| `TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key required for production password sign-in. | [Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile). |
+| `TURNSTILE_BASE_URL` | HTTPS URL hosting the Turnstile challenge page, required for production password sign-in. | Your production web app URL (internal). |
 | `GOOGLE_WEB_CLIENT_ID` | Google OAuth 2.0 web client ID. | [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials). |
 | `GOOGLE_IOS_CLIENT_ID` | Google OAuth 2.0 iOS client ID. | Same Credentials page (iOS client). |
 | `MOBILE_TASK_DESCRIPTION_EDITING_ENABLED` | Feature flag for rich task-description editing (`true`/`false`). | Set manually (internal). |
@@ -376,9 +376,10 @@ release build, and any `*_API_BASE_URL` service override must be `https://` when
 set. Release builds carry credentials and bearer tokens, so there is no
 cleartext localhost fallback. This is enforced in three places:
 
-- `scripts/mobile-validate-dart-defines.js` fails the Android build
-  (`bun build:android`) and the iOS job before `flutter build` when a define is
-  missing or not https.
+- `scripts/mobile-validate-dart-defines.js` checks Dart defines before production
+  Android, iOS, and macOS builds. It requires a nonblank `TURNSTILE_SITE_KEY`
+  and an HTTPS `TURNSTILE_BASE_URL` for password sign-in, in addition to the
+  backend URL checks. The Linux development release checks only backend URLs.
 - Release builds compile the URL defaults to an empty string instead of
   `http://localhost`.
 - `bootstrap()` calls `Env.assertSecureForRelease()` and throws at startup in

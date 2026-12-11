@@ -74,10 +74,9 @@ function isHttpsUrl(value) {
 }
 
 /**
- * Returns one message per define that would ship a cleartext, missing or
- * malformed backend URL. An empty result means the release is safe to build.
+ * Returns problems with backend URLs and production Turnstile configuration.
  */
-function findInsecureDartDefines(defines) {
+function findInsecureDartDefines(defines, { development = false } = {}) {
   const problems = [];
   for (const name of REQUIRED_URL_DEFINES) {
     const value = defines[name];
@@ -93,15 +92,30 @@ function findInsecureDartDefines(defines) {
       problems.push(`${name} must be an https URL when set.`);
     }
   }
+  if (!development) {
+    if (!defines.TURNSTILE_SITE_KEY?.trim()) {
+      problems.push(
+        'TURNSTILE_SITE_KEY is missing; production builds require a Turnstile site key.'
+      );
+    }
+    const baseUrl = defines.TURNSTILE_BASE_URL?.trim();
+    if (!baseUrl) {
+      problems.push(
+        'TURNSTILE_BASE_URL is missing; production builds require an https URL.'
+      );
+    } else if (!/^https:\/\/[^/\\]/iu.test(baseUrl) || !isHttpsUrl(baseUrl)) {
+      problems.push('TURNSTILE_BASE_URL must be an https URL.');
+    }
+  }
   return problems;
 }
 
-function assertSecureDartDefines({ file, args = [] }) {
+function assertSecureDartDefines({ file, args = [], development = false }) {
   const defines = {
     ...parseDartDefineFile(fs.readFileSync(file, 'utf8')),
     ...parseDartDefineArgs(args),
   };
-  const problems = findInsecureDartDefines(defines);
+  const problems = findInsecureDartDefines(defines, { development });
   if (problems.length > 0) {
     throw new Error(
       `Refusing to build a release with insecure dart-defines (${file}):\n- ${problems.join('\n- ')}`
@@ -110,11 +124,19 @@ function assertSecureDartDefines({ file, args = [] }) {
 }
 
 if (require.main === module) {
-  const [file, ...args] = process.argv.slice(2);
+  const cliArgs = process.argv.slice(2);
+  const development = cliArgs[0] === '--development';
+  const [file, ...args] = development ? cliArgs.slice(1) : cliArgs;
   try {
-    if (!file) throw new Error('Usage: mobile-validate-dart-defines <file>');
-    assertSecureDartDefines({ file, args });
-    console.log(`Verified https backend URLs in ${file}.`);
+    if (!file) {
+      throw new Error(
+        'Usage: mobile-validate-dart-defines [--development] <file>'
+      );
+    }
+    assertSecureDartDefines({ file, args, development });
+    console.log(
+      `Verified ${development ? 'development' : 'production'} dart-defines in ${file}.`
+    );
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);

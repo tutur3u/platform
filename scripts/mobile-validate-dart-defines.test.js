@@ -11,7 +11,13 @@ const {
   parseDartDefineFile,
 } = require('./mobile-validate-dart-defines.js');
 
+const turnstile = {
+  TURNSTILE_SITE_KEY: 'synthetic-site-key',
+  TURNSTILE_BASE_URL: 'https://turnstile.example.invalid',
+};
+
 const secure = {
+  ...turnstile,
   NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.co',
   API_BASE_URL: 'https://tuturuuu.com',
 };
@@ -41,7 +47,7 @@ test('parseDartDefineArgs reads --dart-define overrides only', () => {
   );
 });
 
-test('accepts https supabase and api urls', () => {
+test('accepts configured production defines', () => {
   assert.deepEqual(findInsecureDartDefines(secure), []);
 });
 
@@ -54,7 +60,8 @@ test('rejects cleartext, missing and malformed required urls', () => {
     1
   );
   assert.equal(
-    findInsecureDartDefines({ API_BASE_URL: secure.API_BASE_URL }).length,
+    findInsecureDartDefines({ ...secure, NEXT_PUBLIC_SUPABASE_URL: undefined })
+      .length,
     1
   );
   assert.equal(
@@ -62,7 +69,7 @@ test('rejects cleartext, missing and malformed required urls', () => {
       .length,
     1
   );
-  assert.equal(findInsecureDartDefines({}).length, 2);
+  assert.equal(findInsecureDartDefines({}).length, 4);
 });
 
 test('rejects cleartext optional service overrides but allows unset ones', () => {
@@ -82,7 +89,12 @@ test('rejects cleartext optional service overrides but allows unset ones', () =>
 test('assertSecureDartDefines throws for a cleartext file and honors args', () => {
   const file = writeDefineFile(
     '.env.production',
-    'NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321\nAPI_BASE_URL=https://tuturuuu.com\n'
+    Object.entries({
+      ...secure,
+      NEXT_PUBLIC_SUPABASE_URL: 'http://localhost:54321',
+    })
+      .map(([name, value]) => `${name}=${value}`)
+      .join('\n')
   );
   assert.throws(
     () => assertSecureDartDefines({ file }),
@@ -102,6 +114,47 @@ test('assertSecureDartDefines throws for a cleartext file and honors args', () =
       args: ['--dart-define=API_BASE_URL=http://10.0.2.2:7803'],
     })
   );
+});
+
+for (const key of Object.keys(turnstile)) {
+  test(`production defines reject an omitted or blank ${key}`, (t) => {
+    const dir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'mobile-production-defines-')
+    );
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'production.json');
+    const defines = { ...secure };
+    delete defines[key];
+    fs.writeFileSync(file, JSON.stringify(defines));
+    const missing = new RegExp(`${key} is missing`, 'u');
+    assert.throws(() => assertSecureDartDefines({ file }), missing);
+
+    fs.writeFileSync(file, JSON.stringify({ ...secure }));
+    for (const value of ['', '   ']) {
+      assert.throws(
+        () =>
+          assertSecureDartDefines({
+            file,
+            args: [`--dart-define=${key}=${value}`],
+          }),
+        missing
+      );
+    }
+  });
+}
+
+test('production defines require an https TURNSTILE_BASE_URL', () => {
+  for (const value of [
+    'http://turnstile.example.invalid',
+    'https://',
+    'https:example.invalid',
+    'invalid',
+  ]) {
+    assert.deepEqual(
+      findInsecureDartDefines({ ...secure, TURNSTILE_BASE_URL: value }),
+      ['TURNSTILE_BASE_URL must be an https URL.']
+    );
+  }
 });
 
 test('Linux development release guard skips missing URLs and validates configured URLs', () => {

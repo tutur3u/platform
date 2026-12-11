@@ -61,6 +61,8 @@ OAuth client IDs, and feature flags. `DESKTOP_PUBLIC_CONFIG` is a JSON environme
 variable, validated by `scripts/desktop-deployment/public-config.mjs`. Never use a
 general `.env` file or a Supabase service-role key as a Dart define. The validator
 rejects unknown fields and elevated JWTs without logging their values.
+The macOS beta build also requires a public `TURNSTILE_SITE_KEY` and an HTTPS
+`TURNSTILE_BASE_URL` in `DESKTOP_PUBLIC_CONFIG` for production password sign-in.
 
 Signing credentials are available only to their OS-specific packaging step,
 after Flutter compilation. They are never passed into Turbo, Flutter, a source

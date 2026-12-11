@@ -610,7 +610,7 @@ jobs:
         if: steps.existing.outputs.present != 'true' && env.MOBILE_WATCH_EMBEDDED != 'true'
         run: swift ../../scripts/mobile-deployment/omit-watch-targets.swift ios/Runner.xcodeproj
 
-      - name: Verify release backend URLs are https
+      - name: Validate production Dart defines
         if: steps.existing.outputs.present != 'true'
         run: node ../../scripts/mobile-validate-dart-defines.js .env.github
 

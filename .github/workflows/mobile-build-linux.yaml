@@ -65,7 +65,7 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          node scripts/mobile-validate-dart-defines.js /dev/null --dart-define="NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL" --dart-define="API_BASE_URL=$API_BASE_URL"
+          node scripts/mobile-validate-dart-defines.js --development /dev/null --dart-define="NEXT_PUBLIC_SUPABASE_URL=$SUPABASE_URL" --dart-define="API_BASE_URL=$API_BASE_URL"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build Linux
         if: steps.release-config.outputs.ready == 'true'
