@@ -205,7 +205,10 @@ test('paid-and-staff smoke checks enable and revoke notes sharing in a synthetic
     smoke.env.MEET_AI_RELEASE,
     "${{ vars.MEET_AI_RELEASE || 'contained' }}"
   );
-  assert.match(smoke.run, /check-meet-ai-containment\.js.*CONTAINMENT_IN_FORCE/);
+  assert.match(
+    smoke.run,
+    /check-meet-ai-containment\.js.*CONTAINMENT_IN_FORCE/
+  );
   assert.match(
     smoke.run,
     /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \] && \[ "\$containment" = false \]; then\n\s+export MEET_CHECK_NOTES_CANARY_WS_ID=.*randomUUID\(\)[^\n]*\nfi\nbun apps\/meet-realtime\/src\/integration-check\.ts/
