@@ -258,6 +258,8 @@ async function runChild() {
         );
         assert.ok(module, 'SSR hydration module missing');
         const asset = await fetchSubdomain(module);
+        // Release the SDK response stream before Miniflare drains its clients.
+        await asset.body?.cancel();
         assert.equal(asset.status, 200);
         assert.match(asset.headers.get('content-type') ?? '', /javascript/);
       }
@@ -277,6 +279,7 @@ async function runChild() {
         const login = new URL('/login', origin);
         login.searchParams.set('returnUrl', verifier.href);
         const response = await fetchWorker(path);
+        await response.body?.cancel();
         assert.equal(response.status, 307);
         assert.equal(
           new URL(response.headers.get('location'), origin).href,
