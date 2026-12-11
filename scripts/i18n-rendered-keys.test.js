@@ -289,3 +289,45 @@ test('Meet and Parley translate the rendered sidebar modes and the legacy Hidden
     }
   }
 });
+
+test('transaction form prefill messages are translated in every app that renders it', () => {
+  const repo = path.resolve(__dirname, '..');
+  const directory = 'packages/ui/src/components/ui/finance/transactions';
+  const basicTab = `${directory}/form-basic-tab.tsx`;
+  const files = [`${directory}/form.tsx`, basicTab].map((file) =>
+    path.join(repo, file)
+  );
+  const keys = collectRequirements(repo, files, new Map(), {
+    forwardedTranslators: { [basicTab]: '' },
+    requireTranslatorBindings: true,
+  });
+  const prefillKeys = [...keys.keys()].filter((key) =>
+    key.startsWith('transaction-data-table.prefill_')
+  );
+  assert.ok(prefillKeys.includes('transaction-data-table.prefill_hint'));
+
+  for (const app of ['finance', 'web', 'workspace']) {
+    for (const locale of ['en', 'vi']) {
+      const bundle = flatten(
+        JSON.parse(
+          fs.readFileSync(
+            path.join(repo, 'apps', app, 'messages', `${locale}.json`),
+            'utf8'
+          )
+        )
+      );
+      for (const key of prefillKeys) {
+        assert.equal(
+          typeof bundle.get(key),
+          'string',
+          `${app}/${locale}: ${key}`
+        );
+      }
+      assert.match(
+        bundle.get('transaction-data-table.prefill_hint'),
+        /\{source\}/,
+        `${app}/${locale} must interpolate the prefill source`
+      );
+    }
+  }
+});
