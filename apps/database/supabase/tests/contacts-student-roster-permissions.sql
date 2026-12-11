@@ -1,11 +1,11 @@
 -- Ordinary unpublished Contacts groups without workspace_course_modules or
 -- course_tests allow update_user_groups to add and remove STUDENT members.
--- Teacher/manager assignments and any published or LMS course group require
--- creator-granted manage_courses across both RLS and the audited RPCs.
+-- The audited RPCs also admit scoped manager changes on those groups.
+-- The direct manager write and LMS boundaries still require manage_courses.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(59);
+select plan(107);
 
 create function pg_temp.roster_id(n integer) returns uuid
 language sql immutable as $$
@@ -26,18 +26,26 @@ $$;
 -- 5 = plain member (neither permission)
 select set_config('request.jwt.claims', '{}', true);
 insert into auth.users (id, raw_app_meta_data)
-select pg_temp.roster_id(n), '{}' from generate_series(1, 5) as n;
+select pg_temp.roster_id(n), '{}' from generate_series(1, 8) as n;
 insert into public.users (id)
-select pg_temp.roster_id(n) from generate_series(1, 5) as n
+select pg_temp.roster_id(n) from generate_series(1, 8) as n
 on conflict do nothing;
 
 insert into public.workspaces (id, name, creator_id, personal) values
   (pg_temp.roster_id(10), 'Roster fixture', pg_temp.roster_id(1), false),
   (pg_temp.roster_id(19), 'Foreign workspace', pg_temp.roster_id(1), false);
+insert into public.workspaces (id, name, creator_id, personal)
+values ('00000000-0000-0000-0000-000000000000', 'Root fixture', pg_temp.roster_id(7), false)
+on conflict (id) do update set creator_id = excluded.creator_id;
+insert into public.workspace_members (ws_id, user_id, type)
+values ('00000000-0000-0000-0000-000000000000', pg_temp.roster_id(6), 'MEMBER');
 insert into public.workspace_members (ws_id, user_id, type)
 select pg_temp.roster_id(10), pg_temp.roster_id(n), 'MEMBER'
-from generate_series(1, 5) as n
+from generate_series(1, 8) as n
 on conflict do nothing;
+
+update public.workspace_default_permissions set enabled = false
+where ws_id = pg_temp.roster_id(10);
 
 -- Contacts:
 -- 11 = student A
@@ -48,12 +56,30 @@ insert into public.workspace_users (id, ws_id, display_name) values
   (pg_temp.roster_id(11), pg_temp.roster_id(10), 'Student A'),
   (pg_temp.roster_id(12), pg_temp.roster_id(10), 'Student B'),
   (pg_temp.roster_id(13), pg_temp.roster_id(10), 'Existing Teacher'),
-  (pg_temp.roster_id(14), pg_temp.roster_id(19), 'Foreign Contact');
+  (pg_temp.roster_id(14), pg_temp.roster_id(19), 'Foreign Contact'),
+  (pg_temp.roster_id(15), pg_temp.roster_id(10), 'Editor contact'),
+  (pg_temp.roster_id(16), pg_temp.roster_id(10), 'Root contact'),
+  (pg_temp.roster_id(17), pg_temp.roster_id(10), 'Pending link contact'),
+  (pg_temp.roster_id(18), pg_temp.roster_id(10), 'Manager candidate'),
+  (pg_temp.roster_id(29), pg_temp.roster_id(10), 'Root owner contact'),
+  (pg_temp.roster_id(33), pg_temp.roster_id(10), 'Permission scope contact');
+
+insert into public.workspace_user_linked_users (ws_id, platform_user_id, virtual_user_id) values
+  (pg_temp.roster_id(10), pg_temp.roster_id(1), pg_temp.roster_id(13)),
+  (pg_temp.roster_id(10), pg_temp.roster_id(3), pg_temp.roster_id(15)),
+  (pg_temp.roster_id(10), pg_temp.roster_id(6), pg_temp.roster_id(16)),
+  (pg_temp.roster_id(10), pg_temp.roster_id(7), pg_temp.roster_id(29)),
+  (pg_temp.roster_id(10), pg_temp.roster_id(8), pg_temp.roster_id(33))
+on conflict (platform_user_id, ws_id) do update set virtual_user_id = excluded.virtual_user_id;
+
+insert into private.contact_account_link_invitations (ws_id, contact_id, account_id, invited_by)
+values (pg_temp.roster_id(10), pg_temp.roster_id(17), pg_temp.roster_id(3), pg_temp.roster_id(1));
 
 insert into public.workspace_roles (id, ws_id, name) values
   (pg_temp.roster_id(30), pg_temp.roster_id(10), 'Workspace Admins'),
   (pg_temp.roster_id(31), pg_temp.roster_id(10), 'Group Editors'),
-  (pg_temp.roster_id(32), pg_temp.roster_id(10), 'Course Managers');
+  (pg_temp.roster_id(32), pg_temp.roster_id(10), 'Course Managers'),
+  (pg_temp.roster_id(34), pg_temp.roster_id(10), 'Target scope probe');
 insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled) values
   (pg_temp.roster_id(30), pg_temp.roster_id(10), 'admin', true),
   (pg_temp.roster_id(31), pg_temp.roster_id(10), 'update_user_groups', true),
@@ -61,7 +87,8 @@ insert into public.workspace_role_permissions (role_id, ws_id, permission, enabl
 insert into public.workspace_role_members (role_id, user_id) values
   (pg_temp.roster_id(30), pg_temp.roster_id(2)),
   (pg_temp.roster_id(31), pg_temp.roster_id(3)),
-  (pg_temp.roster_id(32), pg_temp.roster_id(4));
+  (pg_temp.roster_id(32), pg_temp.roster_id(4)),
+  (pg_temp.roster_id(34), pg_temp.roster_id(8));
 
 -- Groups:
 -- 20 = ordinary Contacts group (unpublished, no modules, no tests)
@@ -72,7 +99,8 @@ insert into public.workspace_user_groups (id, ws_id, name, is_course_published) 
   (pg_temp.roster_id(20), pg_temp.roster_id(10), 'Ordinary Class', false),
   (pg_temp.roster_id(21), pg_temp.roster_id(10), 'Published Course', true),
   (pg_temp.roster_id(22), pg_temp.roster_id(10), 'Module Course', false),
-  (pg_temp.roster_id(23), pg_temp.roster_id(10), 'Test Course', false);
+  (pg_temp.roster_id(23), pg_temp.roster_id(10), 'Test Course', false),
+  (pg_temp.roster_id(28), pg_temp.roster_id(19), 'Foreign group', false);
 
 insert into public.workspace_course_module_groups (id, group_id, sort_key, title) values
   (pg_temp.roster_id(24), pg_temp.roster_id(22), 1, 'Unit 1'),
@@ -246,7 +274,7 @@ select lives_ok($$select private.admin_delete_workspace_user_group_member_with_a
   pg_temp.roster_id(12), pg_temp.roster_id(1))$$,
   'RPC allows creator to remove TEACHER from published course');
 
--- Admin without manage_courses: allowed for STUDENT on ordinary group; denied for TEACHER/LMS
+-- Admin without manage_courses: scoped roster changes on ordinary groups
 select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   array[pg_temp.roster_id(11), pg_temp.roster_id(12)], 'STUDENT', pg_temp.roster_id(2))$$,
@@ -255,18 +283,18 @@ select lives_ok($$select private.admin_delete_workspace_user_group_member_with_a
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   pg_temp.roster_id(12), pg_temp.roster_id(2))$$,
   'RPC allows admin without manage_courses to remove STUDENT from ordinary Contacts group');
-select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
-  array[pg_temp.roster_id(12)], 'TEACHER', pg_temp.roster_id(2))$$,
-  '42501', null, 'RPC denies admin without manage_courses adding TEACHER to ordinary group');
+  array[pg_temp.roster_id(18)], 'TEACHER', pg_temp.roster_id(2))$$,
+  'RPC allows admin with group access to add a manager on an ordinary group');
 select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   array[pg_temp.roster_id(13)], 'STUDENT', pg_temp.roster_id(2))$$,
-  '42501', null, 'RPC denies admin without manage_courses demoting existing TEACHER to STUDENT');
+  '42501', 'user_group_manager_protected_principal', 'RPC protects the workspace owner from demotion');
 select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   array[pg_temp.roster_id(12), pg_temp.roster_id(13)], 'STUDENT', pg_temp.roster_id(2))$$,
-  '42501', null, 'RPC denies mixed [student, existing teacher] batch without manage_courses');
+  '42501', 'user_group_manager_protected_principal', 'RPC rejects the entire batch containing a protected manager');
 select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   array[pg_temp.roster_id(11), pg_temp.roster_id(11)], 'STUDENT', pg_temp.roster_id(2))$$,
@@ -278,7 +306,7 @@ select throws_ok($$select private.admin_upsert_workspace_user_group_members_with
 select throws_ok($$select private.admin_delete_workspace_user_group_member_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   pg_temp.roster_id(13), pg_temp.roster_id(2))$$,
-  '42501', null, 'RPC denies admin without manage_courses removing existing TEACHER');
+  '42501', 'user_group_manager_protected_principal', 'RPC protects the workspace owner from removal');
 select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(21),
   array[pg_temp.roster_id(12)], 'STUDENT', pg_temp.roster_id(2))$$,
@@ -316,7 +344,7 @@ select lives_ok($$select private.admin_delete_workspace_user_group_member_with_a
 select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(20),
   array[pg_temp.roster_id(12)], 'TEACHER', pg_temp.roster_id(3))$$,
-  '42501', null, 'RPC denies update_user_groups member adding TEACHER');
+  '42501', 'user_group_manager_scope_required', 'RPC denies granting manager access the editor does not hold');
 select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
   pg_temp.roster_id(10), pg_temp.roster_id(21),
   array[pg_temp.roster_id(12)], 'STUDENT', pg_temp.roster_id(3))$$,
@@ -350,6 +378,193 @@ select lives_ok($$select private.admin_delete_workspace_user_group_member_with_a
   pg_temp.roster_id(10), pg_temp.roster_id(21),
   pg_temp.roster_id(12), pg_temp.roster_id(4))$$,
   'RPC allows delegated manage_courses holder to remove STUDENT from published course');
+
+-- Give the editor group read scope without granting any course permission.
+reset role;
+select set_config('request.jwt.claims', '{}', true);
+insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+values (pg_temp.roster_id(31), pg_temp.roster_id(10), 'view_user_groups', true);
+
+-- Seed transitions independently of the delegated writer.
+insert into public.workspace_user_groups_users (group_id, user_id, role)
+values (pg_temp.roster_id(20), pg_temp.roster_id(11), 'STUDENT'),
+       (pg_temp.roster_id(20), pg_temp.roster_id(15), 'STUDENT')
+on conflict (group_id, user_id) do update set role = excluded.role;
+
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(5))$$,
+  '42501', 'course membership requires manage_courses', 'RPC denies manager assignment by a non-holder');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(19), pg_temp.roster_id(28),
+  array[pg_temp.roster_id(14)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'course membership requires manage_courses', 'RPC denies a holder from another workspace');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(28),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_not_found', 'RPC rejects a foreign group ID under the authorized workspace');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(14)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_member_workspace_mismatch', 'RPC rejects a foreign manager contact');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11), pg_temp.roster_id(15)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC rejects an entire promotion batch containing the actor');
+select is((select role from public.workspace_user_groups_users
+  where group_id = pg_temp.roster_id(20) and user_id = pg_temp.roster_id(11)),
+  'STUDENT', 'rejected batch leaves the other member unchanged');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(17)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC protects a contact with a pending link to the actor');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(16)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC protects a linked root workspace principal');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(29)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC protects the separate root workspace creator');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(21),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'course membership requires manage_courses', 'RPC denies manager assignment on a published course');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(22),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'course membership requires manage_courses', 'RPC denies manager assignment on a draft with modules');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(23),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'course membership requires manage_courses', 'RPC denies manager assignment on a draft with tests');
+
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_scope_exceeds_actor',
+  'a first manager assignment requires payroll authority to create credit eligibility');
+
+reset role;
+insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+values (pg_temp.roster_id(31), pg_temp.roster_id(10), 'manage_payroll', true);
+set local role service_role;
+
+select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  'RPC lets a scoped holder promote a student to manager');
+select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11)], 'STUDENT', pg_temp.roster_id(3))$$,
+  'RPC lets a scoped holder demote a manager to student');
+select lives_ok($$select private.admin_delete_workspace_user_group_member_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20), pg_temp.roster_id(18), pg_temp.roster_id(3))$$,
+  'RPC lets a scoped holder remove a manager');
+
+reset role;
+select results_eq($$
+  select auth_uid, coalesce(record->>'user_id', old_record->>'user_id')::uuid,
+    old_record->>'role', record->>'role'
+  from audit.record_version
+  where table_schema = 'public' and table_name = 'workspace_user_groups_users'
+    and coalesce(record->>'group_id', old_record->>'group_id') = pg_temp.roster_id(20)::text
+    and auth_uid = pg_temp.roster_id(3)
+    and (old_record->>'role' = 'TEACHER' or record->>'role' = 'TEACHER')
+  order by id
+$$, $$
+  values (pg_temp.roster_id(3), pg_temp.roster_id(11), 'STUDENT'::text, 'TEACHER'::text),
+         (pg_temp.roster_id(3), pg_temp.roster_id(11), 'TEACHER', 'STUDENT'),
+         (pg_temp.roster_id(3), pg_temp.roster_id(18), 'TEACHER', null)
+$$, 'manager promotion, demotion and removal each audit the actor, target and before/after');
+
+select set_config('request.jwt.claims', '{}', true);
+insert into public.workspace_user_groups_users (group_id, user_id, role)
+values (pg_temp.roster_id(20), pg_temp.roster_id(15), 'TEACHER')
+on conflict (group_id, user_id) do update set role = excluded.role;
+
+-- Preserve existing credit eligibility elsewhere for the permission comparison.
+insert into public.workspace_user_groups_users (group_id, user_id, role)
+values (pg_temp.roster_id(21), pg_temp.roster_id(33), 'TEACHER');
+
+-- Verify the existing-manager scope works without workspace-wide group viewing.
+delete from public.workspace_role_permissions
+where role_id = pg_temp.roster_id(31) and permission = 'view_user_groups';
+set local role service_role;
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(11)], 'TEACHER', pg_temp.roster_id(3))$$,
+  'an editor who already manages this group can appoint another manager');
+select throws_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(15)], 'STUDENT', pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC denies self-demotion');
+select throws_ok($$select private.admin_delete_workspace_user_group_member_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20), pg_temp.roster_id(15), pg_temp.roster_id(3))$$,
+  '42501', 'user_group_manager_protected_principal', 'RPC denies self-removal');
+
+reset role;
+create function pg_temp.probe_manager_scope_permissions() returns setof text
+language plpgsql as $probe$
+declare
+  v_permission public.workspace_role_permission;
+begin
+  foreach v_permission in array array[
+    'approve_posts', 'approve_reports', 'check_user_attendance', 'create_user_groups_posts',
+    'create_user_groups_reports', 'create_user_groups_scores', 'delete_user_groups', 'delete_user_groups_posts',
+    'delete_user_groups_reports', 'delete_user_groups_scores', 'manage_user_report_automation', 'manage_users',
+    'send_user_group_post_emails', 'send_user_group_report_emails', 'update_user_attendance', 'update_user_groups', 'update_user_groups_posts', 'update_user_groups_reports',
+    'update_user_groups_scores', 'view_invoices', 'view_user_groups', 'view_user_groups_posts',
+    'view_user_groups_reports', 'view_user_groups_scores', 'view_users_private_info',
+    'view_users_public_info'
+  ]::public.workspace_role_permission[]
+  loop
+    insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+    values (pg_temp.roster_id(34), pg_temp.roster_id(10), v_permission, true);
+    if v_permission = 'update_user_groups' then
+      delete from public.workspace_role_permissions
+      where role_id = pg_temp.roster_id(31) and permission = v_permission;
+      return next throws_ok(
+        $$select private.assert_contacts_group_manager_targets(
+          pg_temp.roster_id(10), pg_temp.roster_id(20),
+          array[pg_temp.roster_id(33)], pg_temp.roster_id(3), true)$$,
+        '42501', 'user_group_manager_scope_exceeds_actor',
+        'a target with unmatched update_user_groups cannot be made manager'
+      );
+      insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+      values (pg_temp.roster_id(31), pg_temp.roster_id(10), v_permission, true);
+    else
+      return next throws_ok(
+        $$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+          pg_temp.roster_id(10), pg_temp.roster_id(20),
+          array[pg_temp.roster_id(33)], 'TEACHER', pg_temp.roster_id(3))$$,
+        '42501', 'user_group_manager_scope_exceeds_actor',
+        format('a target with unmatched %s cannot be made manager', v_permission)
+      );
+    end if;
+    delete from public.workspace_role_permissions
+    where role_id = pg_temp.roster_id(34) and permission = v_permission;
+  end loop;
+end;
+$probe$;
+select * from pg_temp.probe_manager_scope_permissions();
+select lives_ok($$select private.admin_upsert_workspace_user_group_members_with_audit_actor(
+  pg_temp.roster_id(10), pg_temp.roster_id(20),
+  array[pg_temp.roster_id(33)], 'TEACHER', pg_temp.roster_id(3))$$,
+  'ordinary group scope can be delegated to an account without unmatched permissions');
+
+select ok(
+  not has_function_privilege('anon', 'private.admin_upsert_workspace_user_group_members_with_audit_actor(uuid,uuid,uuid[],text,uuid)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.admin_upsert_workspace_user_group_members_with_audit_actor(uuid,uuid,uuid[],text,uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.admin_delete_workspace_user_group_member_with_audit_actor(uuid,uuid,uuid,uuid)', 'EXECUTE')
+  and not has_function_privilege('authenticated', 'private.admin_delete_workspace_user_group_member_with_audit_actor(uuid,uuid,uuid,uuid)', 'EXECUTE')
+  and not has_function_privilege('service_role', 'private.assert_contacts_group_manager_targets(uuid,uuid,uuid[],uuid,boolean)', 'EXECUTE'),
+  'browser roles cannot execute audited writers and the guard is internal to the database'
+);
 
 select * from finish();
 rollback;
