@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +21,7 @@ const SECRET_TOKEN = 'ttr_db_ro_secret_token_9876543210';
 const tempDirs: string[] = [];
 
 async function makeTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'ttr-db-cli-test-'));
+  const dir = await mkdtemp(join(await realpath(tmpdir()), 'ttr-db-cli-test-'));
   tempDirs.push(dir);
   return dir;
 }
@@ -188,8 +195,14 @@ describe('ttr db CLI subcommands', () => {
     const dir = await makeTempDir();
     const targetSql = join(dir, 'outside.txt');
     await writeFile(targetSql, 'CREATE TABLE public.sneaky (id int);\n');
-    await writeFile(join(dir, '20261125080000_init_workspaces.sql'), '-- ok\n');
-    await writeFile(join(dir, '20261126090000_add_flags.sql'), '-- ok\n');
+    await writeFile(
+      join(dir, '20261125080000_init_workspaces.sql'),
+      '-- ok\n',
+      { mode: 0o600 }
+    );
+    await writeFile(join(dir, '20261126090000_add_flags.sql'), '-- ok\n', {
+      mode: 0o600,
+    });
     await symlink(targetSql, join(dir, '20261127010000_link_migration.sql'));
 
     const listRes = await invokeDb([
@@ -201,7 +214,7 @@ describe('ttr db CLI subcommands', () => {
       '1',
       '--json',
     ]);
-    expect(listRes.exitCode).toBe(0);
+    expect(listRes.exitCode, listRes.stderr).toBe(0);
     const listData = JSON.parse(listRes.stdout);
     expect(listData.total).toBe(2);
     expect(listData.shown).toBe(1);
@@ -232,7 +245,9 @@ describe('ttr db CLI subcommands', () => {
     expect(statusData.count).toBe(2);
     expect(statusData.latestTimestamp).toBe('20261126090000');
 
-    await writeFile(join(dir, '20261126090000_duplicate_ts.sql'), '-- dup\n');
+    await writeFile(join(dir, '20261126090000_duplicate_ts.sql'), '-- dup\n', {
+      mode: 0o600,
+    });
     const dupRes = await invokeDb([
       'migrations',
       'status',
@@ -256,11 +271,12 @@ describe('ttr db CLI subcommands', () => {
         'CREATE POLICY "safe_read" ON public.safe_items FOR SELECT USING (true);',
         'CREATE TABLE public.unprotected_items (id uuid primary key);',
         'CREATE TABLE private.internal_only (id uuid primary key);',
-      ].join('\n')
+      ].join('\n'),
+      { mode: 0o600 }
     );
 
     const nonStrict = await invokeDb(['rls-check', '--dir', dir, '--json']);
-    expect(nonStrict.exitCode).toBe(0);
+    expect(nonStrict.exitCode, nonStrict.stderr).toBe(0);
     const report = JSON.parse(nonStrict.stdout);
     expect(report.tablesChecked).toBe(2);
     expect(report.findings).toEqual([
@@ -285,7 +301,9 @@ describe('ttr db CLI subcommands', () => {
   it('checks generated DB types file without following symlinks or running codegen', async () => {
     const dir = await makeTempDir();
     const typesFile = join(dir, 'supabase.ts');
-    await writeFile(typesFile, 'export type Database = { public: {} };\n');
+    await writeFile(typesFile, 'export type Database = { public: {} };\n', {
+      mode: 0o600,
+    });
 
     const okRes = await invokeDb([
       'types',
@@ -294,7 +312,7 @@ describe('ttr db CLI subcommands', () => {
       typesFile,
       '--json',
     ]);
-    expect(okRes.exitCode).toBe(0);
+    expect(okRes.exitCode, okRes.stderr).toBe(0);
     expect(JSON.parse(okRes.stdout).hasDatabaseType).toBe(true);
 
     const symlinkTypes = join(dir, 'linked-supabase.ts');

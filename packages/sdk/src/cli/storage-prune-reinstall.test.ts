@@ -1,11 +1,11 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { diskGate } from './resources-disk-gate';
 import type { StorageReport } from './storage-analyze';
-import { defaultStorageThresholds } from './storage-headroom';
-import { pruneStorage } from './storage-prune';
+import { defaultStorageThresholds, GiB } from './storage-headroom';
+import { type Exec, pruneStorage, realExec } from './storage-prune';
 import { createRepoFixture } from './storage-test-fixtures';
 import { classifyWorktrees } from './storage-worktrees';
 
@@ -17,7 +17,7 @@ it('reinstalls a fenced checkout below the admission floor without a public over
     const bunDir = join(root, 'bin');
     const bun = join(bunDir, 'bun');
     const marker = join(path, 'reinstalled');
-    await mkdir(modules);
+    await mkdir(modules, { mode: 0o700 });
     await mkdir(bunDir);
     await writeFile(join(path, 'bun.lock'), '');
     await writeFile(
@@ -26,15 +26,25 @@ it('reinstalls a fenced checkout below the admission floor without a public over
       { mode: 0o700 }
     );
     const env = {
-      ...process.env,
       HOME: root,
-      PATH: `${bunDir}:${process.env.PATH}`,
-      TTR_RESOURCES_MIN_FREE_GIB: '1000000000',
+      PATH: bunDir,
     };
-    expect(await diskGate(path, env)).toMatchObject({
+    expect(
+      await diskGate(path, env, async () => ({
+        freeBytes: 40 * GiB,
+        totalBytes: 100 * GiB,
+        inodeFreePercent: 90,
+      }))
+    ).toMatchObject({
       admit: false,
       unknown: false,
+      reason: expect.stringContaining('below 50.0 GiB'),
     });
+    // Redirect the install executable at the process boundary. A Bun-hosted
+    // CLI selects process.execPath directly, so PATH alone cannot stub it.
+    const exec = vi.fn<Exec>((argv, cwd, env) =>
+      realExec([bun, ...argv.slice(1)], cwd, env)
+    );
     const report: StorageReport = {
       version: 1,
       generatedAt: new Date().toISOString(),
@@ -79,10 +89,22 @@ it('reinstalls a fenced checkout below the admission floor without a public over
       openFiles: () => 'none',
       prs: () => null,
       env,
+      exec,
     });
-    expect(result.steps).toMatchObject([{ status: 'done' }]);
+    expect(
+      result.steps.map(({ status, reason }) => ({ status, reason }))
+    ).toEqual([{ status: 'done', reason: undefined }]);
     expect(existsSync(modules)).toBe(false);
     expect(await readFile(marker, 'utf8')).toBe('installed');
+    expect(exec).toHaveBeenCalledExactlyOnceWith(
+      [
+        process.versions.bun ? process.execPath : bun,
+        'install',
+        '--frozen-lockfile',
+      ],
+      path,
+      { TTR_RESOURCES_IGNORE_DISK: undefined }
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -40,16 +40,16 @@ vi.mock('./resources-hosts-cli', async (original) => {
     ) => ({ ...cli.hostsDependencies(options), pollMs: 0 }),
   };
 });
-vi.mock('node:os', async (original) => {
-  const os = await original<typeof import('node:os')>();
-  return {
-    ...os,
-    userInfo: () => ({
-      ...os.userInfo(),
-      homedir: process.env.POLICY_ACCOUNT_HOME,
-    }),
-  };
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, homedir: () => process.env.HOME || os.tmpdir() };
 });
+vi.mock('./resources-policy-account', () => ({
+  resourcePolicyAccount: async () => ({
+    uid: process.getuid!(),
+    homedir: home,
+  }),
+}));
 vi.mock('./resources-diagnostics', async (original) => ({
   ...(await original<typeof import('./resources-diagnostics')>()),
   memoryPressure: async () => ({ blocked: false, reason: null }),
@@ -82,12 +82,15 @@ beforeEach(async () => {
     '-e',
     `require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran')`,
   ];
-  vi.stubEnv('POLICY_ACCOUNT_HOME', home);
   vi.stubEnv('HOME', home);
   vi.stubEnv('TTR_RESOURCES_HOME', queue);
   vi.stubEnv('TTR_STORAGE_HOME', join(home, 'storage'));
   vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', '');
   vi.stubEnv('TTR_RESOURCES_BYPASS', '');
+  vi.stubEnv('TTR_RESOURCES_MIN_FREE_GIB', undefined);
+  vi.stubEnv('TTR_STORAGE_MIN_FREE', undefined);
+  vi.stubEnv('TTR_STORAGE_MIN_FREE_PERCENT', undefined);
+  vi.stubEnv('TTR_STORAGE_MIN_FREE_INODE_PERCENT', undefined);
   mockDisk(40);
   stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   exitCode = process.exitCode;
@@ -338,10 +341,10 @@ it('ignores an alternate HOME, queue config, and symlinked allowance', async () 
     ...defaultResourceConfig(),
     allowIgnoreDisk: true,
   });
-  await mkdir(join(alternate, '.t3'), { recursive: true });
+  await mkdir(join(alternate, '.t3'), { mode: 0o700, recursive: true });
   const flag = join(alternate, '.t3', 'USER-ALLOW-IGNORE-DISK');
   await writeFile(flag, '', { mode: 0o600 });
-  await mkdir(join(home, '.t3'));
+  await mkdir(join(home, '.t3'), { mode: 0o700 });
   await symlink(flag, join(home, '.t3', 'USER-ALLOW-IGNORE-DISK'));
   await expectRefusal(['run', '--ignore-disk', '--', ...command]);
   expect(await readFile(audit, 'utf8')).toContain(' | ');
@@ -349,6 +352,7 @@ it('ignores an alternate HOME, queue config, and symlinked allowance', async () 
 
 it('still refuses when the audit log cannot be written', async () => {
   await mkdir(join(home, '.t3', 'logs', 'ignore-disk-blocks.log'), {
+    mode: 0o700,
     recursive: true,
   });
   await expectRefusal(['run', '--ignore-disk', '--', ...command]);

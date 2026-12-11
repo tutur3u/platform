@@ -12,11 +12,19 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runDevboxRepair } from './devbox-repair';
 import { installDevboxRunnerService } from './devbox-setup-service';
+import { getServiceDefinitionPath } from './devbox-setup-service-templates';
 
 vi.mock('./devbox-host-protection', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./devbox-host-protection')>()),
   preflightProtectedService: async ({ checkoutDir }: { checkoutDir: string }) =>
     checkoutDir,
+}));
+
+vi.mock('./devbox-setup-service-templates', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('./devbox-setup-service-templates')
+  >()),
+  getServiceDefinitionPath: vi.fn(),
 }));
 
 describe('protected service release compatibility', () => {
@@ -38,6 +46,9 @@ describe('protected service release compatibility', () => {
       { mode: 0o600 }
     );
     vi.stubEnv('TUTURUUU_CONFIG', join(config, 'config.json'));
+    vi.mocked(getServiceDefinitionPath).mockReturnValue(
+      join(root, 'systemd', 'tuturuuu-devbox-runner.service')
+    );
     try {
       await runDevboxRepair({
         cwd: root,
@@ -77,6 +88,9 @@ describe('protected service release compatibility', () => {
     );
     await chmod(join(bin, 'ttr'), 0o700);
     vi.stubEnv('TUTURUUU_CONFIG', join(config, 'config.json'));
+    vi.mocked(getServiceDefinitionPath).mockReturnValue(
+      join(root, 'systemd', 'tuturuuu-devbox-runner.service')
+    );
     try {
       const service = await installDevboxRunnerService({
         checkoutDir: root,

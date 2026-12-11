@@ -15,9 +15,17 @@ import { defaultStorageThresholds } from './storage-headroom';
 import { measureTreesFallback } from './storage-measure';
 import { type Exec, pruneStorage } from './storage-prune';
 
+const { fixtureHome } = vi.hoisted(() => ({
+  fixtureHome: vi.fn<() => string | undefined>(),
+}));
+vi.mock('node:os', async (importOriginal) => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, homedir: () => fixtureHome() ?? os.tmpdir() };
+});
+
 const roots: string[] = [];
 afterEach(async () => {
-  vi.unstubAllEnvs();
+  fixtureHome.mockReset();
   for (const root of roots.splice(0))
     await rm(root, { recursive: true, force: true });
 });
@@ -26,8 +34,8 @@ async function fixture(linkedPart?: string) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ttr-derived-')));
   roots.push(root);
   const home = join(root, 'home');
-  await mkdir(home);
-  vi.stubEnv('HOME', home);
+  await mkdir(home, { mode: 0o700 });
+  fixtureHome.mockReturnValue(home);
   if (linkedPart) {
     const link = linkedPart === 'home' ? home : join(home, linkedPart);
     const target = join(root, 'tmp-scratch');
@@ -38,7 +46,7 @@ async function fixture(linkedPart?: string) {
   }
   const derived = join(home, 'Library/Developer/Xcode/DerivedData');
   const checkout = join(derived, 'idle-checkout');
-  await mkdir(join(checkout, '.git'), { recursive: true });
+  await mkdir(join(checkout, '.git'), { mode: 0o700, recursive: true });
   await writeFile(join(checkout, '.git/HEAD'), 'ref: refs/heads/main\n');
   await writeFile(join(checkout, 'source.txt'), 'irreplaceable source');
   return { home, derived, checkout };
@@ -107,7 +115,8 @@ it.each([
 
 it('still removes idle contents of the real user-owned DerivedData chain', async () => {
   const { derived, checkout } = await fixture();
-  expect(prune(derived).steps[0]?.status).toBe('done');
+  const [step] = prune(derived).steps;
+  expect(step?.status, step?.reason).toBe('done');
   expect(existsSync(checkout)).toBe(false);
 });
 

@@ -6,7 +6,11 @@ import { proposedHostRegistry } from './resources-hosts-config';
 import { hostsRun } from './resources-hosts-dispatch';
 import { hostLedger } from './resources-hosts-ledger';
 import { resourceQueueStatus } from './resources-queue';
-import { bun, privateFixtures } from './resources-test-fixtures';
+import {
+  bun,
+  resourceDiskFixtureScript,
+  privateFixtures,
+} from './resources-test-fixtures';
 
 const fixtures = privateFixtures(true);
 afterEach(() => fixtures.cleanup());
@@ -59,6 +63,14 @@ async function nested(
   bypass = false
 ) {
   const home = await fixtures.home(1);
+  const diskEnv = {
+    TTR_RESOURCES_BYPASS: '',
+    TTR_RESOURCES_MIN_FREE_GIB: '50',
+    TTR_STORAGE_MIN_FREE: '15g',
+    TTR_STORAGE_MIN_FREE_PERCENT: '0',
+    TTR_STORAGE_MIN_FREE_INODE_PERCENT: '5',
+    TTR_STORAGE_HOME: join(home, 'storage'),
+  };
   const base = proposedHostRegistry();
   const registry = {
     ...base,
@@ -75,7 +87,9 @@ async function nested(
   const script = join(home, 'nested.ts');
   const command =
     "require('node:fs').writeFileSync(process.argv[1], process.env.TTR_RESOURCES_ADMITTED || 'ran')";
-  const argv = trivial ? ['/usr/bin/true'] : [bun, '-e', command, marker];
+  const bypassProof = 'explicit resource bypass ran';
+  const trivialArgv = bypass ? ['/bin/echo', bypassProof] : ['/usr/bin/true'];
+  const argv = trivial ? trivialArgv : [bun, '-e', command, marker];
   await writeFile(
     join(home, 'nested.json'),
     JSON.stringify({
@@ -95,11 +109,21 @@ async function nested(
       shim: join(home, 'fixture-shim.ts'),
     })
   );
-  await writeFile(script, nestedScript);
+  await writeFile(
+    script,
+    `import {mock} from 'bun:test';
+${resourceDiskFixtureScript(home)}
+${nestedScript}`
+  );
   if (kind === 'heavy lane') {
-    const outcome = await fixtures.laneLaunch(home, ['run', '--', bun, script])
-      .done;
+    const outcome = await fixtures.laneLaunch(
+      home,
+      ['run', '--', bun, script],
+      undefined,
+      diskEnv
+    ).done;
     expect(outcome.code, outcome.err).toBe(0);
+    if (bypass) expect(outcome.out.split('\n')).toContain(bypassProof);
   } else {
     const outcome = await hostsRun({
       home,
@@ -126,11 +150,14 @@ async function nested(
         runLocal: ({ marker: reservation }) =>
           trivial
             ? fixtures
-                .laneLaunch(home, ['run'], script, reservation)
+                .laneLaunch(home, ['run'], script, {
+                  ...diskEnv,
+                  ...reservation,
+                })
                 .done.then((result) => result.code ?? 1)
             : new Promise<number>((done) => {
                 const child = spawn(bun, [script], {
-                  env: { ...process.env, ...reservation },
+                  env: { ...process.env, ...diskEnv, ...reservation },
                   stdio: 'ignore',
                 });
                 fixtures.children.push(child);
@@ -159,7 +186,6 @@ import {readFileSync, writeFileSync} from 'node:fs';
 const fixture = JSON.parse(readFileSync(new URL('./nested.json', import.meta.url), 'utf8'));
 try {
   if (fixture.kind === 'heavy lane' || fixture.trivial) {
-    const {mock} = await import('bun:test');
     const setup = await import(fixture.setupModule), validate = setup.installedResourceShims;
     mock.module(fixture.setupModule, () => ({...setup,
       installedResourceShims: (path) => validate(path, fixture.shim)}));
@@ -168,6 +194,7 @@ try {
     const {runResourcesCommand} = await import(fixture.cliModule);
     if (fixture.bypass) process.env.TTR_RESOURCES_BYPASS = '1';
     await runResourcesCommand(['run', '--hosts', '--requires', fixture.requirement, '--', ...fixture.argv]);
+    if (process.exitCode) throw new Error('Nested command exited ' + process.exitCode);
   } else {
     const {hostsRun} = await import(fixture.dispatchModule);
     await hostsRun({home: fixture.home, command: 'nested', args: [],
