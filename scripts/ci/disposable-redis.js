@@ -53,6 +53,23 @@ async function cleanupOwnedRedis(docker, name, owner) {
   if (ids.length) await docker(['rm', '--force', '--volumes', ids[0]]);
 }
 
+async function pullPinnedRedis(docker, sleep, signal) {
+  for (const backoff of [1_000, 3_000, null]) {
+    signal.throwIfAborted();
+    try {
+      await docker(['pull', REDIS_IMAGE], 120_000);
+      return;
+    } catch (error) {
+      const retryable =
+        /\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b/i.test(
+          error?.stderr ?? ''
+        );
+      if (backoff === null || !retryable) throw error;
+    }
+    await sleep(backoff, undefined, { signal });
+  }
+}
+
 async function withDisposableRedis({
   packages,
   run,
@@ -88,8 +105,8 @@ async function withDisposableRedis({
   signals.on('SIGINT', stop);
   signals.on('SIGTERM', stop);
   try {
-    // Pull once, by digest, only on the admitted ephemeral Linux runner.
-    await docker(['pull', REDIS_IMAGE], 120_000);
+    // Retry transient registry failures only on the admitted Linux runner.
+    await pullPinnedRedis(docker, sleep, controller.signal);
     controller.signal.throwIfAborted();
     createAttempted = true;
     await docker(

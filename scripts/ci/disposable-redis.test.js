@@ -91,6 +91,63 @@ test('web CI provisions the pinned image and supplies only its loopback endpoint
   assert.equal(f.signals.listenerCount('SIGTERM'), 0);
 });
 
+test('transient registry errors retry the same pinned pull before creating Redis', async () => {
+  const pauses = [];
+  let pulls = 0;
+  const f = fixture({ sleep: async (ms) => pauses.push(ms) });
+  const docker = f.options.docker;
+  f.options.docker = async (args) => {
+    const result = await docker(args);
+    if (args[0] === 'pull' && ++pulls < 3) {
+      throw Object.assign(new Error('docker pull failed'), {
+        stderr:
+          'failed to fetch oauth token: unexpected status from POST request to https://auth.docker.io/token: 504 Gateway Timeout',
+      });
+    }
+    return result;
+  };
+
+  assert.equal(await withDisposableRedis(f.options), 0);
+  assert.deepEqual(f.calls.slice(0, 3), Array(3).fill(['pull', REDIS_IMAGE]));
+  assert.deepEqual(pauses, [1_000, 3_000]);
+  assert.equal(f.calls[3][0], 'create');
+});
+
+test('registry retry exhaustion and permanent pull errors fail before create', async () => {
+  for (const [stderr, attempts] of [
+    ['unexpected HTTP status: 503 Service Unavailable', 3],
+    ['unexpected HTTP status: 401 Unauthorized', 1],
+    ['manifest unknown', 1],
+  ]) {
+    const f = fixture();
+    const failure = Object.assign(new Error('docker pull failed'), { stderr });
+    f.options.docker = async (args) => {
+      f.calls.push(args);
+      throw failure;
+    };
+
+    await assert.rejects(withDisposableRedis(f.options), (error) => {
+      return error === failure;
+    });
+    assert.deepEqual(f.calls, Array(attempts).fill(['pull', REDIS_IMAGE]));
+  }
+});
+
+test('a signal during registry backoff stops before the next pull', async () => {
+  const f = fixture();
+  f.options.docker = async (args) => {
+    f.calls.push(args);
+    throw Object.assign(new Error('docker pull failed'), {
+      stderr: '502 Bad Gateway',
+    });
+  };
+  f.options.sleep = async () => f.signals.emit('SIGTERM');
+
+  await assert.rejects(withDisposableRedis(f.options), /aborted/);
+  assert.deepEqual(f.calls, [['pull', REDIS_IMAGE]]);
+  assert.equal(f.signals.listenerCount('SIGTERM'), 0);
+});
+
 test('non-web and paused-runtime-only shards never provision Redis', async () => {
   for (const packages of [
     ['@tuturuuu/meet'],
