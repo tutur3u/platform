@@ -41,7 +41,11 @@ import utc from 'dayjs/plugin/utc';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { assignJournalTasks, loadJournalAssigneeIds } from './assignees';
+import {
+  assignJournalTasks,
+  journalAssigneeIdsSchema,
+  loadJournalAssigneeIds,
+} from './assignees';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -74,7 +78,7 @@ const requestSchema = z.object({
   tasks: z.array(providedTaskSchema).optional(),
   generatedWithAI: z.boolean().optional(),
   labelIds: z.array(z.string().max(MAX_NAME_LENGTH)).optional(),
-  assigneeIds: z.array(z.string()).optional(),
+  assigneeIds: journalAssigneeIdsSchema.optional(),
   generateDescriptions: z.boolean().optional(),
   generatePriority: z.boolean().optional(),
   generateLabels: z.boolean().optional(),
@@ -633,6 +637,15 @@ export async function POST(
       listCheck = listResult.list;
     }
 
+    const assignees = await loadJournalAssigneeIds(
+      sbAdmin,
+      wsId,
+      previewOnly ? undefined : assigneeIds
+    );
+    if (assignees.kind === 'error') {
+      return NextResponse.json(assignees.body, { status: assignees.status });
+    }
+
     const providedTasks = normalizeProvidedTasks(tasks);
     const shouldInvokeAI = !providedTasks || previewOnly;
     const { timezoneContext, clientIsoTimestamp, localTimeDescription } =
@@ -885,18 +898,6 @@ export async function POST(
       );
     }
 
-    const validAssigneeIds = await loadJournalAssigneeIds(
-      sbAdmin,
-      wsId,
-      assigneeIds
-    );
-    if (!validAssigneeIds) {
-      return NextResponse.json(
-        { error: 'Failed to validate task assignees' },
-        { status: 500 }
-      );
-    }
-
     const ensureLabelId = async (label: ProvidedLabel) => {
       if (label.id) {
         return validLabelIds.has(label.id) ? label.id : null;
@@ -1104,8 +1105,7 @@ export async function POST(
       }
     }
 
-    // Assign users to tasks (e.g. auto-assign to creator)
-    await assignJournalTasks(sbAdmin, insertedTasks, validAssigneeIds);
+    await assignJournalTasks(sbAdmin, insertedTasks, assignees.assigneeIds);
 
     return NextResponse.json(
       {

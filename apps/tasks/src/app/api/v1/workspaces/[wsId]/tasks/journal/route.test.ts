@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const ASSIGNEE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const FOREIGN_ASSIGNEE_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
 const getUser = vi.fn();
 const resolveSession = vi.fn();
 const workspaceMemberMaybeSingle = vi.fn();
+const workspaceAssigneesIn = vi.fn();
+const workspaceAssigneesEq = vi.fn(() => ({ in: workspaceAssigneesIn }));
 const listMaybeSingle = vi.fn();
 const firstTaskMaybeSingle = vi.fn();
 const tasksInsertSelect = vi.fn();
@@ -15,12 +20,10 @@ const taskProjectsEq = vi.fn();
 const taskProjectTasksInsert = vi.fn();
 const taskLabelsInsert = vi.fn();
 const taskAssigneesInsert = vi.fn();
-const assigneeMembersIn = vi.fn();
 const resolvePlanModel = vi.fn();
 const checkAiCredits = vi.fn();
 const generateObject = vi.fn();
 const normalizeWorkspaceId = vi.fn();
-const ASSIGNEE = '33333333-3333-4333-8333-333333333333';
 
 const createQueryBuilder = (resolver: ReturnType<typeof vi.fn>) => ({
   eq: vi.fn(() => ({
@@ -105,6 +108,10 @@ const adminClient = {
             })),
           })),
         };
+      case 'workspace_members':
+        return {
+          select: vi.fn(() => ({ eq: workspaceAssigneesEq })),
+        };
       case 'task_projects':
         return {
           select: vi.fn(() => ({
@@ -123,8 +130,6 @@ const adminClient = {
         return {
           insert: taskAssigneesInsert,
         };
-      case 'workspace_members':
-        return { select: () => ({ eq: () => ({ in: assigneeMembersIn }) }) };
       default:
         throw new Error(`Unexpected admin table: ${table}`);
     }
@@ -185,11 +190,30 @@ vi.mock('ai', () => {
   };
 });
 
+function mockJournalWorkspaceAccess() {
+  normalizeWorkspaceId.mockResolvedValue('ws-1');
+  resolveSession.mockResolvedValue({
+    user: { id: 'user-1', email: 'dev@example.com' },
+    authError: null,
+    supabase: userClient,
+  });
+  workspaceMemberMaybeSingle.mockResolvedValue({
+    data: { type: 'MEMBER' },
+    error: null,
+  });
+  listMaybeSingle.mockResolvedValue({
+    data: { id: 'list-1', name: 'Inbox' },
+    error: null,
+  });
+}
+
 describe('task journal route', () => {
   beforeEach(() => {
     getUser.mockReset();
     resolveSession.mockReset();
     workspaceMemberMaybeSingle.mockReset();
+    workspaceAssigneesIn.mockReset();
+    workspaceAssigneesEq.mockClear();
     listMaybeSingle.mockReset();
     firstTaskMaybeSingle.mockReset();
     firstTaskMaybeSingle.mockResolvedValue({
@@ -276,23 +300,7 @@ describe('task journal route', () => {
   });
 
   it('saves reviewed tasks without re-running AI resolution or credit checks', async () => {
-    normalizeWorkspaceId.mockResolvedValue('ws-1');
-    resolveSession.mockResolvedValue({
-      user: { id: 'user-1', email: 'dev@example.com' },
-      authError: null,
-      supabase: userClient,
-    });
-    workspaceMemberMaybeSingle.mockResolvedValue({
-      data: { type: 'MEMBER' as const },
-      error: null,
-    });
-    listMaybeSingle.mockResolvedValue({
-      data: {
-        id: 'list-1',
-        name: 'Inbox',
-      },
-      error: null,
-    });
+    mockJournalWorkspaceAccess();
     tasksInsertSelect.mockResolvedValue({
       data: [
         {
@@ -329,6 +337,11 @@ describe('task journal route', () => {
       error: null,
     });
 
+    workspaceAssigneesIn.mockResolvedValue({
+      data: [{ user_id: ASSIGNEE_ID }],
+      error: null,
+    });
+
     const { POST } =
       await import('@/app/api/v1/workspaces/[wsId]/tasks/journal/route');
     const response = await POST(
@@ -350,6 +363,7 @@ describe('task journal route', () => {
             },
           ],
           generatedWithAI: true,
+          assigneeIds: [ASSIGNEE_ID, ASSIGNEE_ID.toUpperCase()],
           generateDescriptions: false,
           generatePriority: false,
           generateLabels: false,
@@ -384,6 +398,81 @@ describe('task journal route', () => {
     ]);
     expect(adminClient.from).toHaveBeenCalledWith('tasks');
     expect(userClient.from).not.toHaveBeenCalledWith('tasks');
+    expect(workspaceAssigneesEq).toHaveBeenCalledWith('ws_id', 'ws-1');
+    expect(workspaceAssigneesIn).toHaveBeenCalledWith('user_id', [ASSIGNEE_ID]);
+    expect(taskAssigneesInsert).toHaveBeenCalledWith([
+      { task_id: 'task-1', user_id: ASSIGNEE_ID },
+    ]);
+  });
+
+  it.each([
+    {
+      name: 'assigns a member after',
+      assigneeIds: [ASSIGNEE_ID],
+      lookup: { data: [{ user_id: ASSIGNEE_ID }], error: null },
+      status: 201,
+    },
+    {
+      name: 'rejects a batch containing a non-member assignee before',
+      assigneeIds: [ASSIGNEE_ID, FOREIGN_ASSIGNEE_ID],
+      lookup: { data: [{ user_id: ASSIGNEE_ID }], error: null },
+      status: 400,
+      error: 'Invalid assignee IDs provided',
+    },
+    {
+      name: 'rejects a batch where nobody is a member before',
+      assigneeIds: [ASSIGNEE_ID],
+      lookup: { data: [], error: null },
+      status: 400,
+      error: 'Invalid assignee IDs provided',
+    },
+    {
+      name: 'fails closed when the assignee membership lookup fails before',
+      assigneeIds: [ASSIGNEE_ID, FOREIGN_ASSIGNEE_ID],
+      lookup: { data: null, error: { message: 'Membership lookup failed' } },
+      status: 500,
+      error: 'Failed to validate task assignees',
+    },
+  ])('$name inserting tasks', async (scenario) => {
+    mockJournalWorkspaceAccess();
+    workspaceAssigneesIn.mockResolvedValue(scenario.lookup);
+    workspaceLabelsEq.mockResolvedValue({ data: [], error: null });
+    taskProjectsEq.mockResolvedValue({ data: [], error: null });
+    tasksInsertSelect.mockResolvedValue({
+      data: [{ id: 'task-1' }],
+      error: null,
+    });
+
+    const { POST } =
+      await import('@/app/api/v1/workspaces/[wsId]/tasks/journal/route');
+    const response = await POST(
+      new Request('http://localhost/api/v1/workspaces/ws-1/tasks/journal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entry: 'Follow up with the customer this week',
+          listId: 'list-1',
+          tasks: [{ title: 'Follow up customer' }],
+          assigneeIds: scenario.assigneeIds,
+        }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    const saved = scenario.status === 201;
+    expect(response.status).toBe(scenario.status);
+    if (!saved) {
+      expect(await response.json()).toEqual({ error: scenario.error });
+    }
+    expect(workspaceAssigneesEq).toHaveBeenCalledWith('ws_id', 'ws-1');
+    expect(workspaceAssigneesIn).toHaveBeenCalledWith(
+      'user_id',
+      scenario.assigneeIds
+    );
+    expect(tasksInsert).toHaveBeenCalledTimes(saved ? 1 : 0);
+    expect(taskAssigneesInsert.mock.calls).toEqual(
+      saved ? [[[{ task_id: 'task-1', user_id: ASSIGNEE_ID }]]] : []
+    );
   });
 
   it.each([
@@ -398,23 +487,7 @@ describe('task journal route', () => {
       labels: [{ id: 'foreign-label', name: 'Foreign' }],
     },
   ])('$name', async ({ labelIds, labels }) => {
-    normalizeWorkspaceId.mockResolvedValue('ws-1');
-    resolveSession.mockResolvedValue({
-      user: { id: 'user-1', email: 'dev@example.com' },
-      authError: null,
-      supabase: userClient,
-    });
-    workspaceMemberMaybeSingle.mockResolvedValue({
-      data: { type: 'MEMBER' as const },
-      error: null,
-    });
-    listMaybeSingle.mockResolvedValue({
-      data: {
-        id: 'list-1',
-        name: 'Inbox',
-      },
-      error: null,
-    });
+    mockJournalWorkspaceAccess();
     workspaceLabelsEq.mockResolvedValue({
       data: [{ id: 'local-label', name: 'Local', color: 'blue' }],
       error: null,
@@ -544,74 +617,8 @@ describe('task journal route', () => {
     expect(userClient.from).not.toHaveBeenCalledWith('task_projects');
   });
 
-  it.each([
-    ['members', { data: [{ user_id: ASSIGNEE }], error: null }, 201],
-    ['nobody', { data: [], error: null }, 201],
-    ['an error', { data: null, error: { message: 'fixture' } }, 500],
-  ])('assigns only what the lookup returns: %s', async (_, found, status) => {
-    normalizeWorkspaceId.mockResolvedValue('ws-1');
-    resolveSession.mockResolvedValue({
-      user: { id: 'user-1' },
-      authError: null,
-      supabase: userClient,
-    });
-    workspaceMemberMaybeSingle.mockResolvedValue({
-      data: { type: 'MEMBER' as const },
-      error: null,
-    });
-    listMaybeSingle.mockResolvedValue({
-      data: { id: 'list-1', name: 'Inbox' },
-      error: null,
-    });
-    workspaceLabelsEq.mockResolvedValue({ data: [], error: null });
-    taskProjectsEq.mockResolvedValue({ data: [], error: null });
-    tasksInsertSelect.mockResolvedValue({
-      data: [{ id: 'task-1' }],
-      error: null,
-    });
-    assigneeMembersIn.mockResolvedValue(found);
-
-    const { POST } =
-      await import('@/app/api/v1/workspaces/[wsId]/tasks/journal/route');
-    const response = await POST(
-      new Request('http://localhost/api/v1/workspaces/ws-1/tasks/journal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          assigneeIds: [ASSIGNEE],
-          entry: 'Follow up',
-          listId: 'list-1',
-          tasks: [{ title: 'Follow up' }],
-        }),
-      }),
-      { params: Promise.resolve({ wsId: 'ws-1' }) }
-    );
-
-    expect(response.status).toBe(status);
-    expect(tasksInsert).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
-    expect(taskAssigneesInsert.mock.calls).toEqual(
-      found.data?.length ? [[[{ task_id: 'task-1', user_id: ASSIGNEE }]]] : []
-    );
-  });
-
   it('normalizes personal workspace aliases before verifying list access', async () => {
-    normalizeWorkspaceId.mockResolvedValue('ws-1');
-    resolveSession.mockResolvedValue({
-      user: { id: 'user-1', email: 'dev@example.com' },
-      authError: null,
-      supabase: userClient,
-    });
-    workspaceMemberMaybeSingle.mockResolvedValue({
-      data: { type: 'MEMBER' as const },
-      error: null,
-    });
-    listMaybeSingle.mockResolvedValue({
-      data: {
-        id: 'list-1',
-        name: 'Inbox',
-      },
-      error: null,
-    });
+    mockJournalWorkspaceAccess();
     tasksInsertSelect.mockResolvedValue({
       data: [],
       error: null,

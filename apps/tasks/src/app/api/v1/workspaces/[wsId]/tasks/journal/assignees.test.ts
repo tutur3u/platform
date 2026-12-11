@@ -1,8 +1,12 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { assignJournalTasks, loadJournalAssigneeIds } from './assignees';
+import {
+  assignJournalTasks,
+  journalAssigneeIdsSchema,
+  loadJournalAssigneeIds,
+} from './assignees';
 
-const MEMBER = '11111111-1111-4111-8111-111111111111';
+const MEMBER = 'aaaaaaaa-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
 const members = vi.fn();
@@ -21,29 +25,50 @@ beforeEach(() => {
 });
 
 describe('journal task assignees', () => {
-  it('keeps members of the workspace, once each', async () => {
-    const ids = await loadJournalAssigneeIds(client, 'ws', [
-      OTHER,
-      MEMBER,
-      MEMBER,
-      'not-an-id',
-    ]);
-    expect(ids).toEqual([MEMBER]);
+  it('accepts members of the workspace, once each', async () => {
+    expect(
+      await loadJournalAssigneeIds(client, 'ws', [MEMBER, MEMBER.toUpperCase()])
+    ).toEqual({ kind: 'ok', assigneeIds: [MEMBER] });
+    expect(eq).toHaveBeenCalledWith('ws_id', 'ws');
+    expect(members).toHaveBeenCalledWith('user_id', [MEMBER]);
+  });
+
+  it('refuses the request when anyone is outside the workspace', async () => {
+    expect(
+      await loadJournalAssigneeIds(client, 'ws', [OTHER, MEMBER])
+    ).toEqual({
+      kind: 'error',
+      status: 400,
+      body: { error: 'Invalid assignee IDs provided' },
+    });
     expect(eq).toHaveBeenCalledWith('ws_id', 'ws');
     expect(members).toHaveBeenCalledWith('user_id', [OTHER, MEMBER]);
   });
 
-  it.each([undefined, [], [''], ['not-an-id']])(
-    'looks nobody up for %j',
-    async (requested) => {
-      expect(await loadJournalAssigneeIds(client, 'ws', requested)).toEqual([]);
-      expect(from).not.toHaveBeenCalled();
-    }
-  );
+  it.each([undefined, []])('looks nobody up for %j', async (requested) => {
+    expect(await loadJournalAssigneeIds(client, 'ws', requested)).toEqual({
+      kind: 'ok',
+      assigneeIds: [],
+    });
+    expect(from).not.toHaveBeenCalled();
+  });
 
-  it('returns null when the lookup fails', async () => {
+  it('fails when the lookup fails', async () => {
     members.mockResolvedValue({ data: null, error: { message: 'fixture' } });
-    expect(await loadJournalAssigneeIds(client, 'ws', [MEMBER])).toBeNull();
+    expect(await loadJournalAssigneeIds(client, 'ws', [MEMBER])).toEqual({
+      kind: 'error',
+      status: 500,
+      body: { error: 'Failed to validate task assignees' },
+    });
+  });
+
+  it.each([
+    [[''], false],
+    [['not-an-id'], false],
+    [Array(101).fill(MEMBER), false],
+    [Array(100).fill(MEMBER), true],
+  ])('takes at most 100 well-formed ids (case %#)', (ids, accepted) => {
+    expect(journalAssigneeIdsSchema.safeParse(ids).success).toBe(accepted);
   });
 
   it('assigns every task to every assignee', async () => {
