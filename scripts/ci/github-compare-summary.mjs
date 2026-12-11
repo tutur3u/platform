@@ -38,6 +38,15 @@ function validMergeBase(relation, base, head, merge) {
   return merge !== head;
 }
 
+// Every commit GitHub lists for a comparison is reachable from the head, and
+// the merge base is an ancestor of it, so neither can be a child of the head.
+// The base commit is exempt: a behind comparison has it descend from the head.
+function childOfHead(commit, head) {
+  const parents = commit?.parents;
+  if (parents === undefined) return false;
+  return !Array.isArray(parents) || parents.some((p) => p?.sha === head);
+}
+
 function validCommitPage({ commits, files }, total, base, head, merge) {
   // GitHub returns no file patches on page 2. The commit page is empty only
   // when the comparison has fewer than two head-side commits.
@@ -54,9 +63,13 @@ function validCommitPage({ commits, files }, total, base, head, merge) {
     commit === merge
   )
     return false;
-  // Page 2 is the last page for a two-commit comparison. A literal head SHA
-  // then binds the returned commit; a longer comparison can show an intermediate.
-  return total !== 2 || head === 'main' || commit === head;
+  if (head === 'main') return true;
+  if (childOfHead(commits[0], head)) return false;
+  // GitHub lists commits oldest first, so the head is the last commit. Page 2
+  // holds it exactly when the comparison has two commits, and an intermediate
+  // commit otherwise.
+  if (total === 2) return commit === head;
+  return commit !== head;
 }
 
 function validSummary(data, url) {
@@ -88,6 +101,8 @@ function validSummary(data, url) {
   )
     return false;
   const merge = data.merge_base_commit?.sha;
+  if (head !== 'main' && childOfHead(data.merge_base_commit, head))
+    return false;
   return (
     data.base_commit?.sha === base &&
     validMergeBase(status, base, head, merge) &&

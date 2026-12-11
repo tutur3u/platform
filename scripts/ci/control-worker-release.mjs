@@ -37,10 +37,12 @@ export async function requireForwardRelease({
   if (!live && !release) return;
   assert.match(live ?? '', SHA, 'Live Worker does not identify its source');
   assert.ok(token, 'GitHub credential required for Worker source comparison');
-  const url = compareUrl('tutur3u/platform', live, source);
+  // Compare the source against the live SHA: a behind comparison binds the
+  // source as its base and the live SHA as its merge base, with an empty page.
+  const url = compareUrl('tutur3u/platform', source, live);
   const { status } = await readGitHubCompare(url, { token, fetcher });
   assert.ok(
-    status === 'ahead' || status === 'identical',
+    status === 'behind' || status === 'identical',
     'Worker release would downgrade the active source'
   );
 }

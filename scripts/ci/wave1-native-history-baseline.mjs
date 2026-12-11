@@ -165,15 +165,17 @@ export async function readOwnerBaseline({
     'reviewed app, Worker, serving SHA and earlier cutoff identity'
   );
 
-  // GitHub includes file patches only on page 1. The ancestry proof uses summary fields.
-  const compare = compareUrl(repository, marker.servingSha, sha);
+  // GitHub includes file patches only on page 1. The ancestry proof uses
+  // summary fields: comparing the release source against the serving SHA binds
+  // the source as the base and the serving SHA as the merge base.
+  const compare = compareUrl(repository, sha, marker.servingSha);
   await observeRead(
     compare,
     async () => {
       const relation = await readCompare(compare);
       requireBaseline(
-        ['ahead', 'identical'].includes(relation?.status) &&
-          relation.base_commit?.sha === marker.servingSha &&
+        ['behind', 'identical'].includes(relation?.status) &&
+          relation.base_commit?.sha === sha &&
           relation.merge_base_commit?.sha === marker.servingSha,
         'non-ancestor'
       );

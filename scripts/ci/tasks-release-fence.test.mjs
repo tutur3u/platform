@@ -66,14 +66,14 @@ test('Tasks admission rejects a downgrade before capturing a release receipt', a
       fetcher: (endpoint) => {
         assert.equal(
           endpoint,
-          `https://api.github.com/repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2`
+          `https://api.github.com/repos/tutur3u/platform/compare/${source}...${previousSha}?per_page=1&page=2`
         );
         return Response.json(comparisonFor(endpoint, status));
       },
     });
-  await assert.rejects(() => check('behind'), /downgrade/u);
+  await assert.rejects(() => check('ahead'), /downgrade/u);
   await assert.rejects(() => check('diverged'), /downgrade/u);
-  await assert.doesNotReject(() => check('ahead'));
+  await assert.doesNotReject(() => check('behind'));
   const publication = readFileSync(
     new URL('./tasks-native-publish.mjs', import.meta.url),
     'utf8'
@@ -124,16 +124,16 @@ test('Tasks refuses a production commit behind the serving standalone source in 
             endpoint
           );
         assert.ok(comparison);
-        const [, active, candidate] = comparison;
+        const [, candidate, active] = comparison;
         assert.equal(active, serving);
         assert.equal(candidate, sourceSha);
         if (active === candidate)
           return Response.json(comparisonFor(endpoint, 'identical'));
         const common = git('merge-base', active, candidate);
         if (common === active)
-          return Response.json(comparisonFor(endpoint, 'ahead'));
-        if (common === candidate)
           return Response.json(comparisonFor(endpoint, 'behind'));
+        if (common === candidate)
+          return Response.json(comparisonFor(endpoint, 'ahead'));
         return Response.json(comparisonFor(endpoint, 'diverged'));
       },
     });
@@ -332,10 +332,10 @@ test('Tasks ancestry uses the default GitHub API and workflow token', () => {
     import { requireTasksForward } from './scripts/ci/tasks-release-fence.mjs';
     import { comparisonFor } from './scripts/ci/github-compare-test-fixtures.mjs';
     globalThis.fetch = (url, init) => {
-      assert.equal(url, 'https://api.github.com/repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1&page=2');
+      assert.equal(url, 'https://api.github.com/repos/tutur3u/platform/compare/${source}...${previousSha}?per_page=1&page=2');
       assert.equal(init.headers.Authorization, 'Bearer fixture-token');
       assert.equal(init.redirect, 'error');
-      return Response.json(comparisonFor(url, 'behind'));
+      return Response.json(comparisonFor(url, 'ahead'));
     };
     await assert.rejects(requireTasksForward({ previousSha: '${previousSha}', sourceSha: '${source}' }), /downgrade/u);
   `,

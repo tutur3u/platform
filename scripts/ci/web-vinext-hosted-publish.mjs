@@ -88,10 +88,12 @@ export async function assertLiveAncestor(
   assertSha(live);
   assertSha(source);
   assert.ok(token, 'GitHub credential required for Web source comparison');
-  const url = compareUrl('tutur3u/platform', live, source);
+  // A behind comparison of the source against the live SHA binds both SHAs:
+  // the source as its base and the live SHA as its merge base.
+  const url = compareUrl('tutur3u/platform', source, live);
   const comparison = await readGitHubCompare(url, { token, fetcher });
   assert.ok(
-    comparison.status === 'ahead' || comparison.status === 'identical',
+    comparison.status === 'behind' || comparison.status === 'identical',
     'Candidate would replace a newer or divergent live source'
   );
 }

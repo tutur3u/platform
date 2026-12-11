@@ -75,7 +75,7 @@ const entryPoints = [
   ],
   [
     'Control Worker ancestry',
-    'ahead',
+    'behind',
     (fetcher) =>
       requireForwardRelease({
         live,
@@ -87,7 +87,7 @@ const entryPoints = [
   ],
   [
     'Web Vinext ancestry',
-    'ahead',
+    'behind',
     (fetcher) => assertLiveAncestor(live, source, { token, fetcher }),
   ],
 ];
@@ -364,4 +364,108 @@ test('R3 a truncated files array is refused without repair', async () => {
     JSON.stringify(summary).slice(0, -1) + ',"files":[{"filename":"x.fixture"}'
   );
   await assert.rejects(read(response), formatError);
+});
+
+const other = 'd'.repeat(40);
+const intermediate = 'c'.repeat(40);
+const pageFor = (status, total, commit, parents) =>
+  comparisonFor(compare, status, {
+    ahead_by: total,
+    total_commits: total,
+    commits: [{ sha: commit, parents }],
+  });
+
+for (const status of ['ahead', 'diverged'])
+  for (const total of [2, 3, 5]) {
+    test(`R4 ${status} total ${total} refuses a page commit whose parent is the head`, async () => {
+      const commit = total === 2 ? live : intermediate;
+      await assert.rejects(
+        read(Response.json(pageFor(status, total, commit, [{ sha: live }]))),
+        summaryError
+      );
+    });
+    test(`R4 ${status} total ${total} admits a page commit with other parents`, async () => {
+      const commit = total === 2 ? live : intermediate;
+      const result = pageFor(status, total, commit, [{ sha: other }]);
+      assert.deepEqual(await read(Response.json(result)), result);
+    });
+  }
+
+for (const [status, url] of [
+  ['ahead', compare],
+  ['behind', compare],
+  ['diverged', compare],
+  ['identical', compareUrl(repo, live, live)],
+])
+  test(`R4 ${status} refuses a merge base whose parent is the head`, async () => {
+    const result = comparisonFor(url, status);
+    const head = new URL(url).pathname.split('...').at(-1);
+    await assert.rejects(
+      read(
+        Response.json({
+          ...result,
+          merge_base_commit: {
+            ...result.merge_base_commit,
+            parents: [{ sha: head }],
+          },
+        }),
+        url
+      ),
+      summaryError
+    );
+  });
+
+test('R4 a malformed parent list is refused', async () => {
+  await assert.rejects(
+    read(Response.json(pageFor('ahead', 3, intermediate, { sha: other }))),
+    summaryError
+  );
+});
+
+for (const status of ['ahead', 'diverged']) {
+  test(`R4 ${status} total 2 binds the page commit to the literal head`, async () => {
+    await assert.rejects(
+      read(Response.json(pageFor(status, 2, other, [{ sha: source }]))),
+      summaryError
+    );
+  });
+  for (const total of [3, 5])
+    test(`R4 ${status} total ${total} refuses the head before the last page`, async () => {
+      await assert.rejects(
+        read(Response.json(pageFor(status, total, live, [{ sha: other }]))),
+        summaryError
+      );
+    });
+}
+
+test('R4 symbolic main has no literal head to bind', async () => {
+  const url = compareUrl(repo, source, 'main');
+  const result = comparisonFor(url, 'ahead', {
+    ahead_by: 3,
+    commits: [{ sha: intermediate, parents: [{ sha: other }] }],
+  });
+  assert.deepEqual(await read(Response.json(result), url), result);
+});
+
+test('R4 Web Vinext compares the source against the live SHA', async () => {
+  const urls = [];
+  await assertLiveAncestor(live, source, {
+    token,
+    fetcher: (url) => {
+      urls.push(url);
+      return Response.json(comparisonFor(url, 'behind'));
+    },
+  });
+  assert.deepEqual(urls, [compareUrl(repo, source, live)]);
+  for (const fields of [
+    { base_commit: { sha: live } },
+    { merge_base_commit: { sha: other } },
+  ])
+    await assert.rejects(
+      assertLiveAncestor(live, source, {
+        token,
+        fetcher: (url) => Response.json(comparisonFor(url, 'behind', fields)),
+      }),
+      summaryError
+    );
 });

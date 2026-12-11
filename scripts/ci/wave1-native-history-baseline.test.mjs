@@ -108,9 +108,9 @@ function fixture({
         tagger: { name: marker.owner, date: observedAt },
         message: JSON.stringify(marker),
       });
-    if (url.pathname.endsWith('/compare/' + servingSha + '...' + sha))
+    if (url.pathname.endsWith('/compare/' + sha + '...' + servingSha))
       return Response.json(
-        comparisonFor(url, comparison.status ?? 'ahead', {
+        comparisonFor(url, comparison.status ?? 'behind', {
           ...comparison,
           ...(url.searchParams.get('page') === '2'
             ? {}
@@ -262,7 +262,7 @@ test('a matching signed-off baseline clears only the covered job history', async
   assert.deepEqual(history.jobsCompleted, [currentRun, 999]);
   assert.ok(
     history.reads.includes(
-      `/repos/${repository}/compare/${servingSha}...${sha}?per_page=1&page=2`
+      `/repos/${repository}/compare/${sha}...${servingSha}?per_page=1&page=2`
     )
   );
 });
@@ -334,7 +334,7 @@ for (const [field, value] of [
 
 for (const [name, comparison] of [
   ['diverged', { status: 'diverged', merge_base_commit: { sha: cutoffSha } }],
-  ['behind', { status: 'behind' }],
+  ['ahead', { status: 'ahead' }],
   ['unknown status', { status: 'unknown' }],
   ['wrong base SHA', { base_commit: { sha: cutoffSha } }],
   ['wrong merge base SHA', { merge_base_commit: { sha: cutoffSha } }],
@@ -356,7 +356,7 @@ for (const { name, response, error } of refusedCompareFixtures) {
     const h = fixture({
       intercept: (url) =>
         url.pathname.includes('/compare/')
-          ? response(comparisonFor(url, 'ahead'))
+          ? response(comparisonFor(url, 'behind'))
           : undefined,
     });
     await assert.rejects(h.run(), error);
@@ -370,7 +370,7 @@ for (const [description, contradict] of contradictions) {
     const h = fixture({
       intercept: (url) =>
         url.pathname.includes('/compare/')
-          ? Response.json(contradict(comparisonFor(url, 'ahead')))
+          ? Response.json(contradict(comparisonFor(url, 'behind')))
           : undefined,
     });
     await assert.rejects(h.run(), /Invalid GitHub compare summary/u);
