@@ -242,3 +242,26 @@ visitors see a sign-in prompt. Signed-in viewers without access see an
 "ask for access" page with no titles or content. Regression coverage:
 `apps/web/src/lib/workshops/edufest-prep.test.ts`. The public agenda stays on
 the roadmap at `/roadmap/workshops/edufest-2026`.
+
+
+## Publishing in root documentation spaces
+
+The root workspace serves `public-docs` at `/wiki/tuturuuu` and the pinned
+Lumen space at `/wiki/lumen`. Both readers require public visibility and an
+active publication link. Revoking the link closes the anonymous reader.
+These pages use `private, no-store` and remain unindexed. Run the serving
+cache purge and verify the same 404 response after a publication rollback.
+
+Direct page creation, edits, moves and revision restores require an
+explicit space editor or admin. This exception covers reviewed editorial
+work in the dashboard and CLI. Revision history records the actor.
+Workspace ownership and inherited permissions can permit administration,
+while page writes require the explicit space role. Root owners and admins
+control publication membership. Re-read those role grants before
+publication and retain the role-change audit.
+
+Applying a directory import requires the current reviewed manifest for that
+resolved space, including approved paths and page digests. The CLI previews
+an import without this proof. The server checks each apply chunk, rejects
+implicit parents, and keeps revision protections enabled. Covered surfaces
+include direct API clients, the CLI and the dashboard editor.

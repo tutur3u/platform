@@ -3,14 +3,14 @@ import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isAdminImpliedPermission } from '@tuturuuu/utils/creator-grant-permissions';
-import { PUBLIC_DOCS_SPACE_SLUG } from './public-share-policy';
+import { isManagedPublicWikiSlug } from '@tuturuuu/wiki-core/source';
 
 /**
- * The root public docs space is served to the internet, so editing it publishes.
- * Workspace default permissions never grant edit or management on it.
+ * Root public documentation is published by editing it. Workspace default
+ * permissions never grant edit or management on these spaces.
  */
 export function isPublicDocsSpace(wsId: string, slug: string) {
-  return wsId === ROOT_WORKSPACE_ID && slug === PUBLIC_DOCS_SPACE_SLUG;
+  return wsId === ROOT_WORKSPACE_ID && isManagedPublicWikiSlug(slug);
 }
 
 /**
@@ -19,7 +19,8 @@ export function isPublicDocsSpace(wsId: string, slug: string) {
  */
 export async function holdsManageDocumentsByGrant(
   wsId: string,
-  userId: string
+  userId: string,
+  rootAdminOnly = false
 ): Promise<boolean> {
   try {
     const db = await createAdminClient({ noCookie: true });
@@ -41,6 +42,7 @@ export async function holdsManageDocumentsByGrant(
       });
     if (roles.error) return unverified(roles.error.code);
     const granted = roles.data ?? [];
+    if (rootAdminOnly) return granted.includes('admin');
     return (
       granted.includes('manage_documents') ||
       (granted.includes('admin') &&

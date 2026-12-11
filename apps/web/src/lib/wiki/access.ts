@@ -160,6 +160,11 @@ export function wikiSpaceAccessFor(
   // Archived spaces are visible to managers only (for restore).
   if (space.archived_at && !access.canManage)
     return { canRead: false, canEdit: false, canManage: false };
+  if (isPublicDocsSpace(space.ws_id, space.slug))
+    return {
+      ...access,
+      canEdit: access.canEdit && (role === 'admin' || role === 'editor'),
+    };
   return access;
 }
 

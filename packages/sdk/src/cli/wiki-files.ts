@@ -1,11 +1,14 @@
 import type { WikiExportResponse } from '@tuturuuu/internal-api/wiki';
 import { parseWikiMarkdownFile } from '@tuturuuu/wiki-core/source/files';
+import { isManagedPublicWikiSlug } from '@tuturuuu/wiki-core/source/public-import';
 import {
   MAX_WIKI_IMPORT_BYTES,
   type WikiImport,
   type WikiWriteProtection,
   wikiImportPayloadSchema,
   wikiJsonByteLength,
+  wikiPublicImportManifestSchema,
+  type WikiPublicImportManifest,
   wikiSourcePathSchema,
 } from '@tuturuuu/wiki-core/source/schemas';
 import {
@@ -33,12 +36,11 @@ async function assertPublishableImport(
   const spaceDir = /^batch-[0-9]{3}$/u.test(basename(root))
     ? dirname(root)
     : root;
-  const directories =
-    basename(spaceDir) === 'public-docs'
-      ? new Set([root, spaceDir, dirname(spaceDir)])
-      : [root];
+  const directories = isManagedPublicWikiSlug(basename(spaceDir))
+    ? new Set([root, spaceDir, dirname(spaceDir)])
+    : [root];
 
-  let approved = false;
+  let proof: WikiPublicImportManifest | undefined;
   for (const directory of directories) {
     let source: string;
     try {
@@ -63,14 +65,18 @@ async function assertPublishableImport(
       'mode' in manifest &&
       manifest.mode === 'public' &&
       publishable === true
-    )
-      approved = true;
+    ) {
+      if (!('publicImport' in manifest)) continue;
+      if (proof) throw new Error('More than one public Wiki import manifest');
+      proof = wikiPublicImportManifestSchema.parse(manifest.publicImport);
+    }
   }
-  if (requireApprovedManifest && !approved) {
+  if (requireApprovedManifest && !proof) {
     throw new Error(
-      'Applying to root public-docs requires an approved converter manifest.'
+      'Applying to a root publication space requires an approved converter manifest.'
     );
   }
+  return proof;
 }
 
 export async function planWikiDirectoryImport(
@@ -88,7 +94,9 @@ export async function planWikiDirectoryImport(
   } = {}
 ): Promise<WikiImport> {
   const root = await realpath(directory);
-  if (apply) await assertPublishableImport(root, requireApprovedManifest);
+  const proof = apply
+    ? await assertPublishableImport(root, requireApprovedManifest)
+    : undefined;
   const pages: WikiImport['pages'] = [];
   const paths = new Map<string, string>();
 
@@ -118,7 +126,7 @@ export async function planWikiDirectoryImport(
         paths.set(page.path, file);
         pages.push({
           ...page,
-          create_parents: true,
+          create_parents: !proof && !requireApprovedManifest,
           ...(protection &&
             revision !== undefined && {
               base_revision: revision,
@@ -141,6 +149,7 @@ export async function planWikiDirectoryImport(
   return wikiImportPayloadSchema.parse({
     dry_run: !apply,
     ...(protection && { protection }),
+    ...(proof && { public_manifest: proof }),
     pages,
   });
 }
@@ -150,6 +159,7 @@ export function* chunkWikiImport(input: WikiImport): Generator<WikiImport> {
   const envelope = {
     dry_run,
     ...(input.protection && { protection: input.protection }),
+    ...(input.public_manifest && { public_manifest: input.public_manifest }),
   };
   const overhead = wikiJsonByteLength({ ...envelope, pages: [] });
   let bytes = overhead;

@@ -1,12 +1,17 @@
 import 'server-only';
 
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { wikiSourcePathSchema } from '@tuturuuu/wiki-core/source';
+import {
+  ROOT_LUMEN_SPACE_ID,
+  wikiSourcePathSchema,
+} from '@tuturuuu/wiki-core/source';
 import { NextResponse } from 'next/server';
 import type { Locale } from '@/i18n/routing';
 import { wikiDb } from './db';
 import {
+  PUBLIC_DOCS_HANDLE,
   PUBLIC_DOCS_SPACE_SLUG,
+  type PublicWikiDocsHandle,
   publicWikiHeaders,
 } from './public-share-policy';
 import {
@@ -112,29 +117,34 @@ export async function authorizePublicWikiReader(
 }
 
 /**
- * Resolves the single explicitly published public documentation space of the
- * root workspace (`public-docs`). Requires `visibility = 'public'`, an active
- * `share_token`, and `archived_at IS NULL`; never broadens access to any other
- * space or workspace, and never returns `share_token`.
+ * Resolves an explicitly admitted documentation space in the root workspace.
+ * Lumen's identity is pinned to its original space. Only public, shared,
+ * unarchived spaces can be returned.
  */
-export async function resolvePublicDocsSpace() {
+export async function resolvePublicDocsSpace(
+  handle: PublicWikiDocsHandle = PUBLIC_DOCS_HANDLE
+) {
+  const slug = handle === 'lumen' ? 'lumen' : PUBLIC_DOCS_SPACE_SLUG;
+  const spaceId = handle === 'lumen' ? ROOT_LUMEN_SPACE_ID : null;
   try {
     const db = await wikiDb();
-    const { data, error } = await db
+    const query = db
       .from('wiki_spaces')
       .select(
         'id, ws_id, slug, title, description, visibility, share_token, archived_at'
       )
       .eq('ws_id', ROOT_WORKSPACE_ID)
-      .eq('slug', PUBLIC_DOCS_SPACE_SLUG)
+      .eq('slug', slug)
       .eq('visibility', 'public')
       .not('share_token', 'is', null)
-      .is('archived_at', null)
-      .maybeSingle();
+      .is('archived_at', null);
+    if (spaceId) query.eq('id', spaceId);
+    const { data, error } = await query.maybeSingle();
     if (error || !data) return null;
     if (
       data.ws_id !== ROOT_WORKSPACE_ID ||
-      data.slug !== PUBLIC_DOCS_SPACE_SLUG ||
+      data.slug !== slug ||
+      (spaceId !== null && data.id !== spaceId) ||
       data.visibility !== 'public' ||
       !data.share_token ||
       data.archived_at !== null

@@ -23,6 +23,9 @@ import {
   planWikiDirectoryImport,
   writeWikiExport,
 } from '../../../sdk/src/cli/wiki-files';
+import { parseWikiMarkdownFile } from '../../src/source/files';
+import { buildPublicWikiImportManifest } from '../../src/source/public-import';
+import { wikiPublicImportManifestSchema } from '../../src/source/schemas';
 import { ROOT_WORKSPACE_ID } from '../../../utils/src/constants';
 import {
   type ConverterMode,
@@ -42,6 +45,7 @@ const { values } = parseArgs({
     output: { type: 'string' },
     mode: { type: 'string' },
     approved: { type: 'string' },
+    'public-space-id': { type: 'string' },
     'allow-unimported-link-text': { type: 'boolean' },
     'allow-unapproved-staging': { type: 'boolean' },
     'require-source-audience-public': { type: 'boolean' },
@@ -89,6 +93,10 @@ const approval =
         allowUnapprovedStaging: values['allow-unapproved-staging'] === true,
       })
     : undefined;
+const publicSpaceId = values['public-space-id'];
+if (publicSpaceId && (mode !== 'public' || approval?.status !== 'APPROVED'))
+  throw new Error('A public space ID requires an approved public import');
+
 const inventory = readInventory(root, source, classification, {
   mode,
   approval,
@@ -165,11 +173,29 @@ const stagedSpaces =
         'developer-docs': await writeSpace('developer-docs'),
       };
 validateGraph(checkedFiles);
+const publicImport =
+  publicSpaceId && approval
+    ? wikiPublicImportManifestSchema.parse(
+        await buildPublicWikiImportManifest(
+          {
+            workspace_id: ROOT_WORKSPACE_ID,
+            space_id: publicSpaceId,
+            source_commit: source,
+            approval_sha256: approval.sha256,
+          },
+          checkedFiles.map(({ content }) => ({
+            ...parseWikiMarkdownFile(content),
+            create_parents: false,
+          }))
+        )
+      )
+    : undefined;
 const manifest = {
   mode,
   sourceCommit: source,
   converterCommit: git('rev-parse', 'HEAD'),
   workspace: ROOT_WORKSPACE_ID,
+  ...(publicImport && { publicImport }),
   policy:
     mode === 'public' && approval
       ? approval.status === 'APPROVED'

@@ -42,7 +42,8 @@ vi.mock('@tuturuuu/supabase/next/server', async (importOriginal) => ({
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   WorkspaceNotFoundError: class WorkspaceNotFoundError extends Error {},
-  normalizeWorkspaceId: async (id: string) => id,
+  normalizeWorkspaceId: async (id: string) =>
+    id === 'internal' ? '00000000-0000-0000-0000-000000000000' : id,
   verifyWorkspaceMembershipType: mocks.getMembership,
   getPermissions: mocks.getPermissions,
 }));

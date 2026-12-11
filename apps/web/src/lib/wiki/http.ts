@@ -248,7 +248,13 @@ export function wikiSpaceRoute<Params extends SpaceParams = SpaceParams>(
       permission === 'member'
         ? context.viewer.workspaceMember || result.spaceRole !== null
         : result.access[permission];
-    if (!allowed) throw new WikiHttpError(403, 'Forbidden');
+    if (
+      !allowed ||
+      (permission === 'canManage' &&
+        isPublicDocsSpace(result.space.ws_id, result.space.slug) &&
+        !context.viewer.workspaceMember)
+    )
+      throw new WikiHttpError(403, 'Forbidden');
     return action({ ...context, ...result }, params);
   });
 }

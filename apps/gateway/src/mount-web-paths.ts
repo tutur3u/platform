@@ -9,6 +9,7 @@ export const WEB_OWNED_MOUNT_SUBPATHS: readonly string[] = [
   // Capability exchange and public Wiki reader share Web's cookie scope.
   '/wiki/p',
   '/wiki/s',
+  '/wiki/lumen',
 ];
 
 const UNRESERVED = /^[A-Za-z0-9._~-]$/u;

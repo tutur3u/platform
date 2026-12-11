@@ -9,6 +9,7 @@ import {
   WIKI_READER_COOKIE,
 } from './public-share';
 import {
+  PUBLIC_DOCS_HANDLE,
   publicDocsHeaders,
   publicDocsRoutePattern,
   publicWikiHeaders,
@@ -32,7 +33,8 @@ export async function handlePublicWikiRequest(request: NextRequest) {
     const path = parseSuffixPath(suffix);
     if (path === null) return publicWikiNotFound();
 
-    const space = await resolvePublicDocsSpace();
+    const handle = docsMatch[1] === 'lumen' ? 'lumen' : PUBLIC_DOCS_HANDLE;
+    const space = await resolvePublicDocsSpace(handle);
     if (!space || (path && !(await getWikiPage(space.id, path)))) {
       return publicWikiNotFound();
     }

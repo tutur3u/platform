@@ -240,3 +240,27 @@ eligible siblings can still stage.
 
 Run the focused converter tests with
 `bun run --cwd packages/wiki-core test -- tooling/docs-wiki`.
+
+
+## Public import proof
+
+Pass `--public-space-id SPACE_UUID` with the approved public converter run.
+Keep the emitted `manifest.json` at its original position. The CLI carries
+only its compact `publicImport` field with each apply chunk.
+
+The proof binds the confirmed workspace and space IDs, the pinned source
+commit, the SHA-256 of the reviewed approval file, and each staged page
+path and digest. Order page records by path using ordinal string order.
+Hash UTF-8 JSON with no whitespace between tokens. For each page, hash the
+object with keys `body`, `icon`, `path`, `position` and `title` in that
+order. Normalize line endings to LF and text to NFC. Trim the title and
+use null for an omitted icon or position. The manifest's keys are
+`approval_sha256`, `mode`, `pages`, `publishable`, `source_commit`,
+`space_id` and `workspace_id`, in that order. Its page records have
+`path` and `sha256` in that order.
+
+The server reads one committed manifest digest per managed space. Land a
+new digest in a separate reviewed release commit. Replacing the value
+revokes the former corpus. An unconfigured space continues to allow
+previews and refuses apply. Include only the approved output paths in the
+proof and keep the full classification inventory private.

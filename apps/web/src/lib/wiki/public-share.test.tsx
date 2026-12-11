@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import { ROOT_LUMEN_SPACE_ID } from '@tuturuuu/wiki-core/source';
 import {
   PublicDocsWikiReader,
   PublicWikiReader,
@@ -15,7 +16,10 @@ import {
   resolvePublicDocsSpace,
   WIKI_READER_COOKIE,
 } from './public-share';
-import { PUBLIC_DOCS_BASE_PATH } from './public-share-policy';
+import {
+  PUBLIC_DOCS_BASE_PATH,
+  PUBLIC_LUMEN_BASE_PATH,
+} from './public-share-policy';
 import { handlePublicWikiRequest } from './public-share-proxy';
 import { proxyPublicPageRequest } from '../public-page-proxy';
 import { createWikiShareToken } from './share-token';
@@ -516,4 +520,56 @@ describe('anonymous public docs route (/wiki/tuturuuu)', () => {
     if (!archived) throw new Error('Expected an archived page 404');
     await expectSame404(archived);
   });
+});
+
+describe('anonymous Lumen Wiki reader', () => {
+  const lumen = {
+    id: ROOT_LUMEN_SPACE_ID,
+    ws_id: ROOT_WORKSPACE_ID,
+    slug: 'lumen',
+    title: 'Lumen',
+    description: '',
+    visibility: 'public',
+    archived_at: null,
+    share_token: createWikiShareToken(ROOT_LUMEN_SPACE_ID),
+  };
+
+  it('queries the exact root space and serves each locale without cookies or indexing', async () => {
+    mocks.fetch.mockImplementation(async (input) => {
+      const query = new URL(String(input)).searchParams;
+      expect(query.get('ws_id')).toBe(`eq.${ROOT_WORKSPACE_ID}`);
+      expect(query.get('id')).toBe(`eq.${ROOT_LUMEN_SPACE_ID}`);
+      expect(query.get('slug')).toBe('eq.lumen');
+      return Response.json([lumen]);
+    });
+    for (const prefix of ['', '/en', '/vi']) {
+      const response = await handlePublicWikiRequest(
+        readerRequest(undefined, prefix + PUBLIC_LUMEN_BASE_PATH)
+      );
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get('cache-control')).toBe('private, no-store');
+      expect(response?.headers.get('x-robots-tag')).toContain('noindex');
+      expect(response?.headers.has('set-cookie')).toBe(false);
+    }
+  });
+
+  it.each([
+    { id: otherId },
+    { slug: 'renamed' },
+    { ws_id: otherId },
+    { visibility: 'workspace' },
+    { visibility: 'restricted' },
+    { archived_at: '2026-12-12T00:00:00+07:00' },
+    { share_token: null },
+  ])(
+    'returns uniform 404 for a different or unpublished space',
+    async (change) => {
+      mocks.fetch.mockResolvedValue(Response.json([{ ...lumen, ...change }]));
+      const response = await handlePublicWikiRequest(
+        readerRequest(undefined, PUBLIC_LUMEN_BASE_PATH)
+      );
+      if (!response) throw new Error('Expected a public Wiki response');
+      await expectSame404(response);
+    }
+  );
 });

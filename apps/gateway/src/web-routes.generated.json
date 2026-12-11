@@ -4972,6 +4972,11 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/wiki/lumen/[[...path]]"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/wiki/p/[spaceRef]/[[...path]]"
     },
     {

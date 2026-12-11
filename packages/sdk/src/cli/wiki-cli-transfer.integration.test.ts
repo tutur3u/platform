@@ -111,15 +111,20 @@ describe('ttr wiki import and export integration over HTTP', () => {
     expect(cli.recorded).toHaveLength(0);
   });
 
-  it.each([ROOT_WORKSPACE_ID, 'internal'])(
-    'requires the approved manifest for public-docs apply in %s',
-    async (workspaceId) => {
+  it.each([
+    [ROOT_WORKSPACE_ID, 'public-docs'],
+    ['internal', 'public-docs'],
+    [ROOT_WORKSPACE_ID, 'lumen'],
+    ['internal', 'lumen'],
+  ])(
+    'requires the approved manifest for an apply in %s/%s',
+    async (workspaceId, slug) => {
       const batch = join(cli.root, 'detached-public');
       await mkdir(batch);
       await writeFile(join(batch, 'setup.md'), '# Setup\n');
       cli.setHandler(() => ({ json: { dry_run: true, pages: [] } }));
 
-      const args = ['import', 'public-docs', batch, '--workspace', workspaceId];
+      const args = ['import', slug, batch, '--workspace', workspaceId];
       expect((await cli.invoke(...args)).exitCode).toBe(0);
       const apply = await cli.invoke(...args, '--apply');
       expect(apply.exitCode).toBe(1);
@@ -133,9 +138,18 @@ describe('ttr wiki import and export integration over HTTP', () => {
     const batch = join(staging, 'public-docs', 'batch-001');
     await mkdir(batch, { recursive: true });
     await writeFile(join(batch, 'setup.md'), '# Setup\n');
+    const publicImport = {
+      approval_sha256: 'a'.repeat(64),
+      mode: 'public',
+      pages: [{ path: 'setup', sha256: 'b'.repeat(64) }],
+      publishable: true,
+      source_commit: 'c'.repeat(40),
+      space_id: '36adbbd0-0000-4000-8000-000000000000',
+      workspace_id: ROOT_WORKSPACE_ID,
+    };
     await writeFile(
       join(staging, 'manifest.json'),
-      JSON.stringify({ mode: 'public', publishable: true })
+      JSON.stringify({ mode: 'public', publishable: true, publicImport })
     );
     cli.setHandler(() => ({ json: { dry_run: false, pages: [] } }));
 
@@ -149,7 +163,11 @@ describe('ttr wiki import and export integration over HTTP', () => {
     );
     expect(apply.exitCode).toBe(0);
     expect(cli.recorded).toHaveLength(1);
-    expect(cli.recorded[0]?.jsonBody).toMatchObject({ dry_run: false });
+    expect(cli.recorded[0]?.jsonBody).toMatchObject({
+      dry_run: false,
+      public_manifest: publicImport,
+      pages: [{ path: 'setup', create_parents: false }],
+    });
   });
 
   it('aggregates multi-chunk imports into one JSON response', async () => {

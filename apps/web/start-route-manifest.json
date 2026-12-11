@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1022,
+    "total": 1023,
     "categories": {
       "api": 800,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 190,
+      "page": 191,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1010 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1011 }
   },
   "routes": [
     {
@@ -1448,6 +1448,14 @@
     {
       "pattern": "/[locale]/visualizations/horse-racing",
       "source": "apps/web/src/app/[locale]/(marketing)/visualizations/horse-racing/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/wiki/lumen/[[...path]]",
+      "source": "apps/web/src/app/[locale]/(marketing)/wiki/lumen/[[...path]]/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",

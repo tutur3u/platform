@@ -20,7 +20,12 @@ import {
   WIKI_READER_COOKIE,
   wikiReaderBase,
 } from '@/lib/wiki/public-share';
-import { PUBLIC_DOCS_BASE_PATH } from '@/lib/wiki/public-share-policy';
+import {
+  PUBLIC_DOCS_BASE_PATH,
+  PUBLIC_DOCS_HANDLE,
+  PUBLIC_LUMEN_BASE_PATH,
+  type PublicWikiDocsHandle,
+} from '@/lib/wiki/public-share-policy';
 
 type PublicWikiSpace = {
   id: string;
@@ -159,8 +164,10 @@ export async function PublicWikiReader({
 
 export async function PublicDocsWikiReader({
   params,
+  handle = PUBLIC_DOCS_HANDLE,
 }: {
   params: Promise<{ locale: string; path?: string[] }>;
+  handle?: PublicWikiDocsHandle;
 }) {
   await connection();
   const { locale: requestedLocale, path: segments = [] } = await params;
@@ -168,12 +175,12 @@ export async function PublicDocsWikiReader({
   const path = parseWikiReaderPath(segments);
   if (!locale || path === null) notFound();
 
-  const space = await resolvePublicDocsSpace();
+  const space = await resolvePublicDocsSpace(handle);
   if (!space) notFound();
 
   return renderPublicWikiSpace({
     locale,
-    base: PUBLIC_DOCS_BASE_PATH,
+    base: handle === 'lumen' ? PUBLIC_LUMEN_BASE_PATH : PUBLIC_DOCS_BASE_PATH,
     path,
     space,
   });

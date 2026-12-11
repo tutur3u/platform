@@ -9,6 +9,7 @@ export * from './files';
 export * from './hast';
 export * from './headings';
 export * from './hrefs';
+export * from './public-import';
 export * from './schemas';
 export * from './templates';
 export * from './text';

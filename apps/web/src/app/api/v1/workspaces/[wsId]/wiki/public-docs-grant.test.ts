@@ -1,3 +1,4 @@
+import { ROOT_LUMEN_SPACE_ID } from '@tuturuuu/wiki-core/source';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   context,
@@ -200,22 +201,44 @@ describe('public docs space with only a default manage_documents grant', () => {
 });
 
 describe('public docs space with an explicit grant', () => {
+  const managerOnly = { canRead: true, canEdit: false, canManage: true };
   it.each([
     ['a manage_documents role', ['manage_documents']],
     ['an admin role', ['admin']],
-  ])('is managed through %s', async (_label, granted) => {
-    rolePermissions = granted;
-    await expect(accessTo('public-docs')).resolves.toEqual(full);
-    const res = await putPage(
-      call('spaces/public-docs/pages', { method: 'PUT', body: defaultPut }),
-      docs()
-    );
-    expect(res.status).toBe(200);
-  });
+  ])(
+    'inherits management through %s without direct edit or import',
+    async (_label, granted) => {
+      rolePermissions = granted;
+      await expect(accessTo('public-docs')).resolves.toEqual(managerOnly);
+      expect(
+        (
+          await putPage(
+            call('spaces/public-docs/pages', {
+              method: 'PUT',
+              body: defaultPut,
+            }),
+            docs()
+          )
+        ).status
+      ).toBe(403);
+      expect(
+        (
+          await importPages(
+            call('spaces/public-docs/import', {
+              method: 'POST',
+              body: { dry_run: false, pages: [defaultPut] },
+            }),
+            docs()
+          )
+        ).status
+      ).toBe(403);
+      expect(wikiWrites()).toEqual([]);
+    }
+  );
 
-  it('is managed by the workspace creator', async () => {
+  it('allows the workspace creator to manage the publication without inheriting a page-editor role', async () => {
     creatorId = 'actor';
-    await expect(accessTo('public-docs')).resolves.toEqual(full);
+    await expect(accessTo('public-docs')).resolves.toEqual(managerOnly);
   });
 
   it.each([
@@ -226,6 +249,35 @@ describe('public docs space with an explicit grant', () => {
     setWikiFixture({ roles: [{ space_id: 'docs', role }] });
     await expect(accessTo('public-docs')).resolves.toEqual(expected);
   });
+});
+
+describe('resolved root publication space import guard', () => {
+  it.each([
+    ['public-docs', 'docs'],
+    ['lumen', ROOT_LUMEN_SPACE_ID],
+  ])(
+    'evaluates the server-resolved internal workspace for %s',
+    async (slug, id) => {
+      setWikiFixture({
+        spaces: [space(id, slug, 'workspace')],
+        roles: [{ space_id: id, role: 'editor' }],
+        rpcStatus: ['unchanged'],
+      });
+      const response = await importPages(
+        request(`spaces/${slug}/import`, {
+          workspace: 'internal',
+          method: 'POST',
+          body: { dry_run: false, pages: [defaultPut] },
+        }),
+        context(slug, 'internal')
+      );
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        message: 'Public Wiki import approval is required',
+      });
+      expect(wikiWrites()).toEqual([]);
+    }
+  );
 });
 
 describe('public docs space when the grant cannot be verified', () => {

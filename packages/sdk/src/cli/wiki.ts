@@ -1,6 +1,7 @@
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { WikiImportResponse } from '@tuturuuu/internal-api/wiki';
 import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
+import { isManagedPublicWikiSlug } from '@tuturuuu/wiki-core/source/public-import';
 import {
   wikiPagePutSchema,
   wikiRevisionNumberSchema,
@@ -234,7 +235,8 @@ export async function runWikiCommand({
       const input = await planWikiDirectoryImport(command.directory, {
         ...command,
         requireApprovedManifest:
-          isRootWorkspaceTarget(workspaceId) && command.slug === 'public-docs',
+          isRootWorkspaceTarget(workspaceId) &&
+          isManagedPublicWikiSlug(command.slug),
       });
       const plan: WikiImportResponse = {
         dry_run: input.dry_run !== false,

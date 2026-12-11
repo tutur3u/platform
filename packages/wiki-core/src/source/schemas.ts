@@ -120,11 +120,39 @@ export const wikiPageRestoreSchema = z.strictObject({
   base_revision: wikiRevisionNumberSchema,
 });
 
+const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/u);
+
+export const wikiPublicImportManifestSchema = z
+  .strictObject({
+    approval_sha256: sha256Hex,
+    mode: z.literal('public'),
+    pages: z
+      .array(z.strictObject({ path: wikiSourcePathSchema, sha256: sha256Hex }))
+      .min(1)
+      .max(2_000),
+    publishable: z.literal(true),
+    source_commit: z.string().regex(/^[a-f0-9]{40}$/u),
+    space_id: z.uuid(),
+    workspace_id: z.uuid(),
+  })
+  .refine(
+    ({ pages }) =>
+      pages.every(
+        (page, index) => index === 0 || pages[index - 1]!.path < page.path
+      ),
+    'Expected unique manifest pages ordered by path'
+  );
+
+export type WikiPublicImportManifest = z.infer<
+  typeof wikiPublicImportManifestSchema
+>;
+
 export const wikiImportPayloadSchema = z
   .strictObject({
     dry_run: z.boolean().default(true),
     protection: wikiWriteProtectionSchema.optional(),
     pages: z.array(wikiPageInputSchema).min(1).max(200),
+    public_manifest: wikiPublicImportManifestSchema.optional(),
   })
   .refine(
     ({ pages, protection }) =>
