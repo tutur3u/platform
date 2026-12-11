@@ -41,6 +41,14 @@ board:
 - Any other member gets `403 {"error": "Workspace access denied"}` before any
   write; move and bulk refuse non-members at the membership gate. Bulk checks every
   board in the request first, so a refusal writes nothing.
+- A confirmed member whose workspace permissions cannot be read gets
+  `500 {"error": "Failed to verify workspace permissions", "code":
+  "TASK_BOARD_PERMISSION_LOOKUP_FAILED"}` before any write, so a lookup fault is
+  never reported as a missing grant. This fails closed: a direct edit share held
+  by that member does not grant guest edit while the lookup is failing. Board
+  reads keep member view access, which needs no grant. Regression coverage:
+  `board-access.test.ts`, `taskId/route-edit-policy.test.ts` and the Tasks move
+  route's `route-edit-policy.test.ts`.
 
 Moving a task requires a target list that is not archived (`archived` or
 `deleted`); otherwise the route returns `400`. A trashed task cannot move: PUT returns `404`

@@ -148,6 +148,21 @@ describe('task move edit policy', () => {
     expect(updates).toEqual([]);
   });
 
+  it('reports a failed permission lookup as a coded 500 before writing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getPermissions.mockResolvedValue(null);
+    const { updates } = arrange({ list: targetList() });
+
+    const response = await move();
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: 'Failed to verify workspace permissions',
+      code: 'TASK_BOARD_PERMISSION_LOOKUP_FAILED',
+    });
+    expect(updates).toEqual([]);
+  });
+
   it('moves the task for a member with manage_projects', async () => {
     const { updates } = arrange({ list: targetList() });
 

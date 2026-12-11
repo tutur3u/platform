@@ -237,6 +237,136 @@ describe('task board direct share access', () => {
     });
   });
 
+  it('reports a member permission lookup failure on edit as a coded 500, not a 403', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getPermissionsMock.mockResolvedValue(null);
+    const sbAdmin = createSupabaseMock({
+      workspace_boards: [
+        {
+          data: {
+            id: '00000000-0000-4000-8000-000000000010',
+            ws_id: '00000000-0000-4000-8000-000000000020',
+          },
+          error: null,
+        },
+      ],
+    });
+
+    try {
+      const result = await resolveTaskBoardAccess({
+        boardId: '00000000-0000-4000-8000-000000000010',
+        requiredPermission: 'edit',
+        sbAdmin,
+        supabase: createSupabaseMock({}),
+        user,
+        wsId: '00000000-0000-4000-8000-000000000020',
+      });
+
+      expect(result).not.toHaveProperty('access');
+      expect('error' in result && result.error.status).toBe(500);
+      const body = 'error' in result ? await result.error.json() : null;
+      expect(body).toEqual({
+        error: 'Failed to verify workspace permissions',
+        code: 'TASK_BOARD_PERMISSION_LOOKUP_FAILED',
+      });
+      expect(sbAdmin.from).not.toHaveBeenCalledWith('task_board_shares');
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('keeps member view access when the permission lookup fails on a read', async () => {
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getPermissionsMock.mockResolvedValue(null);
+    const sbAdmin = createSupabaseMock({
+      workspace_boards: [
+        {
+          data: {
+            id: '00000000-0000-4000-8000-000000000010',
+            ws_id: '00000000-0000-4000-8000-000000000020',
+          },
+          error: null,
+        },
+      ],
+    });
+
+    const result = await resolveTaskBoardAccess({
+      boardId: '00000000-0000-4000-8000-000000000010',
+      requiredPermission: 'view',
+      sbAdmin,
+      supabase: createSupabaseMock({}),
+      user,
+      wsId: '00000000-0000-4000-8000-000000000020',
+    });
+
+    expect(result).toMatchObject({
+      access: { mode: 'member', permission: 'view' },
+    });
+  });
+
+  it('fails closed with the coded 500 for a member holding an edit share when the permission lookup fails', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getPermissionsMock.mockResolvedValue(null);
+    const sbAdmin = createSupabaseMock({
+      workspace_boards: [
+        {
+          data: {
+            id: '00000000-0000-4000-8000-000000000010',
+            ws_id: '00000000-0000-4000-8000-000000000020',
+          },
+          error: null,
+        },
+      ],
+      task_board_shares: [
+        { data: [], error: null },
+        {
+          data: [
+            {
+              id: '00000000-0000-4000-8000-000000000030',
+              board_id: '00000000-0000-4000-8000-000000000010',
+              permission: 'edit',
+              shared_with_email: 'guest@example.com',
+              workspace_boards: {
+                id: '00000000-0000-4000-8000-000000000010',
+                ws_id: '00000000-0000-4000-8000-000000000020',
+                name: 'Roadmap',
+              },
+            },
+          ],
+          error: null,
+        },
+      ],
+    });
+
+    try {
+      const result = await resolveTaskBoardAccess({
+        boardId: '00000000-0000-4000-8000-000000000010',
+        requiredPermission: 'edit',
+        sbAdmin,
+        supabase: createSupabaseMock({}),
+        user,
+        wsId: '00000000-0000-4000-8000-000000000020',
+      });
+
+      expect(result).not.toHaveProperty('access');
+      expect('error' in result && result.error.status).toBe(500);
+      const body = 'error' in result ? await result.error.json() : null;
+      expect(body).toEqual({
+        error: 'Failed to verify workspace permissions',
+        code: 'TASK_BOARD_PERMISSION_LOOKUP_FAILED',
+      });
+      expect(sbAdmin.from).not.toHaveBeenCalledWith('task_board_shares');
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
   it('allows a workspace member without manage_projects through a direct board share', async () => {
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
     getPermissionsMock.mockResolvedValue({

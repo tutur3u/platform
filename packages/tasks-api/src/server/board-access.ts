@@ -9,6 +9,9 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 
+export const TASK_BOARD_PERMISSION_LOOKUP_FAILED =
+  'TASK_BOARD_PERMISSION_LOOKUP_FAILED';
+
 export type TaskBoardGuestPermission = 'view' | 'edit';
 export type TaskBoardAccessMode = 'member' | 'guest';
 
@@ -510,6 +513,28 @@ export async function resolveTaskBoardAccess({
       user,
       ...(readFetch && { adminFetch: readFetch }),
     });
+    // A confirmed member whose permissions could not be read is a lookup
+    // fault, not a refusal: report it as one so it is not mistaken for a
+    // missing grant. Reads keep member view access, which needs no grant.
+    if (permissions === null && requiredPermission !== 'view') {
+      console.error('Task board permission lookup failed', {
+        boardId: context.boardId,
+        requiredPermission,
+        userId: user.id,
+        wsId: context.wsId,
+      });
+
+      return {
+        error: NextResponse.json(
+          {
+            error: 'Failed to verify workspace permissions',
+            code: TASK_BOARD_PERMISSION_LOOKUP_FAILED,
+          },
+          { status: 500 }
+        ),
+      };
+    }
+
     const canManageProjects =
       permissions?.containsPermission('manage_projects') === true;
     permissionsResolved = permissions !== null;
