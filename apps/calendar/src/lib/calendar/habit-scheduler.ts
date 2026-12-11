@@ -28,6 +28,11 @@ import {
   encryptEventForStorage,
   getWorkspaceKey,
 } from '../workspace-encryption';
+import {
+  deleteWorkspaceEvents,
+  fetchFutureLinkedEventIds,
+  updateWorkspaceEventTitle,
+} from './calendar-event-scope';
 import { listActiveHabitSkipDates, revokeHabitSkip } from './habit-skips';
 import { fetchHourSettings } from './task-scheduler';
 import { scheduleWorkspace } from './unified-scheduler';
@@ -136,6 +141,7 @@ function getHabitDependencyWindow(
 
 async function relabelCreatedHabitEvents(
   supabase: SupabaseClient,
+  wsId: string,
   habit: Habit,
   createdEvents: HabitScheduleResult['events'],
   baseInstanceCounts: Map<string, number>
@@ -168,10 +174,7 @@ async function relabelCreatedHabitEvents(
       if (event.title === title) continue;
 
       event.title = title;
-      await supabase
-        .from('workspace_calendar_events')
-        .update({ title })
-        .eq('id', event.id);
+      await updateWorkspaceEventTitle(supabase, wsId, event.id, title);
     }
   }
 }
@@ -497,10 +500,7 @@ export async function scheduleHabit(
 
       if (linkError) {
         console.error('Error linking habit to event:', linkError);
-        await supabase
-          .from('workspace_calendar_events')
-          .delete()
-          .eq('id', event.id);
+        await deleteWorkspaceEvents(supabase, wsId, [event.id]);
         break;
       }
 
@@ -541,6 +541,7 @@ export async function scheduleHabit(
 
   await relabelCreatedHabitEvents(
     supabase,
+    wsId,
     habit,
     createdEvents,
     baseScheduledInstanceCounts
@@ -653,71 +654,42 @@ export async function rescheduleAllHabits(
  */
 export async function deleteFutureHabitEvents(
   supabase: SupabaseClient,
+  wsId: string,
   habitId: string
 ): Promise<{ deleted: number; error?: string }> {
-  const now = new Date();
-
-  // Get future event IDs
-  const { data: futureLinks, error: fetchError } = await supabase
-    .from('habit_calendar_events')
-    .select('event_id, workspace_calendar_events!inner(start_at)')
-    .eq('habit_id', habitId)
-    .gt('workspace_calendar_events.start_at', now.toISOString());
-
-  if (fetchError) {
-    return { deleted: 0, error: fetchError.message };
-  }
-
-  if (!futureLinks || futureLinks.length === 0) {
-    return { deleted: 0 };
-  }
-
-  const eventIds = futureLinks.map((l) => l.event_id);
-
-  // Delete the calendar events (cascade will handle junction table)
-  const { error: deleteError } = await supabase
-    .from('workspace_calendar_events')
-    .delete()
-    .in('id', eventIds);
-
-  if (deleteError) {
-    return { deleted: 0, error: deleteError.message };
-  }
-
-  return { deleted: eventIds.length };
+  return deleteFutureLinkedHabitEvents(supabase, wsId, habitId, false);
 }
 
 export async function deleteFutureUnlockedHabitEvents(
   supabase: SupabaseClient,
+  wsId: string,
   habitId: string
 ): Promise<{ deleted: number; error?: string }> {
-  const now = new Date();
+  return deleteFutureLinkedHabitEvents(supabase, wsId, habitId, true);
+}
 
-  const { data: futureLinks, error: fetchError } = await supabase
-    .from('habit_calendar_events')
-    .select('event_id, workspace_calendar_events!inner(start_at, locked)')
-    .eq('habit_id', habitId)
-    .gt('workspace_calendar_events.start_at', now.toISOString())
-    .eq('workspace_calendar_events.locked', false);
+async function deleteFutureLinkedHabitEvents(
+  supabase: SupabaseClient,
+  wsId: string,
+  habitId: string,
+  unlockedOnly: boolean
+): Promise<{ deleted: number; error?: string }> {
+  const { eventIds, error: fetchError } = await fetchFutureLinkedEventIds(
+    supabase,
+    wsId,
+    'habit_calendar_events',
+    habitId,
+    { after: new Date(), unlockedOnly }
+  );
+  if (fetchError) return { deleted: 0, error: fetchError.message };
 
-  if (fetchError) {
-    return { deleted: 0, error: fetchError.message };
-  }
-
-  if (!futureLinks || futureLinks.length === 0) {
-    return { deleted: 0 };
-  }
-
-  const eventIds = futureLinks.map((link) => link.event_id);
-
-  const { error: deleteError } = await supabase
-    .from('workspace_calendar_events')
-    .delete()
-    .in('id', eventIds);
-
-  if (deleteError) {
-    return { deleted: 0, error: deleteError.message };
-  }
+  // Delete the calendar events (cascade will handle junction table)
+  const { error: deleteError } = await deleteWorkspaceEvents(
+    supabase,
+    wsId,
+    eventIds
+  );
+  if (deleteError) return { deleted: 0, error: deleteError.message };
 
   return { deleted: eventIds.length };
 }

@@ -487,7 +487,11 @@ export async function PUT(
     // If scheduling changed or habit was deactivated, delete future events
     // Note: Rescheduling is handled by the Smart Schedule button in Calendar
     if (schedulingChanged || body.is_active === false) {
-      await deleteFutureHabitEvents(sbAdmin as any, parsedHabitId.data);
+      await deleteFutureHabitEvents(
+        sbAdmin as any,
+        normalizedWsId,
+        parsedHabitId.data
+      );
     }
 
     return NextResponse.json({
@@ -573,7 +577,11 @@ export async function DELETE(
     }
 
     // Delete future scheduled events
-    await deleteFutureHabitEvents(sbAdmin as any, parsedHabitId.data);
+    await deleteFutureHabitEvents(
+      sbAdmin as any,
+      normalizedWsId,
+      parsedHabitId.data
+    );
 
     // Soft delete the habit
     const { error: deleteError } = await sbAdmin

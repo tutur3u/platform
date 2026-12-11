@@ -102,7 +102,7 @@ export async function POST(
       }
       // Backward-compatible: explicit reschedule means clear all future instances.
       if (body.reschedule) {
-        await deleteFutureHabitEvents(sbAdmin as any, habitId);
+        await deleteFutureHabitEvents(sbAdmin as any, wsId, habitId);
         rebuildUnlockedFutureInstances = false;
       }
     } catch {
@@ -110,7 +110,7 @@ export async function POST(
     }
 
     if (rebuildUnlockedFutureInstances) {
-      await deleteFutureUnlockedHabitEvents(sbAdmin as any, habitId);
+      await deleteFutureUnlockedHabitEvents(sbAdmin as any, wsId, habitId);
     }
 
     // Schedule the habit

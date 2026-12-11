@@ -1223,10 +1223,7 @@ async function scheduleHabitsPhase(
           habit.id,
           habit.name
         );
-        await supabase
-          .from('workspace_calendar_events')
-          .delete()
-          .eq('id', event.id);
+        await deleteWorkspaceEvents(supabase, wsId, [event.id]);
         continue;
       }
 
@@ -1469,10 +1466,11 @@ async function scheduleTasksPhase(
               );
             }
 
-            const { error: eventDeleteError } = await supabase
-              .from('workspace_calendar_events')
-              .delete()
-              .eq('id', bumpableSlot.id);
+            const { error: eventDeleteError } = await deleteWorkspaceEvents(
+              supabase,
+              wsId,
+              [bumpableSlot.id]
+            );
 
             if (eventDeleteError) {
               logger.error(

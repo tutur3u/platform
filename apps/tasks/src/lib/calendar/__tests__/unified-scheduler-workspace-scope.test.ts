@@ -138,7 +138,11 @@ describe('scheduleWorkspace force reschedule workspace scope', () => {
 
   it('ships the same fenced scheduler in the calendar and web apps', () => {
     const repoRoot = resolve(__dirname, '../../../../../..');
-    for (const file of ['unified-scheduler.ts', 'calendar-event-scope.ts']) {
+    for (const file of [
+      'unified-scheduler.ts',
+      'habit-scheduler.ts',
+      'calendar-event-scope.ts',
+    ]) {
       const read = (app: string) =>
         readFileSync(
           resolve(repoRoot, 'apps', app, 'src/lib/calendar', file),
@@ -148,4 +152,54 @@ describe('scheduleWorkspace force reschedule workspace scope', () => {
       expect(read('web')).toBe(read('tasks'));
     }
   });
+});
+
+describe('habit event deletes stay in the habit workspace', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function habitStore() {
+    return createFakeSchedulerStore({
+      events: [
+        event('a-habit', WS_A, 4),
+        event('a-habit-locked', WS_A, 5, true),
+        event('b-habit', WS_PERSONAL_B, 4),
+      ],
+      habitLinks: [
+        { habit_id: 'habit-a', event_id: 'a-habit' },
+        { habit_id: 'habit-a', event_id: 'a-habit-locked' },
+        { habit_id: 'habit-a', event_id: 'b-habit' },
+      ],
+    });
+  }
+
+  it.each([
+    ['deleteFutureHabitEvents', ['a-habit', 'a-habit-locked'], ['b-habit']],
+    [
+      'deleteFutureUnlockedHabitEvents',
+      ['a-habit'],
+      ['a-habit-locked', 'b-habit'],
+    ],
+  ] as const)(
+    '%s only removes events in the workspace',
+    async (name, removed, kept) => {
+      const store = habitStore();
+      const habitScheduler = await import('@/lib/calendar/habit-scheduler');
+      const result = await habitScheduler[name](store.client, WS_A, 'habit-a');
+
+      const remaining = store.events().map((row) => row.id);
+      expect(result).toEqual({ deleted: removed.length });
+      for (const id of removed) expect(remaining).not.toContain(id);
+      for (const id of kept) expect(remaining).toContain(id);
+      const deletes = eventDeletes(store);
+      expect(deletes).toHaveLength(1);
+      expect(hasFilter(deletes[0]!, 'ws_id', WS_A)).toBe(true);
+    }
+  );
 });
