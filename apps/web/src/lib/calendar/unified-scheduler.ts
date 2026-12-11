@@ -43,6 +43,10 @@ import {
   encryptEventForStorage,
   getWorkspaceKey,
 } from '@/lib/workspace-encryption';
+import {
+  deleteWorkspaceEvents,
+  fetchFutureLinkedEventIds,
+} from './calendar-event-scope';
 import { fetchHourSettings } from './task-scheduler';
 
 // ============================================================================
@@ -2246,19 +2250,16 @@ export async function scheduleWorkspace(
     // Only delete where start_at > now (future events that haven't begun)
     // IMPORTANT: Never delete locked events - they are manually positioned
     for (const habit of habits) {
-      const { data: futureLinks } = await supabase
-        .from('habit_calendar_events')
-        .select('event_id, workspace_calendar_events!inner(start_at, locked)')
-        .eq('habit_id', habit.id)
-        .gt('workspace_calendar_events.start_at', now.toISOString())
-        .eq('workspace_calendar_events.locked', false);
+      const { eventIds } = await fetchFutureLinkedEventIds(
+        supabase,
+        wsId,
+        'habit_calendar_events',
+        habit.id,
+        { after: now, unlockedOnly: true }
+      );
 
-      if (futureLinks && futureLinks.length > 0) {
-        const eventIds = futureLinks.map((l) => l.event_id);
-        await supabase
-          .from('workspace_calendar_events')
-          .delete()
-          .in('id', eventIds);
+      if (eventIds.length > 0) {
+        await deleteWorkspaceEvents(supabase, wsId, eventIds);
         deletedHabitEventsCount += eventIds.length;
         logger.log(
           'info',
@@ -2273,16 +2274,17 @@ export async function scheduleWorkspace(
     // Delete task events that haven't started yet (NOT ongoing ones)
     // Only delete where start_at > now (future events that haven't begun)
     // IMPORTANT: Never delete locked events - they are manually positioned
+    // A shared task also links other members' calendars: only wsId is touched.
     for (const task of tasks) {
-      const { data: futureLinks } = await supabase
-        .from('task_calendar_events')
-        .select('event_id, workspace_calendar_events!inner(start_at, locked)')
-        .eq('task_id', task.id)
-        .gt('workspace_calendar_events.start_at', now.toISOString())
-        .eq('workspace_calendar_events.locked', false);
+      const { eventIds } = await fetchFutureLinkedEventIds(
+        supabase,
+        wsId,
+        'task_calendar_events',
+        task.id,
+        { after: now, unlockedOnly: true }
+      );
 
-      if (futureLinks && futureLinks.length > 0) {
-        const eventIds = futureLinks.map((l) => l.event_id);
+      if (eventIds.length > 0) {
         logger.log(
           'info',
           `Deleting ${eventIds.length} future events for task ${task.name}`,
@@ -2290,10 +2292,7 @@ export async function scheduleWorkspace(
           task.id,
           task.name
         );
-        await supabase
-          .from('workspace_calendar_events')
-          .delete()
-          .in('id', eventIds);
+        await deleteWorkspaceEvents(supabase, wsId, eventIds);
         deletedTaskEventsCount += eventIds.length;
       } else {
         logger.log(
