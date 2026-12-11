@@ -22,6 +22,17 @@ export function usePendingTasksPath() {
   return useContext(PendingTasksPath);
 }
 
+/** True while the loaded shell belongs to a workspace the router is leaving. */
+const LeavingTasksWorkspace = createContext(false);
+
+export function useLeavingTasksWorkspace() {
+  return useContext(LeavingTasksWorkspace);
+}
+
+function loadingLabel(path: string) {
+  return (path.startsWith('/vi/') ? vi : en).common.loading;
+}
+
 /**
  * The full-page placeholder for a page without a retained workspace shell
  * (the first workspace page after a shared or sign-in page). It renders
@@ -29,7 +40,7 @@ export function usePendingTasksPath() {
  */
 export function TasksPageLoading() {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const label = (path.startsWith('/vi/') ? vi : en).common.loading;
+  const label = loadingLabel(path);
   const { pathname } = appPathname(path);
 
   return (
@@ -55,7 +66,9 @@ function workspaceSegment(path: string) {
  * shell, the shell stays mounted and its content region shows the
  * destination's skeleton; otherwise the whole page is replaced. A shell that
  * still belongs to another workspace is inert until the destination loads, so
- * its links and settings never act on the workspace being left.
+ * its links never act on the workspace being left; the shell also drops its
+ * overlays and shortcuts (`useLeavingTasksWorkspace`), and the loading status
+ * is announced outside the inert subtree.
  */
 export function PageTransition({
   loadedPath,
@@ -78,14 +91,21 @@ export function PageTransition({
     pending && workspaceSegment(loadedPath) !== workspaceSegment(requestedPath);
   return (
     <PendingTasksPath.Provider value={pending ? destination : null}>
-      <div
-        aria-busy={leavingWorkspace || undefined}
-        className="contents"
-        data-slot="tasks-shell-boundary"
-        inert={leavingWorkspace}
-      >
-        {children}
-      </div>
+      <LeavingTasksWorkspace.Provider value={leavingWorkspace}>
+        <div
+          aria-busy={leavingWorkspace || undefined}
+          className="contents"
+          data-slot="tasks-shell-boundary"
+          inert={leavingWorkspace}
+        >
+          {children}
+        </div>
+        {leavingWorkspace && (
+          <span className="sr-only" role="status">
+            {loadingLabel(requestedPath)}
+          </span>
+        )}
+      </LeavingTasksWorkspace.Provider>
     </PendingTasksPath.Provider>
   );
 }

@@ -11,6 +11,11 @@ import {
 } from '../../providers/task-dialog-provider';
 import { TaskDialogManager } from '../task-dialog-manager';
 import { requestOpenTaskFullPage } from '../task-full-page-events';
+import {
+  type TaskLeaveHandler,
+  TaskNavigationGateProvider,
+  useConfirmTaskLeave,
+} from '../task-navigation-gate';
 
 // The browser URL is the router state: router calls write history, and the
 // navigation hooks re-read it on every write and on popstate.
@@ -101,8 +106,12 @@ vi.mock('@tuturuuu/internal-api/workspaces', () => ({
 }));
 
 // The editor's guarded close: `guard.accept` false is an unsaved edit the
-// editor keeps open behind its warning.
-const guard = vi.hoisted(() => ({ accept: true, requests: 0 }));
+// editor keeps open behind its warning; `guard.decide` is a save in flight.
+const guard = vi.hoisted(() => ({
+  accept: true,
+  decide: null as null | (() => Promise<boolean>),
+  requests: 0,
+}));
 vi.mock('../task-edit-dialog', () => ({
   TaskEditDialog: ({
     isOpen,
@@ -116,7 +125,8 @@ vi.mock('../task-edit-dialog', () => ({
       if (!isOpen) return;
       registerCloseRequestHandler(async () => {
         guard.requests += 1;
-        if (!guard.accept) return false;
+        const accept = guard.decide ? await guard.decide() : guard.accept;
+        if (!accept) return false;
         onClose();
         return true;
       });
@@ -137,16 +147,36 @@ const task = {
 } as Task;
 const list = { id: 'list-1', board_id: 'board-1', name: 'To Do' } as TaskList;
 
+/** The router adapter's view of the gate, as a navigation blocker calls it. */
+const gate: { confirm: TaskLeaveHandler } = {
+  confirm: async () => true,
+};
+
+function deferred() {
+  let resolve!: (value: boolean) => void;
+  const promise = new Promise<boolean>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
+
 /** Opens the task as a click does; `?task=` URLs open it on their own. */
 function OpenTask({ click }: { click: boolean }) {
   const { openTask, state } = useTaskDialogContext();
+  gate.confirm = useConfirmTaskLeave();
   React.useEffect(() => {
     if (click) openTask(task, 'board-1', [list], true);
   }, [click, openTask]);
   return (
     <>
       <TaskDialogManager routePrefix="" wsId="ws" />
-      <output data-task={state.task?.id} data-testid="open">
+      <output
+        data-hydrating={String(!!state.isHydratingTask)}
+        data-task={state.task?.id}
+        data-testid="open"
+      >
         {String(state.isOpen)}
       </output>
     </>
@@ -160,9 +190,11 @@ async function renderAt(url: string, click = true) {
   });
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <TaskDialogProvider>
-        <OpenTask click={click} />
-      </TaskDialogProvider>
+      <TaskNavigationGateProvider>
+        <TaskDialogProvider>
+          <OpenTask click={click} />
+        </TaskDialogProvider>
+      </TaskNavigationGateProvider>
     </QueryClientProvider>
   );
   const isOpen = () => view.getByTestId('open').textContent === 'true';
@@ -175,6 +207,7 @@ const path = () => `${window.location.pathname}${window.location.search}`;
 
 beforeEach(() => {
   guard.accept = true;
+  guard.decide = null;
   guard.requests = 0;
   nav.push.mockClear();
   nav.replace.mockClear();
@@ -266,5 +299,145 @@ describe('TaskDialogManager navigation', () => {
 
     await waitFor(() => expect(view.isOpen()).toBe(false));
     expect(guard.requests).toBe(1);
+  });
+});
+
+describe('TaskDialogManager navigation gate', () => {
+  const board = '/en/ws/tasks/boards/board-1';
+
+  it('asks before the route commits; a refusal keeps the task and its URL', async () => {
+    guard.accept = false;
+    const view = await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+
+    let allowed: boolean | undefined;
+    await act(async () => {
+      allowed = await gate.confirm(
+        { pathname: '/en/ws-b/boards/b2', task: null },
+        board
+      );
+    });
+
+    expect(allowed).toBe(false);
+    expect(guard.requests).toBe(1);
+    expect(view.isOpen()).toBe(true);
+    expect(path()).toContain('?task=task-1');
+    // The task still owns its URL: closing it restores the board URL.
+    guard.accept = true;
+    fireEvent.click(view.getByTestId('close-button'));
+    await waitFor(() => expect(path()).toBe(board));
+  });
+
+  it('closes on an accepted departure and leaves the URL to the router', async () => {
+    const view = await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+    const taskUrl = path();
+
+    let allowed: boolean | undefined;
+    await act(async () => {
+      allowed = await gate.confirm(
+        { pathname: '/en/ws-b/boards/b2', task: null },
+        board
+      );
+    });
+
+    expect(allowed).toBe(true);
+    await waitFor(() => expect(view.isOpen()).toBe(false));
+    expect(path()).toBe(taskUrl);
+    act(() => nav.push('/en/ws-b/boards/b2'));
+    await settle();
+    expect(guard.requests).toBe(1);
+    expect(path()).toBe('/en/ws-b/boards/b2');
+  });
+
+  it('runs one departure at a time and lets URLs that still name the task through', async () => {
+    const save = deferred();
+    guard.decide = () => save.promise;
+    const view = await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+
+    await expect(
+      gate.confirm({ pathname: '/en/ws/tasks/task-1', task: 'task-1' }, board)
+    ).resolves.toBe(true);
+    expect(guard.requests).toBe(0);
+
+    let first: Promise<boolean> | undefined;
+    act(() => {
+      first = gate.confirm({ pathname: '/en/ws/calendar', task: null }, board);
+    });
+    await expect(
+      gate.confirm({ pathname: '/en/ws/cycles', task: null }, board)
+    ).resolves.toBe(false);
+    expect(guard.requests).toBe(1);
+
+    await act(async () => save.resolve(true));
+    await expect(first).resolves.toBe(true);
+    await waitFor(() => expect(view.isOpen()).toBe(false));
+  });
+});
+
+describe('TaskDialogManager history edges', () => {
+  it('never rewrites a full-page destination that names another task', async () => {
+    guard.decide = () => new Promise(() => {});
+    const view = await renderAt(
+      '/en/ws/tasks/task-1?task=task-1&taskView=page',
+      false
+    );
+    await waitFor(() =>
+      expect(view.getByTestId('open')).toHaveAttribute(
+        'data-hydrating',
+        'false'
+      )
+    );
+
+    act(() => nav.push('/en/ws/tasks/task-2?task=task-2&taskView=page'));
+
+    await waitFor(() => expect(guard.requests).toBe(1));
+    await settle();
+    expect(nav.replace).not.toHaveBeenCalled();
+    expect(path()).toBe('/en/ws/tasks/task-2?task=task-2&taskView=page');
+  });
+
+  it('drops a queued `?task=` open once the URL has moved on', async () => {
+    const save = deferred();
+    guard.decide = () => save.promise;
+    const view = await renderAt('/en/ws/tasks/boards/board-1');
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+
+    act(() => nav.push('/en/ws/tasks/boards/board-1?task=task-2'));
+    await waitFor(() => expect(guard.requests).toBe(1));
+    act(() => nav.push('/en/ws/calendar'));
+    await act(async () => save.resolve(true));
+
+    await waitFor(() => expect(view.isOpen()).toBe(false));
+    await settle();
+    expect(view.isOpen()).toBe(false);
+    expect(path()).toBe('/en/ws/calendar');
+  });
+
+  it('reopens the task when Back returns to its URL while the close was saving', async () => {
+    const save = deferred();
+    guard.decide = () => save.promise;
+    const view = await renderAt('/en/ws/tasks/boards/board-1');
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+    const taskUrl = path();
+
+    act(() => nav.push('/en/ws/calendar'));
+    await waitFor(() => expect(guard.requests).toBe(1));
+    act(() => {
+      window.history.replaceState(null, '', taskUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => save.resolve(true));
+
+    await waitFor(() => {
+      expect(view.isOpen()).toBe(true);
+      expect(view.getByTestId('open')).toHaveAttribute('data-task', 'task-1');
+      expect(view.getByTestId('open')).toHaveAttribute(
+        'data-hydrating',
+        'false'
+      );
+    });
+    expect(path()).toBe(taskUrl);
   });
 });

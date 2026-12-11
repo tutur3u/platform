@@ -47,10 +47,17 @@ vi.mock('@tuturuuu/tasks-ui/tu-do/tasks-route-context', () => ({
   TasksRouteProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('../components/settings/settings-dialog-host', () => ({
-  SettingsDialogHost: () => null,
+  SettingsDialogHost: () => <div data-testid="settings-host" />,
 }));
 vi.mock('../components/command-center/tasks-command-launcher', () => ({
-  TasksCommandLauncher: () => null,
+  TasksCommandLauncher: () => <div data-testid="command-launcher" />,
+}));
+vi.mock('./task-navigation-blocker', () => ({
+  TaskNavigationBlocker: () => <div data-testid="navigation-blocker" />,
+}));
+const leaving = vi.hoisted(() => ({ current: false }));
+vi.mock('./page-transition', () => ({
+  useLeavingTasksWorkspace: () => leaving.current,
 }));
 vi.mock('@tuturuuu/satellite/notification-popover-view', () => ({
   default: () => null,
@@ -77,7 +84,10 @@ vi.mock(
   () => ({ AppGuideOverlay: () => null })
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  leaving.current = false;
+});
 
 const profile = {
   id: 'fictional-user',
@@ -146,5 +156,21 @@ describe('Tasks footer through WorkspaceView and the real user menu', () => {
     if (email) expect(expanded.textContent).toContain(email);
     expect(expanded.textContent).not.toContain('undefined');
     expect(collapsed.textContent).not.toContain(name);
+  });
+});
+
+describe('Workspace shell during a workspace switch', () => {
+  it('gates navigation and drops the workspace overlays and shortcuts while leaving', () => {
+    mount(profile);
+    expect(screen.getByTestId('navigation-blocker')).toBeTruthy();
+    expect(screen.getByTestId('settings-host')).toBeTruthy();
+    expect(screen.getByTestId('command-launcher')).toBeTruthy();
+    cleanup();
+
+    leaving.current = true;
+    mount(profile);
+    expect(screen.getByTestId('navigation-blocker')).toBeTruthy();
+    expect(screen.queryByTestId('settings-host')).toBeNull();
+    expect(screen.queryByTestId('command-launcher')).toBeNull();
   });
 });

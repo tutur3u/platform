@@ -28,10 +28,8 @@ import {
   resolveTaskOpenMode,
 } from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
-import {
-  forgetTaskUrl,
-  useCloseTaskOnNavigation,
-} from './use-close-task-on-navigation';
+import { forgetTaskUrl, readTaskUrl } from './use-close-task-on-navigation';
+import { useTaskDialogDeparture } from './use-task-dialog-departure';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
 
 // The editor (TipTap, Yjs, ProseMirror) loads with the first opened task, not
@@ -84,8 +82,11 @@ export function TaskDialogManager({
   // Set once the router left the open task: the dialog stops writing the URL
   // and its close never navigates, so the router's destination stays put.
   const urlDetachedRef = useRef(false);
+  const dialogClosingRef = useRef(false);
   const handledCanonicalTaskQueryRef = useRef<string | null>(null);
   const pageNavigationRef = useRef<string | null>(null);
+  // The task the full page last showed: its URL follows only that task.
+  const shownTaskIdRef = useRef<string | null>(null);
   const previousStandaloneTaskIdRef = useRef(standaloneTaskId);
   const fullPage = openMode === 'page' && state.mode === 'edit';
   const getTaskPageTarget = useCallback(
@@ -108,18 +109,16 @@ export function TaskDialogManager({
     ]
   );
 
-  const closeForNavigation = useCallback(() => {
-    urlDetachedRef.current = true;
-    forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef });
-    return requestGuardedClose();
-  }, [requestGuardedClose]);
-
   // Declared before the URL effects below so a navigation close detaches the
   // URL before they run in the same commit.
-  const { markUrlSeen } = useCloseTaskOnNavigation({
+  const { markUrlSeen } = useTaskDialogDeparture({
     isOpen: state.isOpen,
     taskId: state.task?.id,
-    closeForNavigation,
+    requestGuardedClose,
+    urlRefs: { hasChangedUrlRef, originalPathnameRef },
+    urlDetachedRef,
+    dialogClosingRef,
+    handledTaskQueryRef: handledCanonicalTaskQueryRef,
   });
 
   useEffect(() => {
@@ -137,19 +136,27 @@ export function TaskDialogManager({
     const leftStandalonePage =
       previousStandaloneTaskIdRef.current && !standaloneTaskId;
     previousStandaloneTaskIdRef.current = standaloneTaskId;
-    if (leftStandalonePage) pageNavigationRef.current = null;
+    if (leftStandalonePage) {
+      pageNavigationRef.current = null;
+      shownTaskIdRef.current = null;
+    }
     if (!state.isOpen) {
       pageNavigationRef.current = null;
       return;
     }
     const taskId = state.task?.id;
+    if (!fullPage || !taskId || standaloneTaskId === taskId) {
+      if (fullPage && taskId) shownTaskIdRef.current = taskId;
+      return;
+    }
+    // Only a task change inside the open full page moves its URL; a URL that
+    // moved to another task is the router's destination and stays.
     if (
-      !fullPage ||
-      !taskId ||
       !state.boardId ||
       state.isHydratingTask ||
       state.taskLoadError ||
-      standaloneTaskId === taskId ||
+      urlDetachedRef.current ||
+      standaloneTaskId !== shownTaskIdRef.current ||
       pageNavigationRef.current === taskId
     )
       return;
@@ -180,10 +187,8 @@ export function TaskDialogManager({
       window.removeEventListener(OPEN_TASK_FULL_PAGE_EVENT, openFullPage);
   }, [getTaskPageTarget, router, standaloneTaskId, state.task?.id]);
 
-  // Handle URL manipulation when fakeTaskUrl is enabled.
-  // Uses window.history.pushState (not router.push) to update the URL bar
-  // without triggering Next.js navigation, which would load the task detail page
-  // behind the dialog and cause a jarring double-dialog flash.
+  // A preview writes its task URL with pushState, not the router, so the page
+  // behind it never navigates.
   useEffect(() => {
     if (
       state.isOpen &&
@@ -225,6 +230,7 @@ export function TaskDialogManager({
       }
     } else if (!state.isOpen) {
       urlDetachedRef.current = false;
+      dialogClosingRef.current = false;
       if (!hasChangedUrlRef.current || !originalPathnameRef.current) return;
       // replaceState so browser back goes to real previous page, not the fake URL
       window.history.replaceState(null, '', originalPathnameRef.current);
@@ -257,6 +263,7 @@ export function TaskDialogManager({
   const presentationPreferences = useTaskDialogPresentationPreferences();
 
   const handleClose = () => {
+    dialogClosingRef.current = true;
     triggerClose();
     if (!standaloneTaskId || urlDetachedRef.current) return;
     if (pageNavigationRef.current) {
@@ -320,21 +327,18 @@ export function TaskDialogManager({
   );
 
   /**
-   * Open a `?task=` deep link.
-   *
-   * Deliberately does NOT pin the lookup to the workspace in the URL. That
-   * workspace is often wrong — a board can be reached through the `personal`
-   * alias while living in a team workspace — and pinning it meant the first
-   * attempt 404'd, flashed the dialog's error state, and only then retried
-   * unpinned. One unpinned lookup resolves the task's real workspace itself, so
-   * the dialog hydrates once instead of failing and re-hydrating.
+   * Open a task by id without pinning the lookup to the URL's workspace, which
+   * is often an alias (`personal` for a team board): one unpinned lookup finds
+   * the real workspace, so the dialog hydrates once. `isCurrent` drops a queued
+   * URL-driven open once the URL has moved on.
    */
   const openCanonicalTask = useCallback(
-    async (taskId: string) => {
+    async (taskId: string, isCurrent?: () => boolean) => {
       return openTaskById(taskId, {
         assigneeMemberSource: state.assigneeMemberSource,
         canUseBoardAssignees: state.canUseBoardAssignees,
         taskWorkspacePersonal: isPersonalWorkspace,
+        isCurrent,
       });
     },
     [
@@ -361,11 +365,7 @@ export function TaskDialogManager({
       };
 
       void (async () => {
-        // Event producers (notifications, sidebars, timers) only know the
-        // workspace in which the task was surfaced. That workspace is a hint,
-        // not necessarily the task's owner. Resolve through the current-user
-        // endpoint so external and cross-workspace tasks hydrate once with
-        // their canonical workspace and board context.
+        // The producer's workspace is only a hint; resolve the task's own.
         const opened = await openCanonicalTask(taskId);
         emitOpenResult(opened);
       })();
@@ -400,7 +400,10 @@ export function TaskDialogManager({
     if (state.isOpen && state.task?.id === canonicalTaskId) return;
 
     void (async () => {
-      const opened = await openCanonicalTask(canonicalTaskId);
+      const opened = await openCanonicalTask(
+        canonicalTaskId,
+        () => readTaskUrl().task === canonicalTaskId
+      );
 
       if (!opened) {
         const { toast } = await import('@tuturuuu/ui/sonner');

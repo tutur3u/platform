@@ -67,6 +67,8 @@ export interface OpenTaskByIdOptions {
   initialSharedContext?: SharedTaskContext;
   visibleBoardId?: string;
   visibleTaskSnapshot?: Partial<Task>;
+  /** For URL-driven opens: false once the URL moved on, so a queued open is dropped. */
+  isCurrent?: () => boolean;
 }
 
 export interface TaskDialogContextValue {

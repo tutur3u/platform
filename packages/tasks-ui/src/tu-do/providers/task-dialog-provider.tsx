@@ -82,14 +82,14 @@ export function TaskDialogProvider({
   const queuedDialogStatesRef = useRef<TaskDialogState[]>([]);
   const queuedOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const taskOpenRequestIdRef = useRef(0);
+  const openRequestIsCurrentRef = useRef(new Map<number, () => boolean>());
   const closeRequestHandlerRef = useRef<
     (() => boolean | undefined | Promise<boolean | undefined>) | null
   >(null);
   const closeRequestInFlightRef = useRef(false);
 
-  // Read cursorsEnabled from workspace presence context (true in DEV_MODE or PRO+ tiers)
-  // Note: realtimeEnabled is NOT read from context — it's derived from the task's own
-  // workspace (personal vs team) to avoid cross-workspace context pollution.
+  // Cursors come from workspace presence (DEV_MODE or PRO+); realtime comes from
+  // the task's own workspace, never this context.
   const wsPresence = useOptionalWorkspacePresenceContext();
   const cursorsEnabled = wsPresence?.cursorsEnabled ?? false;
 
@@ -125,10 +125,15 @@ export function TaskDialogProvider({
       return;
     }
 
-    const nextDialogState = queuedDialogStatesRef.current.shift();
-    if (!nextDialogState) {
-      return;
-    }
+    // A URL-driven open whose URL has moved on is stale; drop it.
+    const isStale = (queued?: TaskDialogState) =>
+      !!queued?.taskOpenRequestId &&
+      openRequestIsCurrentRef.current.get(queued.taskOpenRequestId)?.() ===
+        false;
+    let nextDialogState = queuedDialogStatesRef.current.shift();
+    while (isStale(nextDialogState))
+      nextDialogState = queuedDialogStatesRef.current.shift();
+    if (!nextDialogState) return;
 
     queuedOpenTimerRef.current = setTimeout(() => {
       queuedOpenTimerRef.current = null;
@@ -233,6 +238,8 @@ export function TaskDialogProvider({
 
     closeRequestInFlightRef.current = false;
     flushQueuedDialogState();
+    if (queuedDialogStatesRef.current.length === 0)
+      openRequestIsCurrentRef.current.clear();
   }, [flushQueuedDialogState, state]);
 
   useEffect(() => {
@@ -293,6 +300,8 @@ export function TaskDialogProvider({
     async (taskId: string, options?: OpenTaskByIdOptions) => {
       const requestId = taskOpenRequestIdRef.current + 1;
       taskOpenRequestIdRef.current = requestId;
+      if (options?.isCurrent)
+        openRequestIsCurrentRef.current.set(requestId, options.isCurrent);
 
       const initialTaskSnapshot = options?.initialTask;
       const now = new Date().toISOString();
@@ -353,19 +362,12 @@ export function TaskDialogProvider({
         currentState.isOpen && currentState.task?.id === taskId;
 
       if (isSameTaskAlreadyOpen) {
-        // Re-opening the task that is already on screen must never go through
-        // the queue: that closes the dialog and opens a second one, so the user
-        // watches a skeleton appear, vanish, and appear again before the content
-        // lands. Refresh in place instead — this covers a retry after a load
-        // error and any duplicate open (a re-fired effect, a double click, a
-        // notification for the task already open).
+        // The task on screen refreshes in place (a retry after a load error or
+        // any duplicate open): the queue would close it and open a second one.
         setState(
           currentState.taskLoadError
-            ? // The visible dialog is an error state, so there is nothing worth
-              // keeping: fall back to the loading skeleton.
-              initialDialogState
-            : // Otherwise keep what is on screen and let the fresh data swap in
-              // when it arrives, so a duplicate open is invisible.
+            ? initialDialogState // An error state keeps nothing; show loading.
+            : // Keep what is on screen; the fresh data swaps in when it arrives.
               {
                 ...currentState,
                 taskLoadError: false,
@@ -704,11 +706,9 @@ export function TaskDialogProvider({
 
   // Call the registered close callback (used internally by TaskEditDialog)
   const triggerClose = useCallback(() => {
-    // Always close the dialog first for immediate UI feedback
+    // Close first for immediate feedback, then run the registered callback.
     closeDialog();
 
-    // Then call any registered callback (e.g., for navigation)
-    // The loading state in the calling component will prevent blank screen
     if (closeCallbackRef.current) {
       closeCallbackRef.current();
     }

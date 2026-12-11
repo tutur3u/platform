@@ -15,12 +15,20 @@ opens as a full page (`?taskView=page`) only from a direct link or the task's
 Accounts that saved the retired **Full page** option open the side panel.
 Leaving the task's URL closes it once, wherever the task is open: Back from a
 preview or a `?task=` link, leaving its full page, or navigating to another
-page. The close runs the editor's usual close, so edits are saved first; when
-they cannot be saved (or a new task has unsaved fields) the task stays open over
-the new page behind the usual warning, and the destination URL is never
-rewritten. Back from a full page to the task's preview URL keeps it open as the
-preview. While a workspace switch loads, the old workspace's shell stays visible
-but inert, and its content shows the destination's skeleton.
+page. In the Tasks app the router asks the open task before the route commits:
+the task runs its usual close while it is still on screen, so edits are saved
+first. When they cannot be saved (a failed rename or description save, a save
+that does not finish within 15 seconds) or a new task holds anything worth a
+draft (a name, description, priority, dates and so on), the navigation is
+refused and the task stays open behind its warning; a workspace switch never
+unmounts it. Only one departure runs at a time. Browser history the router does
+not block closes the task afterwards the same way, without rewriting the
+destination URL; returning to the task's URL while that close is saving opens
+it again, and a `?task=` link superseded before it opened is dropped. Back from
+a full page to the task's preview URL keeps it open as the preview. While a
+workspace switch loads, the old workspace's shell stays visible but inert, its
+settings and command launcher (with their shortcuts) are unavailable, and the
+loading status is announced outside the inert shell.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays

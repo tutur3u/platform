@@ -11,6 +11,7 @@ vi.mock('@tanstack/react-router', () => ({
 import {
   PageTransition,
   TasksPageLoading,
+  useLeavingTasksWorkspace,
   usePendingTasksPath,
 } from './page-transition';
 
@@ -75,8 +76,9 @@ describe('Workspace shell retention', () => {
       return shellMounts;
     });
     const pendingPath = usePendingTasksPath();
+    const leaving = useLeavingTasksWorkspace();
     return (
-      <div data-mount={mountedAt} data-testid="shell">
+      <div data-leaving={leaving} data-mount={mountedAt} data-testid="shell">
         {pendingPath ? <div>Skeleton {pendingPath}</div> : children}
       </div>
     );
@@ -126,12 +128,19 @@ describe('Workspace shell retention', () => {
     rerender(view('/en/ws-a/boards/a'));
     expect(boundary()?.hasAttribute('inert')).toBe(false);
     expect(boundary()?.getAttribute('aria-busy')).toBeNull();
+    expect(screen.getByTestId('shell').dataset.leaving).toBe('false');
+    expect(screen.queryByRole('status')).toBeNull();
 
     location.pathname = '/en/ws-b/boards/c';
     rerender(view('/en/ws-a/cycles'));
     expect(boundary()?.hasAttribute('inert')).toBe(true);
     expect(boundary()?.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByText('Skeleton /ws-b/boards/c')).toBeTruthy();
+    expect(screen.getByTestId('shell').dataset.leaving).toBe('true');
+    // The loading announcement sits outside the inert subtree.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('Loading');
+    expect(status.closest('[data-slot="tasks-shell-boundary"]')).toBeNull();
 
     rerender(view(location.pathname));
     expect(boundary()?.hasAttribute('inert')).toBe(false);

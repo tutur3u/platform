@@ -13,6 +13,8 @@ import { TasksCommandLauncher } from '../components/command-center/tasks-command
 import { SettingsDialogHost } from '../components/settings/settings-dialog-host';
 import { TTR_URL } from '../constants/common';
 import { SidebarProvider } from '../context/sidebar-context';
+import { useLeavingTasksWorkspace } from './page-transition';
+import { TaskNavigationBlocker } from './task-navigation-blocker';
 import type { TasksWorkspaceModel } from './workspace-model.server';
 
 /** The `[wsId]` layout shell over a serializable workspace model. */
@@ -27,6 +29,8 @@ export function WorkspaceView({
   const locale = useLocale();
   const { workspace, user, slug } = model;
   const { canManageCycles } = model;
+  // While another workspace loads, this one's overlays and shortcuts are gone.
+  const leaving = useLeavingTasksWorkspace();
   const links = useMemo(
     () => buildNavigationLinks(t, slug, { canManageCycles }),
     [t, slug, canManageCycles]
@@ -71,17 +75,22 @@ export function WorkspaceView({
                   routePrefix=""
                   wsId={workspace.id}
                 >
-                  <SettingsDialogHost
-                    user={user}
-                    workspace={workspace}
-                    wsId={workspace.id}
-                  />
-                  <TasksCommandLauncher
-                    isPersonalWorkspace={!!workspace.personal}
-                    navLinks={links}
-                    workspaceSlug={slug}
-                    wsId={workspace.id}
-                  />
+                  <TaskNavigationBlocker />
+                  {!leaving && (
+                    <SettingsDialogHost
+                      user={user}
+                      workspace={workspace}
+                      wsId={workspace.id}
+                    />
+                  )}
+                  {!leaving && (
+                    <TasksCommandLauncher
+                      isPersonalWorkspace={!!workspace.personal}
+                      navLinks={links}
+                      workspaceSlug={slug}
+                      wsId={workspace.id}
+                    />
+                  )}
                   {children}
                 </TaskDialogWrapper>
               </WorkspacePresenceProvider>
