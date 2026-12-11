@@ -14,6 +14,7 @@ import {
   MAX_WIKI_MARKDOWN_BYTES,
 } from '@tuturuuu/wiki-core/source/schemas';
 import { describe, expect, it } from 'vitest';
+import { parseWikiMarkdownFile } from '@tuturuuu/wiki-core/source';
 import { createWikiShareToken } from '@/lib/wiki/share-token';
 import { GET as search } from './search/route';
 import { GET as exportPages } from './spaces/[space]/export/route';
@@ -215,6 +216,23 @@ describe('Wiki sharing and member activity', () => {
 });
 
 describe('Wiki import and export payload limits', () => {
+  it('exports the page identity and revision for a protected round-trip', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    setWikiFixture({ pages: [{ ...page, id, revision: 8 }] });
+    const response = await exportPages(
+      request('spaces/guide/export'),
+      context()
+    );
+    const { files } = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(parseWikiMarkdownFile(files[0].content)).toMatchObject({
+      page_id: id,
+      revision: 8,
+      body: page.body_md,
+    });
+  });
+
   it('caps export at 200 pages and resumes strictly after the cursor', async () => {
     setWikiFixture({
       pages: Array.from({ length: 201 }, (_, index) => ({

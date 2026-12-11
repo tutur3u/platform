@@ -169,10 +169,25 @@ ttr wiki import handbook ./handbook --apply  # writes, parents first
 ttr wiki export handbook ./out
 ```
 
-Import files are Markdown with optional front matter (`title`, `slug`,
-`parent`, `position`, `icon`). `dir/index.md` describes the page `dir`. A repeated
-import is idempotent. Unchanged pages report `unchanged`, keeping their
-revisions and reconciling only stale derived fields.
+Markdown files accept `title`, `slug`, `parent`, `position`, `icon` and
+`revision` in front matter. Exports also carry the source `page_id`. `dir/index.md` describes the page `dir`. To edit
+an existing page, export the space, edit the Markdown and run `put` or
+`import --apply`. The exported `revision` and `page_id` identify the page version you edited.
+You can also pass `put --base-revision <n>` for the destination page.
+
+The CLI refuses to change an existing page when its title, body or icon
+differs and the file lacks the current revision. Pass `--overwrite` to
+replace the content deliberately. Archived destinations require
+`--unarchive` even with `--overwrite`. The save checks the revision (or
+requires a new path) inside the database. Archive alone leaves the revision
+unchanged. If an archive lands after the CLI write reads the page but
+before the database saves it, the save can undo that archive.
+An identical live page reports
+`unchanged` even if the recorded revision is stale. Protected content edits
+preserve existing page order unless you pass `--overwrite`.
+Import previews show each refused path and its reason. An apply that
+encounters a refusal exits nonzero. The deployed Wiki API must support
+protected requests before you use the updated CLI.
 
 The CLI sends its `ttr_app_` app-session bearer. The Wiki API reads that
 token only from the `Authorization` header and verifies it for the CLI target

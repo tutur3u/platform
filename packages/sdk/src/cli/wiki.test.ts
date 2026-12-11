@@ -66,6 +66,7 @@ describe('ttr wiki', () => {
       title: 'Runbook',
       createParents: true,
       message: 'Add checklist',
+      protection: { overwrite: false, unarchive: false },
     });
     expect(parse(['get', 'guide', 'operations/runbook', '--md'])).toMatchObject(
       { markdown: true }

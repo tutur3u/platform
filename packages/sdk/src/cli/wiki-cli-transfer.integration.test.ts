@@ -159,3 +159,87 @@ describe('ttr wiki import and export integration over HTTP', () => {
     expect(failed.stderr).toContain('Export store unavailable');
   });
 });
+
+it('sends an exported revision with write protection and never retries an older server', async () => {
+  const dir = join(cli.root, 'protected');
+  await mkdir(dir);
+  await writeFile(
+    join(dir, 'guide.md'),
+    '---\nrevision: 4\npage_id: 11111111-1111-4111-8111-111111111111\n---\n# Edited\n'
+  );
+  cli.setHandler(() => ({
+    status: 400,
+    json: { message: 'Unrecognized key: "protection"' },
+  }));
+
+  const result = await cli.invoke('import', 'handbook', dir, '--apply');
+  expect(result.exitCode).toBe(1);
+  expect(cli.recorded).toHaveLength(1);
+  expect(cli.recorded[0]?.jsonBody).toMatchObject({
+    protection: { overwrite: false, unarchive: false },
+    pages: [
+      {
+        path: 'guide',
+        base_revision: 4,
+        base_page_id: '11111111-1111-4111-8111-111111111111',
+      },
+    ],
+  });
+  expect(result.stderr).toContain('server must support protected Wiki writes');
+});
+
+it('uses the exported put base or the caller-supplied revision without a preflight request', async () => {
+  const file = join(cli.root, 'guide.md');
+  await writeFile(
+    file,
+    '---\nrevision: 4\npage_id: 11111111-1111-4111-8111-111111111111\n---\n# Guide\n'
+  );
+  cli.setHandler(() => ({
+    status: 409,
+    json: {
+      path: 'guide',
+      status: 'conflict',
+      reason: 'revision_mismatch',
+      page_id: '11111111-1111-4111-8111-111111111111',
+      revision: 5,
+    },
+  }));
+
+  const withExport = await cli.invoke(
+    'put',
+    'handbook',
+    'guide',
+    '--file',
+    file,
+    '--json'
+  );
+  expect(withExport.exitCode).toBe(1);
+  expect(JSON.parse(withExport.stdout)).toMatchObject({
+    status: 'conflict',
+    reason: 'revision_mismatch',
+  });
+  expect(cli.recorded[0]?.jsonBody).toMatchObject({
+    base_revision: 4,
+    base_page_id: '11111111-1111-4111-8111-111111111111',
+    protection: { overwrite: false, unarchive: false },
+  });
+
+  const override = await cli.invoke(
+    'put',
+    'handbook',
+    'guide',
+    '--file',
+    file,
+    '--base-revision',
+    '5',
+    '--overwrite',
+    '--unarchive'
+  );
+  expect(override.exitCode).toBe(1);
+  expect(cli.recorded[1]?.jsonBody).toMatchObject({
+    base_revision: 5,
+    protection: { overwrite: true, unarchive: true },
+  });
+  expect(cli.recorded[1]?.jsonBody).not.toHaveProperty('base_page_id');
+  expect(cli.recorded.map(({ method }) => method)).toEqual(['PUT', 'PUT']);
+});

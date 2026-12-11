@@ -3,6 +3,7 @@ import { parseWikiMarkdownFile } from '@tuturuuu/wiki-core/source/files';
 import {
   MAX_WIKI_IMPORT_BYTES,
   type WikiImport,
+  type WikiWriteProtection,
   wikiImportPayloadSchema,
   wikiJsonByteLength,
   wikiSourcePathSchema,
@@ -19,7 +20,15 @@ export async function readWikiMarkdown(file: string, directory = '') {
 
 export async function planWikiDirectoryImport(
   directory: string,
-  { apply = false, message }: { apply?: boolean; message?: string } = {}
+  {
+    apply = false,
+    message,
+    protection,
+  }: {
+    apply?: boolean;
+    message?: string;
+    protection?: WikiWriteProtection;
+  } = {}
 ): Promise<WikiImport> {
   const root = resolve(directory);
   const pages: WikiImport['pages'] = [];
@@ -33,7 +42,12 @@ export async function planWikiDirectoryImport(
       if (entry.isDirectory()) {
         await walk(file);
       } else if (entry.isFile() && /\.md$/i.test(entry.name)) {
-        const { frontmatter: _frontmatter, ...page } = await readWikiMarkdown(
+        const {
+          frontmatter: _frontmatter,
+          revision,
+          page_id,
+          ...page
+        } = await readWikiMarkdown(
           file,
           relative(root, dir).split(sep).join('/')
         );
@@ -47,6 +61,11 @@ export async function planWikiDirectoryImport(
         pages.push({
           ...page,
           create_parents: true,
+          ...(protection &&
+            revision !== undefined && {
+              base_revision: revision,
+              ...(page_id !== undefined && { base_page_id: page_id }),
+            }),
           ...(message !== undefined && { message }),
         });
         if (pages.length > 200)
@@ -61,12 +80,20 @@ export async function planWikiDirectoryImport(
       a.path.split('/').length - b.path.split('/').length ||
       a.path.localeCompare(b.path, 'en')
   );
-  return wikiImportPayloadSchema.parse({ dry_run: !apply, pages });
+  return wikiImportPayloadSchema.parse({
+    dry_run: !apply,
+    ...(protection && { protection }),
+    pages,
+  });
 }
 
 export function* chunkWikiImport(input: WikiImport): Generator<WikiImport> {
   const dry_run = input.dry_run ?? true;
-  const overhead = wikiJsonByteLength({ dry_run, pages: [] });
+  const envelope = {
+    dry_run,
+    ...(input.protection && { protection: input.protection }),
+  };
+  const overhead = wikiJsonByteLength({ ...envelope, pages: [] });
   let bytes = overhead;
   let pages: WikiImport['pages'] = [];
   for (const page of input.pages) {
@@ -77,14 +104,14 @@ export function* chunkWikiImport(input: WikiImport): Generator<WikiImport> {
       );
     }
     if (bytes + pageBytes + (pages.length ? 1 : 0) > MAX_WIKI_IMPORT_BYTES) {
-      yield { dry_run, pages };
+      yield { ...envelope, pages };
       pages = [];
       bytes = overhead;
     }
     bytes += pageBytes + (pages.length ? 1 : 0);
     pages.push(page);
   }
-  if (pages.length) yield { dry_run, pages };
+  if (pages.length) yield { ...envelope, pages };
 }
 
 export async function downloadWikiExport(

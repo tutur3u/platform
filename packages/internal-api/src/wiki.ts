@@ -47,6 +47,8 @@ export interface WikiPageDetail extends WikiPageSummary {
   redirected_from?: string;
 }
 
+type WikiWriteProtection = { overwrite: boolean; unarchive: boolean };
+
 export interface WikiPagePut {
   path: string;
   title: string;
@@ -56,19 +58,28 @@ export interface WikiPagePut {
   message?: string | undefined;
   agent_label?: string | undefined;
   base_revision?: number | undefined;
+  base_page_id?: string | undefined;
   create_parents?: boolean | undefined;
+  protection?: WikiWriteProtection | undefined;
 }
 
 export interface WikiPutResult {
   path: string;
   status: 'created' | 'updated' | 'unchanged' | 'conflict' | 'parent_missing';
+  reason?:
+    | 'archived'
+    | 'base_revision_required'
+    | 'revision_mismatch'
+    | 'page_mismatch'
+    | 'path_exists';
   page_id: string | null;
   revision: number | null;
 }
 
 export interface WikiImport {
   dry_run?: boolean | undefined;
-  pages: Omit<WikiPagePut, 'base_revision'>[];
+  protection?: WikiWriteProtection | undefined;
+  pages: Omit<WikiPagePut, 'protection'>[];
 }
 
 export interface WikiSpaceCreate {

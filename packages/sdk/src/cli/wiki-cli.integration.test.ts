@@ -235,6 +235,7 @@ describe('ttr wiki CLI integration over HTTP', () => {
       position: 4,
       create_parents: true,
       message: 'Initial checklist',
+      protection: { overwrite: false, unarchive: false },
     });
 
     const overridePut = await cli.invoke(
