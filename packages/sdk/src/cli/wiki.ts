@@ -33,6 +33,7 @@ import {
   planWikiDirectoryImport,
   readWikiMarkdown,
 } from './wiki-files';
+import { isRootWorkspaceTarget } from './workspace-identity';
 
 export const wikiCommands = [
   'spaces',
@@ -230,7 +231,11 @@ export async function runWikiCommand({
     case 'create-space':
       return render(await wiki.createSpace(command.input), { json });
     case 'import': {
-      const input = await planWikiDirectoryImport(command.directory, command);
+      const input = await planWikiDirectoryImport(command.directory, {
+        ...command,
+        requireApprovedManifest:
+          isRootWorkspaceTarget(workspaceId) && command.slug === 'public-docs',
+      });
       const plan: WikiImportResponse = {
         dry_run: input.dry_run !== false,
         pages: [],

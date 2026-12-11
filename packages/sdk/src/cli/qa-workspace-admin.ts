@@ -1,8 +1,8 @@
 import type { QaUsersAdminClient } from '../platform-qa-users';
 import { type FlagValue, getFlag } from './args';
+import { ROOT_WORKSPACE_ID } from './workspace-identity';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-const ROOT_WORKSPACE_ID = '00000000-0000-0000-0000-000000000000';
 
 export const QA_WORKSPACE_ADMIN_MIN_TTL_SECONDS = 60;
 export const QA_WORKSPACE_ADMIN_DEFAULT_TTL_SECONDS = 60 * 60;

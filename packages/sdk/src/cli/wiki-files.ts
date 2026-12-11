@@ -8,7 +8,14 @@ import {
   wikiJsonByteLength,
   wikiSourcePathSchema,
 } from '@tuturuuu/wiki-core/source/schemas';
-import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 export async function readWikiMarkdown(file: string, directory = '') {
@@ -18,19 +25,70 @@ export async function readWikiMarkdown(file: string, directory = '') {
   });
 }
 
+async function assertPublishableImport(
+  root: string,
+  requireApprovedManifest: boolean
+) {
+  // Converter batches are either the space directory or its batch-NNN children.
+  const spaceDir = /^batch-[0-9]{3}$/u.test(basename(root))
+    ? dirname(root)
+    : root;
+  const directories =
+    basename(spaceDir) === 'public-docs'
+      ? new Set([root, spaceDir, dirname(spaceDir)])
+      : [root];
+
+  let approved = false;
+  for (const directory of directories) {
+    let source: string;
+    try {
+      source = await readFile(join(directory, 'manifest.json'), 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    const manifest: unknown = JSON.parse(source);
+    if (!manifest || typeof manifest !== 'object') continue;
+    const publishable =
+      'publishable' in manifest ? manifest.publishable : undefined;
+    if (
+      publishable === false ||
+      ('mode' in manifest && manifest.mode === 'public' && publishable !== true)
+    ) {
+      throw new Error(
+        'Draft Wiki import cannot be applied. Stage an approved corpus.'
+      );
+    }
+    if (
+      'mode' in manifest &&
+      manifest.mode === 'public' &&
+      publishable === true
+    )
+      approved = true;
+  }
+  if (requireApprovedManifest && !approved) {
+    throw new Error(
+      'Applying to root public-docs requires an approved converter manifest.'
+    );
+  }
+}
+
 export async function planWikiDirectoryImport(
   directory: string,
   {
     apply = false,
     message,
     protection,
+    requireApprovedManifest = false,
   }: {
     apply?: boolean;
     message?: string;
     protection?: WikiWriteProtection;
+    requireApprovedManifest?: boolean;
   } = {}
 ): Promise<WikiImport> {
-  const root = resolve(directory);
+  const root = await realpath(directory);
+  if (apply) await assertPublishableImport(root, requireApprovedManifest);
   const pages: WikiImport['pages'] = [];
   const paths = new Map<string, string>();
 
@@ -42,15 +100,15 @@ export async function planWikiDirectoryImport(
       if (entry.isDirectory()) {
         await walk(file);
       } else if (entry.isFile() && /\.md$/i.test(entry.name)) {
-        const {
-          frontmatter: _frontmatter,
-          revision,
-          page_id,
-          ...page
-        } = await readWikiMarkdown(
-          file,
-          relative(root, dir).split(sep).join('/')
-        );
+        const { frontmatter, revision, page_id, ...page } =
+          await readWikiMarkdown(
+            file,
+            relative(root, dir).split(sep).join('/')
+          );
+        if (apply && frontmatter.audience === 'draft')
+          throw new Error(
+            'Draft Wiki import cannot be applied. Stage an approved corpus.'
+          );
         const existing = paths.get(page.path);
         if (existing) {
           throw new Error(

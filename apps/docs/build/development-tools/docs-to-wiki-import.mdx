@@ -113,6 +113,11 @@ Generate parent-first directories with at most 200 Markdown files per
 invocation. Use explicit slug and parent front matter. Respect the 1,000,000-byte page
 body cap and the CLI's 8 MiB serialized JSON request limit. Preview each
 directory with `ttr wiki import SPACE STAGED_DIR --workspace ROOT_WS_ID --json`.
+Keep the converter's `manifest.json` alongside its space directories and
+batches. The CLI previews draft manifests and Markdown marked
+`audience: draft`, and refuses `--apply` before sending any import request.
+Root `public-docs` applies require a public manifest with `publishable: true`.
+Keep the approved path and digest review in the import receipt.
 Review the complete plan, then repeat with `--apply` on the same immutable
 staging output after target revalidation. Record the per-page receipts and
 reconcile partial results before retrying. The import applies sequentially.

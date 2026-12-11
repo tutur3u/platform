@@ -5,6 +5,7 @@ import {
   createWikiCliHarness,
   type WikiCliHarness,
 } from './__tests__/wiki-cli-test-fixtures';
+import { ROOT_WORKSPACE_ID } from './workspace-identity';
 
 let cli: WikiCliHarness;
 
@@ -68,6 +69,87 @@ describe('ttr wiki import and export integration over HTTP', () => {
     expect(partialFail.stdout).toBe(
       'Import\ncreated\tguides\nparent_missing\tguides/setup\n'
     );
+  });
+
+  it.each(['.', 'public-docs', 'public-docs/batch-002'])(
+    'previews a draft converter import from %s and refuses apply without HTTP',
+    async (batchPath) => {
+      const staging = join(cli.root, 'seed');
+      const batch = join(staging, batchPath);
+      await mkdir(batch, { recursive: true });
+      await writeFile(join(batch, 'setup.md'), '# Setup\n');
+      await writeFile(
+        join(staging, 'manifest.json'),
+        JSON.stringify({ mode: 'public', publishable: false })
+      );
+      cli.setHandler(() => ({ json: { dry_run: true, pages: [] } }));
+
+      const preview = await cli.invoke('import', 'public-docs', batch);
+      expect(preview.exitCode).toBe(0);
+      expect(cli.recorded).toHaveLength(1);
+      expect(cli.recorded[0]?.jsonBody).toMatchObject({ dry_run: true });
+
+      const apply = await cli.invoke('import', 'public-docs', batch, '--apply');
+      expect(apply.exitCode).toBe(1);
+      expect(apply.stderr).toContain('Draft Wiki import cannot be applied');
+      expect(cli.recorded).toHaveLength(1);
+    }
+  );
+
+  it('refuses detached draft Markdown before any import request', async () => {
+    const batch = join(cli.root, 'detached');
+    await mkdir(batch);
+    await writeFile(join(batch, 'public.md'), '# Public\n');
+    await writeFile(
+      join(batch, 'draft.md'),
+      '---\naudience: draft\n---\n# Draft\n'
+    );
+
+    const apply = await cli.invoke('import', 'public-docs', batch, '--apply');
+    expect(apply.exitCode).toBe(1);
+    expect(apply.stderr).toContain('Draft Wiki import cannot be applied');
+    expect(cli.recorded).toHaveLength(0);
+  });
+
+  it.each([ROOT_WORKSPACE_ID, 'internal'])(
+    'requires the approved manifest for public-docs apply in %s',
+    async (workspaceId) => {
+      const batch = join(cli.root, 'detached-public');
+      await mkdir(batch);
+      await writeFile(join(batch, 'setup.md'), '# Setup\n');
+      cli.setHandler(() => ({ json: { dry_run: true, pages: [] } }));
+
+      const args = ['import', 'public-docs', batch, '--workspace', workspaceId];
+      expect((await cli.invoke(...args)).exitCode).toBe(0);
+      const apply = await cli.invoke(...args, '--apply');
+      expect(apply.exitCode).toBe(1);
+      expect(apply.stderr).toContain('requires an approved converter manifest');
+      expect(cli.recorded).toHaveLength(1);
+    }
+  );
+
+  it('applies an approved converter batch with its manifest kept in place', async () => {
+    const staging = join(cli.root, 'approved');
+    const batch = join(staging, 'public-docs', 'batch-001');
+    await mkdir(batch, { recursive: true });
+    await writeFile(join(batch, 'setup.md'), '# Setup\n');
+    await writeFile(
+      join(staging, 'manifest.json'),
+      JSON.stringify({ mode: 'public', publishable: true })
+    );
+    cli.setHandler(() => ({ json: { dry_run: false, pages: [] } }));
+
+    const apply = await cli.invoke(
+      'import',
+      'public-docs',
+      batch,
+      '--apply',
+      '--workspace',
+      ROOT_WORKSPACE_ID
+    );
+    expect(apply.exitCode).toBe(0);
+    expect(cli.recorded).toHaveLength(1);
+    expect(cli.recorded[0]?.jsonBody).toMatchObject({ dry_run: false });
   });
 
   it('aggregates multi-chunk imports into one JSON response', async () => {
