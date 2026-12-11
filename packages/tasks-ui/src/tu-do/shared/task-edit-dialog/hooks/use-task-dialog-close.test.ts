@@ -13,6 +13,7 @@ function renderClose(
   overrides: Partial<Parameters<typeof useTaskDialogClose>[0]> = {}
 ) {
   const props = {
+    shell: true,
     taskId: 'task-1',
     isCreateMode: false,
     collaborationMode: false,

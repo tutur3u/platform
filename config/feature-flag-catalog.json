@@ -1420,6 +1420,39 @@
       }
     },
     {
+      "key": "TASKS_NAVIGATION_SHELL",
+      "family": "runtime",
+      "kind": "release",
+      "scope": "global",
+      "description": "Tasks open in place over the workspace shell, a navigation gate saves and closes the open task before the app or browser leaves, and task history entries carry the router position.",
+      "owner": "tasks",
+      "createdAt": "2026-12-11",
+      "apps": ["tasks"],
+      "appsComplete": true,
+      "sources": ["apps/tasks/src/lib/navigation-shell/access.ts"],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false,
+      "rollout": {
+        "stage": "internal",
+        "owner": "tasks",
+        "removeBy": "2027-03-31"
+      },
+      "runtime": {
+        "type": "boolean",
+        "scopes": ["platform"],
+        "controllers": {
+          "platform": "platform-admin"
+        },
+        "envFallback": null,
+        "clientExposed": false
+      }
+    },
+    {
       "key": "email_blacklist_appeals",
       "family": "workspace-secret",
       "kind": "workspace-gate",

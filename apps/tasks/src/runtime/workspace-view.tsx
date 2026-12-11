@@ -28,9 +28,9 @@ export function WorkspaceView({
   const t = useTranslations();
   const locale = useLocale();
   const { workspace, user, slug } = model;
-  const { canManageCycles } = model;
+  const { canManageCycles, navigationShell } = model;
   // While another workspace loads, this one's overlays and shortcuts are gone.
-  const leaving = useLeavingTasksWorkspace();
+  const leaving = useLeavingTasksWorkspace() && navigationShell;
   const links = useMemo(
     () => buildNavigationLinks(t, slug, { canManageCycles }),
     [t, slug, canManageCycles]
@@ -72,10 +72,11 @@ export function WorkspaceView({
               >
                 <TaskDialogWrapper
                   isPersonalWorkspace={!!workspace.personal}
+                  navigationShell={navigationShell}
                   routePrefix=""
                   wsId={workspace.id}
                 >
-                  <TaskNavigationBlocker />
+                  {navigationShell && <TaskNavigationBlocker />}
                   {!leaving && (
                     <SettingsDialogHost
                       user={user}

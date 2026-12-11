@@ -85,10 +85,7 @@ import { TaskDialogLoadingShell } from './task-edit-dialog/components/task-dialo
 import { TaskNameInput } from './task-edit-dialog/components/task-name-input';
 import { TaskSprintRow } from './task-edit-dialog/components/task-sprint-row';
 import { TaskSuggestionMenus } from './task-edit-dialog/components/task-suggestion-menus';
-import {
-  EMPTY_TASK_DESCRIPTION_DOC,
-  NAME_UPDATE_DEBOUNCE_MS,
-} from './task-edit-dialog/constants';
+import { EMPTY_TASK_DESCRIPTION_DOC } from './task-edit-dialog/constants';
 import { getTaskDescriptionRecoveryVersion } from './task-edit-dialog/description-reconciliation';
 import {
   buildRecoverableTaskDescriptionVersions,
@@ -114,6 +111,8 @@ import { useTaskDescriptionLiveSync } from './task-edit-dialog/hooks/use-task-de
 import { useTaskDescriptionReceipt } from './task-edit-dialog/hooks/use-task-description-receipt';
 import { useTaskDialogClose } from './task-edit-dialog/hooks/use-task-dialog-close';
 import { useTaskUnsavedEdits } from './task-edit-dialog/hooks/use-task-unsaved-edits';
+import { useTaskNameUpdates } from './task-edit-dialog/hooks/use-task-name-updates';
+import { useTaskNavigationShell } from './task-navigation-shell';
 import { useTaskDialogKeyboardShortcuts } from './task-edit-dialog/hooks/use-task-dialog-keyboard-shortcuts';
 import { useShowTaskIdentifier } from './use-task-display-preferences';
 import { useTaskDialogSettling } from './task-edit-dialog/hooks/use-task-dialog-settling';
@@ -311,6 +310,8 @@ export function TaskEditDialog({
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Navigation-shell save guards; off keeps the original close and save flow.
+  const shell = useTaskNavigationShell();
   const formState = useTaskFormState({
     draftId,
     task,
@@ -318,6 +319,7 @@ export function TaskEditDialog({
     isOpen,
     isCreateMode,
     isSaving,
+    keepDraftOnLeave: shell,
   });
   const showTicketIdentifier = useShowTaskIdentifier();
   const ticketLabel =
@@ -1100,6 +1102,7 @@ export function TaskEditDialog({
     priority: formState.priority,
     selectedListId: formState.selectedListId,
     taskName: task?.name,
+    serializeRenames: shell,
     setEstimationPoints: formState.setEstimationPoints,
     setPriority: formState.setPriority,
     setStartDate: formState.setStartDate,
@@ -1434,32 +1437,12 @@ export function TaskEditDialog({
     [isCreateMode, setEndDate, updateEndDate]
   );
 
-  const updateName = useCallback(
-    (newName: string) => {
-      if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
-      pendingNameRef.current = newName;
-      nameUpdateTimerRef.current = setTimeout(() => {
-        nameUpdateTimerRef.current = null;
-        void saveNameToDatabase(newName).then((saved) => {
-          if (saved && pendingNameRef.current === newName)
-            pendingNameRef.current = null;
-        });
-      }, NAME_UPDATE_DEBOUNCE_MS);
-    },
-    [saveNameToDatabase]
-  );
-
-  // A failed rename keeps the pending name, so the close stays refused.
-  const flushNameUpdate = useCallback(async () => {
-    if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
-    nameUpdateTimerRef.current = null;
-    const pendingName = pendingNameRef.current;
-    if (!pendingName) return true;
-    const saved = await saveNameToDatabase(pendingName);
-    if (saved && pendingNameRef.current === pendingName)
-      pendingNameRef.current = null;
-    return saved;
-  }, [saveNameToDatabase]);
+  const { updateName, flushNameUpdate } = useTaskNameUpdates({
+    shell,
+    saveNameToDatabase,
+    nameUpdateTimerRef,
+    pendingNameRef,
+  });
 
   const { upload: handleImageUpload, cleanUpDiscarded } = useTaskMediaUpload({
     workspaceId: effectiveTaskWsId,
@@ -2005,6 +1988,7 @@ export function TaskEditDialog({
     hasPendingRealtimeDescriptionChanges,
     hasUnsavedDescriptionChanges,
   } = useTaskDescriptionClose({
+    serialize: shell,
     isCreateMode,
     descriptionEditedRef,
     taskId: task?.id,
@@ -2020,16 +2004,19 @@ export function TaskEditDialog({
     setShowDescriptionOverflowWarning,
   });
   const { hasCreateDraftChanges, hasUnsavedEdits } = useTaskUnsavedEdits({
+    enabled: shell,
     isOpen,
     isCreateMode,
     hasUnsavedChanges,
     getFormState: formState.getFormState,
     pendingNameRef,
     hasUnsavedDescriptionChanges,
+    flushEditorPendingRef,
   });
 
   const { handleClose, handleForceClose, handleNavigateBack, handleCloseRef } =
     useTaskDialogClose({
+      shell,
       taskId: task?.id,
       isCreateMode,
       collaborationMode: effectiveCollaborationMode && connected,
@@ -2054,21 +2041,38 @@ export function TaskEditDialog({
       setShowSyncWarning,
     });
 
-  // Create work worth a local draft (a name, description, projects...) asks first.
+  // Create work worth a draft asks first: any draft field with the shell, a
+  // changed named task without it.
   const handleAttemptClose = useCallback(async () => {
-    if (isCreateMode && hasCreateDraftChanges()) {
+    if (
+      isCreateMode &&
+      (shell
+        ? hasCreateDraftChanges()
+        : hasUnsavedChanges && formState.name.trim())
+    ) {
       setShowUnsavedWarning(true);
       return false;
     }
     const closed = await handleClose();
     if (closed && isCreateMode) void cleanUpDiscarded();
     return closed;
-  }, [isCreateMode, hasCreateDraftChanges, handleClose, cleanUpDiscarded]);
+  }, [
+    isCreateMode,
+    shell,
+    hasCreateDraftChanges,
+    hasUnsavedChanges,
+    formState.name,
+    handleClose,
+    cleanUpDiscarded,
+  ]);
+  // The save shortcut's close goes through the same guarded attempt.
+  const attemptCloseRef = useRef(() => {});
+  attemptCloseRef.current = () => void handleAttemptClose();
 
   const handleConfirmCloseWithOverflow = useCallback(async () => {
     closeBlockedByOverflowRef.current = false;
     setShowDescriptionOverflowWarning(false);
-    if (!(await flushNameUpdate())) return;
+    if (!(await flushNameUpdate()) && shell) return;
 
     if (!isCreateMode) {
       clearDraft(draftStorageKey);
@@ -2179,7 +2183,7 @@ export function TaskEditDialog({
     setShowCustomDatePicker: suggestionMenus.setShowCustomDatePicker,
     setCustomDate: suggestionMenus.setCustomDate,
     handleSaveRef,
-    handleCloseRef,
+    handleCloseRef: shell ? attemptCloseRef : handleCloseRef,
     hasUnsavedChangesRef,
     quickDueRef,
     updateEstimationRef,

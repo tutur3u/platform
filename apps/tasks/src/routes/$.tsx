@@ -24,13 +24,19 @@ export const Route = createFileRoute('/$')({
     };
   },
   // No pending component: the router keeps the loaded page mounted while the
-  // next model loads, and `PageTransition` hides its content at once. The
-  // workspace shell (sidebar and top bar) stays mounted; only its content
-  // region shows the destination's skeleton.
+  // next model loads, and `PageTransition` hides its content at once with the
+  // full-page placeholder. With the navigation shell, the workspace shell
+  // (sidebar and top bar) stays mounted and only its content region shows
+  // the destination's skeleton.
   component: function TasksPage() {
     const { model, path, requestStartedAt } = Route.useLoaderData();
     return (
-      <PageTransition loadedPath={path} shell={model.page.kind === 'workspace'}>
+      <PageTransition
+        loadedPath={path}
+        shell={
+          model.page.kind === 'workspace' && model.page.shell.navigationShell
+        }
+      >
         <AppProviders
           locale={model.locale}
           actorId={model.actorId}

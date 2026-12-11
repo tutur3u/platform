@@ -144,9 +144,9 @@ describe('catalog families', () => {
     expect(catalogFamilyCounts()).toEqual({
       'mobile-build': 2,
       'mobile-runtime': 16,
-      runtime: 4,
+      runtime: 5,
       'workspace-secret': 40,
-      total: 62,
+      total: 63,
     });
     expect(
       featureFlagCatalog.flags

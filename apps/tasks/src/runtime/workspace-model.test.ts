@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getRequestWorkspace: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   getWorkspace: vi.fn(),
+  isNavigationShellEnabled: vi.fn(),
   loadBoardSnapshot: vi.fn(),
   readShellProfile: vi.fn(),
   resolveTaskBoardEntrypoint: vi.fn(),
@@ -18,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@tanstack/react-start/server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
+}));
+vi.mock('../lib/navigation-shell/access', () => ({
+  isNavigationShellEnabled: mocks.isNavigationShellEnabled,
 }));
 vi.mock('./shell-profile.server', () => ({
   minimalShellProfile: (actor: { id: string; email?: string | null }) => ({
@@ -109,6 +113,30 @@ describe('workspaceModel', () => {
     });
     mocks.cookies.mockResolvedValue({ get: () => undefined });
     mocks.headers.mockResolvedValue(new Headers());
+    mocks.isNavigationShellEnabled.mockResolvedValue(false);
+  });
+
+  it('carries the navigation shell flag decision for the actor and workspace', async () => {
+    await expect(workspaceModel('personal')).resolves.toMatchObject({
+      navigationShell: false,
+    });
+    expect(mocks.isNavigationShellEnabled).toHaveBeenCalledWith({
+      user,
+      workspaceId: workspace.id,
+    });
+
+    mocks.isNavigationShellEnabled.mockResolvedValueOnce(true);
+    await expect(workspaceModel('personal')).resolves.toMatchObject({
+      navigationShell: true,
+    });
+  });
+
+  it('keeps the navigation shell off when its flag read fails', async () => {
+    mocks.isNavigationShellEnabled.mockRejectedValueOnce(new Error('offline'));
+    await expect(workspaceModel('personal')).resolves.toMatchObject({
+      kind: 'workspace',
+      navigationShell: false,
+    });
   });
 
   it('reads the profile while the workspace guard runs', async () => {

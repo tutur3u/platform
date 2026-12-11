@@ -41,14 +41,14 @@ describe('Tasks URL and loaded model boundary', () => {
     location.pathname = '/ws-a/boards/b';
     rerender(view('/ws-a/boards/a', 'Board A'));
     expect(screen.queryByText('Board A')).toBeNull();
-    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByRole('progressbar')).toBeTruthy();
     expect(unmounts).toBe(1);
     location.pathname = '/ws-b/boards/c';
     rerender(view('/ws-a/boards/b', 'Board B'));
     expect(screen.queryByText('Board B')).toBeNull();
     rerender(view(location.pathname, 'Board C'));
     expect(screen.getByText('Board C')).toBeTruthy();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('allows the matching model again after back navigation', () => {
@@ -188,7 +188,7 @@ describe('TasksPageLoading', () => {
     (pathname) => {
       location.pathname = pathname;
       render(<TasksPageLoading />);
-      expect(screen.getByRole('status').textContent).toContain('Loading');
+      expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeTruthy();
       expect(screen.getByTestId('task-board-header-skeleton')).toBeTruthy();
       expect(screen.getByTestId('kanban-skeleton')).toBeTruthy();
       expect(screen.getByRole('main')).toBeTruthy();

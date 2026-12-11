@@ -100,6 +100,23 @@ describe('task draft recovery', () => {
     expect(result.current.description).toBeNull();
   });
 
+  it('drops a pending draft write on unmount with the navigation shell off', () => {
+    const key = getDraftStorageKey('board-1');
+    const { result, unmount } = renderHook(() =>
+      useTaskFormState({
+        boardId: 'board-1',
+        isOpen: true,
+        isCreateMode: true,
+        isSaving: false,
+      })
+    );
+    act(() => result.current.setName('Typed just before leaving'));
+
+    unmount();
+
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+
   it('keeps the last edit when the editor unmounts before the draft debounce', () => {
     const key = getDraftStorageKey('board-1');
     const { result, unmount } = renderHook(() =>
@@ -108,6 +125,7 @@ describe('task draft recovery', () => {
         isOpen: true,
         isCreateMode: true,
         isSaving: false,
+        keepDraftOnLeave: true,
       })
     );
     act(() => result.current.setName('Typed just before leaving'));
@@ -120,6 +138,26 @@ describe('task draft recovery', () => {
     );
   });
 
+  it('writes a pending draft when the page is hidden', () => {
+    const key = getDraftStorageKey('board-1');
+    const { result } = renderHook(() =>
+      useTaskFormState({
+        boardId: 'board-1',
+        isOpen: true,
+        isCreateMode: true,
+        isSaving: false,
+        keepDraftOnLeave: true,
+      })
+    );
+    act(() => result.current.setName('Typed before reload'));
+
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(JSON.parse(localStorage.getItem(key)!).name).toBe(
+      'Typed before reload'
+    );
+  });
+
   it('never writes a discarded draft back on unmount', () => {
     const key = getDraftStorageKey('board-1');
     const { result, unmount } = renderHook(() =>
@@ -128,6 +166,7 @@ describe('task draft recovery', () => {
         isOpen: true,
         isCreateMode: true,
         isSaving: false,
+        keepDraftOnLeave: true,
       })
     );
     act(() => result.current.setName('Discarded'));

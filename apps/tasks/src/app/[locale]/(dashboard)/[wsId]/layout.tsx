@@ -22,7 +22,6 @@ import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { type ReactNode, Suspense } from 'react';
 import { TasksCommandLauncher } from '@/components/command-center/tasks-command-launcher';
-import { NextTaskNavigationGuard } from '@/components/next-task-navigation-guard';
 import { SettingsDialogHost } from '@/components/settings/settings-dialog-host';
 import { SidebarProvider } from '@/context/sidebar-context';
 import NavbarActions from '../../navbar-actions';
@@ -135,7 +134,6 @@ export default async function Layout({ children, params }: LayoutProps) {
                   routePrefix=""
                   wsId={wsId}
                 >
-                  <NextTaskNavigationGuard />
                   <SettingsDialogHost
                     user={user}
                     workspace={workspace}

@@ -16,6 +16,7 @@ import {
   readWithinBoardBudget,
   withBoardReadBudget,
 } from '../lib/tasks/board-read-budget';
+import { isNavigationShellEnabled } from '../lib/navigation-shell/access';
 import { minimalShellProfile, readShellProfile } from './shell-profile.server';
 
 /** A permission read that did not settle before the deadline. */
@@ -78,9 +79,13 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
   if (!workspace.joined) redirect('/');
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
-  const [routePermissions, profile] = await Promise.all([
+  const [routePermissions, profile, navigationShell] = await Promise.all([
     permissionsPromise,
     profilePromise,
+    // Optional shell behaviour: a stalled or failed read keeps it off.
+    readWithinBoardBudget(signal, () =>
+      isNavigationShellEnabled({ user, workspaceId: workspace.id })
+    ).catch(() => false),
   ]);
   // A route id the permission resolver does not know falls back to the
   // workspace id the guard resolved.
@@ -104,6 +109,7 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
     canManageCycles:
       permissions !== STALLED &&
       !!permissions?.containsPermission('manage_projects'),
+    navigationShell,
   };
 }
 

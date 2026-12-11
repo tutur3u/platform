@@ -4,6 +4,7 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TaskNavigationShellProvider } from '../task-navigation-shell';
 import { TaskDialogActions } from './task-dialog-actions';
 
 vi.mock('next-intl', () => ({
@@ -47,7 +48,33 @@ describe('TaskDialogActions', () => {
     expect(onMoreMenuOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('offers the full page only outside the full task page', () => {
+  it('keeps the full page action on the full task page with the shell off', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/workspace-1/tasks/task-1?task=task-1&taskView=page'
+    );
+    render(
+      <TaskDialogActions
+        boardId="board-1"
+        hasDraft={false}
+        isCreateMode={false}
+        moreMenuOpen
+        onClearDraft={vi.fn()}
+        onClose={vi.fn()}
+        onMoreMenuOpenChange={vi.fn()}
+        onShowDeleteDialog={vi.fn()}
+        taskId="task-1"
+        wsId="workspace-1"
+      />
+    );
+    expect(
+      screen.getByText('ws-task-boards.actions.open_full_page')
+    ).toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('offers the full page only outside the full task page with the shell on', () => {
     const props = {
       boardId: 'board-1',
       hasDraft: false,
@@ -61,7 +88,12 @@ describe('TaskDialogActions', () => {
       wsId: 'workspace-1',
     };
     window.history.replaceState(null, '', '/workspace-1/tasks?task=task-1');
-    const { unmount } = render(<TaskDialogActions {...props} />);
+    const shellOn = (
+      <TaskNavigationShellProvider enabled>
+        <TaskDialogActions {...props} />
+      </TaskNavigationShellProvider>
+    );
+    const { unmount } = render(shellOn);
     expect(
       screen.getByText('ws-task-boards.actions.open_full_page')
     ).toBeInTheDocument();
@@ -72,7 +104,7 @@ describe('TaskDialogActions', () => {
       '',
       '/workspace-1/tasks/task-1?task=task-1&taskView=page'
     );
-    render(<TaskDialogActions {...props} />);
+    render(shellOn);
     expect(
       screen.queryByText('ws-task-boards.actions.open_full_page')
     ).not.toBeInTheDocument();

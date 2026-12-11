@@ -71,11 +71,14 @@ export function forgetTaskUrl({
  * the router does not report arrive through `popstate` or `markUrlSeen`.
  */
 export function useCloseTaskOnNavigation({
+  enabled = true,
   isOpen,
   taskId,
   closeForNavigation,
   onReturn,
 }: {
+  /** Off: the hook observes nothing and `markUrlSeen` does nothing. */
+  enabled?: boolean;
   isOpen: boolean;
   taskId?: string;
   closeForNavigation: () => unknown;
@@ -85,7 +88,12 @@ export function useCloseTaskOnNavigation({
   const routerPathname = usePathname();
   const routerSearch = useSearchParams()?.toString();
   const openUrlRef = useRef<TaskUrlSnapshot | null>(null);
-  const stateRef = useRef({ isOpen, taskId, closeForNavigation, onReturn });
+  const stateRef = useRef({
+    isOpen: enabled && isOpen,
+    taskId,
+    closeForNavigation,
+    onReturn,
+  });
   const closingRef = useRef(false);
 
   const evaluate = useCallback(() => {
@@ -114,17 +122,23 @@ export function useCloseTaskOnNavigation({
   }, []);
 
   useEffect(() => {
-    stateRef.current = { isOpen, taskId, closeForNavigation, onReturn };
+    stateRef.current = {
+      isOpen: enabled && isOpen,
+      taskId,
+      closeForNavigation,
+      onReturn,
+    };
   });
 
   useEffect(() => {
     evaluate();
-  }, [evaluate, isOpen, routerPathname, routerSearch, taskId]);
+  }, [enabled, evaluate, isOpen, routerPathname, routerSearch, taskId]);
 
   useEffect(() => {
+    if (!enabled) return;
     window.addEventListener('popstate', evaluate);
     return () => window.removeEventListener('popstate', evaluate);
-  }, [evaluate]);
+  }, [enabled, evaluate]);
 
   return { markUrlSeen };
 }

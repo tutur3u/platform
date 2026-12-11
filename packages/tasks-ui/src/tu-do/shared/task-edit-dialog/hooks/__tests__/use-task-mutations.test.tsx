@@ -229,4 +229,57 @@ describe('useTaskMutations', () => {
     });
     expect(sourceCacheTask?._localMutationAt).toBeUndefined();
   });
+
+  it('writes a title restored to its original text after an earlier rename', async () => {
+    let finishFirst: (() => void) | undefined;
+    vi.mocked(updateWorkspaceTask)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishFirst = () =>
+              resolve({ task: { ...sourceTask, name: 'Draft title' } });
+          })
+      )
+      .mockResolvedValueOnce({ task: { ...sourceTask, name: 'Overlay task' } });
+
+    const { result } = renderHook(
+      () => useTaskMutations(makeProps({ serializeRenames: true })),
+      { wrapper }
+    );
+
+    let first: Promise<boolean> | undefined;
+    let second: Promise<boolean> | undefined;
+    act(() => {
+      first = result.current.saveNameToDatabase('Draft title');
+      second = result.current.saveNameToDatabase('Overlay task');
+    });
+    // Queued renames start on a later microtask; hold the first in flight.
+    await vi.waitFor(() => expect(finishFirst).toBeDefined());
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      finishFirst?.();
+      await first;
+      await second;
+    });
+
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateWorkspaceTask).mock.calls[1]).toEqual([
+      'source-ws',
+      'task-1',
+      { name: 'Overlay task' },
+    ]);
+    await expect(second).resolves.toBe(true);
+  });
+
+  it('skips a rename back to the opened title with serialized renames off', async () => {
+    const { result } = renderHook(() => useTaskMutations(makeProps()), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Overlay task');
+    });
+
+    expect(updateWorkspaceTask).not.toHaveBeenCalled();
+  });
 });

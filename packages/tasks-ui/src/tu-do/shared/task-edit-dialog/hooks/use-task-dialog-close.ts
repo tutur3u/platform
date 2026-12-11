@@ -27,6 +27,12 @@ export function settleWithin<T>(promise: Promise<T>, ms: number) {
 }
 
 export interface UseTaskDialogCloseProps {
+  /**
+   * The navigation shell's bounded close: a failed rename refuses, saves
+   * time out, and edits made during the saves get another pass. Off, the
+   * close saves once and waits on it.
+   */
+  shell?: boolean;
   taskId?: string;
   isCreateMode: boolean;
   collaborationMode: boolean;
@@ -67,6 +73,7 @@ export interface UseTaskDialogCloseReturn {
  * - Dialog open change handler
  */
 export function useTaskDialogClose({
+  shell = false,
   taskId,
   isCreateMode,
   draftStorageKey,
@@ -123,15 +130,27 @@ export function useTaskDialogClose({
     };
 
     try {
-      const outcome = await settleWithin(
-        saveBeforeClose(),
-        CLOSE_SAVE_TIMEOUT_MS
-      );
-      // The rename failure already showed its error; the name stays editable.
-      if (outcome === 'name') return false;
-      if (outcome !== 'saved') {
-        onCloseBlocked?.();
-        return false;
+      if (!shell) {
+        await flushNameUpdate();
+        if (
+          !isCreateMode &&
+          taskId &&
+          !((await persistTaskDescription?.()) ?? true)
+        ) {
+          onCloseBlocked?.();
+          return false;
+        }
+      } else {
+        const outcome = await settleWithin(
+          saveBeforeClose(),
+          CLOSE_SAVE_TIMEOUT_MS
+        );
+        // The rename failure already showed its error; the name stays editable.
+        if (outcome === 'name') return false;
+        if (outcome !== 'saved') {
+          onCloseBlocked?.();
+          return false;
+        }
       }
 
       if (isCreateMode) {
@@ -148,6 +167,7 @@ export function useTaskDialogClose({
       isClosingRef.current = false;
     }
   }, [
+    shell,
     draftStorageKey,
     collaborationMode,
     isCreateMode,

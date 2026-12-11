@@ -13,6 +13,7 @@ import {
 } from '../utils';
 
 export function useTaskDescriptionClose({
+  serialize = false,
   isCreateMode,
   descriptionEditedRef,
   taskId,
@@ -27,6 +28,8 @@ export function useTaskDescriptionClose({
   persistedDescriptionRef,
   setShowDescriptionOverflowWarning,
 }: {
+  /** Close saves run one at a time (navigation shell). */
+  serialize?: boolean;
   isCreateMode: boolean;
   descriptionEditedRef: RefObject<boolean>;
   taskId?: string;
@@ -139,14 +142,16 @@ export function useTaskDescriptionClose({
     setShowDescriptionOverflowWarning,
   ]);
 
-  // Saves run one at a time and each reads the editor when it starts, so a
-  // save that outlives a close's deadline never lands over a later edit.
+  // Serialized saves run one at a time and each reads the editor when it
+  // starts, so a save that outlives a close's deadline never lands over a
+  // later edit.
   const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const persistTaskDescriptionOnClose = useCallback(() => {
+    if (!serialize) return persistNow();
     const run = saveChainRef.current.then(persistNow);
     saveChainRef.current = run.catch(() => {});
     return run;
-  }, [persistNow]);
+  }, [persistNow, serialize]);
 
   /** Unsaved edits that live sync could still carry (oversized ones cannot). */
   const hasPendingRealtimeDescriptionChanges = useCallback(() => {

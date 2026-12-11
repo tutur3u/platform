@@ -159,13 +159,9 @@ export async function generateStaticParams() {
 ### Loading States
 
 ```typescript
-// apps/tasks/src/app/[locale]/(dashboard)/[wsId]/loading.tsx
-'use client';
-
-// One boundary below the [wsId] layout keeps the sidebar and top bar mounted;
-// only the content region shows a skeleton shaped like the page being opened.
+// app/[locale]/(dashboard)/[wsId]/tasks/loading.tsx
 export default function Loading() {
-  return <TasksContentLoading pathname={usePathname()} />;
+  return <TasksSkeleton />;
 }
 ```
 

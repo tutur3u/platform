@@ -11,14 +11,30 @@ Clicking a task opens it in place, without leaving the page.
 bar gains `?task=<id>` through the history API, so Back closes the preview and
 the link can be shared, but the board does not navigate or remount. A task
 opens as a full page (`?taskView=page`) only from a direct link or the task's
-**More options > Open as full page**, which the full page itself does not show.
-Accounts that saved the retired **Full page** option open the side panel.
-Leaving the task's URL closes it once, wherever the task is open: Back from a
+**More options > Open as full page**. Accounts that saved the retired **Full
+page** option open the side panel.
+
+### Navigation shell (`TASKS_NAVIGATION_SHELL`)
+
+The behaviour below is a dark release behind the `TASKS_NAVIGATION_SHELL`
+runtime flag. It is off by default in every environment and on only where a
+platform rule turns it on: a `staff` rule for verified internal accounts, or a
+`rollout` rule at 0% that allow-lists ttr QA and staff accounts. The native
+Tasks app reads the decision with the workspace model
+(`apps/tasks/src/lib/navigation-shell/access.ts`); a failed or stalled read
+keeps it off. Every other mount of the task dialog (the Web dashboard,
+Calendar and the legacy Next.js Tasks layout) has no decision and always runs
+with it off. Off, the task
+dialog keeps its original close, save, URL and history behaviour, and the
+Tasks app replaces the whole page with a placeholder while the next page
+loads.
+
+With the flag on, the full page does not offer **Open as full page**, and
+leaving the task's URL closes it once, wherever the task is open: Back from a
 preview or a `?task=` link, leaving its full page, navigating to another page,
 or a URL on the same page that names another task. Before a route commits, the
 Tasks app asks the open task, using the router's own source and destination
-(in the native app, links, router calls and Back/Forward; in the Next.js
-build, in-app link clicks). The task runs its usual close while it is still on
+(links, router calls and Back/Forward). The task runs its usual close while it is still on
 screen, so edits are saved first, including edits typed while those saves run.
 When they cannot be saved (a failed rename or description save, a save that
 does not finish within 15 seconds, edits that keep arriving) or a new task
@@ -43,7 +59,18 @@ history entries keep the router's position, so a refused Back or Forward never
 reloads the page. While a workspace switch loads, the old workspace's shell
 stays visible but inert, its settings and command launcher (with their
 shortcuts) are unavailable, and the loading status is announced outside the
-inert shell.
+inert shell. When both the loaded page and the destination render inside the
+workspace shell, the sidebar and top bar stay mounted and only the content
+region shows the destination's skeleton.
+
+Regression coverage: the flag-off suites
+(`packages/tasks-ui/src/tu-do/shared/__tests__/task-dialog-manager.test.tsx`
+and `task-edit-dialog/hooks/__tests__/use-task-dialog-close.test.ts`) run
+unchanged from the release before the shell; the shell suites
+(`task-dialog-manager-navigation.test.tsx`, `use-task-dialog-close.test.ts`,
+`use-task-unsaved-edits.test.tsx`, `use-close-task-on-navigation.test.ts`)
+turn it on explicitly, and `apps/tasks/src/runtime/workspace-model.test.ts`
+covers the flag read.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays

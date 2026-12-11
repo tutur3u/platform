@@ -35,6 +35,7 @@ interface KeptUrl {
  *   again (Back during a save) reopens it.
  */
 export function useTaskDialogDeparture({
+  enabled,
   isOpen,
   taskId,
   requestGuardedClose,
@@ -44,6 +45,8 @@ export function useTaskDialogDeparture({
   handledTaskQueryRef,
   reopenTask,
 }: {
+  /** The navigation shell is on; off, the hook gates and observes nothing. */
+  enabled: boolean;
   isOpen: boolean;
   taskId?: string;
   requestGuardedClose: () => Promise<boolean>;
@@ -134,7 +137,7 @@ export function useTaskDialogDeparture({
     }),
     [confirm, dialogClosingRef]
   );
-  useRegisterTaskLeaveHandler(handler);
+  useRegisterTaskLeaveHandler(enabled ? handler : null);
 
   const onReturn = useCallback(() => {
     const kept = returnUrlRef.current;
@@ -143,6 +146,7 @@ export function useTaskDialogDeparture({
   }, [restoreUrl]);
 
   return useCloseTaskOnNavigation({
+    enabled,
     isOpen,
     taskId,
     closeForNavigation,

@@ -16,6 +16,7 @@ import {
   TaskNavigationGateProvider,
   useConfirmTaskLeave,
 } from '../task-navigation-gate';
+import { TaskNavigationShellProvider } from '../task-navigation-shell';
 
 // The browser URL is the router state: router calls write history, and the
 // navigation hooks re-read it on every write and on popstate.
@@ -190,11 +191,13 @@ async function renderAt(url: string, click = true) {
   });
   const view = render(
     <QueryClientProvider client={queryClient}>
-      <TaskNavigationGateProvider>
-        <TaskDialogProvider>
-          <OpenTask click={click} />
-        </TaskDialogProvider>
-      </TaskNavigationGateProvider>
+      <TaskNavigationShellProvider enabled>
+        <TaskNavigationGateProvider>
+          <TaskDialogProvider>
+            <OpenTask click={click} />
+          </TaskDialogProvider>
+        </TaskNavigationGateProvider>
+      </TaskNavigationShellProvider>
     </QueryClientProvider>
   );
   const isOpen = () => view.getByTestId('open').textContent === 'true';

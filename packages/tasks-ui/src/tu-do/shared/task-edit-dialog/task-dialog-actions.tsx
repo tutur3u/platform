@@ -30,6 +30,7 @@ import {
   isOnTaskFullPage,
   requestOpenTaskFullPage,
 } from '../task-full-page-events';
+import { useTaskNavigationShell } from '../task-navigation-shell';
 import { buildWorkspaceTaskUrl, getTaskLinkPathname } from '../task-url';
 import { withDocumentAppBase } from '../tasks-paths';
 
@@ -85,6 +86,7 @@ export function TaskDialogActions({
 }: TaskDialogActionsProps) {
   const t = useTranslations();
   const tasksHref = useTasksHref();
+  const shell = useTaskNavigationShell();
   const requestGuardedClose =
     useOptionalTaskDialogContext()?.requestGuardedClose;
   const [uncontrolledMoreMenuOpen, setUncontrolledMoreMenuOpen] =
@@ -133,18 +135,23 @@ export function TaskDialogActions({
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               onClick={async () => {
-                setIsMoreMenuOpen(false);
-                // A document load: the task saves and closes first.
-                if (requestGuardedClose && !(await requestGuardedClose()))
-                  return;
                 const boardUrl = `/${wsId}${tasksHref(`/boards/${boardId}`)}`;
+                if (shell) {
+                  setIsMoreMenuOpen(false);
+                  // A document load: the task saves and closes first.
+                  if (requestGuardedClose && !(await requestGuardedClose()))
+                    return;
+                  window.location.href = withDocumentAppBase(boardUrl);
+                  return;
+                }
                 window.location.href = withDocumentAppBase(boardUrl);
+                setIsMoreMenuOpen(false);
               }}
             >
               <ListTodo className="mr-2 h-4 w-4" />
               {t('ws-task-boards.actions.view_board')}
             </DropdownMenuItem>
-            {!isOnTaskFullPage() && (
+            {!(shell && isOnTaskFullPage()) && (
               <DropdownMenuItem
                 onClick={() => {
                   setIsMoreMenuOpen(false);

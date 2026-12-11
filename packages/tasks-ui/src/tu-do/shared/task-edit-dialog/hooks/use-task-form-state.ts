@@ -21,6 +21,11 @@ interface UseTaskFormStateProps {
   isOpen: boolean;
   isCreateMode: boolean;
   isSaving: boolean;
+  /**
+   * Writes a pending draft when the editor unmounts or the page is hidden
+   * (navigation shell). Off, a pending draft write is dropped with the editor.
+   */
+  keepDraftOnLeave?: boolean;
 }
 
 export function useTaskFormState({
@@ -30,6 +35,7 @@ export function useTaskFormState({
   isOpen,
   isCreateMode,
   isSaving,
+  keepDraftOnLeave = false,
 }: UseTaskFormStateProps) {
   // Core form state
   const [name, setName] = useState(task?.name || '');
@@ -87,20 +93,27 @@ export function useTaskFormState({
   const draftStorageKey = getDraftStorageKey(boardId, draftId);
   const skipDraftSaveRef = useRef(false);
   const unmountingRef = useRef(false);
+  /** The scheduled draft write, run early when the page is left. */
+  const pendingDraftSaveRef = useRef<(() => void) | null>(null);
 
   // Declared before the draft save so its cleanup sees the unmount first.
   useEffect(() => {
     unmountingRef.current = false;
+    if (!keepDraftOnLeave) return;
+    const saveNow = () => pendingDraftSaveRef.current?.();
+    window.addEventListener('pagehide', saveNow);
     return () => {
       unmountingRef.current = true;
+      window.removeEventListener('pagehide', saveNow);
     };
-  }, []);
+  }, [keepDraftOnLeave]);
 
   useEffect(
     () =>
       registerPendingTaskDraftSaveCancellation(draftStorageKey, () => {
         if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
         draftSaveTimerRef.current = null;
+        pendingDraftSaveRef.current = null;
         skipDraftSaveRef.current = true;
       }),
     [draftStorageKey]
@@ -262,7 +275,9 @@ export function useTaskFormState({
     if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
 
     const save = () => {
+      if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
       draftSaveTimerRef.current = null;
+      pendingDraftSaveRef.current = null;
       const toSave = {
         ...loadDraft(draftStorageKey),
         name: (name || '').trim(),
@@ -286,8 +301,10 @@ export function useTaskFormState({
       if (!unmountingRef.current) setHasDraft(true);
     };
     draftSaveTimerRef.current = setTimeout(save, DRAFT_SAVE_DEBOUNCE_MS);
+    pendingDraftSaveRef.current = save;
 
     return () => {
+      pendingDraftSaveRef.current = null;
       if (!draftSaveTimerRef.current) return;
       clearTimeout(draftSaveTimerRef.current);
       draftSaveTimerRef.current = null;
@@ -321,6 +338,7 @@ export function useTaskFormState({
   const clearDraftState = useCallback(() => {
     if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
     draftSaveTimerRef.current = null;
+    pendingDraftSaveRef.current = null;
     clearDraft(draftStorageKey);
     setHasDraft(false);
     resetFormState();

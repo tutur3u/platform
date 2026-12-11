@@ -97,7 +97,7 @@ const profile = {
   avatar_url: null,
 } as TasksWorkspaceModel['profile'];
 
-function mount(user: TasksWorkspaceModel['profile']) {
+function mount(user: TasksWorkspaceModel['profile'], navigationShell = false) {
   const model = {
     kind: 'workspace',
     user: { id: 'fictional-user' },
@@ -113,6 +113,7 @@ function mount(user: TasksWorkspaceModel['profile']) {
     behaviorUpdatedAt: null,
     defaultCollapsed: false,
     canManageCycles: false,
+    navigationShell,
   } as unknown as TasksWorkspaceModel;
   const Adapter = withNuqsTestingAdapter({ searchParams: '' });
   render(
@@ -160,15 +161,23 @@ describe('Tasks footer through WorkspaceView and the real user menu', () => {
 });
 
 describe('Workspace shell during a workspace switch', () => {
-  it('gates navigation and drops the workspace overlays and shortcuts while leaving', () => {
+  it('mounts no navigation gate and keeps its overlays with the navigation shell off', () => {
+    leaving.current = true;
     mount(profile);
+    expect(screen.queryByTestId('navigation-blocker')).toBeNull();
+    expect(screen.getByTestId('settings-host')).toBeTruthy();
+    expect(screen.getByTestId('command-launcher')).toBeTruthy();
+  });
+
+  it('gates navigation and drops the workspace overlays and shortcuts while leaving', () => {
+    mount(profile, true);
     expect(screen.getByTestId('navigation-blocker')).toBeTruthy();
     expect(screen.getByTestId('settings-host')).toBeTruthy();
     expect(screen.getByTestId('command-launcher')).toBeTruthy();
     cleanup();
 
     leaving.current = true;
-    mount(profile);
+    mount(profile, true);
     expect(screen.getByTestId('navigation-blocker')).toBeTruthy();
     expect(screen.queryByTestId('settings-host')).toBeNull();
     expect(screen.queryByTestId('command-launcher')).toBeNull();

@@ -41,9 +41,12 @@ const TaskNavigationGateContext = createContext<TaskNavigationGateRefs | null>(
   null
 );
 
-function useRegisterRef<T>(ref: RefObject<T | null> | undefined, value: T) {
+function useRegisterRef<T>(
+  ref: RefObject<T | null> | undefined,
+  value: T | null
+) {
   useEffect(() => {
-    if (!ref) return;
+    if (!ref || value === null) return;
     ref.current = value;
     return () => {
       if (ref.current === value) ref.current = null;
@@ -73,12 +76,12 @@ export function TaskNavigationGateProvider({
 }
 
 /** Registers the open task's leave decision with the nearest gate. */
-export function useRegisterTaskLeaveHandler(handler: TaskLeaveHandler) {
+export function useRegisterTaskLeaveHandler(handler: TaskLeaveHandler | null) {
   useRegisterRef(useContext(TaskNavigationGateContext)?.handler, handler);
 }
 
 /** Registers the open editor's unsaved-edit check with the nearest gate. */
-export function useRegisterTaskUnsavedCheck(check: () => boolean) {
+export function useRegisterTaskUnsavedCheck(check: (() => boolean) | null) {
   useRegisterRef(useContext(TaskNavigationGateContext)?.unsaved, check);
 }
 

@@ -65,7 +65,7 @@ it('hides the resolved board while the real router waits for another workspace',
   await waitFor(() =>
     expect(screen.queryByText('Board /ws-a/boards/a')).toBeNull()
   );
-  expect(screen.getByRole('status')).toBeTruthy();
+  expect(screen.getByRole('progressbar')).toBeTruthy();
   await act(async () => {
     finish?.();
     await navigation;

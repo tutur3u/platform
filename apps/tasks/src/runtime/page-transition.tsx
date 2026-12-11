@@ -1,5 +1,6 @@
 import { useRouterState } from '@tanstack/react-router';
-import { LoadingRegion } from '@tuturuuu/ui/skeleton';
+import { TaskBoardLoadingState } from '@tuturuuu/tasks-ui/tu-do/shared/task-board-loading-state';
+import { LoadingRegion, SkeletonList } from '@tuturuuu/ui/skeleton';
 import en from '../../messages/en.json';
 import vi from '../../messages/vi.json';
 import { createContext, type ReactNode, useContext } from 'react';
@@ -10,6 +11,13 @@ import {
 } from '../components/route-loading/loading-shape';
 import { TasksContentSkeleton } from '../components/route-loading/tasks-content-loading';
 import { appPathname } from './page-path';
+
+/**
+ * Board routes: a board, and the boards and tasks entry points, which open the
+ * last board. The saved board view loads with the board, so the placeholder
+ * uses the default Kanban layout.
+ */
+const BOARD_PATH = /\/(?:boards(?:\/[^/]+)?|tasks)\/?$/;
 
 /**
  * The app-relative path the router is opening while the loaded model still
@@ -34,11 +42,34 @@ function loadingLabel(path: string) {
 }
 
 /**
- * The full-page placeholder for a page without a retained workspace shell
- * (the first workspace page after a shared or sign-in page). It renders
- * outside the locale provider, so it reads the label from the bundles.
+ * The placeholder shown while the next page's model loads. It replaces the
+ * whole workspace shell, so it fills the page without the shell's padding,
+ * and takes the shape of the page being opened instead of a single band.
  */
 export function TasksPageLoading() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const label = loadingLabel(path);
+
+  return (
+    <main aria-busy="true">
+      <div aria-label={label} role="progressbar">
+        {BOARD_PATH.test(path) ? (
+          <TaskBoardLoadingState showHeader />
+        ) : (
+          <SkeletonList className="p-2" rows={6} withTrailing />
+        )}
+      </div>
+    </main>
+  );
+}
+
+/**
+ * With the navigation shell, the full-page placeholder for a page without a
+ * retained workspace shell (the first workspace page after a shared or
+ * sign-in page). It renders outside the locale provider, so it reads the
+ * label from the bundles.
+ */
+export function TasksShellPageLoading() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const label = loadingLabel(path);
   const { pathname } = appPathname(path);
@@ -62,10 +93,12 @@ export function workspaceSegment(path: string) {
 
 /**
  * Pairs the loaded page model with the router location. While the router
- * opens another path, the loaded page content never shows: with `shell` (the
- * loaded model renders the workspace shell) and a destination inside that
- * shell, the shell stays mounted and its content region shows the
- * destination's skeleton; otherwise the whole page is replaced. A shell that
+ * opens another path, the loaded page content never shows. Without `shell`
+ * the whole page is replaced by `TasksPageLoading`. With `shell` (the
+ * navigation shell is on and the loaded model renders the workspace shell)
+ * and a destination inside that shell, the shell stays mounted and its
+ * content region shows the destination's skeleton; otherwise the whole page
+ * is replaced. A shell that
  * still belongs to another workspace is inert until the destination loads, so
  * its links never act on the workspace being left; the shell also drops its
  * overlays and shortcuts (`useLeavingTasksWorkspace`), and the loading status
@@ -84,9 +117,10 @@ export function PageTransition({
     select: (state) => state.location.pathname,
   });
   const pending = requestedPath !== loadedPath;
+  if (!shell) return pending ? <TasksPageLoading /> : children;
   const destination = appPathname(requestedPath).pathname;
-  if (pending && !(shell && rendersInWorkspaceShell(destination))) {
-    return <TasksPageLoading />;
+  if (pending && !rendersInWorkspaceShell(destination)) {
+    return <TasksShellPageLoading />;
   }
   const leavingWorkspace =
     pending && workspaceSegment(loadedPath) !== workspaceSegment(requestedPath);

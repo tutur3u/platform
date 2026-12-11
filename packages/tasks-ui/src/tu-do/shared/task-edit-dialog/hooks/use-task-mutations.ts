@@ -40,6 +40,12 @@ export interface UseTaskMutationsProps {
   priority: TaskPriority | null;
   selectedListId?: string;
   taskName?: string;
+  /**
+   * Renames run one at a time and compare against the last title the server
+   * acknowledged (navigation shell). Off, each rename runs at once and
+   * compares against `taskName`.
+   */
+  serializeRenames?: boolean;
   setEstimationPoints: (value: number | null) => void;
   setPriority: (value: TaskPriority | null) => void;
   setStartDate: (value: Date | undefined) => void;
@@ -106,6 +112,7 @@ export function useTaskMutations({
   priority,
   selectedListId,
   taskName,
+  serializeRenames = false,
   setEstimationPoints,
   setPriority,
   setStartDate,
@@ -472,10 +479,24 @@ export function useTaskMutations({
     ]
   );
 
+  // The title the server last acknowledged for this task. A queued rename
+  // compares against it when it runs: the dialog's task prop keeps the title
+  // it opened with while earlier renames land.
+  const ackedNameRef = useRef({ taskId, propName: taskName, name: taskName });
+  if (
+    ackedNameRef.current.taskId !== taskId ||
+    ackedNameRef.current.propName !== taskName
+  )
+    ackedNameRef.current = { taskId, propName: taskName, name: taskName };
+
   const saveNameNow = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
-      if (!trimmedName || trimmedName === (taskName || '').trim()) return true;
+      const currentName = serializeRenames
+        ? ackedNameRef.current.name
+        : taskName;
+      if (!trimmedName || trimmedName === (currentName || '').trim())
+        return true;
 
       if (isCreateMode || !taskId || taskId === 'new') {
         return true;
@@ -495,6 +516,8 @@ export function useTaskMutations({
           name: trimmedName,
         });
         const updatedName = task.name ?? trimmedName;
+        if (ackedNameRef.current.taskId === taskId)
+          ackedNameRef.current = { ...ackedNameRef.current, name: updatedName };
         patchPropertyInVisibleCaches({ name: updatedName });
         broadcast?.('task:upsert', {
           task: { id: taskId, name: updatedName },
@@ -515,6 +538,7 @@ export function useTaskMutations({
     },
     [
       taskName,
+      serializeRenames,
       wsId,
       taskId,
       isCreateMode,
@@ -527,16 +551,17 @@ export function useTaskMutations({
     ]
   );
 
-  // Renames run one at a time, in order, so a slow earlier rename never
-  // lands after a later one.
+  // Serialized renames run in order, so a slow earlier rename never lands
+  // after a later one.
   const nameSaveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const saveNameToDatabase = useCallback(
     (newName: string): Promise<boolean> => {
+      if (!serializeRenames) return saveNameNow(newName);
       const run = nameSaveChainRef.current.then(() => saveNameNow(newName));
       nameSaveChainRef.current = run.catch(() => {});
       return run;
     },
-    [saveNameNow]
+    [saveNameNow, serializeRenames]
   );
 
   const saveSchedulingSettings = useCallback(

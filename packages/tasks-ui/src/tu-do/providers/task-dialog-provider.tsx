@@ -16,6 +16,7 @@ import {
   useState,
 } from 'react';
 import type { PendingRelationshipType } from '../shared/task-edit-dialog/types/pending-relationship';
+import { useTaskNavigationShell } from '../shared/task-navigation-shell';
 import { taskDetailQuery } from './task-detail-query';
 import type {
   OpenTaskByIdOptions,
@@ -87,6 +88,8 @@ export function TaskDialogProvider({
     (() => boolean | undefined | Promise<boolean | undefined>) | null
   >(null);
   const closeRequestInFlightRef = useRef(false);
+  const shellRef = useRef(false);
+  shellRef.current = useTaskNavigationShell();
 
   // Cursors come from workspace presence (DEV_MODE or PRO+); realtime comes from
   // the task's own workspace, never this context.
@@ -125,15 +128,18 @@ export function TaskDialogProvider({
       return;
     }
 
-    // A URL-driven open whose URL has moved on is stale; it is dropped when
-    // the queue applies, since the URL can move until then.
+    // With the navigation shell, a URL-driven open whose URL has moved on is
+    // dropped when the queue applies, since the URL can move until then.
     const isStale = (queued?: TaskDialogState) =>
       !!queued?.taskOpenRequestId &&
       openRequestIsCurrentRef.current.get(queued.taskOpenRequestId)?.() ===
         false;
+    const shell = shellRef.current;
+    const head = shell ? undefined : queuedDialogStatesRef.current.shift();
+    if (!shell && !head) return;
     queuedOpenTimerRef.current = setTimeout(() => {
       queuedOpenTimerRef.current = null;
-      let nextDialogState = queuedDialogStatesRef.current.shift();
+      let nextDialogState = head ?? queuedDialogStatesRef.current.shift();
       while (isStale(nextDialogState))
         nextDialogState = queuedDialogStatesRef.current.shift();
       if (nextDialogState) setState(nextDialogState);
@@ -152,11 +158,11 @@ export function TaskDialogProvider({
     if (!isDialogOpenRef.current) return true;
     if (closeRequestInFlightRef.current) return false;
     const requestClose = closeRequestHandlerRef.current;
+    closeRequestInFlightRef.current = true;
     if (!requestClose) {
       closeDialog();
       return true;
     }
-    closeRequestInFlightRef.current = true;
     try {
       if ((await requestClose()) !== false) return true;
     } catch (error) {

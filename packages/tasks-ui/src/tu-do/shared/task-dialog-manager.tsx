@@ -28,9 +28,10 @@ import {
   resolveTaskOpenMode,
 } from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
-import { previewEntryState, restoredEntryState } from './task-history-state';
-import { forgetTaskUrl, readTaskUrl } from './use-close-task-on-navigation';
+import { useTaskNavigationShell } from './task-navigation-shell';
+import { readTaskUrl } from './use-close-task-on-navigation';
 import { useTaskDialogDeparture } from './use-task-dialog-departure';
+import { useTaskPreviewUrl } from './use-task-preview-url';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
 
 // The editor (TipTap, Yjs, ProseMirror) loads with the first opened task, not
@@ -51,6 +52,7 @@ export function TaskDialogManager({
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const shell = useTaskNavigationShell();
   const locale = useLocale();
   const standaloneTaskId =
     searchParams.get('taskView') === 'page' ? searchParams.get('task') : null;
@@ -110,6 +112,7 @@ export function TaskDialogManager({
   // Declared before the URL effects below so a navigation close detaches the
   // URL before they run in the same commit.
   const { markUrlSeen } = useTaskDialogDeparture({
+    enabled: shell,
     isOpen: state.isOpen,
     taskId: state.task?.id,
     requestGuardedClose,
@@ -135,7 +138,13 @@ export function TaskDialogManager({
     const leftStandalonePage =
       previousStandaloneTaskIdRef.current && !standaloneTaskId;
     previousStandaloneTaskIdRef.current = standaloneTaskId;
-    if (leftStandalonePage) {
+    // Without the shell, leaving the full page closes it here; with it, the
+    // departure hook owns that close.
+    if (leftStandalonePage && !shell && fullPage && state.isOpen) {
+      triggerClose();
+      return;
+    }
+    if (leftStandalonePage && shell) {
       pageNavigationRef.current = null;
       shownTaskIdRef.current = null;
     }
@@ -145,17 +154,18 @@ export function TaskDialogManager({
     }
     const taskId = state.task?.id;
     if (!fullPage || !taskId || standaloneTaskId === taskId) {
-      if (fullPage && taskId) shownTaskIdRef.current = taskId;
+      if (shell && fullPage && taskId) shownTaskIdRef.current = taskId;
       return;
     }
-    // Only a task change inside the open full page moves its URL; a URL that
-    // moved to another task is the router's destination and stays.
+    // With the shell, only a task change inside the open full page moves its
+    // URL; a URL that moved to another task is the router's destination.
     if (
       !state.boardId ||
       state.isHydratingTask ||
       state.taskLoadError ||
-      urlDetachedRef.current ||
-      standaloneTaskId !== shownTaskIdRef.current ||
+      (shell &&
+        (urlDetachedRef.current ||
+          standaloneTaskId !== shownTaskIdRef.current)) ||
       pageNavigationRef.current === taskId
     )
       return;
@@ -165,12 +175,14 @@ export function TaskDialogManager({
     fullPage,
     getTaskPageTarget,
     router,
+    shell,
     standaloneTaskId,
     state.boardId,
     state.isHydratingTask,
     state.isOpen,
     state.task?.id,
     state.taskLoadError,
+    triggerClose,
   ]);
 
   useEffect(() => {
@@ -186,71 +198,20 @@ export function TaskDialogManager({
       window.removeEventListener(OPEN_TASK_FULL_PAGE_EVENT, openFullPage);
   }, [getTaskPageTarget, router, standaloneTaskId, state.task?.id]);
 
-  // A preview writes its task URL with pushState, not the router, so the page
-  // behind it never navigates.
-  useEffect(() => {
-    if (
-      state.isOpen &&
-      state.fakeTaskUrl &&
-      !fullPage &&
-      state.task?.id &&
-      state.boardId &&
-      !state.isHydratingTask &&
-      !state.taskLoadError
-    ) {
-      if (urlDetachedRef.current) return;
-      const currentPath = `${window.location.pathname}${window.location.search}`;
-      if (!originalPathnameRef.current) {
-        originalPathnameRef.current = currentPath;
-      }
-
-      const effectiveWsId = state.taskWsId || wsId;
-      const taskUrl = buildWorkspaceTaskUrl({
-        boardId: state.boardId,
-        currentPathname: window.location.pathname,
-        taskId: state.task.id,
-        workspaceId: effectiveWsId,
-        isPersonalWorkspace: state.taskWorkspacePersonal ?? isPersonalWorkspace,
-        routePrefix,
-      });
-
-      if (currentPath !== taskUrl) {
-        handledCanonicalTaskQueryRef.current = state.task.id;
-        window.history.pushState(
-          previewEntryState(originalPathnameRef.current),
-          '',
-          taskUrl
-        );
-        hasChangedUrlRef.current = true;
-        markUrlSeen();
-      }
-    } else if (!state.isOpen) {
-      urlDetachedRef.current = false;
-      dialogClosingRef.current = false;
-      if (!hasChangedUrlRef.current || !originalPathnameRef.current) return;
-      // Replaced, so Back goes to the real previous page, not the preview URL.
-      window.history.replaceState(
-        restoredEntryState(),
-        '',
-        originalPathnameRef.current
-      );
-      forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef });
-    }
-  }, [
+  useTaskPreviewUrl({
+    shell,
+    state,
     fullPage,
-    markUrlSeen,
-    state.isHydratingTask,
-    state.taskLoadError,
-    state.isOpen,
-    state.fakeTaskUrl,
-    state.task?.id,
-    state.boardId,
-    state.taskWsId,
-    state.taskWorkspacePersonal,
+    wsId,
     isPersonalWorkspace,
     routePrefix,
-    wsId,
-  ]);
+    urlRefs: { hasChangedUrlRef, originalPathnameRef },
+    urlDetachedRef,
+    dialogClosingRef,
+    handledTaskQueryRef: handledCanonicalTaskQueryRef,
+    markUrlSeen,
+    triggerClose,
+  });
 
   const { data: currentUser } = useQuery<TaskDialogCurrentUser>({
     queryKey: ['task-dialog-current-user'],
@@ -399,8 +360,9 @@ export function TaskDialogManager({
     if (state.isOpen && state.task?.id === canonicalTaskId) return;
 
     void (async () => {
-      const opened = await openCanonicalTask(canonicalTaskId, () =>
-        isUrlTask(canonicalTaskId)
+      const opened = await openCanonicalTask(
+        canonicalTaskId,
+        shell ? () => isUrlTask(canonicalTaskId) : undefined
       );
 
       if (!opened) {
@@ -410,7 +372,7 @@ export function TaskDialogManager({
         });
       }
     })();
-  }, [openCanonicalTask, searchParams, state.isOpen, state.task?.id, t]);
+  }, [openCanonicalTask, searchParams, shell, state.isOpen, state.task?.id, t]);
 
   useEffect(() => {
     const legacyTaskId = searchParams.get('openTaskId');
