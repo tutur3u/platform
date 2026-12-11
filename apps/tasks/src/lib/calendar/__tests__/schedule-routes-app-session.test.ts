@@ -70,6 +70,8 @@ vi.mock('@tuturuuu/auth/cli-session', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ADMIN_CLIENT,
   createClient: async () => COOKIE_CLIENT,
+  // createClient isolates every request that carries an app-session token.
+  isAppSessionIsolatedClient: () => mocks.appSessionToken !== null,
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@tuturuuu/utils/abuse-protection', () => ({
