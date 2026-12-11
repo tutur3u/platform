@@ -103,8 +103,11 @@ for explicit reconciliation. Treat renames as a move and redirect decision
 and removals as an explicit archive or unpublish decision. Stable no-op
 retries preserve revisions. Space manager access means a dry run plus digest
 check alone cannot prevent concurrent editing. Use an exclusive write window
-for the pilot. Establish server-side expected-revision checks before allowing
-automated sync to run alongside editors.
+for the pilot. A repeat sync can update changed content when the staged file
+carries the destination page's exported `page_id` and current `revision`.
+Preserve those fields only after reconciling the export with the last-applied
+digest. Use `--overwrite` only for a deliberate, reviewed replacement.
+Archived destinations still require explicit `--unarchive`.
 
 Generate parent-first directories with at most 200 Markdown files per
 invocation. Use explicit slug and parent front matter. Respect the 1,000,000-byte page
@@ -112,8 +115,11 @@ body cap and the CLI's 8 MiB serialized JSON request limit. Preview each
 directory with `ttr wiki import SPACE STAGED_DIR --workspace ROOT_WS_ID --json`.
 Review the complete plan, then repeat with `--apply` on the same immutable
 staging output after target revalidation. Record the per-page receipts and
-reconcile partial results before retrying. The import applies sequentially
-and omits `base_revision`. The database treats identical content as unchanged.
+reconcile partial results before retrying. The import applies sequentially.
+Changed pages without a current exported revision are refused unless you
+choose `--overwrite`. Identical live content reports `unchanged`. An
+exported page that has moved within the destination space is refused at
+its old path, even if that path is vacant.
 Re-export and dry run again to prove convergence.
 [CLI import:160](https://github.com/tutur3u/platform/blob/4e3709499d/packages/sdk/src/cli/wiki.ts#L160-L181),
 [CLI directory and batching:20](https://github.com/tutur3u/platform/blob/4e3709499d/packages/sdk/src/cli/wiki-files.ts#L20-L87),

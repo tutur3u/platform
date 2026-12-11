@@ -5,7 +5,7 @@ import type {
   WikiPutResult,
   WikiWriteProtection,
 } from '@tuturuuu/wiki-core/source';
-import { type WikiSpaceRow, wikiDb } from './db';
+import { type WikiClient, type WikiSpaceRow, wikiDb } from './db';
 import { WikiHttpError } from './http';
 import { putWikiPageWithParents } from './pages';
 import {
@@ -25,11 +25,14 @@ function orderPages(pages: readonly ImportPage[]) {
   );
 }
 
-async function loadImportPages(spaceId: string, pages: readonly ImportPage[]) {
+async function loadImportPages(
+  db: WikiClient,
+  spaceId: string,
+  pages: readonly ImportPage[]
+) {
   const paths = new Set(
     pages.flatMap(({ path }) => [...wikiParentPaths(path), path])
   );
-  const db = await wikiDb();
   const existing: WikiWriteTarget[] = [];
   let batch: string[] = [];
   let batchLength = 0;
@@ -56,10 +59,38 @@ async function loadImportPages(spaceId: string, pages: readonly ImportPage[]) {
   return existing;
 }
 
+async function loadImportSourceIds(
+  db: WikiClient,
+  spaceId: string,
+  pages: readonly ImportPage[],
+  existing: readonly WikiWriteTarget[]
+) {
+  const paths = new Set(existing.map(({ path }) => path));
+  const ids = [
+    ...new Set(
+      pages.flatMap(({ path, base_page_id }) =>
+        !paths.has(path) && base_page_id !== undefined ? [base_page_id] : []
+      )
+    ),
+  ];
+  const found = new Set<string>();
+  for (let offset = 0; offset < ids.length; offset += 80) {
+    const { data, error } = await db
+      .from('wiki_pages')
+      .select('id')
+      .eq('space_id', spaceId)
+      .in('id', ids.slice(offset, offset + 80));
+    if (error) throw error;
+    for (const { id } of data) found.add(id);
+  }
+  return found;
+}
+
 export function planWikiImport(
   ordered: readonly ImportPage[],
   existing: readonly WikiWriteTarget[],
-  protection?: WikiWriteProtection
+  protection?: WikiWriteProtection,
+  sourceIds: ReadonlySet<string> = new Set()
 ): WikiPutResult[] {
   const byPath = new Map(existing.map((page) => [page.path, page]));
   const live = new Set(
@@ -67,6 +98,7 @@ export function planWikiImport(
       .filter((page) => page.archived_at === null)
       .map((page) => page.path)
   );
+  const movedPaths = new Set<string>();
   return ordered.map((page) => {
     const current = byPath.get(page.path);
     const parents = wikiParentPaths(page.path);
@@ -77,7 +109,12 @@ export function planWikiImport(
       revision: current?.revision ?? null,
     };
     const decision = protection
-      ? protectedWikiWriteDecision(page, current, protection)
+      ? protectedWikiWriteDecision(
+          page,
+          current,
+          protection,
+          sourceIds.has(page.base_page_id ?? '')
+        )
       : !current
         ? 'created'
         : current.archived_at === null && wikiContentMatches(page, current)
@@ -87,8 +124,10 @@ export function planWikiImport(
       decision !== 'created' &&
       decision !== 'updated' &&
       decision !== 'unchanged'
-    )
+    ) {
+      if (decision === 'page_mismatch' && !current) movedPaths.add(page.path);
       return { ...result, status: 'conflict', reason: decision };
+    }
     // Creating or restoring a page requires a live parent.
     if (
       (!current || current.archived_at !== null) &&
@@ -97,6 +136,7 @@ export function planWikiImport(
     ) {
       if (
         !page.create_parents ||
+        parents.some((ancestor) => movedPaths.has(ancestor)) ||
         parents.some((ancestor) => byPath.has(ancestor) && !live.has(ancestor))
       ) {
         return { ...result, status: 'parent_missing' };
@@ -115,25 +155,31 @@ export async function importWikiPages(
 ) {
   const ordered = orderPages(input.pages);
   if (input.dry_run !== false) {
+    const db = await wikiDb();
+    const existing = await loadImportPages(db, space.id, ordered);
+    const sourceIds = input.protection
+      ? await loadImportSourceIds(db, space.id, ordered, existing)
+      : undefined;
     return {
       dry_run: true,
-      pages: planWikiImport(
-        ordered,
-        await loadImportPages(space.id, ordered),
-        input.protection
-      ),
+      pages: planWikiImport(ordered, existing, input.protection, sourceIds),
     };
   }
 
   const results: WikiPutResult[] = [];
+  const movedPaths = new Set<string>();
   for (const page of ordered) {
-    results.push(
-      await putWikiPageWithParents(
-        space,
-        { ...page, protection: input.protection },
-        actorId
-      )
+    const createParents =
+      page.create_parents &&
+      !wikiParentPaths(page.path).some((ancestor) => movedPaths.has(ancestor));
+    const result = await putWikiPageWithParents(
+      space,
+      { ...page, create_parents: createParents, protection: input.protection },
+      actorId
     );
+    if (result.reason === 'page_mismatch' && result.page_id === null)
+      movedPaths.add(page.path);
+    results.push(result);
   }
   return { dry_run: false, pages: results };
 }

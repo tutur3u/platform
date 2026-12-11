@@ -8,6 +8,7 @@ import {
   setWikiFixture,
   wikiFixtureMocks,
 } from './_wiki-route-test-fixtures';
+import { PUT as putPage } from './spaces/[space]/pages/route';
 import { POST as importPages } from './spaces/[space]/import/route';
 
 const mocks = wikiFixtureMocks();
@@ -30,12 +31,12 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-async function submit(input: object, flags = protection) {
+async function submit(input: object, flags = protection, dryRun = false) {
   const response = await importPages(
     request('spaces/guide/import', {
       method: 'POST',
       body: {
-        dry_run: false,
+        dry_run: dryRun,
         protection: flags,
         pages: [{ ...defaultPut, ...input }],
       },
@@ -60,6 +61,15 @@ function mockSaves(initial: StoredPage[] = [], synchronizeReads = false) {
     const { pathname, searchParams } = new URL(String(raw));
     if (pathname.endsWith('/wiki_pages')) {
       expect(searchParams.get('space_id')).toBe('eq.visible');
+      const identity = searchParams.get('id');
+      if (identity) {
+        const ids = identity.startsWith('in.(')
+          ? identity.slice(4, -1).split(',')
+          : [identity.slice(3)];
+        return Response.json(
+          [...rows.values()].filter((row) => ids.includes(row.id))
+        );
+      }
       const filter = searchParams.get('path') ?? '';
       const paths = filter.startsWith('in.(')
         ? filter.slice(4, -1).split(',')
@@ -203,4 +213,58 @@ it('creates a missing ancestor with create-only, then retries the child with cre
     }))
   );
   expect(rows.get('parent')?.body_md).toBe('');
+});
+
+const exportedId = 'd9dabae2-d044-4632-90bf-5886a452cdfe';
+const exported = { base_page_id: exportedId, base_revision: page.revision };
+
+it.each([null, created])(
+  'refuses moved exports in preview, import, and put (archive timestamp %s)',
+  async (archived_at) => {
+    const { saves } = mockSaves([
+      { ...page, id: exportedId, path: 'new-path', archived_at },
+    ]);
+    const input = {
+      ...exported,
+      path: 'old-parent/child',
+      create_parents: true,
+    };
+    for (const dryRun of [true, false])
+      await expect(submit(input, protection, dryRun)).resolves.toMatchObject({
+        pages: [
+          { path: input.path, status: 'conflict', reason: 'page_mismatch' },
+        ],
+      });
+    const response = await putPage(
+      request('spaces/guide/pages', {
+        method: 'PUT',
+        body: { ...defaultPut, ...input, protection },
+      }),
+      context()
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toMatchObject({
+      reason: 'page_mismatch',
+    });
+    expect(saves).toEqual([]);
+  }
+);
+
+it('refuses a changed existing page backed by a different exported ID', async () => {
+  const { saves } = mockSaves([page]);
+  await expect(
+    submit({ ...exported, body: 'foreign edit' })
+  ).resolves.toMatchObject({
+    pages: [{ status: 'conflict', reason: 'page_mismatch' }],
+  });
+  expect(saves).toEqual([]);
+});
+
+it('allows exported identities to be imported into a fresh space', async () => {
+  const { saves } = mockSaves();
+  for (const dryRun of [true, false])
+    await expect(submit(exported, protection, dryRun)).resolves.toMatchObject({
+      pages: [{ status: 'created' }],
+    });
+  expect(saves).toEqual([{ path: page.path, base: null, createOnly: true }]);
 });

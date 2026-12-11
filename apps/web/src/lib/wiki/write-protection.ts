@@ -54,9 +54,11 @@ type WriteDecision = 'created' | 'updated' | 'unchanged' | WikiPutRefusal;
 export function protectedWikiWriteDecision(
   input: WikiPagePut,
   current: WikiWriteTarget | undefined,
-  protection: WikiWriteProtection
+  protection: WikiWriteProtection,
+  sourceExists = false
 ): WriteDecision {
   if (!current) {
+    if (sourceExists) return 'page_mismatch';
     return input.base_revision !== undefined &&
       input.base_page_id === undefined &&
       !protection.overwrite
