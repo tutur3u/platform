@@ -5,7 +5,10 @@ import {
   resolveTaskBoardAccess,
   type TaskBoardGuestPermission,
 } from '@tuturuuu/tasks-api/server/board-access';
-import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
+import {
+  normalizeWorkspaceId,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -135,21 +138,54 @@ async function requireBoardShareManager({
   return { boardId: access.boardId, sbAdmin, wsId: access.wsId } as const;
 }
 
-function serializeShare(row: ShareRow) {
+/**
+ * The accounts among `userIds` that are members of the board's workspace.
+ * Recipients are addressable by account only when they share the workspace;
+ * a failed lookup counts as not a member.
+ */
+async function loadWorkspaceMemberIds(
+  manager: BoardShareManager,
+  userIds: Array<string | null | undefined>
+) {
+  const candidates = [
+    ...new Set(userIds.filter((id): id is string => Boolean(id))),
+  ];
+  const checks = await Promise.all(
+    candidates.map(async (userId) => {
+      const membership = await verifyWorkspaceMembershipType({
+        wsId: manager.wsId,
+        userId,
+        supabase: manager.sbAdmin,
+      });
+      return membership.ok ? userId : null;
+    })
+  );
+  return new Set(checks.filter((id): id is string => id !== null));
+}
+
+/**
+ * Only a workspace member's account id and profile are ever returned. Any
+ * other share, including a stored row that holds another account's id, is
+ * shown by its email address alone.
+ */
+function serializeShare(row: ShareRow, memberIds: ReadonlySet<string>) {
+  const addressable =
+    !!row.shared_with_user_id && memberIds.has(row.shared_with_user_id);
   return {
     id: row.id,
     email: row.shared_with_email ?? null,
-    user_id: row.shared_with_user_id ?? null,
+    user_id: addressable ? (row.shared_with_user_id ?? null) : null,
     permission: row.permission,
     created_at: row.created_at ?? null,
-    user: row.users
-      ? {
-          id: row.users.id ?? row.shared_with_user_id ?? null,
-          display_name: row.users.display_name ?? null,
-          handle: row.users.handle ?? null,
-          avatar_url: row.users.avatar_url ?? null,
-        }
-      : null,
+    user:
+      addressable && row.users
+        ? {
+            id: row.users.id ?? row.shared_with_user_id ?? null,
+            display_name: row.users.display_name ?? null,
+            handle: row.users.handle ?? null,
+            avatar_url: row.users.avatar_url ?? null,
+          }
+        : null,
   };
 }
 
@@ -179,8 +215,14 @@ export const GET = withSessionAuth<{ wsId: string; boardId: string }>(
         );
       }
 
+      const rows = (data ?? []) as ShareRow[];
+      const memberIds = await loadWorkspaceMemberIds(
+        manager,
+        rows.map((row) => row.shared_with_user_id)
+      );
+
       return NextResponse.json({
-        shares: ((data ?? []) as ShareRow[]).map(serializeShare),
+        shares: rows.map((row) => serializeShare(row, memberIds)),
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -222,13 +264,19 @@ export const POST = withSessionAuth<{ wsId: string; boardId: string }>(
         );
       }
 
+      // An address binds to an account only for a workspace member. Anyone
+      // else becomes an email invite, so the response never reveals whether
+      // the address belongs to an account.
       const { data: targetUser } = await manager.sbAdmin
         .from('user_private_details')
         .select('user_id')
         .eq('email', email)
         .maybeSingle();
-      const targetUserId =
+      const matchedUserId =
         (targetUser as { user_id?: string | null } | null)?.user_id ?? null;
+      const memberIds = await loadWorkspaceMemberIds(manager, [matchedUserId]);
+      const targetUserId =
+        matchedUserId && memberIds.has(matchedUserId) ? matchedUserId : null;
 
       const existingByUser = targetUserId
         ? await findExistingBoardShare(
@@ -287,7 +335,9 @@ export const POST = withSessionAuth<{ wsId: string; boardId: string }>(
         );
       }
 
-      return NextResponse.json({ share: serializeShare(data as ShareRow) });
+      return NextResponse.json({
+        share: serializeShare(data as ShareRow, memberIds),
+      });
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         return NextResponse.json(
@@ -339,7 +389,12 @@ export const PATCH = withSessionAuth<{ wsId: string; boardId: string }>(
         return NextResponse.json({ error: 'Share not found' }, { status: 404 });
       }
 
-      return NextResponse.json({ share: serializeShare(data as ShareRow) });
+      const row = data as ShareRow;
+      const memberIds = await loadWorkspaceMemberIds(manager, [
+        row.shared_with_user_id,
+      ]);
+
+      return NextResponse.json({ share: serializeShare(row, memberIds) });
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         return NextResponse.json(

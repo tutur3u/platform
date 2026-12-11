@@ -390,6 +390,28 @@ cases live in `packages/utils/src/__tests__/template-background-path.test.ts`.
 - **Regression coverage:** `apps/tasks/src/public-pages.test.ts` and
   `packages/auth/src/proxy/mounted-app-auth-public.test.ts`.
 
+## Board share recipients
+
+Scope: `/api/v1/workspaces/[wsId]/task-boards/[boardId]/shares`. The mobile
+board sharing sheet calls it, and `packages/internal-api` exposes the same
+calls as its workspace task board share helpers.
+
+- `POST` binds an email address to an account only when that account is a
+  member of the board's workspace. Any other address is stored as an email
+  invite with no account id, whether or not it belongs to an account. The
+  invitee reaches the board through the confirmed Auth email match described
+  under Recipient identity.
+- Responses from `GET`, `POST` and `PATCH` return `user_id` and the `user`
+  profile only for a current member of the board's workspace. Any other share,
+  including a stored row that holds another account's id, shows its email
+  address alone. Sharing the same address again clears a stored non-member id.
+- The response for a registered non-member matches the response for an
+  address with no account.
+
+Default: email invites for everyone outside the board's workspace.
+Exceptions: none. Regression coverage:
+`apps/tasks/src/app/api/v1/workspaces/[wsId]/task-boards/[boardId]/shares/route.recipient.test.ts`.
+
 ## Board And List Name Uniqueness
 
 - Active and archived task board names are unique per workspace using `lower(btrim(name))`; only trashed boards with `deleted_at` set release the name.
