@@ -124,6 +124,45 @@ describe('useTaskNameUpdates', () => {
     expect(server.stored).toEqual(['C']);
   });
 
+  it('awaits an in-flight rename of the pending title without sending it twice', async () => {
+    const server = serialServer();
+    const { result, pendingNameRef } = setup(true, server.save);
+
+    act(() => result.current.updateName('C'));
+    act(() => vi.advanceTimersByTime(NAME_UPDATE_DEBOUNCE_MS));
+    expect(pendingNameRef.current).toBe('C');
+
+    let flushed: Promise<boolean> | undefined;
+    act(() => {
+      flushed = result.current.flushNameUpdate();
+    });
+    await act(() => server.ackNext());
+    await expect(flushed).resolves.toBe(true);
+    expect(server.save).toHaveBeenCalledTimes(1);
+    expect(pendingNameRef.current).toBeNull();
+  });
+
+  it('sends a failed debounced rename again on the next flush', async () => {
+    let firstWrite: Promise<boolean> | undefined;
+    const save = vi.fn((_name: string) => {
+      if (firstWrite) return Promise.resolve(true);
+      firstWrite = Promise.resolve(false);
+      return firstWrite;
+    });
+    const { result, pendingNameRef } = setup(true, save);
+
+    act(() => result.current.updateName('B'));
+    act(() => vi.advanceTimersByTime(NAME_UPDATE_DEBOUNCE_MS));
+    await act(async () => {
+      await firstWrite;
+    });
+    expect(pendingNameRef.current).toBe('B');
+
+    await expect(result.current.flushNameUpdate()).resolves.toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(pendingNameRef.current).toBeNull();
+  });
+
   it('keeps the pending title when its rename fails', async () => {
     const save = vi.fn(async () => false);
     const { result, pendingNameRef } = setup(true, save);
