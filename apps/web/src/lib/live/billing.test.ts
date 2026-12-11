@@ -209,23 +209,26 @@ describe('Live billing service', () => {
       });
     });
 
-    it('fails when the record was not written, so the token is not handed out', async () => {
-      rpc.mockResolvedValue({ data: false, error: null });
-      await expect(
-        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
-      ).rejects.toMatchObject({ code: 'LIVE_TOKEN_MARK_FAILED' });
+    it.each([null, false])('rejects an unconfirmed mark (%s)', async (data) => {
+      rpc.mockResolvedValue({ data, error: null });
 
-      rpc.mockResolvedValue({ data: null, error: { code: '57014' } });
       await expect(
         markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
-      ).rejects.toMatchObject({ code: 'LIVE_TOKEN_MARK_FAILED' });
+      ).rejects.toMatchObject({ code: 'LIVE_TOKEN_MARK_FAILED', status: 500 });
     });
 
-    it('tolerates a schema that does not have the mark function yet', async () => {
-      rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
-      await expect(
-        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
-      ).resolves.toBeUndefined();
-    });
+    it.each(['PGRST202', '42883', '57014'])(
+      'rejects an RPC error (%s)',
+      async (code) => {
+        rpc.mockResolvedValue({ data: null, error: { code } });
+
+        await expect(
+          markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
+        ).rejects.toMatchObject({
+          code: 'LIVE_TOKEN_MARK_FAILED',
+          status: 500,
+        });
+      }
+    );
   });
 });

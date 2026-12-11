@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  releaseMint: vi.fn(),
   reserveLiveMint: vi.fn(),
+  rpc: vi.fn(),
   resolveMobileLiveBillingWorkspace: vi.fn(),
   assistantChatScopeKey: vi.fn((chatId: string) => `assistant:${chatId}`),
-  abortLiveBillingSession: vi.fn(),
   beginLiveBillingSession: vi.fn(),
-  markLiveTokenIssued: vi.fn(),
   buildLiveMiraPrompt: vi.fn(),
   createAdminClient: vi.fn(),
   createClient: vi.fn(),
+  createDashboardLiveRelay: vi.fn(),
   createConstrainedLiveToken: vi.fn(),
   ensureAssistantLiveChat: vi.fn(),
   getWorkspaceTier: vi.fn(),
@@ -88,28 +89,14 @@ vi.mock('@/lib/live/mira-prompt', () => ({
     mocks.buildLiveMiraPrompt(...args),
 }));
 
-vi.mock('@/lib/live/billing', () => ({
-  abortLiveBillingSession: (
-    ...args: Parameters<typeof mocks.abortLiveBillingSession>
-  ) => mocks.abortLiveBillingSession(...args),
-  beginLiveBillingSession: (
-    ...args: Parameters<typeof mocks.beginLiveBillingSession>
-  ) => mocks.beginLiveBillingSession(...args),
-  markLiveTokenIssued: (
-    ...args: Parameters<typeof mocks.markLiveTokenIssued>
-  ) => mocks.markLiveTokenIssued(...args),
-  settleLiveBillingSession: (
-    ...args: Parameters<typeof mocks.settleLiveBillingSession>
-  ) => mocks.settleLiveBillingSession(...args),
-  LiveBillingError: class LiveBillingError extends Error {
-    constructor(
-      message: string,
-      public readonly code: string,
-      public readonly status: number
-    ) {
-      super(message);
-    }
-  },
+vi.mock('@/lib/live/billing', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/live/billing')>()),
+  beginLiveBillingSession: mocks.beginLiveBillingSession,
+  settleLiveBillingSession: mocks.settleLiveBillingSession,
+}));
+
+vi.mock('@/lib/live/dashboard-relay', () => ({
+  createDashboardLiveRelay: mocks.createDashboardLiveRelay,
 }));
 
 vi.mock('@tuturuuu/utils/ai-temp-auth', () => ({
@@ -197,6 +184,7 @@ describe('assistant live token routes', () => {
     vi.clearAllMocks();
     mocks.reserveLiveMint.mockResolvedValue({
       mintId: 'synthetic-mint',
+      release: mocks.releaseMint,
       freeSessionSeconds: 180,
       expiresAt: mintExpiresAt,
       reservedMicroUsd: 110_400,
@@ -208,7 +196,11 @@ describe('assistant live token routes', () => {
     mocks.buildLiveMiraPrompt.mockResolvedValue(
       'Personalized shared Chat prompt'
     );
-    mocks.createAdminClient.mockResolvedValue({ from: vi.fn() });
+    mocks.createAdminClient.mockResolvedValue({
+      from: vi.fn(),
+      schema: vi.fn(() => ({ rpc: mocks.rpc })),
+    });
+    mocks.rpc.mockReset().mockResolvedValue({ data: true, error: null });
     mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
       user: { id: 'user-1', email: 'user@example.com' },
       authError: null,
@@ -390,6 +382,71 @@ describe('assistant live token routes', () => {
       chat: { id: 'chat-1' },
       userId: 'user-1',
     });
+  });
+
+  describe.each(['PGRST202', '42883'])('missing mark RPC (%s)', (code) => {
+    it.each(['dashboard', 'assistant', 'QA relay'] as const)(
+      'withholds the %s token and releases the reservation',
+      async (path) => {
+        const prepare = vi.fn().mockResolvedValue({
+          status: 'ready',
+          token: 'relay-ticket',
+        });
+        if (path === 'QA relay') {
+          mocks.createDashboardLiveRelay.mockReturnValueOnce({
+            baseUrl: 'http://127.0.0.1:8799/live-qa',
+            prepare,
+          });
+        }
+        mocks.rpc
+          .mockResolvedValueOnce({ data: null, error: { code } })
+          .mockResolvedValueOnce({
+            data: [{ success: true, closed: true, billed_credits: 0 }],
+            error: null,
+          });
+
+        const response =
+          path === 'assistant'
+            ? await assistantLiveTokenPOST(
+                postRequest('/api/v1/assistant/live/token', {
+                  wsId: 'personal',
+                  forceFresh: true,
+                })
+              )
+            : await webLiveTokenPOST(
+                postRequest('/api/v1/live/token', {
+                  wsId: 'personal',
+                  creditSource: 'workspace',
+                  ...(path === 'QA relay' ? { transport: 'qa-relay-v1' } : {}),
+                }) as Parameters<typeof webLiveTokenPOST>[0]
+              );
+
+        expect(response.status).toBe(500);
+        expect(await response.json()).toEqual({
+          code: 'LIVE_TOKEN_MARK_FAILED',
+          error: 'Unable to record Live token issuance.',
+        });
+        expect(mocks.createConstrainedLiveToken).toHaveBeenCalledOnce();
+        const rpcParams = {
+          p_live_session_id: '00000000-0000-4000-8000-000000000001',
+          p_user_id: 'user-1',
+        };
+        expect(mocks.rpc.mock.calls).toEqual([
+          ['mark_ai_live_token_issued', rpcParams],
+          ['abort_ai_live_session', rpcParams],
+        ]);
+        expect(mocks.releaseMint).toHaveBeenCalledOnce();
+        if (path === 'QA relay') {
+          expect(prepare).toHaveBeenCalledExactlyOnceWith({
+            model: expect.any(String),
+            token: 'ephemeral-token',
+          });
+          expect(prepare.mock.invocationCallOrder[0]).toBeLessThan(
+            mocks.rpc.mock.invocationCallOrder[0]!
+          );
+        }
+      }
+    );
   });
 
   it('returns stage durations without caching the scoped token', async () => {

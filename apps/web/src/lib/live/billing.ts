@@ -173,7 +173,6 @@ export async function markLiveTokenIssued({
     p_live_session_id: liveSessionId,
     p_user_id: userId,
   });
-  if (isMissingRpc(error)) return;
   if (error || data !== true) {
     console.error('Failed to record Live token issuance', {
       code: error?.code ?? null,
