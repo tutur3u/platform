@@ -15,6 +15,13 @@ import { readCommandConfig } from './command-config';
 import { formatHelp } from './help-format';
 import { render } from './render';
 import {
+  parseWikiAccessCommand,
+  runWikiAccessCommand,
+  type WikiAccessCommand,
+  wikiAccessCommands,
+  wikiAccessFlags,
+} from './wiki-access';
+import {
   chunkWikiImport,
   downloadWikiExport,
   planWikiDirectoryImport,
@@ -29,6 +36,7 @@ export const wikiCommands = [
   'create-space <slug> --title <title> [--visibility workspace|restricted|authenticated|public]',
   'import <space> <dir> [--apply] [--message <message>] [--overwrite] [--unarchive]',
   'export <space> <out-dir>',
+  ...wikiAccessCommands,
 ];
 
 function stringFlag(flags: Record<string, FlagValue>, name: string) {
@@ -158,10 +166,11 @@ export async function runWikiCommand({
 }: {
   client: TuturuuuUserClient;
   workspaceId: string;
-  command: ReturnType<typeof parseWikiCommand>;
+  command: ReturnType<typeof parseWikiCommand> | WikiAccessCommand;
   json: boolean;
 }) {
-  const wiki = workspaceWiki(workspaceId, client.getClientOptions());
+  const options = client.getClientOptions();
+  const wiki = workspaceWiki(workspaceId, options);
 
   switch (command.action) {
     case 'spaces':
@@ -239,6 +248,11 @@ export async function runWikiCommand({
       );
       return render({ directory: command.directory, files }, { json });
     }
+    default:
+      return runWikiAccessCommand(wiki, command, {
+        baseUrl: options.baseUrl ?? 'https://tuturuuu.com',
+        json,
+      });
   }
 }
 
@@ -260,6 +274,7 @@ const wikiFlags = new Set([
   'visibility',
   'workspace',
   'ws',
+  ...wikiAccessFlags,
 ]);
 
 export async function runWikiCli(argv: string[]) {
@@ -287,7 +302,9 @@ export async function runWikiCli(argv: string[]) {
     );
     return;
   }
-  const command = parseWikiCommand(positionals, flags);
+  const command =
+    parseWikiAccessCommand(positionals, flags) ??
+    parseWikiCommand(positionals, flags);
   const config = await readCommandConfig(flags);
   const workspaceId =
     stringFlag(flags, 'workspace') ??

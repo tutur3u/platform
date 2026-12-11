@@ -92,6 +92,7 @@ export interface WikiSpaceCreate {
 
 export type WikiSpaceUpdate = Partial<Omit<WikiSpaceCreate, 'slug'>> & {
   share_link?: boolean | undefined;
+  share_link_if_missing?: true | undefined;
 };
 
 export type WikiActivityPage = WikiPageSummary & { space_slug: string };

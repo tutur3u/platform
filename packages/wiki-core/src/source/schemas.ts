@@ -62,8 +62,13 @@ export const wikiSpaceUpdateSchema = z
     visibility: wikiSourceVisibilitySchema.optional(),
     /** true issues a new share token (revoking the old link); false clears it. */
     share_link: z.boolean().optional(),
+    share_link_if_missing: z.literal(true).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, 'Nothing to update');
+  .refine((value) => Object.keys(value).length > 0, 'Nothing to update')
+  .refine(
+    (value) => !value.share_link_if_missing || value.share_link === true,
+    'share_link_if_missing requires share_link'
+  );
 
 export const wikiSpaceMemberSchema = z.strictObject({
   user_id: z.uuid(),

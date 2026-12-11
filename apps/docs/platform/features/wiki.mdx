@@ -189,6 +189,18 @@ Import previews show each refused path and its reason. An apply that
 encounters a refusal exits nonzero. The deployed Wiki API must support
 protected requests before you use the updated CLI.
 
+Use `ttr wiki share status <space>`, `share on <space>` or
+`share off <space>` to manage a share link. The space must be public to
+issue a link. Pass `--replace` to revoke and replace an existing link.
+Status and creation mask the link unless you pass `--show-link`.
+
+Use `ttr wiki visibility <space> <workspace|restricted|authenticated|public>`
+to set the audience. Setting `authenticated` or `public` requires `--yes`.
+Use `ttr wiki members <space>` to list grants,
+`ttr wiki members set <space> <user-id> --role viewer|editor|admin` to set
+a grant, and `ttr wiki members remove <space> <user-id>` to remove one.
+These commands use your session and require space management access.
+
 The CLI sends its `ttr_app_` app-session bearer. The Wiki API reads that
 token only from the `Authorization` header and verifies it for the CLI target
 app with the `cli:access` scope. A `wiki`-audience app session may arrive as a
