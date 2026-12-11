@@ -19,7 +19,7 @@ import {
   row,
   seed,
   send,
-  setFlagRows,
+  setFlag,
   ws,
   actor,
 } from './email-blacklist-appeals-fixture.mjs';
@@ -28,8 +28,6 @@ const pending = 'pending@example.com';
 const historyOnly = 'history-only@example.com';
 const early = '2026-01-01T00:00:00Z';
 const late = '2026-01-02T00:00:00Z';
-const lowId = '00000000-0000-4000-8000-0000000000a1';
-const highId = '00000000-0000-4000-8000-0000000000a2';
 
 const addBounce = (db, address, eventType, bounceType, age) =>
   db.query(
@@ -81,43 +79,38 @@ const reportGrant = (db) =>
     email,
   ]);
 
+// Only the flag row the feature wrote decides. A row that predates the flag
+// migration is never read as the flag, whatever its value or age.
 const flagCases = [
   {
-    name: 'an older true row and a newer false row',
-    rows: [
-      { id: highId, value: 'true', createdAt: early },
-      { id: lowId, value: 'false', createdAt: late },
-    ],
+    name: 'a false flag row beside an earlier true row',
+    flag: { value: 'false', legacy: [{ value: 'true', createdAt: early }] },
     enabled: false,
   },
   {
-    name: 'an older false row and a newer true row',
-    rows: [
-      { id: highId, value: 'false', createdAt: early },
-      { id: lowId, value: 'true', createdAt: late },
-    ],
+    name: 'a true flag row beside a later false row',
+    flag: { value: 'true', legacy: [{ value: 'false', createdAt: late }] },
     enabled: true,
   },
   {
-    name: 'a same-time tie where the higher id is false',
-    rows: [
-      { id: lowId, value: 'true', createdAt: early },
-      { id: highId, value: 'false', createdAt: early },
-    ],
+    name: 'only an earlier true row',
+    flag: { legacy: [{ value: 'true', createdAt: early }] },
     enabled: false,
   },
   {
-    name: 'a same-time tie where the higher id is true',
-    rows: [
-      { id: lowId, value: 'false', createdAt: early },
-      { id: highId, value: 'true', createdAt: early },
-    ],
+    name: 'only an earlier non-boolean row',
+    flag: { legacy: [{ value: 'yes', createdAt: early }] },
+    enabled: false,
+  },
+  {
+    name: 'a true flag row',
+    flag: { value: 'true' },
     enabled: true,
   },
 ];
 
 for (const scenario of flagCases) {
-  test(`the newest flag row decides every SQL check: ${scenario.name}`, async () => {
+  test(`the flag row decides every SQL check: ${scenario.name}`, async () => {
     const db = await fixture();
     try {
       const { dispatching } = await grantAndDispatch(db);
@@ -126,7 +119,7 @@ for (const scenario of flagCases) {
         [ws, historyOnly]
       );
       await addBounce(db, historyOnly, 'bounce', 'hard', '1 hour');
-      await setFlagRows(db, scenario.rows);
+      await setFlag(db, scenario.flag);
 
       assert.equal(await statusOf(db, historyOnly), scenario.enabled);
       assert.equal(
@@ -140,7 +133,7 @@ for (const scenario of flagCases) {
   });
 }
 
-test('the newest flag row decides bootstrap, delivery claim and confirmation', async () => {
+test('the flag row decides bootstrap, delivery claim and confirmation', async () => {
   const db = await fixture();
   try {
     await seed(db);
@@ -151,7 +144,7 @@ test('the newest flag row decides bootstrap, delivery claim and confirmation', a
     await bootstrap(db, verifying.id);
     await seed(db, 'waiting@example.com');
     const waiting = await request(db, 'waiting@example.com', 'waiting-token');
-    await setFlagRows(db, flagCases[0].rows);
+    await setFlag(db, flagCases[0].flag);
 
     assert.equal((await confirm(db, sent.id)).status, 'unavailable');
     assert.equal((await claim(db, verifying.id)).status, 'invalid');
@@ -417,6 +410,15 @@ test('the named dispatch keeps its binding outside the recent history', async ()
     assert.ok(!(await sets(null)).includes(binding.configuration_set));
     assert.ok(!(await sets(randomUUID())).includes(binding.configuration_set));
     assert.ok((await sets(dispatch_id)).includes(binding.configuration_set));
+    // The named dispatch's binding is marked, so feedback records against it.
+    const marked = (
+      await result(
+        db,
+        'SELECT public.email_appeal_feedback_bindings($1) result',
+        [dispatch_id]
+      )
+    ).filter((item) => item.named_dispatch);
+    assert.deepEqual(marked, [{ ...binding, named_dispatch: true }]);
   } finally {
     await db.close();
   }

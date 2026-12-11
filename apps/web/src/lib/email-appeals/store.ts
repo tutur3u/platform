@@ -68,7 +68,12 @@ type AppealRpcSchema = {
         Returns: Json;
       };
       email_appeal_mark_delivery: {
-        Args: { p_id: string; p_outcome: string; p_message_id: string | null };
+        Args: {
+          p_id: string;
+          p_outcome: string;
+          p_message_id: string | null;
+          p_token_hash?: string;
+        };
         Returns: Json;
       };
       email_appeal_preview: {
@@ -94,6 +99,14 @@ function storeError(error: { message: string; code?: string }): AppealError {
     return new AppealError('transport_unavailable');
   if (error.code === '42501') return new AppealError('forbidden');
   return new AppealError('store_unavailable');
+}
+
+/**
+ * A SQLSTATE means PostgreSQL raised it, so the transaction rolled back. A
+ * transport failure or PostgREST's own error leaves the outcome unknown.
+ */
+function databaseAnswered(error: { code?: string }) {
+  return /^[0-9A-Z]{5}$/.test(error.code ?? '');
 }
 
 export async function createAppealStore(
@@ -143,14 +156,21 @@ export async function createAppealStore(
       if (error) throw storeError(error);
     },
     async reblockClaim(input) {
-      const { error } = await admin.rpc('email_appeal_reblock_claim', {
-        p_id: input.id,
-        p_actor_id: input.actorId,
-        p_token_hash: input.tokenHash,
-        p_generation: input.generation,
-        p_status_json: input.status,
-      });
-      if (error) throw storeError(error);
+      try {
+        const { error } = await admin.rpc('email_appeal_reblock_claim', {
+          p_id: input.id,
+          p_actor_id: input.actorId,
+          p_token_hash: input.tokenHash,
+          p_generation: input.generation,
+          p_status_json: input.status,
+        });
+        if (!error) return { outcome: 'ended' };
+        return databaseAnswered(error)
+          ? { outcome: 'rolled_back', error: storeError(error) }
+          : { outcome: 'unknown' };
+      } catch {
+        return { outcome: 'unknown' };
+      }
     },
     async claimDelivery(id, binding, providerGeneration) {
       const { data, error } = await admin.rpc('email_appeal_claim_delivery', {
@@ -172,11 +192,12 @@ export async function createAppealStore(
       if (error) throw storeError(error);
       return data;
     },
-    async markDelivery(id, outcome, messageId) {
+    async markDelivery(id, outcome, messageId, tokenHash) {
       const { data, error } = await admin.rpc('email_appeal_mark_delivery', {
         p_id: id,
         p_outcome: outcome,
         p_message_id: messageId ?? null,
+        ...(tokenHash ? { p_token_hash: tokenHash } : {}),
       });
       if (error) throw storeError(error);
       return data;

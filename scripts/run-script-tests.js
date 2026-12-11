@@ -30,6 +30,8 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
   'apps/database/scripts/atomic-file.test.mjs',
   'apps/database/scripts/confirm-reset.test.mjs',
   'apps/database/scripts/email-blacklist-appeals.test.mjs',
+  'apps/database/scripts/email-blacklist-appeals-cooldown.test.mjs',
+  'apps/database/scripts/email-blacklist-appeals-flag.test.mjs',
   'apps/database/scripts/email-blacklist-appeals-feedback.test.mjs',
   'apps/database/scripts/email-blacklist-appeals-guards.test.mjs',
   'apps/database/scripts/email-blacklist-appeals-review.test.mjs',

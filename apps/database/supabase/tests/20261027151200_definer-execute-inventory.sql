@@ -567,18 +567,20 @@ INSERT INTO definer_added_later VALUES
   -- protects private.workspace_ai_provider_key_save_attempts and private.workspace_secret_payloads without granting table access.
   ('public.begin_workspace_ai_provider_key_save(uuid,uuid)'),
   ('public.get_workspace_ai_provider_key_payload(uuid,text)'),
+  -- apps/database/supabase/migrations/20261211000000_email_blacklist_appeals_flag.sql
+  -- Service-role read of the appeal flag row recorded by that migration.
+  ('public.email_appeal_is_enabled(uuid)'),
   -- apps/database/supabase/migrations/20261211000100_email_blacklist_appeals.sql
   ('public.email_appeal_list(uuid,uuid,text,integer,integer)'),
   ('public.email_appeal_request(uuid,uuid,text,text,text)'),
   ('public.email_appeal_claim_delivery(uuid,jsonb,text)'),
-  ('public.email_appeal_mark_delivery(uuid,text,text)'),
+  ('public.email_appeal_mark_delivery(uuid,text,text,text)'),
   ('public.email_appeal_confirm(text,jsonb)'),
   ('public.email_appeal_preview(text,jsonb)'),
   ('public.email_appeal_block_statuses(uuid,text[])'),
   ('public.email_appeal_recipient_view(uuid,uuid)'),
   ('public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb)'),
   ('public.email_appeal_transport_binding()'),
-  ('public.email_appeal_is_enabled(uuid)'),
   ('public.email_appeal_feedback_bindings(uuid)'),
   ('public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb)'),
   ('public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean)'),

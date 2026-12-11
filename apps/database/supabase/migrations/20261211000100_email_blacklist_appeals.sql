@@ -146,25 +146,6 @@ AS $$ SELECT EXISTS (SELECT 1 FROM public.workspace_users WHERE ws_id = p_ws_id 
   OR EXISTS (SELECT 1 FROM public.email_audit a WHERE a.ws_id = p_ws_id AND p_email = ANY(
     ARRAY(SELECT lower(btrim(e)) FROM unnest(a.to_addresses || a.cc_addresses || a.bcc_addresses) e))) $$;
 
--- As a credential this flag would be stored encrypted and read as off. It is never
--- returned to a client: an earlier row under this name may hold anything.
--- Rollback precondition: no config value has been written for this name. Run the
--- rollback together with the revert of the code that registers it.
-INSERT INTO private.workspace_secret_name_tiers (priority, kind, match, tier, client_visible, value_type)
-VALUES (360, 'exact', 'email_blacklist_appeals', 'config', false, 'boolean');
-
--- A workspace can hold several secrets of one name. The newest row decides, as
--- in the web read, and the id orders rows created at the same instant.
-CREATE FUNCTION private.email_appeal_enabled(p_ws_id uuid) RETURNS boolean
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
-AS $$ SELECT coalesce((SELECT value = 'true' FROM public.workspace_secrets
-  WHERE ws_id = p_ws_id AND name = 'email_blacklist_appeals'
-  ORDER BY created_at DESC, id DESC LIMIT 1),false) $$;
-
--- The web asks the same question, so it cannot disagree with the checks below.
-CREATE FUNCTION public.email_appeal_is_enabled(p_ws_id uuid) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$ SELECT private.email_appeal_enabled(p_ws_id) $$;
-
 -- email_bounce_complaints.bounce_type: 'hard' is a Permanent bounce, 'soft' an
 -- Undetermined bounce (counted toward the soft-bounce threshold) and
 -- 'transient' a Transient bounce, which is recorded but never suppresses.
@@ -232,7 +213,7 @@ $$;
 CREATE FUNCTION public.email_appeal_request(p_ws_id uuid, p_actor_id uuid, p_email text, p_reason text, p_token_hash text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE v_email text := lower(btrim(p_email)); v_suppression jsonb; v_row private.email_blacklist_appeals; v_prior private.email_blacklist_appeals;
+DECLARE v_email text := lower(btrim(p_email)); v_suppression jsonb; v_row private.email_blacklist_appeals;
 BEGIN
   IF NOT private.email_appeal_admin(p_ws_id,p_actor_id) THEN RAISE EXCEPTION 'email_appeal_forbidden' USING ERRCODE = '42501'; END IF;
   IF length(btrim(p_reason)) NOT BETWEEN 10 AND 2000 OR p_token_hash !~ '^[a-f0-9]{64}$' OR p_reason IS NULL OR p_token_hash IS NULL THEN RAISE EXCEPTION 'email_appeal_invalid_request'; END IF;
@@ -241,9 +222,9 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('email-appeal-workspace:' || p_ws_id::text,0));
   v_suppression := private.email_appeal_suppression(v_email,p_ws_id);
   IF v_suppression IS NULL OR NOT (v_suppression->>'appealable')::boolean THEN RAISE EXCEPTION 'email_appeal_not_appealable'; END IF;
-  SELECT * INTO v_prior FROM private.email_blacklist_appeals WHERE email = v_email ORDER BY created_at DESC LIMIT 1;
-  IF v_prior.status IN ('unknown','dispatching') THEN RAISE EXCEPTION 'email_appeal_cooldown'; END IF;
-  IF v_prior.cooldown_until > clock_timestamp() OR (v_prior.status IN ('waiting_recipient','verifying','dispatching','sent') AND v_prior.expires_at > clock_timestamp()) THEN RAISE EXCEPTION 'email_appeal_cooldown'; END IF;
+  -- Every appeal of the address counts: an older one can hold the longer cooldown.
+  IF EXISTS (SELECT 1 FROM private.email_blacklist_appeals WHERE email = v_email AND (status IN ('unknown','dispatching') OR cooldown_until > clock_timestamp()
+    OR (status IN ('waiting_recipient','verifying','sent') AND expires_at > clock_timestamp()))) THEN RAISE EXCEPTION 'email_appeal_cooldown'; END IF;
   IF (SELECT count(*) FROM private.email_blacklist_appeals WHERE ws_id = p_ws_id AND created_at > clock_timestamp() - interval '24 hours') >= 10 THEN RAISE EXCEPTION 'email_appeal_workspace_limit'; END IF;
   IF (SELECT count(*) FROM private.email_blacklist_appeals WHERE email = v_email AND created_at > clock_timestamp() - interval '7 days') >= 3 THEN RAISE EXCEPTION 'email_appeal_address_limit'; END IF;
   -- A first or changed provider status reblocks open appeals, so an appeal
@@ -340,7 +321,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.email_appeal_mark_delivery(p_id uuid,p_outcome text,p_message_id text DEFAULT NULL) RETURNS jsonb
+CREATE FUNCTION public.email_appeal_mark_delivery(p_id uuid,p_outcome text,p_message_id text DEFAULT NULL,p_token_hash text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE v_status text;
@@ -350,7 +331,8 @@ BEGIN
   UPDATE private.email_blacklist_appeals SET status = CASE WHEN status = 'reblocked' AND p_outcome <> 'unknown' THEN status ELSE p_outcome END,
     provider_message_id = coalesce(provider_message_id,p_message_id),
     cooldown_until = CASE WHEN p_outcome = 'sent' THEN cooldown_until ELSE greatest(cooldown_until,clock_timestamp() + interval '48 hours') END
-  WHERE id = p_id AND (provider_message_id IS NULL OR p_message_id IS NULL OR provider_message_id = p_message_id) AND (
+  WHERE id = p_id AND (provider_message_id IS NULL OR p_message_id IS NULL OR provider_message_id = p_message_id)
+    AND (p_token_hash IS NULL OR token_hash = p_token_hash) AND (
     (status = 'dispatching' AND p_outcome IN ('sent','failed','unknown'))
     OR (status = 'reblocked' AND dispatched_at IS NOT NULL AND p_outcome IN ('sent','failed','unknown'))
     OR (status = 'verifying' AND p_outcome IN ('failed','unavailable'))
@@ -427,11 +409,13 @@ CREATE FUNCTION public.email_appeal_transport_binding() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$ SELECT binding FROM private.email_appeal_transport_control WHERE enabled AND provider_policy_approved $$;
 
--- The dispatch a signed notification names adds its binding to the bounded recent ones.
+-- The dispatch a signed notification names adds its binding to the bounded recent
+-- ones, marked named_dispatch so feedback is recorded against exactly that binding.
 CREATE FUNCTION public.email_appeal_feedback_bindings(p_dispatch_id uuid DEFAULT NULL) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
-AS $$ SELECT coalesce(jsonb_agg(value),'[]'::jsonb) FROM (
-  (SELECT value FROM (
+AS $$ SELECT coalesce(jsonb_agg(value || jsonb_build_object('named_dispatch',named) ORDER BY named DESC,value::text),'[]'::jsonb) FROM (
+  SELECT value,bool_or(named) named FROM (
+  (SELECT value,false named FROM (
     SELECT binding value,clock_timestamp() observed_at FROM private.email_appeal_transport_control WHERE provider_policy_approved
     UNION ALL SELECT report_binding,clock_timestamp() FROM private.email_appeal_transport_control WHERE provider_policy_approved AND report_policy_approved
       AND report_binding->>'account_id' = binding->>'account_id' AND report_binding->>'region' = binding->>'region'
@@ -443,9 +427,9 @@ AS $$ SELECT coalesce(jsonb_agg(value),'[]'::jsonb) FROM (
         OR id IN (SELECT appeal_id FROM private.email_blacklist_appeal_events WHERE outcome = 'operator_released'))
     UNION ALL SELECT binding,created_at FROM private.email_appeal_report_dispatches
   ) history WHERE value IS NOT NULL GROUP BY value ORDER BY max(observed_at) DESC,value::text LIMIT 32)
-  UNION SELECT transport_binding FROM private.email_blacklist_appeals WHERE dispatch_id = p_dispatch_id AND dispatched_at IS NOT NULL AND transport_binding IS NOT NULL
-  UNION SELECT binding FROM private.email_appeal_report_dispatches WHERE id = p_dispatch_id
-) bindings $$;
+  UNION ALL SELECT transport_binding,true FROM private.email_blacklist_appeals WHERE dispatch_id = p_dispatch_id AND dispatched_at IS NOT NULL AND transport_binding IS NOT NULL
+  UNION ALL SELECT binding,true FROM private.email_appeal_report_dispatches WHERE id = p_dispatch_id
+) candidates GROUP BY value) bindings $$;
 
 CREATE FUNCTION public.email_appeal_recipient_candidates(p_ws_id uuid,p_actor_id uuid,p_search text DEFAULT '',p_offset integer DEFAULT 0,p_limit integer DEFAULT 25,p_exact boolean DEFAULT false) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -515,7 +499,7 @@ $$;
 CREATE FUNCTION public.email_appeal_reblock_claim(p_id uuid,p_actor_id uuid,p_token_hash text,p_generation text,p_status_json jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
 AS $$
-DECLARE v_row private.email_blacklist_appeals; v_count integer;
+DECLARE v_row private.email_blacklist_appeals; v_count integer; v_cooldown timestamptz;
 BEGIN
   IF p_status_json->>'suppressed' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'email_appeal_invalid_request'; END IF;
   SELECT * INTO v_row FROM private.email_blacklist_appeals WHERE id = p_id;
@@ -526,7 +510,10 @@ BEGIN
   PERFORM id FROM private.email_blacklist_appeals WHERE ws_id = v_row.ws_id AND email = v_row.email AND status IN ('waiting_recipient','verifying','dispatching','sent','confirmed') ORDER BY id FOR UPDATE;
   SELECT * INTO v_row FROM private.email_blacklist_appeals WHERE id = p_id;
   IF v_row.status <> 'verifying' THEN RETURN jsonb_build_object('status',v_row.status); END IF;
+  v_cooldown := v_row.cooldown_until;
   PERFORM public.email_appeal_record_provider_status(v_row.ws_id,p_actor_id,v_row.email,p_status_json);
+  -- A changed observation reblocks through record_provider_status; keep the longer cooldown there too.
+  UPDATE private.email_blacklist_appeals SET cooldown_until = v_cooldown WHERE id = p_id AND status = 'reblocked' AND cooldown_until < v_cooldown;
   SELECT * INTO v_row FROM private.email_blacklist_appeals WHERE id = p_id;
   IF v_row.status = 'verifying' THEN
     SELECT count(*) INTO v_count FROM private.email_blacklist_appeals WHERE email = v_row.email AND status = 'reblocked';
@@ -693,8 +680,8 @@ $$;
 CREATE TRIGGER email_appeal_bounce_reblock AFTER INSERT ON private.email_bounce_complaints FOR EACH ROW EXECUTE FUNCTION private.email_appeal_reblock();
 CREATE TRIGGER email_appeal_blacklist_reblock AFTER INSERT OR UPDATE ON public.email_blacklist FOR EACH ROW EXECUTE FUNCTION private.email_appeal_reblock();
 
-REVOKE ALL ON FUNCTION private.email_appeal_hash(text), private.email_appeal_admin(uuid,uuid), private.email_appeal_recipient(uuid,text), private.email_appeal_suppression(text,uuid), private.email_appeal_reblock(), private.email_appeal_verified_recipient(uuid,text), private.email_appeal_claims_match(private.email_blacklist_appeals,jsonb), private.email_appeal_enabled(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION private.email_appeal_hash(text), private.email_appeal_admin(uuid,uuid), private.email_appeal_recipient(uuid,text), private.email_appeal_suppression(text,uuid), private.email_appeal_reblock(), private.email_appeal_verified_recipient(uuid,text), private.email_appeal_claims_match(private.email_blacklist_appeals,jsonb) FROM PUBLIC, anon, authenticated, service_role;
 -- tuturuuu: no-grant (internal)
-REVOKE ALL ON FUNCTION public.email_appeal_list(uuid,uuid,text,integer,integer), public.email_appeal_request(uuid,uuid,text,text,text), public.email_appeal_claim_delivery(uuid,jsonb,text), public.email_appeal_mark_delivery(uuid,text,text), public.email_appeal_confirm(text,jsonb), public.email_appeal_preview(text,jsonb), public.email_appeal_block_statuses(uuid,text[]), public.email_appeal_recipient_view(uuid,uuid), public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb), public.email_appeal_transport_binding(), public.email_appeal_is_enabled(uuid), public.email_appeal_feedback_bindings(uuid), public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb), public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean), public.email_appeal_record_provider_status(uuid,uuid,text,jsonb), public.email_appeal_report_grant(uuid,text), public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid), public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text), public.email_appeal_mark_report(uuid,text,text), public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb), public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.email_appeal_list(uuid,uuid,text,integer,integer), public.email_appeal_request(uuid,uuid,text,text,text), public.email_appeal_claim_delivery(uuid,jsonb,text), public.email_appeal_mark_delivery(uuid,text,text), public.email_appeal_confirm(text,jsonb), public.email_appeal_preview(text,jsonb), public.email_appeal_block_statuses(uuid,text[]), public.email_appeal_recipient_view(uuid,uuid), public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb), public.email_appeal_transport_binding(), public.email_appeal_is_enabled(uuid), public.email_appeal_feedback_bindings(uuid), public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb), public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean), public.email_appeal_record_provider_status(uuid,uuid,text,jsonb), public.email_appeal_report_grant(uuid,text), public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid), public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text), public.email_appeal_mark_report(uuid,text,text), public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb), public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.email_appeal_list(uuid,uuid,text,integer,integer), public.email_appeal_request(uuid,uuid,text,text,text), public.email_appeal_claim_delivery(uuid,jsonb,text), public.email_appeal_mark_delivery(uuid,text,text,text), public.email_appeal_confirm(text,jsonb), public.email_appeal_preview(text,jsonb), public.email_appeal_block_statuses(uuid,text[]), public.email_appeal_recipient_view(uuid,uuid), public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb), public.email_appeal_transport_binding(), public.email_appeal_feedback_bindings(uuid), public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb), public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean), public.email_appeal_record_provider_status(uuid,uuid,text,jsonb), public.email_appeal_report_grant(uuid,text), public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid), public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text), public.email_appeal_mark_report(uuid,text,text), public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb), public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.email_appeal_list(uuid,uuid,text,integer,integer), public.email_appeal_request(uuid,uuid,text,text,text), public.email_appeal_claim_delivery(uuid,jsonb,text), public.email_appeal_mark_delivery(uuid,text,text,text), public.email_appeal_confirm(text,jsonb), public.email_appeal_preview(text,jsonb), public.email_appeal_block_statuses(uuid,text[]), public.email_appeal_recipient_view(uuid,uuid), public.email_appeal_claim_bootstrap(uuid,uuid,text,jsonb), public.email_appeal_transport_binding(), public.email_appeal_feedback_bindings(uuid), public.email_appeal_reblock_claim(uuid,uuid,text,text,jsonb), public.email_appeal_recipient_candidates(uuid,uuid,text,integer,integer,boolean), public.email_appeal_record_provider_status(uuid,uuid,text,jsonb), public.email_appeal_report_grant(uuid,text), public.email_appeal_authorize_dispatch(uuid,uuid,text,text,text,jsonb,uuid), public.email_appeal_claim_report(uuid,uuid,text,uuid,text,jsonb,text,text), public.email_appeal_mark_report(uuid,text,text), public.email_appeal_authorize_report_dispatch(uuid,uuid,text,text,text,jsonb), public.email_appeal_feedback(text,text,text,text,text,uuid,text,text,uuid,uuid,text,text,text) TO service_role;
 COMMIT;

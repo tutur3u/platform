@@ -64,7 +64,9 @@ function fixture(reason = 'ses_hard_bounce') {
       return { status: 'verifying' };
     }),
     recordProviderStatus: vi.fn(async () => undefined),
-    reblockClaim: vi.fn(async () => undefined),
+    reblockClaim: vi.fn<AppealStore['reblockClaim']>(async () => ({
+      outcome: 'ended',
+    })),
     claimDelivery: vi.fn(async () => {
       if (
         state.status !== 'verifying' ||
@@ -284,6 +286,58 @@ describe('recipient-initiated appeal orchestration', () => {
       expect(f.send).not.toHaveBeenCalled();
     }
   );
+  it('ends a rolled-back reblock under its own token and keeps the original error', async () => {
+    const f = fixture();
+    f.lookup.mockResolvedValue({
+      status: 'blocked',
+      hardBounce: true,
+      accountId: '222222222222',
+      region: 'us-east-1',
+      generation: 'fixture-provider-generation',
+    });
+    const original = new AppealError('store_unavailable');
+    vi.mocked(f.store.reblockClaim).mockResolvedValue({
+      outcome: 'rolled_back',
+      error: original,
+    });
+    vi.mocked(f.store.markDelivery).mockRejectedValue(
+      new AppealError('forbidden')
+    );
+
+    await expect(
+      bootstrapRecipientAppeal(recipient, f.dependencies)
+    ).rejects.toBe(original);
+
+    expect(f.store.reblockClaim).toHaveBeenCalledTimes(1);
+    expect(f.store.markDelivery).toHaveBeenCalledWith(
+      id,
+      'failed',
+      undefined,
+      f.state.hash
+    );
+    expect(f.send).not.toHaveBeenCalled();
+  });
+  it('replays a reblock with a lost response instead of failing the claim', async () => {
+    const f = fixture();
+    f.lookup.mockResolvedValue({
+      status: 'blocked',
+      hardBounce: true,
+      accountId: '222222222222',
+      region: 'us-east-1',
+      generation: 'fixture-provider-generation',
+    });
+    vi.mocked(f.store.reblockClaim)
+      .mockResolvedValueOnce({ outcome: 'unknown' })
+      .mockResolvedValueOnce({ outcome: 'unknown' });
+
+    await expect(
+      bootstrapRecipientAppeal(recipient, f.dependencies)
+    ).rejects.toMatchObject({ code: 'store_unavailable' });
+
+    expect(f.store.reblockClaim).toHaveBeenCalledTimes(2);
+    expect(f.store.markDelivery).not.toHaveBeenCalled();
+    expect(f.send).not.toHaveBeenCalled();
+  });
   it('fails closed when the provider inventory read errors', async () => {
     const f = fixture();
     f.lookup.mockRejectedValue(new Error('outage'));

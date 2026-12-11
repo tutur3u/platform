@@ -26,7 +26,10 @@ export type FeedbackRecord = {
 export type FeedbackBinding = Pick<
   AppealBinding,
   'accountId' | 'region' | 'identity' | 'configurationSet'
->;
+> & {
+  /** The binding stored for the dispatch the signed message names. */
+  namedDispatch?: boolean;
+};
 export type AppealFeedbackDependencies = {
   readBindings(dispatchId: string | null): Promise<readonly FeedbackBinding[]>;
   topics: readonly string[];
@@ -186,7 +189,7 @@ export async function handleAppealFeedback(
     target.emailAddress.toLowerCase() !== destination.toLowerCase()
   )
     return response('invalid', 400);
-  const binding = topicBindings.find((candidate) => {
+  const signedBindings = topicBindings.filter((candidate) => {
     const arnPrefix = `arn:aws:ses:${candidate.region}:${candidate.accountId}:identity/`;
     const senderDomain = candidate.identity.split('@')[1];
     const identityMatches =
@@ -199,6 +202,11 @@ export async function handleAppealFeedback(
       mail.tags['ses:configuration-set'][0] === candidate.configurationSet
     );
   });
+  // Bindings can differ only in the sender's case and pass the checks above
+  // alike; the named dispatch's own binding is the one its record matches.
+  const binding =
+    signedBindings.find((candidate) => candidate.namedDispatch) ??
+    signedBindings[0];
   if (!binding) return response('invalid', 403);
   // Same classes as private.record_ses_notification: 'soft' (Undetermined)
   // revokes consent, 'transient' (Transient) is only recorded.

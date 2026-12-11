@@ -423,6 +423,31 @@ describe('appeal signed feedback boundary', () => {
     );
   });
 
+  it('records against the named dispatch binding when identities differ only in case', async () => {
+    const deps = dependencies();
+    // Both pass the lowercased source and domain-ARN checks; only the named
+    // dispatch's spelling matches the stored dispatch.
+    const competing = { ...binding, identity: 'Confirm@example.org' };
+    deps.readBindings.mockResolvedValue([
+      { ...competing, namedDispatch: false },
+      { ...binding, namedDispatch: true },
+    ]);
+
+    const response = await handleAppealFeedback(request(envelope()), deps);
+
+    expect(response.status).toBe(200);
+    expect(deps.record).toHaveBeenCalledTimes(1);
+    expect(deps.record.mock.calls[0]?.[0]).toMatchObject({
+      identity: binding.identity,
+      configurationSet: binding.configurationSet,
+      accountId,
+      region,
+      dispatchId,
+      wsId,
+      email,
+    });
+  });
+
   it('does not fetch subscription URLs or certificates for subscription confirmation', async () => {
     const deps = dependencies();
     const response = await handleAppealFeedback(

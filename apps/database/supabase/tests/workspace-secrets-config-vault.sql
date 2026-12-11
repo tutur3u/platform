@@ -113,9 +113,11 @@ select is(
      and policyname <> 'workspace_secrets_definer_all'),
   array[
     row('Allow platform admins to manage workspace secrets', 'PERMISSIVE', '{authenticated}')::text,
-    row('account_required_mfa', 'RESTRICTIVE', '{authenticated}')::text
+    row('account_required_mfa', 'RESTRICTIVE', '{authenticated}')::text,
+    -- 20261211000000_email_blacklist_appeals_flag.sql: hides the appeal flag row.
+    row('email_appeal_flag_server_only', 'RESTRICTIVE', '{authenticated}')::text
   ],
-  'public.workspace_secrets keeps exactly its two pre-existing authenticated policies');
+  'public.workspace_secrets keeps exactly its authenticated policies');
 
 -- Dual write ---------------------------------------------------------------------
 

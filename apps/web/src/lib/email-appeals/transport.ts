@@ -64,6 +64,7 @@ export async function readActiveAppealFeedbackBindings(
           region: z.string(),
           identity: z.email(),
           configuration_set: z.string().min(1),
+          named_dispatch: z.boolean().optional(),
         })
       )
       // 32 recent bindings, and those stored for the named dispatch.
@@ -75,6 +76,7 @@ export async function readActiveAppealFeedbackBindings(
       region: row.region,
       identity: row.identity,
       configurationSet: row.configuration_set,
+      namedDispatch: row.named_dispatch === true,
     }));
   } catch {
     return [];

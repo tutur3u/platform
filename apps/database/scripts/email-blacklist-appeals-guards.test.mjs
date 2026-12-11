@@ -494,7 +494,7 @@ test('sending stop retains historical bindings for authenticated late feedback r
       db,
       'SELECT public.email_appeal_feedback_bindings() result'
     );
-    assert.deepEqual(historical, [binding]);
+    assert.deepEqual(historical, [{ ...binding, named_dispatch: false }]);
     assert.equal(
       (await feedback(db, appeal.id, { messageId: 'unrecorded-message' }))
         .status,

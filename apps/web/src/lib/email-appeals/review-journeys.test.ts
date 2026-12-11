@@ -11,6 +11,9 @@ const state = vi.hoisted(() => ({
   verify: vi.fn(),
   rpcCalls: [] as string[],
   restRowCap: 1000,
+  // One injected fault per RPC name: 'rolled_back' fails before the call runs,
+  // 'lost' runs it and then loses the response.
+  faults: new Map<string, 'rolled_back' | 'lost'>(),
 }));
 const sourceBinding = vi.hoisted(() => ({
   grantId: 'reviewed-test',
@@ -29,6 +32,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => {
   const admin = {
     async rpc(name: string, args: Record<string, unknown> = {}) {
       state.rpcCalls.push(name);
+      const fault = state.faults.get(name);
+      state.faults.delete(name);
+      if (fault === 'rolled_back')
+        return {
+          data: null,
+          error: { message: 'canceling statement', code: '57014' },
+        };
       const keys = Object.keys(args);
       const call = keys.map((key, index) => `${key} => $${index + 1}`);
       try {
@@ -36,6 +46,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => {
           `SELECT public.${name}(${call.join(',')}) AS result`,
           keys.map((key) => args[key])
         );
+        if (fault === 'lost')
+          return {
+            data: null,
+            error: { message: 'TypeError: fetch failed', code: '' },
+          };
         return { data: rows[0].result, error: null };
       } catch (error) {
         const { message, code } = error as { message: string; code?: string };
@@ -137,6 +152,7 @@ beforeEach(async () => {
   state.send.mockReset();
   state.verify.mockReset().mockResolvedValue('valid');
   state.restRowCap = 1000;
+  state.faults.clear();
 });
 afterEach(async () => {
   await state.db.close();
@@ -151,23 +167,26 @@ const knownRecipient = (address: string) =>
   );
 
 describe('flag value', () => {
-  const early = '2026-01-01T00:00:00Z';
-  const late = '2026-01-02T00:00:00Z';
-  const lowId = '00000000-0000-4000-8000-0000000000a1';
-  const highId = '00000000-0000-4000-8000-0000000000a2';
-
   it.each([
-    ['older true, newer false', 'true', early, 'false', late, false],
-    ['older false, newer true', 'false', early, 'true', late, true],
-    ['tie, higher id false', 'true', early, 'false', early, false],
-    ['tie, higher id true', 'false', early, 'true', early, true],
+    [
+      'false flag row, earlier true row',
+      { value: 'false', legacy: [{ value: 'true' }] },
+      false,
+    ],
+    [
+      'true flag row, later false row',
+      {
+        value: 'true',
+        legacy: [{ value: 'false', createdAt: '2099-01-01T00:00:00Z' }],
+      },
+      true,
+    ],
+    ['only an earlier true row', { legacy: [{ value: 'true' }] }, false],
+    ['true flag row', { value: 'true' }, true],
   ])(
     'the web read and the SQL suppression check agree: %s',
-    async (_name, first, firstAt, second, secondAt, enabled) => {
-      await f.setFlagRows(state.db, [
-        { id: lowId, value: first, createdAt: firstAt },
-        { id: highId, value: second, createdAt: secondAt },
-      ]);
+    async (_name, flag, enabled) => {
+      await f.setFlag(state.db, flag);
       await state.db.query(
         "INSERT INTO private.email_bounce_complaints(email_hash,event_type,bounce_type) VALUES (private.email_appeal_hash($1),'bounce','hard')",
         [f.email]
@@ -178,13 +197,10 @@ describe('flag value', () => {
   );
 
   it('finds the flag when newer secrets fill a capped page', async () => {
-    await f.setFlagRows(state.db, [
-      { id: lowId, value: 'true', createdAt: early },
-    ]);
     for (let index = 0; index < 3; index++)
       await state.db.query(
-        "INSERT INTO public.workspace_secrets(ws_id,name,value,created_at) VALUES ($1,$2,'true',$3)",
-        [f.ws, `OTHER_${index}`, late]
+        "INSERT INTO public.workspace_secrets(ws_id,name,value,created_at) VALUES ($1,$2,'true',clock_timestamp()+interval '1 day')",
+        [f.ws, `OTHER_${index}`]
       );
     await state.db.query(
       "INSERT INTO private.email_bounce_complaints(email_hash,event_type,bounce_type) VALUES (private.email_appeal_hash($1),'bounce','hard')",
@@ -193,6 +209,54 @@ describe('flag value', () => {
     state.restRowCap = 3;
     expect(await isEmailAppealsEnabled(f.ws)).toBe(true);
     expect(await f.blocked(state.db)).toBe(true);
+  });
+});
+
+describe('a database without the appeal migrations', () => {
+  // The web deploys before the production migration applies.
+  it('reads the flag off, refuses appeals and defers feedback', async () => {
+    await f.setFlag(state.db);
+    await state.db.exec(f.rollback);
+
+    expect(await isEmailAppealsEnabled(f.ws)).toBe(false);
+    const created = await requestRoute(
+      new Request(
+        'https://tuturuuu.com/api/v1/workspaces/personal/email-appeals',
+        {
+          method: 'POST',
+          headers: { origin: 'https://tuturuuu.com' },
+          body: JSON.stringify({ email: f.email, reason: 'Repaired inbox.' }),
+        }
+      ),
+      { params: Promise.resolve({ wsId: f.ws }) }
+    );
+    // This suite stubs the admin gate (and its flag check); the route still
+    // refuses once the appeal functions are missing.
+    expect(created.ok).toBe(false);
+
+    vi.stubEnv(
+      'EMAIL_APPEAL_FEEDBACK_TOPIC_ARNS',
+      'arn:aws:sns:ap-southeast-1:222222222222:appeals'
+    );
+    const feedback = await feedbackWebhook(
+      new Request('https://tuturuuu.com/api/v1/webhooks/email/appeals', {
+        method: 'POST',
+        body: JSON.stringify({
+          Type: 'Notification',
+          MessageId: 'before-migration',
+          TopicArn: 'arn:aws:sns:ap-southeast-1:222222222222:appeals',
+          Message: '{}',
+          Timestamp: new Date().toISOString(),
+          SignatureVersion: '2',
+          Signature: 'c2lnbmF0dXJl',
+          SigningCertURL:
+            'https://sns.ap-southeast-1.amazonaws.com/SimpleNotificationService-0.pem',
+        }),
+      })
+    );
+    vi.unstubAllEnvs();
+    expect(feedback.status).toBe(503);
+    expect(state.send).not.toHaveBeenCalled();
   });
 });
 
@@ -399,6 +463,46 @@ describe('bootstrap against a recovery-account suppression', () => {
     expect(state.send).not.toHaveBeenCalled();
   });
 
+  it('replays a reblock whose response was lost and leaves it reblocked', async () => {
+    await f.seed(state.db);
+    const appeal = await f.request(state.db);
+    state.lookup.mockResolvedValue(recoveryBlock);
+    state.faults.set('email_appeal_reblock_claim', 'lost');
+    state.rpcCalls.length = 0;
+
+    expect(await bootstrap(appeal.id)).toEqual({ status: 'unavailable' });
+
+    expect((await f.row(state.db, appeal.id)).status).toBe('reblocked');
+    expect(await outcomes(appeal.id)).toEqual([
+      'requested',
+      'verifying',
+      'provider_status_changed',
+    ]);
+    expect(
+      state.rpcCalls.filter((name) => name === 'email_appeal_reblock_claim')
+    ).toHaveLength(2);
+    expect(state.rpcCalls).not.toContain('email_appeal_mark_delivery');
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('ends a claim whose reblock rolled back, fenced by its token', async () => {
+    await f.seed(state.db);
+    const appeal = await f.request(state.db);
+    state.lookup.mockResolvedValue(recoveryBlock);
+    state.faults.set('email_appeal_reblock_claim', 'rolled_back');
+    state.rpcCalls.length = 0;
+
+    await expect(bootstrap(appeal.id)).rejects.toMatchObject({
+      code: 'store_unavailable',
+    });
+
+    expect((await f.row(state.db, appeal.id)).status).toBe('failed');
+    expect(
+      state.rpcCalls.filter((name) => name === 'email_appeal_reblock_claim')
+    ).toHaveLength(1);
+    expect(state.send).not.toHaveBeenCalled();
+  });
+
   it('records nothing for an unknown lookup', async () => {
     await f.seed(state.db);
     const appeal = await f.request(state.db);
@@ -466,7 +570,12 @@ describe('feedback for an operator-released dispatch', () => {
       [f.ws, JSON.stringify(f.binding)]
     );
 
-  const complain = (appealId: string, dispatchId: string, wsId = f.ws) =>
+  const complain = (
+    appealId: string,
+    dispatchId: string,
+    wsId = f.ws,
+    sourceIdentity = f.binding.identity
+  ) =>
     feedbackWebhook(
       new Request('https://tuturuuu.com/api/v1/webhooks/email/appeals', {
         method: 'POST',
@@ -480,7 +589,7 @@ describe('feedback for an operator-released dispatch', () => {
               messageId: 'lost-response-message',
               sendingAccountId: f.binding.account_id,
               source: f.binding.identity,
-              sourceArn: `arn:aws:ses:${f.binding.region}:${f.binding.account_id}:identity/${f.binding.identity}`,
+              sourceArn: `arn:aws:ses:${f.binding.region}:${f.binding.account_id}:identity/${sourceIdentity}`,
               destination: [f.email],
               tags: {
                 appeal_id: [appealId],
@@ -515,6 +624,25 @@ describe('feedback for an operator-released dispatch', () => {
     expect((await f.row(state.db, stuck.id)).status).toBe('failed');
     expect(await f.blocked(state.db)).toBe(true);
     expect(state.send).not.toHaveBeenCalled();
+  });
+
+  it('records against the dispatch binding when a newer one differs only in case', async () => {
+    const { stuck, next, dispatchId } = await releaseThenRegrant();
+    // Same account, region and configuration set; the sender's case changed.
+    await state.db.query(
+      `INSERT INTO private.email_blacklist_appeals(ws_id,email,email_hash,reason,suppression,token_hash,status,dispatched_at,transport_binding,provider_message_id)
+       VALUES ($1,'case@example.com','case','Newer binding filler row','{}'::jsonb,$2,'failed',clock_timestamp()+interval '1 hour',$3,'case-variant')`,
+      [
+        f.ws,
+        'c'.repeat(64),
+        JSON.stringify({ ...f.binding, identity: 'Verify@example.com' }),
+      ]
+    );
+
+    const response = await complain(stuck.id, dispatchId, f.ws, 'example.com');
+
+    expect(await response.json()).toEqual({ status: 'recorded' });
+    expect((await f.row(state.db, next.id)).status).toBe('reblocked');
   });
 
   it('never looks a binding up for a forged signature', async () => {

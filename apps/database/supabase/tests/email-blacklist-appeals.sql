@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(38);
+select plan(39);
 
 select is(
   (select count(*)::integer
@@ -156,8 +156,15 @@ where c.contype = 'f'
 
 select is(
   (select count(*)::integer from appeal_foreign_keys),
-  10,
+  11,
   'every appeal foreign key has a delete-rule assertion below'
+);
+
+select is(
+  (select on_delete from appeal_foreign_keys
+   where table_name = 'private.email_appeal_flag_rows' and column_name = 'secret_id'),
+  'c',
+  'the flag record follows its secret row'
 );
 
 select is(

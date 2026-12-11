@@ -23,8 +23,9 @@ type FlagSchema = {
 };
 
 /**
- * Asks the database, as every SQL check does: the newest
- * `email_blacklist_appeals` row by creation time, then id, decides.
+ * Asks the database, as every SQL check does: the workspace's recorded
+ * `email_blacklist_appeals` flag row decides. Any error, including a database
+ * without the appeal migrations, reads as off.
  */
 export async function isEmailAppealsEnabled(wsId: string): Promise<boolean> {
   if (!wsId?.trim()) return false;

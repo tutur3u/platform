@@ -1,3 +1,4 @@
+-- Run before apps/database/rollbacks/20261211000000_email_blacklist_appeals_flag.rollback.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '60s';
@@ -9,7 +10,7 @@ DROP TRIGGER email_appeal_blacklist_reblock ON public.email_blacklist;
 DROP FUNCTION public.email_appeal_list(uuid,uuid,text,integer,integer);
 DROP FUNCTION public.email_appeal_request(uuid,uuid,text,text,text);
 DROP FUNCTION public.email_appeal_claim_delivery(uuid,jsonb,text);
-DROP FUNCTION public.email_appeal_mark_delivery(uuid,text,text);
+DROP FUNCTION public.email_appeal_mark_delivery(uuid,text,text,text);
 DROP FUNCTION public.email_appeal_confirm(text,jsonb);
 DROP FUNCTION public.email_appeal_block_statuses(uuid,text[]);
 DROP FUNCTION public.email_appeal_preview(text,jsonb);
@@ -33,11 +34,6 @@ DROP FUNCTION private.email_appeal_suppression(text,uuid);
 DROP FUNCTION private.email_appeal_recipient(uuid,text);
 DROP FUNCTION private.email_appeal_admin(uuid,uuid);
 DROP FUNCTION private.email_appeal_hash(text);
-DROP FUNCTION public.email_appeal_is_enabled(uuid);
-DROP FUNCTION private.email_appeal_enabled(uuid);
--- Precondition: no config value has been written for this name. Run this with
--- the revert of the code that registers it.
-DELETE FROM private.workspace_secret_name_tiers WHERE priority = 360 AND match = 'email_blacklist_appeals';
 DROP TABLE private.email_appeal_feedback;
 DROP TABLE private.email_appeal_report_dispatches;
 DROP TABLE private.email_appeal_transport_control;

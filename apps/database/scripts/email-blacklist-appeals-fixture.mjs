@@ -3,20 +3,22 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 
-const migration = await readFile(
-  new URL(
-    '../supabase/migrations/20261211000100_email_blacklist_appeals.sql',
-    import.meta.url
-  ),
-  'utf8'
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+const flagMigration = await read(
+  '../supabase/migrations/20261211000000_email_blacklist_appeals_flag.sql'
 );
-const rollback = await readFile(
-  new URL(
-    '../rollbacks/20261211000100_email_blacklist_appeals.rollback.sql',
-    import.meta.url
-  ),
-  'utf8'
+const appealMigration = await read(
+  '../supabase/migrations/20261211000100_email_blacklist_appeals.sql'
 );
+const flagRollback = await read(
+  '../rollbacks/20261211000000_email_blacklist_appeals_flag.rollback.sql'
+);
+const appealRollback = await read(
+  '../rollbacks/20261211000100_email_blacklist_appeals.rollback.sql'
+);
+// Applied and rolled back in timestamp order.
+const migration = `${flagMigration}\n${appealMigration}`;
+const rollback = `${appealRollback}\n${flagRollback}`;
 const ws = '00000000-0000-4000-8000-000000000001';
 const otherWs = '00000000-0000-4000-8000-000000000002';
 const actor = '00000000-0000-4000-8000-000000000003';
@@ -87,10 +89,13 @@ async function fixture() {
     CREATE FUNCTION public.has_workspace_permission(uuid,uuid,text) RETURNS boolean LANGUAGE sql AS $$ SELECT $2='${actor}'::uuid AND $1='${ws}'::uuid AND $3='admin' $$;
     INSERT INTO public.workspaces(id) VALUES ('${ws}'),('${otherWs}');
     INSERT INTO public.users VALUES ('${actor}'),('${guest}');
-    INSERT INTO public.workspace_secrets(ws_id,name,value) VALUES ('${ws}','email_blacklist_appeals','true');
     INSERT INTO auth.users(id,email,email_confirmed_at) VALUES ('${recipient}','${email}',clock_timestamp()),('${guest}','other@example.com',clock_timestamp()),('${actor}','appeal-admin@internal.test',clock_timestamp());
   `);
   await db.exec(migration);
+  await db.query(
+    "INSERT INTO public.workspace_secrets(ws_id,name,value) VALUES ($1,'email_blacklist_appeals','true')",
+    [ws]
+  );
   assert.equal(
     await result(db, 'SELECT public.email_appeal_transport_binding() result'),
     null
@@ -102,14 +107,34 @@ async function fixture() {
   return db;
 }
 
-async function setFlagRows(db, flagRows) {
-  await db.exec('DELETE FROM public.workspace_secrets');
-  for (const { id, value, createdAt } of flagRows)
+/**
+ * Replaces the workspace's rows under the flag name. `legacy` rows are written
+ * with triggers off, as rows that predate the flag migration; `value` (when set)
+ * is the flag row the feature writes.
+ */
+async function setFlag(db, { value = null, legacy = [], workspace = ws } = {}) {
+  await db.query(
+    "DELETE FROM public.workspace_secrets WHERE ws_id=$1 AND name='email_blacklist_appeals'",
+    [workspace]
+  );
+  await db.exec('ALTER TABLE public.workspace_secrets DISABLE TRIGGER USER');
+  try {
+    for (const entry of legacy)
+      await db.query(
+        "INSERT INTO public.workspace_secrets(ws_id,name,value,created_at) VALUES ($1,'email_blacklist_appeals',$2,coalesce($3::timestamptz,clock_timestamp()))",
+        [workspace, entry.value, entry.createdAt ?? null]
+      );
+  } finally {
+    await db.exec('ALTER TABLE public.workspace_secrets ENABLE TRIGGER USER');
+  }
+  if (value !== null)
     await db.query(
-      "INSERT INTO public.workspace_secrets(id,ws_id,name,value,created_at) VALUES ($1,$2,'email_blacklist_appeals',$3,$4)",
-      [id, ws, value, createdAt]
+      "INSERT INTO public.workspace_secrets(ws_id,name,value) VALUES ($1,'email_blacklist_appeals',$2)",
+      [workspace, value]
     );
 }
+const flagEnabled = (db, workspace = ws) =>
+  result(db, 'SELECT public.email_appeal_is_enabled($1) result', [workspace]);
 
 async function seed(db, address = email, reason = 'ses_hard_bounce') {
   await db.query(
@@ -280,6 +305,11 @@ async function feedback(db, id, overrides = {}) {
 export {
   migration,
   rollback,
+  flagMigration,
+  appealMigration,
+  flagRollback,
+  appealRollback,
+  flagEnabled,
   ws,
   otherWs,
   actor,
@@ -293,7 +323,7 @@ export {
   row,
   result,
   fixture,
-  setFlagRows,
+  setFlag,
   seed,
   providerStatus,
   request,

@@ -11,8 +11,11 @@ explicit recipient POST, and grant-bound report queue. Check actual callers befo
 assuming a shared checker is the final sender gate: periodic report automation
 performs its own earlier blacklist check.
 
-Run the four PGlite test files with their shared fixture, the web appeal tests,
-and email-service appeal/sender tests. PGlite returns timestamp values as Date
+Run the six PGlite test files with their shared fixture, the two appeal pgTAP
+files, the web appeal tests, and email-service appeal/sender tests. The flag
+migration sorts before the appeal migration, and the rollbacks run in reverse.
+Seed a row under the flag name with the flag triggers disabled to model one that
+predates the migration; it must never read as the flag or be removed by rollback. PGlite returns timestamp values as Date
 objects; preserve milliseconds with getTime() when constructing protocol claims.
 A passing fixture must reject an altered expiry rather than rounding the protocol.
 

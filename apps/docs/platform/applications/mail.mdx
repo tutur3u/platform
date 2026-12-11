@@ -2210,15 +2210,29 @@ workspace) can list and initiate appeals.
   workspace until both pages are routed.
 </Warning>
 
-The newest `email_blacklist_appeals` secret decides whether a workspace has the
-flag: newest by creation time, then by id for rows created at the same instant.
-The web routes ask the database (`email_appeal_is_enabled`), so they apply the
-same order as every database check and other secrets cannot hide the row. The value is a server-only
-setting: it is stored in plaintext and never returned to a client, so the secrets
-list shows it masked. The rule is looser
-than treating any `true` row as on: one newer row with another value turns the
-flag off, including its bounce-history blocking and its grants, while older
-`true` rows remain.
+A workspace has the flag when its one flag row holds `true`. The flag row is the
+`email_blacklist_appeals` secret created after the flag migration
+(`20261211000000_email_blacklist_appeals_flag.sql`), which records it in
+`private.email_appeal_flag_rows`. The database enforces the rest:
+
+- Every write stores `true` or `false`, and a workspace gets one flag row.
+- A secret under that name from before the migration is never read as the flag,
+  whatever its value, and its value cannot be changed under that name. It can be
+  renamed or deleted.
+- Data API roles (`anon`, `authenticated`) can neither read nor write a row under
+  that name, including root-workspace members who manage workspace secrets. The
+  web routes use the service role, and the secrets list shows the value masked.
+
+The web routes ask the database (`email_appeal_is_enabled`), so they read the same
+row as every database check. To change the flag, write the flag row: the workspace
+secrets settings (by row) or `public.put_workspace_secret_config`. That shared
+writer updates the oldest row under the name, so in a workspace that also holds an
+earlier row it fails with `email_appeal_flag_legacy_row` instead of reporting
+success. After any change, confirm the effective value with the service role:
+
+```sql
+SELECT public.email_appeal_is_enabled('<workspace-id>');
+```
 
 A workspace without the flag gets exactly the platform suppression answer:
 `email_appeal_block_statuses` returns the `get_email_block_statuses` result for it
@@ -2255,6 +2269,8 @@ Admin initiation, recipient bootstrap, and ambiguous sends share the original
 operation. Limits are 10 appeals per workspace per day, three per address per
 week, and a 48-hour cooldown. Re-bounce or complaint invalidates challenges and
 consent across workspaces and escalates the cooldown to a maximum of 64 days.
+A new request checks the cooldown of every earlier appeal for the address, and
+a reblock never shortens a cooldown that is already longer.
 UNKNOWN remains terminal: there is no automatic resend, provider fallback, or new
 operation key. Provider acceptance, delivery, and recipient consent are distinct.
 
@@ -2282,8 +2298,11 @@ configuration/pool mapping, and exact account suppression in both regions/accoun
 An unknown/read error denies sending. A suppression in the recovery account stays
 blocked: when bootstrap sees one, a single database transition records it and ends
 the claim as `reblocked` with the escalated cooldown, whether or not the same
-block was already on record, and sends nothing. An unreadable lookup is not
-recorded and only fails the appeal.
+block was already on record, and sends nothing. That transition can be replayed:
+when its response is lost, bootstrap asks again and a claim that already ended is
+reported as it is. Only a database error, which rolls the transition back, ends
+the claim as `failed`, and only while this bootstrap's token still holds it. An
+unreadable lookup is not recorded and only fails the appeal.
 Historical ordinary-account bounce/complaint suppression can only reach
 the recipient-initiated verification path. Hard bounces require bounded fresh DNS
 MX lookup; missing/Null MX fails. SMTP RCPT probing is excluded because it creates
@@ -2399,15 +2418,20 @@ transport configuration rotates, provided its SNS topic stays in
 Workspaces with the flag off keep following `public.email_blacklist` alone.
 Feedback never resends, reopens the released appeal or lifts a suppression.
 
-### Rolling back the appeal migration
+### Rolling back the appeal migrations
 
-The SQL rollback refuses to run while appeal rows exist. It also assumes that no
-config value has been written for `email_blacklist_appeals`: it removes the tier
-rule only, so such a row would stay behind under a name that counts as a
-credential again. Check first, and remove those secrets in the workspace settings:
+Run `20261211000100_email_blacklist_appeals.rollback.sql`, then
+`20261211000000_email_blacklist_appeals_flag.rollback.sql`. The first refuses to
+run while appeal rows exist. The second deletes exactly the flag rows recorded in
+`private.email_appeal_flag_rows` and then removes the tier rule. A secret under the
+name that predates the flag migration, encrypted or plaintext, is not recorded
+there and stays as it is. List those rows before and after the rollback to confirm:
 
 ```sql
-SELECT ws_id FROM public.workspace_secrets WHERE name = 'email_blacklist_appeals';
+SELECT s.id, s.ws_id, f.secret_id IS NOT NULL AS flag_row
+FROM public.workspace_secrets s
+LEFT JOIN private.email_appeal_flag_rows f ON f.secret_id = s.id
+WHERE s.name = 'email_blacklist_appeals';
 ```
 
 Run the SQL rollback together with the revert of the code. Either one alone leaves

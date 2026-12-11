@@ -41,13 +41,21 @@ export type AppealStore = {
     email: string,
     status: ProviderObservation
   ): Promise<void>;
+  /**
+   * `rolled_back`: the database answered with an error, so nothing changed.
+   * `unknown`: no answer arrived, so the transition may have committed.
+   */
   reblockClaim(input: {
     id: string;
     actorId: string;
     tokenHash: string;
     generation: string;
     status: ProviderObservation;
-  }): Promise<void>;
+  }): Promise<
+    | { outcome: 'ended' }
+    | { outcome: 'rolled_back'; error: AppealError }
+    | { outcome: 'unknown' }
+  >;
   claimDelivery(
     id: string,
     binding: AppealTransport['binding'],
@@ -56,7 +64,9 @@ export type AppealStore = {
   markDelivery(
     id: string,
     outcome: 'sent' | 'failed' | 'unknown' | 'unavailable',
-    messageId?: string
+    messageId?: string,
+    /** Applies the mark only while this token's bootstrap holds the claim. */
+    tokenHash?: string
   ): Promise<unknown>;
   preview(tokenHash: string, claims: AppealTokenBinding): Promise<unknown>;
   confirm(tokenHash: string, claims: AppealTokenBinding): Promise<unknown>;
@@ -145,6 +155,30 @@ export async function readRecipientAppeal(
   };
 }
 
+/**
+ * One transaction records the block and ends this claim as reblocked, even when
+ * the same block is already on record. The transition is replayable: a repeat
+ * reports a claim that already ended as it is, without another event.
+ */
+async function endBlockedClaim(
+  store: AppealStore,
+  input: Parameters<AppealStore['reblockClaim']>[0]
+) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await store.reblockClaim(input);
+    if (result.outcome === 'ended') return;
+    if (result.outcome === 'rolled_back') {
+      // Nothing changed, so end the claim, but only while this bootstrap's
+      // token still holds it. The original failure is the one reported.
+      await store
+        .markDelivery(input.id, 'failed', undefined, input.tokenHash)
+        .catch(() => undefined);
+      throw result.error;
+    }
+  }
+  // No answer either time: the claim is left to expire, and nothing is sent.
+  throw new AppealError('store_unavailable');
+}
 export async function bootstrapRecipientAppeal(
   input: { appealId: string; actorId: string; email: string },
   dependencies: {
@@ -210,27 +244,19 @@ export async function bootstrapRecipientAppeal(
     suppression = { status: 'unknown', hardBounce: false };
   }
   if (suppression.status === 'blocked') {
-    // One transaction records the block and ends this claim as reblocked, even
-    // when the same block is already on record.
-    try {
-      await dependencies.store.reblockClaim({
-        id: row.id,
-        actorId: input.actorId,
-        tokenHash: hashAppealToken(token),
-        generation: row.generation,
-        status: {
-          account_id: suppression.accountId,
-          region: suppression.region,
-          suppressed: true,
-          reason: suppression.hardBounce ? 'BOUNCE' : 'COMPLAINT',
-          provider_generation: suppression.generation,
-        },
-      });
-    } catch (error) {
-      // Nothing changed, so end the claim rather than leave it open.
-      await dependencies.store.markDelivery(row.id, 'failed');
-      throw error;
-    }
+    await endBlockedClaim(dependencies.store, {
+      id: row.id,
+      actorId: input.actorId,
+      tokenHash: hashAppealToken(token),
+      generation: row.generation,
+      status: {
+        account_id: suppression.accountId,
+        region: suppression.region,
+        suppressed: true,
+        reason: suppression.hardBounce ? 'BOUNCE' : 'COMPLAINT',
+        provider_generation: suppression.generation,
+      },
+    });
     return { status: 'unavailable' };
   }
   if (suppression.status !== 'eligible' || row.reason === 'manual') {
