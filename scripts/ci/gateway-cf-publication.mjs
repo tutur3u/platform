@@ -132,8 +132,23 @@ export function writeMergedDeployConfig(
     env,
     apexMigrationActive
   );
-  writeFileSync(outPath, `${JSON.stringify(config, null, 2)}\n`);
+  writeFileSync(outPath, `${JSON.stringify(config, null, 2)}\n`, {
+    flag: 'wx',
+    mode: 0o600,
+  });
   return config;
+}
+
+function withMergedDeployConfig(settingsPath, env, useConfig, fileName) {
+  const dir = mkdtempSync(
+    join(env.RUNNER_TEMP ?? tmpdir(), 'gateway-cf-config-')
+  );
+  try {
+    const path = join(dir, fileName);
+    return useConfig(writeMergedDeployConfig(settingsPath, path, env), path);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function assertBuildOutputPresent(appRoot = GATEWAY) {
@@ -209,35 +224,37 @@ export function rehearseGatewayCfPublication({
     undefined,
     'Rehearsal forbids deploy credentials'
   );
-  const mergedPath = resolve(
-    env.RUNNER_TEMP ?? '/tmp',
+  return withMergedDeployConfig(
+    settingsPath,
+    env,
+    (merged, mergedConfigPath) => {
+      assertBuildOutputPresent(appRoot);
+      const staged = disposableOutput(appRoot, env);
+      try {
+        injectMergedBindings(staged, merged);
+        runCfPrebuilt({
+          env,
+          appRoot: staged,
+          cfCli: GATEWAY_CF,
+          exec,
+          traffic: 'activate',
+          dryRun: true,
+          sha,
+          digest: 'rehearsal',
+          workerName: merged.name,
+        });
+      } finally {
+        rmSync(staged, { recursive: true, force: true });
+      }
+      return {
+        mergedConfigPath,
+        workerName: merged.name,
+        publicationQualified: true,
+        uploadMode: 'cf-prebuilt-dry-run',
+      };
+    },
     'gateway-wrangler.deploy.json'
   );
-  const merged = writeMergedDeployConfig(settingsPath, mergedPath, env);
-  assertBuildOutputPresent(appRoot);
-  const staged = disposableOutput(appRoot, env);
-  try {
-    injectMergedBindings(staged, merged);
-    runCfPrebuilt({
-      env,
-      appRoot: staged,
-      cfCli: GATEWAY_CF,
-      exec,
-      traffic: 'activate',
-      dryRun: true,
-      sha,
-      digest: 'rehearsal',
-      workerName: merged.name,
-    });
-  } finally {
-    rmSync(staged, { recursive: true, force: true });
-  }
-  return {
-    mergedConfigPath: mergedPath,
-    workerName: merged.name,
-    publicationQualified: true,
-    uploadMode: 'cf-prebuilt-dry-run',
-  };
 }
 
 /**
@@ -245,9 +262,11 @@ export function rehearseGatewayCfPublication({
  * GATEWAY_CF_VERSION_UPLOAD_LIVE=true; Wrangler remains the default publisher
  * until merge parity is owner-verified.
  */
-function gatewayMergedConfigPath(deploymentEnvironment) {
-  return resolve(
-    deploymentEnvironment.RUNNER_TEMP ?? tmpdir(),
+function withGatewayVersionConfig(settingsPath, env, useConfig) {
+  return withMergedDeployConfig(
+    settingsPath,
+    env,
+    useConfig,
     'gateway-wrangler.deploy.json'
   );
 }
@@ -258,18 +277,18 @@ export function prepareGatewayVersionOutput({
   env = process.env,
   sha,
 }) {
-  const mergedPath = gatewayMergedConfigPath(env);
-  const merged = writeMergedDeployConfig(settingsPath, mergedPath, env);
-  buildOutputTreeDigest(appRoot);
-  const staged = disposableOutput(appRoot, env);
-  try {
-    injectMergedBindings(staged, merged);
-    sealBuildOutput(staged, sha);
-    return staged;
-  } catch (error) {
-    rmSync(staged, { recursive: true, force: true });
-    throw error;
-  }
+  return withGatewayVersionConfig(settingsPath, env, (merged) => {
+    buildOutputTreeDigest(appRoot);
+    const staged = disposableOutput(appRoot, env);
+    try {
+      injectMergedBindings(staged, merged);
+      sealBuildOutput(staged, sha);
+      return staged;
+    } catch (error) {
+      rmSync(staged, { recursive: true, force: true });
+      throw error;
+    }
+  });
 }
 
 export function publishGatewayVersionOnly({
@@ -300,32 +319,42 @@ export function publishGatewayVersionOnly({
     'Expected a prepared Gateway output in the runner temporary directory'
   );
   verifyBuildOutputSeal(staged, sha);
-  const mergedPath = gatewayMergedConfigPath(env);
-  const merged = readJsonc(mergedPath);
-  let stdout = '';
-  let workerConfig;
+  let publication;
   try {
-    workerConfig = JSON.parse(
-      readFileSync(join(staged, WORKER_CONFIG), 'utf8')
-    );
-    assert.equal(workerConfig.name, GATEWAY_WORKER);
-    assert.deepEqual(workerConfig.env, mergedBindings(merged));
-    stdout = runCfPrebuilt({
+    publication = withGatewayVersionConfig(
+      settingsPath,
       env,
-      appRoot: staged,
-      cfCli: GATEWAY_CF,
-      exec,
-      traffic: 'version-only',
-      dryRun: false,
-      sha,
-      digest,
-      workerName: merged.name,
-      cfToken,
-      accountId,
-    });
+      (merged, mergedConfigPath) => {
+        const workerConfig = JSON.parse(
+          readFileSync(join(staged, WORKER_CONFIG), 'utf8')
+        );
+        assert.equal(workerConfig.name, GATEWAY_WORKER);
+        assert.deepEqual(workerConfig.env, mergedBindings(merged));
+        const stdout = runCfPrebuilt({
+          env,
+          appRoot: staged,
+          cfCli: GATEWAY_CF,
+          exec,
+          traffic: 'version-only',
+          dryRun: false,
+          sha,
+          digest,
+          workerName: merged.name,
+          cfToken,
+          accountId,
+        });
+        return {
+          stdout,
+          workerConfig,
+          mergedConfigPath,
+          workerName: merged.name,
+        };
+      }
+    );
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }
+  const { stdout, workerConfig, mergedConfigPath, workerName } = publication;
   const versionId = parseCfVersionId(stdout);
   assert.ok(
     VERSION_ID.test(versionId ?? ''),
@@ -349,7 +378,7 @@ export function publishGatewayVersionOnly({
     if (binding.type === 'secret_text' && !uploadedSecrets.has(binding.name))
       problems.push(`${binding.name}: serving secret missing from upload`);
   assert.deepEqual(problems, [], `uploaded gateway version: ${problems}`);
-  return { versionId, mergedConfigPath: mergedPath, workerName: merged.name };
+  return { versionId, mergedConfigPath, workerName };
 }
 
 async function main(argv) {

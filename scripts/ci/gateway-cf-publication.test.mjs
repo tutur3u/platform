@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -75,11 +77,15 @@ test('merged deploy config preserves gateway merge parity', () => {
     }
     assert.ok(readFileSync(out, 'utf8').includes('tuturuuu-gateway'));
     // Rehearsal and publication admit the same vinext families as `write`.
-    const vinext = writeMergedDeployConfig(settingsPath, out, {
-      GATEWAY_WEB_FAMILIES: 'api-core,dashboard',
-      WEB_ORIGIN: 'https://web.example.vercel.app',
-      MARKETING_ORIGIN: 'https://marketing.example.workers.dev',
-    });
+    const vinext = writeMergedDeployConfig(
+      settingsPath,
+      join(dir, 'vinext.deploy.json'),
+      {
+        GATEWAY_WEB_FAMILIES: 'api-core,dashboard',
+        WEB_ORIGIN: 'https://web.example.vercel.app',
+        MARKETING_ORIGIN: 'https://marketing.example.workers.dev',
+      }
+    );
     assert.equal(vinext.vars.GATEWAY_WEB_FAMILIES, 'api-core,dashboard');
     assert.deepEqual(
       vinext.services.find(({ binding }) => binding === 'WEB_FAMILY_API_CORE'),
@@ -91,6 +97,25 @@ test('merged deploy config preserves gateway merge parity', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('merged deploy config refuses to replace an existing file', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gateway-cf-exclusive-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const out = join(dir, 'deploy.json');
+  const env = {
+    GATEWAY_WEB_FAMILIES: '',
+    WEB_ORIGIN: 'https://web.example.vercel.app',
+    MARKETING_ORIGIN: 'https://marketing.example.workers.dev',
+  };
+  writeFileSync(out, 'sentinel');
+  assert.throws(
+    () => writeMergedDeployConfig(fileURLToPath(fixture), out, env),
+    {
+      code: 'EEXIST',
+    }
+  );
+  assert.equal(readFileSync(out, 'utf8'), 'sentinel');
 });
 
 test('publish-version-only requires owner LIVE gate', () => {
@@ -144,6 +169,76 @@ function buildOutput(env) {
   );
   return root;
 }
+
+function mergedConfigDirs(root) {
+  return readdirSync(root).filter((name) =>
+    name.startsWith('gateway-cf-config-')
+  );
+}
+
+function rehearsalOptions(root, exec) {
+  return {
+    settingsPath: fileURLToPath(fixture),
+    appRoot: root,
+    env: {
+      RUNNER_TEMP: root,
+      GATEWAY_PUBLICATION_REHEARSAL: '1',
+      GATEWAY_WEB_FAMILIES: '',
+      WEB_ORIGIN: 'https://web.example.vercel.app',
+      MARKETING_ORIGIN: 'https://marketing.example.workers.dev',
+    },
+    exec,
+  };
+}
+
+test('rehearsals use a fresh private merged config and clean it up on success', (t) => {
+  const root = buildOutput({});
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const paths = [];
+  const umask = process.umask(0o022);
+  try {
+    for (let count = 0; count < 2; count += 1) {
+      const result = rehearseGatewayCfPublication(
+        rehearsalOptions(root, () => {
+          const dirs = mergedConfigDirs(root);
+          assert.equal(dirs.length, 1);
+          assert.match(dirs[0], /^gateway-cf-config-[A-Za-z0-9]{6}$/u);
+          const dir = join(root, dirs[0]);
+          const files = readdirSync(dir);
+          assert.equal(files.length, 1);
+          const path = join(dir, files[0]);
+          assert.equal(statSync(dir).mode & 0o777, 0o700);
+          assert.equal(statSync(path).mode & 0o777, 0o600);
+          paths.push(path);
+        })
+      );
+      assert.equal(result.mergedConfigPath, paths.at(-1));
+      assert.deepEqual(mergedConfigDirs(root), []);
+    }
+  } finally {
+    process.umask(umask);
+  }
+  assert.notEqual(paths[0], paths[1], 'rehearsals must use different paths');
+});
+
+test('rehearsal removes the merged config when the upload throws', (t) => {
+  const root = buildOutput({});
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const failure = new Error('cf rehearsal failed');
+  assert.throws(
+    () =>
+      rehearseGatewayCfPublication(
+        rehearsalOptions(root, () => {
+          const dirs = mergedConfigDirs(root);
+          assert.equal(dirs.length, 1);
+          assert.equal(readdirSync(join(root, dirs[0])).length, 1);
+          throw failure;
+        })
+      ),
+    (error) => error === failure
+  );
+  assert.deepEqual(mergedConfigDirs(root), []);
+});
 
 const merged = {
   name: 'tuturuuu-gateway',
@@ -303,18 +398,21 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
     MARKETING_ORIGIN: 'https://marketing.example',
     GATEWAY_WEB_FAMILIES: '',
   };
-  const upload = (bindings) =>
-    publishGatewayVersionOnly({
+  const upload = (bindings) => {
+    const staged = prepareGatewayVersionOutput({
       settingsPath,
-      staged: prepareGatewayVersionOutput({
-        settingsPath,
-        appRoot: root,
-        env: publicationEnv,
-        sha: 'a'.repeat(40),
-      }),
+      appRoot: root,
+      env: publicationEnv,
+      sha: 'a'.repeat(40),
+    });
+    assert.deepEqual(mergedConfigDirs(root), []);
+    return publishGatewayVersionOnly({
+      settingsPath,
+      staged,
       env: publicationEnv,
       exec: (_command, args, options) => {
         if (args[2] === 'list') return JSON.stringify([{ id: V2 }]);
+        assert.equal(mergedConfigDirs(root).length, 1);
         // The upload sees the injected bindings; record them as text wire.
         uploadedEnv = JSON.parse(
           readFileSync(
@@ -337,12 +435,14 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
         bindings,
       }),
     });
+  };
   let uploadedEnv;
   try {
     assert.throws(
       () => upload([]),
       /GATEWAY_MODE: expected plain_text, got missing/
     );
+    assert.deepEqual(mergedConfigDirs(root), []);
     // Record the injected bindings as the version readback names them.
     const wire = Object.entries(uploadedEnv).map(([name, binding]) =>
       binding.type === 'worker'
@@ -360,6 +460,7 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
       ]).versionId,
       V2
     );
+    assert.deepEqual(mergedConfigDirs(root), []);
     assert.equal(
       readFileSync(
         join(root, '.cloudflare/output/v1/workers/default/worker.config.json'),
