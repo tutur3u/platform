@@ -78,24 +78,33 @@ export async function PATCH(
 
     const body = parsedBody.data;
 
-    // 3. Check if task exists and user has access to it
+    // 3. Load the task only through a board in the verified workspace. The
+    // session client can be service-role, so this bind is the tenant boundary.
     const { data: existingTask, error: fetchError } = await supabase
       .from('tasks')
-      .select('id, creator_id, name')
+      .select(
+        'id, creator_id, name, task_lists!inner(workspace_boards!inner(ws_id))'
+      )
       .eq('id', taskId)
-      .single();
+      .eq('task_lists.workspace_boards.ws_id', wsId)
+      .maybeSingle();
 
-    if (fetchError || !existingTask) {
+    if (
+      fetchError ||
+      !existingTask ||
+      existingTask.task_lists?.workspace_boards?.ws_id !== wsId
+    ) {
       return NextResponse.json({ error: 'Task not found' }, { status: 404 });
     }
+    const boundTaskId = existingTask.id;
 
     // 4. Check if user has permission to edit this task
     const { data: taskAssignee } = await supabase
       .from('task_assignees')
       .select('user_id')
-      .eq('task_id', taskId)
+      .eq('task_id', boundTaskId)
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
     if (!taskAssignee && existingTask.creator_id !== user.id) {
       return NextResponse.json(
@@ -157,7 +166,7 @@ export async function PATCH(
       const { error: updateError } = await supabase
         .from('tasks')
         .update(taskUpdateData)
-        .eq('id', taskId);
+        .eq('id', boundTaskId);
 
       if (updateError) {
         console.error('Error updating task:', updateError);
@@ -171,7 +180,7 @@ export async function PATCH(
     if (Object.keys(schedulingUpdateData).length > 0) {
       const schedulingUpsertData: TablesInsert<'task_user_scheduling_settings'> =
         {
-          task_id: taskId,
+          task_id: boundTaskId,
           user_id: user.id,
           ...schedulingUpdateData,
         };
@@ -193,19 +202,25 @@ export async function PATCH(
       }
     }
 
-    const { data: updatedTask, error: fetchUpdatedError } = await supabase
+    const { data: updatedRow, error: fetchUpdatedError } = await supabase
       .from('tasks')
-      .select('*')
-      .eq('id', taskId)
-      .single();
+      .select('*, task_lists!inner(workspace_boards!inner(ws_id))')
+      .eq('id', boundTaskId)
+      .eq('task_lists.workspace_boards.ws_id', wsId)
+      .maybeSingle();
 
-    if (fetchUpdatedError || !updatedTask) {
+    if (
+      fetchUpdatedError ||
+      !updatedRow ||
+      updatedRow.task_lists?.workspace_boards?.ws_id !== wsId
+    ) {
       return NextResponse.json(
         { error: 'Failed to fetch updated task' },
         { status: 500 }
       );
     }
 
+    const { task_lists: _workspaceBind, ...updatedTask } = updatedRow;
     return NextResponse.json(updatedTask, { status: 200 });
   } catch (e: unknown) {
     console.error('Error in task edit route:', e);
