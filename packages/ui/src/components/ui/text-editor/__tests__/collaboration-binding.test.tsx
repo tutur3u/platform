@@ -141,14 +141,9 @@ describe('RichTextEditor toolbar reveal', () => {
     );
 
     const toolbar = container.querySelector('[data-testid="fixed-toolbar"]');
-    expect(toolbar?.className).toContain('opacity-0');
-    expect(toolbar?.className).toContain('group-focus-within:opacity-100');
-    // Inert while hidden, so it cannot show hover states or tooltips; the
-    // wrapper turns a press in that strip into editor focus instead.
-    expect(toolbar?.className).toContain('pointer-events-none');
-    expect(toolbar?.className).toContain(
-      'group-focus-within:pointer-events-auto'
-    );
+    // Out of the layout until focus lands inside, so no empty strip remains.
+    expect(toolbar?.className.split(' ')).toContain('hidden');
+    expect(toolbar?.className).toContain('group-focus-within:flex');
     expect(container.firstElementChild?.className).toContain('group');
   });
 
@@ -156,6 +151,6 @@ describe('RichTextEditor toolbar reveal', () => {
     const { container } = render(<RichTextEditor content={null} />);
 
     const toolbar = container.querySelector('[data-testid="fixed-toolbar"]');
-    expect(toolbar?.className ?? '').not.toContain('opacity-0');
+    expect((toolbar?.className ?? '').split(' ')).not.toContain('hidden');
   });
 });

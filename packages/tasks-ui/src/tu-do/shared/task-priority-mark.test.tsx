@@ -19,9 +19,12 @@ describe('TaskPriorityMark', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders nothing without a priority', () => {
-    const { container } = render(<TaskPriorityMark priority={null} />);
+  it.each([null, undefined, 'urgent'])(
+    'renders nothing for the priority %s',
+    (priority) => {
+      const { container } = render(<TaskPriorityMark priority={priority} />);
 
-    expect(container).toBeEmptyDOMElement();
-  });
+      expect(container).toBeEmptyDOMElement();
+    }
+  );
 });

@@ -361,6 +361,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function OpenTaskOnMount({ routePrefix }: { routePrefix?: string }) {
+  const { openTask, state } = useTaskDialogContext();
+
+  React.useEffect(() => {
+    openTask(mockTask, 'board-1', [mockList], true);
+  }, [openTask]);
+
+  return (
+    <div>
+      <TaskDialogManager wsId="workspace-1" routePrefix={routePrefix} />
+      <div data-testid="dialog-open-state">{String(state.isOpen)}</div>
+    </div>
+  );
+}
+
 describe('TaskDialogManager', () => {
   it('should render nothing when dialog is not open', () => {
     const { container } = render(
@@ -501,19 +516,9 @@ describe('TaskDialogManager', () => {
   });
 
   it('should use pushState for fakeTaskUrl instead of router.push', async () => {
-    const TestComponent = () => {
-      const { openTask } = useTaskDialogContext();
-
-      React.useEffect(() => {
-        openTask(mockTask, 'board-1', [mockList], true);
-      }, [openTask]);
-
-      return <TaskDialogManager wsId="workspace-1" />;
-    };
-
     render(
       <Wrapper>
-        <TestComponent />
+        <OpenTaskOnMount />
       </Wrapper>
     );
 
@@ -526,23 +531,15 @@ describe('TaskDialogManager', () => {
     });
   });
 
-  it('opens a clicked task in place even with the legacy full-page preference', async () => {
+  it('opens a clicked task in place; only the explicit request opens the full page', async () => {
     mockPush.mockClear();
     mockReplace.mockClear();
+    // The retired 'page' preference still opens in place.
     mockGetUserConfig.mockResolvedValue({ value: 'page' });
-    const TestComponent = () => {
-      const { openTask } = useTaskDialogContext();
-
-      React.useEffect(() => {
-        openTask(mockTask, 'board-1', [mockList], true);
-      }, [openTask]);
-
-      return <TaskDialogManager wsId="workspace-1" routePrefix="" />;
-    };
 
     const { getByTestId } = render(
       <Wrapper>
-        <TestComponent />
+        <OpenTaskOnMount routePrefix="" />
       </Wrapper>
     );
 
@@ -556,30 +553,6 @@ describe('TaskDialogManager', () => {
     });
     expect(mockPush).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
-  });
-
-  it('opens the full page only from the explicit full-page request', async () => {
-    mockPush.mockClear();
-    const TestComponent = () => {
-      const { openTask } = useTaskDialogContext();
-
-      React.useEffect(() => {
-        openTask(mockTask, 'board-1', [mockList], true);
-      }, [openTask]);
-
-      return <TaskDialogManager wsId="workspace-1" routePrefix="" />;
-    };
-
-    const { getByTestId } = render(
-      <Wrapper>
-        <TestComponent />
-      </Wrapper>
-    );
-
-    await waitFor(() => {
-      expect(getByTestId('task-name')).toHaveTextContent('Test Task');
-    });
-    expect(mockPush).not.toHaveBeenCalled();
 
     act(() => {
       requestOpenTaskFullPage('task-1');
@@ -964,24 +937,9 @@ describe('TaskDialogManager', () => {
   });
 
   it('should use replaceState to revert URL when dialog closes', async () => {
-    const TestComponent = () => {
-      const { openTask, state } = useTaskDialogContext();
-
-      React.useEffect(() => {
-        openTask(mockTask, 'board-1', [mockList], true);
-      }, [openTask]);
-
-      return (
-        <div>
-          <TaskDialogManager wsId="workspace-1" />
-          <div data-testid="dialog-open-state">{String(state.isOpen)}</div>
-        </div>
-      );
-    };
-
     const { getByTestId } = render(
       <Wrapper>
-        <TestComponent />
+        <OpenTaskOnMount />
       </Wrapper>
     );
 
@@ -1007,24 +965,9 @@ describe('TaskDialogManager', () => {
   });
 
   it('should close dialog on popstate (browser back) when fakeTaskUrl is active', async () => {
-    const TestComponent = () => {
-      const { openTask, state } = useTaskDialogContext();
-
-      React.useEffect(() => {
-        openTask(mockTask, 'board-1', [mockList], true);
-      }, [openTask]);
-
-      return (
-        <div>
-          <TaskDialogManager wsId="workspace-1" />
-          <div data-testid="dialog-open-state">{String(state.isOpen)}</div>
-        </div>
-      );
-    };
-
     const { getByTestId } = render(
       <Wrapper>
-        <TestComponent />
+        <OpenTaskOnMount />
       </Wrapper>
     );
 

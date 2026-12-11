@@ -1,6 +1,6 @@
 'use client';
 
-import type { Task } from '@tuturuuu/types/primitives/Task';
+import { isTaskPriority } from '@tuturuuu/types/primitives/Priority';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { getTaskPriorityMarkClassName } from './task-priority-mark-styles';
@@ -10,17 +10,17 @@ import { priorityLabelKey } from '../utils/task-priority-label-key';
 /**
  * The compact priority badge placed in front of a task's title wherever a
  * task is listed, so priority reads before the name. Renders nothing for
- * tasks without a priority.
+ * tasks without a known priority, so loosely typed rows can pass theirs as is.
  */
 export function TaskPriorityMark({
   priority,
   className,
 }: {
-  priority: Task['priority'] | null | undefined;
+  priority: string | null | undefined;
   className?: string;
 }) {
   const t = useTranslations();
-  if (!priority) return null;
+  if (!isTaskPriority(priority)) return null;
   const label = t(priorityLabelKey(priority));
 
   return (

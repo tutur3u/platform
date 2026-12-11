@@ -75,11 +75,11 @@ function syncEditorContent(editor: Editor, nextContent: JSONContent | null) {
 }
 
 /**
- * Hides the formatting toolbar until focus lands inside the editor. Scoped to the
+ * Hides the formatting toolbar until focus lands inside the editor. Hidden takes
+ * no space, so the content starts where the toolbar would be. Scoped to the
  * `group` wrapper below so focus on a toolbar button keeps it visible — otherwise
  * the toolbar would disappear on mousedown, before the click could land.
  */
-// Hidden takes no space, so the content starts where the toolbar would be.
 export const REVEAL_TOOLBAR_ON_FOCUS_CLASS_NAME =
   'hidden group-focus-within:flex';
 

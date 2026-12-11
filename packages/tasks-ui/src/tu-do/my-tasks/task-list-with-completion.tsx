@@ -80,7 +80,6 @@ export default function TaskListWithCompletion({
   const displayedTasks = showAll ? tasks : tasks.slice(0, initialLimit);
   const hasMoreTasks = tasks.length > initialLimit;
 
-  // Helper: remove a task from query cache optimistically
   const removeTaskFromCache = (taskId: string) => {
     queryClient.setQueriesData<MyTasksData>(
       { queryKey: [MY_TASKS_QUERY_KEY] },
@@ -97,7 +96,6 @@ export default function TaskListWithCompletion({
     );
   };
 
-  // Helper: restore query cache from snapshot
   const restoreCache = (
     snapshot: [readonly unknown[], MyTasksData | undefined][]
   ) => {
@@ -106,7 +104,6 @@ export default function TaskListWithCompletion({
     }
   };
 
-  // Helper: snapshot current query cache
   const snapshotCache = () => {
     const queries = queryClient.getQueriesData<MyTasksData>({
       queryKey: [MY_TASKS_QUERY_KEY],
