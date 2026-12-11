@@ -235,10 +235,29 @@ export async function runWikiCommand({
         dry_run: input.dry_run !== false,
         pages: [],
       };
+      const movedPathPrefixes = new Set<string>();
       for (const chunk of chunkWikiImport(input)) {
+        const prefixes = [...movedPathPrefixes];
+        const pages = prefixes.length
+          ? chunk.pages.map((page) =>
+              page.create_parents &&
+              prefixes.some((prefix) => page.path.startsWith(prefix))
+                ? { ...page, create_parents: false }
+                : page
+            )
+          : chunk.pages;
         const result = await requestProtectedWrite(
-          wiki.importPages(command.slug, chunk)
+          wiki.importPages(command.slug, { ...chunk, pages })
         );
+        for (const page of result.pages) {
+          if (
+            page.status === 'conflict' &&
+            page.reason === 'page_mismatch' &&
+            page.page_id === null
+          ) {
+            movedPathPrefixes.add(`${page.path}/`);
+          }
+        }
         plan.pages.push(...result.pages);
       }
       if (
