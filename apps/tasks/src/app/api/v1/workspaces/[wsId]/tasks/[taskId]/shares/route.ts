@@ -1,3 +1,5 @@
+import type { SupabaseClient } from '@tuturuuu/supabase';
+import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { z } from 'zod';
@@ -16,6 +18,40 @@ const createShareSchema = z.object({
   userId: z.guid().optional(),
   permission: z.enum(['view', 'edit']).default('view'),
 });
+
+/** Matches `value` literally in an ilike filter: %, _ and backslash are escaped. */
+function escapeLikePattern(value: string) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+/**
+ * Recipients are addressable by account only when they share the workspace.
+ * Anyone else is handled as an email invite, so the response never reveals
+ * whether an address or id belongs to an account.
+ */
+async function isWorkspaceCoMember(
+  supabase: SupabaseClient,
+  wsId: string,
+  userId: string
+) {
+  const membership = await verifyWorkspaceMembershipType({
+    wsId,
+    userId,
+    supabase,
+  });
+  return membership.ok;
+}
+
+/** Only an addressable co-member's account id is ever echoed back. */
+function presentShare<T extends { shared_with_user_id?: string | null }>(
+  share: T | null,
+  addressableUserId: string | null
+) {
+  if (!share) return share;
+  return share.shared_with_user_id === addressableUserId
+    ? share
+    : { ...share, shared_with_user_id: null };
+}
 
 const updateShareSchema = z.object({
   id: z.guid(),
@@ -89,7 +125,12 @@ export async function POST(
       return access.response;
     }
 
-    const { supabase, user, taskId: validatedTaskId } = access.data;
+    const {
+      supabase,
+      user,
+      normalizedWsId,
+      taskId: validatedTaskId,
+    } = access.data;
 
     let body: unknown;
     try {
@@ -123,76 +164,69 @@ export async function POST(
       );
     }
 
-    // Lowercase email if provided
-    let normalizedEmail = email?.toLowerCase() || null;
-    let normalizedUserId = userId || null;
+    const requestedEmail = email?.toLowerCase() || null;
+    let normalizedEmail = requestedEmail;
+    let normalizedUserId: string | null = null;
 
-    // If email provided, try to resolve to userId
-    if (normalizedEmail && !normalizedUserId) {
+    if (userId) {
+      // Unknown ids and non-members get the same answer.
+      if (!(await isWorkspaceCoMember(supabase, normalizedWsId, userId))) {
+        return NextResponse.json({ error: 'User not found' }, { status: 404 });
+      }
+      normalizedUserId = userId;
+    } else if (requestedEmail) {
+      // Exact, case-insensitive match: wildcards in the address are literal.
       const { data: userPrivateDetails } = await supabase
         .from('user_private_details')
         .select('user_id')
-        .ilike('email', normalizedEmail)
+        .ilike('email', escapeLikePattern(requestedEmail))
         .maybeSingle();
+      const matchedUserId = userPrivateDetails?.user_id ?? null;
 
-      if (userPrivateDetails) {
-        normalizedUserId = userPrivateDetails.user_id;
+      if (
+        matchedUserId &&
+        (await isWorkspaceCoMember(supabase, normalizedWsId, matchedUserId))
+      ) {
+        normalizedUserId = matchedUserId;
         normalizedEmail = null;
       }
     }
 
-    // If userId provided, verify user exists
-    if (normalizedUserId) {
-      const { data: targetUser } = await supabase
-        .from('users')
-        .select('id')
-        .eq('id', normalizedUserId)
-        .single();
-
-      if (!targetUser) {
-        return NextResponse.json({ error: 'User not found' }, { status: 404 });
-      }
-    }
-
-    // Check for existing share to avoid duplicates and handle "updates" via POST
-    let existingShareQuery = supabase
-      .from('task_shares')
-      .select('id')
-      .eq('task_id', validatedTaskId);
-
-    if (normalizedUserId) {
-      // If a userId is provided, we want to check for an existing share
-      // either directly with that userId OR with the email (if provided)
-      // in case the user accepted an invite previously.
-      if (email) {
-        existingShareQuery = supabase
-          .from('task_shares')
-          .select('id')
-          .eq('task_id', validatedTaskId)
-          .or(
-            `shared_with_user_id.eq.${normalizedUserId},shared_with_email.ilike."${email}"`
-          );
-      } else {
-        // Only userId is provided, check for share with this userId
-        existingShareQuery = existingShareQuery.eq(
-          'shared_with_user_id',
-          normalizedUserId
-        );
-      }
-    } else if (normalizedEmail) {
-      // Only email is provided, check for share with this email
-      existingShareQuery = existingShareQuery.eq(
-        'shared_with_email',
-        normalizedEmail as string
-      );
-    } else {
+    if (!normalizedUserId && !normalizedEmail) {
       return NextResponse.json(
         { error: 'Invalid share recipient' },
         { status: 400 }
       );
     }
 
-    const { data: existingShare } = await existingShareQuery.maybeSingle();
+    // Look for an existing share by account first, then by address, with
+    // separate parameterized filters.
+    const findShare = (
+      column: 'shared_with_user_id' | 'shared_with_email',
+      value: string
+    ) => {
+      const query = supabase
+        .from('task_shares')
+        .select('id')
+        .eq('task_id', validatedTaskId);
+      return (
+        column === 'shared_with_email'
+          ? query.ilike(column, escapeLikePattern(value))
+          : query.eq(column, value)
+      )
+        .limit(1)
+        .maybeSingle();
+    };
+
+    let existingShare: { id: string } | null = null;
+    if (normalizedUserId) {
+      existingShare = (await findShare('shared_with_user_id', normalizedUserId))
+        .data;
+    }
+    if (!existingShare && requestedEmail) {
+      existingShare = (await findShare('shared_with_email', requestedEmail))
+        .data;
+    }
 
     if (existingShare) {
       // Update existing share
@@ -214,7 +248,10 @@ export async function POST(
         );
       }
 
-      return NextResponse.json({ share }, { status: 200 });
+      return NextResponse.json(
+        { share: presentShare(share, normalizedUserId) },
+        { status: 200 }
+      );
     }
 
     const sharingDenied = await verifyTaskSharingEnabled(
@@ -251,7 +288,10 @@ export async function POST(
       );
     }
 
-    return NextResponse.json({ share }, { status: 201 });
+    return NextResponse.json(
+      { share: presentShare(share, normalizedUserId) },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Error in POST /shares:', error);
     return NextResponse.json(

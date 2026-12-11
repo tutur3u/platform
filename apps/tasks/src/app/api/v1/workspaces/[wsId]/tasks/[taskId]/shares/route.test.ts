@@ -38,6 +38,7 @@ function fixture({
       select: () => query,
       eq: () => query,
       ilike: () => query,
+      limit: () => query,
       maybeSingle: async () => ({
         data:
           table === 'tasks'
