@@ -2084,6 +2084,26 @@ the sealed native build, and by the artifact contract in
 `scripts/ci/tasks-native-artifact.test.py`, which rejects a missing or
 redirecting `html_handling`.
 
+## Task-list picker and sidebar
+
+Every task-list picker (the editor's Status property, the card move menu,
+bulk Move to list, quick create's List chip and the timeline's Move to list)
+is one shared component. It groups lists by status; a status with a single
+list shows as one row (status icon and list name) without a header, and a
+status with several lists keeps its header with a color dot per list. The
+current list has a check, search matches list and status names, and the
+popover stays inside the viewport with its full border visible. Board column
+"Move all tasks" keeps the board selector, since it also picks the board.
+
+The Tasks sidebar has one level: Tasks, Create a task, Cycles and Cycle
+planning are top-level entries (the Cycles entries need permission to manage
+projects), with no second navigation layer. Exactly one entry is active on
+each route; Tasks is not active on the composer.
+
+Regression coverage: `packages/tasks-ui/src/tu-do/shared/task-list-picker/task-list-picker.test.tsx`,
+`task-list-picker-sections.test.ts`, `packages/ui/src/components/ui/custom/nav-link-matching.test.ts`
+and `apps/tasks/src/__tests__/task-pages.test.tsx`.
+
 ## Navigation identity
 
 The native Tasks app hides a resolved page as soon as the URL pathname differs

@@ -46,34 +46,33 @@ export function buildNavigationLinks(
       title: t('sidebar_tabs.tasks'),
       href: `/${personalOrWsId}/tasks`,
       icon: createElement(UserStar, { className: 'h-4 w-4' }),
-      children: [
-        {
-          title: t('task-plan.title'),
-          href: `/${personalOrWsId}/tasks/new`,
-          icon: createElement(Plus, { className: 'h-4 w-4' }),
-        },
-        {
-          title: t('sidebar_tabs.cycles'),
-          href: `/${personalOrWsId}/cycles`,
-          icon: createElement(RefreshCcw, { className: 'h-4 w-4' }),
-          matchExact: true,
-          disabled: !access.canManageCycles,
-        },
-        {
-          title: t('sidebar_tabs.cycles_planning'),
-          href: `/${personalOrWsId}/cycles/planning`,
-          icon: createElement(CalendarRange, { className: 'h-4 w-4' }),
-          aliases: [`/${personalOrWsId}/cycles/planning/*`],
-          disabled: !access.canManageCycles,
-        },
-      ],
       aliases: [
         `/${personalOrWsId}/tasks/*`,
         `/${personalOrWsId}/boards`,
         `/${personalOrWsId}/boards/*`,
-        `/${personalOrWsId}/cycles`,
-        `/${personalOrWsId}/cycles/*`,
       ],
+      // The composer has its own entry, so only that entry is active there.
+      excludePaths: [`/${personalOrWsId}/tasks/new`],
+    },
+    {
+      title: t('task-plan.title'),
+      href: `/${personalOrWsId}/tasks/new`,
+      icon: createElement(Plus, { className: 'h-4 w-4' }),
+      matchExact: true,
+    },
+    {
+      title: t('sidebar_tabs.cycles'),
+      href: `/${personalOrWsId}/cycles`,
+      icon: createElement(RefreshCcw, { className: 'h-4 w-4' }),
+      matchExact: true,
+      disabled: !access.canManageCycles,
+    },
+    {
+      title: t('sidebar_tabs.cycles_planning'),
+      href: `/${personalOrWsId}/cycles/planning`,
+      icon: createElement(CalendarRange, { className: 'h-4 w-4' }),
+      aliases: [`/${personalOrWsId}/cycles/planning/*`],
+      disabled: !access.canManageCycles,
     },
     {
       title: t('sidebar_tabs.calendar'),

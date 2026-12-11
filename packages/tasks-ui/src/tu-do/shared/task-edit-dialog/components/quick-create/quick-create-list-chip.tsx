@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { CreateListDialog } from '../../../create-list-dialog';
 import { translateTaskListNameForDisplay } from '../../../utils/translate-task-list-display-name';
-import { TaskListPickerPanel } from '../task-list-picker-panel';
+import { TaskListPicker } from '../../../task-list-picker';
 import { getTaskListTriggerIcon } from '../task-list-trigger-styles';
 import { QuickCreateChip } from './quick-create-chip';
 
@@ -57,10 +57,10 @@ export function QuickCreateListChip({
         emptyValue={t('ws-task-boards.dialog.quick_create.none')}
         open={open}
         disabled={disabled}
-        contentClassName="w-80"
+        contentClassName="flex w-72 max-h-(--radix-popover-content-available-height) flex-col"
         onOpenChange={onOpenChange}
       >
-        <TaskListPickerPanel
+        <TaskListPicker
           selectedListId={selectedListId}
           availableLists={availableLists}
           disabled={disabled}

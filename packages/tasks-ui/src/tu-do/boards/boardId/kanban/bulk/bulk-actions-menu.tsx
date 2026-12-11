@@ -5,13 +5,10 @@ import {
   Calendar,
   Check,
   CheckCircle2,
-  CircleDashed,
-  CircleFadingArrowUpIcon,
   CircleSlash,
   Flag,
   horseHead,
   Icon,
-  List,
   Move,
   Plus,
   Rabbit,
@@ -36,10 +33,15 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import type { WorkspaceMember } from '@tuturuuu/ui/hooks/use-workspace-members';
 import { toast } from '@tuturuuu/ui/sonner';
+import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import type { BoardConfig } from '@tuturuuu/utils/task-helper';
 import { useTranslations } from 'next-intl';
 import { mapEstimationPoints } from '../../../../shared/estimation-mapping';
+import {
+  TASK_LIST_PICKER_SURFACE_CLASS,
+  TaskListPicker,
+} from '../../../../shared/task-list-picker';
 import { TaskResourceSearchField } from '../../../../shared/task-resource-search-field';
 import type {
   KanbanFilteredLabel,
@@ -524,62 +526,20 @@ export function BulkActionsMenu({
             <Move className="h-4 w-4 text-dynamic-blue" />
             {t('common.move_to_list')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-100 w-56 overflow-hidden p-0">
-            <div className="max-h-50 overflow-auto">
-              <div className="p-1">
-                {columns.map((list) => {
-                  const getStatusIcon = (status: string) => {
-                    switch (status) {
-                      case 'done':
-                        return CheckCircle2;
-                      case 'closed':
-                        return CircleSlash;
-                      case 'not_started':
-                        return CircleDashed;
-                      case 'active':
-                        return CircleFadingArrowUpIcon;
-                      default:
-                        return List;
-                    }
-                  };
-
-                  const getStatusColor = (status: string) => {
-                    switch (status) {
-                      case 'done':
-                        return 'text-dynamic-green';
-                      case 'closed':
-                        return 'text-dynamic-purple';
-                      case 'active':
-                        return 'text-dynamic-blue';
-                      default:
-                        return 'opacity-70';
-                    }
-                  };
-
-                  const StatusIcon = getStatusIcon(list.status);
-                  const statusColor = getStatusColor(list.status);
-
-                  return (
-                    <DropdownMenuItem
-                      key={list.id}
-                      disabled={bulkWorking}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        actions.bulkMoveToList(list.id, list.name);
-                      }}
-                      className="cursor-pointer"
-                    >
-                      <div className="flex w-full items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <StatusIcon className={`h-4 w-4 ${statusColor}`} />
-                          {list.name}
-                        </div>
-                      </div>
-                    </DropdownMenuItem>
-                  );
-                })}
-              </div>
-            </div>
+          <DropdownMenuSubContent
+            className={cn(
+              TASK_LIST_PICKER_SURFACE_CLASS,
+              'max-h-(--radix-dropdown-menu-content-available-height)'
+            )}
+          >
+            <TaskListPicker
+              availableLists={columns}
+              disabled={bulkWorking}
+              onSelectList={(listId) => {
+                const list = columns.find((column) => column.id === listId);
+                if (list) actions.bulkMoveToList(list.id, list.name);
+              }}
+            />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )}

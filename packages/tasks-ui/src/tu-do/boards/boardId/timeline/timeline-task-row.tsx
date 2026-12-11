@@ -21,6 +21,10 @@ import { cn } from '@tuturuuu/utils/format';
 import type { useTranslations } from 'next-intl';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useState } from 'react';
+import {
+  TASK_LIST_PICKER_SURFACE_CLASS,
+  TaskListPicker,
+} from '../../../shared/task-list-picker';
 import { TaskRowActionsMenu } from '../../../shared/task-row-actions-menu';
 import {
   getStatusToneClasses,
@@ -151,18 +155,22 @@ export function TimelineTaskRow({
           <ArrowLeftRight className="h-4 w-4" />
           <span className="flex-1">{t('timeline_move_to_list')}</span>
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="w-48">
-          {lists.map((list) => (
-            <DropdownMenuItem
-              key={list.id}
-              disabled={list.id === item.task.list_id}
-              className="gap-3"
-              onClick={() => onMoveTaskToList(item.task, list.id)}
-            >
-              <span className="h-2 w-2 rounded-full bg-border/80" />
-              <span className="flex-1 truncate">{list.name}</span>
-            </DropdownMenuItem>
-          ))}
+        <DropdownMenuSubContent
+          className={cn(
+            TASK_LIST_PICKER_SURFACE_CLASS,
+            'max-h-(--radix-dropdown-menu-content-available-height)'
+          )}
+        >
+          <TaskListPicker
+            selectedListId={item.task.list_id}
+            availableLists={lists}
+            onSelectList={(listId) => {
+              setActionsMenu({ open: false });
+              if (listId !== item.task.list_id) {
+                onMoveTaskToList(item.task, listId);
+              }
+            }}
+          />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
       <DropdownMenuSeparator className="my-1.5" />

@@ -4,9 +4,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { cn } from '@tuturuuu/utils/format';
 import { useState } from 'react';
 import { clearTaskCommandSearchOnEscape } from '../../../shared/task-command-search-input';
-import { TaskListPickerPanel } from '../../../shared/task-edit-dialog/components/task-list-picker-panel';
+import {
+  TASK_LIST_PICKER_SURFACE_CLASS,
+  TaskListPicker,
+} from '../../../shared/task-list-picker';
 import { TaskControlledSubmenu } from './task-submenu-controller';
 
 interface TaskMoveMenuProps {
@@ -53,12 +57,15 @@ export function TaskMoveMenu({
         </div>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
-        className="w-80 overflow-hidden p-0"
+        className={cn(
+          TASK_LIST_PICKER_SURFACE_CLASS,
+          'max-h-(--radix-dropdown-menu-content-available-height)'
+        )}
         onEscapeKeyDown={(event) =>
           clearTaskCommandSearchOnEscape(event, searchQuery, setSearchQuery)
         }
       >
-        <TaskListPickerPanel
+        <TaskListPicker
           selectedListId={currentListId}
           availableLists={availableLists}
           disabled={isLoading}
@@ -68,7 +75,6 @@ export function TaskMoveMenu({
             );
           }}
           onRequestOpenCreateDialog={onRequestOpenCreateDialog}
-          className="w-full"
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           enableNumericShortcuts={!!forceOpen}

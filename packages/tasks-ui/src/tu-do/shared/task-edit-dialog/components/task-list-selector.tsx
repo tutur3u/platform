@@ -8,7 +8,11 @@ import { useTranslations } from 'next-intl';
 import { type ComponentProps, useMemo, useState } from 'react';
 import { CreateListDialog } from '../../create-list-dialog';
 import { translateTaskListNameForDisplay } from '../../utils/translate-task-list-display-name';
-import { TaskListPickerPanel } from './task-list-picker-panel';
+import {
+  TASK_LIST_PICKER_COLLISION_PADDING,
+  TASK_LIST_PICKER_SURFACE_CLASS,
+  TaskListPicker,
+} from '../../task-list-picker';
 import {
   getTaskListTriggerIcon,
   getTaskListTriggerSurfaceClass,
@@ -124,11 +128,15 @@ export function TaskListSelector({
         )}
         <PopoverContent
           align="start"
-          className="w-80 p-0"
+          collisionPadding={TASK_LIST_PICKER_COLLISION_PADDING}
+          className={cn(
+            TASK_LIST_PICKER_SURFACE_CLASS,
+            'max-h-(--radix-popover-content-available-height)'
+          )}
           onCloseAutoFocus={onPopoverCloseAutoFocus}
           onInteractOutside={onPopoverInteractOutside}
         >
-          <TaskListPickerPanel
+          <TaskListPicker
             selectedListId={selectedListId}
             availableLists={availableLists}
             disabled={disabled}
@@ -140,7 +148,6 @@ export function TaskListSelector({
               setIsPopoverOpen(false);
               setIsCreateListDialogOpen(true);
             }}
-            className="w-full"
           />
         </PopoverContent>
       </Popover>
