@@ -96,7 +96,7 @@ test('catches TypeScript config regressions without evaluating code', () => {
 
 test('rejects opaque TypeScript vars', () => {
   const config = (vars) =>
-    `export default defineConfig({name:'tuturuuu-meet',vars:{MEET_AI_DISABLED:'false',${vars}},secrets:{required:['MEET_AI_DISABLED_WORKSPACE_IDS','MEET_AI_PROTECTED_WORKSPACE_IDS']}})`;
+    `export default defineConfig({name:'tuturuuu-meet',vars:{MEET_AI_DISABLED:'true',${vars}},secrets:{required:['MEET_AI_DISABLED_WORKSPACE_IDS','MEET_AI_PROTECTED_WORKSPACE_IDS']}})`;
   assert.deepEqual(
     containmentErrors(config("OTHER:'x'"), 'void.config.ts'),
     []

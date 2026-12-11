@@ -922,7 +922,8 @@ jobs:
           MEET_CHECK_REALTIME_URL: wss://meet-realtime.tuturuuu.com/realtime
           MEET_AI_RELEASE: ${{ vars.MEET_AI_RELEASE || 'contained' }}
         run: |
-          if [ "$MEET_AI_RELEASE" = paid-and-staff ]; then
+          containment=$(node -p 'require("./scripts/check-meet-ai-containment.js").CONTAINMENT_IN_FORCE')
+          if [ "$MEET_AI_RELEASE" = paid-and-staff ] && [ "$containment" = false ]; then
             export MEET_CHECK_NOTES_CANARY_WS_ID="$(node -e 'console.log(require("node:crypto").randomUUID())')"
           fi
           bun apps/meet-realtime/src/integration-check.ts

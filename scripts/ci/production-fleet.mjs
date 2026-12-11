@@ -79,12 +79,7 @@ export const PRODUCTION_FLEET = {
   mastermind: special(
     'vercel-production.yaml deploy-mastermind-cloudflare (behind Access)'
   ),
-  meet: special(
-    'meet-cloudflare.yaml exact-release admission and Meet deployer',
-    site('meet.tuturuuu.com'),
-    'meet-cloudflare.yaml',
-    'vercel-production.yaml'
-  ),
+  meet: held('transcription consent incident', 'vhpx'),
   'meet-realtime': special('ships with meet (meet-cloudflare.yaml)'),
   'cron-control': special('cron-control-cloudflare.yaml and the Cron driver'),
   coordination: special('vercel-production.yaml deploy-coordination'),

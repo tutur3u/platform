@@ -23,10 +23,9 @@ const GATEWAY_DIR = fileURLToPath(
   new URL('../../apps/gateway', import.meta.url)
 );
 
-// Shrink-only allowlist of already-live legacy Workers whose native cutover is
-// held in the publication policy (`tuturuuu-contacts`). Never add an
-// unpublished Worker here.
-const EXISTING_LIVE_HELD_WORKERS = new Set(['contacts']);
+// Already-live Workers with a publication hold still serve gateway traffic.
+// An unpublished Worker must be admitted before it can be bound.
+const EXISTING_LIVE_HELD_WORKERS = new Set(['contacts', 'meet']);
 
 export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
   return readdirSync(dir)

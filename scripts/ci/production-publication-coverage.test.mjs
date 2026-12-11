@@ -11,6 +11,7 @@ import {
   productionPublicationCoverage,
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
+import { productionPublicationHold } from './production-publication-policy.ts';
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -18,14 +19,20 @@ test('every active production app publishes automatically or has a current exemp
   assert.deepEqual(productionPublicationCoverageProblems({ rootDir }), []);
 });
 
-test('Mail, Apps and the serving Workers publish automatically; Calendar waits', () => {
+test('Mail, Apps and the serving Workers publish automatically; Calendar and Meet wait', () => {
   const routes = Object.fromEntries(
     productionPublicationCoverage(rootDir).map(({ app, route }) => [app, route])
   );
-  for (const app of ['mail', 'apps', 'tasks', 'meet', 'mastermind'])
+  for (const app of ['mail', 'apps', 'tasks', 'mastermind'])
     assert.equal(routes[app], 'planner', app);
   assert.equal(routes.calendar, null);
   assert.ok(productionPublicationExemptions.calendar);
+  assert.equal(routes.meet, null);
+  assert.ok(productionPublicationExemptions.meet);
+  assert.match(
+    productionPublicationHold('meet-cloudflare.yaml'),
+    /Meet transcription consent incident/
+  );
   for (const app of ['roadmap', 'learn', 'teach', 'nova', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);
 });

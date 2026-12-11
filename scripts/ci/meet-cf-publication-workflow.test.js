@@ -152,7 +152,7 @@ test('both Meet Workers carry the declared guest whiteboard switches', () => {
   }
 });
 
-test('Mira stays contained unless the release opts in to paid-and-staff', () => {
+test('paid-and-staff leaves the authored Meet AI flag in force', () => {
   const publish = frontendOutput();
   assert.equal(
     publish.env.MEET_AI_RELEASE,
@@ -162,20 +162,14 @@ test('Mira stays contained unless the release opts in to paid-and-staff', () => 
     publish.run,
     /case "\$MEET_AI_RELEASE" in contained\|paid-and-staff\) ;; \*\) echo '::error::[^']*'; exit 1 ;; esac/
   );
-  // The default arguments carry no Mira override; only paid-and-staff appends one.
   assert.doesNotMatch(
     publish.run.split('if [ "$MEET_AI_RELEASE"')[0],
     /MEET_AI_DISABLED/
   );
-  assert.equal(publish.run.match(/MEET_AI_DISABLED=false/g).length, 1);
-  // Source configs leave the kill switch off, so contained turns it back on.
+  assert.doesNotMatch(publish.run, /MEET_AI_DISABLED=false/);
   assert.match(
     publish.run,
     /if \[ "\$MEET_AI_RELEASE" = contained \]; then\n\s+output_args\+=\(--var MEET_AI_DISABLED=true\)/
-  );
-  assert.match(
-    publish.run,
-    /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+output_args\+=\(--var MEET_AI_DISABLED=false\)/
   );
   // Paid-tier hosting is a var unless a same-named secret exists.
   assert.match(publish.run, /PAID_TIER_SECRET=.*paidTierSecret/);
@@ -211,9 +205,10 @@ test('paid-and-staff smoke checks enable and revoke notes sharing in a synthetic
     smoke.env.MEET_AI_RELEASE,
     "${{ vars.MEET_AI_RELEASE || 'contained' }}"
   );
+  assert.match(smoke.run, /check-meet-ai-containment\.js.*CONTAINMENT_IN_FORCE/);
   assert.match(
     smoke.run,
-    /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \]; then\n\s+export MEET_CHECK_NOTES_CANARY_WS_ID=.*randomUUID\(\)[^\n]*\nfi\nbun apps\/meet-realtime\/src\/integration-check\.ts/
+    /if \[ "\$MEET_AI_RELEASE" = paid-and-staff \] && \[ "\$containment" = false \]; then\n\s+export MEET_CHECK_NOTES_CANARY_WS_ID=.*randomUUID\(\)[^\n]*\nfi\nbun apps\/meet-realtime\/src\/integration-check\.ts/
   );
 });
 

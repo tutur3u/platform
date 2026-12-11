@@ -31,7 +31,6 @@ if [ "$MEET_AI_RELEASE" = contained ]; then
   fi
 fi
 if [ "$MEET_AI_RELEASE" = paid-and-staff ]; then
-  output_args+=(--var MEET_AI_DISABLED=false)
   if [ "$PAID_TIER_SECRET" = true ]; then
     echo '::notice::paid-tier hosting comes from the Worker secret MEET_PAID_TIER_HOSTING_ENABLED; only its exact value true enables it'
   else

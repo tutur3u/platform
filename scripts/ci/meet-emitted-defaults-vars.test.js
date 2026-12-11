@@ -29,7 +29,7 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     );
     assert.equal(config.vars.MEET_CLASSROOM_LIMITS_ENABLED, 'true');
     assert.equal(config.vars.MEET_EDUCATION_ENABLED, 'true');
-    assert.equal(config.vars.MEET_AI_DISABLED, 'false');
+    assert.equal(config.vars.MEET_AI_DISABLED, 'true');
     assert.equal(config.vars.AI_BYOK_ENABLED, 'false');
     assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
     assert.equal(config.vars.MEET_ROOM_VOICE_ENABLED, 'true');

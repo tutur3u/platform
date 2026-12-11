@@ -7,7 +7,7 @@ const { parse, parseExpression } = require('@babel/parser');
 // MEET_AI_DISABLED "false" and a `contained` MEET_AI_RELEASE in
 // meet-cloudflare.yaml overrides the deployed Worker var back to "true".
 // The pins below that do not depend on it always apply.
-const CONTAINMENT_IN_FORCE = false;
+const CONTAINMENT_IN_FORCE = true;
 
 const MEET_CONFIG_DIRECTORIES = ['apps/meet', 'apps/meet-realtime'];
 
@@ -134,4 +134,9 @@ if (require.main === module) {
         : 'SR-919 Meet AI source pins verified (kill switch lifted)'
     );
 }
-module.exports = { containmentErrors, configFiles, isMeetConfigFile };
+module.exports = {
+  CONTAINMENT_IN_FORCE,
+  containmentErrors,
+  configFiles,
+  isMeetConfigFile,
+};

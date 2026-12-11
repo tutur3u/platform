@@ -114,7 +114,7 @@ const production = defineConfig({
       NEXT_PUBLIC_MEET_UPSKII_NATIVE_ENABLED: 'true',
       NEXT_PUBLIC_MEET_UPSKII_LIVE_ENABLED: 'true',
       // A contained release applies the operator stop.
-      MEET_AI_DISABLED: 'false',
+      MEET_AI_DISABLED: 'true',
       // The API proxy guard and the Meet AI usage limiter (transcript chunks
       // and notes) reach their stores over the ABUSE_GUARD binding. The
       // limiter fails closed unless `meet` is assigned here. `password` keeps

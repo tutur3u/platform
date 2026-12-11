@@ -239,10 +239,16 @@ test('all per-app Vercel publishers are retired regardless of switchboard or dis
   }
 });
 
-test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) => {
+test('Calendar, Mail and Apps publish while both Meet release paths are held', (t) => {
   const root = fixture(t);
-  for (const workflow of ['calendar-cloudflare.yaml', 'meet-cloudflare.yaml'])
-    assert.equal(runPolicy(root, workflow).output, 'allowed=true\n');
+  assert.equal(
+    runPolicy(root, 'meet-cloudflare.yaml').output,
+    'allowed=false\n'
+  );
+  assert.equal(
+    runPolicy(root, 'calendar-cloudflare.yaml').output,
+    'allowed=true\n'
+  );
   const [pushDecisions, dispatchDecisions] = planEvents(
     root,
     [
@@ -253,19 +259,15 @@ test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) 
     ],
     ['push', 'workflow_dispatch']
   );
-  for (const [event, [native, legacy, meetNative, meetLegacy]] of [
-    ['push', pushDecisions],
-    ['workflow_dispatch', dispatchDecisions],
+  for (const [native, legacy, meetNative, meetLegacy] of [
+    pushDecisions,
+    dispatchDecisions,
   ]) {
     assert.equal(native.shouldRun, true);
     assert.equal(legacy.shouldRun, false);
-    // Admission opens the native publisher. Without a success marker, a
-    // commit-driven push still fails closed; operator dispatch selects it.
-    if (event === 'push') {
-      assert.equal(meetNative.shouldRun, false);
-      assert.equal(meetNative.held, true);
-      assert.match(meetNative.reason, /fails closed/u);
-    } else assert.equal(meetNative.shouldRun, true);
+    assert.equal(meetNative.shouldRun, false);
+    assert.equal(meetNative.held, true);
+    assert.match(meetNative.reason, /Meet transcription consent incident/u);
     assert.equal(meetLegacy.shouldRun, false);
   }
   for (const app of ['mail', 'apps'])
@@ -278,7 +280,7 @@ test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) 
 test('admitted apps refuse a dispatch of their switched-off Vercel publishers', (t) => {
   const root = fixture(t);
   const disabled = /publisher retired/;
-  for (const app of ['calendar', 'meet', 'mail', 'apps']) {
+  for (const app of ['calendar', 'mail', 'apps']) {
     const legacy = runPolicy(root, `vercel-production-${app}.yaml`);
     assert.equal(legacy.output, 'allowed=false\n');
     assert.match(legacy.stdout, disabled);
@@ -459,8 +461,9 @@ for (const { workflow, job } of publishers) {
   });
 }
 
-test('standalone Realtime qualification executes the held production policy', (t) => {
-  const root = fixture(t, heldPolicy);
+test('standalone Realtime qualification refuses the Meet incident hold', (t) => {
+  const root = fixture(t);
+  copyFileSync(join(repoRoot, 'tuturuuu.ci.ts'), join(root, 'tuturuuu.ci.ts'));
   for (const module of [
     'independent-release-ci',
     'release-relevant-ci',
@@ -500,7 +503,7 @@ printf '%s\n' '{"ref":"refs/heads/main","object":{"sha":"${source}"}}'
     },
   });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Error:.*held for wave-\d cutover/u);
+  assert.match(result.stderr, /Error:.*Meet transcription consent incident/u);
 });
 
 test('all unrelated real production targets retain planner selection with invalid wave-1 policy', (t) => {

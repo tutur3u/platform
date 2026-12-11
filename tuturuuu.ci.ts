@@ -273,10 +273,8 @@ export const productionPublicationPolicy = {
     surfaces: ['frontend'],
   },
   meet: {
-    state: 'admitted',
-    reason:
-      'Meet native Start + Void cutover on the tuturuuu-meet Worker with private version smoke and one-step version rollback',
-    surfaces: ['frontend', 'realtime-do'],
+    state: 'held',
+    reason: 'held: Meet transcription consent incident',
   },
   calendar: {
     state: 'admitted',
@@ -384,6 +382,12 @@ export const productionServingTopology = {
 // malformed. The check never depends on the current date. Remove a record in
 // the change that wires the app into a publisher.
 export const productionPublicationExemptions = {
+  meet: {
+    reason: 'Meet publication waits for the transcription consent fix',
+    owner: 'vhpx',
+    approvedOn: '2026-12-11',
+    source: 'none',
+  },
   worlds: {
     reason: 'Production publication waits for the coordination signer rollout',
     owner: 'vhpx',

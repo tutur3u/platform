@@ -55,6 +55,8 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
+      - name: Enforce Meet AI containment
+        run: node scripts/check-meet-ai-containment.js
       - name: Type-check and build the realtime closure
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
