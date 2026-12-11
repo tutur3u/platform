@@ -4,7 +4,6 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
-import { cn } from '@tuturuuu/utils/format';
 import { useState } from 'react';
 import { clearTaskCommandSearchOnEscape } from '../../../shared/task-command-search-input';
 import { TaskListPicker } from '../../../shared/task-list-picker';

@@ -33,7 +33,6 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import type { WorkspaceMember } from '@tuturuuu/ui/hooks/use-workspace-members';
 import { toast } from '@tuturuuu/ui/sonner';
-import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import type { BoardConfig } from '@tuturuuu/utils/task-helper';
 import { useTranslations } from 'next-intl';
