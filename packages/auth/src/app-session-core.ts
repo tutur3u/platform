@@ -1,9 +1,13 @@
+import {
+  APP_LOGOUT_COOKIE_NAME,
+  getAppSessionTokenCandidates,
+  WEB_APP_SESSION_COOKIE_NAME,
+} from '@tuturuuu/supabase/app-session-credentials';
 import { AI_CONSENT_REQUIRED_SCOPE } from '@tuturuuu/utils/ai-consent-session';
 import type { AppName } from '@tuturuuu/utils/internal-domains';
 import {
   type AppCoordinationTokenClaims,
   createAppCoordinationToken,
-  getBearerAppCoordinationToken,
   isAppCoordinationToken,
   verifyAppCoordinationToken,
 } from './app-coordination';
@@ -15,9 +19,15 @@ import {
 
 import type { MfaSessionProof } from './required-mfa-policy';
 
-export const APP_SESSION_COOKIE_NAME = 'tuturuuu_app_session';
-export const APP_LOGOUT_COOKIE_NAME = '__Host-tuturuuu_app_signed_out';
-export const WEB_APP_SESSION_COOKIE_NAME = 'tuturuuu_web_app_session';
+export {
+  APP_LOGOUT_COOKIE_NAME,
+  APP_SESSION_COOKIE_NAME,
+  APP_SESSION_TOKEN_SOURCES,
+  type AppSessionTokenSource,
+  getAppSessionTokenCandidates,
+  requestCarriesAppSessionCredential,
+  WEB_APP_SESSION_COOKIE_NAME,
+} from '@tuturuuu/supabase/app-session-credentials';
 export const APP_SESSION_REFRESH_COOKIE_NAME = 'tuturuuu_app_session_refresh';
 export const WEB_APP_SESSION_REFRESH_COOKIE_NAME =
   'tuturuuu_web_app_session_refresh';
@@ -399,29 +409,15 @@ export function hasWebAppSessionTokenFromRequest(request: AppSessionRequest) {
   return Boolean(getWebAppSessionTokenFromRequest(request));
 }
 
-/** The request's access credentials in precedence order: bearer, then cookies. */
+/**
+ * The request's access credentials in precedence order: bearer, then cookies.
+ * `createClient(request)` isolates on the same list, so the resolved actor and
+ * the request client can never name different users.
+ */
 export function getAppSessionTokenCandidatesFromRequest(
   request: AppSessionRequest
 ) {
-  const tokens = new Set<string>();
-  const bearerToken = getBearerAppCoordinationToken(request);
-
-  if (bearerToken) {
-    tokens.add(bearerToken);
-  }
-
-  const cookieToken = getCookieValue(request, APP_SESSION_COOKIE_NAME);
-  const webCookieToken = getCookieValue(request, WEB_APP_SESSION_COOKIE_NAME);
-
-  if (webCookieToken && isAppCoordinationToken(webCookieToken)) {
-    tokens.add(webCookieToken);
-  }
-
-  if (cookieToken && isAppCoordinationToken(cookieToken)) {
-    tokens.add(cookieToken);
-  }
-
-  return [...tokens];
+  return getAppSessionTokenCandidates(request);
 }
 
 export function verifyAppSessionRequestWithToken(

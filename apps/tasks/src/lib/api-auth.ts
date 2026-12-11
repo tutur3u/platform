@@ -41,6 +41,7 @@ import {
 import { setLogDrainUserContext } from './infrastructure/log-drain';
 import { withPlanningSessionAudience } from './planning-session-audience';
 import { checkRateLimit, type RateLimitConfig } from './rate-limit';
+import { refuseDivergentSessionActor } from './session-actor-guard';
 import {
   startSessionSecurityLookups,
   type WebAbuseDecision,
@@ -361,16 +362,13 @@ async function resolveAuthenticatedUser(
   request: Pick<NextRequest, 'headers' | 'url'> | null,
   supabase: TypedSupabaseClient
 ) {
-  const resolution = request
-    ? await resolveAuthenticatedSessionUser(request, supabase)
-    : await resolveAuthenticatedSessionUser(supabase);
-  if (resolution.user) {
-    setLogDrainUserContext({
-      userEmail: resolution.user.email,
-      userId: resolution.user.id,
-    });
-  }
-  return resolution;
+  // The resolver tags the log drain with the actor it returns.
+  return refuseDivergentSessionActor(
+    supabase,
+    request
+      ? await resolveAuthenticatedSessionUser(request, supabase)
+      : await resolveAuthenticatedSessionUser(supabase)
+  );
 }
 
 export type SessionAuthResolution =

@@ -3,6 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@tuturuuu/types';
 import type { RequestCookie } from 'next/dist/compiled/@edge-runtime/cookies';
 import type { ReadonlyRequestCookies } from 'next/dist/server/web/spec-extension/adapters/request-cookies';
+import {
+  APP_LOGOUT_COOKIE_NAME,
+  requestCarriesAppSessionCredential,
+} from '../app-session-credentials';
 import { resolveTrustedForwardedHost } from '../forwarded-host';
 import { sanitizeSupabaseAuthCookies } from './auth-cookie-sanitizer';
 import {
@@ -18,9 +22,6 @@ import {
 } from './protected-tables';
 import { sessionUserAgentHeaders } from './session-user-agent';
 
-const APP_SESSION_COOKIE_NAME = 'tuturuuu_app_session';
-const APP_LOGOUT_COOKIE_NAME = '__Host-tuturuuu_app_signed_out';
-const APP_SESSION_BEARER_PREFIX = 'ttr_app_';
 const SUPABASE_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
 
 function createCookieHandler(
@@ -240,17 +241,6 @@ function createNoCookieAnonProxyClient<T = Database>(): SupabaseClient<T> {
   });
 }
 
-function hasCookieNamed(cookieHeader: string | null, name: string) {
-  if (!cookieHeader) {
-    return false;
-  }
-
-  return cookieHeader.split(';').some((part) => {
-    const [rawName] = part.trim().split('=');
-    return rawName === name;
-  });
-}
-
 /**
  * The access token a request client is built from: an Authorization header
  * that starts with exactly `Bearer `. Code that reads the same credential by
@@ -267,23 +257,42 @@ export function getBearerAccessToken(request: Pick<Request, 'headers'>) {
     : undefined;
 }
 
+/**
+ * Reads the same credential list as the app-session resolver in
+ * `@tuturuuu/auth`, so every request it can resolve to an app-session actor
+ * gets the isolated client and never a Supabase session for another user.
+ */
 function requestHasAppSessionAuth(request: Pick<Request, 'headers'>) {
-  const accessToken = getBearerAccessToken(request);
-
   return (
     request.headers
       .get('cookie')
       ?.split(';')
       .some((part) => part.trim() === `${APP_LOGOUT_COOKIE_NAME}=1`) ||
-    Boolean(accessToken?.startsWith(APP_SESSION_BEARER_PREFIX)) ||
-    hasCookieNamed(request.headers.get('cookie'), APP_SESSION_COOKIE_NAME)
+    requestCarriesAppSessionCredential(request)
   );
 }
 
+const appSessionIsolatedClients = new WeakSet<object>();
+
 function createAppSessionIsolatedRequestClient<T = Database>() {
-  return wrapRequestClientForProxyOnlyTables(
+  const client = wrapRequestClientForProxyOnlyTables(
     createNoCookieAnonProxyClient<T>(),
     createRequestAdminProxyClient<T>()
+  );
+  appSessionIsolatedClients.add(client);
+  return client;
+}
+
+/**
+ * True for the anonymous client `createClient(request)` returns to a request
+ * that carries an app-session credential or the app logout fence. It holds no
+ * Supabase session, so it cannot act as a user other than the resolved actor.
+ */
+export function isAppSessionIsolatedClient(client: unknown) {
+  return (
+    typeof client === 'object' &&
+    client !== null &&
+    appSessionIsolatedClients.has(client)
   );
 }
 

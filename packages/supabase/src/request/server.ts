@@ -1,6 +1,10 @@
 import { createBrowserClient, createServerClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@tuturuuu/types';
+import {
+  APP_LOGOUT_COOKIE_NAME,
+  requestCarriesAppSessionCredential,
+} from '../app-session-credentials';
 import { resolveTrustedForwardedHost } from '../forwarded-host';
 import { sanitizeSupabaseAuthCookies } from '../next/auth-cookie-sanitizer';
 import {
@@ -11,10 +15,6 @@ import {
 } from '../next/common';
 import { checkSecretEnvVariables } from '#secret-env';
 import { wrapRequestClientForProxyOnlyTables } from '../next/protected-tables';
-
-const APP_SESSION_COOKIE_NAME = 'tuturuuu_app_session';
-const APP_LOGOUT_COOKIE_NAME = '__Host-tuturuuu_app_signed_out';
-const APP_SESSION_BEARER_PREFIX = 'ttr_app_';
 
 export type RequestClientFetchOptions = {
   readonly fetch: typeof globalThis.fetch;
@@ -99,17 +99,6 @@ function createAppSessionIsolatedRequestClient<T = Database>(
   );
 }
 
-function hasCookieNamed(cookieHeader: string | null, name: string) {
-  if (!cookieHeader) {
-    return false;
-  }
-
-  return cookieHeader.split(';').some((part) => {
-    const [rawName] = part.trim().split('=');
-    return rawName === name;
-  });
-}
-
 function getBearerAccessToken(request: Pick<Request, 'headers'>) {
   const authHeader =
     request.headers.get('authorization') ??
@@ -118,16 +107,14 @@ function getBearerAccessToken(request: Pick<Request, 'headers'>) {
   return /^Bearer\s+(\S+)$/iu.exec(authHeader?.trim() ?? '')?.[1];
 }
 
+/** Reads the same credential list as the `@tuturuuu/auth` resolver. */
 function requestHasAppSessionAuth(request: Pick<Request, 'headers'>) {
-  const accessToken = getBearerAccessToken(request);
-
   return (
     request.headers
       .get('cookie')
       ?.split(';')
       .some((part) => part.trim() === `${APP_LOGOUT_COOKIE_NAME}=1`) ||
-    Boolean(accessToken?.startsWith(APP_SESSION_BEARER_PREFIX)) ||
-    hasCookieNamed(request.headers.get('cookie'), APP_SESSION_COOKIE_NAME)
+    requestCarriesAppSessionCredential(request)
   );
 }
 

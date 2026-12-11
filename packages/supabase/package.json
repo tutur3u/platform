@@ -62,6 +62,12 @@
       "bun": "./src/auth-errors.ts",
       "default": "./dist/auth-errors.js"
     },
+    "./app-session-credentials": {
+      "types": "./src/app-session-credentials.ts",
+      "bun": "./src/app-session-credentials.ts",
+      "import": "./src/app-session-credentials.ts",
+      "default": "./src/app-session-credentials.ts"
+    },
     "./shared-cookie-domains": {
       "types": "./src/shared-cookie-domains.ts",
       "bun": "./src/shared-cookie-domains.ts",
