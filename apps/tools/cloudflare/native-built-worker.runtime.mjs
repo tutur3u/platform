@@ -246,12 +246,12 @@ test(
     await t.test('every rendered resource loads from its page origin', (t) =>
       assertRenderedAssets(t, require, call, [
         { host: ROOT_HOST, path: '/' },
-        { host: ROOT_HOST, path: '/qr?format=svg' },
+        ...(MOUNTED ? [{ host: APEX, path: BASE, base: BASE }] : []),
+        { host: ROOT_HOST, path: '/qr' },
+        ...(MOUNTED ? [{ host: APEX, path: `${BASE}/qr`, base: BASE }] : []),
+        { host: ROOT_HOST, path: '/random' },
         ...(MOUNTED
-          ? [
-              { host: APEX, path: BASE, base: BASE },
-              { host: APEX, path: `${BASE}/qr?format=svg`, base: BASE },
-            ]
+          ? [{ host: APEX, path: `${BASE}/random`, base: BASE }]
           : []),
       ])
     );
@@ -317,6 +317,29 @@ test(
               base: BASE,
             });
             assert.equal(failure, null, failure ?? '');
+          }
+        }
+      );
+      await t.test(
+        'the apex canonicalizes localized QR links in one hop',
+        async () => {
+          const query = '?ref=a&ref=b';
+          for (const locale of ['en', 'vi']) {
+            const response = await call(`${BASE}/${locale}/qr${query}`, APEX);
+            assert.equal(response.status, 307);
+            assert.ok(response.location);
+            const canonical = new URL(response.location, `https://${APEX}`);
+            assert.equal(canonical.host, APEX);
+            assert.equal(
+              `${canonical.pathname}${canonical.search}`,
+              `${BASE}/qr${query}`
+            );
+            const page = await call(
+              `${canonical.pathname}${canonical.search}`,
+              APEX
+            );
+            assert.equal(page.status, 200);
+            assert.equal(page.location, null);
           }
         }
       );

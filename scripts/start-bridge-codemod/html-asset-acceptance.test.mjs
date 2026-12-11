@@ -119,6 +119,14 @@ test('rejects an app asset emitted outside its mount', async (t) => {
       /\/assets\/chunk-1\.js outside \/tools/u,
     ],
     [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>$_TSR.r={cssHrefs:$R[52]=["/assets/layout-1.css"]};</script>',
+      /\/assets\/layout-1\.css outside \/tools/u,
+    ],
+    [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>$_TSR.r={jsPreloads:$R[53]=["/assets/chunk-1.js"]};</script>',
+      /\/assets\/chunk-1\.js outside \/tools/u,
+    ],
+    [
       '<link rel="stylesheet" href="/tools/assets/main.css"><script>push("1:HL[\\"/assets/layout-1.css\\",\\"style\\"]\\n")</script>',
       /\/assets\/layout-1\.css outside \/tools/u,
     ],
@@ -139,7 +147,7 @@ test('rejects an app asset emitted outside its mount', async (t) => {
 test('accepts mounted RSC hydration script assets and verifies they serve', async (t) => {
   const html = [
     '<link rel="stylesheet" href="/tools/assets/main.css">',
-    '<script>window.$_TSR={cssHrefs:["/tools/assets/main.css"],jsPreloads:["/tools/assets/main.js"]};</script>',
+    '<script>window.$_TSR={cssHrefs:$R[52]=["/tools/assets/main.css"],jsPreloads:$R[53]=["/tools/assets/main.js"]};</script>',
     '<script>push("1:HL[\\"/tools/assets/main.css\\",\\"style\\"]\\n{\\"data-rsc-css-href\\":\\"/tools/assets/main.css\\"}")</script>',
   ].join('');
   const requested = [];

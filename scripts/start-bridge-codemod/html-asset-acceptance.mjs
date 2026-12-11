@@ -16,7 +16,8 @@ export default {
       if (value) resources.push(value);
     };
     const extractScriptAssets = (text) => {
-      for (const match of text.matchAll(/(?:cssHrefs|jsPreloads)\\s*:\\s*\\[([^\\]]*)\\]/gu)) {
+      // Start can assign reused hydration arrays to its serialization table.
+      for (const match of text.matchAll(/(?:cssHrefs|jsPreloads)\\s*:\\s*(?:\\$R\\[\\d+\\]\\s*=\\s*)?\\[([^\\]]*)\\]/gu)) {
         for (const item of match[1].matchAll(/["']([^"'\\\\]+)["']/gu)) {
           if (item[1]) resources.push(item[1]);
         }
