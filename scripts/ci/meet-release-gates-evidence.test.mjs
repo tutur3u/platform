@@ -329,25 +329,21 @@ test('EP-2 ancestor search ignores foreign runs and spends reads only on allowli
       fork: { head_repository: { full_name: 'fork/platform' } },
       'other branch': { head_branch: 'feature' },
     };
-    const codeql = { [scanned]: { run: run(scanned), jobs: jobs() } };
+    const scannedRun = run(scanned, { id: 80_000 });
+    const codeql = { [scanned]: { run: scannedRun, jobs: jobs() } };
     // Four nearer docs-only commits whose runs skipped their analysis would
     // exhaust a three-read budget before reaching the scanned ancestor.
     for (const sha of skipped)
       codeql[sha] = { run: run(sha), jobs: jobs('skipped') };
+    const foreignRuns = Object.values(foreign).map((extra, index) => ({
+      ...run(skipped[index], { id: 800 + index }),
+      ...extra,
+    }));
     const reader = github({ codeql });
     const readJson = async (url) => {
       const page = await reader.readJson(url);
       if (!url.includes('branch=main')) return page;
-      // A foreign run on the nearest commit must never be read for jobs.
-      return {
-        workflow_runs: [
-          ...Object.values(foreign).map((extra, index) => ({
-            ...run(skipped[index], { id: 800 + index }),
-            ...extra,
-          })),
-          ...page.workflow_runs,
-        ],
-      };
+      return { workflow_runs: [...foreignRuns, ...page.workflow_runs] };
     };
     const receipt = await admitCodeql({
       source,
@@ -357,10 +353,16 @@ test('EP-2 ancestor search ignores foreign runs and spends reads only on allowli
     });
     assert.equal(receipt.ancestor, scanned);
     assert.equal(receipt.distance, 5);
-    assert.ok(
-      reader.requests.every((url) => !url.includes('/runs/80')),
-      'foreign runs were not read'
+    const requestedRunIds = reader.requests.map(
+      (url) => /\/runs\/(\d+)(?:\/|$)/u.exec(new URL(url).pathname)?.[1]
     );
+    assert.ok(requestedRunIds.includes(String(scannedRun.id)));
+    for (const { id } of foreignRuns) {
+      assert.ok(
+        !requestedRunIds.includes(String(id)),
+        `foreign run ${id} was read`
+      );
+    }
   } finally {
     rmSync(repo.root, { recursive: true, force: true });
   }
