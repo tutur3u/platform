@@ -27,6 +27,7 @@ import {
 import { RequestActorError, resolveRequestActor } from '../app-session-actor';
 import type { WikiSpaceRow } from './db';
 import { scopeWikiDisplayNames } from './name-scope';
+import { isPublicDocsSpace } from './publish-grant';
 
 export class WikiHttpError extends Error {
   constructor(

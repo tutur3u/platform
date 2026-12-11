@@ -13,6 +13,7 @@ import {
 } from '@/i18n/client-messages';
 import { type Locale, supportedLocales } from '@/i18n/routing';
 import { getWikiPage, listWikiPages } from '@/lib/wiki/pages';
+import { resolvePublicLumenSpace } from '@/lib/wiki/public-lumen';
 import {
   authorizePublicWikiReader,
   parseWikiReaderPath,
@@ -175,7 +176,10 @@ export async function PublicDocsWikiReader({
   const path = parseWikiReaderPath(segments);
   if (!locale || path === null) notFound();
 
-  const space = await resolvePublicDocsSpace(handle);
+  const space =
+    handle === 'lumen'
+      ? await resolvePublicLumenSpace()
+      : await resolvePublicDocsSpace();
   if (!space) notFound();
 
   return renderPublicWikiSpace({

@@ -241,6 +241,22 @@ describe('public docs space with an explicit grant', () => {
     await expect(accessTo('public-docs')).resolves.toEqual(managerOnly);
   });
 
+  it('requires a root workspace administrator to grant publication roles', async () => {
+    setWikiFixture({ roles: [{ space_id: 'docs', role: 'admin' }] });
+    const result = await putMember(
+      call('spaces/public-docs/members', {
+        method: 'PUT',
+        body: {
+          user_id: '5e5a060e-0000-4000-8000-000000000000',
+          role: 'editor',
+        },
+      }),
+      docs()
+    );
+    expect(result.status).toBe(403);
+    expect(wikiWrites()).toEqual([]);
+  });
+
   it.each([
     ['admin', full],
     ['editor', { canRead: true, canEdit: true, canManage: false }],

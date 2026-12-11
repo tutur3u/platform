@@ -21,15 +21,13 @@ import {
 async function authorizePublicationMembership({
   actorId,
   space,
-  spaceRole,
   viewer,
 }: WikiSpaceRequest) {
   const managed = isPublicDocsSpace(space.ws_id, space.slug);
   if (
     managed &&
     (!viewer.workspaceMember ||
-      (spaceRole !== 'admin' &&
-        !(await holdsManageDocumentsByGrant(space.ws_id, actorId, true))))
+      !(await holdsManageDocumentsByGrant(space.ws_id, actorId, true)))
   )
     throw new WikiHttpError(403, 'Forbidden');
   return managed;

@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { handleAuthShellLocale } from '@/lib/locale-proxy';
 import { getWikiPage } from './pages';
+import { resolvePublicLumenSpace } from './public-lumen';
 import {
   authorizePublicWikiReader,
   parseWikiReaderPath,
@@ -9,7 +10,6 @@ import {
   WIKI_READER_COOKIE,
 } from './public-share';
 import {
-  PUBLIC_DOCS_HANDLE,
   publicDocsHeaders,
   publicDocsRoutePattern,
   publicWikiHeaders,
@@ -33,8 +33,10 @@ export async function handlePublicWikiRequest(request: NextRequest) {
     const path = parseSuffixPath(suffix);
     if (path === null) return publicWikiNotFound();
 
-    const handle = docsMatch[1] === 'lumen' ? 'lumen' : PUBLIC_DOCS_HANDLE;
-    const space = await resolvePublicDocsSpace(handle);
+    const space =
+      docsMatch[1] === 'lumen'
+        ? await resolvePublicLumenSpace()
+        : await resolvePublicDocsSpace();
     if (!space || (path && !(await getWikiPage(space.id, path)))) {
       return publicWikiNotFound();
     }

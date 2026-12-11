@@ -12,6 +12,7 @@
     "./schema": "./src/schema.ts",
     "./source": "./src/source/index.ts",
     "./source/files": "./src/source/files.ts",
+    "./source/public-import": "./src/source/public-import.ts",
     "./source/schemas": "./src/source/schemas.ts",
     "./source/hast": "./src/source/hast.ts"
   },
