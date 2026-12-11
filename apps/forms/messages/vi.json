@@ -9327,6 +9327,7 @@
     },
     "actions": {
       "board_settings": "Cài đặt bảng",
+      "open_full_page": "Mở toàn trang",
       "view_board": "Xem bảng"
     },
     "bulk": {

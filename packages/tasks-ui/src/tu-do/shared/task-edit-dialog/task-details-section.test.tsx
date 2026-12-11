@@ -6,10 +6,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskDetailsSection } from './task-details-section';
 
-const mocks = vi.hoisted(() => ({ selfManaged: true }));
+const mocks = vi.hoisted(() => ({ detailsExpanded: true, selfManaged: true }));
 
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string) => key,
+}));
+
+vi.mock('../use-task-display-preferences', () => ({
+  useTaskDetailsDefaultExpanded: () => mocks.detailsExpanded,
 }));
 
 vi.mock('./hooks/use-task-overrides', () => ({
@@ -37,7 +41,17 @@ function renderSection(
 
 describe('TaskDetailsSection', () => {
   beforeEach(() => {
+    mocks.detailsExpanded = true;
     mocks.selfManaged = true;
+  });
+
+  it('starts collapsed when the person prefers collapsed details', () => {
+    mocks.detailsExpanded = false;
+    renderSection();
+
+    expect(screen.queryByTestId('properties-panel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByTestId('properties-panel')).toBeInTheDocument();
   });
 
   it('opens expanded and collapses everything behind a single disclosure', () => {

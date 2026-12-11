@@ -114,6 +114,7 @@ import { useTaskDescriptionLiveSync } from './task-edit-dialog/hooks/use-task-de
 import { useTaskDescriptionReceipt } from './task-edit-dialog/hooks/use-task-description-receipt';
 import { useTaskDialogClose } from './task-edit-dialog/hooks/use-task-dialog-close';
 import { useTaskDialogKeyboardShortcuts } from './task-edit-dialog/hooks/use-task-dialog-keyboard-shortcuts';
+import { useShowTaskIdentifier } from './use-task-display-preferences';
 import { useTaskDialogSettling } from './task-edit-dialog/hooks/use-task-dialog-settling';
 import { useTaskDocumentTitle } from './task-edit-dialog/hooks/use-task-document-title';
 import { useTaskFormReset } from './task-edit-dialog/hooks/use-task-form-reset';
@@ -321,12 +322,14 @@ export function TaskEditDialog({
     isCreateMode,
     isSaving,
   });
-  const ticketLabel = isCreateMode
-    ? null
-    : getTaskDisplayTicketLabel({
-        ...task,
-        projects: formState.selectedProjects,
-      });
+  const showTicketIdentifier = useShowTaskIdentifier();
+  const ticketLabel =
+    isCreateMode || !showTicketIdentifier
+      ? null
+      : getTaskDisplayTicketLabel({
+          ...task,
+          projects: formState.selectedProjects,
+        });
 
   const titleInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
@@ -2774,10 +2777,6 @@ export function TaskEditDialog({
                     />
 
                     <TaskDialogMetaRow
-                      currentListId={formState.selectedListId || task?.list_id}
-                      disabled={taskControlsDisabled}
-                      lists={availableLists}
-                      onSelectList={(listId) => void updateList(listId)}
                       taskId={isCreateMode ? undefined : task?.id}
                       wsId={effectiveTaskWsId}
                     />

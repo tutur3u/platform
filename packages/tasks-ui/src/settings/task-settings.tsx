@@ -42,6 +42,7 @@ import {
   TASK_SOUND_EFFECTS_VOLUME_CONFIG_ID,
 } from '../tu-do/shared/task-sound-effects';
 import { TaskDialogPresentationSettings } from './task-dialog-presentation-settings';
+import { TaskDisplaySettings } from './task-display-settings';
 import { TaskPrioritySettings } from './task-priority-settings';
 
 interface TaskSettingsData {
@@ -397,6 +398,7 @@ export function TaskSettings({ workspace }: TaskSettingsProps) {
 
       <SettingsSection>
         <TaskDialogPresentationSettings />
+        <TaskDisplaySettings />
       </SettingsSection>
 
       <SettingsSection>

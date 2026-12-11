@@ -8761,6 +8761,7 @@
     },
     "actions": {
       "board_settings": "Board Settings",
+      "open_full_page": "Open as full page",
       "view_board": "View Board"
     },
     "bulk": {

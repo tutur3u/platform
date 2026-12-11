@@ -1,9 +1,18 @@
 ---
 title: "Tasks side panel"
-description: "Board tasks open in a panel docked to the right instead of a centered dialog"
+description: "Tasks open in place, in a right side panel or a centered dialog"
 ---
 
 ## Scope and default
+
+Clicking a task opens it in place, without leaving the page.
+**Settings > Tasks > Open task preview in** (per person) chooses where:
+**Right sidebar** (the default) or **Dialog**, a centered dialog. The address
+bar gains `?task=<id>` through the history API, so Back closes the preview and
+the link can be shared, but the board does not navigate or remount. A task
+opens as a full page (`?taskView=page`) only from a direct link or the task's
+**More options > Open as full page**. Accounts that saved the retired **Full
+page** option open the side panel.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays
@@ -18,9 +27,18 @@ in the browser. The board follows the edge while dragging, so the two never
 leave a gap. The panel header stays on one line: the title truncates, and the
 sync label and viewer avatars drop out as the panel narrows.
 
-Details opens expanded, and a task with a project shows its key (for example
+Details opens expanded unless **Settings > Tasks > Expand task details** is
+off; toggling it in a task keeps that choice for the open task only. With
+**Show task identifier** on, a task with a project shows its key (for example
 `PLAT-4`) before the title; the key is not part of the editable name and goes
-only when the project does. In the panel, Details > Properties is a two-column list: each property's name
+only when the project does. Under the title there is no list selector: the
+Status property moves the task between lists. Imported tasks show their
+external source there.
+
+The description editor's formatting toolbar is always shown by default.
+**Settings > Tasks > Editor toolbar > While editing** hides it until focus is
+inside the description; hidden, it takes no space, and the text starts where
+the toolbar would be. In the panel, Details > Properties is a two-column list: each property's name
 (with its icon, except Priority, whose level icon stays on the value) on the
 left and its value on the right as colored text. The Sprint row heads the list
 on boards with sprints.
@@ -35,6 +53,10 @@ presentation, documents keep their document presentation, and drafts stay
 fullscreen. The panel is not a saved presentation preference.
 
 Regression coverage:
+
+- `packages/tasks-ui/src/tu-do/shared/task-display-preferences.test.ts`
+- `packages/tasks-ui/src/tu-do/shared/task-full-page-events.test.ts`
+- `packages/tasks-ui/src/tu-do/shared/__tests__/task-dialog-manager.test.tsx`
 
 - `packages/tasks-ui/src/tu-do/shared/task-dialog-presentation.test.ts`
 - `packages/tasks-ui/src/tu-do/shared/task-panel-surface.test.ts`

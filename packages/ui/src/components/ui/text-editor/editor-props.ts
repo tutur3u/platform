@@ -36,10 +36,10 @@ export interface RichTextEditorProps {
   onConvertToTask?: () => void | Promise<void>;
   allowCollaboration?: boolean;
   /**
-   * Keep the formatting toolbar transparent until focus is somewhere inside the
-   * editor, so a read-first surface (like the task dialog) is not fronted by a
-   * row of controls. Focus-within — not editor focus — because clicking a
-   * toolbar button moves focus out of the text and would otherwise hide the
+   * Keep the formatting toolbar out of the layout until focus is somewhere
+   * inside the editor, so a read-first surface is not fronted by a row of
+   * controls or an empty gap. Focus-within — not editor focus — because clicking
+   * a toolbar button moves focus out of the text and would otherwise hide the
    * toolbar mid-click.
    */
   revealToolbarOnFocus?: boolean;

@@ -1,6 +1,6 @@
 ---
 title: "Tasks board cards"
-description: "Inline task IDs on board cards and overdue tasks staying in their own list"
+description: "Priority badges and optional task IDs on board cards, and overdue tasks staying in their own list"
 ---
 
 ## Scope and default
@@ -9,18 +9,27 @@ This applies to task cards in the shared board UI used by Web and Tasks:
 Kanban and List cards on member, project and public boards. It changes no task
 data or permissions.
 
+## Priority
+
+A task with a priority shows a compact priority badge (its level icon on the
+level's color) in front of the title, on Kanban cards, public board cards and
+My Tasks rows. The badge's accessible name and tooltip give the level. The
+card's bottom row carries no second priority badge. List view keeps its
+Priority column and adds no badge before the title.
+
 ## Task IDs
 
-A card shows its ID before the title, as `[DEV-248] Title`, in the title's own
-color. There is no separate ID chip. The title button's accessible name reads
-the same `[DEV-248] Title`, so screen readers announce the ID.
-A task whose only project gives it that ID shows no project badge, since the
-ID already names the project; a task in several projects keeps its badges, and
-a project without a key keeps its badge because there is no ID. Cards in a
-Documents list show no ID, so they keep their project badge too.
-Cards in a Documents list keep their existing omission of the ID. The row above
-the title appears only for selection, the document badge and the external-source
-badge, and is absent otherwise.
+Task IDs are hidden by default. **Settings > Tasks > Show task identifier**
+(per person, off by default) shows each card's ID before the title, as
+`[DEV-248] Title`, in the title's own color, and the editor's title shows the
+same key. There is no separate ID chip. With IDs shown, the title button's
+accessible name reads the same `[DEV-248] Title`, so screen readers announce
+the ID. A task whose only project gives it the shown ID has no project badge,
+since the ID already names the project; with IDs hidden, that project badge
+shows. A task in several projects keeps its badges, and a project without a key
+keeps its badge. Cards in a Documents list never show an ID. Public boards
+always hide IDs. The row above the title appears only for selection, the
+document badge and the external-source badge, and is absent otherwise.
 
 ## Overdue tasks
 
@@ -38,6 +47,8 @@ are read without them; nothing needs migrating.
 Personal external task snapshots keep their source breadcrumb.
 
 Regression coverage:
+
+- `packages/tasks-ui/src/tu-do/shared/task-display-preferences.test.ts`
 
 - `packages/tasks-ui/src/tu-do/boards/boardId/task-card/use-minute-clock.test.tsx`
 - `packages/tasks-ui/src/tu-do/boards/boardId/task-card/task-card-identifier-row.test.tsx`

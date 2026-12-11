@@ -116,7 +116,9 @@ import {
   DESTINATION_TONE_COLORS,
   getRandomNewLabelColor,
 } from '../../../utils/taskConstants';
-import { getPriorityIndicator } from '../../../utils/taskPriorityUtils';
+import { TaskPriorityMark } from '../../../shared/task-priority-mark';
+import { getVisibleTicketLabels } from '../../../shared/task-display-preferences';
+import { useShowTaskIdentifier } from '../../../shared/use-task-display-preferences';
 import { sortByDisplayName } from '../board-text-utils';
 import {
   TaskAssigneesMenu,
@@ -207,11 +209,9 @@ function ReadOnlyTaskCard({ task, taskList }: TaskCardProps) {
   const t = useTranslations('common');
   const taskProjectT = useTranslations('task_project_detail.overview');
   const publicBoardT = useTranslations('ws-task-boards.public');
-  const priorityT = useTranslations('ws-task-boards.dialog.priority');
   const locale = useLocale();
   const dateLocale = locale === 'vi' ? vi : enUS;
-  const ticketLabels = getTaskCardTicketLabels(task, taskList?.status);
-  const ticketIdentifier = ticketLabels[0] ?? null;
+  // Public boards show titles without ticket identifiers, the signed-in default.
   const now = useMinuteClock(false);
   const dueDate = task.end_date
     ? now === null
@@ -247,20 +247,11 @@ function ReadOnlyTaskCard({ task, taskList }: TaskCardProps) {
               'text-muted-foreground line-through'
           )}
         >
-          {ticketIdentifier ? (
-            <span className="mr-1 whitespace-nowrap font-mono">
-              {formatTaskCardTicketLabels(...ticketLabels)}
-            </span>
-          ) : null}
+          <TaskPriorityMark priority={task.priority} />
           {task.name}
         </h3>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {task.priority && (
-            <Badge variant="outline" className="h-5 px-1.5 font-normal text-xs">
-              {priorityT(task.priority)}
-            </Badge>
-          )}
           {dueDate && (
             <Badge
               variant="secondary"
@@ -295,7 +286,7 @@ function ReadOnlyTaskCard({ task, taskList }: TaskCardProps) {
                 {label.name}
               </Badge>
             ))}
-            {getTaskCardBadgeProjects(task, ticketIdentifier).map((project) => (
+            {getTaskCardBadgeProjects(task, null).map((project) => (
               <Badge
                 key={project.id}
                 variant="outline"
@@ -935,10 +926,10 @@ function TaskCardInner({
   ].filter(
     (item): item is { href: string | undefined; label: string } => item !== null
   );
-  const ticketLabels = getTaskCardTicketLabels(
-    task,
-    taskList?.status,
-    boardConfig?.ticket_prefix
+  const showTicketIdentifier = useShowTaskIdentifier();
+  const ticketLabels = getVisibleTicketLabels(
+    getTaskCardTicketLabels(task, taskList?.status, boardConfig?.ticket_prefix),
+    showTicketIdentifier
   );
   const taskTicketIdentifier = ticketLabels[0] ?? null;
   const externalSourceLabel =
@@ -1324,29 +1315,6 @@ function TaskCardInner({
   const repeatBadge = useRecurrenceBadge(pageWorkspaceId, task.id, badgeRefs);
   const taskBadges = useMemo(() => {
     const badges: { id: string; element: React.ReactNode }[] = [];
-
-    if (task.priority) {
-      badges.push({
-        id: 'priority',
-        element: (
-          <TaskCardMetadataTooltip
-            key="priority"
-            content={`${t('priority')}: ${taskBoardT(
-              `ws-task-boards.dialog.priority.${task.priority}` as any
-            )}`}
-          >
-            <div
-              className="flex-none overflow-hidden"
-              ref={(el) => {
-                if (el) badgeRefs.current.set('priority', el);
-              }}
-            >
-              {getPriorityIndicator(task.priority)}
-            </div>
-          </TaskCardMetadataTooltip>
-        ),
-      });
-    }
 
     // Sub-tasks counter badge (checked / total, excludes indeterminate)
     if (descriptionMeta.totalCheckboxes > 0) {
@@ -1942,6 +1910,7 @@ function TaskCardInner({
                 })}
                 title={t('click_to_edit_task')}
               >
+                <TaskPriorityMark priority={task.priority} />
                 {taskTicketIdentifier ? (
                   <span
                     className="mr-1 whitespace-nowrap font-mono"

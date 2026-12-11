@@ -15,6 +15,7 @@ import type * as Y from 'yjs';
 import { TaskDescriptionStorageToolbarItem } from '../../../../text-editor/task-description-storage-toolbar-item';
 import { TaskRichTextEditor } from '../../../../text-editor/task-rich-text-editor';
 import CursorOverlayMultiWrapper from '../../cursor-overlay-multi-wrapper';
+import { useTaskEditorToolbarMode } from '../../use-task-display-preferences';
 import { fetchWorkspaceTask, updateWorkspaceTask } from '../hooks/task-api';
 import { getTaskDescriptionStorageLength } from '../utils';
 
@@ -141,6 +142,7 @@ export function TaskDescriptionEditor({
 }: TaskDescriptionEditorProps) {
   const t = useTranslations('ws-task-boards.dialog');
   const tCommon = useTranslations('ws-task-boards.dialog.editor_copy');
+  const toolbarMode = useTaskEditorToolbarMode();
   const format = useFormatter();
   const formattedCurrentLength = format.number(descriptionStorageLength);
   const formattedLimit = format.number(descriptionLimit);
@@ -381,9 +383,7 @@ export function TaskDescriptionEditor({
               : undefined
           }
           allowCollaboration={allowYjsSync}
-          // The dialog is read-first: keep the formatting controls out of the
-          // way until the description is actually being edited.
-          revealToolbarOnFocus
+          revealToolbarOnFocus={toolbarMode === 'on_demand'}
           readOnly={
             isYjsSyncing || (allowYjsSync && !isYjsConnected) || disabled
           }

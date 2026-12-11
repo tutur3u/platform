@@ -14,15 +14,17 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import {
+  readTaskPreviewMode,
+  TASK_PREVIEW_MODES,
+} from '../tu-do/shared/task-display-preferences';
+import {
   normalizeTaskDialogPresentation,
-  readTaskOpenMode,
   TASK_DIALOG_CREATE_PRESENTATION_CONFIG_ID,
   TASK_DIALOG_DEFAULT_PRESENTATION_CONFIG_ID,
   TASK_DIALOG_EDIT_PRESENTATION_CONFIG_ID,
   TASK_DOCUMENT_CREATE_PRESENTATION_CONFIG_ID,
   TASK_DOCUMENT_EDIT_PRESENTATION_CONFIG_ID,
   TASK_OPEN_MODE_CONFIG_ID,
-  TASK_OPEN_MODES,
   type TaskDialogPresentation,
 } from '../tu-do/shared/task-dialog-presentation';
 
@@ -96,19 +98,20 @@ function OpenTasksInSetting() {
   return (
     <SettingItemTab title={t('open_tasks_in')} controlWidth="xs">
       <Select
-        value={readTaskOpenMode(data) ?? 'sidebar'}
-        onValueChange={(value) => {
-          const mode = readTaskOpenMode(value);
-          if (mode)
-            update.mutate({ configId: TASK_OPEN_MODE_CONFIG_ID, value: mode });
-        }}
+        value={readTaskPreviewMode(data)}
+        onValueChange={(value) =>
+          update.mutate({
+            configId: TASK_OPEN_MODE_CONFIG_ID,
+            value: readTaskPreviewMode(value),
+          })
+        }
         disabled={isLoading || update.isPending}
       >
         <SelectTrigger aria-label={t('open_tasks_in')} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {TASK_OPEN_MODES.map((mode) => (
+          {TASK_PREVIEW_MODES.map((mode) => (
             <SelectItem key={mode} value={mode}>
               {t(`open_tasks_in_${mode}`)}
             </SelectItem>

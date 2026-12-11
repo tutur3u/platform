@@ -19,11 +19,14 @@ import {
   WorkspacePresenceProvider,
 } from '../providers/workspace-presence-provider';
 import { dispatchRecentSidebarVisit } from './recent-sidebar-events';
-import {
-  readTaskOpenMode,
-  TASK_OPEN_MODE_CONFIG_ID,
-} from './task-dialog-presentation';
+import { TASK_OPEN_MODE_CONFIG_ID } from './task-dialog-presentation';
+import { readTaskPreviewMode } from './task-display-preferences';
 import type { TaskDialogCurrentUser } from './task-edit-dialog/user-display';
+import {
+  OPEN_TASK_FULL_PAGE_EVENT,
+  type OpenTaskFullPagePayload,
+  resolveTaskOpenMode,
+} from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
 
@@ -56,9 +59,6 @@ export function TaskDialogManager({
     searchParams.get('taskView') === 'page' ? searchParams.get('task') : null;
   const t = useTranslations('common');
   const { data: savedOpenMode } = useUserConfig(TASK_OPEN_MODE_CONFIG_ID);
-  const openMode = standaloneTaskId
-    ? 'page'
-    : (readTaskOpenMode(savedOpenMode) ?? 'sidebar');
   const {
     state,
     isPersonalWorkspace,
@@ -70,6 +70,12 @@ export function TaskDialogManager({
     createTaskWithRelationship,
   } = useTaskDialogContext();
   const queryClient = useQueryClient();
+  // Clicking a task opens it in place; the full page needs a direct link or
+  // the explicit "Open as full page" action (OPEN_TASK_FULL_PAGE_EVENT).
+  const openMode = resolveTaskOpenMode({
+    standaloneTaskId,
+    previewMode: readTaskPreviewMode(savedOpenMode),
+  });
 
   // Store the original pathname before URL manipulation
   const originalPathnameRef = useRef<string | null>(null);
@@ -78,6 +84,25 @@ export function TaskDialogManager({
   const pageNavigationRef = useRef<string | null>(null);
   const previousStandaloneTaskIdRef = useRef(standaloneTaskId);
   const fullPage = openMode === 'page' && state.mode === 'edit';
+  const getTaskPageTarget = useCallback(
+    (taskId: string) => {
+      const page = buildStandaloneTaskUrl({
+        locale,
+        taskId,
+        workspaceId: state.taskWsId ?? wsId,
+        isPersonalWorkspace: state.taskWorkspacePersonal ?? isPersonalWorkspace,
+      });
+      return routePrefix ? getTasksAppUrl(page) : page;
+    },
+    [
+      isPersonalWorkspace,
+      locale,
+      routePrefix,
+      state.taskWorkspacePersonal,
+      state.taskWsId,
+      wsId,
+    ]
+  );
 
   useEffect(() => {
     // Code warm-up, not data: the first opened task should not wait on it.
@@ -114,38 +139,32 @@ export function TaskDialogManager({
     )
       return;
 
-    const page = buildStandaloneTaskUrl({
-      locale,
-      taskId,
-      workspaceId: state.taskWsId ?? wsId,
-      isPersonalWorkspace: state.taskWorkspacePersonal ?? isPersonalWorkspace,
-    });
-    const isOpeningDeepLink = searchParams.get('task') === taskId;
-    const target = routePrefix ? getTasksAppUrl(page) : page;
-    if (standaloneTaskId || isOpeningDeepLink) {
-      router.replace(target);
-    } else {
-      pageNavigationRef.current = taskId;
-      router.push(target);
-    }
+    router.replace(getTaskPageTarget(taskId));
   }, [
     fullPage,
-    isPersonalWorkspace,
-    locale,
-    routePrefix,
+    getTaskPageTarget,
     router,
-    searchParams,
     standaloneTaskId,
     state.boardId,
     state.isHydratingTask,
     state.isOpen,
     state.task?.id,
     state.taskLoadError,
-    state.taskWorkspacePersonal,
-    state.taskWsId,
     triggerClose,
-    wsId,
   ]);
+
+  useEffect(() => {
+    const openFullPage = (event: Event) => {
+      const taskId = (event as CustomEvent<OpenTaskFullPagePayload>).detail
+        ?.taskId;
+      if (!taskId || taskId !== state.task?.id || standaloneTaskId) return;
+      pageNavigationRef.current = taskId;
+      router.push(getTaskPageTarget(taskId));
+    };
+    window.addEventListener(OPEN_TASK_FULL_PAGE_EVENT, openFullPage);
+    return () =>
+      window.removeEventListener(OPEN_TASK_FULL_PAGE_EVENT, openFullPage);
+  }, [getTaskPageTarget, router, standaloneTaskId, state.task?.id]);
 
   // Handle URL manipulation when fakeTaskUrl is enabled.
   // Uses window.history.pushState (not router.push) to update the URL bar

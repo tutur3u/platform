@@ -79,8 +79,9 @@ function syncEditorContent(editor: Editor, nextContent: JSONContent | null) {
  * `group` wrapper below so focus on a toolbar button keeps it visible — otherwise
  * the toolbar would disappear on mousedown, before the click could land.
  */
+// Hidden takes no space, so the content starts where the toolbar would be.
 export const REVEAL_TOOLBAR_ON_FOCUS_CLASS_NAME =
-  'pointer-events-none opacity-0 transition-opacity duration-200 group-focus-within:pointer-events-auto group-focus-within:opacity-100';
+  'hidden group-focus-within:flex';
 
 function serializeEditorContent(content: JSONContent | null) {
   return JSON.stringify(content ?? { type: 'doc', content: [] });
@@ -599,10 +600,8 @@ export function RichTextEditor({
         hasFocusWithinRef.current = true;
       }}
       onMouseDown={(event) => {
-        // While the toolbar is hidden it is `pointer-events-none`, so it never
-        // shows a hover state or a tooltip — and a press in that strip lands
-        // here instead. Put the caret in the text rather than swallowing it, so
-        // reaching for a formatting control still gets you into the description.
+        // While the toolbar is hidden, a press on the editor's own padding lands
+        // here. Put the caret in the text rather than swallowing it.
         if (!revealToolbarOnFocus || hasFocusWithinRef.current || !editor) {
           return;
         }

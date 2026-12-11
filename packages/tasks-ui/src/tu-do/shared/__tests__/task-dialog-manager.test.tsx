@@ -13,6 +13,7 @@ import {
 import { WorkspacePresenceProvider } from '../../providers/workspace-presence-provider';
 import { RECENT_SIDEBAR_VISIT_EVENT } from '../recent-sidebar-events';
 import { TaskDialogManager } from '../task-dialog-manager';
+import { requestOpenTaskFullPage } from '../task-full-page-events';
 
 const { mockSearchParams, mockUseWorkspacePresence, taskDialogRenderStats } =
   vi.hoisted(() => ({
@@ -39,9 +40,10 @@ vi.mock('@tuturuuu/ui/hooks/use-workspace-presence', () => ({
 }));
 
 const mockReplace = vi.hoisted(() => vi.fn());
+const mockPush = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: vi.fn(),
+    push: mockPush,
     replace: mockReplace,
     refresh: vi.fn(),
     back: vi.fn(),
@@ -524,31 +526,68 @@ describe('TaskDialogManager', () => {
     });
   });
 
-  it('takes a canonical task deep link to the standalone page when preferred', async () => {
-    mockSearchParams.set('task', 'task-2');
+  it('opens a clicked task in place even with the legacy full-page preference', async () => {
+    mockPush.mockClear();
+    mockReplace.mockClear();
     mockGetUserConfig.mockResolvedValue({ value: 'page' });
-    mockGetTaskDialogHydration.mockResolvedValue({
-      task: { ...mockTask, id: 'task-2', board_id: 'board-1' },
-      taskWsId: 'workspace-1',
-      availableLists: [mockList],
-    });
+    const TestComponent = () => {
+      const { openTask } = useTaskDialogContext();
+
+      React.useEffect(() => {
+        openTask(mockTask, 'board-1', [mockList], true);
+      }, [openTask]);
+
+      return <TaskDialogManager wsId="workspace-1" routePrefix="" />;
+    };
 
     const { getByTestId } = render(
       <Wrapper>
-        <TaskDialogManager wsId="workspace-1" routePrefix="" />
+        <TestComponent />
       </Wrapper>
     );
 
     await waitFor(() => {
-      expect(mockGetTaskDialogHydration).toHaveBeenCalledWith('task-2', {});
+      expect(getByTestId('task-name')).toHaveTextContent('Test Task');
+      expect(pushStateSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ __fakeTaskUrl: true }),
+        '',
+        expect.stringContaining('?task=task-1')
+      );
     });
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('opens the full page only from the explicit full-page request', async () => {
+    mockPush.mockClear();
+    const TestComponent = () => {
+      const { openTask } = useTaskDialogContext();
+
+      React.useEffect(() => {
+        openTask(mockTask, 'board-1', [mockList], true);
+      }, [openTask]);
+
+      return <TaskDialogManager wsId="workspace-1" routePrefix="" />;
+    };
+
+    const { getByTestId } = render(
+      <Wrapper>
+        <TestComponent />
+      </Wrapper>
+    );
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith(
-        '/en/workspace-1/tasks/task-2?task=task-2&taskView=page'
-      );
       expect(getByTestId('task-name')).toHaveTextContent('Test Task');
     });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    act(() => {
+      requestOpenTaskFullPage('task-1');
+    });
+
+    expect(mockPush).toHaveBeenCalledWith(
+      '/en/workspace-1/tasks/task-1?task=task-1&taskView=page'
+    );
   });
 
   // Regression: the presence-provider wrapper used to appear as soon as

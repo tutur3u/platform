@@ -40,6 +40,7 @@ import { useTasksHref } from '../tasks-route-context';
 import { MyTaskContextMenu } from './my-task-context-menu';
 import { PersonalPlacementDialog } from './personal-placement-dialog';
 import { MY_TASKS_QUERY_KEY, type MyTasksData } from './use-my-tasks-query';
+import { TaskPriorityMark } from '../shared/task-priority-mark';
 
 interface TaskListWithCompletionProps {
   tasks: TaskWithRelations[];
@@ -507,6 +508,7 @@ export default function TaskListWithCompletion({
                                   : 'text-foreground'
                               )}
                             >
+                              <TaskPriorityMark priority={task.priority} />
                               {task.name}
                             </h4>
                             {task.overrides?.self_managed && (
@@ -662,6 +664,7 @@ export default function TaskListWithCompletion({
                             : 'text-foreground'
                         )}
                       >
+                        <TaskPriorityMark priority={task.priority} />
                         {task.name}
                       </h4>
                       {task.overrides?.self_managed && (

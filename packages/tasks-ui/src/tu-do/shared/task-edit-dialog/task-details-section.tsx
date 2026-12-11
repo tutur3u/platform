@@ -20,6 +20,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useId, useState } from 'react';
 import { PRIORITY_BADGE_COLORS } from '../../utils/taskConstants';
 import { getPriorityIcon } from '../../utils/taskPriorityUtils';
+import { useTaskDetailsDefaultExpanded } from '../use-task-display-preferences';
 import { useTaskOverrides } from './hooks/use-task-overrides';
 
 // Literal keys keep the translation lookup typed even where TaskPriority
@@ -97,7 +98,7 @@ function SummaryChip({ children, className, icon }: SummaryChipProps) {
  * collapsibles, which meant three chevrons, three headers and three decisions
  * before reaching the description. They are now a single "Details" disclosure:
  * collapsed it is one row that summarizes the task at a glance, expanded (the
- * default) it is one panel with a segmented control between the three groups.
+ * default, a per-user setting) it is one panel with a segmented control between the three groups.
  */
 export function TaskDetailsSection({
   activity,
@@ -118,8 +119,10 @@ export function TaskDetailsSection({
 }: TaskDetailsSectionProps) {
   const t = useTranslations();
   const panelId = useId();
-  // Open by default, so the task's properties show without a click.
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Follows the person's saved default until they toggle it here.
+  const defaultExpanded = useTaskDetailsDefaultExpanded();
+  const [toggledExpanded, setIsExpanded] = useState<boolean | null>(null);
+  const isExpanded = toggledExpanded ?? defaultExpanded;
   const [activeTab, setActiveTab] = useState<TaskDetailsTab>(defaultTab);
   const { override } = useTaskOverrides(taskId);
   const selfManaged = override?.self_managed ?? false;
@@ -191,7 +194,7 @@ export function TaskDetailsSection({
         // cost as little vertical space as possible above the description. The
         // min-h keeps it stable whether it shows chips or the empty hint.
         className="flex min-h-8 w-full items-center gap-1.5 px-4 py-1 text-left transition-colors hover:bg-muted/50 md:px-8"
-        onClick={() => setIsExpanded((expanded) => !expanded)}
+        onClick={() => setIsExpanded(!isExpanded)}
         type="button"
       >
         <ChevronDown
