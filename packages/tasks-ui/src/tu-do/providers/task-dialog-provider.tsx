@@ -105,9 +105,7 @@ export function TaskDialogProvider({
     [cursorsEnabled]
   );
 
-  // Store all update callbacks in a ref set for multiple registrations
   const updateCallbacksRef = useRef<Set<() => void>>(new Set());
-  // Store the close callback in a ref for dynamic registration
   const closeCallbackRef = useRef<(() => void) | null>(null);
 
   const registerCloseRequestHandler = useCallback(
@@ -680,14 +678,12 @@ export function TaskDialogProvider({
     console.log('📝 TaskDialogProvider: Registering update callback');
     updateCallbacksRef.current.add(callback);
 
-    // Return cleanup function to remove this callback
     return () => {
       console.log('📝 TaskDialogProvider: Unregistering update callback');
       updateCallbacksRef.current.delete(callback);
     };
   }, []);
 
-  // Register a close callback
   const onClose = useCallback((callback: () => void) => {
     console.log('📝 TaskDialogProvider: Registering close callback');
     closeCallbackRef.current = callback;
@@ -699,7 +695,6 @@ export function TaskDialogProvider({
     if (taskId && stateRef.current.mode === 'edit') {
       void queryClient.invalidateQueries({ queryKey: ['task-detail', taskId] });
     }
-    // Call all registered callbacks
     updateCallbacksRef.current.forEach((callback) => {
       try {
         callback();

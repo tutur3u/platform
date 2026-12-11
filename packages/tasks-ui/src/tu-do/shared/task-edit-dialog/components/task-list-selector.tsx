@@ -10,7 +10,6 @@ import { CreateListDialog } from '../../create-list-dialog';
 import { translateTaskListNameForDisplay } from '../../utils/translate-task-list-display-name';
 import {
   TASK_LIST_PICKER_COLLISION_PADDING,
-  TASK_LIST_PICKER_SURFACE_CLASS,
   TaskListPicker,
 } from '../../task-list-picker';
 import {
@@ -129,10 +128,7 @@ export function TaskListSelector({
         <PopoverContent
           align="start"
           collisionPadding={TASK_LIST_PICKER_COLLISION_PADDING}
-          className={cn(
-            TASK_LIST_PICKER_SURFACE_CLASS,
-            'max-h-(--radix-popover-content-available-height)'
-          )}
+          className="flex w-72 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) flex-col overflow-hidden p-0"
           onCloseAutoFocus={onPopoverCloseAutoFocus}
           onInteractOutside={onPopoverInteractOutside}
         >

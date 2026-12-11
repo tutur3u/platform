@@ -7,10 +7,7 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import { useState } from 'react';
 import { clearTaskCommandSearchOnEscape } from '../../../shared/task-command-search-input';
-import {
-  TASK_LIST_PICKER_SURFACE_CLASS,
-  TaskListPicker,
-} from '../../../shared/task-list-picker';
+import { TaskListPicker } from '../../../shared/task-list-picker';
 import { TaskControlledSubmenu } from './task-submenu-controller';
 
 interface TaskMoveMenuProps {
@@ -57,10 +54,7 @@ export function TaskMoveMenu({
         </div>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
-        className={cn(
-          TASK_LIST_PICKER_SURFACE_CLASS,
-          'max-h-(--radix-dropdown-menu-content-available-height)'
-        )}
+        className="flex w-72 max-w-(--radix-dropdown-menu-content-available-width) max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-hidden p-0"
         onEscapeKeyDown={(event) =>
           clearTaskCommandSearchOnEscape(event, searchQuery, setSearchQuery)
         }

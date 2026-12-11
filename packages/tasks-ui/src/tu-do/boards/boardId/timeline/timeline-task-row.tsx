@@ -21,10 +21,7 @@ import { cn } from '@tuturuuu/utils/format';
 import type { useTranslations } from 'next-intl';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useState } from 'react';
-import {
-  TASK_LIST_PICKER_SURFACE_CLASS,
-  TaskListPicker,
-} from '../../../shared/task-list-picker';
+import { TaskListPicker } from '../../../shared/task-list-picker';
 import { TaskRowActionsMenu } from '../../../shared/task-row-actions-menu';
 import {
   getStatusToneClasses,
@@ -155,12 +152,7 @@ export function TimelineTaskRow({
           <ArrowLeftRight className="h-4 w-4" />
           <span className="flex-1">{t('timeline_move_to_list')}</span>
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent
-          className={cn(
-            TASK_LIST_PICKER_SURFACE_CLASS,
-            'max-h-(--radix-dropdown-menu-content-available-height)'
-          )}
-        >
+        <DropdownMenuSubContent className="flex w-72 max-w-(--radix-dropdown-menu-content-available-width) max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-hidden p-0">
           <TaskListPicker
             selectedListId={item.task.list_id}
             availableLists={lists}

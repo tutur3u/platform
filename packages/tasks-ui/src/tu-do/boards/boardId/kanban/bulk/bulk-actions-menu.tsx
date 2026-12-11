@@ -38,10 +38,7 @@ import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import type { BoardConfig } from '@tuturuuu/utils/task-helper';
 import { useTranslations } from 'next-intl';
 import { mapEstimationPoints } from '../../../../shared/estimation-mapping';
-import {
-  TASK_LIST_PICKER_SURFACE_CLASS,
-  TaskListPicker,
-} from '../../../../shared/task-list-picker';
+import { TaskListPicker } from '../../../../shared/task-list-picker';
 import { TaskResourceSearchField } from '../../../../shared/task-resource-search-field';
 import type {
   KanbanFilteredLabel,
@@ -526,12 +523,7 @@ export function BulkActionsMenu({
             <Move className="h-4 w-4 text-dynamic-blue" />
             {t('common.move_to_list')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent
-            className={cn(
-              TASK_LIST_PICKER_SURFACE_CLASS,
-              'max-h-(--radix-dropdown-menu-content-available-height)'
-            )}
-          >
+          <DropdownMenuSubContent className="flex w-72 max-w-(--radix-dropdown-menu-content-available-width) max-h-(--radix-dropdown-menu-content-available-height) flex-col overflow-hidden p-0">
             <TaskListPicker
               availableLists={columns}
               disabled={bulkWorking}

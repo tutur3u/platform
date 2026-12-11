@@ -32,14 +32,6 @@ import {
   flattenTaskListPickerSections,
 } from './task-list-picker-sections';
 
-/**
- * Classes for the portaled surface that hosts the picker: it never grows past
- * the space Radix measured beside the trigger, and clips its own rounded
- * corners so the border stays whole on every side.
- */
-export const TASK_LIST_PICKER_SURFACE_CLASS =
-  'flex w-72 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0';
-
 /** Space kept between the picker and the viewport edge. */
 export const TASK_LIST_PICKER_COLLISION_PADDING = 8;
 
@@ -65,8 +57,9 @@ export interface TaskListPickerProps {
 /**
  * The one task-list picker: lists grouped by status, with a status with a
  * single list collapsed into one row. Render it inside a portaled surface
- * (`PopoverContent`, `DropdownMenuSubContent`) using
- * `TASK_LIST_PICKER_SURFACE_CLASS` so its border is never clipped.
+ * (`PopoverContent`, `DropdownMenuSubContent`) that never grows past the space
+ * Radix measured beside the trigger (its `--radix-*-available-*` sizes) and
+ * clips its own corners (`overflow-hidden p-0`), so the border stays whole.
  */
 export function TaskListPicker({
   selectedListId,
@@ -180,7 +173,7 @@ export function TaskListPicker({
     <Command
       shouldFilter={false}
       label={t('ws-task-boards.dialog.field.list')}
-      className={cn('min-h-0 w-full min-w-0 rounded-none', className)}
+      className={cn('min-h-0 w-full min-w-0', className)}
       onKeyDownCapture={(event) => {
         if (onModifierEnter && modifierEnter.handleKeyDownCapture(event)) {
           return;
@@ -247,12 +240,11 @@ export function TaskListPicker({
             <CommandGroup>
               <CommandItem
                 value={addNewListLabel}
-                className="gap-2.5 text-muted-foreground"
                 disabled={disabled}
                 onSelect={modifierEnter.guard(openCreateDialog)}
               >
-                <Plus className="size-4" />
-                {addNewListLabel}
+                <Plus className="size-4 text-muted-foreground" />
+                <span className="text-muted-foreground">{addNewListLabel}</span>
               </CommandItem>
             </CommandGroup>
           </>

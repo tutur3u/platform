@@ -1,6 +1,5 @@
 export {
   TASK_LIST_PICKER_COLLISION_PADDING,
-  TASK_LIST_PICKER_SURFACE_CLASS,
   TaskListPicker,
   type TaskListPickerProps,
 } from './task-list-picker';
