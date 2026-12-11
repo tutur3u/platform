@@ -8,6 +8,18 @@ import {
   isTaskDraftSaving,
 } from './task-draft-save-session';
 
+/** How long a close waits on its saves before it gives the edit back. */
+export const CLOSE_SAVE_TIMEOUT_MS = 15_000;
+
+/** Resolves `'timeout'` when `promise` has not settled within `ms`. */
+export function settleWithin<T>(promise: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 export interface UseTaskDialogCloseProps {
   taskId?: string;
   isCreateMode: boolean;
@@ -21,7 +33,8 @@ export interface UseTaskDialogCloseProps {
   // Callbacks
   onClose: () => void;
   onNavigateToTask?: (taskId: string) => Promise<void>;
-  flushNameUpdate: () => Promise<void>;
+  /** Resolves false when the pending rename failed to save. */
+  flushNameUpdate: () => Promise<boolean>;
   persistTaskDescription?: () => Promise<boolean>;
   hasPendingRealtimeDescriptionChanges?: () => boolean;
   onCloseBlocked?: () => void;
@@ -65,7 +78,9 @@ export function useTaskDialogClose({
   const handleCloseRef = useRef<() => void>(() => {});
   const isClosingRef = useRef(false);
 
-  // Main close handler
+  // Main close handler. Its saves are bounded: a request that never settles
+  // gives the edit back behind the close warning, and its late completion
+  // never closes the dialog because this attempt has already returned.
   const handleClose = useCallback(async (): Promise<boolean> => {
     if (isTaskDraftSaving(draftStorageKey) || isClosingRef.current)
       return false;
@@ -83,16 +98,27 @@ export function useTaskDialogClose({
 
     isClosingRef.current = true;
 
+    const saveBeforeClose = async () => {
+      if (!(await flushNameUpdate())) return 'name' as const;
+      if (
+        !isCreateMode &&
+        taskId &&
+        !((await persistTaskDescription?.()) ?? true)
+      )
+        return 'description' as const;
+      return 'saved' as const;
+    };
+
     try {
-      await flushNameUpdate();
-
-      if (!isCreateMode && taskId) {
-        const descriptionPersisted = (await persistTaskDescription?.()) ?? true;
-
-        if (!descriptionPersisted) {
-          onCloseBlocked?.();
-          return false;
-        }
+      const outcome = await settleWithin(
+        saveBeforeClose(),
+        CLOSE_SAVE_TIMEOUT_MS
+      );
+      // The rename failure already showed its error; the name stays editable.
+      if (outcome === 'name') return false;
+      if (outcome !== 'saved') {
+        onCloseBlocked?.();
+        return false;
       }
 
       if (isCreateMode) {

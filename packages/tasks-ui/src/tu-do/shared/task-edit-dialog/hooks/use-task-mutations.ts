@@ -60,7 +60,8 @@ export interface UseTaskMutationsReturn {
   updateStartDate: (newDate: Date | undefined) => Promise<void>;
   updateEndDate: (newDate: Date | undefined) => Promise<void>;
   updateList: (newListId: string) => Promise<void>;
-  saveNameToDatabase: (newName: string) => Promise<void>;
+  /** Resolves false when the rename failed; the caller keeps the name. */
+  saveNameToDatabase: (newName: string) => Promise<boolean>;
   saveSchedulingSettings: (
     settings: SchedulingSettings,
     options?: SaveSchedulingSettingsOptions
@@ -474,10 +475,10 @@ export function useTaskMutations({
   const saveNameToDatabase = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
-      if (!trimmedName || trimmedName === (taskName || '').trim()) return;
+      if (!trimmedName || trimmedName === (taskName || '').trim()) return true;
 
       if (isCreateMode || !taskId || taskId === 'new') {
-        return;
+        return true;
       }
 
       // Optimistically update the cache instead of invalidating
@@ -499,6 +500,7 @@ export function useTaskMutations({
           task: { id: taskId, name: updatedName },
         });
         triggerPropertyRefresh();
+        return true;
       } catch (e: any) {
         console.error('Failed updating task name', e);
         // Revert optimistic update without refetching visible board caches.
@@ -508,6 +510,7 @@ export function useTaskMutations({
           description: e.message || 'Please try again',
           variant: 'destructive',
         });
+        return false;
       }
     },
     [

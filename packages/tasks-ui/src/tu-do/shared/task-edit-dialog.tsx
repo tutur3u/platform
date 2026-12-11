@@ -160,6 +160,7 @@ import {
   getDescriptionContent,
   getDraftStorageKey,
   getTaskDescriptionPercentLeft,
+  hasDraftContent,
   getTaskDescriptionPreviewText,
   getTaskDescriptionStorageLength,
   normalizeTaskDescriptionSnapshot,
@@ -295,8 +296,7 @@ export function TaskEditDialog({
   const presenceCtx = useOptionalWorkspacePresenceContext();
   const workspaceTier = presenceCtx?.tier ?? null;
 
-  // Disable editing if we are viewing via a shared link
-  // User requested: always disable editing for shared tasks, regardless of permission
+  // Shared-link views never edit, whatever the viewer's permission.
   const disabled = !!shareCode;
   const taskControlsDisabled = disabled || isHydratingTask || taskLoadError;
   const taskTitleDisabled = disabled || taskLoadError;
@@ -723,7 +723,6 @@ export function TaskEditDialog({
     ]
   );
 
-  // Update user when props change
   useEffect(() => {
     if (propsCurrentUser) {
       setUser(normalizeTaskDialogCurrentUser(propsCurrentUser));
@@ -1444,23 +1443,26 @@ export function TaskEditDialog({
       if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
       pendingNameRef.current = newName;
       nameUpdateTimerRef.current = setTimeout(() => {
-        saveNameToDatabase(newName);
-        pendingNameRef.current = null;
         nameUpdateTimerRef.current = null;
+        void saveNameToDatabase(newName).then((saved) => {
+          if (saved && pendingNameRef.current === newName)
+            pendingNameRef.current = null;
+        });
       }, NAME_UPDATE_DEBOUNCE_MS);
     },
     [saveNameToDatabase]
   );
 
+  // A failed rename keeps the pending name, so the close stays refused.
   const flushNameUpdate = useCallback(async () => {
-    if (nameUpdateTimerRef.current) {
-      clearTimeout(nameUpdateTimerRef.current);
-      nameUpdateTimerRef.current = null;
-    }
-    if (pendingNameRef.current) {
-      await saveNameToDatabase(pendingNameRef.current);
+    if (nameUpdateTimerRef.current) clearTimeout(nameUpdateTimerRef.current);
+    nameUpdateTimerRef.current = null;
+    const pendingName = pendingNameRef.current;
+    if (!pendingName) return true;
+    const saved = await saveNameToDatabase(pendingName);
+    if (saved && pendingNameRef.current === pendingName)
       pendingNameRef.current = null;
-    }
+    return saved;
   }, [saveNameToDatabase]);
 
   const { upload: handleImageUpload, cleanUpDiscarded } = useTaskMediaUpload({
@@ -1579,17 +1581,14 @@ export function TaskEditDialog({
       return;
     }
 
-    // CRITICAL: Flush the debounced editor change immediately after inserting the mention.
-    // Without this, the editor's onChange is debounced (500ms delay), and any re-render
-    // during that window causes the editor to sync back to stale content, erasing the mention.
-    // This ensures the React state (description) is updated BEFORE any cache invalidations.
+    // Flush the debounced (500 ms) editor change now: a re-render inside that
+    // window syncs stale content back and erases the mention.
     if (flushEditorPendingRef.current) {
       flushEditorPendingRef.current();
     }
 
-    // Add the new task to the cache directly instead of relying on realtime
-    // This ensures the task appears immediately in personal workspaces (no realtime)
-    // and avoids full-board refetch flickering
+    // Add the task to the cache directly: personal workspaces have no realtime,
+    // and a full-board refetch flickers.
     if (createdTask) {
       queryClient.setQueryData(
         ['tasks', boardId],
@@ -2050,9 +2049,13 @@ export function TaskEditDialog({
       setShowSyncWarning,
     });
 
-  // Attempt close — intercepts in create mode with unsaved changes
+  // Create work worth a local draft (a name, description, priority...) asks first.
   const handleAttemptClose = useCallback(async () => {
-    if (isCreateMode && hasUnsavedChanges && formState.name.trim()) {
+    if (
+      isCreateMode &&
+      hasUnsavedChanges &&
+      hasDraftContent(formState.getFormState())
+    ) {
       setShowUnsavedWarning(true);
       return false;
     }
@@ -2062,7 +2065,7 @@ export function TaskEditDialog({
   }, [
     isCreateMode,
     hasUnsavedChanges,
-    formState.name,
+    formState.getFormState,
     handleClose,
     cleanUpDiscarded,
   ]);
@@ -2070,8 +2073,7 @@ export function TaskEditDialog({
   const handleConfirmCloseWithOverflow = useCallback(async () => {
     closeBlockedByOverflowRef.current = false;
     setShowDescriptionOverflowWarning(false);
-
-    await flushNameUpdate();
+    if (!(await flushNameUpdate())) return;
 
     if (!isCreateMode) {
       clearDraft(draftStorageKey);
@@ -2137,14 +2139,12 @@ export function TaskEditDialog({
   const handleWarningSaveAsDraft = useCallback(() => {
     setShowUnsavedWarning(false);
     setSaveAsDraft(true);
-    // Wait for React to re-render with updated saveAsDraft before triggering save
     setTimeout(() => handleSaveRef.current(), 0);
   }, [handleSaveRef]);
 
   const handleWarningCreateTask = useCallback(() => {
     setShowUnsavedWarning(false);
     setSaveAsDraft(false);
-    // Wait for React to re-render with updated saveAsDraft before triggering save
     setTimeout(() => handleSaveRef.current(), 0);
   }, [handleSaveRef]);
 
