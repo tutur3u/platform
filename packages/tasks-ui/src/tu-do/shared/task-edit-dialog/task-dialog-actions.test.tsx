@@ -47,6 +47,38 @@ describe('TaskDialogActions', () => {
     expect(onMoreMenuOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('offers the full page only outside the full task page', () => {
+    const props = {
+      boardId: 'board-1',
+      hasDraft: false,
+      isCreateMode: false,
+      moreMenuOpen: true,
+      onClearDraft: vi.fn(),
+      onClose: vi.fn(),
+      onMoreMenuOpenChange: vi.fn(),
+      onShowDeleteDialog: vi.fn(),
+      taskId: 'task-1',
+      wsId: 'workspace-1',
+    };
+    window.history.replaceState(null, '', '/workspace-1/tasks?task=task-1');
+    const { unmount } = render(<TaskDialogActions {...props} />);
+    expect(
+      screen.getByText('ws-task-boards.actions.open_full_page')
+    ).toBeInTheDocument();
+    unmount();
+
+    window.history.replaceState(
+      null,
+      '',
+      '/workspace-1/tasks/task-1?task=task-1&taskView=page'
+    );
+    render(<TaskDialogActions {...props} />);
+    expect(
+      screen.queryByText('ws-task-boards.actions.open_full_page')
+    ).not.toBeInTheDocument();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('keeps the archive action hidden when no handler is provided', () => {
     render(
       <TaskDialogActions

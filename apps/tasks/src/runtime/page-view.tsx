@@ -4,6 +4,7 @@ import { BoardClient } from '@tuturuuu/tasks-ui/tu-do/shared/board-client';
 import { SkeletonCard, SkeletonList } from '@tuturuuu/ui/skeleton';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, Suspense } from 'react';
+import { TasksContentLoading } from '../components/route-loading/tasks-content-loading';
 import { TasksBoardEmpty } from '../components/tasks-board-empty';
 import {
   CyclePlanningView,
@@ -16,6 +17,7 @@ import {
   TaskProgressPage,
 } from './lazy-pages';
 import type { TasksPage, TasksPageModel } from './page-model.server';
+import { usePendingTasksPath } from './page-transition';
 import { WorkspaceView } from './workspace-view';
 
 type WorkspacePage = Extract<TasksPage, { kind: 'workspace' }>['page'];
@@ -162,6 +164,7 @@ export function PageView({
   snapshotAt: number;
 }) {
   const { page } = model;
+  const pendingPath = usePendingTasksPath();
   switch (page.kind) {
     case 'verify-token':
       return <VerifyTokenPage />;
@@ -179,7 +182,11 @@ export function PageView({
           key={`${model.actorId}:${page.shell.workspace.id}`}
           model={page.shell}
         >
-          <WorkspacePageView page={page.page} snapshotAt={snapshotAt} />
+          {pendingPath ? (
+            <TasksContentLoading pathname={pendingPath} />
+          ) : (
+            <WorkspacePageView page={page.page} snapshotAt={snapshotAt} />
+          )}
         </WorkspaceView>
       );
     case 'public-board':

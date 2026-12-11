@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const location = vi.hoisted(() => ({ pathname: '/ws-a/boards/a' }));
@@ -8,7 +8,11 @@ vi.mock('@tanstack/react-router', () => ({
     select({ location }),
 }));
 
-import { PageTransition, TasksPageLoading } from './page-transition';
+import {
+  PageTransition,
+  TasksPageLoading,
+  usePendingTasksPath,
+} from './page-transition';
 
 afterEach(cleanup);
 
@@ -36,14 +40,14 @@ describe('Tasks URL and loaded model boundary', () => {
     location.pathname = '/ws-a/boards/b';
     rerender(view('/ws-a/boards/a', 'Board A'));
     expect(screen.queryByText('Board A')).toBeNull();
-    expect(screen.getByRole('progressbar')).toBeTruthy();
+    expect(screen.getByRole('status')).toBeTruthy();
     expect(unmounts).toBe(1);
     location.pathname = '/ws-b/boards/c';
     rerender(view('/ws-a/boards/b', 'Board B'));
     expect(screen.queryByText('Board B')).toBeNull();
     rerender(view(location.pathname, 'Board C'));
     expect(screen.getByText('Board C')).toBeTruthy();
-    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('allows the matching model again after back navigation', () => {
@@ -64,13 +68,87 @@ describe('Tasks URL and loaded model boundary', () => {
   });
 });
 
+describe('Workspace shell retention', () => {
+  function Shell({ children }: { children: ReactNode }) {
+    const [mountedAt] = useState(() => {
+      shellMounts += 1;
+      return shellMounts;
+    });
+    const pendingPath = usePendingTasksPath();
+    return (
+      <div data-mount={mountedAt} data-testid="shell">
+        {pendingPath ? <div>Skeleton {pendingPath}</div> : children}
+      </div>
+    );
+  }
+  let shellMounts = 0;
+
+  it('keeps the shell mounted and swaps only its content for workspace pages', () => {
+    shellMounts = 0;
+    const view = (loadedPath: string, content: string) => (
+      <PageTransition loadedPath={loadedPath} shell>
+        <Shell>
+          <div>{content}</div>
+        </Shell>
+      </PageTransition>
+    );
+    location.pathname = '/ws-a/boards/a';
+    const { rerender } = render(view(location.pathname, 'Board A'));
+    expect(screen.getByText('Board A')).toBeTruthy();
+
+    location.pathname = '/en/ws-a/cycles';
+    rerender(view('/ws-a/boards/a', 'Board A'));
+    expect(screen.queryByText('Board A')).toBeNull();
+    expect(screen.getByText('Skeleton /ws-a/cycles')).toBeTruthy();
+    expect(screen.getByTestId('shell')).toBeTruthy();
+
+    rerender(view(location.pathname, 'Cycles'));
+    expect(screen.getByText('Cycles')).toBeTruthy();
+    expect(shellMounts).toBe(1);
+  });
+
+  it('replaces the whole page when the destination has no workspace shell', () => {
+    location.pathname = '/ws-a/boards/a';
+    const { rerender } = render(
+      <PageTransition loadedPath={location.pathname} shell>
+        <div data-testid="shell">Board A</div>
+      </PageTransition>
+    );
+    location.pathname = '/shared/task/abc';
+    rerender(
+      <PageTransition loadedPath="/ws-a/boards/a" shell>
+        <div data-testid="shell">Board A</div>
+      </PageTransition>
+    );
+    expect(screen.queryByTestId('shell')).toBeNull();
+    expect(screen.getByRole('main')).toBeTruthy();
+  });
+
+  it('replaces the whole page when the loaded page has no shell', () => {
+    location.pathname = '/shared/task/abc';
+    const { rerender } = render(
+      <PageTransition loadedPath={location.pathname}>
+        <div>Shared task</div>
+      </PageTransition>
+    );
+    location.pathname = '/ws-a/boards/a';
+    rerender(
+      <PageTransition loadedPath="/shared/task/abc">
+        <div>Shared task</div>
+      </PageTransition>
+    );
+    expect(screen.queryByText('Shared task')).toBeNull();
+    expect(screen.getByTestId('kanban-skeleton')).toBeTruthy();
+  });
+});
+
 describe('TasksPageLoading', () => {
   it.each(['/en/ws/boards/b1', '/ws/boards/b1/', '/en/ws/boards', '/ws/tasks'])(
     'shows the board header and columns for %s',
     (pathname) => {
       location.pathname = pathname;
       render(<TasksPageLoading />);
-      expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toContain('Loading');
       expect(screen.getByTestId('task-board-header-skeleton')).toBeTruthy();
       expect(screen.getByTestId('kanban-skeleton')).toBeTruthy();
       expect(screen.getByRole('main')).toBeTruthy();

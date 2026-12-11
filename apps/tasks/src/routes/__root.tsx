@@ -5,12 +5,17 @@ import {
   trustedTypesHeadScript,
   withAppBase,
 } from '@tuturuuu/start-bridge/start/base-path';
+import { createTasksLocaleResolver } from '../runtime/client-locale';
 import { loadTasksLocale } from '../runtime/page-loader';
 import { Document, TasksError, TasksNotFound } from '../runtime/router-shell';
 
+const resolveLocale = createTasksLocaleResolver((path) =>
+  loadTasksLocale({ data: { path } })
+);
+
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => ({
-    locale: await loadTasksLocale({ data: { path: location.href } }),
+    locale: await resolveLocale(location.href),
   }),
   shellComponent: Document,
   component: Outlet,

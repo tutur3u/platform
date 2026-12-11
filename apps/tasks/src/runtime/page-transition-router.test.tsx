@@ -8,9 +8,14 @@ import {
 } from '@tanstack/react-router';
 import { APP_BASE_GLOBAL } from '@tuturuuu/start-bridge/app-url';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { type ReactNode, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { skipTaskBoardEntrypointPreload } from './page-path';
-import { PageTransition, TasksPageLoading } from './page-transition';
+import {
+  PageTransition,
+  TasksPageLoading,
+  usePendingTasksPath,
+} from './page-transition';
 
 afterEach(() => {
   cleanup();
@@ -60,12 +65,85 @@ it('hides the resolved board while the real router waits for another workspace',
   await waitFor(() =>
     expect(screen.queryByText('Board /ws-a/boards/a')).toBeNull()
   );
-  expect(screen.getByRole('progressbar')).toBeTruthy();
+  expect(screen.getByRole('status')).toBeTruthy();
   await act(async () => {
     finish?.();
     await navigation;
   });
   expect(screen.getByText('Board /ws-b/boards/b')).toBeTruthy();
+});
+
+it('keeps the workspace shell mounted while the router opens another workspace page', async () => {
+  let finish: (() => void) | undefined;
+  const slow = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let shellMounts = 0;
+  function Shell({ children }: { children: ReactNode }) {
+    useState(() => {
+      shellMounts += 1;
+    });
+    const pendingPath = usePendingTasksPath();
+    return (
+      <nav aria-label="Workspace">
+        {pendingPath ? (
+          <div data-testid="content-skeleton">{pendingPath}</div>
+        ) : (
+          children
+        )}
+      </nav>
+    );
+  }
+  const root = createRootRoute({ component: Outlet });
+  // Mirrors the Tasks catch-all route: no pending component, so the router
+  // retains the loaded match and the transition swaps only the content.
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: '$',
+    loader: async ({ location }) => {
+      if (location.pathname === '/ws-a/cycles') await slow;
+      return { path: location.pathname };
+    },
+    component: () => {
+      const { path } = route.useLoaderData();
+      return (
+        <PageTransition loadedPath={path} shell>
+          <Shell>
+            <div>Page {path}</div>
+          </Shell>
+        </PageTransition>
+      );
+    },
+  });
+  const router = createRouter({
+    routeTree: root.addChildren([route]),
+    history: createMemoryHistory({ initialEntries: ['/ws-a/boards/a'] }),
+  });
+  await router.load();
+  render(<RouterProvider router={router} />);
+  expect(screen.getByText('Page /ws-a/boards/a')).toBeTruthy();
+
+  let navigation: Promise<void> | undefined;
+  await act(async () => {
+    navigation = router.navigate({
+      to: '/$',
+      params: { _splat: 'ws-a/cycles' },
+    });
+  });
+  await waitFor(() =>
+    expect(screen.getByTestId('content-skeleton').textContent).toBe(
+      '/ws-a/cycles'
+    )
+  );
+  expect(screen.queryByText('Page /ws-a/boards/a')).toBeNull();
+  expect(screen.getByRole('navigation', { name: 'Workspace' })).toBeTruthy();
+
+  await act(async () => {
+    finish?.();
+    await navigation;
+  });
+  expect(screen.getByText('Page /ws-a/cycles')).toBeTruthy();
+  expect(shellMounts).toBe(1);
 });
 
 it.each([false, true])(

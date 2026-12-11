@@ -503,19 +503,30 @@ describe('tasks app task pages', () => {
     });
   });
 
-  it('uses the shared full-bleed board loading state for board route loading', async () => {
-    const { default: Loading } =
-      await import('@/app/[locale]/(dashboard)/[wsId]/boards/[boardId]/loading');
+  it('uses the shared full-bleed board loading state for board, entrypoint and task routes', async () => {
+    const [{ TasksContentSkeleton }, { tasksLoadingShape }] = await Promise.all(
+      [
+        import('@/components/route-loading/tasks-content-loading'),
+        import('@/components/route-loading/loading-shape'),
+      ]
+    );
 
-    const result = Loading();
-
-    expect(result).toMatchObject({
-      props: {
-        root: true,
-        showHeader: true,
-      },
-      type: mocks.taskBoardLoadingState,
-    });
+    for (const pathname of [
+      '/workspace-1/boards/board-1',
+      '/workspace-1/boards',
+      '/workspace-1/tasks',
+      '/en/workspace-1/tasks/task-1',
+    ]) {
+      expect(
+        TasksContentSkeleton({ shape: tasksLoadingShape(pathname) })
+      ).toMatchObject({
+        props: {
+          root: true,
+          showHeader: true,
+        },
+        type: mocks.taskBoardLoadingState,
+      });
+    }
   });
 
   it('redirects /boards through the same task board entrypoint', async () => {
@@ -529,27 +540,6 @@ describe('tasks app task pages', () => {
     });
 
     expect(mocks.connection).toHaveBeenCalledTimes(1);
-  });
-
-  it('uses the shared full-bleed board loading state for entrypoint loading routes', async () => {
-    const [{ default: TasksLoading }, { default: BoardsLoading }] =
-      await Promise.all([
-        import('@/app/[locale]/(dashboard)/[wsId]/tasks/loading'),
-        import('@/app/[locale]/(dashboard)/[wsId]/boards/loading'),
-      ]);
-
-    const taskResult = TasksLoading();
-    const boardResult = BoardsLoading();
-
-    for (const result of [taskResult, boardResult]) {
-      expect(result).toMatchObject({
-        props: {
-          root: true,
-          showHeader: true,
-        },
-        type: mocks.taskBoardLoadingState,
-      });
-    }
   });
 
   it('renders each task intelligence route with the matching view', async () => {

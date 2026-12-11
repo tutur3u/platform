@@ -25,7 +25,10 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { requestOpenTaskFullPage } from '../task-full-page-events';
+import {
+  isOnTaskFullPage,
+  requestOpenTaskFullPage,
+} from '../task-full-page-events';
 import { buildWorkspaceTaskUrl, getTaskLinkPathname } from '../task-url';
 import { withDocumentAppBase } from '../tasks-paths';
 
@@ -136,15 +139,17 @@ export function TaskDialogActions({
               <ListTodo className="mr-2 h-4 w-4" />
               {t('ws-task-boards.actions.view_board')}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                setIsMoreMenuOpen(false);
-                requestOpenTaskFullPage(taskId);
-              }}
-            >
-              <Maximize2 className="mr-2 h-4 w-4" />
-              {t('ws-task-boards.actions.open_full_page')}
-            </DropdownMenuItem>
+            {!isOnTaskFullPage() && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setIsMoreMenuOpen(false);
+                  requestOpenTaskFullPage(taskId);
+                }}
+              >
+                <Maximize2 className="mr-2 h-4 w-4" />
+                {t('ws-task-boards.actions.open_full_page')}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => {

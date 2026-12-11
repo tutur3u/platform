@@ -16,6 +16,14 @@ export function requestOpenTaskFullPage(taskId: string) {
   );
 }
 
+/** Whether the browser shows a standalone `?taskView=page` task page. */
+export function isOnTaskFullPage() {
+  return (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('taskView') === 'page'
+  );
+}
+
 /**
  * The open mode for the task on screen: a standalone `?taskView=page` URL shows
  * the full page; anything else opens in the saved preview location.

@@ -6,7 +6,7 @@ import {
   tasksPageHref,
 } from '../runtime/page-path';
 import { PageView } from '../runtime/page-view';
-import { PageTransition, TasksPageLoading } from '../runtime/page-transition';
+import { PageTransition } from '../runtime/page-transition';
 
 // Pin the browser clock for SSR data even if the hydrated route later remounts.
 const initialHydratedAt = typeof window === 'undefined' ? 0 : Date.now();
@@ -23,13 +23,14 @@ export const Route = createFileRoute('/$')({
       requestStartedAt,
     };
   },
-  pendingMs: 0,
-  pendingMinMs: 0,
-  pendingComponent: TasksPageLoading,
+  // No pending component: the router keeps the loaded page mounted while the
+  // next model loads, and `PageTransition` hides its content at once. The
+  // workspace shell (sidebar and top bar) stays mounted; only its content
+  // region shows the destination's skeleton.
   component: function TasksPage() {
     const { model, path, requestStartedAt } = Route.useLoaderData();
     return (
-      <PageTransition loadedPath={path}>
+      <PageTransition loadedPath={path} shell={model.page.kind === 'workspace'}>
         <AppProviders
           locale={model.locale}
           actorId={model.actorId}

@@ -28,6 +28,10 @@ import {
   resolveTaskOpenMode,
 } from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
+import {
+  toPathname,
+  useCloseTaskOnNavigation,
+} from './use-close-task-on-navigation';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
 
 // The editor (TipTap, Yjs, ProseMirror) loads with the first opened task, not
@@ -40,10 +44,6 @@ const TaskEditDialog = lazy(() =>
 /**
  * Manager component that renders the centralized task dialog
  * This component should be placed once at the workspace layout level
- *
- * NOTE: TaskEditDialog is directly imported (not lazy-loaded) to ensure
- * instant dialog opening when clicking tasks. This is a core interaction
- * that benefits from immediate availability over bundle size optimization.
  */
 export function TaskDialogManager({
   routePrefix = '/tasks',
@@ -80,6 +80,7 @@ export function TaskDialogManager({
   // Store the original pathname before URL manipulation
   const originalPathnameRef = useRef<string | null>(null);
   const hasChangedUrlRef = useRef(false);
+  const ownPathnamesRef = useRef<string[]>([]);
   const handledCanonicalTaskQueryRef = useRef<string | null>(null);
   const pageNavigationRef = useRef<string | null>(null);
   const previousStandaloneTaskIdRef = useRef(standaloneTaskId);
@@ -119,7 +120,7 @@ export function TaskDialogManager({
     const leftStandalonePage =
       previousStandaloneTaskIdRef.current && !standaloneTaskId;
     previousStandaloneTaskIdRef.current = standaloneTaskId;
-    if (leftStandalonePage && fullPage && state.isOpen) {
+    if (leftStandalonePage && state.isOpen) {
       triggerClose();
       return;
     }
@@ -206,6 +207,10 @@ export function TaskDialogManager({
           taskUrl
         );
         hasChangedUrlRef.current = true;
+        ownPathnamesRef.current = [
+          toPathname(originalPathnameRef.current),
+          toPathname(taskUrl),
+        ];
       }
     } else if (
       !state.isOpen &&
@@ -216,6 +221,7 @@ export function TaskDialogManager({
       window.history.replaceState(null, '', originalPathnameRef.current);
       originalPathnameRef.current = null;
       hasChangedUrlRef.current = false;
+      ownPathnamesRef.current = [];
     }
   }, [
     fullPage,
@@ -232,22 +238,12 @@ export function TaskDialogManager({
     wsId,
   ]);
 
-  // Handle browser back button when a fake task URL is active
-  useEffect(() => {
-    if (!state.isOpen) return;
-
-    const handlePopState = () => {
-      if (hasChangedUrlRef.current) {
-        // Browser already reverted URL — just reset refs and close dialog
-        hasChangedUrlRef.current = false;
-        originalPathnameRef.current = null;
-        triggerClose();
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [state.isOpen, state.fakeTaskUrl, triggerClose]);
+  useCloseTaskOnNavigation({
+    isOpen: state.isOpen,
+    standalone: Boolean(standaloneTaskId || pageNavigationRef.current),
+    urlRefs: { hasChangedUrlRef, originalPathnameRef, ownPathnamesRef },
+    triggerClose,
+  });
 
   const { data: currentUser } = useQuery<TaskDialogCurrentUser>({
     queryKey: ['task-dialog-current-user'],
