@@ -99,4 +99,42 @@ describe('task draft recovery', () => {
     expect(result.current.name).toBe('');
     expect(result.current.description).toBeNull();
   });
+
+  it('keeps the last edit when the editor unmounts before the draft debounce', () => {
+    const key = getDraftStorageKey('board-1');
+    const { result, unmount } = renderHook(() =>
+      useTaskFormState({
+        boardId: 'board-1',
+        isOpen: true,
+        isCreateMode: true,
+        isSaving: false,
+      })
+    );
+    act(() => result.current.setName('Typed just before leaving'));
+    expect(localStorage.getItem(key)).toBeNull();
+
+    unmount();
+
+    expect(JSON.parse(localStorage.getItem(key)!).name).toBe(
+      'Typed just before leaving'
+    );
+  });
+
+  it('never writes a discarded draft back on unmount', () => {
+    const key = getDraftStorageKey('board-1');
+    const { result, unmount } = renderHook(() =>
+      useTaskFormState({
+        boardId: 'board-1',
+        isOpen: true,
+        isCreateMode: true,
+        isSaving: false,
+      })
+    );
+    act(() => result.current.setName('Discarded'));
+    act(() => result.current.clearDraftState());
+
+    unmount();
+
+    expect(localStorage.getItem(key)).toBeNull();
+  });
 });

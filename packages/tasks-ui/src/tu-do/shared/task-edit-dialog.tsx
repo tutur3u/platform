@@ -113,6 +113,7 @@ import { useTaskDescriptionFallback } from './task-edit-dialog/hooks/use-task-de
 import { useTaskDescriptionLiveSync } from './task-edit-dialog/hooks/use-task-description-live-sync';
 import { useTaskDescriptionReceipt } from './task-edit-dialog/hooks/use-task-description-receipt';
 import { useTaskDialogClose } from './task-edit-dialog/hooks/use-task-dialog-close';
+import { useTaskUnsavedEdits } from './task-edit-dialog/hooks/use-task-unsaved-edits';
 import { useTaskDialogKeyboardShortcuts } from './task-edit-dialog/hooks/use-task-dialog-keyboard-shortcuts';
 import { useShowTaskIdentifier } from './use-task-display-preferences';
 import { useTaskDialogSettling } from './task-edit-dialog/hooks/use-task-dialog-settling';
@@ -160,7 +161,6 @@ import {
   getDescriptionContent,
   getDraftStorageKey,
   getTaskDescriptionPercentLeft,
-  hasDraftContent,
   getTaskDescriptionPreviewText,
   getTaskDescriptionStorageLength,
   normalizeTaskDescriptionSnapshot,
@@ -304,12 +304,9 @@ export function TaskEditDialog({
     realtimeEnabled && !isHydratingTask && !taskLoadError;
   const effectiveCollaborationMode =
     collaborationMode && !isHydratingTask && !taskLoadError;
-  // A deep-link open mounts this dialog against an empty placeholder task while
-  // the real one hydrates. Rendering the live form against that placeholder is
-  // what made the dialog flicker (empty title, then a full re-layout), so show
-  // placeholders until the task lands. The description editor in particular must
-  // not mount yet: its content lives in the Yjs document, which only exists once
-  // realtime is enabled after hydration.
+  // A deep-link open mounts against an empty placeholder task while the real one
+  // hydrates; placeholders show until it lands. The description editor waits
+  // too: its content lives in the Yjs document, created after hydration.
   const isAwaitingTaskHydration = isHydratingTask && !taskLoadError;
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -409,8 +406,7 @@ export function TaskEditDialog({
     return colors[Math.abs(hashCode(userId)) % colors.length] || colors[0];
   }, [user?.id]);
 
-  // Memoize the user object for Yjs collaboration to prevent unstable references
-  // from causing the SupabaseProvider to be destroyed and recreated every render
+  // A stable user object keeps the Yjs provider from being recreated every render.
   const userId = user?.id;
   const userDisplayName = getTaskDialogUserDisplayName(user);
 
@@ -2023,6 +2019,14 @@ export function TaskEditDialog({
     persistedDescriptionRef,
     setShowDescriptionOverflowWarning,
   });
+  const { hasCreateDraftChanges, hasUnsavedEdits } = useTaskUnsavedEdits({
+    isOpen,
+    isCreateMode,
+    hasUnsavedChanges,
+    getFormState: formState.getFormState,
+    pendingNameRef,
+    hasUnsavedDescriptionChanges,
+  });
 
   const { handleClose, handleForceClose, handleNavigateBack, handleCloseRef } =
     useTaskDialogClose({
@@ -2038,6 +2042,7 @@ export function TaskEditDialog({
       onNavigateToTask,
       flushNameUpdate,
       persistTaskDescription: persistTaskDescriptionOnClose,
+      hasUnsavedEdits,
       hasPendingRealtimeDescriptionChanges,
       onCloseBlocked: () => {
         if (closeBlockedByOverflowRef.current) {
@@ -2049,26 +2054,16 @@ export function TaskEditDialog({
       setShowSyncWarning,
     });
 
-  // Create work worth a local draft (a name, description, priority...) asks first.
+  // Create work worth a local draft (a name, description, projects...) asks first.
   const handleAttemptClose = useCallback(async () => {
-    if (
-      isCreateMode &&
-      hasUnsavedChanges &&
-      hasDraftContent(formState.getFormState())
-    ) {
+    if (isCreateMode && hasCreateDraftChanges()) {
       setShowUnsavedWarning(true);
       return false;
     }
     const closed = await handleClose();
     if (closed && isCreateMode) void cleanUpDiscarded();
     return closed;
-  }, [
-    isCreateMode,
-    hasUnsavedChanges,
-    formState.getFormState,
-    handleClose,
-    cleanUpDiscarded,
-  ]);
+  }, [isCreateMode, hasCreateDraftChanges, handleClose, cleanUpDiscarded]);
 
   const handleConfirmCloseWithOverflow = useCallback(async () => {
     closeBlockedByOverflowRef.current = false;

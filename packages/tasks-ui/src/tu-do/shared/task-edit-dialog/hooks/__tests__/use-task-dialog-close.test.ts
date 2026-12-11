@@ -42,7 +42,7 @@ describe('useTaskDialogClose', () => {
         onClose,
         onNavigateToTask,
         parentTaskId: 'parent-1',
-        flushNameUpdate: vi.fn(),
+        flushNameUpdate: vi.fn().mockResolvedValue(true),
         setShowSyncWarning: vi.fn(),
       })
     );
@@ -78,7 +78,7 @@ describe('useTaskDialogClose', () => {
         connected: true,
         draftStorageKey: key,
         onClose,
-        flushNameUpdate: vi.fn(),
+        flushNameUpdate: vi.fn().mockResolvedValue(true),
         setShowSyncWarning: vi.fn(),
       });
       return { form, close };
@@ -102,7 +102,7 @@ describe('useTaskDialogClose', () => {
   it('waits for description persistence verification before closing', async () => {
     localStorage.setItem('draft-key', 'Unsubmitted task draft');
     const onClose = vi.fn();
-    const flushNameUpdate = vi.fn().mockResolvedValue(undefined);
+    const flushNameUpdate = vi.fn().mockResolvedValue(true);
     const persistTaskDescription = vi.fn();
     const deferred = createDeferred<boolean>();
     persistTaskDescription.mockReturnValueOnce(deferred.promise);
@@ -151,7 +151,7 @@ describe('useTaskDialogClose', () => {
         connected: true,
         draftStorageKey: 'draft-key',
         onClose,
-        flushNameUpdate: vi.fn().mockResolvedValue(undefined),
+        flushNameUpdate: vi.fn().mockResolvedValue(true),
         persistTaskDescription: vi.fn().mockResolvedValue(false),
         onCloseBlocked,
         setShowSyncWarning: vi.fn(),
@@ -181,7 +181,7 @@ describe('useTaskDialogClose', () => {
         connected: true,
         draftStorageKey: 'draft-key',
         onClose: vi.fn(),
-        flushNameUpdate: vi.fn(),
+        flushNameUpdate: vi.fn().mockResolvedValue(true),
         persistTaskDescription,
         hasPendingRealtimeDescriptionChanges: () => true,
         setShowSyncWarning,
@@ -200,7 +200,7 @@ describe('useTaskDialogClose', () => {
 
   it('closes immediately when collaboration is reconnecting but description content is unchanged', async () => {
     const onClose = vi.fn();
-    const flushNameUpdate = vi.fn().mockResolvedValue(undefined);
+    const flushNameUpdate = vi.fn().mockResolvedValue(true);
     const persistTaskDescription = vi.fn();
 
     const { result } = renderHook(() =>
@@ -231,7 +231,7 @@ describe('useTaskDialogClose', () => {
   it('force closes immediately and continues persistence in the background', async () => {
     localStorage.setItem('draft-key', 'Recoverable task draft');
     const onClose = vi.fn();
-    const flushNameUpdate = vi.fn().mockResolvedValue(undefined);
+    const flushNameUpdate = vi.fn().mockResolvedValue(true);
     const persistTaskDescription = vi.fn().mockResolvedValue(true);
 
     const { result } = renderHook(() =>
@@ -279,7 +279,7 @@ describe('useTaskDialogClose', () => {
         connected: true,
         draftStorageKey: 'draft-key',
         onClose,
-        flushNameUpdate: vi.fn().mockResolvedValue(undefined),
+        flushNameUpdate: vi.fn().mockResolvedValue(true),
         persistTaskDescription,
         onCloseBlocked,
         setShowSyncWarning: vi.fn(),

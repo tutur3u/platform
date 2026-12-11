@@ -55,7 +55,8 @@ export function TasksPageLoading() {
   );
 }
 
-function workspaceSegment(path: string) {
+/** The workspace a path belongs to; a change remounts the workspace shell. */
+export function workspaceSegment(path: string) {
   return tasksPathSegments(appPathname(path).pathname)[0];
 }
 

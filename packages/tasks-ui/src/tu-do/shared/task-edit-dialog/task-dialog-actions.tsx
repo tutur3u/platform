@@ -12,6 +12,7 @@ import {
   Trash,
   X,
 } from '@tuturuuu/icons';
+import { useOptionalTaskDialogContext } from '@tuturuuu/tasks-ui/tu-do/providers/task-dialog-provider';
 import { useTasksHref } from '@tuturuuu/tasks-ui/tu-do/tasks-route-context';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -84,6 +85,8 @@ export function TaskDialogActions({
 }: TaskDialogActionsProps) {
   const t = useTranslations();
   const tasksHref = useTasksHref();
+  const requestGuardedClose =
+    useOptionalTaskDialogContext()?.requestGuardedClose;
   const [uncontrolledMoreMenuOpen, setUncontrolledMoreMenuOpen] =
     useState(false);
   const isMoreMenuOpen = moreMenuOpen ?? uncontrolledMoreMenuOpen;
@@ -129,11 +132,13 @@ export function TaskDialogActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              onClick={() => {
-                // Navigate to board view
+              onClick={async () => {
+                setIsMoreMenuOpen(false);
+                // A document load: the task saves and closes first.
+                if (requestGuardedClose && !(await requestGuardedClose()))
+                  return;
                 const boardUrl = `/${wsId}${tasksHref(`/boards/${boardId}`)}`;
                 window.location.href = withDocumentAppBase(boardUrl);
-                setIsMoreMenuOpen(false);
               }}
             >
               <ListTodo className="mr-2 h-4 w-4" />

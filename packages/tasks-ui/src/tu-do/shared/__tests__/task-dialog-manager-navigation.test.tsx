@@ -12,7 +12,7 @@ import {
 import { TaskDialogManager } from '../task-dialog-manager';
 import { requestOpenTaskFullPage } from '../task-full-page-events';
 import {
-  type TaskLeaveHandler,
+  type TaskLeaveRequest,
   TaskNavigationGateProvider,
   useConfirmTaskLeave,
 } from '../task-navigation-gate';
@@ -148,7 +148,7 @@ const task = {
 const list = { id: 'list-1', board_id: 'board-1', name: 'To Do' } as TaskList;
 
 /** The router adapter's view of the gate, as a navigation blocker calls it. */
-const gate: { confirm: TaskLeaveHandler } = {
+const gate: { confirm: (request: TaskLeaveRequest) => Promise<boolean> } = {
   confirm: async () => true,
 };
 
@@ -304,6 +304,17 @@ describe('TaskDialogManager navigation', () => {
 
 describe('TaskDialogManager navigation gate', () => {
   const board = '/en/ws/tasks/boards/board-1';
+  /** Asks the gate as the router does, from the open task's preview URL. */
+  const leave = (
+    pathname: string,
+    task: string | null = null,
+    remounts = false
+  ) =>
+    gate.confirm({
+      previous: { pathname: board, task: 'task-1' },
+      next: { pathname, task },
+      remounts,
+    });
 
   it('asks before the route commits; a refusal keeps the task and its URL', async () => {
     guard.accept = false;
@@ -312,10 +323,7 @@ describe('TaskDialogManager navigation gate', () => {
 
     let allowed: boolean | undefined;
     await act(async () => {
-      allowed = await gate.confirm(
-        { pathname: '/en/ws-b/boards/b2', task: null },
-        board
-      );
+      allowed = await leave('/en/ws-b/boards/b2', null, true);
     });
 
     expect(allowed).toBe(false);
@@ -335,10 +343,7 @@ describe('TaskDialogManager navigation gate', () => {
 
     let allowed: boolean | undefined;
     await act(async () => {
-      allowed = await gate.confirm(
-        { pathname: '/en/ws-b/boards/b2', task: null },
-        board
-      );
+      allowed = await leave('/en/ws-b/boards/b2', null, true);
     });
 
     expect(allowed).toBe(true);
@@ -356,23 +361,59 @@ describe('TaskDialogManager navigation gate', () => {
     const view = await renderAt(board);
     await waitFor(() => expect(path()).toContain('?task=task-1'));
 
-    await expect(
-      gate.confirm({ pathname: '/en/ws/tasks/task-1', task: 'task-1' }, board)
-    ).resolves.toBe(true);
+    await expect(leave('/en/ws/tasks/task-1', 'task-1')).resolves.toBe(true);
     expect(guard.requests).toBe(0);
 
     let first: Promise<boolean> | undefined;
     act(() => {
-      first = gate.confirm({ pathname: '/en/ws/calendar', task: null }, board);
+      first = leave('/en/ws/calendar');
     });
-    await expect(
-      gate.confirm({ pathname: '/en/ws/cycles', task: null }, board)
-    ).resolves.toBe(false);
+    await expect(leave('/en/ws/cycles')).resolves.toBe(false);
+    // A route that keeps the task cannot overtake the pending departure.
+    await expect(leave('/en/ws/tasks/task-1', 'task-1')).resolves.toBe(false);
     expect(guard.requests).toBe(1);
 
     await act(async () => save.resolve(true));
     await expect(first).resolves.toBe(true);
     await waitFor(() => expect(view.isOpen()).toBe(false));
+  });
+});
+
+describe('TaskDialogManager same-task and same-page destinations', () => {
+  const board = '/en/ws/tasks/boards/board-1';
+
+  it('asks before a destination naming the task remounts the workspace', async () => {
+    guard.accept = false;
+    const view = await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+
+    let allowed: boolean | undefined;
+    await act(async () => {
+      allowed = await gate.confirm({
+        previous: { pathname: board, task: 'task-1' },
+        next: { pathname: '/en/ws-b/tasks/task-1', task: 'task-1' },
+        remounts: true,
+      });
+    });
+
+    expect(allowed).toBe(false);
+    expect(guard.requests).toBe(1);
+    expect(view.isOpen()).toBe(true);
+  });
+
+  it('asks before the same page names another task', async () => {
+    guard.accept = false;
+    await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+
+    await expect(
+      gate.confirm({
+        previous: { pathname: board, task: null },
+        next: { pathname: board, task: 'task-2' },
+        remounts: false,
+      })
+    ).resolves.toBe(false);
+    expect(guard.requests).toBe(1);
   });
 });
 
@@ -439,5 +480,31 @@ describe('TaskDialogManager history edges', () => {
       );
     });
     expect(path()).toBe(taskUrl);
+  });
+
+  it('hands a refused Back its URL again on Forward, so closing restores the page', async () => {
+    guard.accept = false;
+    const board = '/en/ws/tasks/boards/board-1';
+    const view = await renderAt(board);
+    await waitFor(() => expect(path()).toContain('?task=task-1'));
+    const taskUrl = path();
+
+    act(() => {
+      window.history.replaceState(null, '', board);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(guard.requests).toBe(1));
+    expect(view.isOpen()).toBe(true);
+
+    act(() => {
+      window.history.replaceState(null, '', taskUrl);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await settle();
+
+    guard.accept = true;
+    fireEvent.click(view.getByTestId('close-button'));
+    await waitFor(() => expect(view.isOpen()).toBe(false));
+    expect(path()).toBe(board);
   });
 });

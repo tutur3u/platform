@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Editor, JSONContent } from '@tiptap/react';
 import { MAX_TASK_DESCRIPTION_LENGTH } from '@tuturuuu/utils/constants';
 import { convertJsonContentToYjsState } from '@tuturuuu/utils/yjs-helper';
-import { type RefObject, useCallback } from 'react';
+import { type RefObject, useCallback, useRef } from 'react';
 import {
   canPersistTaskDescriptionSnapshot,
   createTaskDescriptionPersistenceGuardState,
@@ -65,7 +65,7 @@ export function useTaskDescriptionClose({
     };
   }, [isCreateMode, taskId, flushEditorPendingRef, descriptionEditedRef]);
 
-  const persistTaskDescriptionOnClose = useCallback(async () => {
+  const persistNow = useCallback(async () => {
     const draft = readDescriptionDraft();
     if (!taskId || !draft) return true;
 
@@ -138,6 +138,15 @@ export function useTaskDescriptionClose({
     persistedDescriptionRef,
     setShowDescriptionOverflowWarning,
   ]);
+
+  // Saves run one at a time and each reads the editor when it starts, so a
+  // save that outlives a close's deadline never lands over a later edit.
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const persistTaskDescriptionOnClose = useCallback(() => {
+    const run = saveChainRef.current.then(persistNow);
+    saveChainRef.current = run.catch(() => {});
+    return run;
+  }, [persistNow]);
 
   /** Unsaved edits that live sync could still carry (oversized ones cannot). */
   const hasPendingRealtimeDescriptionChanges = useCallback(() => {

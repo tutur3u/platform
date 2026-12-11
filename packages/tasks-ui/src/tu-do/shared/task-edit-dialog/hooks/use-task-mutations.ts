@@ -7,7 +7,7 @@ import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
 import type { CalendarHoursType, Task } from '@tuturuuu/types/primitives/Task';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
 import { isPersonalExternalOverlayTask } from '@tuturuuu/ui/lib/task-personal-external';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   type BoardBroadcastFn,
   getActiveBroadcast,
@@ -472,7 +472,7 @@ export function useTaskMutations({
     ]
   );
 
-  const saveNameToDatabase = useCallback(
+  const saveNameNow = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
       if (!trimmedName || trimmedName === (taskName || '').trim()) return true;
@@ -525,6 +525,18 @@ export function useTaskMutations({
       triggerPropertyRefresh,
       broadcast,
     ]
+  );
+
+  // Renames run one at a time, in order, so a slow earlier rename never
+  // lands after a later one.
+  const nameSaveChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const saveNameToDatabase = useCallback(
+    (newName: string): Promise<boolean> => {
+      const run = nameSaveChainRef.current.then(() => saveNameNow(newName));
+      nameSaveChainRef.current = run.catch(() => {});
+      return run;
+    },
+    [saveNameNow]
   );
 
   const saveSchedulingSettings = useCallback(

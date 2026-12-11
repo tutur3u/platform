@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CLOSE_SAVE_ROUNDS,
   CLOSE_SAVE_TIMEOUT_MS,
   settleWithin,
   useTaskDialogClose,
@@ -97,5 +98,29 @@ describe('useTaskDialogClose', () => {
       expect(await hook.result.current.handleClose()).toBe(true);
     });
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves edits made while the close was saving before it closes', async () => {
+    const hasUnsavedEdits = vi
+      .fn<() => boolean>()
+      .mockReturnValueOnce(true)
+      .mockReturnValue(false);
+    const { props, hook } = renderClose({ hasUnsavedEdits });
+    await act(async () => {
+      expect(await hook.result.current.handleClose()).toBe(true);
+    });
+    expect(props.flushNameUpdate).toHaveBeenCalledTimes(2);
+    expect(props.persistTaskDescription).toHaveBeenCalledTimes(2);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the edit back when edits keep arriving during every save', async () => {
+    const { props, hook } = renderClose({ hasUnsavedEdits: () => true });
+    await act(async () => {
+      expect(await hook.result.current.handleClose()).toBe(false);
+    });
+    expect(props.flushNameUpdate).toHaveBeenCalledTimes(CLOSE_SAVE_ROUNDS);
+    expect(props.onCloseBlocked).toHaveBeenCalledTimes(1);
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 });

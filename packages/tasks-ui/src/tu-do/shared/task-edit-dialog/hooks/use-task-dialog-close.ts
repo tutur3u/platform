@@ -11,6 +11,12 @@ import {
 /** How long a close waits on its saves before it gives the edit back. */
 export const CLOSE_SAVE_TIMEOUT_MS = 15_000;
 
+/**
+ * Save passes a close makes when edits keep arriving during each one; after
+ * that the edit is given back.
+ */
+export const CLOSE_SAVE_ROUNDS = 3;
+
 /** Resolves `'timeout'` when `promise` has not settled within `ms`. */
 export function settleWithin<T>(promise: Promise<T>, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -36,6 +42,8 @@ export interface UseTaskDialogCloseProps {
   /** Resolves false when the pending rename failed to save. */
   flushNameUpdate: () => Promise<boolean>;
   persistTaskDescription?: () => Promise<boolean>;
+  /** A rename or description edit is still unsaved (made during the saves). */
+  hasUnsavedEdits?: () => boolean;
   hasPendingRealtimeDescriptionChanges?: () => boolean;
   onCloseBlocked?: () => void;
 
@@ -71,6 +79,7 @@ export function useTaskDialogClose({
   onNavigateToTask,
   flushNameUpdate,
   persistTaskDescription,
+  hasUnsavedEdits,
   hasPendingRealtimeDescriptionChanges,
   onCloseBlocked,
   setShowSyncWarning,
@@ -80,7 +89,8 @@ export function useTaskDialogClose({
 
   // Main close handler. Its saves are bounded: a request that never settles
   // gives the edit back behind the close warning, and its late completion
-  // never closes the dialog because this attempt has already returned.
+  // never closes the dialog because this attempt has already returned. Edits
+  // made while the saves were out are saved in another pass before closing.
   const handleClose = useCallback(async (): Promise<boolean> => {
     if (isTaskDraftSaving(draftStorageKey) || isClosingRef.current)
       return false;
@@ -99,14 +109,17 @@ export function useTaskDialogClose({
     isClosingRef.current = true;
 
     const saveBeforeClose = async () => {
-      if (!(await flushNameUpdate())) return 'name' as const;
-      if (
-        !isCreateMode &&
-        taskId &&
-        !((await persistTaskDescription?.()) ?? true)
-      )
-        return 'description' as const;
-      return 'saved' as const;
+      for (let round = 0; round < CLOSE_SAVE_ROUNDS; round++) {
+        if (!(await flushNameUpdate())) return 'name' as const;
+        if (
+          !isCreateMode &&
+          taskId &&
+          !((await persistTaskDescription?.()) ?? true)
+        )
+          return 'description' as const;
+        if (!hasUnsavedEdits?.()) return 'saved' as const;
+      }
+      return 'changing' as const;
     };
 
     try {
@@ -143,6 +156,7 @@ export function useTaskDialogClose({
     flushNameUpdate,
     taskId,
     persistTaskDescription,
+    hasUnsavedEdits,
     hasPendingRealtimeDescriptionChanges,
     onCloseBlocked,
     onClose,

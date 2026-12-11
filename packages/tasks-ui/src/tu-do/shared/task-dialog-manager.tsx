@@ -28,6 +28,7 @@ import {
   resolveTaskOpenMode,
 } from './task-full-page-events';
 import { buildStandaloneTaskUrl, buildWorkspaceTaskUrl } from './task-url';
+import { previewEntryState, restoredEntryState } from './task-history-state';
 import { forgetTaskUrl, readTaskUrl } from './use-close-task-on-navigation';
 import { useTaskDialogDeparture } from './use-task-dialog-departure';
 import { useTaskDialogPresentationPreferences } from './use-task-dialog-presentation-preferences';
@@ -38,11 +39,9 @@ const loadTaskEditDialog = () => import('./task-edit-dialog');
 const TaskEditDialog = lazy(() =>
   loadTaskEditDialog().then((module) => ({ default: module.TaskEditDialog }))
 );
+const isUrlTask = (taskId: string) => readTaskUrl().task === taskId;
 
-/**
- * Manager component that renders the centralized task dialog
- * This component should be placed once at the workspace layout level
- */
+/** Renders the centralized task dialog; placed once per workspace layout. */
 export function TaskDialogManager({
   routePrefix = '/tasks',
   wsId,
@@ -76,7 +75,6 @@ export function TaskDialogManager({
     previewMode: readTaskPreviewMode(savedOpenMode),
   });
 
-  // Store the original pathname before URL manipulation
   const originalPathnameRef = useRef<string | null>(null);
   const hasChangedUrlRef = useRef(false);
   // Set once the router left the open task: the dialog stops writing the URL
@@ -119,6 +117,7 @@ export function TaskDialogManager({
     urlDetachedRef,
     dialogClosingRef,
     handledTaskQueryRef: handledCanonicalTaskQueryRef,
+    reopenTask: (id) => void openCanonicalTask(id, () => isUrlTask(id)),
   });
 
   useEffect(() => {
@@ -218,10 +217,7 @@ export function TaskDialogManager({
       if (currentPath !== taskUrl) {
         handledCanonicalTaskQueryRef.current = state.task.id;
         window.history.pushState(
-          {
-            __fakeTaskUrl: true,
-            originalPathname: originalPathnameRef.current,
-          },
+          previewEntryState(originalPathnameRef.current),
           '',
           taskUrl
         );
@@ -232,8 +228,12 @@ export function TaskDialogManager({
       urlDetachedRef.current = false;
       dialogClosingRef.current = false;
       if (!hasChangedUrlRef.current || !originalPathnameRef.current) return;
-      // replaceState so browser back goes to real previous page, not the fake URL
-      window.history.replaceState(null, '', originalPathnameRef.current);
+      // Replaced, so Back goes to the real previous page, not the preview URL.
+      window.history.replaceState(
+        restoredEntryState(),
+        '',
+        originalPathnameRef.current
+      );
       forgetTaskUrl({ hasChangedUrlRef, originalPathnameRef });
     }
   }, [
@@ -285,7 +285,6 @@ export function TaskDialogManager({
     router.replace(boardUrl);
   };
 
-  // Navigate to a task by opening it in the dialog
   const handleNavigateToTask = useCallback(
     async (taskId: string) => {
       if (taskId === state.task?.id) {
@@ -400,9 +399,8 @@ export function TaskDialogManager({
     if (state.isOpen && state.task?.id === canonicalTaskId) return;
 
     void (async () => {
-      const opened = await openCanonicalTask(
-        canonicalTaskId,
-        () => readTaskUrl().task === canonicalTaskId
+      const opened = await openCanonicalTask(canonicalTaskId, () =>
+        isUrlTask(canonicalTaskId)
       );
 
       if (!opened) {

@@ -14,21 +14,36 @@ opens as a full page (`?taskView=page`) only from a direct link or the task's
 **More options > Open as full page**, which the full page itself does not show.
 Accounts that saved the retired **Full page** option open the side panel.
 Leaving the task's URL closes it once, wherever the task is open: Back from a
-preview or a `?task=` link, leaving its full page, or navigating to another
-page. In the Tasks app the router asks the open task before the route commits:
-the task runs its usual close while it is still on screen, so edits are saved
-first. When they cannot be saved (a failed rename or description save, a save
-that does not finish within 15 seconds) or a new task holds anything worth a
-draft (a name, description, priority, dates and so on), the navigation is
-refused and the task stays open behind its warning; a workspace switch never
-unmounts it. Only one departure runs at a time. Browser history the router does
-not block closes the task afterwards the same way, without rewriting the
-destination URL; returning to the task's URL while that close is saving opens
-it again, and a `?task=` link superseded before it opened is dropped. Back from
-a full page to the task's preview URL keeps it open as the preview. While a
-workspace switch loads, the old workspace's shell stays visible but inert, its
-settings and command launcher (with their shortcuts) are unavailable, and the
-loading status is announced outside the inert shell.
+preview or a `?task=` link, leaving its full page, navigating to another page,
+or a URL on the same page that names another task. Before a route commits, the
+Tasks app asks the open task, using the router's own source and destination
+(in the native app, links, router calls and Back/Forward; in the Next.js
+build, in-app link clicks). The task runs its usual close while it is still on
+screen, so edits are saved first, including edits typed while those saves run.
+When they cannot be saved (a failed rename or description save, a save that
+does not finish within 15 seconds, edits that keep arriving) or a new task
+holds anything worth a draft (a name, description, priority, dates, projects,
+scheduling and so on), the navigation is refused and the task stays open
+behind its warning. A destination that names the open task keeps it open only
+when the workspace stays the same; one in another workspace closes it through
+the same check first, so a workspace switch never unmounts unsaved work. Only
+one departure runs at a time, and any other navigation meanwhile is refused.
+**More options > View board** saves and closes the task before loading the
+board, and reloading or closing the tab asks the browser's confirmation while
+the task holds unsaved edits. A new task's latest draft is kept in the browser
+even when the editor unmounts before the draft is written. Renames and
+description saves run one at a time, so a slow save never lands over a later
+edit. Browser history the router does not block closes the task afterwards the
+same way, without rewriting the destination URL: a refused close keeps the
+task open, and returning to its URL hands it back, so closing it restores the
+page. Returning to the task's URL while that close is saving opens it again,
+and a `?task=` link superseded before it opened is dropped. Back from a full
+page to the task's preview URL keeps it open as the preview. The preview's own
+history entries keep the router's position, so a refused Back or Forward never
+reloads the page. While a workspace switch loads, the old workspace's shell
+stays visible but inert, its settings and command launcher (with their
+shortcuts) are unavailable, and the loading status is announced outside the
+inert shell.
 
 On a board, opening an existing task shows it in a panel docked to the right
 edge instead of a centered dialog. The board leaves room for the panel and stays

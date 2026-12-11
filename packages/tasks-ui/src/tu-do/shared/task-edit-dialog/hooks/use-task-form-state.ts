@@ -86,6 +86,15 @@ export function useTaskFormState({
   const draftSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftStorageKey = getDraftStorageKey(boardId, draftId);
   const skipDraftSaveRef = useRef(false);
+  const unmountingRef = useRef(false);
+
+  // Declared before the draft save so its cleanup sees the unmount first.
+  useEffect(() => {
+    unmountingRef.current = false;
+    return () => {
+      unmountingRef.current = true;
+    };
+  }, []);
 
   useEffect(
     () =>
@@ -252,7 +261,8 @@ export function useTaskFormState({
 
     if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
 
-    draftSaveTimerRef.current = setTimeout(() => {
+    const save = () => {
+      draftSaveTimerRef.current = null;
       const toSave = {
         ...loadDraft(draftStorageKey),
         name: (name || '').trim(),
@@ -273,11 +283,16 @@ export function useTaskFormState({
         autoSchedule,
       };
       saveDraft(draftStorageKey, toSave);
-      setHasDraft(true);
-    }, DRAFT_SAVE_DEBOUNCE_MS);
+      if (!unmountingRef.current) setHasDraft(true);
+    };
+    draftSaveTimerRef.current = setTimeout(save, DRAFT_SAVE_DEBOUNCE_MS);
 
     return () => {
-      if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current);
+      if (!draftSaveTimerRef.current) return;
+      clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = null;
+      // An unmount (a route that leaves the workspace) keeps the last edit.
+      if (unmountingRef.current) save();
     };
   }, [
     isOpen,

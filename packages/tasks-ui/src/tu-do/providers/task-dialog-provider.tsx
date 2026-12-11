@@ -125,19 +125,18 @@ export function TaskDialogProvider({
       return;
     }
 
-    // A URL-driven open whose URL has moved on is stale; drop it.
+    // A URL-driven open whose URL has moved on is stale; it is dropped when
+    // the queue applies, since the URL can move until then.
     const isStale = (queued?: TaskDialogState) =>
       !!queued?.taskOpenRequestId &&
       openRequestIsCurrentRef.current.get(queued.taskOpenRequestId)?.() ===
         false;
-    let nextDialogState = queuedDialogStatesRef.current.shift();
-    while (isStale(nextDialogState))
-      nextDialogState = queuedDialogStatesRef.current.shift();
-    if (!nextDialogState) return;
-
     queuedOpenTimerRef.current = setTimeout(() => {
       queuedOpenTimerRef.current = null;
-      setState(nextDialogState);
+      let nextDialogState = queuedDialogStatesRef.current.shift();
+      while (isStale(nextDialogState))
+        nextDialogState = queuedDialogStatesRef.current.shift();
+      if (nextDialogState) setState(nextDialogState);
     }, 0);
   }, []);
 

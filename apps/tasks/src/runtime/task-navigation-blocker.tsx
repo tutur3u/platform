@@ -1,6 +1,7 @@
 import { type ShouldBlockFn, useBlocker } from '@tanstack/react-router';
-import { useConfirmTaskLeave } from '@tuturuuu/tasks-ui/tu-do/shared/task-navigation-gate';
+import { useTaskNavigationGate } from '@tuturuuu/tasks-ui/tu-do/shared/task-navigation-gate';
 import { useCallback } from 'react';
+import { workspaceSegment } from './page-transition';
 
 /** The `?task=` value of a parsed router search, if it names one. */
 export function searchTask(search: unknown): string | null {
@@ -10,20 +11,29 @@ export function searchTask(search: unknown): string | null {
 
 /**
  * Asks the open task before a route commits (links, router calls and
- * Back/Forward). The task saves while it is still mounted; a refusal blocks
- * the navigation, so a workspace switch never unmounts unsaved work and the
- * task's warning stays on screen.
+ * Back/Forward), with the router's own source and destination. The task
+ * saves while it is still mounted; a refusal blocks the navigation, so a
+ * workspace switch never unmounts unsaved work and the task's warning stays
+ * on screen. A document unload (reload, closing the tab) asks the browser's
+ * confirmation only while the open task holds unsaved edits.
  */
 export function TaskNavigationBlocker() {
-  const confirmLeave = useConfirmTaskLeave();
+  const gate = useTaskNavigationGate();
   const shouldBlockFn = useCallback<ShouldBlockFn>(
     async ({ current, next }) =>
-      !(await confirmLeave(
-        { pathname: next.pathname, task: searchTask(next.search) },
-        current.pathname
-      )),
-    [confirmLeave]
+      !(await gate.confirm({
+        previous: {
+          pathname: current.pathname,
+          task: searchTask(current.search),
+        },
+        next: { pathname: next.pathname, task: searchTask(next.search) },
+        remounts:
+          workspaceSegment(current.pathname) !==
+          workspaceSegment(next.pathname),
+      })),
+    [gate]
   );
-  useBlocker({ shouldBlockFn, enableBeforeUnload: false });
+  const enableBeforeUnload = useCallback(() => gate.hasUnsavedWork(), [gate]);
+  useBlocker({ shouldBlockFn, enableBeforeUnload });
   return null;
 }

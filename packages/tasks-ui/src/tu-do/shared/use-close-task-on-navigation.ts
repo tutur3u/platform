@@ -23,6 +23,7 @@ export function readTaskUrl(): TaskUrlSnapshot {
  *   keeps it open, so Back from the full page returns to the preview.
  * - Leaving a URL that named the task leaves it: Back from a preview or a deep
  *   link, leaving the full page, or a route to any other page.
+ * - A URL that names another task leaves, even on the same page.
  * - A preview whose URL never named it leaves when the page changes; a
  *   query-only change is the page's own state.
  */
@@ -40,6 +41,7 @@ export function leftTaskUrl({
   }
   if (taskId && next.task === taskId) return false;
   if (taskId && previous.task === taskId) return true;
+  if (next.task && next.task !== previous.task) return true;
   return previous.pathname !== next.pathname;
 }
 
@@ -72,19 +74,22 @@ export function useCloseTaskOnNavigation({
   isOpen,
   taskId,
   closeForNavigation,
+  onReturn,
 }: {
   isOpen: boolean;
   taskId?: string;
   closeForNavigation: () => unknown;
+  /** The URL names the open task again after leaving it (Forward after a refusal). */
+  onReturn?: () => void;
 }) {
   const routerPathname = usePathname();
   const routerSearch = useSearchParams()?.toString();
   const openUrlRef = useRef<TaskUrlSnapshot | null>(null);
-  const stateRef = useRef({ isOpen, taskId, closeForNavigation });
+  const stateRef = useRef({ isOpen, taskId, closeForNavigation, onReturn });
   const closingRef = useRef(false);
 
   const evaluate = useCallback(() => {
-    const { isOpen, taskId, closeForNavigation } = stateRef.current;
+    const { isOpen, taskId, closeForNavigation, onReturn } = stateRef.current;
     if (!isOpen) {
       openUrlRef.current = null;
       return;
@@ -93,7 +98,11 @@ export function useCloseTaskOnNavigation({
     const previous = openUrlRef.current;
     openUrlRef.current = next;
     if (!previous || closingRef.current) return;
-    if (!leftTaskUrl({ previous, next, taskId })) return;
+    if (!leftTaskUrl({ previous, next, taskId })) {
+      if (taskId && next.task === taskId && previous.task !== taskId)
+        onReturn?.();
+      return;
+    }
     closingRef.current = true;
     void Promise.resolve(closeForNavigation()).finally(() => {
       closingRef.current = false;
@@ -105,7 +114,7 @@ export function useCloseTaskOnNavigation({
   }, []);
 
   useEffect(() => {
-    stateRef.current = { isOpen, taskId, closeForNavigation };
+    stateRef.current = { isOpen, taskId, closeForNavigation, onReturn };
   });
 
   useEffect(() => {
