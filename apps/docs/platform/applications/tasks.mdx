@@ -210,6 +210,30 @@ and workspace membership retain their existing access rules. Coverage lives in
 `packages/tasks-api/src/server/board-access-identity.test.ts` and the Tasks
 shared-task route tests.
 
+## Task share recipients
+
+Scope: adding a recipient to a single task with
+`POST /api/v1/workspaces/[wsId]/tasks/[taskId]/shares`. The shared task share
+dialog (`packages/tasks-ui`) and the mobile **Share task** sheet invite people by
+email through this route.
+
+- An email address resolves to an account only when that account is a member of
+  the task's workspace. The share is then stored against that account.
+- Any other address becomes an email invite, whether or not it belongs to an
+  account. The invitee reaches the task through the confirmed Auth email match
+  described under Recipient identity.
+- Addresses match exactly and without regard to case. `%`, `_` and backslash
+  are literal characters, not wildcards.
+- A request that names a user id must name a workspace member. Any other id,
+  whether or not the account exists, gets the same `404 User not found`.
+- Responses return `shared_with_user_id` only for a workspace member. Every
+  other share returns it empty, including a stored share that holds another
+  account's id, so the share list shows non-members by address.
+
+Default: email invites for everyone outside the workspace. Exceptions: none on
+this route. Board shares use their own route and rules. Regression coverage:
+`apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/shares/route.recipient.test.ts`.
+
 ## Workspace labels and projects on shared tasks
 
 A board share grants access to the tasks on that board. Task detail, list, and
