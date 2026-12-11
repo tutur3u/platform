@@ -3,7 +3,7 @@
     "shadcn/no-arbitrary-values": 3056,
     "shadcn/no-inline-styles": 2422,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18227,
+    "shadcn/no-restyle": 18226,
     "shadcn/no-unknown-classes": 1277,
     "shadcn/require-static-classes": 414
   },
@@ -8249,9 +8249,6 @@
       "shadcn/no-arbitrary-values": 1,
       "shadcn/no-restyle": 3,
       "shadcn/require-static-classes": 1
-    },
-    "packages/tasks-ui/src/tu-do/shared/task-edit-dialog/collaboration/task-status-control.tsx": {
-      "shadcn/no-restyle": 1
     },
     "packages/tasks-ui/src/tu-do/shared/task-edit-dialog/collaboration/timeline-entries.tsx": {
       "shadcn/no-restyle": 5
