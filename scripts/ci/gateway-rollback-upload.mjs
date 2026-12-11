@@ -55,6 +55,7 @@ export function stageGatewayVersionConfig(output, workerConfig, deployment) {
     observability: deployment.observability,
     vars: deployment.vars,
     services: deployment.services,
+    ratelimits: deployment.ratelimits,
   };
   writeFileSync(
     join(output, 'version-upload.json'),

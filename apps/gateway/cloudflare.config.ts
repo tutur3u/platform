@@ -1,4 +1,5 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
+import publicWikiRatePolicy from './src/public-wiki-rate-config.json' with { type: 'json' };
 
 export default defineConfig({
   accountId: 'e8912e2867beecc673d171907bf09649',
@@ -19,6 +20,13 @@ export default defineConfig({
       triggers.fetch({ pattern: 'tuturuuu.com/*', zone: 'tuturuuu.com' }),
     ],
     env: {
+      PUBLIC_WIKI_RATE_LIMIT: bindings.rateLimit({
+        namespace: publicWikiRatePolicy.namespace_id,
+        simple: {
+          limit: publicWikiRatePolicy.simple.limit,
+          period: publicWikiRatePolicy.simple.period as 10 | 60,
+        },
+      }),
       GATEWAY_MODE: bindings.text('active'),
       PUBLIC_HOST: bindings.text('tuturuuu.com'),
       GATEWAY_MARKETING_GROUPS: bindings.text(

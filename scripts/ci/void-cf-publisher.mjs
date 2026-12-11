@@ -27,6 +27,7 @@ const BINDING_TYPES = {
   secret: 'secret_text',
   assets: 'assets',
   worker: 'service',
+  'rate-limit': 'ratelimit',
   r2: 'r2_bucket',
   kv: 'kv_namespace',
   d1: 'd1',
@@ -260,6 +261,13 @@ function bindingMatches(name, expected, actual) {
   if (expected.type === 'worker') {
     same('service', expected.worker);
     same('entrypoint', expected.exportName);
+  }
+  if (expected.type === 'rate-limit') {
+    same('namespace_id', expected.namespace);
+    for (const field of ['limit', 'period']) {
+      if (actual.simple?.[field] !== expected.simple[field])
+        problems.push(`${name}: rate-limit ${field} differs`);
+    }
   }
   if (expected.type === 'r2') same('bucket_name', expected.name);
   if (expected.type === 'kv') same('namespace_id', expected.id);

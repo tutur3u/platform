@@ -57,7 +57,7 @@ const WORKER_CONFIG = `${BUILD_OUTPUT_PREFIX}workers/default/worker.config.json`
 
 /**
  * Build Output bindings for the merged deploy config: its text vars and its
- * service bindings, the same set an upload of that merged config sends.
+ * service and rate-limit bindings, matching the merged upload config.
  * Secrets are not declared; versions inherit them.
  */
 export function mergedBindings(merged) {
@@ -78,6 +78,10 @@ export function mergedBindings(merged) {
       ...(service.entrypoint ? { exportName: service.entrypoint } : {}),
     };
   }
+  for (const { name, namespace_id, simple } of merged.ratelimits ?? []) {
+    assert.ok(!Object.hasOwn(env, name), `${name} dup`);
+    env[name] = { type: 'rate-limit', namespace: namespace_id, simple };
+  }
   return env;
 }
 
@@ -92,8 +96,17 @@ export function injectMergedBindings(appRoot, merged) {
   assert.equal(worker.name, merged.name, 'Build Output names another Worker');
   const env = mergedBindings(merged);
   for (const [name, binding] of Object.entries(worker.env ?? {})) {
-    assert.equal(binding.type, 'text', `${name}: unexpected emitted binding`);
+    assert.ok(
+      binding.type === 'text' || binding.type === 'rate-limit',
+      `${name}: unexpected emitted binding`
+    );
     assert.ok(Object.hasOwn(env, name), `${name}: absent from merged config`);
+    if (binding.type === 'rate-limit')
+      assert.deepEqual(
+        env[name],
+        binding,
+        `${name}: emitted rate limit differs`
+      );
   }
   const injected = { ...worker, env };
   writeFileSync(path, `${JSON.stringify(injected, null, 2)}\n`);

@@ -24,13 +24,17 @@ function apex() {
     MOUNT_TASKS: { fetch },
     MOUNT_AI: { fetch },
     MOUNT_WIKI: { fetch },
+    PUBLIC_WIKI_RATE_LIMIT: { limit: async () => ({ success: true }) },
     GATEWAY_MARKETING_GROUPS: 'company',
     MARKETING_ORIGIN: 'https://marketing.example',
     GATEWAY_WEB_FAMILIES: families.map(({ id }) => id).join(','),
     ...Object.fromEntries(families.map(({ binding }) => [binding, { fetch }])),
   };
   return {
-    request: (request: Request) => gatewayWorker.fetch(request, env, ctx),
+    request: (request: Request) => {
+      request.headers.set('CF-Connecting-IP', '192.0.2.10');
+      return gatewayWorker.fetch(request, env, ctx);
+    },
     expectNoUpstreamWork() {
       expect(fetch).toHaveBeenCalledTimes(0);
       expect(cache.match).toHaveBeenCalledTimes(0);

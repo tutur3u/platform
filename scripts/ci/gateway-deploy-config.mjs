@@ -17,6 +17,8 @@ import {
 //   families;
 // - secrets: not written here; a version upload inherits them. Every name in
 //   the committed `secrets.required` must already be a live secret.
+// Native rate-limit bindings come from the committed config and may be
+// carried forward only if the same policy is serving.
 // Any other live binding type stops the deploy instead of being dropped.
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -25,8 +27,22 @@ const MOUNT_PATHS = 'GATEWAY_MOUNTED_PATHS';
 const MOUNT_PATH_PATTERN = /^\/([a-z][a-z0-9-]*)(?:\/\*)?$/u;
 const FORBIDDEN_NAMES = ['GATEWAY_ACCEPTANCE_HOST', 'VERCEL_PROTECTION_BYPASS'];
 export const COMMITTED_SWITCHES = ['RESEARCH_ROUTING_ENABLED'];
-const KEPT_TYPES = new Set(['plain_text', 'secret_text', 'service']);
+const KEPT_TYPES = new Set([
+  'plain_text',
+  'secret_text',
+  'service',
+  'ratelimit',
+]);
 const VERSION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+
+export const gatewayRateLimits = [
+  JSON.parse(
+    readFileSync(
+      resolve(ROOT, 'apps/gateway/src/public-wiki-rate-config.json'),
+      'utf8'
+    )
+  ),
+];
 
 export function stripJsonComments(text) {
   return text
@@ -136,10 +152,15 @@ export function deployConfig(
   apexActive = false
 ) {
   base = withApexGatewayConfig(base, apexActive);
+  if (base.name === 'tuturuuu-gateway' && base.ratelimits === undefined)
+    base = { ...base, ratelimits: gatewayRateLimits };
   checkForbiddenNames(base, liveBindings, env);
   const vars = { ...base.vars };
   const services = new Map(
     (base.services ?? []).map((service) => [service.binding, service])
+  );
+  const rateLimits = new Map(
+    (base.ratelimits ?? []).map((limit) => [limit.name, limit])
   );
   const committedMounts = parseFlagged(base.vars?.[MOUNT_PATHS]);
   for (const path of committedMounts) {
@@ -157,6 +178,21 @@ export function deployConfig(
       throw new Error(
         `Live gateway binding ${binding.name} has type ${binding.type}; add it to the deploy config before deploying from CI.`
       );
+    }
+    const rateLimit = rateLimits.get(binding.name);
+    if (rateLimit || binding.type === 'ratelimit') {
+      if (
+        binding.type !== 'ratelimit' ||
+        !rateLimit ||
+        rateLimit.namespace_id !== binding.namespace_id ||
+        rateLimit.simple.limit !== binding.simple?.limit ||
+        rateLimit.simple.period !== binding.simple?.period
+      ) {
+        throw new Error(
+          `Committed gateway rate limit ${binding.name} differs from live`
+        );
+      }
+      continue;
     }
     const { name, service, entrypoint } = binding;
     // Version readback names the default environment "production"; a binding

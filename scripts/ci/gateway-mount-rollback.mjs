@@ -3,6 +3,7 @@ import { verifyMountBindings } from '../active-app-mounts.mjs';
 import {
   COMMITTED_SWITCHES,
   deployConfig,
+  gatewayRateLimits,
   parseFlagged,
   stripJsonComments,
 } from './gateway-deploy-config.mjs';
@@ -139,6 +140,9 @@ export function rollbackGatewayMount({ source, snapshot, app, families }) {
       ...committed,
       vars: { [PATHS]: nextPaths, ...switches },
       services: remainingServices,
+      ratelimits: gatewayRateLimits.filter(({ name }) =>
+        remainingBindings.some((binding) => binding.name === name)
+      ),
     },
     remainingBindings,
     families,

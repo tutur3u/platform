@@ -364,7 +364,14 @@ test('injection refuses to drop an emitted binding', () => {
 
 test('the gated cf upload verifies merged bindings and serving secrets', () => {
   const V2 = '22222222-2222-4222-8222-222222222222';
-  const root = buildOutput({ GATEWAY_MODE: { type: 'text', value: 'active' } });
+  const root = buildOutput({
+    GATEWAY_MODE: { type: 'text', value: 'active' },
+    PUBLIC_WIKI_RATE_LIMIT: {
+      type: 'rate-limit',
+      namespace: '1921260110',
+      simple: { limit: 30, period: 10 },
+    },
+  });
   const settingsPath = join(root, 'settings.json');
   writeFileSync(
     settingsPath,
@@ -444,10 +451,26 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
     );
     assert.deepEqual(mergedConfigDirs(root), []);
     // Record the injected bindings as the version readback names them.
-    const wire = Object.entries(uploadedEnv).map(([name, binding]) =>
-      binding.type === 'worker'
-        ? { type: 'service', name, service: binding.worker }
-        : { type: 'plain_text', name, text: binding.value }
+    const wire = Object.entries(uploadedEnv).map(([name, binding]) => {
+      if (binding.type === 'worker')
+        return { type: 'service', name, service: binding.worker };
+      if (binding.type === 'rate-limit')
+        return {
+          type: 'ratelimit',
+          name,
+          namespace_id: binding.namespace,
+          simple: binding.simple,
+        };
+      return { type: 'plain_text', name, text: binding.value };
+    });
+    const wrongRate = wire.map((binding) =>
+      binding.type === 'ratelimit'
+        ? { ...binding, simple: { ...binding.simple, limit: 31 } }
+        : binding
+    );
+    assert.throws(
+      () => upload(wrongRate),
+      /PUBLIC_WIKI_RATE_LIMIT: rate-limit limit differs/
     );
     assert.throws(
       () => upload(wire),

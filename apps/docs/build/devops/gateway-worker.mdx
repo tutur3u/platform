@@ -649,3 +649,22 @@ memory, and rejection bodies are precomputed. Responses use `no-store` so an
 HTTP cache cannot serve a stale throttle result. Valid-shaped requests still
 enter the existing rate limits. The burst regression checks zero downstream
 dispatch, guard RPCs and database calls for malformed requests.
+
+
+## Public Wiki request limit
+
+The gateway checks requests routed to Web's public Wiki paths, the public
+share API and Wiki image reads before it contacts the upstream Worker. Its
+native Cloudflare binding admits 30 requests per 10 seconds per Cloudflare
+location for each edge client. IPv6 addresses in one /64 share a bucket.
+The binding receives a digest of the client network. The gateway reads the
+Cloudflare-injected client address and keeps it out of logs. The limiter is
+independent of Cloudflare WAF rule capacity.
+
+A refusal returns an empty, non-cacheable 429 with `Retry-After`. A missing
+edge identity or unavailable limiter returns an empty, non-cacheable 503.
+The Worker checks the quota once and performs no retries. Test the 30th and
+31st requests against the staged version, then confirm a normal Wiki read,
+the unaffected mounts and the emitted binding settings. Restore the saved
+gateway version if the release check fails. Hold legacy docs redirects
+until the reader ingress, including direct-origin closure, is verified.

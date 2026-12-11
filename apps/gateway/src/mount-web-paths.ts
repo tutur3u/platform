@@ -10,6 +10,7 @@ export const WEB_OWNED_MOUNT_SUBPATHS: readonly string[] = [
   '/wiki/p',
   '/wiki/s',
   '/wiki/lumen',
+  '/wiki/tuturuuu',
 ];
 
 const UNRESERVED = /^[A-Za-z0-9._~-]$/u;

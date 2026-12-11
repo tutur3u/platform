@@ -29,7 +29,16 @@
     "secrets": [],
     "durableObjects": {},
     "durableObjectClasses": {},
-    "unmapped": { "limits": [{ "cpuMs": 50 }] }
+    "unmapped": {
+      "env.PUBLIC_WIKI_RATE_LIMIT": [
+        {
+          "namespace": "1921260110",
+          "simple": { "limit": 30, "period": 10 },
+          "type": "rate-limit"
+        }
+      ],
+      "limits": [{ "cpuMs": 50 }]
+    }
   },
   "migrationTemplate": "apps/cron-control",
   "note": "Route and service-binding migration stays operator-owned; baseline pins deployment identity fields only."

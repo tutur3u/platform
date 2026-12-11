@@ -32,6 +32,7 @@ function mountEnv(mount: string, extra?: Env) {
   const web = vi.fn(async (request: Request) => new Response(request.url));
   const env = {
     PUBLIC_HOST: host,
+    PUBLIC_WIKI_RATE_LIMIT: { limit: async () => ({ success: true }) },
     GATEWAY_MOUNTED_PATHS: [mount, mount + '/*'].join(','),
     ['MOUNT_' + mount.slice(1).replace(/-/gu, '_').toUpperCase()]: {
       fetch: app,
@@ -130,7 +131,9 @@ describe.each(WEB_OWNED_MOUNT_SUBPATHS)('configured carve-out %s', (path) => {
     'forwards the original %s only to Web',
     async (variant) => {
       const { app, env, web } = mountEnv(mount);
-      const request = new Request(origin + variant);
+      const request = new Request(origin + variant, {
+        headers: { 'CF-Connecting-IP': '192.0.2.10' },
+      });
       const response = await handle(request, env);
       expect(await response.text()).toBe(request.url);
       expect(app).not.toHaveBeenCalled();
@@ -149,7 +152,12 @@ describe.each(WEB_OWNED_MOUNT_SUBPATHS)('configured carve-out %s', (path) => {
     path + '%2Fref',
   ])('rejects %s without calling either upstream', async (variant) => {
     const { app, env, web } = mountEnv(mount);
-    const response = await handle(new Request(origin + variant), env);
+    const response = await handle(
+      new Request(origin + variant, {
+        headers: { 'CF-Connecting-IP': '192.0.2.10' },
+      }),
+      env
+    );
     expect(response.status).toBe(400);
     expect(app).not.toHaveBeenCalled();
     expect(web).not.toHaveBeenCalled();

@@ -10,6 +10,11 @@ import {
   rewriteLocation,
   withPublicLink,
 } from './origin-response-headers';
+import {
+  isPublicWikiRead,
+  limitPublicWikiRequest,
+  type PublicWikiRateLimiter,
+} from './public-wiki-limit';
 import { serviceWorkerScriptRefusal } from './service-worker-scripts';
 import { HOP_HEADER, mountedRequest } from './forwarding-headers';
 import { applyMarketingRobots } from './marketing-robots';
@@ -90,7 +95,9 @@ export interface Env {
    * into `x-tuturuuu-origin-auth` on web family requests.
    */
   TRUSTED_PROXY_ORIGIN_SECRET?: string;
-  [name: string]: string | ServiceBinding | undefined;
+  /** Native per-client limit before a Wiki reader can reach Web storage. */
+  PUBLIC_WIKI_RATE_LIMIT?: PublicWikiRateLimiter;
+  [name: string]: string | ServiceBinding | PublicWikiRateLimiter | undefined;
 }
 
 /** A Worker service binding. */
@@ -136,6 +143,7 @@ function mountedAppTarget(
   if (
     !binding ||
     typeof binding !== 'object' ||
+    !('fetch' in binding) ||
     typeof binding.fetch !== 'function'
   )
     return null;
@@ -422,6 +430,13 @@ export function createHandler(deps: HandlerDeps) {
     }
     // Admitted mounts precede the Web manifest and cache.
     const mounted = mountedAppTarget(request, env, requestUrl);
+    if (isPublicWikiRead(pathname, Boolean(mounted && mounted !== 'invalid'))) {
+      const blocked = await limitPublicWikiRequest(
+        request,
+        env.PUBLIC_WIKI_RATE_LIMIT
+      );
+      if (blocked) return blocked;
+    }
     if (mounted === 'invalid') return plain(400, 'invalid gateway mount path');
     if (mounted) {
       try {

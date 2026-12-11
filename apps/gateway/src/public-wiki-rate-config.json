@@ -1,0 +1,5 @@
+{
+  "name": "PUBLIC_WIKI_RATE_LIMIT",
+  "namespace_id": "1921260110",
+  "simple": { "limit": 30, "period": 10 }
+}

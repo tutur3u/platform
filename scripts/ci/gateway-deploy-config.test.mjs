@@ -75,6 +75,34 @@ const live = [
   { type: 'service', name: 'MOUNT_LEARN', service: 'tuturuuu-learn' },
 ];
 
+test('preserves the committed Wiki ingress limit and refuses mismatched live settings', () => {
+  const name = 'PUBLIC_WIKI_RATE_LIMIT';
+  const liveRate = {
+    type: 'ratelimit',
+    name,
+    namespace_id: '1921260110',
+    simple: { limit: 30, period: 10 },
+  };
+  const merged = deployConfig(
+    base,
+    [...live, liveRate],
+    activatedFamilies,
+    env
+  );
+  assert.deepEqual(merged.ratelimits, [
+    { name, namespace_id: liveRate.namespace_id, simple: liveRate.simple },
+  ]);
+  for (const mismatch of [
+    { ...liveRate, simple: { limit: 31, period: 10 } },
+    { ...liveRate, namespace_id: '1921260111' },
+    { type: 'plain_text', name, text: 'unexpected' },
+  ])
+    assert.throws(
+      () => deployConfig(base, [...live, mismatch], activatedFamilies, env),
+      /PUBLIC_WIKI_RATE_LIMIT differs from live/
+    );
+});
+
 test('captures only the settings of the gateway version at 100% traffic', async () => {
   const deploymentId = '11111111-1111-4111-8111-111111111111';
   const serving = '22222222-2222-4222-8222-222222222222';

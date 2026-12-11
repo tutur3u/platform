@@ -9,6 +9,7 @@ function setup(admitted = true) {
   vi.stubGlobal('fetch', web);
   const env: Env = {
     PUBLIC_HOST: 'tuturuuu.com',
+    PUBLIC_WIKI_RATE_LIMIT: { limit: async () => ({ success: true }) },
     ...withWebRest(),
     ...(admitted && {
       GATEWAY_MOUNTED_PATHS: '/wiki,/wiki/*',
@@ -29,7 +30,12 @@ function setup(admitted = true) {
     satellite,
     web,
     request: (path: string) =>
-      handle(new Request(new URL(path, 'https://tuturuuu.com')), env),
+      handle(
+        new Request(new URL(path, 'https://tuturuuu.com'), {
+          headers: { 'CF-Connecting-IP': '192.0.2.10' },
+        }),
+        env
+      ),
   };
 }
 
@@ -73,6 +79,12 @@ describe('Wiki mount', () => {
   it.each([
     '/wiki/s',
     '/wiki/p/ref/guide',
+    '/wiki/lumen',
+    '/en/wiki/lumen/en/install',
+    '/vi/wiki/lumen/vi/install',
+    '/wiki/tuturuuu',
+    '/wiki/tuturuuu/platform/features/account-benefits',
+    '/en/wiki/tuturuuu/platform/features/account-benefits',
     '/vi/wiki/s',
     '/en/wiki/p/ref/guide',
     '/workshops/edufest-2026/prep',
@@ -227,6 +239,7 @@ describe('Docs mount', () => {
     });
     const env: Env = {
       PUBLIC_HOST: 'tuturuuu.com',
+      PUBLIC_WIKI_RATE_LIMIT: { limit: async () => ({ success: true }) },
       ...withWebRest(),
       GATEWAY_MOUNTED_PATHS: '/docs,/docs/*,/wiki,/wiki/*',
       MOUNT_DOCS: { fetch: satellite },
@@ -234,7 +247,9 @@ describe('Docs mount', () => {
     };
     for (const path of ['/wiki//s', '/wiki/%73', '/wiki/S']) {
       const response = await handle(
-        new Request(new URL(path, 'https://tuturuuu.com')),
+        new Request(new URL(path, 'https://tuturuuu.com'), {
+          headers: { 'CF-Connecting-IP': '192.0.2.10' },
+        }),
         env
       );
       expect(response.status, path).toBe(400);
