@@ -7,7 +7,7 @@ import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
 import type { CalendarHoursType, Task } from '@tuturuuu/types/primitives/Task';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
 import { isPersonalExternalOverlayTask } from '@tuturuuu/ui/lib/task-personal-external';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type BoardBroadcastFn,
   getActiveBroadcast,
@@ -479,28 +479,30 @@ export function useTaskMutations({
     ]
   );
 
-  // The title this dialog's own writes last had acknowledged (the opening
-  // title until one lands) and the task's loaded title at that moment. Only a
-  // different task resets it: a loaded title that changes may come from a
-  // refetch older than a write.
+  // The task's loaded title, kept current after each commit for renames that
+  // run later from the queue, and the title this dialog's own last write had
+  // acknowledged for a task. Neither is written while rendering.
   const loadedNameRef = useRef(taskName);
-  loadedNameRef.current = taskName;
-  const ackedNameRef = useRef({ taskId, name: taskName, loaded: taskName });
-  if (ackedNameRef.current.taskId !== taskId)
-    ackedNameRef.current = { taskId, name: taskName, loaded: taskName };
+  useEffect(() => {
+    loadedNameRef.current = taskName;
+  }, [taskName]);
+  const ackedNameRef = useRef<{ taskId: string; name: string } | null>(null);
 
   const saveNameNow = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
-      // A queued rename is skipped when the title matches the last
-      // acknowledged write and the loaded title either matches it too or has
-      // not changed since that write; a loaded title that moved since (another
-      // edit, or a refetch older than the write) sends it.
-      const acked = ackedNameRef.current;
-      const loaded = loadedNameRef.current;
+      // A queued rename is skipped only when the title matches both the last
+      // acknowledged write and the loaded title. When they disagree the
+      // dialog cannot tell a stale view from another edit (realtime renames
+      // carry no revision), so it sends the rename; a repeated rename is
+      // harmless, a skipped one loses the edit.
+      const loaded = (loadedNameRef.current || '').trim();
+      const acked =
+        ackedNameRef.current?.taskId === taskId
+          ? ackedNameRef.current.name.trim()
+          : loaded;
       const unchanged = serializeRenames
-        ? trimmedName === (acked.name || '').trim() &&
-          (trimmedName === (loaded || '').trim() || loaded === acked.loaded)
+        ? trimmedName === acked && trimmedName === loaded
         : trimmedName === (taskName || '').trim();
       if (!trimmedName || unchanged) return true;
 
@@ -522,12 +524,7 @@ export function useTaskMutations({
           name: trimmedName,
         });
         const updatedName = task.name ?? trimmedName;
-        if (ackedNameRef.current.taskId === taskId)
-          ackedNameRef.current = {
-            taskId,
-            name: updatedName,
-            loaded: loadedNameRef.current,
-          };
+        ackedNameRef.current = { taskId, name: updatedName };
         patchPropertyInVisibleCaches({ name: updatedName });
         broadcast?.('task:upsert', {
           task: { id: taskId, name: updatedName },

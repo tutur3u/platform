@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   INITIAL_SHELL_DECISION,
   KEPT_DECISION_MS,
+  MAX_RECORDS,
   observeShellDecision,
   reportShellTaskOpen,
   resetShellDecisionForTests,
+  stampPageLoad,
   TaskOpenReporter,
   useAppliedNavigationShell,
 } from './navigation-shell-decision';
@@ -18,6 +20,10 @@ vi.mock('@tuturuuu/tasks-ui/tu-do/providers/task-dialog-provider', () => ({
 
 const A = 'actor-1:workspace-1';
 
+/** A load stamp whose order and elapsed time are both `n`. */
+const stamp = (n: number) => ({ order: n, at: n });
+const at = stamp;
+
 function loads(
   steps: [key: string, decision: boolean | null, at: number][],
   start = INITIAL_SHELL_DECISION
@@ -25,7 +31,7 @@ function loads(
   let state = start;
   return steps.map(
     ([key, decision, at]) =>
-      (state = observeShellDecision(state, key, decision, at))
+      (state = observeShellDecision(state, key, decision, stamp(at)))
   );
 }
 
@@ -99,10 +105,10 @@ describe('observeShellDecision', () => {
   });
 
   it('refuses a stale load while a flip is deferred for an open task', () => {
-    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, 0);
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, at(0));
     state = reportShellTaskOpen(state, true);
-    state = observeShellDecision(state, A, false, 20);
-    state = observeShellDecision(state, A, true, 15);
+    state = observeShellDecision(state, A, false, at(20));
+    state = observeShellDecision(state, A, true, at(15));
     expect(state.applied).toBe(true);
     state = reportShellTaskOpen(state, false);
     expect(state.applied).toBe(false);
@@ -110,11 +116,11 @@ describe('observeShellDecision', () => {
 
   it('applies a new workspace at once with a ?task= open, then defers within it', () => {
     const B = 'actor-1:workspace-2';
-    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, false, 0);
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, false, at(0));
     state = reportShellTaskOpen(state, true);
-    state = observeShellDecision(state, B, true, 10);
+    state = observeShellDecision(state, B, true, at(10));
     expect(state).toMatchObject({ key: B, applied: true, taskOpen: true });
-    state = observeShellDecision(state, B, false, 20);
+    state = observeShellDecision(state, B, false, at(20));
     expect(state.applied).toBe(true);
     state = reportShellTaskOpen(state, false);
     expect(state.applied).toBe(false);
@@ -151,23 +157,91 @@ describe('observeShellDecision', () => {
   });
 
   it('holds the mode while a task is open and applies the newest decision on close', () => {
-    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, 0);
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, at(0));
     state = reportShellTaskOpen(state, true);
-    state = observeShellDecision(state, A, false, 1);
+    state = observeShellDecision(state, A, false, at(1));
     expect(state.applied).toBe(true);
-    state = observeShellDecision(state, A, true, 2);
-    state = observeShellDecision(state, A, false, 3);
+    state = observeShellDecision(state, A, true, at(2));
+    state = observeShellDecision(state, A, false, at(3));
     expect(state.applied).toBe(true);
     state = reportShellTaskOpen(state, false);
     expect(state.applied).toBe(false);
   });
 
   it('defers turning on while a task is open, too', () => {
-    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, false, 0);
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, false, at(0));
     state = reportShellTaskOpen(state, true);
-    state = observeShellDecision(state, A, true, 1);
+    state = observeShellDecision(state, A, true, at(1));
     expect(state.applied).toBe(false);
     state = reportShellTaskOpen(state, false);
+    expect(state.applied).toBe(true);
+  });
+});
+
+describe('load ordering', () => {
+  afterEach(() => {
+    resetShellDecisionForTests();
+    vi.restoreAllMocks();
+  });
+
+  it('orders loads and measures elapsed time independently of the wall clock', () => {
+    const wall = vi.spyOn(Date, 'now');
+    const elapsed = vi.spyOn(performance, 'now');
+    wall.mockReturnValue(1_000_000);
+    elapsed.mockReturnValue(50);
+    const before = stampPageLoad();
+    // The system clock is set back an hour between two loads.
+    wall.mockReturnValue(1_000_000 - 3_600_000);
+    elapsed.mockReturnValue(80);
+    const after = stampPageLoad();
+    expect(after.order).toBeGreaterThan(before.order);
+    expect(after.at).toBeGreaterThan(before.at);
+
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, before);
+    state = observeShellDecision(state, A, false, after);
+    expect(state.applied).toBe(false);
+    // The earlier load shown again (a cached Back entry) stays refused.
+    state = observeShellDecision(state, A, true, before);
+    expect(state.applied).toBe(false);
+  });
+
+  it('expires an unsettled load by elapsed time, not load order', () => {
+    const settled = { order: 1, at: 1_000 };
+    const within = { order: 50, at: 1_000 + KEPT_DECISION_MS };
+    const beyond = { order: 51, at: 1_000 + KEPT_DECISION_MS + 1 };
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, settled);
+    state = observeShellDecision(state, A, null, within);
+    expect(state.applied).toBe(true);
+    state = observeShellDecision(state, A, null, beyond);
+    expect(state.applied).toBe(false);
+  });
+
+  it("refuses an evicted workspace's cached on after its revocation, and accepts a fresh one", () => {
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, at(1));
+    state = observeShellDecision(state, A, false, at(2));
+    for (let i = 0; i < MAX_RECORDS; i++)
+      state = observeShellDecision(
+        state,
+        `actor-1:other-${i}`,
+        null,
+        at(3 + i)
+      );
+    expect(state.records[A]).toBeUndefined();
+
+    // Back to A with the cached loader data from before the revocation.
+    state = observeShellDecision(state, A, true, at(1));
+    expect(state.applied).toBe(false);
+    state = observeShellDecision(state, A, true, at(100));
+    expect(state.applied).toBe(true);
+  });
+
+  it('keeps the eviction floor bounded to loads the evicted records saw', () => {
+    let state = INITIAL_SHELL_DECISION;
+    for (let i = 0; i <= MAX_RECORDS; i++)
+      state = observeShellDecision(state, `actor-1:ws-${i}`, null, at(i + 1));
+    expect(Object.keys(state.records)).toHaveLength(MAX_RECORDS);
+    expect(state.evictedOrder).toBe(1);
+    state = observeShellDecision(state, A, true, at(2));
     expect(state.applied).toBe(true);
   });
 });
@@ -193,7 +267,7 @@ describe('useAppliedNavigationShell', () => {
     const applied = useAppliedNavigationShell(
       `actor-1:${workspace}`,
       decision,
-      at
+      stamp(at)
     );
     return (
       <>
@@ -229,7 +303,7 @@ describe('useAppliedNavigationShell', () => {
 
   it('is off without a workspace page', () => {
     const { result } = renderHook(() =>
-      useAppliedNavigationShell(null, true, 0)
+      useAppliedNavigationShell(null, true, stamp(0))
     );
     expect(result.current).toBe(false);
   });

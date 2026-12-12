@@ -1,7 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { AppProviders } from '../runtime/app-providers';
-import { useAppliedNavigationShell } from '../runtime/navigation-shell-decision';
+import {
+  type LoadStamp,
+  stampPageLoad,
+  useAppliedNavigationShell,
+} from '../runtime/navigation-shell-decision';
 import { loadTasksPage } from '../runtime/page-loader';
 import {
   skipTaskBoardEntrypointPreload,
@@ -16,17 +20,25 @@ import {
 
 // Pin the browser clock for SSR data even if the hydrated route later remounts.
 const initialHydratedAt = typeof window === 'undefined' ? 0 : Date.now();
+// The server-rendered load's place in this tab's load order.
+const initialHydratedLoad: LoadStamp =
+  typeof window === 'undefined' ? { order: 0, at: 0 } : stampPageLoad();
 
 export const Route = createFileRoute('/$')({
   beforeLoad: skipTaskBoardEntrypointPreload,
   loader: async ({ location, preload }) => {
     const requestStartedAt = typeof window === 'undefined' ? null : Date.now();
+    // Load order and elapsed time for the navigation shell decision, which
+    // must not move with the wall clock; requestStartedAt stays the epoch
+    // time page data is pinned to.
+    const load = typeof window === 'undefined' ? null : stampPageLoad();
     return {
       path: location.pathname,
       model: await loadTasksPage({
         data: { path: tasksPageHref(location.href), preload },
       }),
       requestStartedAt,
+      load,
     };
   },
   pendingMs: 0,
@@ -46,7 +58,7 @@ export const Route = createFileRoute('/$')({
         ? `${loaded.model.actorId}:${workspacePage.shell.workspace.id}`
         : null,
       workspacePage?.shell.navigationShell ?? null,
-      snapshotAt
+      loaded.load ?? initialHydratedLoad
     );
     const model = useMemo(
       () =>
