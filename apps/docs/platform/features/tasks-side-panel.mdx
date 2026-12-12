@@ -41,8 +41,11 @@ shown later) is refused, and the same load reported with conflicting decisions
 settles off. An unsettled load keeps the newest settled decision unless the
 browser's monotonic clock, or a forward step of the wall clock, puts it more
 than 120 seconds after the load that settled it (the monotonic clock can pause
-while the device sleeps); then, or when nothing has settled yet, it is off. A
-wall clock set back never extends or shortens that window by itself. The
+while the device sleeps); then, or when nothing has settled yet, it is off,
+and that load counts as a settled off: any load that started before it,
+including a preload or cached entry not shown until later, is refused, while a
+load started after it is decided normally. While a task is open, that off
+waits for the task to close like any other change. A wall clock set back never extends or shortens that window by itself. The
 window is checked only when a page loads: no timer turns the shell off between
 loads, so there is no bound on how long a mode lasts without a new load. The
 tab remembers 16 pairs. A pair it has forgotten starts off and treats every

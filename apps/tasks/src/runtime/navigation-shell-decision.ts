@@ -83,8 +83,9 @@ function unknownRecord(floor: number): ShellDecisionRecord {
  * decision from a load older than the one that settled the record (a preload
  * or a cached Back entry shown later) is refused; the same load reported
  * again with a different decision settles off; an unsettled load keeps the
- * newest decision until it is more than `KEPT_DECISION_MS` later, and an
- * older unsettled load is ignored.
+ * newest decision until it is more than `KEPT_DECISION_MS` later, when it
+ * settles the record off at its own order and times; an older unsettled load
+ * is ignored.
  */
 export function nextShellRecord(
   record: ShellDecisionRecord,
@@ -97,7 +98,16 @@ export function nextShellRecord(
     const expired =
       load.at - record.settledAt > KEPT_DECISION_MS ||
       load.wall - record.settledWall > KEPT_DECISION_MS;
-    return { ...record, latest: expired ? false : record.latest, seenOrder };
+    if (!expired) return { ...record, seenOrder };
+    // Expiry settles off at this load, so a settled load that started before
+    // it (a preload or cached entry not yet shown) is refused as older.
+    return {
+      latest: false,
+      settledOrder: load.order,
+      settledAt: load.at,
+      settledWall: load.wall,
+      seenOrder,
+    };
   }
   if (load.order < record.settledOrder) return { ...record, seenOrder };
   if (load.order === record.settledOrder)

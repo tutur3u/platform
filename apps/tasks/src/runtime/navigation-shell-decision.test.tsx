@@ -338,6 +338,88 @@ describe('load ordering', () => {
     });
   });
 
+  describe('expiry settles off at the expiring load', () => {
+    /** A load with its own order and an elapsed and wall time of `time`. */
+    const load = (order: number, time: number) => ({
+      order,
+      at: time,
+      wall: time,
+    });
+    const late = 1 + KEPT_DECISION_MS + 1;
+
+    it('refuses an unseen preload that started before the expiry', () => {
+      let state = observeShellDecision(
+        INITIAL_SHELL_DECISION,
+        A,
+        true,
+        load(1, 1)
+      );
+      // Load 2 (on) started but is not shown yet; load 3 expires the decision.
+      state = observeShellDecision(state, A, null, load(3, late));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, load(2, 2));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, load(4, late + 1));
+      expect(state.applied).toBe(true);
+    });
+
+    it('keeps refusing older loads through repeated unsettled loads', () => {
+      let state = observeShellDecision(
+        INITIAL_SHELL_DECISION,
+        A,
+        true,
+        load(1, 1)
+      );
+      state = observeShellDecision(state, A, null, load(3, late));
+      state = observeShellDecision(state, A, null, load(4, late + 1));
+      state = observeShellDecision(state, A, null, load(5, late + 2));
+      for (const order of [2, 1, 3]) {
+        state = observeShellDecision(state, A, true, load(order, order));
+        expect(state.applied).toBe(false);
+      }
+      state = observeShellDecision(state, A, true, load(6, late + 3));
+      expect(state.applied).toBe(true);
+    });
+
+    it('keeps a deferred off through an expiry while a task is open', () => {
+      let state = observeShellDecision(
+        INITIAL_SHELL_DECISION,
+        A,
+        true,
+        load(1, 1)
+      );
+      state = reportShellTaskOpen(state, true);
+      state = observeShellDecision(state, A, null, load(3, late));
+      expect(state.applied).toBe(true);
+      state = observeShellDecision(state, A, true, load(2, 2));
+      expect(state.applied).toBe(true);
+      state = reportShellTaskOpen(state, false);
+      expect(state.applied).toBe(false);
+    });
+
+    it("refuses a forgotten workspace's unseen loads behind an unsettled load", () => {
+      let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, at(1));
+      state = observeShellDecision(state, A, true, at(2));
+      state = observeShellDecision(state, A, false, at(3));
+      for (let i = 0; i < MAX_RECORDS; i++)
+        state = observeShellDecision(
+          state,
+          `actor-1:other-${i}`,
+          null,
+          at(100 + i)
+        );
+      expect(state.evictedOrder).toBe(3);
+      // Unsettled load 40, then loads 4..39 that started before it.
+      state = observeShellDecision(state, A, null, at(40));
+      for (let order = 4; order < 40; order++) {
+        state = observeShellDecision(state, A, true, at(order));
+        expect(state.applied).toBe(false);
+      }
+      state = observeShellDecision(state, A, true, at(41));
+      expect(state.applied).toBe(true);
+    });
+  });
+
   it('keeps the eviction floor bounded to loads the evicted records saw', () => {
     let state = INITIAL_SHELL_DECISION;
     for (let i = 0; i <= MAX_RECORDS; i++)
