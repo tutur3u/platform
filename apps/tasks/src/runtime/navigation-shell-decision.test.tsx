@@ -20,8 +20,8 @@ vi.mock('@tuturuuu/tasks-ui/tu-do/providers/task-dialog-provider', () => ({
 
 const A = 'actor-1:workspace-1';
 
-/** A load stamp whose order and elapsed time are both `n`. */
-const stamp = (n: number) => ({ order: n, at: n });
+/** A load stamp whose order, elapsed time and wall clock are all `n`. */
+const stamp = (n: number) => ({ order: n, at: n, wall: n });
 const at = stamp;
 
 function loads(
@@ -206,9 +206,17 @@ describe('load ordering', () => {
   });
 
   it('expires an unsettled load by elapsed time, not load order', () => {
-    const settled = { order: 1, at: 1_000 };
-    const within = { order: 50, at: 1_000 + KEPT_DECISION_MS };
-    const beyond = { order: 51, at: 1_000 + KEPT_DECISION_MS + 1 };
+    const settled = { order: 1, at: 1_000, wall: 1_000 };
+    const within = {
+      order: 50,
+      at: 1_000 + KEPT_DECISION_MS,
+      wall: 1_000 + KEPT_DECISION_MS,
+    };
+    const beyond = {
+      order: 51,
+      at: 1_000 + KEPT_DECISION_MS + 1,
+      wall: 1_000 + KEPT_DECISION_MS + 1,
+    };
     let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, settled);
     state = observeShellDecision(state, A, null, within);
     expect(state.applied).toBe(true);
@@ -233,6 +241,101 @@ describe('load ordering', () => {
     expect(state.applied).toBe(false);
     state = observeShellDecision(state, A, true, at(100));
     expect(state.applied).toBe(true);
+  });
+
+  it('expires on a forward wall-clock step when the monotonic clock paused in sleep', () => {
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, {
+      order: 1,
+      at: 0,
+      wall: 0,
+    });
+    state = observeShellDecision(state, A, null, {
+      order: 2,
+      at: 1_000,
+      wall: KEPT_DECISION_MS + 1,
+    });
+    expect(state.applied).toBe(false);
+    // Replaying the load from before the sleep stays refused.
+    state = observeShellDecision(state, A, true, {
+      order: 1,
+      at: 0,
+      wall: 0,
+    });
+    expect(state.applied).toBe(false);
+  });
+
+  it('ignores a wall clock set back and still expires by monotonic time', () => {
+    const hour = 3_600_000;
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, {
+      order: 1,
+      at: 0,
+      wall: hour,
+    });
+    state = observeShellDecision(state, A, null, {
+      order: 2,
+      at: 1_000,
+      wall: 0,
+    });
+    expect(state.applied).toBe(true);
+    state = observeShellDecision(state, A, null, {
+      order: 3,
+      at: KEPT_DECISION_MS + 1,
+      wall: 1_000,
+    });
+    expect(state.applied).toBe(false);
+  });
+
+  describe('a workspace the tab has forgotten', () => {
+    /** A on at loads 1 and 2, revoked at 3, then forgotten behind 16 others. */
+    function revokedThenEvicted() {
+      let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, at(1));
+      state = observeShellDecision(state, A, true, at(2));
+      state = observeShellDecision(state, A, false, at(3));
+      for (let i = 0; i < MAX_RECORDS; i++)
+        state = observeShellDecision(
+          state,
+          `actor-1:other-${i}`,
+          null,
+          at(4 + i)
+        );
+      expect(state.records[A]).toBeUndefined();
+      expect(state.evictedOrder).toBe(3);
+      return state;
+    }
+
+    it('refuses ascending cached loads replayed one after another', () => {
+      let state = revokedThenEvicted();
+      state = observeShellDecision(state, A, true, at(1));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, at(2));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, at(1));
+      expect(state.applied).toBe(false);
+    });
+
+    it('refuses a cached load before and after an unsettled one', () => {
+      let state = revokedThenEvicted();
+      state = observeShellDecision(state, A, true, at(1));
+      state = observeShellDecision(state, A, null, at(40));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, at(2));
+      expect(state.applied).toBe(false);
+    });
+
+    it('refuses a cached load after an unsettled first load', () => {
+      let state = revokedThenEvicted();
+      state = observeShellDecision(state, A, null, at(40));
+      state = observeShellDecision(state, A, true, at(2));
+      expect(state.applied).toBe(false);
+    });
+
+    it('refuses a load equal to the floor and accepts a fresh one', () => {
+      let state = revokedThenEvicted();
+      state = observeShellDecision(state, A, true, at(3));
+      expect(state.applied).toBe(false);
+      state = observeShellDecision(state, A, true, at(40));
+      expect(state.applied).toBe(true);
+    });
   });
 
   it('keeps the eviction floor bounded to loads the evicted records saw', () => {

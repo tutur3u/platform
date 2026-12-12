@@ -79,6 +79,7 @@ function Page({ decision, at }: { decision: boolean | null; at: number }) {
   const shell = useAppliedNavigationShell('actor-1:ws-a', decision, {
     order: at,
     at,
+    wall: at,
   });
   return (
     <PageTransition loadedPath={location.pathname} shell={shell}>

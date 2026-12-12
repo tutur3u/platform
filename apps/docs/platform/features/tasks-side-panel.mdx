@@ -34,19 +34,22 @@ evicts or restores a snapshot over a newer outcome.
 
 The tab applies the decision per actor and workspace
 (`apps/tasks/src/runtime/navigation-shell-decision.ts`), keeping each pair's
-newest settled decision. Page loads are ordered by a counter taken when each
-load starts and timed with the browser's monotonic clock, so setting the
-system clock back never makes a new load look older. A settled decision from
-an older load (a preload or a cached Back entry shown later) is refused, and
-the same load reported with conflicting decisions settles off. An unsettled
-load keeps the newest settled decision while it started no more than 120
-seconds after the load that settled it, and is off after that or when nothing
-has settled yet. The window is measured only between page loads: no timer
-turns the shell off between them, so there is no wall-clock bound on how long
-a mode lasts without a new load. The tab remembers 16 pairs; for a pair it
-has forgotten, an "on" from a load no newer than the forgotten pairs' loads is
-refused, so a cached entry from before a revocation cannot turn the shell
-back on. While a task is open, a new decision within the same
+newest settled decision. Page loads are ordered only by a counter taken when
+each load starts, so setting the system clock back never makes a new load look
+older. A settled decision from an older load (a preload or a cached Back entry
+shown later) is refused, and the same load reported with conflicting decisions
+settles off. An unsettled load keeps the newest settled decision unless the
+browser's monotonic clock, or a forward step of the wall clock, puts it more
+than 120 seconds after the load that settled it (the monotonic clock can pause
+while the device sleeps); then, or when nothing has settled yet, it is off. A
+wall clock set back never extends or shortens that window by itself. The
+window is checked only when a page loads: no timer turns the shell off between
+loads, so there is no bound on how long a mode lasts without a new load. The
+tab remembers 16 pairs. A pair it has forgotten starts off and treats every
+load up to the newest one the forgotten pairs had seen as already settled, so
+a cached entry from before a revocation, replayed in any order or after an
+unsettled load, cannot turn the shell back on; a load started after that is
+decided normally. While a task is open, a new decision within the same
 actor and workspace waits until the task closes, so a revoked rule or a
 failed read takes effect at the next close rather than under the open task.
 Switching actor or workspace mounts a new dialog tree and applies that pair's

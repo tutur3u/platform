@@ -7,7 +7,7 @@ import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
 import type { CalendarHoursType, Task } from '@tuturuuu/types/primitives/Task';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
 import { isPersonalExternalOverlayTask } from '@tuturuuu/ui/lib/task-personal-external';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   type BoardBroadcastFn,
   getActiveBroadcast,
@@ -479,11 +479,12 @@ export function useTaskMutations({
     ]
   );
 
-  // The task's loaded title, kept current after each commit for renames that
-  // run later from the queue, and the title this dialog's own last write had
-  // acknowledged for a task. Neither is written while rendering.
+  // The task's loaded title, updated during each commit (before any queued
+  // rename can run) for renames that run later from the queue, and the title
+  // this dialog's own last write had acknowledged for a task. Neither is
+  // written while rendering.
   const loadedNameRef = useRef(taskName);
-  useEffect(() => {
+  useLayoutEffect(() => {
     loadedNameRef.current = taskName;
   }, [taskName]);
   const ackedNameRef = useRef<{ taskId: string; name: string } | null>(null);

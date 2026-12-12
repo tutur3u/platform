@@ -3,10 +3,11 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 /**
  * How long a settled decision covers later loads whose flag read had not
- * settled, in elapsed time between loads (not wall-clock time). It is checked
- * only when a load arrives, never by a timer: an unsettled load more than
- * this after the load that settled the decision is off. The server's rule
- * snapshot is itself up to a minute old.
+ * settled. It is checked only when a load arrives, never by a timer: an
+ * unsettled load is off when either the monotonic clock or a forward step of
+ * the wall clock puts it more than this after the load that settled the
+ * decision (the monotonic clock may pause while the device sleeps). The
+ * server's rule snapshot is itself up to a minute old.
  */
 export const KEPT_DECISION_MS = 120_000;
 
@@ -15,12 +16,14 @@ export const MAX_RECORDS = 16;
 
 /**
  * When a page load started in this tab: `order` counts loads in the order they
- * started, and `at` is elapsed monotonic time in milliseconds. Neither moves
- * with the wall clock, so a clock set back cannot make a new load look old.
+ * started, `at` is elapsed monotonic time and `wall` the wall clock, both in
+ * milliseconds. Loads are ordered only by `order`, so a clock set back cannot
+ * make a new load look old; `wall` only lets a long sleep expire a decision.
  */
 export interface LoadStamp {
   order: number;
   at: number;
+  wall: number;
 }
 
 /** One actor and workspace's newest settled decision and the loads seen. */
@@ -28,8 +31,9 @@ export interface ShellDecisionRecord {
   latest: boolean;
   /** Order of the load that settled `latest`. */
   settledOrder: number;
-  /** Elapsed time of that load. */
+  /** Monotonic and wall-clock times of that load. */
   settledAt: number;
+  settledWall: number;
   /** Order of the newest load observed, settled or not. */
   seenOrder: number;
 }
@@ -39,8 +43,8 @@ export interface ShellDecisionRecord {
  * key's newest decision except while a task is open, so a flip never swaps
  * the open task's close, guard or history behaviour underneath it.
  * `evictedOrder` is the newest load any evicted record had seen: a key with
- * no record cannot prove a cached load that old is current, so its "on" is
- * refused.
+ * no record starts from a record that has already seen and settled off every
+ * load up to it.
  */
 export interface ShellDecisionState {
   key: string | null;
@@ -58,12 +62,21 @@ export const INITIAL_SHELL_DECISION: ShellDecisionState = {
   evictedOrder: Number.NEGATIVE_INFINITY,
 };
 
-const NO_RECORD: ShellDecisionRecord = {
-  latest: false,
-  settledOrder: Number.NEGATIVE_INFINITY,
-  settledAt: Number.NEGATIVE_INFINITY,
-  seenOrder: Number.NEGATIVE_INFINITY,
-};
+/**
+ * The record for a key the tab does not remember: off, and treating every
+ * load up to `floor` (the newest load an evicted record had seen) as already
+ * seen and settled, so a cached load that old can never turn it on, however
+ * many times or in whatever order it is replayed.
+ */
+function unknownRecord(floor: number): ShellDecisionRecord {
+  return {
+    latest: false,
+    settledOrder: floor,
+    settledAt: Number.NEGATIVE_INFINITY,
+    settledWall: Number.NEGATIVE_INFINITY,
+    seenOrder: floor,
+  };
+}
 
 /**
  * A key's record after the load stamped `load` reports `decision`. A settled
@@ -81,7 +94,9 @@ export function nextShellRecord(
   const seenOrder = Math.max(record.seenOrder, load.order);
   if (decision === null) {
     if (load.order <= record.seenOrder) return record;
-    const expired = load.at - record.settledAt > KEPT_DECISION_MS;
+    const expired =
+      load.at - record.settledAt > KEPT_DECISION_MS ||
+      load.wall - record.settledWall > KEPT_DECISION_MS;
     return { ...record, latest: expired ? false : record.latest, seenOrder };
   }
   if (load.order < record.settledOrder) return { ...record, seenOrder };
@@ -91,6 +106,7 @@ export function nextShellRecord(
     latest: decision,
     settledOrder: load.order,
     settledAt: load.at,
+    settledWall: load.wall,
     seenOrder,
   };
 }
@@ -109,13 +125,9 @@ export function observeShellDecision(
   load: LoadStamp
 ): ShellDecisionState {
   const known = state.records[key];
-  // Without a record, a cached "on" no newer than an evicted record's loads
-  // cannot be told apart from one that record had already refused.
-  const refused =
-    !known && decision === true && load.order <= state.evictedOrder;
   const record = nextShellRecord(
-    known ?? NO_RECORD,
-    refused ? false : decision,
+    known ?? unknownRecord(state.evictedOrder),
+    decision,
     load
   );
   const switched = state.key !== key;
@@ -162,7 +174,7 @@ let loadsStarted = 0;
  */
 export function stampPageLoad(): LoadStamp {
   loadsStarted += 1;
-  return { order: loadsStarted, at: performance.now() };
+  return { order: loadsStarted, at: performance.now(), wall: Date.now() };
 }
 
 let current = INITIAL_SHELL_DECISION;
@@ -206,13 +218,16 @@ export function useAppliedNavigationShell(
   load: LoadStamp
 ) {
   const state = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const { order, at } = load;
+  const { order, at, wall } = load;
   useEffect(() => {
     if (key)
-      setState(observeShellDecision(current, key, decision, { order, at }));
-  }, [key, decision, order, at]);
+      setState(
+        observeShellDecision(current, key, decision, { order, at, wall })
+      );
+  }, [key, decision, order, at, wall]);
   if (!key) return false;
-  return observeShellDecision(state, key, decision, { order, at }).applied;
+  return observeShellDecision(state, key, decision, { order, at, wall })
+    .applied;
 }
 
 /**

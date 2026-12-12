@@ -22,7 +22,9 @@ import {
 const initialHydratedAt = typeof window === 'undefined' ? 0 : Date.now();
 // The server-rendered load's place in this tab's load order.
 const initialHydratedLoad: LoadStamp =
-  typeof window === 'undefined' ? { order: 0, at: 0 } : stampPageLoad();
+  typeof window === 'undefined'
+    ? { order: 0, at: 0, wall: 0 }
+    : stampPageLoad();
 
 export const Route = createFileRoute('/$')({
   beforeLoad: skipTaskBoardEntrypointPreload,
