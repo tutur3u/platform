@@ -10,7 +10,7 @@ final _storage = LocalStorePersistentStorage();
 
 Future<bool> modelTransfersIdle() async {
   if (!Platform.isAndroid && !Platform.isIOS) return true;
-  return inspectModelTransfers(
+  return await inspectModelTransfers(
     _storage,
   ).timeout(const Duration(seconds: 5), onTimeout: () => false);
 }

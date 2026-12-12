@@ -7,9 +7,10 @@ import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 MenuStyle accountMenuStyle(BuildContext context, {bool root = false}) {
   final tokens = AppTokens.of(context);
   final colors = tokens.colorScheme;
-  final width = (224 * MediaQuery.textScalerOf(context).scale(14) / 14)
-      .clamp(224.0, 320.0)
-      .toDouble();
+  final width = (224 * MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+    224.0,
+    320.0,
+  );
   return MenuStyle(
     alignment: root
         ? AlignmentDirectional.bottomEnd
