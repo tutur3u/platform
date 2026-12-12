@@ -118,6 +118,11 @@ export function workspaceSegment(path: string) {
  * its links never act on the workspace being left; the shell also drops its
  * overlays and shortcuts (`useLeavingTasksWorkspace`), and the loading status
  * is announced outside the inert subtree.
+ *
+ * The loaded page keeps the same wrapper in both modes, so a change of mode
+ * never remounts it. With the shell off the wrapper is neutral: providers
+ * with no pending path, and a `display: contents` boundary with no inert or
+ * busy state.
  */
 export function PageTransition({
   loadedPath,
@@ -132,15 +137,17 @@ export function PageTransition({
     select: (state) => state.location.pathname,
   });
   const pending = requestedPath !== loadedPath;
-  if (!shell) return pending ? <TasksPageLoading /> : children;
+  if (!shell && pending) return <TasksPageLoading />;
   const destination = appPathname(requestedPath).pathname;
-  if (pending && !rendersInWorkspaceShell(destination)) {
+  if (shell && pending && !rendersInWorkspaceShell(destination)) {
     return <TasksShellPageLoading />;
   }
   const leavingWorkspace =
-    pending && workspaceSegment(loadedPath) !== workspaceSegment(requestedPath);
+    shell &&
+    pending &&
+    workspaceSegment(loadedPath) !== workspaceSegment(requestedPath);
   return (
-    <PendingTasksPath.Provider value={pending ? destination : null}>
+    <PendingTasksPath.Provider value={shell && pending ? destination : null}>
       <LeavingTasksWorkspace.Provider value={leavingWorkspace}>
         <div
           aria-busy={leavingWorkspace || undefined}

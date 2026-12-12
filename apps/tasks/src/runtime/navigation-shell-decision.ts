@@ -2,63 +2,107 @@ import { useOptionalTaskDialogContext } from '@tuturuuu/tasks-ui/tu-do/providers
 import { useEffect, useSyncExternalStore } from 'react';
 
 /**
- * How long a settled decision covers later page loads whose flag read had not
- * settled. Twice the server's snapshot TTL, so one slow refresh keeps the
- * mode while a run of them falls back to off.
+ * How long, in page-load time, a settled decision covers later loads whose
+ * flag read had not settled. It is measured between loads, never by a timer:
+ * an unsettled load more than this after the last settled one is off. The
+ * server's rule snapshot is itself up to a minute old.
  */
 export const KEPT_DECISION_MS = 120_000;
 
+/** Keys (actor and workspace pairs) whose newest decision this tab remembers. */
+const MAX_RECORDS = 16;
+
+/** One actor and workspace's newest settled decision and the loads seen. */
+export interface ShellDecisionRecord {
+  latest: boolean;
+  /** Load time of the newest settled decision. */
+  settledAt: number;
+  /** Load time of the newest load observed, settled or not. */
+  seenAt: number;
+}
+
 /**
- * The navigation shell mode this tab applies for one actor in one workspace.
- * `latest` is the newest settled server decision; `applied` follows it except
- * while a task is open, so a flip never swaps the open task's close, guard or
- * history behaviour underneath it.
+ * The navigation shell mode this tab applies. `applied` follows the current
+ * key's newest decision except while a task is open, so a flip never swaps
+ * the open task's close, guard or history behaviour underneath it.
  */
 export interface ShellDecisionState {
   key: string | null;
   applied: boolean;
-  latest: boolean;
-  settledAt: number;
   taskOpen: boolean;
+  records: Readonly<Record<string, ShellDecisionRecord>>;
 }
 
 export const INITIAL_SHELL_DECISION: ShellDecisionState = {
   key: null,
   applied: false,
-  latest: false,
-  settledAt: 0,
   taskOpen: false,
+  records: {},
+};
+
+const NO_RECORD: ShellDecisionRecord = {
+  latest: false,
+  settledAt: Number.NEGATIVE_INFINITY,
+  seenAt: Number.NEGATIVE_INFINITY,
 };
 
 /**
- * The state after a page load for `key` reports `decision`: true or false
- * when the server's flag read settled in time, null when it had not. A new
- * actor or workspace starts from that load's decision alone, and an unsettled
- * first load is off.
+ * A key's record after a load made at `loadedAt` reports `decision`. A settled
+ * decision older than the newest one (a preload or a cached Back entry shown
+ * later) is refused; two settled loads with the same time and different
+ * decisions settle off; an unsettled load keeps the newest decision until it
+ * is more than `KEPT_DECISION_MS` newer, and an older unsettled load is
+ * ignored.
+ */
+export function nextShellRecord(
+  record: ShellDecisionRecord,
+  decision: boolean | null,
+  loadedAt: number
+): ShellDecisionRecord {
+  const seenAt = Math.max(record.seenAt, loadedAt);
+  if (decision === null) {
+    if (loadedAt <= record.seenAt) return record;
+    const expired = loadedAt - record.settledAt > KEPT_DECISION_MS;
+    return { ...record, latest: expired ? false : record.latest, seenAt };
+  }
+  if (loadedAt < record.settledAt) return { ...record, seenAt };
+  if (loadedAt === record.settledAt)
+    return { ...record, latest: record.latest && decision };
+  return { latest: decision, settledAt: loadedAt, seenAt };
+}
+
+/**
+ * The state after a page load for `key` (actor and workspace) reports
+ * `decision`: true or false when the server's flag read settled in time, null
+ * when it had not. Each key keeps its own record, so nothing carries across
+ * actors or workspaces. Switching keys mounts a new dialog tree and applies
+ * the key's decision at once; within a key, a change waits for the open task.
  */
 export function observeShellDecision(
   state: ShellDecisionState,
   key: string,
   decision: boolean | null,
-  now: number
+  loadedAt: number
 ): ShellDecisionState {
-  if (state.key !== key) {
-    return {
-      key,
-      applied: decision === true,
-      latest: decision === true,
-      settledAt: decision === null ? 0 : now,
-      taskOpen: false,
-    };
-  }
-  const settled = decision !== null;
-  const expired = !settled && now - state.settledAt >= KEPT_DECISION_MS;
-  const latest = settled ? decision : expired ? false : state.latest;
+  const record = nextShellRecord(
+    state.records[key] ?? NO_RECORD,
+    decision,
+    loadedAt
+  );
+  const switched = state.key !== key;
+  const applied = switched || !state.taskOpen ? record.latest : state.applied;
+  if (!switched && record === state.records[key] && applied === state.applied)
+    return state;
+  const { [key]: _previous, ...others } = state.records;
+  const kept = Object.keys(others).slice(-(MAX_RECORDS - 1));
   return {
-    ...state,
-    latest,
-    settledAt: settled ? now : state.settledAt,
-    applied: state.taskOpen ? state.applied : latest,
+    key,
+    applied,
+    taskOpen: state.taskOpen,
+    records: {
+      ...Object.fromEntries(kept.map((other) => [other, others[other]])),
+      [key]: record,
+    },
   };
 }
 
@@ -68,10 +112,11 @@ export function reportShellTaskOpen(
   taskOpen: boolean
 ): ShellDecisionState {
   if (state.taskOpen === taskOpen) return state;
+  const latest = state.key ? state.records[state.key]?.latest : false;
   return {
     ...state,
     taskOpen,
-    applied: taskOpen ? state.applied : state.latest,
+    applied: taskOpen ? state.applied : !!latest,
   };
 }
 

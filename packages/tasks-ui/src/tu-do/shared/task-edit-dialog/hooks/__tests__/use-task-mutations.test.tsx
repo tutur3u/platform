@@ -321,6 +321,46 @@ describe('useTaskMutations', () => {
     expect(updateWorkspaceTask).toHaveBeenCalledTimes(1);
   });
 
+  it('skips retyping a landed title while the loaded task still shows the old one', async () => {
+    vi.mocked(updateWorkspaceTask).mockResolvedValueOnce({
+      task: { ...sourceTask, name: 'Draft title' },
+    });
+    const { result } = renderHook(
+      () => useTaskMutations(makeProps({ serializeRenames: true })),
+      { wrapper }
+    );
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a landed title again once another edit changed the loaded task', async () => {
+    vi.mocked(updateWorkspaceTask)
+      .mockResolvedValueOnce({ task: { ...sourceTask, name: 'Draft title' } })
+      .mockResolvedValueOnce({ task: { ...sourceTask, name: 'Draft title' } });
+    const { result, rerender } = renderHook(
+      ({ taskName }: { taskName: string }) =>
+        useTaskMutations(makeProps({ serializeRenames: true, taskName })),
+      { wrapper, initialProps: { taskName: 'Overlay task' } }
+    );
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+    rerender({ taskName: 'Renamed elsewhere' });
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(2);
+  });
+
   it('skips a rename back to the opened title with serialized renames off', async () => {
     const { result } = renderHook(() => useTaskMutations(makeProps()), {
       wrapper,

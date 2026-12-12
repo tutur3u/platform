@@ -23,20 +23,32 @@ platform rule turns it on: a `staff` rule for verified internal accounts, or a
 Tasks app reads the decision alongside the workspace model
 (`apps/tasks/src/lib/navigation-shell/access.ts`) without waiting for it, and
 reports it as unsettled when it has not settled by the time the page's
-required reads finish. The read uses the platform rule snapshot at most a
-minute old and fails closed: a failed refresh or evaluation drops the cached
-snapshot and settles off, so an outage never keeps the shell on after the rule
-is turned off. Each request runs its own snapshot read; only a settled
-snapshot is shared, because a Worker request cannot await a read that another
-request started.
+required reads finish. The read uses a platform rule snapshot cached for up
+to a minute from the start of the read that produced it, so a rule change can
+take that long to reach a decision. It fails closed: a failed read or
+evaluation drops the cached snapshot and settles off. Each request runs its
+own snapshot read, because a Worker request cannot await a read another
+request started; only a settled snapshot is shared, and concurrent reads
+update it in the order they started, so a slow older read never overwrites,
+evicts or restores a snapshot over a newer outcome.
 
 The tab applies the decision per actor and workspace
-(`apps/tasks/src/runtime/navigation-shell-decision.ts`). An unsettled load
-keeps the last settled decision for up to two minutes and is off after that
-or when no decision has settled yet; another actor or workspace starts from
-its own decision. While a task is open, a new decision waits until the task
-closes, so a flip never changes the open task's close, guard or history
-behaviour, and the dialog and board stay mounted in both modes. Every other mount of the task dialog (the Web dashboard,
+(`apps/tasks/src/runtime/navigation-shell-decision.ts`), keeping each pair's
+newest settled decision by page-load time. A settled decision from an older
+load (a preload or a cached Back entry shown later) is refused, and two loads
+with the same time that disagree settle off. An unsettled load keeps the
+newest settled decision while it is no more than 120 seconds after the load
+that settled it, and is off after that or when nothing has settled yet. The
+window is measured only between page loads: no timer turns the shell off
+between them, so there is no wall-clock bound on how long a mode lasts
+without a new load. While a task is open, a new decision within the same
+actor and workspace waits until the task closes, so a revoked rule or a
+failed read takes effect at the next close rather than under the open task.
+Switching actor or workspace mounts a new dialog tree and applies that pair's
+decision at once. The task dialog, the board and the page keep one component
+tree in both modes, so a change of mode never remounts them; with the shell
+off the page boundary is a neutral `display: contents` element with no inert
+or busy state. Every other mount of the task dialog (the Web dashboard,
 Calendar and the legacy Next.js Tasks layout) has no decision and always runs
 with it off. Off, the task
 dialog keeps its original close, save, URL and history behaviour, and the
@@ -64,10 +76,12 @@ the task holds unsaved edits. A new task's latest draft is kept in the browser
 even when the editor unmounts or the page is hidden before the draft is
 written, including text still inside the editor's debounce. Renames and
 description saves run one at a time, so a slow save never lands over a later
-edit; a rename's response clears only its own edit, closing waits for the
-newest requested title without sending a rename already in flight again, and a
-rename is skipped only when it matches both the title the dialog last saved
-and the task as loaded, so a refetch older than a save cannot hide a change. Browser history the router does not block closes the task afterwards the
+edit; a rename's response clears only its own edit, and closing waits for the
+newest requested title without sending a rename already in flight again. A
+rename is skipped only when it matches the title the dialog last saved and the
+loaded task either shows it too or has not changed since that save, so a
+refetch older than a save cannot hide a change and retyping a saved title is
+not sent twice. Browser history the router does not block closes the task afterwards the
 same way, without rewriting the destination URL: a refused close keeps the
 task open, and returning to its URL hands it back, so closing it restores the
 page. Returning to the task's URL while that close is saving opens it again,
@@ -96,7 +110,13 @@ read never holds the page and a failed read settles off.
 both directions, unsettled loads, the kept window, actor and workspace changes
 and the deferral while a task is open;
 `packages/tasks-ui/src/tu-do/shared/task-dialog-wrapper.test.tsx` covers that a
-flip keeps the dialog and board mounted. `apps/tasks/src/runtime/page-route.test.tsx` pins
+flip keeps the dialog and board mounted, and
+`apps/tasks/src/runtime/navigation-shell-flip.test.tsx` drives the real page
+boundary, dialog wrapper and provider through flips in both directions with a
+task open, a fast failure and a stale load, checking mounts, an inline draft
+and that a closed `?task=` task does not reopen.
+`apps/tasks/src/lib/navigation-shell/access.test.ts` also covers concurrent
+reads finishing out of order. `apps/tasks/src/runtime/page-route.test.tsx` pins
 the catch-all route's immediate placeholder.
 
 On a board, opening an existing task shows it in a panel docked to the right

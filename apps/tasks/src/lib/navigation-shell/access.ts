@@ -58,34 +58,46 @@ const snapshots = new Map<
   RuleEnvironment,
   { readAt: number; snapshot: RuntimeSnapshot }
 >();
+/** Order of reads started in this isolate, and the newest one to finish. */
+let readsStarted = 0;
+const newestOutcome = new Map<RuleEnvironment, number>();
+
 /**
- * The platform rule snapshot, read again once a minute. A read that fails
- * drops the cached snapshot instead of serving it, so an outage after the
- * rule was turned off never keeps the shell on.
+ * The platform rule snapshot, read again once a minute (measured from the
+ * start of the read that produced it). A read that fails drops the cached
+ * snapshot instead of serving it, so an outage after the rule was turned off
+ * never keeps the shell on.
  *
  * Only the settled snapshot is shared across requests. Each request runs its
  * own read: a Worker request cannot await I/O another request started, so a
  * shared in-flight read would never settle for later requests once the
- * request that started it ended.
+ * request that started it ended. Concurrent reads update the cache in the
+ * order they started: a read that finishes after a newer one has finished,
+ * successfully or not, changes nothing, so a slow older read can neither
+ * overwrite a newer snapshot nor evict one, nor restore a snapshot a newer
+ * failed read dropped.
  */
 async function freshPlatformSnapshot(environment: RuleEnvironment) {
   const cached = snapshots.get(environment);
   if (cached && Date.now() - cached.readAt < SNAPSHOT_TTL_MS)
     return cached.snapshot;
+  readsStarted += 1;
+  const order = readsStarted;
+  const startedAt = Date.now();
   const result: RuntimeSnapshotRead = await readRuntimePlatformSnapshot(
     rpc,
     environment
   );
-  if (result.status !== 'ready') {
-    snapshots.delete(environment);
-    return null;
+  if (order > (newestOutcome.get(environment) ?? 0)) {
+    newestOutcome.set(environment, order);
+    if (result.status === 'ready')
+      snapshots.set(environment, {
+        readAt: startedAt,
+        snapshot: result.snapshot,
+      });
+    else snapshots.delete(environment);
   }
-  if (snapshots.get(environment) === cached)
-    snapshots.set(environment, {
-      readAt: Date.now(),
-      snapshot: result.snapshot,
-    });
-  return result.snapshot;
+  return result.status === 'ready' ? result.snapshot : null;
 }
 
 /**

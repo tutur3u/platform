@@ -479,22 +479,28 @@ export function useTaskMutations({
     ]
   );
 
-  // The title this dialog's own writes last had acknowledged for the task
-  // (the opening title until one lands). Only a different task resets it: a
-  // task prop that changes may come from a refetch older than a write.
-  const ackedNameRef = useRef({ taskId, name: taskName });
+  // The title this dialog's own writes last had acknowledged (the opening
+  // title until one lands) and the task's loaded title at that moment. Only a
+  // different task resets it: a loaded title that changes may come from a
+  // refetch older than a write.
+  const loadedNameRef = useRef(taskName);
+  loadedNameRef.current = taskName;
+  const ackedNameRef = useRef({ taskId, name: taskName, loaded: taskName });
   if (ackedNameRef.current.taskId !== taskId)
-    ackedNameRef.current = { taskId, name: taskName };
+    ackedNameRef.current = { taskId, name: taskName, loaded: taskName };
 
   const saveNameNow = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
-      // A queued rename is skipped only when the title matches both the last
-      // acknowledged write and the task as currently loaded; any disagreement
-      // between them sends it, since an identical rename is harmless.
+      // A queued rename is skipped when the title matches the last
+      // acknowledged write and the loaded title either matches it too or has
+      // not changed since that write; a loaded title that moved since (another
+      // edit, or a refetch older than the write) sends it.
+      const acked = ackedNameRef.current;
+      const loaded = loadedNameRef.current;
       const unchanged = serializeRenames
-        ? trimmedName === (ackedNameRef.current.name || '').trim() &&
-          trimmedName === (taskName || '').trim()
+        ? trimmedName === (acked.name || '').trim() &&
+          (trimmedName === (loaded || '').trim() || loaded === acked.loaded)
         : trimmedName === (taskName || '').trim();
       if (!trimmedName || unchanged) return true;
 
@@ -517,7 +523,11 @@ export function useTaskMutations({
         });
         const updatedName = task.name ?? trimmedName;
         if (ackedNameRef.current.taskId === taskId)
-          ackedNameRef.current = { ...ackedNameRef.current, name: updatedName };
+          ackedNameRef.current = {
+            taskId,
+            name: updatedName,
+            loaded: loadedNameRef.current,
+          };
         patchPropertyInVisibleCaches({ name: updatedName });
         broadcast?.('task:upsert', {
           task: { id: taskId, name: updatedName },

@@ -18,8 +18,11 @@ vi.mock('@tuturuuu/tasks-ui/tu-do/providers/task-dialog-provider', () => ({
 
 const A = 'actor-1:workspace-1';
 
-function loads(steps: [key: string, decision: boolean | null, at: number][]) {
-  let state = INITIAL_SHELL_DECISION;
+function loads(
+  steps: [key: string, decision: boolean | null, at: number][],
+  start = INITIAL_SHELL_DECISION
+) {
+  let state = start;
   return steps.map(
     ([key, decision, at]) =>
       (state = observeShellDecision(state, key, decision, at))
@@ -57,9 +60,75 @@ describe('observeShellDecision', () => {
   it('falls back to off once unsettled reads outlast the kept window', () => {
     const [, expired] = loads([
       [A, true, 0],
-      [A, null, KEPT_DECISION_MS],
+      [A, null, KEPT_DECISION_MS + 1],
     ]);
     expect(expired?.applied).toBe(false);
+  });
+
+  it('refuses a settled load older than the newest one (preload or cached Back after revocation)', () => {
+    const states = loads([
+      [A, true, 10],
+      [A, false, 20],
+      [A, true, 15],
+    ]);
+    expect(states.map((s) => s.applied)).toEqual([true, false, false]);
+  });
+
+  it('settles off when two loads with the same time disagree', () => {
+    expect(
+      loads([
+        [A, true, 10],
+        [A, false, 10],
+      ]).at(-1)?.applied
+    ).toBe(false);
+    expect(
+      loads([
+        [A, false, 10],
+        [A, true, 10],
+      ]).at(-1)?.applied
+    ).toBe(false);
+  });
+
+  it('ignores an unsettled load older than the newest load seen', () => {
+    const states = loads([
+      [A, true, 0],
+      [A, null, KEPT_DECISION_MS + 10],
+      [A, null, 5],
+    ]);
+    expect(states.map((s) => s.applied)).toEqual([true, false, false]);
+  });
+
+  it('refuses a stale load while a flip is deferred for an open task', () => {
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, true, 0);
+    state = reportShellTaskOpen(state, true);
+    state = observeShellDecision(state, A, false, 20);
+    state = observeShellDecision(state, A, true, 15);
+    expect(state.applied).toBe(true);
+    state = reportShellTaskOpen(state, false);
+    expect(state.applied).toBe(false);
+  });
+
+  it('applies a new workspace at once with a ?task= open, then defers within it', () => {
+    const B = 'actor-1:workspace-2';
+    let state = observeShellDecision(INITIAL_SHELL_DECISION, A, false, 0);
+    state = reportShellTaskOpen(state, true);
+    state = observeShellDecision(state, B, true, 10);
+    expect(state).toMatchObject({ key: B, applied: true, taskOpen: true });
+    state = observeShellDecision(state, B, false, 20);
+    expect(state.applied).toBe(true);
+    state = reportShellTaskOpen(state, false);
+    expect(state.applied).toBe(false);
+  });
+
+  it("keeps each workspace's newest decision when switching back to a cached load", () => {
+    const B = 'actor-1:workspace-2';
+    const states = loads([
+      [A, true, 0],
+      [A, false, 20],
+      [B, true, 30],
+      [A, true, 5],
+    ]);
+    expect(states.map((s) => s.applied)).toEqual([true, false, true, false]);
   });
 
   it('turns off on a failed refresh or a revoked rule', () => {
@@ -77,7 +146,8 @@ describe('observeShellDecision', () => {
       [A, null, 2],
       ['actor-1:workspace-2', null, 3],
     ]);
-    expect(states.map((s) => s.applied)).toEqual([true, false, false, false]);
+    // A returns to its own decision; the others start from theirs.
+    expect(states.map((s) => s.applied)).toEqual([true, false, true, false]);
   });
 
   it('holds the mode while a task is open and applies the newest decision on close', () => {

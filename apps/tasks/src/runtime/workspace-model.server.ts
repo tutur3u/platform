@@ -82,13 +82,15 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
   // The optional shell flag never holds the page: its decision is reported
   // only if it has settled when the required reads finish, and is null
   // (unsettled) otherwise. A failed evaluation settles as off.
-  let navigationShell: boolean | null = null;
+  // A holder, not a local: the callbacks assign it after this function's
+  // control flow, so a local would be typed as its initial null.
+  const shellDecision: { value: boolean | null } = { value: null };
   void isNavigationShellEnabled({ user, workspaceId: workspace.id }).then(
     (enabled) => {
-      navigationShell = enabled;
+      shellDecision.value = enabled;
     },
     () => {
-      navigationShell = false;
+      shellDecision.value = false;
     }
   );
   const [routePermissions, profile] = await Promise.all([
@@ -117,7 +119,7 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
     canManageCycles:
       permissions !== STALLED &&
       !!permissions?.containsPermission('manage_projects'),
-    navigationShell,
+    navigationShell: shellDecision.value,
   };
 }
 
