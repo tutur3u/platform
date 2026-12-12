@@ -66,40 +66,46 @@ void main() {
       var writes = 0;
       var opens = 0;
       final store = await GuestStore.inMemory();
-      addTearDown(store.close);
-      await tester.pumpWidget(
-        GuestApp(
-          mode: mode,
-          transfersIdle: () async {
-            checks++;
-            if (checks == 2) throw StateError('inspection failed');
-            return checks == 3;
-          },
-          onAccount: () => fail('account startup'),
-          save: (_) async {
-            writes++;
-          },
-          open: () async {
-            opens++;
-            return store;
-          },
-        ),
-      );
-      final start = find.text('Use without an account');
-      if (mode == LaunchMode.choose) await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Finish or cancel model'), findsOneWidget);
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Could not open or save'), findsOneWidget);
-      expect((opens, writes), (0, 0));
-      await tester.tap(start);
-      await tester.pumpAndSettle();
-      expect(
-        (checks, opens, writes),
-        (3, 1, mode == LaunchMode.choose ? 1 : 0),
-      );
-      expect(find.text('Offline mode'), findsOneWidget);
+      try {
+        await tester.pumpWidget(
+          GuestApp(
+            mode: mode,
+            transfersIdle: () async {
+              checks++;
+              if (checks == 2) throw StateError('inspection failed');
+              return checks == 3;
+            },
+            onAccount: () => fail('account startup'),
+            save: (_) async {
+              writes++;
+            },
+            open: () async {
+              opens++;
+              return store;
+            },
+          ),
+        );
+        final start = find.text('Use without an account');
+        if (mode == LaunchMode.choose) await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Finish or cancel model'), findsOneWidget);
+        expect((checks, opens, writes), (1, 0, 0));
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Could not open or save'), findsOneWidget);
+        expect((checks, opens, writes), (2, 0, 0));
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(
+          (checks, opens, writes),
+          (3, 1, mode == LaunchMode.choose ? 1 : 0),
+        );
+        expect(find.text('Offline mode'), findsOneWidget);
+      } finally {
+        // Drain the store's pending futures while the widget test still pumps.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await store.close();
+      }
     });
   }
 

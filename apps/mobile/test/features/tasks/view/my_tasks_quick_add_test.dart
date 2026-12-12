@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 
+import '../../../helpers/mobile_screen_test_harness.dart';
 import '../../../helpers/phone_surface.dart';
 import 'task_experience_harness.dart';
 import 'task_experience_repository.dart';
@@ -11,7 +12,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   usePhoneSurface();
 
-  testWidgets('the dock action creates an assigned task above the keyboard', (
+  testWidgets('the shell action creates an assigned task above the keyboard', (
     tester,
   ) async {
     final repo = TaskExperienceRepository(now: demoNow);
@@ -20,8 +21,13 @@ void main() {
       repository: repo,
       initialLocation: Routes.taskAssigned,
     );
-    await tester.tap(find.byTooltip('Create task').first);
-    await tester.pumpAndSettle();
+    final l10n = screenL10n(tester);
+    expect(find.text(l10n.taskBoardDetailCreateTask), findsOneWidget);
+    await tapScreenShellAction(
+      tester,
+      id: 'my-task-create',
+      label: l10n.taskBoardDetailCreateTask,
+    );
     final title = find.descendant(
       of: find.byKey(const ValueKey('my-task-title')),
       matching: find.byType(EditableText),
