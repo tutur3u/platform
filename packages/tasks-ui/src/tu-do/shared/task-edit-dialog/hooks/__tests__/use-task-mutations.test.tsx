@@ -271,6 +271,56 @@ describe('useTaskMutations', () => {
     await expect(second).resolves.toBe(true);
   });
 
+  it('writes a title that a stale refetch shows after a newer rename landed', async () => {
+    vi.mocked(updateWorkspaceTask)
+      .mockResolvedValueOnce({ task: { ...sourceTask, name: 'Draft title' } })
+      .mockResolvedValueOnce({ task: { ...sourceTask, name: 'Overlay task' } });
+
+    const { result, rerender } = renderHook(
+      ({ taskName }: { taskName: string }) =>
+        useTaskMutations(makeProps({ serializeRenames: true, taskName })),
+      { wrapper, initialProps: { taskName: 'Overlay task' } }
+    );
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+    rerender({ taskName: 'Draft title' });
+    // A refetch that started before the rename landed shows the old title.
+    rerender({ taskName: 'Overlay task' });
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Overlay task');
+    });
+
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(updateWorkspaceTask).mock.calls[1]?.[2]).toEqual({
+      name: 'Overlay task',
+    });
+  });
+
+  it('skips a serialized rename that matches both the landed write and the loaded task', async () => {
+    vi.mocked(updateWorkspaceTask).mockResolvedValueOnce({
+      task: { ...sourceTask, name: 'Draft title' },
+    });
+
+    const { result, rerender } = renderHook(
+      ({ taskName }: { taskName: string }) =>
+        useTaskMutations(makeProps({ serializeRenames: true, taskName })),
+      { wrapper, initialProps: { taskName: 'Overlay task' } }
+    );
+
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+    rerender({ taskName: 'Draft title' });
+    await act(async () => {
+      await result.current.saveNameToDatabase('Draft title');
+    });
+
+    expect(updateWorkspaceTask).toHaveBeenCalledTimes(1);
+  });
+
   it('skips a rename back to the opened title with serialized renames off', async () => {
     const { result } = renderHook(() => useTaskMutations(makeProps()), {
       wrapper,

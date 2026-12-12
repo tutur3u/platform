@@ -28,19 +28,17 @@ export function TaskDialogWrapper({
   routePrefix = '/tasks',
   wsId,
 }: TaskDialogWrapperProps) {
-  const dialog = (
-    <TaskDialogProvider isPersonalWorkspace={isPersonalWorkspace}>
-      {children}
-      <TaskDialogManager routePrefix={routePrefix} wsId={wsId} />
-    </TaskDialogProvider>
-  );
+  // The tree has the same shape in both modes, so a change of mode never
+  // remounts the dialog or the board below it. With the shell off nothing
+  // registers with the gate and no router adapter reads it.
   return (
     <TaskNavigationShellProvider enabled={navigationShell}>
-      {navigationShell ? (
-        <TaskNavigationGateProvider>{dialog}</TaskNavigationGateProvider>
-      ) : (
-        dialog
-      )}
+      <TaskNavigationGateProvider>
+        <TaskDialogProvider isPersonalWorkspace={isPersonalWorkspace}>
+          {children}
+          <TaskDialogManager routePrefix={routePrefix} wsId={wsId} />
+        </TaskDialogProvider>
+      </TaskNavigationGateProvider>
     </TaskNavigationShellProvider>
   );
 }

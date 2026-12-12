@@ -13,6 +13,7 @@ import { TasksCommandLauncher } from '../components/command-center/tasks-command
 import { SettingsDialogHost } from '../components/settings/settings-dialog-host';
 import { TTR_URL } from '../constants/common';
 import { SidebarProvider } from '../context/sidebar-context';
+import { TaskOpenReporter } from './navigation-shell-decision';
 import { useLeavingTasksWorkspace } from './page-transition';
 import { TaskNavigationBlocker } from './task-navigation-blocker';
 import type { TasksWorkspaceModel } from './workspace-model.server';
@@ -30,7 +31,7 @@ export function WorkspaceView({
   const { workspace, user, slug } = model;
   const { canManageCycles, navigationShell } = model;
   // While another workspace loads, this one's overlays and shortcuts are gone.
-  const leaving = useLeavingTasksWorkspace() && navigationShell;
+  const leaving = useLeavingTasksWorkspace() && !!navigationShell;
   const links = useMemo(
     () => buildNavigationLinks(t, slug, { canManageCycles }),
     [t, slug, canManageCycles]
@@ -72,10 +73,11 @@ export function WorkspaceView({
               >
                 <TaskDialogWrapper
                   isPersonalWorkspace={!!workspace.personal}
-                  navigationShell={navigationShell}
+                  navigationShell={!!navigationShell}
                   routePrefix=""
                   wsId={workspace.id}
                 >
+                  <TaskOpenReporter />
                   {navigationShell && <TaskNavigationBlocker />}
                   {!leaving && (
                     <SettingsDialogHost

@@ -79,14 +79,17 @@ async function readWorkspaceModel(id: string, signal: AbortSignal) {
   if (!workspace.joined) redirect('/');
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
-  // The optional shell flag never holds the page: it is used only if it has
-  // already settled when the required reads finish, and is off otherwise.
-  let navigationShell = false;
+  // The optional shell flag never holds the page: its decision is reported
+  // only if it has settled when the required reads finish, and is null
+  // (unsettled) otherwise. A failed evaluation settles as off.
+  let navigationShell: boolean | null = null;
   void isNavigationShellEnabled({ user, workspaceId: workspace.id }).then(
     (enabled) => {
       navigationShell = enabled;
     },
-    () => {}
+    () => {
+      navigationShell = false;
+    }
   );
   const [routePermissions, profile] = await Promise.all([
     permissionsPromise,

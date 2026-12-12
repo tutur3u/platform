@@ -138,20 +138,34 @@ describe('workspaceModel', () => {
     await expect(model).resolves.toMatchObject({ navigationShell: true });
   });
 
-  it('never waits for the navigation shell flag and keeps it off when it stalls', async () => {
+  it('never waits for the navigation shell flag and reports a stalled read as unsettled', async () => {
     mocks.isNavigationShellEnabled.mockImplementationOnce(
       () => new Promise<never>(() => {})
     );
     await expect(workspaceModel('personal')).resolves.toMatchObject({
       kind: 'workspace',
       canManageCycles: true,
-      navigationShell: false,
+      navigationShell: null,
     });
   });
 
-  it('keeps the navigation shell off when its flag read fails', async () => {
+  it('settles the navigation shell off when its flag read fails', async () => {
+    let finishProfile: ((value: { id: string }) => void) | undefined;
+    mocks.readShellProfile.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishProfile = resolve;
+        })
+    );
     mocks.isNavigationShellEnabled.mockRejectedValueOnce(new Error('offline'));
-    await expect(workspaceModel('personal')).resolves.toMatchObject({
+    const model = workspaceModel('personal');
+    await vi.waitFor(() =>
+      expect(mocks.isNavigationShellEnabled).toHaveBeenCalled()
+    );
+    await vi.waitFor(() => expect(finishProfile).toBeDefined());
+    finishProfile?.({ id: 'user-1' });
+
+    await expect(model).resolves.toMatchObject({
       kind: 'workspace',
       navigationShell: false,
     });

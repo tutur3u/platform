@@ -58,25 +58,24 @@ const snapshots = new Map<
   RuleEnvironment,
   { readAt: number; snapshot: RuntimeSnapshot }
 >();
-const snapshotReads = new Map<RuleEnvironment, Promise<RuntimeSnapshotRead>>();
-
 /**
  * The platform rule snapshot, read again once a minute. A read that fails
  * drops the cached snapshot instead of serving it, so an outage after the
  * rule was turned off never keeps the shell on.
+ *
+ * Only the settled snapshot is shared across requests. Each request runs its
+ * own read: a Worker request cannot await I/O another request started, so a
+ * shared in-flight read would never settle for later requests once the
+ * request that started it ended.
  */
 async function freshPlatformSnapshot(environment: RuleEnvironment) {
   const cached = snapshots.get(environment);
   if (cached && Date.now() - cached.readAt < SNAPSHOT_TTL_MS)
     return cached.snapshot;
-  let read = snapshotReads.get(environment);
-  if (!read) {
-    read = readRuntimePlatformSnapshot(rpc, environment).finally(() => {
-      snapshotReads.delete(environment);
-    });
-    snapshotReads.set(environment, read);
-  }
-  const result = await read;
+  const result: RuntimeSnapshotRead = await readRuntimePlatformSnapshot(
+    rpc,
+    environment
+  );
   if (result.status !== 'ready') {
     snapshots.delete(environment);
     return null;

@@ -479,24 +479,24 @@ export function useTaskMutations({
     ]
   );
 
-  // The title the server last acknowledged for this task. A queued rename
-  // compares against it when it runs: the dialog's task prop keeps the title
-  // it opened with while earlier renames land.
-  const ackedNameRef = useRef({ taskId, propName: taskName, name: taskName });
-  if (
-    ackedNameRef.current.taskId !== taskId ||
-    ackedNameRef.current.propName !== taskName
-  )
-    ackedNameRef.current = { taskId, propName: taskName, name: taskName };
+  // The title this dialog's own writes last had acknowledged for the task
+  // (the opening title until one lands). Only a different task resets it: a
+  // task prop that changes may come from a refetch older than a write.
+  const ackedNameRef = useRef({ taskId, name: taskName });
+  if (ackedNameRef.current.taskId !== taskId)
+    ackedNameRef.current = { taskId, name: taskName };
 
   const saveNameNow = useCallback(
     async (newName: string) => {
       const trimmedName = newName.trim();
-      const currentName = serializeRenames
-        ? ackedNameRef.current.name
-        : taskName;
-      if (!trimmedName || trimmedName === (currentName || '').trim())
-        return true;
+      // A queued rename is skipped only when the title matches both the last
+      // acknowledged write and the task as currently loaded; any disagreement
+      // between them sends it, since an identical rename is harmless.
+      const unchanged = serializeRenames
+        ? trimmedName === (ackedNameRef.current.name || '').trim() &&
+          trimmedName === (taskName || '').trim()
+        : trimmedName === (taskName || '').trim();
+      if (!trimmedName || unchanged) return true;
 
       if (isCreateMode || !taskId || taskId === 'new') {
         return true;

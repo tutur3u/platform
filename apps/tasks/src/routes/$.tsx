@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { useMemo } from 'react';
 import { AppProviders } from '../runtime/app-providers';
+import { useAppliedNavigationShell } from '../runtime/navigation-shell-decision';
 import { loadTasksPage } from '../runtime/page-loader';
 import {
   skipTaskBoardEntrypointPreload,
@@ -31,9 +33,35 @@ export const Route = createFileRoute('/$')({
   pendingMinMs: 0,
   pendingComponent: TasksPageLoading,
   component: function TasksPage() {
-    const { model, path, requestStartedAt } = Route.useLoaderData();
-    const retainShell =
-      model.page.kind === 'workspace' && model.page.shell.navigationShell;
+    const loaded = Route.useLoaderData();
+    const { path, requestStartedAt } = loaded;
+    const snapshotAt = requestStartedAt ?? initialHydratedAt;
+    const workspacePage =
+      loaded.model.page.kind === 'workspace' ? loaded.model.page : null;
+    // The server's decision is settled per actor and workspace in this tab:
+    // an unsettled read keeps the last decision, and a flip waits for the
+    // open task to close.
+    const navigationShell = useAppliedNavigationShell(
+      workspacePage
+        ? `${loaded.model.actorId}:${workspacePage.shell.workspace.id}`
+        : null,
+      workspacePage?.shell.navigationShell ?? null,
+      snapshotAt
+    );
+    const model = useMemo(
+      () =>
+        workspacePage && workspacePage.shell.navigationShell !== navigationShell
+          ? {
+              ...loaded.model,
+              page: {
+                ...workspacePage,
+                shell: { ...workspacePage.shell, navigationShell },
+              },
+            }
+          : loaded.model,
+      [loaded.model, workspacePage, navigationShell]
+    );
+    const retainShell = !!workspacePage && navigationShell;
     // With the navigation shell, the loaded workspace shell stays mounted
     // while the next page loads instead of the pending placeholder.
     useRetainedShellPending(Route.options, retainShell);
@@ -44,10 +72,7 @@ export const Route = createFileRoute('/$')({
           actorId={model.actorId}
           params={model.params}
         >
-          <PageView
-            model={model}
-            snapshotAt={requestStartedAt ?? initialHydratedAt}
-          />
+          <PageView model={model} snapshotAt={snapshotAt} />
         </AppProviders>
       </PageTransition>
     );
