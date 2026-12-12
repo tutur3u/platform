@@ -121,6 +121,14 @@ mixin _SettingsPageSearch on State<_SettingsView>, _SettingsPageActions {
         l10n.settingsNotificationsInteraction,
       ),
       jump(
+        'offline-mode',
+        LucideIcons.cloudOff,
+        l10n.guestOffline,
+        'privacy',
+        l10n.settingsPrivacy,
+        terms: [l10n.guestStart],
+      ),
+      jump(
         'telemetry',
         LucideIcons.shield,
         l10n.settingsShareTelemetry,

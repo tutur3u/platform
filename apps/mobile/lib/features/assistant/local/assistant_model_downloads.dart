@@ -65,6 +65,17 @@ class AssistantModelDownloads {
   ModelTransfer? _transfer;
   bool _cancelled = false;
   bool get busy => _job != null;
+  bool _offlineLaunch = false;
+
+  /// Native downloads can outlive the account process. Check restored jobs
+  /// first, then reserve admission synchronously before persisting the mode.
+  Future<bool> prepareOfflineLaunch(Future<void> Function() persist) async {
+    await initialize();
+    if (busy) return false;
+    _offlineLaunch = true;
+    await persist();
+    return true;
+  }
 
   Future<void> initialize() => _initialization ??= _initialize().catchError((
     Object error,
@@ -98,6 +109,9 @@ class AssistantModelDownloads {
       throw const LocalModelException(LocalModelFailure.authentication);
     }
     await initialize();
+    if (_offlineLaunch) {
+      throw const LocalModelException(LocalModelFailure.unavailable);
+    }
     if (_job != null) {
       if (state.value?.modelId == model.id) return await _job!;
       throw const LocalModelException(LocalModelFailure.busy);

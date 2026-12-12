@@ -6055,6 +6055,102 @@ class AppLocalizationsVi extends AppLocalizations {
   String get habitsTemplateLabel => 'Bắt đầu từ mẫu';
 
   @override
+  String get guestAgenda => 'Chương trình họp';
+
+  @override
+  String get guestArticles => 'Bản nháp bài viết';
+
+  @override
+  String get guestConnect => 'Kết nối tài khoản';
+
+  @override
+  String get guestConnectDetails => 'Cho phép kết nối mạng ngay và trong những lần mở ứng dụng sau? Tài khoản đã lưu có thể hoạt động trở lại và đồng bộ các thay đổi đang chờ. Dữ liệu cục bộ vẫn ở trên thiết bị này.';
+
+  @override
+  String get guestContact => 'Điện thoại hoặc email';
+
+  @override
+  String get guestConversation => 'Cuộc trò chuyện';
+
+  @override
+  String get guestDelete => 'Xóa vĩnh viễn mục này khỏi thiết bị?';
+
+  @override
+  String get guestDetails => 'Chi tiết';
+
+  @override
+  String get guestDeviceOnly => 'Bất kỳ ai dùng thiết bị này đều có thể mở dữ liệu cục bộ. Dữ liệu này tách biệt với mọi tài khoản và không bao giờ được đồng bộ.';
+
+  @override
+  String get guestDiscard => 'Bỏ các thay đổi chưa lưu?';
+
+  @override
+  String get guestDiscardAction => 'Bỏ thay đổi';
+
+  @override
+  String get guestDownloads => 'Hãy hoàn tất hoặc hủy tải mô hình rồi thử lại.';
+
+  @override
+  String get guestDrafts => 'Tin nhắn nháp';
+
+  @override
+  String get guestFilename => 'Tên tệp';
+
+  @override
+  String get guestHabitDays => 'Số ngày đã hoàn thành';
+
+  @override
+  String get guestInvalidQuantity => 'Nhập một số nguyên không âm.';
+
+  @override
+  String get guestLessons => 'Bài học';
+
+  @override
+  String get guestMail => 'Thư nháp';
+
+  @override
+  String get guestMeetings => 'Ghi chú cuộc họp';
+
+  @override
+  String get guestName => 'Tên';
+
+  @override
+  String get guestNew => 'Tạo mới';
+
+  @override
+  String get guestOffline => 'Chế độ ngoại tuyến';
+
+  @override
+  String get guestParticipants => 'Người tham gia';
+
+  @override
+  String get guestQuantity => 'Số lượng tồn kho';
+
+  @override
+  String get guestRestart => 'Hãy đóng hẳn rồi mở lại Tuturuuu để bắt đầu chế độ ngoại tuyến. Phiên hiện tại vẫn trực tuyến.';
+
+  @override
+  String get guestRestartDetails => 'Chế độ ngoại tuyến bắt đầu sau khi bạn đóng hẳn rồi mở lại Tuturuuu. Phiên hiện tại vẫn trực tuyến cho đến lúc đó. Dữ liệu tài khoản tách biệt với dữ liệu cục bộ trên thiết bị này.';
+
+  @override
+  String get guestResume => 'Kết nối và đồng bộ';
+
+  @override
+  String get guestSchedule => 'Dùng ngoại tuyến lần tới';
+
+  @override
+  String get guestStart => 'Dùng không cần tài khoản';
+
+  @override
+  String get guestStorageError => 'Không thể mở hoặc lưu dữ liệu cục bộ. Hãy kiểm tra bộ nhớ thiết bị và thử lại.';
+
+  @override
+  String get guestTextFiles => 'Tệp văn bản trên thiết bị';
+
+  @override
+  String get guestTitle => 'Tiêu đề';
+
+  @override
   String get habitsTitle => 'Thói quen';
 
   @override

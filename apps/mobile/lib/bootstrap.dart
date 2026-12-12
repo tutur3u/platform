@@ -29,6 +29,7 @@ import 'package:mobile/data/repositories/auth_repository.dart';
 import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/data/sources/supabase_client.dart';
 import 'package:mobile/features/assistant/local/assistant_model_downloads.dart';
+import 'package:mobile/features/guest/guest_app.dart';
 import 'package:mobile/features/notifications/push/push_notification_service.dart';
 import 'package:mobile/features/settings/cubit/appearance_resolution.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
@@ -64,8 +65,8 @@ Future<void> bootstrap(
   })
   builder,
 ) async {
+  await awaitAccountLaunch();
   final startup = Stopwatch()..start();
-  WidgetsFlutterBinding.ensureInitialized();
   // Release builds must never fall back to cleartext localhost backends.
   Env.assertSecureForRelease();
   registerLucideLicenses();

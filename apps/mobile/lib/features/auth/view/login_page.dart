@@ -20,6 +20,7 @@ import 'package:mobile/features/auth/widgets/auth_legal_footer.dart';
 import 'package:mobile/features/auth/widgets/auth_scaffold.dart';
 import 'package:mobile/features/auth/widgets/login_stage_bodies.dart';
 import 'package:mobile/features/auth/widgets/security_check_dialog.dart';
+import 'package:mobile/features/guest/offline_preference.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 enum _LoginStage { identify, otp, password }
@@ -463,7 +464,19 @@ class _LoginPageState extends State<LoginPage> {
       showBackButton: adding,
       backButtonLabel: adding ? l10n.navHome : null,
       onBack: adding ? () => unawaited(_onCancelAddAccount()) : null,
-      footer: const AuthLegalFooter(),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!adding)
+            AppButton.ghost(
+              onPressed: state.isLoading
+                  ? null
+                  : () => scheduleOfflineLaunch(context),
+              child: Text(l10n.guestStart),
+            ),
+          const AuthLegalFooter(),
+        ],
+      ),
       child: LoginIdentifyBody(
         emailController: _emailController,
         emailFocusNode: _emailFocusNode,

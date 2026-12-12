@@ -140,6 +140,29 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "GuestStorage") {
+      let channel = FlutterMethodChannel(
+        name: "mobile/guest_storage", binaryMessenger: registrar.messenger()
+      )
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "excludeFromBackup" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        do {
+          var folder = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false
+          ).appendingPathComponent("guest", isDirectory: true)
+          var values = URLResourceValues()
+          values.isExcludedFromBackup = true
+          try folder.setResourceValues(values)
+          result(nil)
+        } catch {
+          result(FlutterError(code: "guest_storage", message: "Backup exclusion failed", details: nil))
+        }
+      }
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "SmartSync") {
       smartSync.install(registrar.messenger())
     }

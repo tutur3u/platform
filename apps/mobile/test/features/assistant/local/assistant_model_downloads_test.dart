@@ -59,6 +59,37 @@ void main() {
   Future<File> payload(List<int> contents) =>
       File('${directory.path}/${model.id}.download').writeAsBytes(contents);
 
+  test(
+    'offline choice reserves admission before the preference write',
+    () async {
+      final saving = Completer<void>();
+      final started = Completer<void>();
+      final result = downloads.prepareOfflineLaunch(() {
+        started.complete();
+        return saving.future;
+      });
+      await started.future;
+      await expectLater(
+        downloads.download(model, wifiOnly: true),
+        throwsA(isA<LocalModelException>()),
+      );
+      saving.complete();
+      expect(await result, isTrue);
+      expect(transport.starts, 0);
+    },
+  );
+
+  test('a native transfer blocks scheduling an offline launch', () async {
+    final result = downloads.download(model, wifiOnly: true);
+    await entered();
+    expect(
+      await downloads.prepareOfflineLaunch(() async => fail('still busy')),
+      isFalse,
+    );
+    transport.transfer.done.complete(await payload(bytes));
+    await result;
+  });
+
   test('native transfer exposes pending and verification phases', () async {
     final result = downloads.download(model, wifiOnly: true);
     await entered();

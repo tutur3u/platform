@@ -138,9 +138,45 @@ eligible notifications, chat, and mail resources with existing read endpoints.
 Coverage: `smart_sync_test.dart` exercises policy, timestamps, bounded
 concurrency, deduplication, retry delays and the unlock gate.
 
+## Use this device without an account
+
+Choose **Use without an account** on the first launch, including the first
+launch after upgrading from a version without a saved choice. Tuturuuu
+remembers the choice on this device. Anyone who can open the app on the
+device can access these local records. They use their own encrypted storage,
+separate from account caches, workspace data and pending account changes.
+Removing app data or losing the device key can permanently lose these records.
+
+- Create and complete tasks, write notes and text documents, and schedule
+  calendar entries. Mark habits for today or run and stop a timer.
+- Record income and expenses in VND or USD. Balances stay separate by currency.
+  Manage contacts and stock counts, or compose email drafts.
+- Draft messages and articles, keep local text files, track lessons and write
+  meeting notes. Sending, publishing, cloud file access and live calls need a
+  connection and an account.
+
+From an account, use **Settings → Preferences → Privacy → Offline mode**.
+The sign-in screen also offers **Use without an account**. Finish or cancel
+model downloads first. Fully close and reopen Tuturuuu to switch. The current
+process stays online until closed. The device workspace does not open or edit
+a signed-in workspace's cached data.
+
+Choose **Connect to an account** and confirm **Connect and sync** to allow
+network access on this and future launches. A saved account can resume through
+its normal sign-in and verification checks and sync pending account changes.
+No guest records are copied or queued for upload. There is no guest import or
+merge flow. Return to offline mode on the same device to reopen them.
+
+The startup choice runs before Supabase, Firebase admission, account cache
+restoration, push setup and download recovery. The guest UI blocks standard
+Dart HTTP and TCP clients in the main isolate. Native services, operating
+system transfers and notifications require separate device verification.
+Regression coverage lives in `apps/mobile/test/features/guest/` and
+`apps/mobile/test/features/assistant/local/assistant_model_downloads_test.dart`.
+
 ## Offline rollout flags
 
-Mobile rollout flags default to false and are cached per account and workspace.
+Signed-in mobile rollout flags default to false and are cached per account and workspace.
 The app refreshes `/api/v1/mobile/feature-flags?wsId=<workspace>` at startup,
 on login, account/workspace changes, resume, network reconnect, and every server
 `ttlSeconds` while foregrounded, clamped to 15–3600 seconds with a 30-second
@@ -474,8 +510,8 @@ On Android and iOS, optional public model-download recovery starts after the
 first painted Flutter frame. This moves native transfer restoration and model
 file checks out of first-frame contention. The owning Settings flow retains
 initialization failures and retry behavior; other platforms do not schedule
-this recovery. Required authentication, appearance, encrypted cache and pending
-mutation restoration still finish before `runApp`.
+this recovery. Account authentication, appearance, encrypted cache and pending
+mutation restoration finish before the account app mounts.
 
 Regression coverage: `test/core/startup/optional_startup_test.dart` verifies
 paint-before-recovery ordering, one invocation, subsequent frame progress while
@@ -492,8 +528,8 @@ in admitted CI/device workflows before claiming a numeric improvement.
 
 ### First-frame critical path
 
-Before `runApp`, bootstrap reads the local preferences (haptics, theme mode,
-system chrome, last routes) together with the consent read and gated admission
+After account access is enabled, bootstrap reads local preferences (haptics,
+theme mode, system chrome, last routes) alongside consent and gated admission
 in `TelemetryPreference.instance.initialize`, via `initializeBootstrapServices`.
 Both settle before Supabase starts. The overlap never moves Firebase earlier:
 Firebase is initialized only through `FirebaseAdmission` (signed in, and push or

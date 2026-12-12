@@ -117,6 +117,12 @@ class _PreferencesSection extends StatelessWidget {
         'privacy',
         l10n.settingsPrivacy,
         [
+          SettingsTile(
+            grouped: true,
+            icon: LucideIcons.cloudOff,
+            title: l10n.guestOffline,
+            onTap: () => scheduleOfflineLaunch(context),
+          ),
           const TelemetrySettingsTile(),
           if (miraConsent != null && userId != null)
             MiraAiConsentSettingsTile(

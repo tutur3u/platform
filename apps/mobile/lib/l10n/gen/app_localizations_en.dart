@@ -6097,6 +6097,102 @@ class AppLocalizationsEn extends AppLocalizations {
   String get habitsTemplateLabel => 'Start from a template';
 
   @override
+  String get guestAgenda => 'Agenda';
+
+  @override
+  String get guestArticles => 'Article drafts';
+
+  @override
+  String get guestConnect => 'Connect to an account';
+
+  @override
+  String get guestConnectDetails => 'Allow network access now and on future launches? A saved account may resume and sync its pending changes. Local records stay on this device.';
+
+  @override
+  String get guestContact => 'Phone or email';
+
+  @override
+  String get guestConversation => 'Conversation';
+
+  @override
+  String get guestDelete => 'Permanently delete this record from this device?';
+
+  @override
+  String get guestDetails => 'Details';
+
+  @override
+  String get guestDeviceOnly => 'Anyone using this device can open these local records. They stay separate from all accounts and are never synced.';
+
+  @override
+  String get guestDiscard => 'Discard unsaved changes?';
+
+  @override
+  String get guestDiscardAction => 'Discard';
+
+  @override
+  String get guestDownloads => 'Finish or cancel model downloads first, then try again.';
+
+  @override
+  String get guestDrafts => 'Message drafts';
+
+  @override
+  String get guestFilename => 'File name';
+
+  @override
+  String get guestHabitDays => 'Days completed';
+
+  @override
+  String get guestInvalidQuantity => 'Enter a whole number of zero or more.';
+
+  @override
+  String get guestLessons => 'Lessons';
+
+  @override
+  String get guestMail => 'Email drafts';
+
+  @override
+  String get guestMeetings => 'Meeting notes';
+
+  @override
+  String get guestName => 'Name';
+
+  @override
+  String get guestNew => 'New';
+
+  @override
+  String get guestOffline => 'Offline mode';
+
+  @override
+  String get guestParticipants => 'Participants';
+
+  @override
+  String get guestQuantity => 'Quantity in stock';
+
+  @override
+  String get guestRestart => 'Fully close and reopen Tuturuuu to start offline mode. This session is still online.';
+
+  @override
+  String get guestRestartDetails => 'Offline mode starts after you fully close and reopen Tuturuuu. This session stays online until then. Account data stays separate from the local records on this device.';
+
+  @override
+  String get guestResume => 'Connect and sync';
+
+  @override
+  String get guestSchedule => 'Use offline next launch';
+
+  @override
+  String get guestStart => 'Use without an account';
+
+  @override
+  String get guestStorageError => 'Could not open or save local data. Check device storage and try again.';
+
+  @override
+  String get guestTextFiles => 'Local text files';
+
+  @override
+  String get guestTitle => 'Title';
+
+  @override
   String get habitsTitle => 'Habits';
 
   @override

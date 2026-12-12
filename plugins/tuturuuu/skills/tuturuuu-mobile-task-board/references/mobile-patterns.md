@@ -585,23 +585,23 @@ at 320px and 2x text catch wrapping regressions without a device build.
 
 ### First-frame critical path
 
-Overlap the local preference reads with `TelemetryPreference.initialize` via
-`initializeBootstrapServices`; start Supabase after both. Never initialize
-Firebase outside `FirebaseAdmission` (signed in AND push/telemetry allowed): a
-signed-out launch must create no Firebase app and no FCM token. Push setup
-(`initialize`/`startSession`) runs after first paint through
-`scheduleOptionalStartup` and `startPushForCurrentAccount`, which reads auth at
-run time. Tests: `test/core/startup/startup_state_test.dart` and
-`cold_start_firebase_contract_test.dart`.
+Keep account services below `awaitAccountLaunch` in `bootstrap.dart`. Only a
+saved account choice admits them. Use `GuestStore` per product, outside account
+repositories, caches and mutation queues. Run `test/features/guest/` and verify
+native SDKs and OS downloads separately on devices before claiming zero traffic.
+
+For accounts, join local preferences and `TelemetryPreference.initialize` via
+`initializeBootstrapServices` before Supabase. Only `FirebaseAdmission` may start
+Firebase for signed-in users with push or telemetry allowed. No signed-out FCM.
+After paint, `scheduleOptionalStartup` and `startPushForCurrentAccount` recheck auth
+before push setup. See `test/core/startup/cold_start_firebase_contract_test.dart`.
 
 ### Independent startup state restoration
 
-Use `initializeStartupState` only after Firebase/observability and Supabase settle.
-Appearance may overlap offline restoration; keep CacheStore before the queue and
-skip the queue on cache failure. Preserve branch fallbacks, error/stack reporting
-and the pre-`runApp` join. Completion-barrier tests live in
-`test/core/startup/startup_state_test.dart`. See the Mobile application guide's
-[ordering contract](../../../../../apps/docs/platform/applications/mobile.mdx#independent-startup-state-restoration).
+After observability and Supabase settle, `initializeStartupState` joins appearance
+with CacheStore then queue before account UI. Skip queue on cache failure. Keep
+branch fallbacks, error/stack reporting and `test/core/startup/startup_state_test.dart`.
+See the [ordering contract](../../../../../apps/docs/platform/applications/mobile.mdx#independent-startup-state-restoration).
 
 ## Analytics and crash sharing
 

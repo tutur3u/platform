@@ -11461,6 +11461,198 @@ abstract class AppLocalizations {
   /// **'Start from a template'**
   String get habitsTemplateLabel;
 
+  /// No description provided for @guestAgenda.
+  ///
+  /// In en, this message translates to:
+  /// **'Agenda'**
+  String get guestAgenda;
+
+  /// No description provided for @guestArticles.
+  ///
+  /// In en, this message translates to:
+  /// **'Article drafts'**
+  String get guestArticles;
+
+  /// No description provided for @guestConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an account'**
+  String get guestConnect;
+
+  /// No description provided for @guestConnectDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow network access now and on future launches? A saved account may resume and sync its pending changes. Local records stay on this device.'**
+  String get guestConnectDetails;
+
+  /// No description provided for @guestContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone or email'**
+  String get guestContact;
+
+  /// No description provided for @guestConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get guestConversation;
+
+  /// No description provided for @guestDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Permanently delete this record from this device?'**
+  String get guestDelete;
+
+  /// No description provided for @guestDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get guestDetails;
+
+  /// No description provided for @guestDeviceOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone using this device can open these local records. They stay separate from all accounts and are never synced.'**
+  String get guestDeviceOnly;
+
+  /// No description provided for @guestDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get guestDiscard;
+
+  /// No description provided for @guestDiscardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get guestDiscardAction;
+
+  /// No description provided for @guestDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish or cancel model downloads first, then try again.'**
+  String get guestDownloads;
+
+  /// No description provided for @guestDrafts.
+  ///
+  /// In en, this message translates to:
+  /// **'Message drafts'**
+  String get guestDrafts;
+
+  /// No description provided for @guestFilename.
+  ///
+  /// In en, this message translates to:
+  /// **'File name'**
+  String get guestFilename;
+
+  /// No description provided for @guestHabitDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days completed'**
+  String get guestHabitDays;
+
+  /// No description provided for @guestInvalidQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number of zero or more.'**
+  String get guestInvalidQuantity;
+
+  /// No description provided for @guestLessons.
+  ///
+  /// In en, this message translates to:
+  /// **'Lessons'**
+  String get guestLessons;
+
+  /// No description provided for @guestMail.
+  ///
+  /// In en, this message translates to:
+  /// **'Email drafts'**
+  String get guestMail;
+
+  /// No description provided for @guestMeetings.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting notes'**
+  String get guestMeetings;
+
+  /// No description provided for @guestName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get guestName;
+
+  /// No description provided for @guestNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New'**
+  String get guestNew;
+
+  /// No description provided for @guestOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode'**
+  String get guestOffline;
+
+  /// No description provided for @guestParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get guestParticipants;
+
+  /// No description provided for @guestQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Quantity in stock'**
+  String get guestQuantity;
+
+  /// No description provided for @guestRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Fully close and reopen Tuturuuu to start offline mode. This session is still online.'**
+  String get guestRestart;
+
+  /// No description provided for @guestRestartDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode starts after you fully close and reopen Tuturuuu. This session stays online until then. Account data stays separate from the local records on this device.'**
+  String get guestRestartDetails;
+
+  /// No description provided for @guestResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect and sync'**
+  String get guestResume;
+
+  /// No description provided for @guestSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Use offline next launch'**
+  String get guestSchedule;
+
+  /// No description provided for @guestStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Use without an account'**
+  String get guestStart;
+
+  /// No description provided for @guestStorageError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open or save local data. Check device storage and try again.'**
+  String get guestStorageError;
+
+  /// No description provided for @guestTextFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Local text files'**
+  String get guestTextFiles;
+
+  /// No description provided for @guestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get guestTitle;
+
   /// No description provided for @habitsTitle.
   ///
   /// In en, this message translates to:
