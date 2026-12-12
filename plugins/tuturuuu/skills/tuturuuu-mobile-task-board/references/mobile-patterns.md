@@ -613,9 +613,10 @@ manual review in `guest_sync_test.dart`, product mapping in
 Validate the formatted destination fields before writing a guest copy receipt.
 Measure UTF-16 units on the same localized habit description and suffixed Drive
 filename used for delivery. Keep rejected records on the device with a localized
-reason. Only a definitive single-create HTTP 400 permits a fresh retry without
-checking for a copy. Keep prior ambiguous operations and multi-step uploads
-protected. Exercise limits in `guest_copy_validation_test.dart` and the guarded
+reason. Require a recognized pre-write schema rejection from a single create
+before offering a fresh retry. Preserve manual review for Calendar provider
+writes, multi-step uploads and unknown HTTP 400 responses. Keep prior
+ambiguous operations protected. Exercise limits in `guest_copy_validation_test.dart` and the guarded
 HTTP client with the loopback fixture in `guest_delivery_test.dart`.
 
 For accounts, join local preferences and `TelemetryPreference.initialize` via

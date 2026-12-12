@@ -268,6 +268,7 @@ class GuestSync {
             error is GuestCreateRejected &&
             attempt._dispatches == 1 &&
             row.product != LibraryKind.drive &&
+            row.product != GuestProduct.calendar &&
             replay == null;
         if (attempt._dispatches == 0 || rejected) {
           await store.put(_journal, key, {

@@ -51,13 +51,25 @@ class _ImportClient extends ApiClient {
     } on ApiException catch (error) {
       if (dispatched &&
           error.failureKind == ApiFailureKind.http &&
-          error.statusCode == 400) {
+          error.statusCode == 400 &&
+          _isValidationRejection(attempt.record.product, error.message)) {
         throw const GuestCreateRejected();
       }
       rethrow;
     }
   }
 }
+
+// Recognize only pre-write schema errors. Calendar can write to a provider
+// before a local error, and an empty or malformed 400 proves nothing.
+bool _isValidationRejection(Enum product, String message) => switch (product) {
+  LibraryKind.cms => message == 'Invalid payload',
+  GuestProduct.documents => message == 'Invalid document payload',
+  GuestProduct.contacts =>
+    message == 'Invalid request body' ||
+        message.startsWith('Invalid request body: '),
+  _ => false,
+};
 
 /// The signed upload itself is separate from Drive's API requests.
 class _TransferClient extends http.BaseClient {

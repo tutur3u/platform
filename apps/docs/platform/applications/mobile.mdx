@@ -246,10 +246,12 @@ originals remain unchanged. Deleting a record on either side does not delete
 the other copy. This is a one-way copy, with no background synchronization.
 
 A pending account edit or lost connectivity can prevent a copy. Retry after
-reconnecting or resolving pending changes. If a single create request fails
-validation with HTTP 400 and no earlier attempt is unresolved, the app
-reports that no copy was created. Check
-the record and destination and select it again to retry. An edited record
+reconnecting or resolving pending changes. The app recognizes specific
+pre-write validation errors for article drafts, documents and contacts.
+If there is no earlier unresolved attempt, check the record and destination
+and select it again to retry. Check your calendar before retrying an event.
+A connected calendar can already contain the event even after an HTTP 400.
+Unrecognized errors also require checking the destination. An edited record
 still requires confirmation for a separate copy. If the outcome is uncertain,
 including a failed upload or finalization in a multi-step Drive copy,
 check the destination first. Mark a copy found, or confirm it is missing and

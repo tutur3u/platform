@@ -91,13 +91,16 @@ void main() {
         expect(request.uri.path, CmsEndpoints.entries('ws'));
         final body = await utf8.decoder.bind(request).join();
         requests.add(jsonDecode(body) as Map<String, dynamic>);
-        final status = [400, 201, 500][requests.length - 1];
+        final status = [400, 201, 500, 400, 400][requests.length - 1];
         request.response
           ..statusCode = status
           ..headers.contentType = ContentType.json
-          ..write(
-            status == 201 ? '{"id":"created"}' : '{"error":"Invalid payload"}',
-          );
+          ..write(switch (requests.length) {
+            2 => '{"id":"created"}',
+            4 => '',
+            5 => '{"error":"Unknown outcome"}',
+            _ => '{"error":"Invalid payload"}',
+          });
         await request.response.close();
       });
       final socket = IOClient(_Loopback().createHttpClient(null));
@@ -136,7 +139,14 @@ void main() {
       expect(await sync.copy(next, target: target), GuestSyncState.review);
       expect(await sync.copy(next, target: target), GuestSyncState.review);
       expect(sync.wasRejected(next), isFalse);
-      expect(requests, hasLength(3));
+      for (final id in ['empty', 'unknown']) {
+        await store.put('cms', id, {'title': 'Uncertain'});
+        final item = GuestRecord(LibraryKind.cms, store.entry('cms', id)!);
+        expect(await sync.copy(item, target: target), GuestSyncState.review);
+        expect(await sync.copy(item, target: target), GuestSyncState.review);
+        expect(sync.wasRejected(item), isFalse);
+      }
+      expect(requests, hasLength(5));
       expect(store.entry('cms', 'one'), row.data);
       expect(await queue.listPending(), isEmpty);
     },

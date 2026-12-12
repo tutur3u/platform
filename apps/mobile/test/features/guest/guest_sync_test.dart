@@ -253,6 +253,21 @@ void main() {
     );
   }
 
+  test('Calendar may already have written to a provider on HTTP 400', () async {
+    final row = await save(GuestProduct.calendar);
+    final sync = session(
+      deliver: (attempt) async {
+        attempt.beforeDispatch();
+        sent.add(attempt.operation);
+        throw const GuestCreateRejected();
+      },
+    );
+    expect(await sync.copy(row), GuestSyncState.review);
+    await restart();
+    expect(await session().copy(row), GuestSyncState.review);
+    expect(sent, hasLength(1));
+  });
+
   test('Drive keeps review even when the final request is rejected', () async {
     final row = await save(LibraryKind.drive);
     final sync = session(
