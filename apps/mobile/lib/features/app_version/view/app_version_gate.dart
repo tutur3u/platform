@@ -22,6 +22,14 @@ class AppVersionGate extends StatefulWidget {
 
 class _AppVersionGateState extends State<AppVersionGate> {
   bool _dialogOpen = false;
+  late bool _startup;
+
+  @override
+  void initState() {
+    super.initState();
+    // A gate mounted after guest entry must never reclaim startup.
+    _startup = !WidgetsBinding.instance.firstFrameRasterized;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +65,9 @@ class _AppVersionGateState extends State<AppVersionGate> {
             return _RequiredUpdateScreen(versionState: state);
           }
 
-          return DesktopUpdateGate(child: widget.child);
+          final startup = _startup;
+          _startup = false;
+          return DesktopUpdateGate(startup: startup, child: widget.child);
         },
       ),
     );

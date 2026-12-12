@@ -3492,10 +3492,34 @@ class AppLocalizationsVi extends AppLocalizations {
   String get dashboardUpcomingMeetings => 'Cuộc họp sắp tới';
 
   @override
+  String get desktopUpdateAutoDownload => 'Tự động tải bản cập nhật';
+
+  @override
+  String get desktopUpdateAutoInstall => 'Tự động cài khi mở ứng dụng';
+
+  @override
   String get desktopUpdateCancel => 'Hủy lịch cập nhật';
 
   @override
+  String get desktopUpdateCheck => 'Kiểm tra và tải bản cập nhật';
+
+  @override
+  String get desktopUpdateCheckFailed => 'Không thể kiểm tra hoặc tải bản cập nhật. Hãy thử lại sau.';
+
+  @override
+  String get desktopUpdateChecking => 'Đang kiểm tra bản cập nhật…';
+
+  @override
+  String get desktopUpdateContinue => 'Tiếp tục mà không cài đặt';
+
+  @override
+  String get desktopUpdateCurrent => 'Bạn đang dùng phiên bản Tuturuuu mới nhất.';
+
+  @override
   String get desktopUpdateDismiss => 'Ẩn thông báo cập nhật';
+
+  @override
+  String get desktopUpdateDownloading => 'Đang tải bản cập nhật…';
 
   @override
   String get desktopUpdateFailed => 'Không thể cài đặt bản cập nhật. Bạn vẫn có thể dùng phiên bản hiện tại.';
@@ -3504,10 +3528,19 @@ class AppLocalizationsVi extends AppLocalizations {
   String get desktopUpdateInstall => 'Cài đặt và khởi động lại';
 
   @override
+  String get desktopUpdateInstalling => 'Đang cài đặt bản cập nhật…';
+
+  @override
   String get desktopUpdateManual => 'Tải xuống thủ công';
 
   @override
   String get desktopUpdateNextLaunch => 'Cài đặt vào lần mở tiếp theo';
+
+  @override
+  String get desktopUpdateOffline => 'Kết nối lại mạng để kiểm tra bản cập nhật.';
+
+  @override
+  String get desktopUpdatePermission => 'Hệ thống có thể yêu cầu cấp quyền.';
 
   @override
   String desktopUpdateReady(String version) {
@@ -3515,7 +3548,19 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
-  String get desktopUpdateScheduled => 'Bản cập nhật sẽ được cài đặt vào lần mở Tuturuuu tiếp theo.';
+  String get desktopUpdateSaveFailed => 'Không thể lưu tùy chọn cập nhật. Hãy thử lại.';
+
+  @override
+  String get desktopUpdateScheduled => 'Đã lên lịch cập nhật cho lần mở ứng dụng tiếp theo.';
+
+  @override
+  String get desktopUpdateTitle => 'Cập nhật ứng dụng máy tính';
+
+  @override
+  String get desktopUpdateUnsigned => 'Bạn cần cài đặt thủ công các bản cập nhật Windows chưa ký.';
+
+  @override
+  String get desktopUpdateWindowsManual => 'Windows không thể xác minh nhà phát hành. Hãy kiểm tra bản phát hành trước khi cài đặt thủ công.';
 
   @override
   String get deviceMfaActionFailed => 'Không thể hoàn tất bước này';

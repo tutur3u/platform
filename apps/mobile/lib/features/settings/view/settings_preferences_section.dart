@@ -101,6 +101,12 @@ class _PreferencesSection extends StatelessWidget {
           const LinkBrowserSettingsTile(),
         ],
       ),
+      if (DesktopUpdateSettings.available(context))
+        (
+          'desktop-updates',
+          l10n.desktopUpdateTitle,
+          [const DesktopUpdateSettings()],
+        ),
       if (canOpenMastermind && userId != null)
         (
           'mastermind-alerts',

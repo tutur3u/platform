@@ -3507,10 +3507,34 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashboardUpcomingMeetings => 'Upcoming meetings';
 
   @override
+  String get desktopUpdateAutoDownload => 'Download updates automatically';
+
+  @override
+  String get desktopUpdateAutoInstall => 'Install automatically at startup';
+
+  @override
   String get desktopUpdateCancel => 'Cancel scheduled update';
 
   @override
+  String get desktopUpdateCheck => 'Check and download updates';
+
+  @override
+  String get desktopUpdateCheckFailed => 'Couldn’t check or download updates. Try again later.';
+
+  @override
+  String get desktopUpdateChecking => 'Checking for updates…';
+
+  @override
+  String get desktopUpdateContinue => 'Continue without installing';
+
+  @override
+  String get desktopUpdateCurrent => 'Tuturuuu is up to date.';
+
+  @override
   String get desktopUpdateDismiss => 'Dismiss update';
+
+  @override
+  String get desktopUpdateDownloading => 'Downloading update…';
 
   @override
   String get desktopUpdateFailed => 'Update could not be installed. Your current version is still available.';
@@ -3519,10 +3543,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopUpdateInstall => 'Install and restart';
 
   @override
+  String get desktopUpdateInstalling => 'Installing update…';
+
+  @override
   String get desktopUpdateManual => 'Download manually';
 
   @override
   String get desktopUpdateNextLaunch => 'Install on next launch';
+
+  @override
+  String get desktopUpdateOffline => 'Reconnect to check for updates.';
+
+  @override
+  String get desktopUpdatePermission => 'Your system may ask for permission.';
 
   @override
   String desktopUpdateReady(String version) {
@@ -3530,7 +3563,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get desktopUpdateScheduled => 'This update will install the next time you open Tuturuuu.';
+  String get desktopUpdateSaveFailed => 'Couldn’t save update preferences. Try again.';
+
+  @override
+  String get desktopUpdateScheduled => 'Update scheduled for the next startup.';
+
+  @override
+  String get desktopUpdateTitle => 'Desktop updates';
+
+  @override
+  String get desktopUpdateUnsigned => 'Unsigned Windows updates require manual installation.';
+
+  @override
+  String get desktopUpdateWindowsManual => 'Windows couldn’t verify the publisher. Check the release before installing manually.';
 
   @override
   String get deviceMfaActionFailed => 'Could not finish this step';

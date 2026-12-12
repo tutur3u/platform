@@ -101,6 +101,18 @@ mixin _SettingsPageSearch on State<_SettingsView>, _SettingsPageActions {
     final general = l10n.settingsGeneralGroup;
     final support = l10n.settingsSupportGroup;
     return [
+      if (DesktopUpdateSettings.available(context))
+        jump(
+          'desktop-updates',
+          LucideIcons.monitorDown,
+          l10n.desktopUpdateTitle,
+          'desktop-updates',
+          l10n.desktopUpdateTitle,
+          terms: [
+            l10n.desktopUpdateAutoDownload,
+            l10n.desktopUpdateAutoInstall,
+          ],
+        ),
       jump(
         'push-notifications',
         LucideIcons.bellRing,

@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/layout/layout.dart';
+import 'package:mobile/core/ui/components/app_loading_indicator.dart';
 import 'package:mobile/core/widgets/shadcn_flutter_compat.dart' as shad;
+import 'package:mobile/features/auth/cubit/auth_cubit.dart';
+import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/desktop_update/desktop_installer.dart';
-import 'package:mobile/features/desktop_update/desktop_release.dart';
+import 'package:mobile/features/desktop_update/desktop_update_controller.dart';
 import 'package:mobile/features/desktop_update/desktop_update_repository.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -15,210 +20,318 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const _releaseRun = String.fromEnvironment('DESKTOP_RELEASE_RUN_ID');
-// Store builds (Mac App Store, Microsoft Store) update through their store.
 const _storeChannel = bool.fromEnvironment('DESKTOP_STORE_CHANNEL');
-const bool _updaterEnabled = _releaseRun != '' && !_storeChannel;
-const _pendingKey = 'desktop_update_install_on_launch';
 
-/// Enabled only in a desktop release built by the publishing workflow. Checking
-/// and downloading never block startup or use an account session/token.
-class DesktopUpdateGate extends StatefulWidget {
-  const DesktopUpdateGate({required this.child, super.key});
+bool desktopUpdatesEnabled({
+  required String platform,
+  required String run,
+  required bool store,
+}) =>
+    !store &&
+    run.isNotEmpty &&
+    const {'macos', 'linux', 'windows'}.contains(platform);
+
+class DesktopUpdateGate extends StatelessWidget {
+  const DesktopUpdateGate({
+    required this.child,
+    this.startup = false,
+    super.key,
+  });
+
   final Widget child;
+  final bool startup;
 
   @override
-  State<DesktopUpdateGate> createState() => _DesktopUpdateGateState();
+  Widget build(BuildContext context) {
+    if (kIsWeb ||
+        !desktopUpdatesEnabled(
+          platform: Platform.operatingSystem,
+          run: _releaseRun,
+          store: _storeChannel,
+        )) {
+      return child;
+    }
+    final signedIn = context.select<AuthCubit?, bool>(
+      (auth) =>
+          auth?.state.status == AuthStatus.authenticated &&
+          auth?.state.user?.isAnonymous == false,
+    );
+    return DesktopUpdateHost(
+      signedIn: signedIn,
+      startup: startup,
+      create: _create,
+      child: child,
+    );
+  }
+
+  static Future<DesktopUpdateController> _create({
+    required bool startup,
+  }) async {
+    final support = await getApplicationSupportDirectory();
+    final installed = await PackageInfo.fromPlatform();
+    final preferences = await SharedPreferences.getInstance();
+    return DesktopUpdateController(
+      repository: DesktopUpdateRepository(
+        directory: Directory('${support.path}/desktop-updates'),
+      ),
+      installer: DesktopInstaller(),
+      platform: Platform.operatingSystem,
+      version: installed.version,
+      run: _releaseRun,
+      legacyPending: preferences.getString('desktop_update_install_on_launch'),
+      startup: startup,
+      online: () async => (await Connectivity().checkConnectivity()).any(
+        (value) => value != ConnectivityResult.none,
+      ),
+    );
+  }
 }
 
-class _DesktopUpdateGateState extends State<DesktopUpdateGate> {
-  DesktopUpdateRepository? _repository;
-  DesktopRelease? _release;
+class DesktopUpdateScope extends InheritedNotifier<DesktopUpdateController> {
+  const DesktopUpdateScope({required super.child, super.notifier, super.key});
+
+  static DesktopUpdateController? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<DesktopUpdateScope>()
+      ?.notifier;
+}
+
+class DesktopUpdateHost extends StatefulWidget {
+  const DesktopUpdateHost({
+    required this.child,
+    required this.signedIn,
+    required this.startup,
+    required this.create,
+    super.key,
+  });
+
+  final Widget child;
+  final bool signedIn;
+  final bool startup;
+  final Future<DesktopUpdateController> Function({required bool startup})
+  create;
+
+  @override
+  State<DesktopUpdateHost> createState() => _DesktopUpdateHostState();
+}
+
+class _DesktopUpdateHostState extends State<DesktopUpdateHost> {
+  DesktopUpdateController? _controller;
   Timer? _timer;
-  bool _busy = false;
-  bool _scheduled = false;
-  bool _failed = false;
-  String? _dismissed;
+  Timer? _deadline;
+  int _generation = 0;
+  bool _waiting = false;
 
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb &&
-        _updaterEnabled &&
-        (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
-      unawaited(_check(firstLaunch: true));
-      _timer = Timer.periodic(
-        const Duration(hours: 6),
-        (_) => unawaited(_check()),
-      );
-    }
-  }
-
-  Future<void> _check({bool firstLaunch = false}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final support = await getApplicationSupportDirectory();
-      if (!mounted) return;
-      final repository = _repository ??= DesktopUpdateRepository(
-        directory: Directory('${support.path}/desktop-updates'),
-      );
-      final platform = Platform.isMacOS ? 'macos' : Platform.operatingSystem;
-      final release = await repository.latest(platform);
-      final installed = await PackageInfo.fromPlatform();
-      if (release == null ||
-          !release.newerThan(installed.version, _releaseRun)) {
-        return;
-      }
-      await repository.download(release);
-      if (!mounted) return;
-      final preferences = await SharedPreferences.getInstance();
-      final scheduled = preferences.getString(_pendingKey) == release.tag;
-      if (!mounted) return;
-      setState(() {
-        _release = release;
-        _scheduled = scheduled;
-        _failed = false;
-      });
-      if (firstLaunch && scheduled) {
-        _busy = false;
-        await _install();
-      }
-    } on Object {
-      // Offline/rate-limited checks are retried later without interrupting work.
-      // An already visible update retains its retry control.
-      if (mounted && _release != null) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _install() async {
-    final release = _release;
-    final repository = _repository;
-    if (_busy || release == null || repository == null) return;
-    setState(() {
-      _busy = true;
-      _failed = false;
-    });
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      // A failed or cancelled installer must not loop on every startup.
-      await preferences.remove(_pendingKey);
-      if (!mounted) return;
-      await DesktopInstaller().install(release, repository);
-    } on Object {
-      if (mounted) {
-        setState(() {
-          _failed = true;
-          _scheduled = false;
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _schedule() async {
-    final release = _release;
-    if (_busy || release == null) return;
-    final next = !_scheduled;
-    setState(() => _busy = true);
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      if (next) {
-        await preferences.setString(_pendingKey, release.tag);
-      } else {
-        await preferences.remove(_pendingKey);
-      }
-      if (mounted) {
-        setState(() {
-          _scheduled = next;
-          _failed = false;
-        });
-      }
-    } on Object {
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    if (widget.signedIn) {
+      _waiting = widget.startup;
+      if (_waiting) _deadline = Timer(const Duration(seconds: 5), _continue);
+      _start();
     }
   }
 
   @override
-  void dispose() {
+  void didUpdateWidget(DesktopUpdateHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.signedIn == widget.signedIn) return;
+    // An OS handoff cannot be cancelled by signing out. Keep the workspace
+    // closed until the installer exits or returns control after a failure.
+    if (_controller?.installing ?? false) return;
+    _stop();
+    if (widget.signedIn) _start();
+  }
+
+  void _start() {
+    unawaited(_check());
+    _timer = Timer.periodic(
+      const Duration(hours: 6),
+      (_) => unawaited(_check()),
+    );
+  }
+
+  Future<void> _check() async {
+    final generation = _generation;
+    try {
+      final controller = _controller ?? await widget.create(startup: _waiting);
+      if (!mounted || generation != _generation) {
+        controller.dispose();
+        return;
+      }
+      if (!_waiting) controller.continueStartup();
+      if (_controller == null) {
+        _controller = controller..addListener(_changed);
+        _changed();
+      }
+      await controller.check();
+    } on Object {
+      // Failure to read platform storage must never block access to the app.
+      if (mounted && generation == _generation) _continue();
+    }
+  }
+
+  void _changed() {
+    final controller = _controller!;
+    if (!widget.signedIn && !controller.installing) {
+      scheduleMicrotask(() {
+        if (mounted && !widget.signedIn && controller == _controller) {
+          setState(_stop);
+        }
+      });
+      return;
+    }
+    if (!controller.startup || controller.installing) _deadline?.cancel();
+    setState(() => _waiting = controller.startup);
+  }
+
+  void _continue() {
+    if (_controller?.installing ?? false) return;
+    _controller?.continueStartup();
+    if (_waiting) setState(() => _waiting = false);
+  }
+
+  void _stop() {
+    _generation++;
     _timer?.cancel();
-    _repository?.close();
+    _deadline?.cancel();
+    _controller?.dispose();
+    _controller = null;
+    _waiting = false;
+  }
+
+  @override
+  void dispose() {
+    _stop();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final release = _release;
-    if (!_updaterEnabled ||
-        kIsWeb ||
-        !(Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
-      return widget.child;
-    }
-    final l10n = context.l10n;
-    return Column(
-      children: [
-        if (release != null && release.tag != _dismissed)
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.sm,
+    final controller = _controller;
+    final installing = controller?.installing ?? false;
+    if (_waiting) {
+      return Material(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const AppLoadingIndicator(),
+              Text(
+                installing
+                    ? context.l10n.desktopUpdateInstalling
+                    : context.l10n.desktopUpdateChecking,
               ),
-              child: Wrap(
-                spacing: AppSpacing.md,
-                runSpacing: AppSpacing.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    _failed
-                        ? l10n.desktopUpdateFailed
-                        : _scheduled
-                        ? l10n.desktopUpdateScheduled
-                        : l10n.desktopUpdateReady(release.version),
-                  ),
-                  shad.PrimaryButton(
-                    onPressed: _busy ? null : _install,
-                    child: Text(l10n.desktopUpdateInstall),
-                  ),
-                  shad.OutlineButton(
-                    onPressed: _busy ? null : _schedule,
-                    child: Text(
-                      _scheduled
-                          ? l10n.desktopUpdateCancel
-                          : l10n.desktopUpdateNextLaunch,
-                    ),
-                  ),
-                  if (_failed)
-                    shad.OutlineButton(
-                      onPressed: () => launchUrl(
-                        Uri.parse('https://tuturuuu.com/download'),
-                        mode: LaunchMode.externalApplication,
-                      ),
-                      child: Text(l10n.desktopUpdateManual),
-                    ),
-                  Semantics(
-                    label: l10n.desktopUpdateDismiss,
-                    child: IconButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _dismissed = release.tag),
-                      icon: const Icon(Icons.close),
-                    ),
-                  ),
-                ],
+              if (!installing)
+                shad.OutlineButton(
+                  onPressed: _continue,
+                  child: Text(context.l10n.desktopUpdateContinue),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return DesktopUpdateScope(
+      notifier: controller,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              if (controller != null && controller.showBanner)
+                _UpdateBanner(controller),
+              Expanded(
+                key: const ValueKey('desktop-update-content'),
+                child: ExcludeFocus(excluding: installing, child: widget.child),
+              ),
+            ],
+          ),
+          if (installing) ...[
+            const ModalBarrier(dismissible: false),
+            Center(
+              child: Material(
+                child: Text(context.l10n.desktopUpdateInstalling),
               ),
             ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner(this.controller);
+
+  final DesktopUpdateController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final update = controller;
+    final release = update.ready;
+    final message = switch (update.status) {
+      DesktopUpdateStatus.manual => l10n.desktopUpdateWindowsManual,
+      DesktopUpdateStatus.installFailed => l10n.desktopUpdateFailed,
+      DesktopUpdateStatus.saveFailed => l10n.desktopUpdateSaveFailed,
+      DesktopUpdateStatus.checkFailed => l10n.desktopUpdateCheckFailed,
+      _ =>
+        update.scheduled
+            ? l10n.desktopUpdateScheduled
+            : l10n.desktopUpdateReady(release!.version),
+    };
+    return Material(
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
           ),
-        Expanded(
-          key: const ValueKey('desktop-update-content'),
-          child: widget.child,
+          child: Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(message),
+              if (release != null) ...[
+                shad.PrimaryButton(
+                  onPressed: update.busy ? null : update.install,
+                  child: Text(l10n.desktopUpdateInstall),
+                ),
+                shad.OutlineButton(
+                  onPressed: update.busy ? null : update.toggleSchedule,
+                  child: Text(
+                    update.scheduled
+                        ? l10n.desktopUpdateCancel
+                        : l10n.desktopUpdateNextLaunch,
+                  ),
+                ),
+              ] else if (update.status != DesktopUpdateStatus.manual)
+                shad.PrimaryButton(
+                  onPressed: update.busy
+                      ? null
+                      : () => update.check(manual: true),
+                  child: Text(l10n.commonRetry),
+                ),
+              if (release == null ||
+                  update.status == DesktopUpdateStatus.installFailed)
+                shad.OutlineButton(
+                  onPressed: () => launchUrl(
+                    Uri.parse('https://tuturuuu.com/download'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: Text(l10n.desktopUpdateManual),
+                ),
+              IconButton(
+                tooltip: l10n.desktopUpdateDismiss,
+                onPressed: update.dismiss,
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
         ),
-      ],
+      ),
     );
   }
 }

@@ -305,6 +305,38 @@ desktop updater. Successive betas differ by version (see
 [Versions and release notes](#versions-and-release-notes)); the updater compares
 versions, and the run ID only orders legacy run-suffixed tags.
 
+On direct macOS, Linux and Windows betas, **Settings → Desktop
+updates** enables automatic downloads and installation at the next startup by
+default. These choices belong to this device. Turning off downloads also turns
+off automatic installation and cancels queued work. **Check and download
+updates** still works on demand. With downloads on and automatic installation
+off, choose **Install and restart** or schedule a single update.
+
+The updater checks public GitHub releases at signed-in launch and every six
+hours. Guest sessions and offline checks send no update requests. Downloads
+run while the app is usable. A verified package is queued by tag and SHA-256
+for a later launch. The startup screen offers **Continue without installing**
+and yields to the workspace after five seconds if verification is still in
+progress. Once the workspace opens, only an explicit install can restart it.
+Missing or damaged packages download again in the background.
+
+Before automatic handoff, the installed version must still be older and the
+cached bytes must match fresh release metadata. The five-second limit ends
+when installation starts. Complete any operating system authorization prompt.
+macOS checks Gatekeeper, bundle identity and signing team. Windows requires
+valid matching Authenticode publishers for the app and installer. Use the
+[manual Windows instructions](#install-an-unsigned-windows-beta) if verification
+fails. Linux retains [Polkit and the packaged helper](#linux-update-trust).
+Store builds receive updates exclusively through their store.
+
+The updater locks its cache and saves the attempt before handing off. Cancelling
+a schedule or installer, or restarting into the old version, leaves that release
+available for manual retry. A newer release can queue normally. Dismissing the
+banner only hides it for this session. The check action shows it again.
+Regression coverage in `apps/mobile/test/features/desktop_update/` exercises
+the cache and restart transitions with a simulated installer. Native signed
+installation, authorization, relaunch and rollback require platform acceptance.
+
 ## Versions and release notes
 
 See [Desktop Release Versioning](/build/devops/desktop-release-versioning#versions-and-release-notes)

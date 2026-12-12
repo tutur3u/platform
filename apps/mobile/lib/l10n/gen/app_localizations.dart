@@ -6673,17 +6673,65 @@ abstract class AppLocalizations {
   /// **'Upcoming meetings'**
   String get dashboardUpcomingMeetings;
 
+  /// No description provided for @desktopUpdateAutoDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download updates automatically'**
+  String get desktopUpdateAutoDownload;
+
+  /// No description provided for @desktopUpdateAutoInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install automatically at startup'**
+  String get desktopUpdateAutoInstall;
+
   /// No description provided for @desktopUpdateCancel.
   ///
   /// In en, this message translates to:
   /// **'Cancel scheduled update'**
   String get desktopUpdateCancel;
 
+  /// No description provided for @desktopUpdateCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check and download updates'**
+  String get desktopUpdateCheck;
+
+  /// No description provided for @desktopUpdateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t check or download updates. Try again later.'**
+  String get desktopUpdateCheckFailed;
+
+  /// No description provided for @desktopUpdateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get desktopUpdateChecking;
+
+  /// No description provided for @desktopUpdateContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without installing'**
+  String get desktopUpdateContinue;
+
+  /// No description provided for @desktopUpdateCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tuturuuu is up to date.'**
+  String get desktopUpdateCurrent;
+
   /// No description provided for @desktopUpdateDismiss.
   ///
   /// In en, this message translates to:
   /// **'Dismiss update'**
   String get desktopUpdateDismiss;
+
+  /// No description provided for @desktopUpdateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading update…'**
+  String get desktopUpdateDownloading;
 
   /// No description provided for @desktopUpdateFailed.
   ///
@@ -6697,6 +6745,12 @@ abstract class AppLocalizations {
   /// **'Install and restart'**
   String get desktopUpdateInstall;
 
+  /// No description provided for @desktopUpdateInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing update…'**
+  String get desktopUpdateInstalling;
+
   /// No description provided for @desktopUpdateManual.
   ///
   /// In en, this message translates to:
@@ -6709,17 +6763,53 @@ abstract class AppLocalizations {
   /// **'Install on next launch'**
   String get desktopUpdateNextLaunch;
 
+  /// No description provided for @desktopUpdateOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect to check for updates.'**
+  String get desktopUpdateOffline;
+
+  /// No description provided for @desktopUpdatePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Your system may ask for permission.'**
+  String get desktopUpdatePermission;
+
   /// No description provided for @desktopUpdateReady.
   ///
   /// In en, this message translates to:
   /// **'Tuturuuu {version} is ready to install.'**
   String desktopUpdateReady(String version);
 
+  /// No description provided for @desktopUpdateSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save update preferences. Try again.'**
+  String get desktopUpdateSaveFailed;
+
   /// No description provided for @desktopUpdateScheduled.
   ///
   /// In en, this message translates to:
-  /// **'This update will install the next time you open Tuturuuu.'**
+  /// **'Update scheduled for the next startup.'**
   String get desktopUpdateScheduled;
+
+  /// No description provided for @desktopUpdateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop updates'**
+  String get desktopUpdateTitle;
+
+  /// No description provided for @desktopUpdateUnsigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsigned Windows updates require manual installation.'**
+  String get desktopUpdateUnsigned;
+
+  /// No description provided for @desktopUpdateWindowsManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows couldn’t verify the publisher. Check the release before installing manually.'**
+  String get desktopUpdateWindowsManual;
 
   /// No description provided for @deviceMfaActionFailed.
   ///

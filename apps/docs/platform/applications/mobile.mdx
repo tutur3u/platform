@@ -442,6 +442,15 @@ installation details and a SHA-256 checksum. A platform without an available
 installer shows **Coming soon**, and the web app remains available. The download
 states are covered by `build-download-options.test.ts` in the Web download route.
 
+Direct desktop betas default to automatic downloads and installation at the
+next signed-in startup. **Settings → Desktop updates** controls
+both choices on this device. Guest and offline sessions skip background update
+requests. Updates never restart an open workspace automatically. Operating
+system approval still applies, unsigned Windows installers stay manual, and
+store builds update through their store. See the
+[desktop update guide](/build/devops/desktop-beta-distribution#automatic-desktop-updates)
+and `desktop_update_controller_test.dart` for scheduling and retry behavior.
+
 The 2026-10-22 policy permits unsigned Windows
 direct-download installers when both signing secrets are absent. The download
 page and release notes disclose SmartScreen warnings and checksum verification.

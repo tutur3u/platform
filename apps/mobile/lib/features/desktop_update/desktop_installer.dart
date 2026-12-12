@@ -4,8 +4,7 @@ import 'package:mobile/features/desktop_update/desktop_macos_installer.dart';
 import 'package:mobile/features/desktop_update/desktop_release.dart';
 import 'package:mobile/features/desktop_update/desktop_update_repository.dart';
 
-/// Called only after an explicit install choice (including saved next-launch
-/// consent). OS errors leave the running app available for retry.
+/// OS errors leave the running app available for retry.
 class DesktopInstaller {
   Future<void> install(
     DesktopRelease release,
@@ -42,7 +41,22 @@ class DesktopInstaller {
     exit(0);
   }
 
-  Future<void> _installWindows(File file, String digest) async {
+  // Never offer in-app installation for an unsigned Windows beta. Repeat
+  // this check at handoff even if the package passed during download.
+  Future<bool> supportsInstall(
+    DesktopRelease release,
+    DesktopUpdateRepository repository,
+  ) async {
+    if (!Platform.isWindows) return true;
+    try {
+      await _verifyWindows(repository.package(release), release.digest);
+      return true;
+    } on IOException {
+      return false;
+    }
+  }
+
+  Future<File> _verifyWindows(File file, String digest) async {
     final script = File('${file.parent.path}/install-update.ps1');
     await script.writeAsString(_windowsScript, flush: true);
     // Verification before quitting keeps an invalid installer from terminating
@@ -62,6 +76,11 @@ class DesktopInstaller {
     if (verified.exitCode != 0) {
       throw const FileSystemException('Installer signature invalid');
     }
+    return script;
+  }
+
+  Future<void> _installWindows(File file, String digest) async {
+    final script = await _verifyWindows(file, digest);
     await Process.start('powershell.exe', [
       '-NoProfile',
       '-NonInteractive',
@@ -93,7 +112,7 @@ Wait-Process -Id $ParentProcess -ErrorAction SilentlyContinue
 try {
 Verify-Update
 $directory = [System.IO.Path]::GetDirectoryName($Executable)
-$arguments = @('/SILENT','/NORESTART','/CLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS', ('/DIR="' + $directory + '"'))
+$arguments = @('/SILENT','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS', ('/DIR="' + $directory + '"'))
 $install = Start-Process -FilePath $Package -ArgumentList $arguments -Wait -PassThru
 if ($install.ExitCode -ne 0) { throw 'Install failed' }
 } finally {
