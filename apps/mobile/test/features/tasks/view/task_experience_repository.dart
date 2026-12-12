@@ -138,6 +138,19 @@ class TaskExperienceRepository extends TaskRepository {
   final creates = <TaskBoardTask>[];
   final openedBoards = <String>[];
   Future<void>? delayMine;
+  bool rejectUpdates = false;
+  final updates =
+      <
+        ({
+          String workspace,
+          String id,
+          String? name,
+          String? priority,
+          bool clearPriority,
+          bool clearDue,
+          DateTime? due,
+        })
+      >[];
 
   static const List<TaskBoardList> _lists = [
     demoQueue,
@@ -314,13 +327,30 @@ class TaskExperienceRepository extends TaskRepository {
     bool clearStartDate = false,
     bool clearEndDate = false,
     bool clearEstimationPoints = false,
-  }) async => _tasks[taskId] = _tasks[taskId]!.copyWith(
-    name: name,
-    priority: priority,
-    startDate: startDate,
-    endDate: endDate,
-    completed: completed,
-  );
+  }) async {
+    updates.add((
+      workspace: wsId,
+      id: taskId,
+      name: name,
+      priority: priority,
+      clearPriority: clearPriority,
+      clearDue: clearEndDate,
+      due: endDate,
+    ));
+    if (rejectUpdates) throw Exception('Fixture update rejected');
+    final updated = _tasks[taskId]!.copyWith(
+      name: name,
+      priority: priority,
+      startDate: startDate,
+      endDate: endDate,
+      completed: completed,
+    );
+    return _tasks[taskId] = TaskBoardTask.fromJson({
+      ...updated.toJson(),
+      if (clearEndDate) 'end_date': null,
+      if (clearPriority) 'priority': null,
+    });
+  }
 
   @override
   Future<TaskBoardTask> createBoardTask({

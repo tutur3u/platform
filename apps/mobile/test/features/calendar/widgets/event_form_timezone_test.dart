@@ -8,6 +8,47 @@ import 'package:mobile/features/calendar/widgets/event_form_sheet.dart';
 import '../../../helpers/helpers.dart';
 
 void main() {
+  testWidgets('all-day and overnight drafts retain independent ranges', (
+    tester,
+  ) async {
+    Map<String, dynamic>? saved;
+    await tester.pumpApp(
+      Builder(
+        builder: (context) => Material(
+          child: TextButton(
+            onPressed: () async {
+              saved = await showEventFormSheet(
+                context,
+                isCurrentScope: () => true,
+                timezone: 'UTC',
+                initialStartTime: calendarDate(2027, 2, 6, 23, 30),
+              );
+            },
+            child: const Text('Open editor'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Overnight');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    final toggle = find.byType(AppSwitch);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Feb 6, 2027'), findsNWidgets(2));
+    expect(find.text('Feb 7, 2027'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Feb 7, 2027'), findsOneWidget);
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(saved?['startAt'], DateTime.utc(2027, 2, 6, 23, 30));
+    expect(saved?['endAt'], DateTime.utc(2027, 2, 7, 0, 30));
+  });
   for (final missingEventTime in [false, true]) {
     testWidgets('fallback now uses explicit editor zone: $missingEventTime', (
       tester,

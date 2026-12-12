@@ -99,6 +99,75 @@ void main() {
     );
   }
 
+  testWidgets('search keeps the status filter and retries the same page', (
+    tester,
+  ) async {
+    final repo = _FakeTaskBoardsRepository();
+    final pages = <int>[];
+    when(
+      () => repo.getTaskBoards(
+        any(),
+        page: any(named: 'page'),
+        pageSize: any(named: 'pageSize'),
+        status: any(named: 'status'),
+      ),
+    ).thenAnswer((call) async {
+      final page = call.namedArguments[#page] as int;
+      pages.add(page);
+      if (pages.length == 2) throw Exception('Offline');
+      return model.TaskBoardsPage(
+        boards: page == 1
+            ? [
+                _board('1', 'Website'),
+                _board('2', 'Sprint archive', archivedAt: DateTime(2026)),
+              ]
+            : [_board('3', 'Sprint planning')],
+        totalCount: 3,
+        page: page,
+        pageSize: 2,
+      );
+    });
+    final handle = await pumpBoards(tester, repository: repo);
+    final l10n = screenL10n(tester);
+    handle.chromeActions.state
+        .resolveForLocation(Routes.taskBoards)
+        .singleWhere((action) => action.id == 'task-boards-search')
+        .onPressed!();
+    await pumpScreenFrames(tester);
+    final field = find.byType(EditableText);
+    await tester.enterText(field, '  SPRINT ');
+    await pumpScreenFrames(tester);
+    expect(find.text('Website'), findsNothing);
+    expect(find.text('Sprint archive'), findsNothing);
+    await tester.tap(find.text(l10n.commonLoadMore));
+    await pumpScreenFrames(tester);
+    expect(find.text(l10n.taskBoardsLoadError), findsOneWidget);
+    await tester.tap(find.text(l10n.commonRetry));
+    await pumpScreenFrames(tester);
+    expect(pages, [1, 2, 2]);
+    expect(find.text('Sprint planning'), findsOneWidget);
+    await tester.enterText(field, 'absent');
+    await pumpScreenFrames(tester);
+    expect(find.text(l10n.commonNoSearchResults), findsOneWidget);
+    await tester.tap(find.text(l10n.commonClearSearch));
+    await pumpScreenFrames(tester);
+    expect(find.text('Website'), findsOneWidget);
+    expect(find.text('Sprint archive'), findsNothing);
+    handle.chromeActions.state
+        .resolveForLocation(Routes.taskBoards)
+        .singleWhere((action) => action.id == 'task-boards-sort')
+        .onPressed!();
+    await pumpScreenFrames(tester);
+    await tester.tap(find.text(l10n.taskBoardsSortNameAsc));
+    await pumpScreenFrames(tester);
+    expect(
+      tester.getTopLeft(find.text('Sprint planning')).dy,
+      lessThan(tester.getTopLeft(find.text('Website')).dy),
+    );
+    expect(pages, [1, 2, 2]);
+    expectNoLayoutOrFrameworkErrors(tester);
+  });
+
   testWidgets('covers loading, error with retry recovery, empty and data', (
     tester,
   ) async {

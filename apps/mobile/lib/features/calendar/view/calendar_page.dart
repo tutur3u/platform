@@ -23,6 +23,7 @@ import 'package:mobile/data/repositories/calendar_series_repository.dart';
 import 'package:mobile/features/calendar/cubit/calendar_cubit.dart';
 import 'package:mobile/features/calendar/cubit/calendar_series_cubit.dart';
 import 'package:mobile/features/calendar/utils/calendar_date_time.dart';
+import 'package:mobile/features/calendar/utils/calendar_event_draft.dart';
 import 'package:mobile/features/calendar/utils/calendar_recurrence_draft.dart';
 import 'package:mobile/features/calendar/view/calendar_timezone_listener.dart';
 import 'package:mobile/features/calendar/widgets/agenda_view.dart';
@@ -30,6 +31,7 @@ import 'package:mobile/features/calendar/widgets/calendar_connections_sheet.dart
 import 'package:mobile/features/calendar/widgets/calendar_day_panel.dart';
 import 'package:mobile/features/calendar/widgets/calendar_mini_month.dart';
 import 'package:mobile/features/calendar/widgets/calendar_minute_clock.dart';
+import 'package:mobile/features/calendar/widgets/calendar_search_results.dart';
 import 'package:mobile/features/calendar/widgets/calendar_zoom_sheet.dart';
 import 'package:mobile/features/calendar/widgets/event_detail_sheet.dart';
 import 'package:mobile/features/calendar/widgets/event_form_sheet.dart';
@@ -131,7 +133,14 @@ class _CalendarView extends StatefulWidget {
 
 class _CalendarViewState extends State<_CalendarView> {
   late final AppLifecycleListener _lifecycle;
+  final _search = TextEditingController();
+  bool _searching = false;
   int _resetGeneration = 0;
+
+  void _closeSearch() {
+    _search.clear();
+    setState(() => _searching = false);
+  }
 
   void _advanceResetGeneration() => setState(() => _resetGeneration++);
 
@@ -173,6 +182,7 @@ class _CalendarViewState extends State<_CalendarView> {
   Future<void> _openInitialEvent(String eventId) async {
     final wsId = context.read<WorkspaceCubit>().state.currentWorkspace?.id;
     if (wsId == null) return;
+    final actor = currentCacheUserId();
     final repository = widget.repositoryFactory?.call() ?? CalendarRepository();
     CalendarEvent? event;
     try {
@@ -182,7 +192,12 @@ class _CalendarViewState extends State<_CalendarView> {
     } finally {
       repository.dispose();
     }
-    if (!mounted || widget.initialEventId != eventId) return;
+    if (!mounted ||
+        widget.initialEventId != eventId ||
+        context.read<WorkspaceCubit>().state.currentWorkspace?.id != wsId ||
+        currentCacheUserId() != actor) {
+      return;
+    }
     if (event == null) {
       shad.showToast(
         context: Navigator.of(context, rootNavigator: true).context,
@@ -223,6 +238,7 @@ class _CalendarViewState extends State<_CalendarView> {
 
   @override
   void dispose() {
+    _search.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -310,6 +326,18 @@ class _CalendarViewState extends State<_CalendarView> {
                     Routes.calendarEventDetailPath(eventId),
                 },
                 actions: [
+                  ShellActionSpec.search(
+                    id: 'calendar-search',
+                    active: _searching,
+                    controller: _search,
+                    searchHint: l10n.calendarSearchEvents,
+                    tooltip: l10n.calendarSearchEvents,
+                    onPressed: _searching
+                        ? _closeSearch
+                        : () => setState(() => _searching = true),
+                    onCloseSearch: _closeSearch,
+                    onSearchChanged: (_) => setState(() {}),
+                  ),
                   ShellActionSpec(
                     id: 'calendar-create',
                     inDock: true,
@@ -373,6 +401,7 @@ class _CalendarViewState extends State<_CalendarView> {
             listenWhen: (prev, curr) =>
                 prev.currentWorkspace?.id != curr.currentWorkspace?.id,
             listener: (context, state) {
+              if (_searching) _closeSearch();
               final wsId = state.currentWorkspace?.id;
               if (wsId != null) {
                 unawaited(context.read<CalendarCubit>().loadEvents(wsId));

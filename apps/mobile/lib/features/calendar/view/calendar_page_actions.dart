@@ -9,12 +9,23 @@ extension _CalendarPageActions on _CalendarViewState {
       return;
     }
 
-    final zone = await _seriesZone(cubit.state.timezone);
-    if (!context.mounted) return;
+    final state = cubit.state;
+    final initial =
+        startTime ??
+        calendarToolbarStart(
+          state.effectiveSelectedDate,
+          calendarNow(state.timezone),
+        );
+    final zone = await _seriesZone(state.timezone);
+    if (!context.mounted ||
+        currentCacheUserId() != userId ||
+        context.read<WorkspaceCubit>().state.currentWorkspace?.id != wsId) {
+      return;
+    }
     final result = await showEventFormSheet(
       context,
-      initialStartTime: startTime,
-      timezone: cubit.state.timezone,
+      initialStartTime: initial,
+      timezone: state.timezone,
       recurrence: _createRecurrence(context, wsId, zone),
       isCurrentScope: () =>
           mounted &&

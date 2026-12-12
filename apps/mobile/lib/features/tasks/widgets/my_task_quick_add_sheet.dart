@@ -21,6 +21,7 @@ class MyTaskQuickAddSheet extends StatefulWidget {
     required this.isCurrentScope,
     required this.now,
     this.zone,
+    this.task,
     super.key,
   });
 
@@ -30,6 +31,7 @@ class MyTaskQuickAddSheet extends StatefulWidget {
   final bool Function() isCurrentScope;
   final DateTime now;
   final String? zone;
+  final UserTask? task;
 
   @override
   State<MyTaskQuickAddSheet> createState() => _MyTaskQuickAddSheetState();
@@ -47,6 +49,30 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
   bool _saving = false;
   bool _saveFailed = false;
   bool _titleTouched = false;
+
+  DateTime? get _originalDue {
+    final end = widget.task?.endDate;
+    return end == null ? null : taskDay(end, widget.zone);
+  }
+
+  bool get _ready {
+    final task = widget.task;
+    if (_saving || _title.text.trim().isEmpty) return false;
+    if (task == null) return _board != null && _list != null;
+    return _title.text.trim() != task.name?.trim() ||
+        _priority != task.priority ||
+        _due != _originalDue;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.task case final task?) {
+      _title.text = task.name ?? '';
+      _priority = task.priority;
+      _due = _originalDue;
+    }
+  }
 
   @override
   void dispose() {
@@ -116,14 +142,9 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
 
   Future<void> _save() async {
     final name = _title.text.trim();
-    final board = _board;
-    final list = _list;
+    final task = widget.task;
     if (name.isEmpty && !_titleTouched) setState(() => _titleTouched = true);
-    if (_saving ||
-        name.isEmpty ||
-        board == null ||
-        list == null ||
-        !widget.isCurrentScope()) {
+    if (!_ready || !widget.isCurrentScope()) {
       return;
     }
     setState(() {
@@ -132,14 +153,33 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
     });
     try {
       final due = _due;
-      await widget.cubit.createMyTask(
-        name: name,
-        board: board,
-        list: list,
-        priority: _priority,
-        due: due == null ? null : taskEndOfDayIn(due, widget.zone),
-        zone: widget.zone,
-      );
+      if (task != null) {
+        final saved = await widget.cubit.editMyTask(
+          task,
+          name: name,
+          priority: _priority,
+          dueDay: due,
+          zone: widget.zone,
+        );
+        if (!saved) {
+          if (mounted) {
+            setState(() {
+              _saving = false;
+              _saveFailed = true;
+            });
+          }
+          return;
+        }
+      } else {
+        await widget.cubit.createMyTask(
+          name: name,
+          board: _board!,
+          list: _list!,
+          priority: _priority,
+          due: due == null ? null : taskEndOfDayIn(due, widget.zone),
+          zone: widget.zone,
+        );
+      }
       if (mounted && widget.isCurrentScope()) Navigator.of(context).pop(true);
     } on Exception {
       if (!mounted) return;
@@ -155,16 +195,19 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
     final l10n = context.l10n;
     final due = _due;
     final priority = _priority;
+    final editing = widget.task != null;
     return AppSheetScaffold(
-      title: l10n.taskBoardDetailCreateTask,
+      title: editing
+          ? l10n.taskBoardDetailEditTask
+          : l10n.taskBoardDetailCreateTask,
       actions: [
         AppButton.primary(
           key: const ValueKey('my-task-save'),
-          onPressed: _saving || _title.text.trim().isEmpty || _list == null
-              ? null
-              : _save,
+          onPressed: _ready ? _save : null,
           loading: _saving,
-          child: Text(l10n.taskBoardDetailCreateTask),
+          child: Text(
+            editing ? l10n.commonSave : l10n.taskBoardDetailCreateTask,
+          ),
         ),
       ],
       child: Column(
@@ -179,18 +222,19 @@ class _MyTaskQuickAddSheetState extends State<MyTaskQuickAddSheet> {
             errorText: _titleTouched && _title.text.trim().isEmpty
                 ? l10n.taskBoardDetailTaskTitleRequired
                 : null,
-            autofocus: true,
+            autofocus: !editing,
             enabled: !_saving,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => setState(() => _titleTouched = true),
             onSubmitted: (_) => unawaited(_save()),
           ),
-          AppButton.outline(
-            key: const ValueKey('my-task-board'),
-            onPressed: _saving || _loadingLists ? null : _chooseBoard,
-            leading: const Icon(LucideIcons.columns3),
-            child: Text(_board?.name ?? l10n.tasksChooseBoard),
-          ),
+          if (!editing)
+            AppButton.outline(
+              key: const ValueKey('my-task-board'),
+              onPressed: _saving || _loadingLists ? null : _chooseBoard,
+              leading: const Icon(LucideIcons.columns3),
+              child: Text(_board?.name ?? l10n.tasksChooseBoard),
+            ),
           if (_loadingLists) const AppSkeletonRows(count: 1),
           if (_failedLists)
             AppStateMessage.inline(

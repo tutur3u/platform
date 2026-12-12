@@ -3355,6 +3355,54 @@ abstract class AppLocalizations {
   /// **'Storage and cache'**
   String get cacheStorageTitle;
 
+  /// No description provided for @calendarSearchEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Search loaded events'**
+  String get calendarSearchEvents;
+
+  /// No description provided for @calendarTimedEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed'**
+  String get calendarTimedEvents;
+
+  /// No description provided for @taskBoardsSortDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default order'**
+  String get taskBoardsSortDefault;
+
+  /// No description provided for @taskBoardsSortNameAsc.
+  ///
+  /// In en, this message translates to:
+  /// **'Name A–Z'**
+  String get taskBoardsSortNameAsc;
+
+  /// No description provided for @taskBoardsSortNameDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Name Z–A'**
+  String get taskBoardsSortNameDesc;
+
+  /// No description provided for @taskBoardsSortNewest.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get taskBoardsSortNewest;
+
+  /// No description provided for @taskBoardsSortOldest.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first'**
+  String get taskBoardsSortOldest;
+
+  /// No description provided for @taskBoardsSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search boards'**
+  String get taskBoardsSearch;
+
   /// No description provided for @calendarAgendaEmpty.
   ///
   /// In en, this message translates to:

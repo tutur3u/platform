@@ -20,6 +20,7 @@ import 'package:mobile/features/shell/view/shell_title_override.dart';
 import 'package:mobile/features/tasks/cubit/task_list_cubit.dart';
 import 'package:mobile/features/tasks/utils/my_task_sections.dart';
 import 'package:mobile/features/tasks/utils/task_board_navigation.dart';
+import 'package:mobile/features/tasks/utils/task_search.dart';
 import 'package:mobile/features/tasks/widgets/my_task_filters.dart';
 import 'package:mobile/features/tasks/widgets/my_task_quick_add_sheet.dart';
 import 'package:mobile/features/tasks/widgets/my_task_row.dart';
@@ -115,7 +116,8 @@ class _MyTasksView extends StatefulWidget {
   State<_MyTasksView> createState() => _MyTasksViewState();
 }
 
-class _MyTasksViewState extends State<_MyTasksView> {
+class _MyTasksViewState extends State<_MyTasksView>
+    with TaskSearch<_MyTasksView> {
   final _filters = <MyTaskFilter, AppSheetChoice<String>>{};
   Timer? _midnight;
   String? _zone;
@@ -173,7 +175,8 @@ class _MyTasksViewState extends State<_MyTasksView> {
         retainError: retainError,
       );
 
-  Future<void> _quickAdd() async {
+  Future<void> _openEditor([UserTask? task]) async {
+    if (!_isCurrentScope()) return;
     final repository = context.read<TaskRepository>();
     final cubit = context.read<TaskListCubit>();
     final added = await showAppSheet<bool>(
@@ -182,6 +185,7 @@ class _MyTasksViewState extends State<_MyTasksView> {
       useRootNavigator: true,
       builder: (_) => MyTaskQuickAddSheet(
         repository: repository,
+        task: task,
         cubit: cubit,
         workspaceId: widget.workspace.id,
         isCurrentScope: _isCurrentScope,
@@ -193,7 +197,9 @@ class _MyTasksViewState extends State<_MyTasksView> {
       unawaited(AppHaptics.success());
       _toast = showAppToast(
         context,
-        message: context.l10n.taskBoardDetailTaskCreated,
+        message: task == null
+            ? context.l10n.taskBoardDetailTaskCreated
+            : context.l10n.taskBoardDetailTaskSaved,
       );
     }
   }
@@ -267,7 +273,13 @@ class _MyTasksViewState extends State<_MyTasksView> {
     final board = _filters[MyTaskFilter.board]?.value;
     final priority = _filters[MyTaskFilter.priority]?.value;
     final label = _filters[MyTaskFilter.label]?.value;
-    return (board == null || task.list?.board?.id == board) &&
+    return matchesQuery([
+          task.name,
+          task.list?.name,
+          task.list?.board?.name,
+          for (final item in task.labels) item.name,
+        ]) &&
+        (board == null || task.list?.board?.id == board) &&
         (priority == null || task.priority == priority) &&
         (label == null || task.labels.any((item) => item.id == label));
   }
@@ -286,11 +298,12 @@ class _MyTasksViewState extends State<_MyTasksView> {
           ownerId: 'my-tasks-actions',
           locations: const {Routes.taskAssigned},
           actions: [
+            searchAction('my-task-search', l10n.taskBoardDetailSearchTasks),
             ShellActionSpec(
               id: 'my-task-create',
               icon: LucideIcons.plus,
               tooltip: l10n.taskBoardDetailCreateTask,
-              onPressed: _quickAdd,
+              onPressed: _openEditor,
               inDock: true,
               filled: true,
             ),
@@ -327,6 +340,7 @@ class _MyTasksViewState extends State<_MyTasksView> {
                 items.where(_matches).toList(growable: false),
               ),
             );
+            final filtering = hasQuery || _filters.isNotEmpty;
             final hasActive = TaskListSection.values
                 .where((section) => section != TaskListSection.completed)
                 .any((section) => filtered[section]!.isNotEmpty);
@@ -352,7 +366,7 @@ class _MyTasksViewState extends State<_MyTasksView> {
                         ),
                       ),
                     ),
-                  if (!hasActive && _filters.isEmpty)
+                  if (!hasActive && !filtering)
                     const SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.only(top: 24),
@@ -361,21 +375,26 @@ class _MyTasksViewState extends State<_MyTasksView> {
                         ),
                       ),
                     ),
-                  if (!hasActive)
+                  if (!hasActive &&
+                      (!filtering ||
+                          filtered[TaskListSection.completed]!.isEmpty))
                     SliverToBoxAdapter(
                       child: AppStateMessage.inline(
-                        icon: _filters.isEmpty
+                        icon: !filtering
                             ? LucideIcons.circleCheck
                             : LucideIcons.filter,
-                        title: _filters.isEmpty
+                        title: !filtering
                             ? l10n.tasksAllCaughtUp
                             : l10n.tasksNoFilterMatches,
-                        actionLabel: _filters.isEmpty
+                        actionLabel: !filtering
                             ? null
                             : l10n.taskBoardDetailClearFilters,
-                        onAction: _filters.isEmpty
+                        onAction: !filtering
                             ? null
-                            : () => setState(_filters.clear),
+                            : () {
+                                _filters.clear();
+                                closeSearch();
+                              },
                       ),
                     ),
                   for (final section in TaskListSection.values)
@@ -408,7 +427,7 @@ class _MyTasksViewState extends State<_MyTasksView> {
       TaskListSection.completed => state.isCompletedCollapsed,
     };
     final cubit = context.read<TaskListCubit>();
-    final count = completed && _filters.isEmpty
+    final count = completed && _filters.isEmpty && !hasQuery
         ? (state.totalCompletedTasks > tasks.length
               ? state.totalCompletedTasks
               : tasks.length)
@@ -443,6 +462,9 @@ class _MyTasksViewState extends State<_MyTasksView> {
                   onOpen: userTaskBoardDetailLocation(task) == null
                       ? null
                       : () => unawaited(widget.onOpenTask(task)),
+                  onEdit: !completed && myTaskEditWorkspace(task) != null
+                      ? () => unawaited(_openEditor(task))
+                      : null,
                   onComplete: () => _complete(task),
                   onSnooze: () => _snooze(task),
                 ),

@@ -128,6 +128,74 @@ void main() {
     );
   });
 
+  testWidgets('search opens loaded events and toolbar uses the selected day', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    CalendarCubit.clearCache();
+    final repo = _CalendarRepository();
+    final harness = _CalendarShellHarness(
+      repo,
+      Brightness.light,
+      const Workspace(id: 'search-workspace'),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await harness.dispose();
+      repo.dispose();
+    });
+    await tester.pumpWidget(harness.build());
+    repo.initial.complete([
+      CalendarEvent(
+        id: 'timed',
+        title: 'Sprint planning',
+        location: 'Room 42',
+        startAt: DateTime.utc(2026, 4, 7, 8),
+        endAt: DateTime.utc(2026, 4, 7, 9),
+      ),
+      CalendarEvent(
+        id: 'all-day',
+        title: 'Retreat',
+        startAt: DateTime.utc(2026, 4, 6),
+        endAt: DateTime.utc(2026, 4, 7),
+      ),
+    ]);
+    await _frames(tester);
+    final context = tester.element(find.byType(CalendarMinuteClock));
+    final l10n = context.l10n;
+    final cubit = context.read<CalendarCubit>();
+    void action(String id) => harness.chrome.state
+        .resolveForLocation(Routes.calendar)
+        .singleWhere((item) => item.id == id)
+        .onPressed!();
+    action('calendar-search');
+    await _frames(tester);
+    await tester.enterText(find.byType(EditableText), 'ROOM 42');
+    await _frames(tester);
+    expect(find.text('Retreat'), findsNothing);
+    await tester.tap(find.text(l10n.calendarAllDay));
+    await _frames(tester);
+    expect(find.text(l10n.commonNoSearchResults), findsOneWidget);
+    await tester.tap(find.text(l10n.calendarTimedEvents));
+    await _frames(tester);
+    await tester.tap(find.text('Sprint planning'));
+    await _frames(tester);
+    expect(
+      find.bySemanticsIdentifier('mobile.calendar.event-detail'),
+      findsOneWidget,
+    );
+    await tester.binding.handlePopRoute();
+    await _frames(tester);
+    action('calendar-search');
+    cubit.selectDate(DateTime.utc(2027, 2, 6));
+    await _frames(tester);
+    action('calendar-create');
+    await _frames(tester);
+    expect(find.text('Feb 6, 2027'), findsWidgets);
+    expect(repo.requests, 1);
+  });
+
   for (final fixture in [
     (device: false, native: 'UTC', supported: false),
     (device: true, native: 'GMT+07:00', supported: false),

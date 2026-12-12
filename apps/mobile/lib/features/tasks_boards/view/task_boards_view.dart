@@ -9,12 +9,15 @@ import 'package:mobile/core/responsive/adaptive_sheet.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/core/ui/overlays/show_app_sheet.dart' show showAppDialog;
+import 'package:mobile/core/ui/ui.dart'
+    show AppButton, AppSheetChoice, showAppChoiceSheet;
 import 'package:mobile/core/widgets/shadcn_flutter_compat.dart' as shad;
 import 'package:mobile/data/models/task_board_summary.dart';
 import 'package:mobile/data/repositories/workspace_permissions_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
+import 'package:mobile/features/tasks/utils/task_search.dart';
 import 'package:mobile/features/tasks/widgets/task_surface.dart';
 import 'package:mobile/features/tasks_boards/cubit/task_boards_cubit.dart';
 import 'package:mobile/features/tasks_boards/view/task_board_form_dialog.dart';
@@ -28,6 +31,7 @@ import 'package:mobile/widgets/nova_loading_indicator.dart';
 import 'package:mobile/widgets/pending_sync_frame.dart';
 
 part 'task_boards_cards.dart';
+part 'task_boards_sort.dart';
 part 'task_boards_states.dart';
 
 class TaskBoardsView extends StatefulWidget {
@@ -39,10 +43,12 @@ class TaskBoardsView extends StatefulWidget {
   State<TaskBoardsView> createState() => _TaskBoardsViewState();
 }
 
-class _TaskBoardsViewState extends State<TaskBoardsView> {
+class _TaskBoardsViewState extends State<TaskBoardsView>
+    with TaskSearch<TaskBoardsView> {
   late final WorkspacePermissionsRepository _permissionsRepository;
   final ScrollController _scrollController = ScrollController();
   String? _permissionsWorkspaceId;
+  _BoardSort _sort = _BoardSort.original;
   bool _canManageProjects = false;
   bool _isCheckingPermissions = false;
   bool _permissionsLoadFailed = false;
@@ -86,6 +92,8 @@ class _TaskBoardsViewState extends State<TaskBoardsView> {
       listenWhen: (prev, curr) =>
           prev.currentWorkspace?.id != curr.currentWorkspace?.id,
       listener: (context, state) {
+        _sort = _BoardSort.original;
+        closeSearch();
         final nextWsId = state.currentWorkspace?.id;
         _permissionsWorkspaceId = nextWsId;
         _canManageProjects = false;
@@ -120,6 +128,16 @@ class _TaskBoardsViewState extends State<TaskBoardsView> {
     final hasVisibleBoards =
         isWorkspaceSnapshot && taskBoardsState.boards.isNotEmpty;
     final shellActions = [
+      if (hasVisibleBoards)
+        searchAction('task-boards-search', context.l10n.taskBoardsSearch),
+      if (hasVisibleBoards)
+        ShellActionSpec(
+          id: 'task-boards-sort',
+          icon: LucideIcons.arrowUpDown,
+          tooltip: context.l10n.sortBy,
+          highlighted: _sort != _BoardSort.original,
+          onPressed: _chooseSort,
+        ),
       ShellActionSpec(
         id: 'task-boards-filter',
         icon: LucideIcons.slidersHorizontal,
@@ -190,62 +208,108 @@ class _TaskBoardsViewState extends State<TaskBoardsView> {
           );
         }
 
-        return NovaRefreshIndicator(
-          onRefresh: () => _reload(retainError: true),
-          child: AppPageListView(
-            controller: _scrollController,
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: [
-              shellActionRegistration,
-              if (state.filteredBoards.isEmpty)
-                _EmptyView(filter: state.filter)
-              else
-                ...state.filteredBoards.map(
-                  (board) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppLayout.itemGap),
-                    child: _TaskBoardCard(
-                      canManage: _canManageProjects,
-                      board: board,
-                      onTap: () =>
-                          context.push(Routes.taskBoardDetailPath(board.id)),
-                      onEdit: () => _openEditBoard(board),
-                      onDuplicate: () => _duplicateBoard(board),
-                      onArchive: () => _archiveBoard(board),
-                      onUnarchive: () => _unarchiveBoard(board),
-                      onDelete: () => _deleteBoard(board),
-                      onRestore: () => _restoreBoard(board),
-                      onDeleteForever: () => _deleteBoardForever(board),
+        final boards = state.filteredBoards
+            .where((board) => matchesQuery([board.name, board.ticketPrefix]))
+            .toList(growable: false);
+        if (_sort != _BoardSort.original) boards.sort(_sort.compare);
+        final more = state.hasNextPage && _canManageProjects;
+        final failed = state.status == TaskBoardsStatus.error;
+        return Stack(
+          children: [
+            shellActionRegistration,
+            NovaRefreshIndicator(
+              onRefresh: () => _reload(retainError: true),
+              child: AppPageListView(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  if (boards.isEmpty && !more)
+                    if (hasQuery)
+                      AppStateMessage.inline(
+                        icon: LucideIcons.search,
+                        title: context.l10n.commonNoSearchResults,
+                        actionLabel: context.l10n.commonClearSearch,
+                        onAction: closeSearch,
+                      )
+                    else
+                      _EmptyView(filter: state.filter),
+                  ...boards.map(
+                    (board) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppLayout.itemGap),
+                      child: _TaskBoardCard(
+                        canManage: _canManageProjects,
+                        board: board,
+                        onTap: () =>
+                            context.push(Routes.taskBoardDetailPath(board.id)),
+                        onEdit: () => _openEditBoard(board),
+                        onDuplicate: () => _duplicateBoard(board),
+                        onArchive: () => _archiveBoard(board),
+                        onUnarchive: () => _unarchiveBoard(board),
+                        onDelete: () => _deleteBoard(board),
+                        onRestore: () => _restoreBoard(board),
+                        onDeleteForever: () => _deleteBoardForever(board),
+                      ),
                     ),
                   ),
-                ),
-              if (state.isLoadingMore)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: AppLoadingIndicator(),
-                ),
-            ],
-          ),
+                  if (state.isLoadingMore)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: AppLoadingIndicator(),
+                    )
+                  else if (more && failed)
+                    AppStateMessage.inline(
+                      icon: LucideIcons.circleAlert,
+                      title: context.l10n.taskBoardsLoadError,
+                      actionLabel: context.l10n.commonRetry,
+                      onAction: _loadNextPage,
+                    )
+                  else if (more)
+                    AppButton.outline(
+                      onPressed: _loadNextPage,
+                      child: Text(context.l10n.commonLoadMore),
+                    ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
+  Future<void> _chooseSort() async {
+    final wsId = _permissionsWorkspaceId;
+    final l10n = context.l10n;
+    final result = await showAppChoiceSheet<_BoardSort>(
+      context: context,
+      title: l10n.sortBy,
+      selected: _sort,
+      choices: [
+        for (final sort in _BoardSort.values)
+          AppSheetChoice(value: sort, label: sort.label(l10n)),
+      ],
+    );
+    if (result == null || !mounted || _permissionsWorkspaceId != wsId) return;
+    setState(() => _sort = result);
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+  }
 
-    final state = context.read<TaskBoardsCubit>().state;
-    if (state.workspaceId != _permissionsWorkspaceId ||
-        !state.hasNextPage ||
-        state.isLoadingMore) {
+  void _loadNextPage() {
+    final wsId = context.read<WorkspaceCubit>().state.currentWorkspace?.id;
+    if (!_canManageProjects ||
+        wsId == null ||
+        wsId != _permissionsWorkspaceId) {
       return;
     }
+    unawaited(context.read<TaskBoardsCubit>().loadMoreBoards(wsId));
+  }
 
-    final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 280) {
-      final wsId = context.read<WorkspaceCubit>().state.currentWorkspace?.id;
-      if (wsId != null) {
-        unawaited(context.read<TaskBoardsCubit>().loadMoreBoards(wsId));
-      }
+  void _onScroll() {
+    if (!_scrollController.hasClients || hasQuery) return;
+    final state = context.read<TaskBoardsCubit>().state;
+    if (state.status == TaskBoardsStatus.loaded &&
+        _scrollController.position.extentAfter <= 280) {
+      _loadNextPage();
     }
   }
 

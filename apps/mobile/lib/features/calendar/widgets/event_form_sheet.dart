@@ -10,6 +10,7 @@ import 'package:mobile/data/models/google_calendar_color.dart';
 import 'package:mobile/features/assistant/bridge/assistant_screen_context.dart';
 import 'package:mobile/features/calendar/cubit/calendar_series_cubit.dart';
 import 'package:mobile/features/calendar/utils/calendar_date_time.dart';
+import 'package:mobile/features/calendar/utils/calendar_event_draft.dart';
 import 'package:mobile/features/calendar/utils/calendar_recurrence_draft.dart';
 import 'package:mobile/features/calendar/utils/event_colors.dart';
 import 'package:mobile/features/calendar/widgets/event_date_time_row.dart';
@@ -81,6 +82,7 @@ class _EventFormContentState extends State<_EventFormContent> {
   late DateTime _endDate;
   late TimeOfDay _endTime;
   late bool _isAllDay;
+  final _ranges = <bool, (DateTime, DateTime)>{};
   late String _color;
   DateTime? _originalStart;
   DateTime? _originalEnd;
@@ -356,6 +358,42 @@ class _EventFormContentState extends State<_EventFormContent> {
     }
   }
 
+  void _toggleAllDay(bool value) {
+    setState(() {
+      _ranges[_isAllDay] = (
+        _combineDateAndTime(_startDate, _startTime),
+        _combineDateAndTime(_endDate, _endTime),
+      );
+      final day = calendarDate(
+        _startDate.year,
+        _startDate.month,
+        _startDate.day,
+      );
+      final hour = day.add(Duration(hours: calendarNow(widget.timezone).hour));
+      final (start, end) =
+          _ranges[value] ??
+          (value ? (day, day) : (hour, hour.add(const Duration(hours: 1))));
+      _followStart(_startDate, start);
+      _isAllDay = value;
+      _startDate = start;
+      _endDate = end;
+      _startTime = TimeOfDay.fromDateTime(start);
+      _endTime = TimeOfDay.fromDateTime(end);
+      _dateTimeError = null;
+    });
+  }
+
+  void _ensureEnd() {
+    final end = calendarDraftEnd(
+      _combineDateAndTime(_startDate, _startTime),
+      _combineDateAndTime(_endDate, _endTime),
+      allDay: _isAllDay,
+    );
+    _endDate = end;
+    if (!_isAllDay) _endTime = TimeOfDay.fromDateTime(end);
+    _dateTimeError = null;
+  }
+
   Future<void> _pickDate(bool isStart) async {
     final initial = isStart ? _startDate : _endDate;
     final picked = await showAppDatePicker(
@@ -364,13 +402,14 @@ class _EventFormContentState extends State<_EventFormContent> {
       firstDate: calendarDate(2020),
       lastDate: calendarDate(2100),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final date = calendarDate(picked.year, picked.month, picked.day);
     setState(() {
       if (isStart) {
         _followStart(_startDate, date);
         _startDate = date;
-        if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+        if (_endDate.isBefore(date)) _endDate = date;
+        _ensureEnd();
       } else {
         _endDate = date;
       }
@@ -383,10 +422,11 @@ class _EventFormContentState extends State<_EventFormContent> {
       context: context,
       initialTime: initial,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       if (isStart) {
         _startTime = picked;
+        _ensureEnd();
       } else {
         _endTime = picked;
       }
@@ -545,7 +585,7 @@ class _EventFormContentState extends State<_EventFormContent> {
             value: _isAllDay,
             onChanged: recurrence?.occurrenceOnly ?? false
                 ? null
-                : (v) => setState(() => _isAllDay = v),
+                : _toggleAllDay,
           ),
 
           // Start date/time.

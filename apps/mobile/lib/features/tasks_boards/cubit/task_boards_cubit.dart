@@ -108,7 +108,10 @@ class TaskBoardsCubit extends Cubit<TaskBoardsState> {
   }
 
   Future<void> loadMoreBoards(String wsId) async {
-    if (state.isLoadingMore || !state.hasNextPage) {
+    if (state.workspaceId != wsId ||
+        state.isLoadingMore ||
+        !state.hasNextPage ||
+        state.status == TaskBoardsStatus.mutating) {
       return;
     }
 
@@ -138,8 +141,7 @@ class TaskBoardsCubit extends Cubit<TaskBoardsState> {
     final cacheKey = _cacheKey(wsId);
     final normalizedPage = page < 1 ? 1 : page;
     final normalizedPageSize = (pageSize ?? state.pageSize).clamp(1, 200);
-    final isLoadingMore =
-        !reset && !workspaceChanged && state.boards.isNotEmpty;
+    final isLoadingMore = !reset && !workspaceChanged;
     var hasCachedReset = false;
 
     if (reset && !forceRefresh) {
@@ -181,7 +183,8 @@ class TaskBoardsCubit extends Cubit<TaskBoardsState> {
             ? state.status
             : TaskBoardsStatus.loading,
         workspaceId: wsId,
-        currentPage: normalizedPage,
+        // Advance only after the page succeeds so Retry fetches the same page.
+        currentPage: isLoadingMore ? state.currentPage : normalizedPage,
         pageSize: normalizedPageSize,
         totalCount: hasCachedReset || (!reset && !workspaceChanged)
             ? state.totalCount

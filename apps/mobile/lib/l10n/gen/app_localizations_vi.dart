@@ -1710,6 +1710,30 @@ class AppLocalizationsVi extends AppLocalizations {
   String get cacheStorageTitle => 'Bộ nhớ và dữ liệu đệm';
 
   @override
+  String get calendarSearchEvents => 'Tìm sự kiện đã tải';
+
+  @override
+  String get calendarTimedEvents => 'Có giờ';
+
+  @override
+  String get taskBoardsSortDefault => 'Thứ tự mặc định';
+
+  @override
+  String get taskBoardsSortNameAsc => 'Tên A–Z';
+
+  @override
+  String get taskBoardsSortNameDesc => 'Tên Z–A';
+
+  @override
+  String get taskBoardsSortNewest => 'Mới nhất trước';
+
+  @override
+  String get taskBoardsSortOldest => 'Cũ nhất trước';
+
+  @override
+  String get taskBoardsSearch => 'Tìm bảng';
+
+  @override
   String get calendarAgendaEmpty => 'Không có sự kiện sắp tới';
 
   @override

@@ -27,6 +27,32 @@ visibility, and feature permissions. Open **Documents** for workspace documents
 and private notes. See the [workspace tools guide](/platform/features/mobile-workspace-tools)
 for launcher preferences and link compatibility.
 
+## Calendar and Tasks on mobile
+
+Use **Search** in the dock to narrow the current workspace's loaded data.
+Closing search restores the underlying view. Search does not fetch every
+page or expand access. Editing still requires the service to accept the change.
+
+| Web workflow | Mobile interaction and default | Limits |
+| --- | --- | --- |
+| Calendar toolbar and grid | **New event** starts on the selected day at the next half hour in the calendar timezone, capped at 23:30. A grid tap keeps its chosen time. | The toolbar creates events. Use My Tasks for task creation. The web habit and smart scheduling dialogs are absent. |
+| Event editor | Moving the start keeps a valid end time. If the end would fall before or at the new start, it moves one hour later. Switching **All day** on and off preserves both drafts. | The first all-day draft covers the start day. The first timed draft for an all-day event uses the current hour on its start day. Invalid daylight-saving times require correction. |
+| Calendar lookup and editing | Search title, location or description and choose **All**, **All day** or **Timed**. Tap a result for the same details and recurrence controls as the calendar. | Results cover loaded events and occurrences only. Provider series stay read-only. |
+| My Tasks filters and context menu | Search task, board, list or label names alongside board, priority and label filters. Tap the pencil or hold an active row to rename it and set or clear priority and due date. Tap the row for board details. | Quick edit requires a known board workspace. Completed work stays in its own section. Project and multi-workspace filters and inline label editing remain web-only in this view. |
+| Board directory | Search board names or ticket prefixes within the selected status. Sort loaded boards by name or creation date in either direction. The default keeps service order. **Load more** reaches additional pages even when the filter leaves no visible cards. | The directory uses mobile cards. Sorting applies to loaded pages. The web directory table and sharing controls are separate. |
+| Board detail | Select a board explicitly, then use List or Kanban, task search, advanced filters and row actions. | Directory search does not search inside every board. |
+
+My Tasks saves a due date at the end of the selected day in the chosen
+timezone. Choosing a day before the start moves the start to the beginning
+of that day, as in board details. A rejected edit keeps the draft open.
+Retrying a failed directory page requests that page again.
+
+The mobile regression cases live under `apps/mobile/test/features` in
+`calendar/widgets/calendar_shell_regression_test.dart`,
+`calendar/widgets/event_form_timezone_test.dart`,
+`tasks/view/my_tasks_edit_test.dart`, `tasks/view/my_tasks_search_test.dart`
+and `tasks_boards/view/task_boards_page_screen_test.dart`.
+
 ## Modes (General and Education)
 
 A mode is a display preference for one account in one workspace. It changes

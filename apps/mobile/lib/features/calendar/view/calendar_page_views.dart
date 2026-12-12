@@ -7,6 +7,16 @@ extension _CalendarPageViews on _CalendarViewState {
     int firstDayOfWeek,
     double height,
   ) {
+    if (_searching) {
+      return CalendarSearchResults(
+        events: state.displayEvents,
+        query: _search.text,
+        onOpen: (event) {
+          FocusScope.of(context).unfocus();
+          unawaited(_showEventDetail(context, event));
+        },
+      );
+    }
     final showDay = state.viewMode == CalendarViewMode.day;
     final showPicker = showDay || state.viewMode == CalendarViewMode.agenda;
     final picker = showPicker

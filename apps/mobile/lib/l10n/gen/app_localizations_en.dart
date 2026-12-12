@@ -1718,6 +1718,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cacheStorageTitle => 'Storage and cache';
 
   @override
+  String get calendarSearchEvents => 'Search loaded events';
+
+  @override
+  String get calendarTimedEvents => 'Timed';
+
+  @override
+  String get taskBoardsSortDefault => 'Default order';
+
+  @override
+  String get taskBoardsSortNameAsc => 'Name A–Z';
+
+  @override
+  String get taskBoardsSortNameDesc => 'Name Z–A';
+
+  @override
+  String get taskBoardsSortNewest => 'Newest first';
+
+  @override
+  String get taskBoardsSortOldest => 'Oldest first';
+
+  @override
+  String get taskBoardsSearch => 'Search boards';
+
+  @override
   String get calendarAgendaEmpty => 'No upcoming events';
 
   @override

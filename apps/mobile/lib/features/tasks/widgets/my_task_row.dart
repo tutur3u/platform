@@ -21,6 +21,7 @@ class MyTaskRow extends StatefulWidget {
     required this.onComplete,
     required this.onSnooze,
     this.zone,
+    this.onEdit,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class MyTaskRow extends StatefulWidget {
   final DateTime now;
   final bool completed;
   final VoidCallback? onOpen;
+  final VoidCallback? onEdit;
   final Future<void> Function() onComplete;
   final Future<void> Function() onSnooze;
   final String? zone;
@@ -96,6 +98,7 @@ class _MyTaskRowState extends State<MyTaskRow> {
         child: InkWell(
           borderRadius: radius,
           onTap: busy ? null : widget.onOpen,
+          onLongPress: busy ? null : widget.onEdit,
           child: Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(
               AppSpacing.xs,
@@ -164,6 +167,13 @@ class _MyTaskRowState extends State<MyTaskRow> {
                   const SizedBox(width: AppSpacing.sm),
                   TaskAssigneeStack(assignees: task.assignees),
                 ],
+                if (widget.onEdit != null)
+                  AppIconButton(
+                    key: ValueKey('my-task-edit-${task.id}'),
+                    tooltip: l10n.taskBoardDetailEditTask,
+                    icon: const Icon(LucideIcons.pencil, size: 16),
+                    onPressed: busy ? null : widget.onEdit,
+                  ),
               ],
             ),
           ),

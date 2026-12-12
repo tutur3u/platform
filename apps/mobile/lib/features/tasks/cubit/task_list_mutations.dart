@@ -2,6 +2,25 @@ part of 'task_list_cubit.dart';
 
 typedef MyTaskUndo = Future<void> Function();
 
+/// A quick edit must have an unambiguous destination, including in the
+/// personal view that aggregates tasks from multiple workspaces.
+String? myTaskEditWorkspace(UserTask task) {
+  final list = task.list;
+  final board = list?.board;
+  if (task.isDone ||
+      task.closedAt != null ||
+      task.deletedAt != null ||
+      list == null ||
+      list.archived ||
+      board == null) {
+    return null;
+  }
+  final nested = board.workspace?.id;
+  if (nested != null && board.wsId != null && nested != board.wsId) return null;
+  final id = board.wsId ?? nested;
+  return id == null || id.trim().isEmpty ? null : id;
+}
+
 extension MyTaskMutations on TaskListCubit {
   Future<MyTaskUndo?> completeMyTask(UserTask task, {String? zone}) async {
     final workspaceId = _taskWorkspaceId(task);
@@ -86,6 +105,65 @@ extension MyTaskMutations on TaskListCubit {
       },
       completed: false,
       zone: zone,
+    );
+  }
+
+  Future<bool> editMyTask(
+    UserTask task, {
+    required String name,
+    required String? priority,
+    required DateTime? dueDay,
+    String? zone,
+  }) async {
+    final workspaceId = myTaskEditWorkspace(task);
+    if (workspaceId == null ||
+        name.trim().isEmpty ||
+        currentCacheUserId() != _cacheUserId ||
+        ![
+          ...state.overdueTasks,
+          ...state.todayTasks,
+          ...state.upcomingTasks,
+        ].contains(task)) {
+      return false;
+    }
+    final previousDay = task.endDate == null
+        ? null
+        : taskDay(task.endDate!, zone);
+    final changeDue = dueDay != previousDay;
+    final changePriority = priority != task.priority;
+    final changeName = name.trim() != task.name?.trim();
+    if (!changeDue && !changePriority && !changeName) return false;
+    final due = changeDue && dueDay != null
+        ? taskEndOfDayIn(dueDay, zone)
+        : null;
+    // Match the board date editor when the new due day precedes the start.
+    final start =
+        due != null && task.startDate != null && due.isBefore(task.startDate!)
+        ? taskStartOfDayIn(dueDay!, zone)
+        : null;
+    return await _writeMyTask(
+      taskId: task.id,
+      completed: false,
+      zone: zone,
+      write: () async {
+        await _repo.updateBoardTask(
+          wsId: workspaceId,
+          taskId: task.id,
+          name: changeName ? name.trim() : null,
+          priority: changePriority ? priority : null,
+          clearPriority: changePriority && priority == null,
+          startDate: start,
+          endDate: due,
+          clearEndDate: changeDue && due == null,
+        );
+        return UserTask.fromJson({
+          ...task.toJson(),
+          if (changeName) 'name': name.trim(),
+          if (changePriority) 'priority': priority,
+          if (start != null) 'start_date': start.toUtc().toIso8601String(),
+          if (changeDue) 'end_date': due?.toUtc().toIso8601String(),
+        });
+      },
     );
   }
 
