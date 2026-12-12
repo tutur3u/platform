@@ -68,6 +68,7 @@ const railShellRoutes = <String>[
   Routes.settings,
   Routes.settingsAccounts,
   Routes.settingsAppearance,
+  Routes.tasks,
   Routes.inventory,
   Routes.inventorySales,
   Routes.inventoryProducts,

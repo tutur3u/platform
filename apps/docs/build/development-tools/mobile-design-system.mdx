@@ -367,7 +367,7 @@ should still use the gutter token.
   orientation, laptops, desktops. `ShellNavigationRail` shows the same destinations on
   the leading edge, including the mini-app Back item. It is full height,
   top-aligned and ends at a hairline. Below `shellSidebarMinWidth` (1280dp)
-  it is the 80dp icon rail; from 1280dp it extends into the 240dp labelled
+  it is the 64dp icon rail. From 1280dp it extends into the 256dp labelled
   sidebar. Read the width with `shellNavigationExtentFor(size)`, never a
   constant. The dock keeps only
   the Assistant/Notes composer and page actions; an idle dock paints no
@@ -376,6 +376,11 @@ should still use the gutter token.
   destinations show their existing localized label as a hover-only tooltip on
   pointer devices; the sidebar shows it as text, excluded from semantics so
   screen readers hear each destination once.
+
+Export the real shell with synthetic data by setting `DESIGN_RENDER_DIR` when
+running `flutter test test/features/shell/view/shell_sidebar_capture_test.dart`
+in `apps/mobile`. Compare the 47dp icon column and 8dp gutters with the web
+`SidebarNavigationItemContent` and `Structure` components.
 
 Both modes keep a single top navbar title with no Back button, system Back
 and deep links (handled by `ShellPage` independently of the layout), and
@@ -403,9 +408,9 @@ never the window:
 | >= 720dp | List pane beside the detail pane, split by a 1dp divider. |
 
 The list pane is about a third of the body, clamped to 320–400dp. The
-decision reads the body beside the rail: a portrait tablet from about 800dp
-(an 834dp iPad leaves a 754dp body) splits, while a 768dp portrait tablet
-(688dp body) keeps the pushed detail so neither pane drops below a readable
+decision reads the body beside the rail: a portrait tablet from 784dp
+(an 834dp iPad leaves a 770dp body) splits, while a 768dp portrait tablet
+(704dp body) keeps the pushed detail so neither pane drops below a readable
 width. Each pane resolves its own
 gutters and page-kind width, so a 360dp list uses compact gutters and the
 detail pane centres `reading` content at its own width.

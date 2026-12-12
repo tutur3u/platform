@@ -120,7 +120,13 @@ void main() {
         l10n.homeCustomize,
         l10n.authLogOut,
       ]) {
-        expect(find.text(label), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(MenuItemButton),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+        );
       }
       // The menu opens beside the rail and stays inside the window.
       final logOut = tester.getRect(find.text(l10n.authLogOut));

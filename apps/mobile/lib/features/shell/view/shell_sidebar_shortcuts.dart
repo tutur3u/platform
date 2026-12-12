@@ -10,9 +10,11 @@ class ShellSidebarShortcuts extends StatelessWidget {
     required this.focusNode,
     required this.behavior,
     required this.onSelected,
+    this.onWorkspace,
     super.key,
   });
 
+  final VoidCallback? onWorkspace;
   final Widget child;
   final FocusNode focusNode;
   final SidebarBehavior behavior;
@@ -24,6 +26,16 @@ class ShellSidebarShortcuts extends StatelessWidget {
     return Shortcuts(
       shortcuts: {
         if (onSelected != null && supportsDesktopShortcuts()) ...{
+          if (onWorkspace != null)
+            SingleActivator(
+              LogicalKeyboardKey.keyK,
+              meta: mac,
+              control: !mac,
+              shift: true,
+              includeRepeats: false,
+            ): const _SidebarBehaviorIntent(
+              workspace: true,
+            ),
           SingleActivator(
             LogicalKeyboardKey.keyB,
             meta: mac,
@@ -44,6 +56,10 @@ class ShellSidebarShortcuts extends StatelessWidget {
       child: Actions(
         actions: {
           _SidebarBehaviorIntent: _SidebarBehaviorAction((intent) {
+            if (intent.workspace) {
+              onWorkspace?.call();
+              return null;
+            }
             onSelected?.call(
               intent.minimal ? SidebarBehavior.minimal : behavior.toggled,
             );
@@ -62,9 +78,10 @@ class ShellSidebarShortcuts extends StatelessWidget {
 }
 
 class _SidebarBehaviorIntent extends Intent {
-  const _SidebarBehaviorIntent({this.minimal = false});
+  const _SidebarBehaviorIntent({this.minimal = false, this.workspace = false});
 
   final bool minimal;
+  final bool workspace;
 }
 
 class _SidebarBehaviorAction extends CallbackAction<_SidebarBehaviorIntent> {

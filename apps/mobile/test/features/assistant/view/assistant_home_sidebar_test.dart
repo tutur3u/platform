@@ -73,8 +73,8 @@ void main() {
     expect(find.byType(AssistantConversations), findsOneWidget);
   });
 
-  // A portrait tablet's body sits beside the 80dp rail; desktop keeps the
-  // 240dp labelled shell sidebar.
+  // A portrait tablet's body sits beside the 64dp rail; desktop keeps the
+  // 256dp labelled shell sidebar.
   for (final (device, size, width) in [
     ('tablet', const Size(834, 1194), 280.0),
     ('desktop', const Size(1440, 900), 320.0),
@@ -241,10 +241,11 @@ void main() {
     });
   }
 
-  // Beside the 80dp rail the sidebar needs a 720dp body: an 800dp window.
+  // Beside the 64dp rail the sidebar needs a 720dp body: a 784dp window.
   for (final (size, shown) in [
     (const Size(768, 1024), false),
-    (const Size(799, 1280), false),
+    (const Size(783, 1280), false),
+    (const Size(784, 1280), true),
     (const Size(800, 1280), true),
   ]) {
     testWidgets('a ${size.width.toInt()}dp portrait tablet '

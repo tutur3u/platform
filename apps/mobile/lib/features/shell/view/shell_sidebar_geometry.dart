@@ -3,7 +3,7 @@ import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 
-const double shellSidebarMinimalExtent = 56;
+const double shellSidebarMinimalExtent = 64;
 
 SidebarBehavior defaultSidebarBehaviorFor(Size size) =>
     shellNavigationExtendedFor(size)
@@ -36,16 +36,17 @@ ShellNavigationMode shellNavigationModeFor(Size size) =>
 const double shellSidebarMinWidth = 1280;
 
 /// Width of the icon rail, excluding the leading safe area.
-const double shellNavigationRailExtent = 80;
+const double shellNavigationRailExtent = 64;
 
 /// Width of the labelled sidebar, excluding the leading safe area.
-const double shellNavigationSidebarExtent = 240;
+const double shellNavigationSidebarExtent = 256;
 
-/// Size of one rail destination; matches the dock's 52dp slots.
-const double shellNavigationRailSlot = 52;
+/// Web icon column, after both 8dp gutters and the trailing hairline.
+const double shellNavigationRailSlot =
+    shellNavigationRailExtent - 2 * AppSpacing.sm - 1;
 
 /// Height of one labelled sidebar destination.
-const double shellNavigationSidebarRowHeight = 48;
+const double shellNavigationSidebarRowHeight = 36;
 
 /// Whether a rail-mode window of [size] shows the labelled sidebar.
 bool shellNavigationExtendedFor(Size size) =>

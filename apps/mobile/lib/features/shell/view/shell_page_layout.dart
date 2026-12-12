@@ -229,7 +229,6 @@ extension _ShellPageLayout on _ShellPageState {
     final railMode =
         shellNavigationModeFor(windowSize) == ShellNavigationMode.rail;
     final railVisible = railMode && showBottomNav;
-    final showsWorkspacePicker = _isRootTabLocation(widget.matchedLocation);
     final destinations = navChildren
         .where((item) => item.key != backKey)
         .toList();
@@ -237,7 +236,17 @@ extension _ShellPageLayout on _ShellPageState {
     return ShellSidebarScaffold(
       location: widget.matchedLocation,
       showSidebar: railVisible,
-      includeWorkspacePicker: showsWorkspacePicker,
+      includeWorkspacePicker: railVisible,
+      moduleTitle: isMiniAppRoute ? activeModule?.label(l10n) : null,
+      showApps: _isRootTabLocation(widget.matchedLocation) && !isMiniAppRoute,
+      onHome: () => _onItemTapped(Routes.home, context),
+      onLaunch: () => unawaited(showAppsPicker(context, searchInitially: true)),
+      settingsSelected: isSettingsRoute,
+      onSettings: () {
+        if (widget.matchedLocation != Routes.settings) {
+          unawaited(context.push<void>(Routes.settings));
+        }
+      },
       compactFooter:
           showBottomNav && !isSettingsRoute && isCompact && !composerVisible
           ? _compactFooter(navigationBar)

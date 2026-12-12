@@ -213,12 +213,10 @@ in-app Back navigation and scroll clearance. On tablets in either orientation,
 laptops, and desktops (width >= 768dp, matching the web's `md` breakpoint, and
 shortest side >= 600dp) the same destinations, including Back, move to a
 full-height leading rail and the dock keeps only composers and page actions.
-A 768–834dp portrait tablet therefore shows the rail like the web, and its
-body beside the rail is about 690–750dp wide. Mira keeps its conversation history beside the thread
-from a 720dp body, so portrait tablets 800dp and wider (such as 820dp and
-834dp iPads) keep the sidebar and a 768dp portrait tablet opens the Conversations page. Below 1280dp the rail is 80dp of icons with tooltips, matching the
-web's collapsed sidebar; from 1280dp (13-inch laptops and wider) it is a 240dp
-sidebar with each destination's label.
+The 64dp icon rail leaves 704–770dp for content on 768–834dp portrait tablets.
+Mira shows conversation history beside the thread from a 720dp body, so a
+784dp tablet with the rail splits and a 768dp tablet opens Conversations.
+From 1280dp the default is a 256dp labelled sidebar.
 Full-screen/system forms have their own shell rules. These conventions keep
 controls reachable and avoid duplicate headers.
 
@@ -260,20 +258,25 @@ acknowledgement of queued edits. Regression coverage:
 
 The Flutter app shows the sidebar on wider layouts, including portrait tablets.
 
-- **Layout.** From top to bottom: the brand, the workspace switcher, the
-  destinations, the sidebar mode control, then the account avatar. The current
-  destination has the accent fill and semibold label.
+- **Layout.** The logo opens Home. The app name opens the searchable Apps
+  screen. Root pages list visible apps by category with pinned apps first.
+  The rail shows all available groups even when their labels are collapsed
+  in the panel. Nested pages keep Back above the scrolling destinations.
+  Settings, sidebar modes and the account stay at the bottom.
+  Icons share one column across both widths. Desktop rows are 36dp high
+  with a 2dp gap. Touch platforms retain 48dp navigation targets.
 - **Modes.** Expanded, Collapsed, Expand on hover and Minimal, as on web.
   Default: Expanded from 1280dp, Collapsed (icon rail) below. The choice syncs
   per account. With a keyboard, Ctrl/Cmd+B toggles Expanded and Collapsed and
   Ctrl/Cmd+Alt+B picks Minimal. A synced Expanded choice applies on portrait
-  tablets too, as on web at md: the 240dp sidebar leaves a 528–594dp body, so
+  tablets too, as on web at md: the 256dp sidebar leaves a 512–578dp body, so
   Home shows one column and Mira and master-detail pages keep their pushed
   routes.
 - **Workspace switcher.** Shows the current workspace's avatar and name. It
   opens the workspace list with its search field always visible, plus Create
-  and Manage workspaces. It appears on root pages, where the top bar also
-  offers the workspace picker.
+  and Manage workspaces. On desktop Ctrl/Cmd+Shift+K opens the same picker
+  outside text editors. The picker stays available on nested routes and
+  refuses a workspace change while an unsaved draft route is open.
 - **Account menu.** The avatar opens a menu in the web order: name and email;
   Switch workspace, Profile and Settings (Home adds Timeline and Customize);
   Language (System, English, Vietnamese) and Theme (Light, Dark, System)
@@ -293,6 +296,8 @@ Intentional exceptions:
   accounts.
 
 Regression coverage:
+`apps/mobile/test/features/shell/view/shell_sidebar_capture_test.dart`
+(English and Vietnamese, light and dark, both widths and nested navigation),
 `apps/mobile/test/features/shell/view/shell_sidebar_web_parity_test.dart`
 (menu order, Settings, Theme, Log out confirmation, workspace search, collapse
 and expand, navigation on phones),

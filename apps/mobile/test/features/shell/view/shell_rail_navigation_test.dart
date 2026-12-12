@@ -47,9 +47,9 @@ void main() {
 
   for (final (name, size, gutter) in [
     ('phone', const Size(390, 844), 16.0),
-    // Beside the 80dp rail the 688dp body centres the same 552dp column.
-    ('tablet-portrait', const Size(768, 1024), 24.0 + 44),
-    // Beside the 240dp sidebar the 1040dp body fits the 1120dp detail width.
+    // Beside the 64dp rail the 704dp body centres the same 552dp column.
+    ('tablet-portrait', const Size(768, 1024), 24.0 + 52),
+    // Beside the 256dp sidebar the 1024dp body fits the 1120dp detail width.
     ('desktop', const Size(1280, 800), 36.0),
   ]) {
     testWidgets('page primitives use body-width gutters on $name', (

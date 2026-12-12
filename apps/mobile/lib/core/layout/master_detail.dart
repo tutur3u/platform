@@ -11,8 +11,8 @@ export 'package:mobile/core/layout/master_detail_split.dart';
 /// screen receives (after the shell rail), never the window.
 abstract final class AppMasterDetailLayout {
   /// Smallest body width that shows list and detail side by side. Beside the
-  /// 80dp rail an 834dp portrait tablet (754dp body) fits a 320dp list and a
-  /// readable pane; a 768dp one (688dp body) keeps the pushed detail.
+  /// 64dp rail an 834dp portrait tablet (770dp body) fits a 320dp list and a
+  /// readable pane; a 768dp one (704dp body) keeps the pushed detail.
   static const double splitMinWidth = 720;
 
   static const double listMinWidth = 320;

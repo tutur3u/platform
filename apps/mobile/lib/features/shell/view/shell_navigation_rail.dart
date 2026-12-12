@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/interaction/app_haptics.dart';
 import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/core/theme/appearance/appearance_scope.dart';
-import 'package:mobile/core/ui/components/app_tooltip.dart';
+import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/shell/view/custom_navigation_bar.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
@@ -12,10 +12,11 @@ import 'package:mobile/features/shell/view/shell_dock_bar.dart';
 import 'package:mobile/features/shell/view/shell_dock_nav_icon.dart';
 import 'package:mobile/features/shell/view/shell_rail_sections.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_account.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_apps.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_brand.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_dock_layout.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_frame.dart';
-import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
@@ -42,6 +43,12 @@ class ShellNavigationRail extends StatelessWidget {
     this.leading,
     this.modeMenu,
     this.onBrandTap,
+    this.onHome,
+    this.onLaunch,
+    this.onSettings,
+    this.settingsSelected = false,
+    this.moduleTitle,
+    this.apps,
     this.workspaceSwitcher,
     this.extended = false,
     super.key,
@@ -54,6 +61,12 @@ class ShellNavigationRail extends StatelessWidget {
   final Widget? leading;
   final Widget? modeMenu;
   final VoidCallback? onBrandTap;
+  final VoidCallback? onHome;
+  final VoidCallback? onLaunch;
+  final VoidCallback? onSettings;
+  final bool settingsSelected;
+  final String? moduleTitle;
+  final Widget? apps;
 
   /// The current workspace and its switcher, below the brand as on web.
   final Widget? workspaceSwitcher;
@@ -90,53 +103,131 @@ class ShellNavigationRail extends StatelessWidget {
           right: rtl,
           left: !rtl,
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: extended ? AppSpacing.md : AppSpacing.sm,
-              vertical: AppSpacing.md,
-            ),
+            padding: const EdgeInsetsDirectional.only(end: 1),
             child: FocusTraversalGroup(
               child: Column(
-                spacing: AppSpacing.sm,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (onBrandTap case final reveal?)
-                    AppTooltip(
-                      message: context.l10n.appearanceSidebarOpen,
-                      child: InkWell(
-                        onTap: reveal,
-                        child: ShellSidebarBrand(extended: extended),
+                  ShellSidebarBrand(
+                    extended: extended,
+                    onReveal: onBrandTap,
+                    onHome: onHome,
+                    onLaunch: onLaunch,
+                    title: moduleTitle,
+                  ),
+                  if (workspaceSwitcher case final picker?) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      child: picker,
+                    ),
+                    Divider(height: 1, color: style.border),
+                  ],
+                  if (leading case final back?) ...[
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: back,
+                    ),
+                    if (extended && moduleTitle != null)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          0,
+                          16,
+                          4,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              moduleTitle!.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTokens.of(context).typography.ui
+                                  .copyWith(
+                                    fontSize: 14,
+                                    height: 20 / 14,
+                                    letterSpacing: .7,
+                                    color: style.mutedForeground,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Divider(height: 1, color: style.border),
+                          ],
+                        ),
                       ),
-                    )
-                  else
-                    ShellSidebarBrand(extended: extended),
-                  ?workspaceSwitcher,
+                  ],
                   Expanded(
                     child: SingleChildScrollView(
+                      key: ValueKey(moduleTitle),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 7, 8),
                       child: Column(
-                        crossAxisAlignment: extended
-                            ? CrossAxisAlignment.stretch
-                            : CrossAxisAlignment.center,
-                        spacing: AppSpacing.xs,
-                        children: [
-                          if (leading case final back?)
-                            Align(
-                              alignment: extended
-                                  ? AlignmentDirectional.centerStart
-                                  : Alignment.center,
-                              child: back,
-                            ),
-                          ...destinations,
-                        ],
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: AppSpacing.xxs,
+                        children: [...destinations, ?apps],
                       ),
                     ),
                   ),
-                  if (modeMenu case final menu?) menu,
-                  if (footer case final account?) account,
+                  if (modeMenu != null || onSettings != null) ...[
+                    Divider(height: 1, color: style.border),
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: _Utilities(
+                        extended: extended,
+                        settingsSelected: settingsSelected,
+                        onSettings: onSettings,
+                        modeMenu: modeMenu,
+                      ),
+                    ),
+                  ],
+                  if (footer case final account?) ...[
+                    Divider(height: 1, color: style.border),
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      child: account,
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _Utilities extends StatelessWidget {
+  const _Utilities({
+    required this.extended,
+    required this.onSettings,
+    required this.settingsSelected,
+    required this.modeMenu,
+  });
+
+  final bool extended;
+  final VoidCallback? onSettings;
+  final bool settingsSelected;
+  final Widget? modeMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ShellSidebarRow(
+      key: const ValueKey('sidebar-settings'),
+      extended: extended,
+      selected: settingsSelected,
+      glyph: const Icon(LucideIcons.settings),
+      label: context.l10n.navSettings,
+      onTap: onSettings,
+    );
+    if (!extended) {
+      return Column(children: [if (onSettings != null) settings, ?modeMenu]);
+    }
+    return Row(
+      children: [
+        if (onSettings != null) Expanded(child: settings),
+        ?modeMenu,
+      ],
     );
   }
 }
@@ -157,8 +248,6 @@ class _RailDestination extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = ShellChromeStyle.of(context);
-    final tokens = AppTokens.of(context);
     final enabled = item.enabled ?? true;
     final label = shellNavigationItemLabel(item);
     final icon = switch (item.child) {
@@ -175,92 +264,33 @@ class _RailDestination extends StatelessWidget {
       );
     }
     final count = icon?.count;
-    final radius = BorderRadius.circular(
-      extended ? style.rowRadius + AppSpacing.xxs : shellNavigationRailSlot / 2,
-    );
-    final ink = selected ? style.navSelectedInk : style.mutedForeground;
-    final glyph = IconTheme.merge(
-      data: IconThemeData(size: 22, color: ink),
-      child: Opacity(opacity: enabled ? 1 : 0.4, child: item.child),
-    );
-    final content = extended
-        ? Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Row(
-              children: [
-                // A dropdown glyph carries its chevron beside the icon.
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 28,
-                    minHeight: 28,
-                    maxHeight: 28,
-                  ),
-                  child: Center(widthFactor: 1, child: glyph),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                if (label != null)
-                  Expanded(
-                    // The item already supplies the accessible name.
-                    child: ExcludeSemantics(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tokens.typography.ui.copyWith(
-                          fontSize: 15,
-                          color: enabled
-                              ? (selected
-                                    ? style.navSelectedInk
-                                    : style.foreground)
-                              : style.mutedForeground,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (count != null && count > 0) ShellRailCount(count: count),
-              ],
-            ),
-          )
-        : Center(child: glyph);
-    final destination = Semantics(
-      selected: selected,
-      enabled: enabled,
-      child: SizedBox(
-        width: extended ? double.infinity : shellNavigationRailSlot,
-        height: extended
-            ? shellNavigationSidebarRowHeight
-            : shellNavigationRailSlot,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: radius,
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 220),
-            curve: Curves.easeInOutCubic,
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              color: selected
-                  ? style.navSelectedFill
-                  : style.navSelectedFill.withValues(alpha: 0),
-            ),
-            child: content,
-          ),
+    final counted = count != null && count > 0;
+    final glyph = switch (icon) {
+      null => item.child,
+      ShellDockNavIcon(:final image?) => SizedBox.square(
+        dimension: 20,
+        child: FittedBox(child: SizedBox.square(dimension: 22, child: image)),
+      ),
+      ShellDockNavIcon(dotColor: final color?) => SizedBox.square(
+        dimension: 10,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
       ),
-    );
-    // The sidebar shows the label; the icon rail shows it on hover or long
-    // press. The item already supplies the semantics label.
-    if (label == null || extended) return destination;
-    return AppTooltip(
-      message: label,
-      triggerMode: TooltipTriggerMode.longPress,
-      excludeFromSemantics: true,
-      preferBelow: false,
-      child: destination,
+      _ => Icon(shellSidebarIcon(icon.icon)),
+    };
+    return ShellSidebarRow(
+      extended: extended,
+      glyph: counted && !extended ? Badge(child: glyph) : glyph,
+      label: label ?? '',
+      value: counted ? '$count' : null,
+      selected: selected,
+      onTap: enabled ? onTap : null,
+      trailing: counted
+          ? ShellRailCount(count: count)
+          : icon?.dropdown == true
+          ? const Icon(LucideIcons.chevronDown)
+          : null,
     );
   }
 }
@@ -281,6 +311,12 @@ class ShellSidebarScaffold extends StatelessWidget {
     required this.location,
     required this.showSidebar,
     required this.includeWorkspacePicker,
+    required this.onHome,
+    required this.onLaunch,
+    required this.onSettings,
+    required this.settingsSelected,
+    required this.moduleTitle,
+    required this.showApps,
     required this.items,
     required this.selectedKey,
     required this.onSelected,
@@ -294,6 +330,12 @@ class ShellSidebarScaffold extends StatelessWidget {
   final String location;
   final bool showSidebar;
   final bool includeWorkspacePicker;
+  final VoidCallback onHome;
+  final VoidCallback onLaunch;
+  final VoidCallback onSettings;
+  final bool settingsSelected;
+  final String? moduleTitle;
+  final bool showApps;
   final List<shad.NavigationItem> items;
   final Key? selectedKey;
   final ValueChanged<Key?> onSelected;
@@ -321,31 +363,42 @@ class ShellSidebarScaffold extends StatelessWidget {
     VoidCallback? onBrandTap,
   }) {
     final back = showSidebar ? this.back : null;
+    VoidCallback navigate(VoidCallback action) => () {
+      dismiss();
+      action();
+    };
+
     return ShellNavigationRail(
+      onHome: navigate(onHome),
+      onLaunch: navigate(onLaunch),
+      onSettings: navigate(onSettings),
+      settingsSelected: settingsSelected,
+      moduleTitle: moduleTitle,
+      apps: showApps
+          ? ShellSidebarApps(extended: extended, onNavigate: dismiss)
+          : null,
       workspaceSwitcher: includeWorkspacePicker
           ? ShellSidebarWorkspaceSwitcher(extended: extended)
           : null,
       leading: back == null
           ? null
-          : ShellDockBackZone(
-              back: back.back,
-              onTap: () {
-                dismiss();
-                back.onTap();
-              },
-              onLongPress: back.onLongPress == null
-                  ? null
-                  : () {
-                      dismiss();
-                      back.onLongPress?.call();
-                    },
+          : ShellSidebarRow(
+              key: const ValueKey('shell-dock-back'),
+              extended: extended,
+              glyph: const Icon(LucideIcons.arrowLeft),
+              label: back.back.label,
+              onTap: back.back.enabled ? navigate(back.onTap) : null,
+              onLongPress: back.back.enabled && back.onLongPress != null
+                  ? navigate(back.onLongPress!)
+                  : null,
             ),
       modeMenu: showSidebar ? modeMenu : null,
       onBrandTap: onBrandTap,
       items: items,
       selectedKey: selectedKey,
       onSelected: (key) {
-        dismiss();
+        final child = items.where((item) => item.key == key).firstOrNull?.child;
+        if (child is! ShellDockNavIcon || !child.heading) dismiss();
         onSelected(key);
       },
       extended: extended,

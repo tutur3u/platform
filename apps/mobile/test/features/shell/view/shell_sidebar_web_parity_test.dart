@@ -15,6 +15,7 @@ import 'package:mobile/features/workspace/widgets/workspace_picker_body.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show User;
 
+import '../../../helpers/fake_sidebar_preferences.dart';
 import 'shell_rail_harness.dart';
 
 const _user = User(
@@ -69,6 +70,7 @@ Future<void> _openAccountMenu(WidgetTester tester) async {
 }
 
 void main() {
+  useFakeSidebarPreferences();
   setUp(mockShellBackChannel);
 
   testWidgets('the account menu lists the web items in order', (tester) async {
@@ -102,7 +104,17 @@ void main() {
       l10n.authLogOut,
     ];
     final tops = [
-      for (final label in order) tester.getTopLeft(find.text(label)).dy,
+      for (final label in order)
+        tester
+            .getTopLeft(
+              label == l10n.navSettings
+                  ? find.descendant(
+                      of: find.byType(MenuItemButton),
+                      matching: find.text(label),
+                    )
+                  : find.text(label),
+            )
+            .dy,
     ];
     expect(tops.first, greaterThan(tester.getBottomLeft(header).dy - 1));
     for (var i = 1; i < tops.length; i++) {
@@ -120,7 +132,12 @@ void main() {
     final l10n = shellL10n(tester);
 
     await _openAccountMenu(tester);
-    await tester.tap(find.text(l10n.navSettings));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MenuItemButton),
+        matching: find.text(l10n.navSettings),
+      ),
+    );
     await settleShell(tester);
 
     expect(find.text(Routes.settings), findsOneWidget);
@@ -197,7 +214,14 @@ void main() {
     Future<void> choose(String mode) async {
       await tester.tap(_inRail(find.byTooltip(l10n.appearanceSidebarTitle)));
       await settleShell(tester);
-      await tester.tap(find.text(mode).last);
+      await tester.tap(
+        find.ancestor(
+          of: find.text(mode).last,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is CheckedPopupMenuItem,
+          ),
+        ),
+      );
       await settleShell(tester);
     }
 

@@ -157,7 +157,13 @@ void main() {
       items.singleWhere((item) => item.checked).value,
       SidebarBehavior.expanded,
     );
-    await tester.tap(find.text(l10n.appearanceSidebarHover));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CheckedPopupMenuItem<SidebarBehavior> &&
+            widget.value == SidebarBehavior.hover,
+      ),
+    );
     await settleShell(tester);
     expect(_bodyRect(tester).left, shellNavigationRailExtent);
   });

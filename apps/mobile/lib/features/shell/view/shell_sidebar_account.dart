@@ -138,7 +138,7 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
         : AccountAvatar(identity: identity, size: 32);
 
     return SizedBox(
-      width: extended ? double.infinity : 52,
+      width: extended ? double.infinity : shellNavigationRailSlot,
       child: MenuAnchor(
         key: ValueKey(identity?.id),
         controller: _controller,
@@ -192,10 +192,13 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
                     borderRadius: radius,
                   ),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
+                    constraints: const BoxConstraints(minHeight: 44),
                     child: extended
                         ? Padding(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: AppSpacing.xs,
+                            ),
                             child: Row(
                               spacing: AppSpacing.sm,
                               children: [
@@ -207,10 +210,6 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
                                         l10n.authAccountsTitle,
                                     subtitle: subtitle,
                                   ),
-                                ),
-                                const Icon(
-                                  LucideIcons.chevronsUpDown,
-                                  size: 16,
                                 ),
                               ],
                             ),
@@ -245,7 +244,11 @@ class _AccountLabel extends StatelessWidget {
           name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: tokens.typography.ui.copyWith(fontWeight: FontWeight.w600),
+          style: tokens.typography.ui.copyWith(
+            fontSize: 14,
+            height: 20 / 14,
+            fontWeight: FontWeight.w500,
+          ),
         ),
         if (subtitle != null)
           Text(

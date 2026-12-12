@@ -143,13 +143,13 @@ void main() {
 
   test('labelled sidebar starts at 1280dp on rail-mode windows', () {
     expect(shellNavigationExtendedFor(const Size(1180, 820)), isFalse);
-    expect(shellNavigationExtentFor(const Size(1180, 820)), 80);
+    expect(shellNavigationExtentFor(const Size(1180, 820)), 64);
     expect(shellNavigationExtendedFor(const Size(1280, 800)), isTrue);
-    expect(shellNavigationExtentFor(const Size(1470, 956)), 240);
+    expect(shellNavigationExtentFor(const Size(1470, 956)), 256);
     // Phones in landscape keep the dock; portrait tablets get the icon rail.
     expect(shellNavigationExtentFor(const Size(1400, 430)), 0);
     expect(shellNavigationExtentFor(const Size(760, 1180)), 0);
-    expect(shellNavigationExtentFor(const Size(820, 1180)), 80);
+    expect(shellNavigationExtentFor(const Size(820, 1180)), 64);
     expect(shellNavigationExtendedFor(const Size(834, 1194)), isFalse);
   });
 

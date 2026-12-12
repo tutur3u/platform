@@ -10,9 +10,11 @@ import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 import 'package:mobile/features/shell/cubit/sidebar_behavior_cubit.dart';
 import 'package:mobile/features/shell/cubit/sidebar_preferences.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_edge.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_mode_menu.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_shortcuts.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 
 typedef SidebarRailBuilder =
     Widget Function(
@@ -143,7 +145,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
   bool _open = false;
   bool _showPanel = false;
   bool _pointerInside = false;
-  bool? _deferredDismissFromPointer;
+  bool _deferredDismiss = false;
 
   void _onAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && !_open && _showPanel) {
@@ -155,10 +157,9 @@ class _SidebarFrameState extends State<_SidebarFrame>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final current = ModalRoute.isCurrentOf(context) ?? true;
-    final deferred = _deferredDismissFromPointer;
-    if (current && deferred != null) {
-      _deferredDismissFromPointer = null;
-      _scheduleDismiss(fromPointer: deferred);
+    if (current && _deferredDismiss) {
+      _deferredDismiss = false;
+      _scheduleDismiss();
     }
   }
 
@@ -182,7 +183,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
 
   void _reveal({bool transferFocus = false}) {
     _closeTimer?.cancel();
-    _deferredDismissFromPointer = null;
+    _deferredDismiss = false;
     if (!_open) {
       setState(() {
         _open = true;
@@ -199,24 +200,23 @@ class _SidebarFrameState extends State<_SidebarFrame>
 
   void _dismiss() {
     _closeTimer?.cancel();
-    _deferredDismissFromPointer = null;
+    _deferredDismiss = false;
     if (!_open) return;
     setState(() => _open = false);
     if (_panelFocus.hasFocus) _shortcutFocus.requestFocus();
     unawaited(_fade.reverse());
   }
 
-  void _scheduleDismiss({required bool fromPointer}) {
+  void _scheduleDismiss() {
     _closeTimer?.cancel();
     _closeTimer = Timer(const Duration(milliseconds: 180), () {
       if (!mounted || !_open) return;
       // The sidebar owns the popup's anchor and action context.
       if (ModalRoute.of(context)?.isCurrent == false) {
-        _deferredDismissFromPointer = fromPointer;
+        _deferredDismiss = true;
         return;
       }
-      final returned = fromPointer ? _pointerInside : _sidebarFocus.hasFocus;
-      if (!returned) _dismiss();
+      if (!_pointerInside && !_sidebarFocus.hasFocus) _dismiss();
     });
   }
 
@@ -231,7 +231,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
         state.behavior ?? defaultSidebarBehaviorFor(MediaQuery.sizeOf(context));
     if (_behavior != behavior) {
       _closeTimer?.cancel();
-      _deferredDismissFromPointer = null;
+      _deferredDismiss = false;
       _behavior = behavior;
       _open = false;
       _showPanel = false;
@@ -270,17 +270,31 @@ class _SidebarFrameState extends State<_SidebarFrame>
     final showPanel = overlay && _showPanel;
     return ShellSidebarShortcuts(
       focusNode: _shortcutFocus,
+      onWorkspace: canSelect ? () => openSidebarWorkspacePicker(context) : null,
       behavior: behavior,
       onSelected: canSelect ? select : null,
       child: AdaptiveShellFrame(
         railExtent: restExtent,
-        railPaintExtent: showPanel ? shellNavigationSidebarExtent : null,
-        body: widget.body,
+        railPaintExtent: showPanel
+            ? shellNavigationSidebarExtent +
+                  (behavior == SidebarBehavior.minimal ? 8 : 0)
+            : overlay
+            ? null
+            : restExtent + ShellSidebarEdge.overhang,
+        body: Listener(
+          onPointerDown: overlay && _open ? (_) => _dismiss() : null,
+          behavior: HitTestBehavior.translucent,
+          child: widget.body,
+        ),
         rail: buildRail == null
             ? null
             : overlay
             ? _overlayRail(context, restExtent, rail, showPanel: showPanel)
-            : rail(behavior == SidebarBehavior.expanded),
+            : ShellSidebarEdge(
+                expanded: behavior == SidebarBehavior.expanded,
+                onToggle: canSelect ? () => select(behavior.toggled) : null,
+                child: rail(behavior == SidebarBehavior.expanded),
+              ),
       ),
     );
   }
@@ -305,7 +319,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
       onExit: (event) {
         if (!_hoverDevice(event.kind)) return;
         _pointerInside = false;
-        _scheduleDismiss(fromPointer: true);
+        _scheduleDismiss();
       },
       child: Focus(
         focusNode: _sidebarFocus,
@@ -314,7 +328,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
           if (focused && !_panelFocus.hasFocus) {
             _reveal(transferFocus: true);
           } else if (!focused && _open) {
-            _scheduleDismiss(fromPointer: false);
+            _scheduleDismiss();
           }
         },
         child: Stack(
@@ -342,27 +356,35 @@ class _SidebarFrameState extends State<_SidebarFrame>
               ),
             ),
             if (showPanel)
-              IgnorePointer(
-                ignoring: !_open,
-                child: ExcludeFocus(
-                  excluding: !_open,
-                  child: ExcludeSemantics(
+              Padding(
+                padding: EdgeInsets.all(minimal ? 4 : 0),
+                child: IgnorePointer(
+                  ignoring: !_open,
+                  child: ExcludeFocus(
                     excluding: !_open,
-                    child: FadeTransition(
-                      key: const ValueKey('shell-sidebar-overlay'),
-                      opacity: _fade,
-                      child: Material(
-                        color: style.page,
-                        elevation: 8,
-                        child: CallbackShortcuts(
-                          bindings: {
-                            if (_open)
-                              const SingleActivator(LogicalKeyboardKey.escape):
-                                  _dismiss,
-                          },
-                          child: FocusScope(
-                            node: _panelFocus,
-                            child: rail(true),
+                    child: ExcludeSemantics(
+                      excluding: !_open,
+                      child: FadeTransition(
+                        key: const ValueKey('shell-sidebar-overlay'),
+                        opacity: _fade,
+                        child: Material(
+                          color: style.page,
+                          elevation: minimal ? 8 : 0,
+                          clipBehavior: Clip.antiAlias,
+                          borderRadius: minimal
+                              ? BorderRadius.circular(12)
+                              : null,
+                          child: CallbackShortcuts(
+                            bindings: {
+                              if (_open)
+                                const SingleActivator(
+                                  LogicalKeyboardKey.escape,
+                                ): _dismiss,
+                            },
+                            child: FocusScope(
+                              node: _panelFocus,
+                              child: rail(true),
+                            ),
                           ),
                         ),
                       ),

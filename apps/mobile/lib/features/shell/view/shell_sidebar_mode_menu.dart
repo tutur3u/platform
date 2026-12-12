@@ -30,6 +30,12 @@ class ShellSidebarModeMenu extends StatelessWidget {
       tooltip: context.l10n.appearanceSidebarTitle,
       enabled: onSelected != null,
       color: colors.popover,
+      padding: EdgeInsets.zero,
+      iconSize: 16,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(36),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       icon: const Icon(LucideIcons.panelLeft),
       onSelected: onSelected,
       itemBuilder: (context) => [
@@ -52,15 +58,24 @@ class ShellSidebarLogoTrigger extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final colors = AppTokens.of(context).colorScheme;
     return SafeArea(
       key: const ValueKey('shell-sidebar-logo'),
       left: !rtl,
       right: rtl,
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.md),
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
         child: Center(
           child: IconButton(
+            style: IconButton.styleFrom(
+              minimumSize: const Size.square(48),
+              side: BorderSide(color: colors.border),
+              backgroundColor: colors.card,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+            ),
             tooltip: context.l10n.appearanceSidebarOpen,
             onPressed: onTap,
             icon: Image.asset(

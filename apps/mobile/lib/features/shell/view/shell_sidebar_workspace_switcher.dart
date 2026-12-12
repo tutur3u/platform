@@ -6,13 +6,36 @@ import 'package:mobile/core/interaction/app_haptics.dart';
 import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/workspace.dart';
+import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/widgets/workspace_avatar.dart';
 import 'package:mobile/features/workspace/widgets/workspace_picker_sheet.dart';
 import 'package:mobile/features/workspace/workspace_presentation.dart';
 import 'package:mobile/l10n/l10n.dart';
+
+void openSidebarWorkspacePicker(BuildContext context) {
+  final cubit = context.read<WorkspaceCubit?>();
+  final workspaceId = cubit?.state.currentWorkspace?.id;
+  if (cubit == null || workspaceId == null) return;
+  final auth = context.read<AuthCubit?>();
+  final account = auth?.state.user?.id;
+  unawaited(AppHaptics.selection());
+  unawaited(
+    showWorkspacePicker(
+      context,
+      searchable: true,
+      canSelect: () =>
+          context.mounted &&
+          !cubit.isClosed &&
+          cubit.state.currentWorkspace?.id == workspaceId &&
+          auth?.state.user?.id == account &&
+          !DraftRouteGuard.instance.hasBlockingRoute,
+    ),
+  );
+}
 
 /// Key of the workspace switcher at the top of the sidebar.
 const shellSidebarWorkspaceSwitcherKey = ValueKey<String>(
@@ -44,73 +67,56 @@ class ShellSidebarWorkspaceSwitcher extends StatelessWidget {
     final tokens = AppTokens.of(context);
     final action = context.l10n.settingsSwitchWorkspace;
     final name = displayWorkspaceNameOrFallback(context, workspace);
-    final radius = BorderRadius.circular(
-      extended ? style.rowRadius + AppSpacing.xxs : shellNavigationRailSlot / 2,
-    );
+    final radius = BorderRadius.circular(6);
     void open() {
-      unawaited(AppHaptics.selection());
       onOpened?.call();
-      unawaited(
-        showWorkspacePicker(
-          context,
-          searchable: true,
-          // Switching workspace over an open draft would discard it.
-          canSelect: () => !DraftRouteGuard.instance.hasBlockingRoute,
-        ),
-      );
+      openSidebarWorkspacePicker(context);
     }
 
-    final avatar = WorkspaceAvatar(
-      workspace: workspace,
-      radius: 14,
-      circular: true,
-    );
-    final content = extended
-        ? Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Row(
-              spacing: AppSpacing.sm,
-              children: [
-                avatar,
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: tokens.typography.ui.copyWith(
-                      color: style.foreground,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Icon(
-                  LucideIcons.chevronsUpDown,
-                  size: 16,
-                  color: style.mutedForeground,
-                ),
-              ],
-            ),
-          )
-        : Center(child: avatar);
     final button = Semantics(
       button: true,
       label: name,
       hint: action,
       excludeSemantics: true,
       onTap: open,
-      child: SizedBox(
+      child: Material(
         key: shellSidebarWorkspaceSwitcherKey,
-        width: extended ? double.infinity : shellNavigationRailSlot,
-        height: extended
-            ? shellNavigationSidebarRowHeight
-            : shellNavigationRailSlot,
-        child: Material(
-          type: MaterialType.transparency,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: extended ? BorderSide(color: style.border) : BorderSide.none,
+        color: extended
+            ? tokens.colorScheme.muted.withValues(alpha: .3)
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: extended
+              ? BorderSide(color: style.border.withValues(alpha: .7))
+              : BorderSide.none,
+        ),
+        child: InkWell(
+          onTap: open,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: shellNavigationSidebarRowHeight,
+            ),
+            child: ShellSidebarLine(
+              extended: extended,
+              glyph: WorkspaceAvatar(workspace: workspace, radius: 10),
+              label: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.typography.ui.copyWith(
+                  fontSize: 14,
+                  color: style.foreground,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              trailing: Icon(
+                LucideIcons.chevronDown,
+                size: 16,
+                color: style.mutedForeground,
+              ),
+            ),
           ),
-          child: InkWell(onTap: open, borderRadius: radius, child: content),
         ),
       ),
     );
