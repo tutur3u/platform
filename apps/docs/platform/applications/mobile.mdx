@@ -320,7 +320,8 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   the initiating account through avatar preparation, offline queueing and
   upload. An account change blocks further requests.
 - **App visibility.** After switching workspaces, sidebar app launches wait
-  for a fresh response even if that workspace’s module settings are cached.
+  for a new module settings request per selection. Returning to a workspace
+  does not reuse a pending response from an earlier visit.
   If loading fails, use **Retry**. Guest tools remain local and independent.
   See `workspace_module_flags_test.dart` for delayed and offline refreshes.
   See `workspace_visibility_test.dart`, `shell_sidebar_guard_test.dart` and

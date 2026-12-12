@@ -583,18 +583,21 @@ class WorkspaceRepository {
   }
 
   Future<List<String>> getMobileHiddenModuleIds(String wsId) async {
-    final json = await readThroughJson(
-      api: _api,
-      namespace: 'workspace.mobileModuleFlags',
-      workspaceId: wsId,
-      path: WorkspaceEndpoints.mobileModuleFlags(wsId),
-      // These flags gate launches. A cached allow must not win a workspace switch.
-      forceRefresh: true,
-      allowAwaitedTransportFallback: false,
-      cacheStore: _cacheStore,
-      cacheUserId: _cacheUserId,
-      policy: CachePolicies.metadata,
+    // Each selection needs its own request. Even a forced cache refresh can
+    // join a request that began before the user switched away and back.
+    final actor = authenticatedUserId;
+    if (actor == null) {
+      throw const ApiException(message: 'No active account', statusCode: 401);
+    }
+    _api.checkUser(actor);
+    final json = await ApiClient.runForUser(
+      actor,
+      () => _api.getJson(WorkspaceEndpoints.mobileModuleFlags(wsId)),
     );
+    _api.checkUser(actor);
+    if (authenticatedUserId != actor) {
+      throw const ApiException(message: 'Account changed', statusCode: 401);
+    }
     final rawIds = json['hiddenModuleIds'];
     if (rawIds is! List || rawIds.any((id) => id is! String)) {
       throw const FormatException('Invalid workspace module visibility');

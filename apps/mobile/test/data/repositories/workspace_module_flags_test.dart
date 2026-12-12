@@ -1,60 +1,63 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hive/hive.dart';
 import 'package:mobile/core/cache/cache_store.dart';
 import 'package:mobile/core/config/api_config.dart';
 import 'package:mobile/data/repositories/workspace_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mocktail/mocktail.dart';
 
-class _Storage extends Mock implements FlutterSecureStorage {}
-
 class _Api extends Mock implements ApiClient {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final path = WorkspaceEndpoints.mobileModuleFlags('team');
-  late Directory directory;
-  late CacheStore store;
   late _Api api;
   late WorkspaceRepository repository;
   Future<List<String>> read() => repository.getMobileHiddenModuleIds('team');
 
+  late String? actor;
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('module-flags-');
-    final storage = _Storage();
-    when(
-      () => storage.read(key: any(named: 'key')),
-    ).thenAnswer((_) async => null);
-    when(
-      () => storage.write(
-        key: any(named: 'key'),
-        value: any(named: 'value'),
-      ),
-    ).thenAnswer((_) async {});
-    store = CacheStore.forTesting(
-      secureStorage: storage,
-      directoryResolver: () async => directory,
-    );
+    actor = 'user';
     api = _Api();
-    repository = WorkspaceRepository(
-      apiClient: api,
-      cacheStore: store,
-      cacheUserId: () => 'user',
-    );
+    repository = WorkspaceRepository(apiClient: api, cacheUserId: () => actor);
     when(
       () => api.getJson(path),
     ).thenAnswer((_) async => {'hiddenModuleIds': <String>[]});
     expect(await read(), isEmpty);
   });
 
-  tearDown(() async {
-    await store.closeForTesting();
-    await Hive.close();
-    await directory.delete(recursive: true);
+  test(
+    'A to B to A starts a separate read even while the first A is pending',
+    () async {
+      final first = Completer<Map<String, dynamic>>();
+      final otherPath = WorkspaceEndpoints.mobileModuleFlags('other');
+      when(
+        () => api.getJson(otherPath),
+      ).thenAnswer((_) async => {'hiddenModuleIds': <String>[]});
+      when(() => api.getJson(path)).thenAnswer((_) => first.future);
+      final original = read();
+      expect(await repository.getMobileHiddenModuleIds('other'), isEmpty);
+      when(() => api.getJson(path)).thenAnswer(
+        (_) async => {
+          'hiddenModuleIds': ['chat'],
+        },
+      );
+      final latest = read();
+      first.complete({'hiddenModuleIds': <String>[]});
+      expect(await original, isEmpty);
+      expect(await latest, ['chat']);
+    },
+  );
+
+  test('an account switch invalidates outstanding flags', () async {
+    final response = Completer<Map<String, dynamic>>();
+    when(() => api.getJson(path)).thenAnswer((_) => response.future);
+    final pending = read();
+    actor = 'replacement';
+    response.complete({'hiddenModuleIds': <String>[]});
+    await expectLater(pending, throwsA(isA<ApiException>()));
   });
 
   test(
