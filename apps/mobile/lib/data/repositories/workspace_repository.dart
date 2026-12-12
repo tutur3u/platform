@@ -588,6 +588,11 @@ class WorkspaceRepository {
       namespace: 'workspace.mobileModuleFlags',
       workspaceId: wsId,
       path: WorkspaceEndpoints.mobileModuleFlags(wsId),
+      // These flags gate launches. A cached allow must not win a workspace switch.
+      forceRefresh: true,
+      allowAwaitedTransportFallback: false,
+      cacheStore: _cacheStore,
+      cacheUserId: _cacheUserId,
       policy: CachePolicies.metadata,
     );
     final rawIds = json['hiddenModuleIds'];

@@ -269,7 +269,10 @@ localization changes.
   async creation. Cover exits with a pushed Mail composer in
   `shell_sidebar_guard_test.dart`. Open the picker using the active
   account's cached memberships and keep the grouped rows visible during
-  background refresh. See the [mobile shell decision](../../../../../apps/docs/platform/features/mobile-settings-shell.mdx#workspace-picker).
+  background refresh. The selected workspace's module flags gate launches.
+  Await fresh flags before enabling app rows, even for a warm workspace.
+  Cover delayed and failed reads in `workspace_module_flags_test.dart`.
+  See the [mobile shell decision](../../../../../apps/docs/platform/features/mobile-settings-shell.mdx#workspace-picker).
 - A page whose actions replace dock navigation (the Mail reader) passes a
   `ShellDockActionGroup` to `ShellChromeActions(actionGroup:)`; never build a
   second dock or a body action bar. The group renders inside the same
