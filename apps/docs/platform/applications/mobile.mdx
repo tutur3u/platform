@@ -194,8 +194,46 @@ a signed-in workspace's cached data.
 Choose **Connect to an account** and confirm **Connect and sync** to allow
 network access on this and future launches. A saved account can resume through
 its normal sign-in and verification checks and sync pending account changes.
-No guest records are copied or queued for upload. There is no guest import or
-merge flow. Return to offline mode on the same device to reopen them.
+Connecting never uploads device records. Return to offline mode on the same
+device to reopen the originals.
+
+### Copy device records to an account
+
+While signed in, open **Settings → Preferences → Privacy → Sync device records**.
+Check the account and workspace. **Change workspace** opens the workspace
+picker and clears the selection. Reopen the tool in the destination workspace.
+Choose a product and up to 25 records. **Review selection** lets you pick a
+board and list, wallet, mailbox or collection where needed. Only **Copy
+selected** uploads the records. People with access to the destination may
+see the copies.
+
+| Device records | Destination |
+| --- | --- |
+| Tasks | A matching open or completed list on the chosen board, assigned to you |
+| Notes and documents | Notes and non-public workspace documents, respectively |
+| Calendar and timer | One-hour events and completed time entries. Stop running timers first |
+| Habits | Daily trackers with prior completion dates in the description |
+| Finance | Transactions in a wallet with the same currency. Select USD and VND separately |
+| Contacts | Workspace contacts with phone or email and notes |
+| Email drafts | Drafts in the chosen mailbox. No mail is sent |
+| Text files | Drive text files with unique names |
+| Article drafts | Unpublished CMS entries with the text in the summary |
+| Stock counts, chat drafts, lessons and meeting notes | Notes only. No inventory adjustments, messages, course creation or meetings |
+
+Reopen the tool anytime to copy new records or retry a failed selection.
+The encrypted device receipt identifies the account, workspace, product,
+record and revision. A confirmed revision is skipped, including after restart.
+Select an edited record to make a separate copy. Existing copies and device
+originals remain unchanged. Deleting a record on either side does not delete
+the other copy. This is a one-way copy, with no background synchronization.
+
+A pending account edit or lost connectivity can prevent a copy. Retry after
+reconnecting or resolving pending changes. If the outcome is uncertain,
+check the destination first. Mark a copy found, or confirm it is missing and
+select the record again. Notes, email drafts and transactions reuse the
+original request ID on retry. Pick the same mailbox or wallet.
+The batch stops at the first unconfirmed record. Checking or clearing a
+receipt never sends a request.
 
 The startup choice runs before Supabase, Firebase admission, account cache
 restoration, push setup and download recovery. The guest UI blocks standard

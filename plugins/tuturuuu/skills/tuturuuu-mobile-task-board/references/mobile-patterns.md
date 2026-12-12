@@ -601,6 +601,15 @@ saved account choice admits them. Use `GuestStore` per product, outside account
 repositories, caches and mutation queues. Run `test/features/guest/` and verify
 native SDKs and OS downloads separately on devices before claiming zero traffic.
 
+Open the guest import only from authenticated Settings. Preserve the active
+account, workspace, module admission and reviewed revision through dispatch.
+Use `OfflineMutationQueue.requireImmediateResponse` for a foreground copy
+with its own encrypted receipt. A queued local ID is not proof of delivery.
+Persist the attempt before sending and replay an uncertain create only when
+the server deduplicates its operation ID. Verify restart, scope changes and
+manual review in `guest_sync_test.dart`, product mapping in
+`guest_delivery_test.dart` and consent in `guest_sync_view_test.dart`.
+
 For accounts, join local preferences and `TelemetryPreference.initialize` via
 `initializeBootstrapServices` before Supabase. Only `FirebaseAdmission` may start
 Firebase for signed-in users with push or telemetry allowed. No signed-out FCM.

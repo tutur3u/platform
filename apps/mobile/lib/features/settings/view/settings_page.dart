@@ -18,6 +18,7 @@ import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/desktop_update/desktop_update_settings.dart';
 import 'package:mobile/features/guest/offline_preference.dart';
+import 'package:mobile/features/guest/sync/guest_sync_sheet.dart';
 import 'package:mobile/features/mastermind/access/mastermind_access_cubit.dart';
 import 'package:mobile/features/onboarding/view/onboarding_page.dart';
 import 'package:mobile/features/settings/cubit/calendar_settings_cubit.dart';

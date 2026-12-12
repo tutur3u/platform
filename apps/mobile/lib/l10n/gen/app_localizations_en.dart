@@ -6145,7 +6145,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestDetails => 'Details';
 
   @override
-  String get guestDeviceOnly => 'Anyone using this device can open these local records. They stay separate from all accounts and are never synced.';
+  String get guestDeviceOnly => 'Anyone using this device can open these records. To copy selected records after signing in, open Sync device records in Privacy.';
 
   @override
   String get guestDiscard => 'Discard unsaved changes?';
@@ -6209,6 +6209,99 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestStorageError => 'Could not open or save local data. Check device storage and try again.';
+
+  @override
+  String get guestSyncAccount => 'Account';
+
+  @override
+  String get guestSyncCalendar => 'Creates one-hour events.';
+
+  @override
+  String get guestSyncChanged => 'Edited on device · create a separate copy';
+
+  @override
+  String get guestSyncCms => 'Creates unpublished drafts with the text in the summary.';
+
+  @override
+  String get guestSyncConfirm => 'Copy to this workspace?';
+
+  @override
+  String get guestSyncCopied => 'Copied';
+
+  @override
+  String get guestSyncCopy => 'Copy selected';
+
+  @override
+  String get guestSyncDestination => 'Choose a destination';
+
+  @override
+  String get guestSyncDoneTasks => 'Completed tasks';
+
+  @override
+  String get guestSyncDrive => 'Saves text files with unique names.';
+
+  @override
+  String get guestSyncDuplicate => 'Edited records will create new copies. Existing copies stay unchanged.';
+
+  @override
+  String get guestSyncEmpty => 'No device records to copy here.';
+
+  @override
+  String get guestSyncExpired => 'The account or workspace changed. Open sync again.';
+
+  @override
+  String get guestSyncFailed => 'Could not load destinations. Try again.';
+
+  @override
+  String get guestSyncFound => 'I found the copy';
+
+  @override
+  String get guestSyncHabits => 'Creates daily habits. Past check-ins are listed in the description.';
+
+  @override
+  String get guestSyncHint => 'Choose records to copy. Originals stay on this device.';
+
+  @override
+  String get guestSyncLimit => 'Choose up to 25 records at a time.';
+
+  @override
+  String get guestSyncMissing => 'I checked. No copy exists.';
+
+  @override
+  String get guestSyncNone => 'No matching destination available. Check access and try again.';
+
+  @override
+  String get guestSyncNotes => 'Copy as notes only';
+
+  @override
+  String get guestSyncOpenTasks => 'Open tasks';
+
+  @override
+  String get guestSyncResolve => 'Check for a copy';
+
+  @override
+  String get guestSyncRetry => 'Not confirmed · select to retry';
+
+  @override
+  String get guestSyncReview => 'Review selection';
+
+  @override
+  String get guestSyncRunning => 'Stop the timer in offline mode first.';
+
+  @override
+  String get guestSyncShared => 'People with access to this workspace may see these copies.';
+
+  @override
+  String get guestSyncTitle => 'Sync device records';
+
+  @override
+  String get guestSyncUnknown => 'Check the workspace before trying again. The copy may already exist.';
+
+  @override
+  String get guestSyncWorkspace => 'Change workspace';
+
+  @override
+  String get guestSyncWorkspaceLabel => 'Workspace';
 
   @override
   String get guestTextFiles => 'Local text files';

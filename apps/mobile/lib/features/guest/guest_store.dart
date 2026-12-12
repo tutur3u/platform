@@ -67,6 +67,12 @@ final class GuestStore extends ChangeNotifier {
 
   String _prefix(String product) => '${product.length}:$product:';
 
+  Map<String, dynamic>? entry(String product, String id) {
+    final raw = _box.get('${_prefix(product)}$id');
+    if (raw == null) return null;
+    return {...jsonDecode(raw) as Map<String, dynamic>, 'id': id};
+  }
+
   List<Map<String, dynamic>> entries(String product) {
     final prefix = _prefix(product);
     return [

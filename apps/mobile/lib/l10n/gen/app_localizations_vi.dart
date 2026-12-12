@@ -6103,7 +6103,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get guestDetails => 'Chi tiết';
 
   @override
-  String get guestDeviceOnly => 'Bất kỳ ai dùng thiết bị này đều có thể mở dữ liệu cục bộ. Dữ liệu này tách biệt với mọi tài khoản và không bao giờ được đồng bộ.';
+  String get guestDeviceOnly => 'Bất kỳ ai dùng thiết bị này đều có thể mở dữ liệu. Sau khi đăng nhập, vào Quyền riêng tư → Đồng bộ dữ liệu trên thiết bị để sao chép các mục đã chọn.';
 
   @override
   String get guestDiscard => 'Bỏ các thay đổi chưa lưu?';
@@ -6167,6 +6167,99 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get guestStorageError => 'Không thể mở hoặc lưu dữ liệu cục bộ. Hãy kiểm tra bộ nhớ thiết bị và thử lại.';
+
+  @override
+  String get guestSyncAccount => 'Tài khoản';
+
+  @override
+  String get guestSyncCalendar => 'Tạo sự kiện kéo dài một giờ.';
+
+  @override
+  String get guestSyncChanged => 'Đã sửa trên thiết bị · tạo bản sao riêng';
+
+  @override
+  String get guestSyncCms => 'Tạo bản nháp chưa xuất bản với nội dung trong phần tóm tắt.';
+
+  @override
+  String get guestSyncConfirm => 'Sao chép vào không gian làm việc này?';
+
+  @override
+  String get guestSyncCopied => 'Đã sao chép';
+
+  @override
+  String get guestSyncCopy => 'Sao chép mục đã chọn';
+
+  @override
+  String get guestSyncDestination => 'Chọn nơi lưu';
+
+  @override
+  String get guestSyncDoneTasks => 'Công việc đã hoàn thành';
+
+  @override
+  String get guestSyncDrive => 'Lưu tệp văn bản với tên riêng biệt.';
+
+  @override
+  String get guestSyncDuplicate => 'Các mục đã sửa sẽ tạo bản sao mới. Những bản sao hiện có không thay đổi.';
+
+  @override
+  String get guestSyncEmpty => 'Không có dữ liệu trên thiết bị để sao chép vào đây.';
+
+  @override
+  String get guestSyncExpired => 'Tài khoản hoặc không gian làm việc đã thay đổi. Hãy mở lại mục đồng bộ.';
+
+  @override
+  String get guestSyncFailed => 'Không tải được nơi lưu. Hãy thử lại.';
+
+  @override
+  String get guestSyncFound => 'Đã tìm thấy bản sao';
+
+  @override
+  String get guestSyncHabits => 'Tạo thói quen hằng ngày. Các ngày đã hoàn thành được ghi trong phần mô tả.';
+
+  @override
+  String get guestSyncHint => 'Chọn dữ liệu để sao chép. Bản gốc vẫn ở trên thiết bị này.';
+
+  @override
+  String get guestSyncLimit => 'Chọn tối đa 25 mục mỗi lần.';
+
+  @override
+  String get guestSyncMissing => 'Tôi đã kiểm tra. Không có bản sao.';
+
+  @override
+  String get guestSyncNone => 'Không có nơi lưu phù hợp. Hãy kiểm tra quyền truy cập rồi thử lại.';
+
+  @override
+  String get guestSyncNotes => 'Chỉ sao chép dưới dạng ghi chú';
+
+  @override
+  String get guestSyncOpenTasks => 'Công việc chưa xong';
+
+  @override
+  String get guestSyncResolve => 'Kiểm tra bản sao';
+
+  @override
+  String get guestSyncRetry => 'Chưa xác nhận · chọn để thử lại';
+
+  @override
+  String get guestSyncReview => 'Xem lại lựa chọn';
+
+  @override
+  String get guestSyncRunning => 'Hãy dừng bộ đếm giờ ở chế độ ngoại tuyến trước.';
+
+  @override
+  String get guestSyncShared => 'Người có quyền truy cập không gian làm việc này có thể thấy các bản sao.';
+
+  @override
+  String get guestSyncTitle => 'Đồng bộ dữ liệu trên thiết bị';
+
+  @override
+  String get guestSyncUnknown => 'Hãy kiểm tra không gian làm việc trước khi thử lại. Bản sao có thể đã tồn tại.';
+
+  @override
+  String get guestSyncWorkspace => 'Đổi không gian làm việc';
+
+  @override
+  String get guestSyncWorkspaceLabel => 'Không gian làm việc';
 
   @override
   String get guestTextFiles => 'Tệp văn bản trên thiết bị';

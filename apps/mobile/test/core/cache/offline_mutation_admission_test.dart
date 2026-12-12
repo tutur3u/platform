@@ -88,6 +88,28 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
+  test('foreground journal cannot also enter the account outbox', () async {
+    Future<bool> enqueue() => queue.enqueueIfOffline(
+      feature: 'notes',
+      method: 'POST',
+      path: '/api/v1/workspaces/ws/notes',
+      workspaceId: 'ws',
+    );
+    await expectLater(
+      OfflineMutationQueue.requireImmediateResponse(enqueue),
+      throwsStateError,
+    );
+    expect(
+      await OfflineMutationQueue.requireImmediateResponse(
+        () => admit(const ApiException.transport(message: 'offline')),
+      ),
+      isFalse,
+    );
+    expect(await queue.listPending(), isEmpty);
+    expect(await enqueue(), isTrue);
+    expect((await queue.listPending()).single.feature, 'notes');
+  });
+
   PendingMutationRecord notificationRead(
     String id, {
     PendingMutationStatus status = PendingMutationStatus.queued,

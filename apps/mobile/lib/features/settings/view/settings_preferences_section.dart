@@ -123,6 +123,14 @@ class _PreferencesSection extends StatelessWidget {
             title: l10n.guestOffline,
             onTap: () => scheduleOfflineLaunch(context),
           ),
+          if (auth?.state.status == AuthStatus.authenticated &&
+              workspaceId != null)
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.cloudUpload,
+              title: l10n.guestSyncTitle,
+              onTap: () => showGuestSync(context),
+            ),
           const TelemetrySettingsTile(),
           if (miraConsent != null && userId != null)
             MiraAiConsentSettingsTile(

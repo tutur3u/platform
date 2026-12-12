@@ -113,6 +113,7 @@ mixin FinanceRepositoryMutations {
     required double amount,
     required DateTime takenAt,
     required String walletId,
+    String? clientTransactionId,
     String? description,
     String? categoryId,
     List<String>? tagIds,
@@ -155,7 +156,7 @@ mixin FinanceRepositoryMutations {
       body['is_category_confidential'] = isCategoryConfidential;
     }
 
-    final transactionId = newLocalMutationId();
+    final transactionId = clientTransactionId ?? newLocalMutationId();
     body['client_transaction_id'] = transactionId;
     if (await _mutationQueue.enqueueIfOffline(
       feature: 'finance',

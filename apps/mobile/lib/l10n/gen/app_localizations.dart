@@ -11560,7 +11560,7 @@ abstract class AppLocalizations {
   /// No description provided for @guestDeviceOnly.
   ///
   /// In en, this message translates to:
-  /// **'Anyone using this device can open these local records. They stay separate from all accounts and are never synced.'**
+  /// **'Anyone using this device can open these records. To copy selected records after signing in, open Sync device records in Privacy.'**
   String get guestDeviceOnly;
 
   /// No description provided for @guestDiscard.
@@ -11688,6 +11688,192 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open or save local data. Check device storage and try again.'**
   String get guestStorageError;
+
+  /// No description provided for @guestSyncAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get guestSyncAccount;
+
+  /// No description provided for @guestSyncCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates one-hour events.'**
+  String get guestSyncCalendar;
+
+  /// No description provided for @guestSyncChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited on device · create a separate copy'**
+  String get guestSyncChanged;
+
+  /// No description provided for @guestSyncCms.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates unpublished drafts with the text in the summary.'**
+  String get guestSyncCms;
+
+  /// No description provided for @guestSyncConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy to this workspace?'**
+  String get guestSyncConfirm;
+
+  /// No description provided for @guestSyncCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get guestSyncCopied;
+
+  /// No description provided for @guestSyncCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy selected'**
+  String get guestSyncCopy;
+
+  /// No description provided for @guestSyncDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a destination'**
+  String get guestSyncDestination;
+
+  /// No description provided for @guestSyncDoneTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed tasks'**
+  String get guestSyncDoneTasks;
+
+  /// No description provided for @guestSyncDrive.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves text files with unique names.'**
+  String get guestSyncDrive;
+
+  /// No description provided for @guestSyncDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited records will create new copies. Existing copies stay unchanged.'**
+  String get guestSyncDuplicate;
+
+  /// No description provided for @guestSyncEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No device records to copy here.'**
+  String get guestSyncEmpty;
+
+  /// No description provided for @guestSyncExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The account or workspace changed. Open sync again.'**
+  String get guestSyncExpired;
+
+  /// No description provided for @guestSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load destinations. Try again.'**
+  String get guestSyncFailed;
+
+  /// No description provided for @guestSyncFound.
+  ///
+  /// In en, this message translates to:
+  /// **'I found the copy'**
+  String get guestSyncFound;
+
+  /// No description provided for @guestSyncHabits.
+  ///
+  /// In en, this message translates to:
+  /// **'Creates daily habits. Past check-ins are listed in the description.'**
+  String get guestSyncHabits;
+
+  /// No description provided for @guestSyncHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose records to copy. Originals stay on this device.'**
+  String get guestSyncHint;
+
+  /// No description provided for @guestSyncLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose up to 25 records at a time.'**
+  String get guestSyncLimit;
+
+  /// No description provided for @guestSyncMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'I checked. No copy exists.'**
+  String get guestSyncMissing;
+
+  /// No description provided for @guestSyncNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching destination available. Check access and try again.'**
+  String get guestSyncNone;
+
+  /// No description provided for @guestSyncNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy as notes only'**
+  String get guestSyncNotes;
+
+  /// No description provided for @guestSyncOpenTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tasks'**
+  String get guestSyncOpenTasks;
+
+  /// No description provided for @guestSyncResolve.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for a copy'**
+  String get guestSyncResolve;
+
+  /// No description provided for @guestSyncRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Not confirmed · select to retry'**
+  String get guestSyncRetry;
+
+  /// No description provided for @guestSyncReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review selection'**
+  String get guestSyncReview;
+
+  /// No description provided for @guestSyncRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the timer in offline mode first.'**
+  String get guestSyncRunning;
+
+  /// No description provided for @guestSyncShared.
+  ///
+  /// In en, this message translates to:
+  /// **'People with access to this workspace may see these copies.'**
+  String get guestSyncShared;
+
+  /// No description provided for @guestSyncTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync device records'**
+  String get guestSyncTitle;
+
+  /// No description provided for @guestSyncUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the workspace before trying again. The copy may already exist.'**
+  String get guestSyncUnknown;
+
+  /// No description provided for @guestSyncWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Change workspace'**
+  String get guestSyncWorkspace;
+
+  /// No description provided for @guestSyncWorkspaceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace'**
+  String get guestSyncWorkspaceLabel;
 
   /// No description provided for @guestTextFiles.
   ///

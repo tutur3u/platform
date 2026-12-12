@@ -95,6 +95,13 @@ class OfflineMutationQueue with WidgetsBindingObserver {
 
   static final OfflineMutationQueue instance = OfflineMutationQueue._();
 
+  static final _immediate = Object();
+
+  /// A caller with its own durable journal needs a server response. Preserve
+  /// dependency ordering without scheduling a separate background replay.
+  static Future<T> requireImmediateResponse<T>(Future<T> Function() write) =>
+      runZoned(write, zoneValues: {_immediate: true});
+
   final Map<String, OfflineMutationDispatcher> _dispatchers = {};
   final Set<String> _cancelingIds = {};
   final Map<String, Map<String, dynamic>?> _foregroundInventoryResults = {};
@@ -310,6 +317,11 @@ class OfflineMutationQueue with WidgetsBindingObserver {
       throw StateError('Profile actor changed');
     }
     checkScope?.call();
+    if (Zone.current[_immediate] == true) {
+      throw StateError(
+        'Write requires connectivity and no pending dependencies',
+      );
+    }
     beforeEnqueue?.call();
     await enqueue(
       PendingMutationRecord(
@@ -343,6 +355,7 @@ class OfflineMutationQueue with WidgetsBindingObserver {
     String? expectedUserId,
     void Function()? checkScope,
   }) async {
+    if (Zone.current[_immediate] == true) return false;
     if (!isOfflineTransportFailure(error) &&
         !(replaySafe && error.code == 'OFFLINE_CONTRACT_UNAVAILABLE')) {
       return false;

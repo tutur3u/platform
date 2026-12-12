@@ -128,6 +128,16 @@ mixin _SettingsPageSearch on State<_SettingsView>, _SettingsPageActions {
         l10n.settingsPrivacy,
         terms: [l10n.guestStart],
       ),
+      if (context.read<AuthCubit?>()?.state.status ==
+              AuthStatus.authenticated &&
+          context.read<WorkspaceCubit>().state.hasWorkspace)
+        jump(
+          'sync-device-records',
+          LucideIcons.cloudUpload,
+          l10n.guestSyncTitle,
+          'privacy',
+          l10n.settingsPrivacy,
+        ),
       jump(
         'telemetry',
         LucideIcons.shield,

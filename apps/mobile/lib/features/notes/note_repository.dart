@@ -176,13 +176,24 @@ class NoteRepository {
     return notes;
   }
 
-  Future<NoteRecord> create(String wsId) async {
+  Future<NoteRecord> create(String wsId) => createWithContent(
+    wsId,
+    id: newLocalMutationId(),
+    title: '',
+    content: {'type': 'doc', 'content': <Object>[]},
+  );
+
+  Future<NoteRecord> createWithContent(
+    String wsId, {
+    required String id,
+    required String title,
+    required Map<String, dynamic> content,
+  }) async {
     final path = '/api/v1/workspaces/$wsId/notes';
-    final id = newLocalMutationId();
     final payload = <String, dynamic>{
       'id': id,
-      'title': '',
-      'content': {'type': 'doc', 'content': <Object>[]},
+      'title': title,
+      'content': content,
     };
     if (await OfflineMutationQueue.instance.enqueueIfOffline(
       feature: 'notes',
