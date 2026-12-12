@@ -211,7 +211,7 @@ class _DesktopHomeGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = MediaQuery.textScalerOf(context);
-    final minTileWidth = math.max<double>(260, text.scale(14) * 16);
+    final minTileWidth = math.max<double>(256, text.scale(14) * 16);
     return SliverMainAxisGroup(
       slivers: [
         SliverToBoxAdapter(child: leading),
