@@ -39775,6 +39775,24 @@ abstract class AppLocalizations {
   /// **'Privacy Policy'**
   String get authPrivacyLink;
 
+  /// No description provided for @accountCurrentPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Current plan'**
+  String get accountCurrentPlan;
+
+  /// No description provided for @accountFreePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get accountFreePlan;
+
+  /// No description provided for @accountFeedback.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback'**
+  String get accountFeedback;
+
   /// No description provided for @authAccountsTitle.
   ///
   /// In en, this message translates to:

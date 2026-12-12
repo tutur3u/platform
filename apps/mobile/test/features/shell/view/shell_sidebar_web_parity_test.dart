@@ -30,7 +30,11 @@ const _user = User(
 const _desktop = Size(1440, 900);
 const _phone = Size(390, 844);
 
-const _design = Workspace(id: 'ws-design', name: 'Design Studio');
+const _design = Workspace(
+  id: 'ws-design',
+  name: 'Design Studio',
+  tier: workspaceTierPro,
+);
 const _workspaces = WorkspaceState(
   status: WorkspaceStatus.loaded,
   workspaces: [
@@ -56,6 +60,7 @@ Future<RailShell> _pump(
     location,
     authState: const AuthState.authenticated(_user),
     workspaceState: _workspaces,
+    notificationsPage: (_) => railPlaceholderPage(Routes.notifications),
     homePage: (_) => const SizedBox.shrink(),
     theme: theme,
     locale: locale,
@@ -92,14 +97,22 @@ void main() {
       find.descendant(of: header, matching: find.text('lan@example.test')),
       findsOneWidget,
     );
+    expect(find.text('Pro'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.text(l10n.accountCurrentPlan),
+        matching: find.byType(MenuItemButton),
+      ),
+      findsNothing,
+    );
     final order = [
-      l10n.settingsSwitchWorkspace,
-      l10n.profileTitle,
       l10n.navSettings,
+      l10n.appearanceSidebarTitle,
       l10n.settingsLanguage,
       l10n.settingsTheme,
-      l10n.authSwitchAccount,
-      l10n.authAddAccount,
+      l10n.accountCurrentPlan,
+      l10n.accountFeedback,
+      l10n.notificationsTitle,
       l10n.authManageAccounts,
       l10n.authLogOut,
     ];
@@ -107,7 +120,7 @@ void main() {
       for (final label in order)
         tester
             .getTopLeft(
-              label == l10n.navSettings
+              label == l10n.navSettings || label == l10n.notificationsTitle
                   ? find.descendant(
                       of: find.byType(MenuItemButton),
                       matching: find.text(label),
@@ -125,6 +138,84 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settleShell(tester);
     expect(header, findsNothing);
+  });
+
+  testWidgets('pending authentication hides identity and account actions', (
+    tester,
+  ) async {
+    useShellWindow(tester, _desktop);
+    await pumpRailShell(
+      tester,
+      Routes.home,
+      authState: const AuthState.mfaRequired(_user),
+      workspaceState: _workspaces,
+      homePage: (_) => const SizedBox.shrink(),
+    );
+    final l10n = shellL10n(tester);
+    await _openAccountMenu(tester);
+    expect(find.text(l10n.appearanceSidebarTitle), findsOneWidget);
+    expect(find.byKey(shellAccountMenuHeaderKey), findsNothing);
+    expect(find.text(l10n.accountCurrentPlan), findsNothing);
+    for (final label in [
+      l10n.accountFeedback,
+      l10n.notificationsTitle,
+      l10n.authManageAccounts,
+      l10n.authLogOut,
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byType(MenuItemButton),
+          matching: find.text(label),
+        ),
+        findsNothing,
+      );
+    }
+  });
+
+  for (final language in ['en', 'vi']) {
+    for (final route in [Routes.settingsFeedback, Routes.notifications]) {
+      testWidgets('account menu opens $route ($language)', (tester) async {
+        tester.platformDispatcher.localesTestValue = [Locale(language)];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final shell = await _pump(tester);
+        final l10n = shellL10n(tester);
+        expect(l10n.localeName, language);
+        await _openAccountMenu(tester);
+        final feedback = route == Routes.settingsFeedback;
+        await tester.tap(
+          find.descendant(
+            of: find.byType(MenuItemButton),
+            matching: find.text(
+              feedback ? l10n.accountFeedback : l10n.notificationsTitle,
+            ),
+          ),
+        );
+        await settleShell(tester);
+        if (feedback) {
+          expect(find.text(route), findsOneWidget);
+        } else {
+          expect(shell.path, route);
+        }
+        expect(find.byKey(shellAccountMenuHeaderKey), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  testWidgets('Sidebar submenu changes the same rail preference', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final l10n = shellL10n(tester);
+    final rail = find.byKey(const ValueKey('shell-navigation-rail'));
+    expect(tester.getSize(rail).width, shellNavigationSidebarExtent);
+    await _openAccountMenu(tester);
+    await tester.tap(find.text(l10n.appearanceSidebarTitle));
+    await settleShell(tester);
+    await tester.tap(find.text(l10n.appearanceSidebarCollapsed));
+    await settleShell(tester);
+    expect(tester.getSize(rail).width, shellNavigationRailExtent);
+    expect(find.byKey(shellAccountMenuHeaderKey), findsNothing);
   });
 
   testWidgets('Settings in the account menu opens Settings', (tester) async {

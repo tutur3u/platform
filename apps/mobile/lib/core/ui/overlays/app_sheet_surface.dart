@@ -10,6 +10,7 @@ class AppSheetSurface extends StatelessWidget {
     this.showHandle = false,
     this.expands = false,
     this.dialog = false,
+    this.dialogRadius,
     super.key,
   });
 
@@ -17,6 +18,7 @@ class AppSheetSurface extends StatelessWidget {
   final bool showHandle;
   final bool expands;
   final bool dialog;
+  final double? dialogRadius;
 
   /// Whether [context] already sits on a sheet or dialog surface.
   static bool hosts(BuildContext context) =>
@@ -33,7 +35,7 @@ class AppSheetSurface extends StatelessWidget {
     final c = tokens.colorScheme;
     final corner = tokens.shapes.sheet;
     final radius = dialog
-        ? BorderRadius.circular(corner)
+        ? BorderRadius.circular(dialogRadius ?? corner)
         : BorderRadius.vertical(top: Radius.circular(corner));
     return DecoratedBox(
       decoration: BoxDecoration(

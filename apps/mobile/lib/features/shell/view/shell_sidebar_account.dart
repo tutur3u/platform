@@ -4,10 +4,12 @@ import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
+import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/cubit/shell_profile_cubit.dart';
 import 'package:mobile/features/shell/view/account_presentation.dart';
 import 'package:mobile/features/shell/view/shell_account_menu_items.dart';
+import 'package:mobile/features/shell/view/shell_account_menu_style.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/workspace_presentation.dart';
@@ -87,7 +89,7 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
   Widget build(BuildContext context) {
     final profile = context.watch<ShellProfileCubit?>()?.state;
     final identity = context.select<AuthCubit?, AccountIdentity?>(
-      (cubit) => cubit == null
+      (cubit) => cubit == null || cubit.state.status != AuthStatus.authenticated
           ? null
           : activeAccountIdentity(
               cubit.state,
@@ -128,11 +130,6 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
         (workspace == null ? null : displayWorkspaceName(context, workspace));
     final selected = widget.matchedLocation == Routes.profileRoot;
     final radius = tokens.interface.borderRadius(AppRadius.sm);
-    // The docked sidebar opens the menu beside itself; narrower windows
-    // open it above the avatar.
-    final beside =
-        shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
-        ShellNavigationMode.rail;
     final avatar = identity == null
         ? const Icon(LucideIcons.circleUserRound, size: 28)
         : AccountAvatar(identity: identity, size: 32);
@@ -144,27 +141,17 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
         controller: _controller,
         childFocusNode: _focus,
         consumeOutsideTap: true,
-        alignmentOffset: beside
-            ? const Offset(AppSpacing.sm, 0)
-            : const Offset(0, -AppSpacing.xs),
-        style: MenuStyle(
-          alignment: beside
-              ? AlignmentDirectional.bottomEnd
-              : AlignmentDirectional.topStart,
-          backgroundColor: WidgetStatePropertyAll(colors.popover),
-          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-          minimumSize: const WidgetStatePropertyAll(Size(224, 0)),
-          side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: radius),
-          ),
-        ),
+        // The footer ends 8dp inside the rail. Overlap its edge by 5dp.
+        alignmentOffset: const Offset(3, 0),
+        crossAxisUnconstrained: false,
+        style: accountMenuStyle(context, root: true),
         onOpen: _bindBack,
         onClose: _unbindBack,
         menuChildren: shellAccountMenuChildren(
           context,
           ShellAccountMenuData(
             identity: identity,
+            workspace: workspace,
             profile: profile,
             matchedLocation: widget.matchedLocation,
             includeWorkspacePicker: widget.includeWorkspacePicker,

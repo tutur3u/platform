@@ -44,6 +44,7 @@ Future<T?> showAppSheet<T>({
   bool useRootNavigator = false,
   bool forceBottomSheet = false,
   double maxDialogWidth = 560,
+  double? dialogRadius,
 }) {
   if (!forceBottomSheet && !context.isCompact) {
     return showAppDialog<T>(
@@ -52,6 +53,7 @@ Future<T?> showAppSheet<T>({
       barrierDismissible: isDismissible,
       useRootNavigator: useRootNavigator,
       maxWidth: maxDialogWidth,
+      dialogRadius: dialogRadius,
     );
   }
   return showModalBottomSheet<T>(
@@ -114,6 +116,7 @@ Future<T?> showAppDialog<T>({
   bool barrierDismissible = true,
   bool useRootNavigator = false,
   double maxWidth = 440,
+  double? dialogRadius,
   bool? requestFocus,
 }) => showDialog<T>(
   requestFocus: requestFocus,
@@ -135,6 +138,7 @@ Future<T?> showAppDialog<T>({
               ),
               child: AppSheetSurface(
                 dialog: true,
+                dialogRadius: dialogRadius,
                 child: Builder(builder: builder),
               ),
             ),

@@ -21518,6 +21518,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get authPrivacyLink => 'Chính sách quyền riêng tư';
 
   @override
+  String get accountCurrentPlan => 'Gói hiện tại';
+
+  @override
+  String get accountFreePlan => 'Miễn phí';
+
+  @override
+  String get accountFeedback => 'Phản hồi';
+
+  @override
   String get authAccountsTitle => 'Tài khoản';
 
   @override

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_preferences.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
+import 'package:mobile/core/ui/overlays/show_app_sheet.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
@@ -158,7 +159,18 @@ void main() {
         await tap(switcher);
       }
       withinWindow(filter);
+      final picker = find.ancestor(
+        of: filter,
+        matching: find.byType(AppSheetSurface),
+      );
+      expect(tester.getSize(picker).width, 576);
+      expect(tester.widget<AppSheetSurface>(picker).dialogRadius, 18);
       expect(tester.getCenter(filter).dx, closeTo(window.center.dx, 2));
+      expect(tester.getSize(filter).height, tablet ? 48 : 44);
+      for (final id in ['studio', 'sandbox']) {
+        final row = find.byKey(workspacePickerRowKey(id));
+        expect(tester.getSize(row).height, inInclusiveRange(48, 52));
+      }
       final edit = find.descendant(
         of: filter,
         matching: find.byType(EditableText),
@@ -232,13 +244,41 @@ void main() {
         await tap(account);
       }
       withinWindow(header);
-      expect(tester.getSize(header).width, greaterThanOrEqualTo(224));
-      withinWindow(find.text(l10n.authLogOut));
-      expect(tester.getTopLeft(header).dx, greaterThanOrEqualTo(rail.right));
+      final panel = find
+          .ancestor(of: header, matching: find.byType(Material))
+          .first;
+      final bounds = tester.getRect(panel);
+      expect(bounds.width, 224);
+      expect(bounds.left, closeTo(rail.right - 5, 1));
+      expect(tester.getRect(header).left, bounds.left + 4);
+      expect(tester.getRect(header).right, bounds.right - 4);
+      if (!tablet) expect(bounds.height, closeTo(440, 1));
+      for (final label in [
+        l10n.accountFeedback,
+        l10n.authManageAccounts,
+        l10n.authLogOut,
+      ]) {
+        final button = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(MenuItemButton),
+        );
+        withinWindow(button);
+        expect(tester.getSize(button).height, tablet ? 48 : 32);
+      }
+      expect(find.text(l10n.accountFreePlan), findsOneWidget);
       await capture('account');
       await tap(find.text(l10n.settingsTheme));
       final theme = find.text(l10n.settingsThemeDark);
       withinWindow(theme);
+      final option = find.ancestor(
+        of: theme,
+        matching: find.byType(MenuItemButton),
+      );
+      final themePanel = find
+          .ancestor(of: option, matching: find.byType(Material))
+          .first;
+      expect(tester.getSize(option).height, tablet ? 48 : 32);
+      if (!tablet) expect(tester.getSize(themePanel), const Size(128, 115));
       expect(
         tester.getTopLeft(theme).dx,
         greaterThan(tester.getTopRight(header).dx),

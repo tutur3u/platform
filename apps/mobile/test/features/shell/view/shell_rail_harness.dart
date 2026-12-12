@@ -68,6 +68,7 @@ const railShellRoutes = <String>[
   Routes.notifications,
   Routes.settings,
   Routes.settingsAccounts,
+  Routes.settingsFeedback,
   Routes.settingsAppearance,
   Routes.tasks,
   Routes.taskSettings,
@@ -86,6 +87,7 @@ Future<RailShell> pumpRailShell(
   Widget Function(String route) page = railPlaceholderPage,
   Widget Function(int replayToken)? homePage,
   Widget Function(int replayToken)? assistantPage,
+  WidgetBuilder? notificationsPage,
   AuthState authState = const AuthState.unauthenticated(),
   TextDirection? textDirection,
   String? sidebarBehavior,
@@ -138,6 +140,7 @@ Future<RailShell> pumpRailShell(
           matchedLocation: state.uri.path,
           enableDebugLogs: false,
           homePageBuilder: homePage,
+          notificationsPageBuilder: notificationsPage,
           assistantPageBuilder:
               assistantPage ?? (_) => railPlaceholderPage('assistant'),
           child: child,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile/core/input/desktop_shortcut_platform.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
 import 'package:mobile/core/ui/ui.dart';
@@ -30,6 +31,7 @@ class WorkspacePickerBodyData {
     required this.loading,
     required this.canRestore,
     this.autofocus = false,
+    this.sidebar = false,
   });
 
   final WorkspaceState state;
@@ -42,8 +44,10 @@ class WorkspacePickerBodyData {
   /// The filter field's controller; null when the filter is not shown.
   final TextEditingController? filter;
 
-  /// Lower-cased, trimmed filter text.
   final bool autofocus;
+  final bool sidebar;
+
+  /// Lower-cased, trimmed filter text.
   final String query;
   final bool loading;
   final bool canRestore;
@@ -107,13 +111,21 @@ List<Widget> buildWorkspacePickerBody(
     ],
     if (data.filter case final filter?) ...[
       SliverToBoxAdapter(
-        child: AppSearchField(
-          key: workspacePickerFilterKey,
-          controller: filter,
-          autofocus: data.autofocus,
-          placeholder: l10n.workspacePickerSearchHint,
-          onChanged: (_) => actions.onFilterChanged(),
-          onClear: actions.onClearFilter,
+        child: SizedBox(
+          // Desktop search focuses immediately. Leave room for touch and
+          // allow taller text to lay out without a fixed field height.
+          height:
+              data.sidebar && MediaQuery.textScalerOf(context).scale(16) <= 20
+              ? (supportsDesktopShortcuts() ? 44 : 48)
+              : null,
+          child: AppSearchField(
+            key: workspacePickerFilterKey,
+            controller: filter,
+            autofocus: data.autofocus,
+            placeholder: l10n.workspacePickerSearchHint,
+            onChanged: (_) => actions.onFilterChanged(),
+            onClear: actions.onClearFilter,
+          ),
         ),
       ),
       _gap,
@@ -156,11 +168,15 @@ List<Widget> buildWorkspacePickerBody(
           ),
         SliverList.builder(
           itemCount: rows.length,
-          itemBuilder: (context, index) => AppGroupedSlice(
-            position: AppSlicePosition.of(index, rows.length),
-            dividerInset: AppSpacing.md + 32 + AppSpacing.md,
-            child: _row(context, data, actions, rows[index]),
-          ),
+          itemBuilder: (context, index) {
+            final row = _row(context, data, actions, rows[index]);
+            if (data.sidebar) return row;
+            return AppGroupedSlice(
+              position: AppSlicePosition.of(index, rows.length),
+              dividerInset: AppSpacing.md + 32 + AppSpacing.md,
+              child: row,
+            );
+          },
         ),
       ]);
     }
@@ -215,6 +231,7 @@ Widget _row(
       key: workspacePickerRowKey(workspace.id),
       workspace: workspace,
       selected: workspace.id == data.selectedId,
+      sidebar: data.sidebar,
       onTap: () => unawaited(actions.onSelect(workspace)),
     );
   }

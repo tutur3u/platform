@@ -13,6 +13,7 @@ import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/cms/cubit/cms_access_cubit.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
 import 'package:mobile/features/mail/view/mail_composer.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_account.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -219,16 +220,31 @@ void main() {
         expect(find.text(draft), findsOneWidget);
       }
       verifyNever(() => workspace.selectWorkspace(_sandbox));
-      await tester.tap(find.byTooltip(l10n.authAccountsTitle));
-      await settleShell(tester);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(MenuItemButton),
-          matching: find.text(l10n.profileTitle),
-        ),
-      );
-      await settleShell(tester);
-      expect(shell.path, Routes.mail);
+      for (final label in [
+        l10n.profileTitle,
+        l10n.accountFeedback,
+        l10n.notificationsTitle,
+        l10n.authManageAccounts,
+        l10n.authLogOut,
+      ]) {
+        await tester.tap(find.byTooltip(l10n.authAccountsTitle));
+        await settleShell(tester);
+        if (label == l10n.profileTitle) {
+          await tester.tap(find.byKey(shellAccountMenuHeaderKey));
+          await settleShell(tester);
+        }
+        await tester.tap(
+          find.descendant(
+            of: find.byType(MenuItemButton),
+            matching: find.text(label),
+          ),
+        );
+        await settleShell(tester);
+        expect(shell.path, Routes.mail);
+        expect(find.text(draft), findsOneWidget);
+        expect(find.text(l10n.authLogOutConfirmDialogTitle), findsNothing);
+      }
+      verifyNever(shell.auth.signOutCurrentAccount);
       await tester.longPress(railItem(l10n.navBack));
       await settleShell(tester);
       expect(find.text(draft), findsOneWidget);

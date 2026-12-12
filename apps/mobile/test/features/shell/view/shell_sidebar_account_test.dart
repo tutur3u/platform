@@ -110,8 +110,25 @@ void main() {
         await tester.tap(trigger);
       }
       await settleShell(tester);
+      final header = find.byKey(shellAccountMenuHeaderKey);
+      // The menu opens beside the rail and stays inside the window.
+      final logOut = tester.getRect(find.text(l10n.authLogOut));
+      expect(logOut.left, greaterThan(tester.getRect(rail).right));
+      expect(logOut.right, lessThanOrEqualTo(size.width));
+
+      await tester.binding.handlePopRoute();
+      await settleShell(tester);
+      expect(shell.path, Routes.home);
+      expect(header, findsNothing);
+
+      await tester.tap(trigger);
+      await settleShell(tester);
+      expect(find.text(l10n.authSwitchAccount), findsNothing);
+      await tester.tap(header);
+      await settleShell(tester);
       for (final label in [
         l10n.authSwitchAccount,
+        l10n.authAddAccount,
         l10n.authManageAccounts,
         l10n.settingsSwitchWorkspace,
         l10n.profileTitle,
@@ -128,18 +145,6 @@ void main() {
           findsOneWidget,
         );
       }
-      // The menu opens beside the rail and stays inside the window.
-      final logOut = tester.getRect(find.text(l10n.authLogOut));
-      expect(logOut.left, greaterThan(tester.getRect(rail).right));
-      expect(logOut.right, lessThanOrEqualTo(size.width));
-
-      await tester.binding.handlePopRoute();
-      await settleShell(tester);
-      expect(shell.path, Routes.home);
-      expect(find.text(l10n.authSwitchAccount), findsNothing);
-
-      await tester.tap(trigger);
-      await settleShell(tester);
       await tester.tap(find.text(l10n.homeCustomize));
       await settleShell(tester);
       expect(customizationOpened, isTrue);

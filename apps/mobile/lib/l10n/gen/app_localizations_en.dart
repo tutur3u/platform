@@ -21771,6 +21771,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authPrivacyLink => 'Privacy Policy';
 
   @override
+  String get accountCurrentPlan => 'Current plan';
+
+  @override
+  String get accountFreePlan => 'Free';
+
+  @override
+  String get accountFeedback => 'Feedback';
+
+  @override
   String get authAccountsTitle => 'Accounts';
 
   @override

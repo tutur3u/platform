@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/input/desktop_shortcut_platform.dart';
+import 'package:mobile/core/responsive/responsive_values.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
@@ -39,6 +40,10 @@ Future<void> showWorkspacePicker(
       : state.visibleWorkspaces.length;
   final sheet = showAppSheet<void>(
     context: context,
+    maxDialogWidth: searchable ? 576 : 560,
+    dialogRadius: searchable
+        ? AppTokens.of(context).interface.radius(18)
+        : null,
     size: count > workspacePickerFilterThreshold
         ? AppSheetSize.large
         : AppSheetSize.fit,
@@ -229,6 +234,7 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
             selectedId: selectedId,
             hiddenOnly: hiddenOnly,
             filter: showFilter ? _filter : null,
+            sidebar: widget.searchable && !context.isCompact,
             autofocus: widget.searchable && supportsDesktopShortcuts(),
             query: query,
             loading:

@@ -7,18 +7,20 @@ import 'package:mobile/features/workspace/workspace_presentation.dart';
 /// One workspace in the picker: identity tile, name, a tier marker for paid
 /// tiers and a check on the selected row. A choice in a radio group.
 ///
-/// Place it in an `AppGroupedSlice` so consecutive rows draw one card.
+/// Sheet rows share a card. The sidebar dialog highlights each row directly.
 class WorkspacePickerRow extends StatelessWidget {
   const WorkspacePickerRow({
     required this.workspace,
     required this.selected,
     required this.onTap,
+    this.sidebar = false,
     super.key,
   });
 
   final Workspace workspace;
   final bool selected;
   final VoidCallback onTap;
+  final bool sidebar;
 
   @override
   Widget build(BuildContext context) {
@@ -26,6 +28,11 @@ class WorkspacePickerRow extends StatelessWidget {
     final c = tokens.colorScheme;
     final name = displayWorkspacePickerName(context, workspace);
     final tier = workspaceTierLabel(workspace.tier);
+    final radius = tokens.interface.borderRadius(14);
+    final highlight = sidebar && selected;
+    final labelStyle = sidebar
+        ? tokens.typography.ui.copyWith(fontSize: 14)
+        : tokens.typography.base;
     return Semantics(
       button: true,
       selected: selected,
@@ -34,12 +41,14 @@ class WorkspacePickerRow extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        type: MaterialType.transparency,
+        type: highlight ? MaterialType.canvas : MaterialType.transparency,
+        color: highlight ? c.muted : null,
+        borderRadius: sidebar ? radius : null,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderRadius: sidebar ? radius : BorderRadius.circular(AppRadius.sm),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: BoxConstraints(minHeight: sidebar ? 48 : 56),
             child: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.md,
@@ -59,7 +68,7 @@ class WorkspacePickerRow extends StatelessWidget {
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: tokens.typography.base.copyWith(
+                            style: labelStyle.copyWith(
                               color: c.foreground,
                               fontWeight: selected
                                   ? FontWeight.w600

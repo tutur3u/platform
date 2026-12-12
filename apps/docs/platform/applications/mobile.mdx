@@ -303,20 +303,24 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   routes.
 - **Workspace switcher.** Shows the current workspace's avatar and name. It
   opens the workspace list with its search field always visible, plus Create
-  and Manage workspaces. On desktop Ctrl/Cmd+Shift+K opens the same picker
-  outside text editors and focuses search. Touch opens the list without
-  summoning the keyboard.
+  and Manage workspaces. The dialog is up to 576dp wide, with 48dp rows and a
+  highlighted selection. On desktop Ctrl/Cmd+Shift+K opens the same picker
+  outside text editors and focuses the 44dp search field. On tablets the
+  field is at least 48dp high and the keyboard stays closed until tapped.
 - **Open drafts.** While a pushed editor such as Mail compose is open,
   sidebar navigation, account changes and workspace changes (including
   Create and Manage) wait for the editor to close. Back asks the editor to
   save or veto the exit. A late creation response cannot switch a different
   workspace or add the result to another account.
-- **Account menu.** The avatar opens a menu in the web order: name and email;
-  Switch workspace, Profile and Settings (Home adds Timeline and Customize);
-  Language (System, English, Vietnamese) and Theme (Light, Dark, System)
-  submenus; Switch account, Add account and Manage accounts; then Log out.
-  Arrow keys move through the items and submenus; Escape and Back close the
-  menu.
+- **Account menu.** The avatar opens a 224dp menu beside the sidebar.
+  The name and email open Profile, Home shortcuts (Timeline and Customize),
+  Switch workspace, Switch account and Add account. The main list shows
+  Settings, Sidebar, Language, Theme, Current plan, Feedback, Notifications,
+  Manage accounts and Log out, in that order. Sidebar shares the rail's
+  mode preference. Current plan displays the active workspace tier without
+  a billing action. Desktop menu rows start at 32dp and tablet targets at
+  48dp. Larger text can expand the menu. Arrow keys move through items and
+  submenus. Escape and Back dismiss the menu.
 - **Phones.** The dock and Apps grid handle navigation. The dock owns Back,
   the top bar has the workspace picker on root pages, and the Profile tab
   opens account controls.
@@ -336,7 +340,7 @@ navigation and touch targets),
 `apps/mobile/test/features/shell/view/shell_sidebar_guard_test.dart`
 (Mail compose, workspace creation and app permissions),
 `apps/mobile/test/features/shell/view/shell_sidebar_web_parity_test.dart`
-(menu order, Settings, Theme, Log out confirmation, workspace search, collapse
+(menu order, Settings, Theme, Feedback, Notifications, Log out confirmation, workspace search, collapse
 and expand, navigation on phones),
 `apps/mobile/test/features/shell/view/shell_sidebar_account_test.dart`,
 `apps/mobile/test/features/shell/view/shell_sidebar_modes_test.dart` and

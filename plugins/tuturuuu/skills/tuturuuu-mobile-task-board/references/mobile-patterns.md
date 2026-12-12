@@ -288,8 +288,12 @@ localization changes.
   it. Chrome that changes per location inside the dock or title
   needs no per-route animation of its own; give it equal heights so the
   material never resizes (`shell_route_transition_test.dart`).
-- Root tabs share five `ShellRootTab`s. The sidebar moves Profile into the
-  account menu. Recheck the selected module with
+- Root tabs share five `ShellRootTab`s. The sidebar places Profile under the
+  account menu's name and email. Keep account destinations behind
+  `DraftRouteGuard` and use the existing sidebar preference cubit for mode
+  changes. Check the menu surface and its inset rows separately in
+  `shell_sidebar_capture_test.dart`, including tablet touch targets and
+  desktop submenu placement. Recheck the selected module with
   `visibleIn(context, listen: false)` immediately before sidebar launch.
   App destinations reuse the Apps origin flow so Back returns to the root
   that opened them. `shell_root_tabs_test.dart` covers the root destinations.
