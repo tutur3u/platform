@@ -127,11 +127,13 @@ extension _MailWorkspaceKeyboard on _MailWorkspaceState {
         unawaited(_open(row));
         return true;
       case MailKeyboardCommand.select:
-        if (row == null || routeSelection != null) return false;
+        if (row == null || routeSelection != null || !_canSelect) return false;
         _toggleSelection(row['id'] as String);
         return true;
       case MailKeyboardCommand.selectAll:
-        if (routeSelection != null || _items.isEmpty) return false;
+        if (routeSelection != null || _items.isEmpty || !_canSelect) {
+          return false;
+        }
         _updateState(() {
           final clear = _items.every((item) => _selected.contains(item['id']));
           _selected.clear();
@@ -159,7 +161,10 @@ extension _MailWorkspaceKeyboard on _MailWorkspaceState {
       MailKeyboardCommand.archive => 'archive',
       MailKeyboardCommand.trash => 'trash',
       MailKeyboardCommand.unread => 'mark_unread',
-      MailKeyboardCommand.star => row?['starred'] == true ? 'unstar' : 'star',
+      MailKeyboardCommand.star =>
+        (_selected.isEmpty ? (row?['starred'] == true) : _allStarred)
+            ? 'unstar'
+            : 'star',
       _ => null,
     };
     if (_selected.isNotEmpty && listAction != null && _folder != 'drafts') {

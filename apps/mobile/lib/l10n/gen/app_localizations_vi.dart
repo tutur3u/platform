@@ -7529,6 +7529,29 @@ class AppLocalizationsVi extends AppLocalizations {
   String get mailSearch => 'Tìm thư';
 
   @override
+  String get mailAddLabel => 'Thêm nhãn';
+
+  @override
+  String get mailRemoveLabel => 'Gỡ nhãn';
+
+  @override
+  String get mailSelectUnread => 'Chọn thư chưa đọc';
+
+  @override
+  String get mailSelectStarred => 'Chọn thư có gắn sao';
+
+  @override
+  String get mailSelectUnstarred => 'Chọn thư không gắn sao';
+
+  @override
+  String get mailSelectRead => 'Chọn thư đã đọc';
+
+  @override
+  String mailSelectionCount(int count) {
+    return 'Đã chọn $count';
+  }
+
+  @override
   String get mailSelectAll => 'Chọn tất cả thư đã tải';
 
   @override
@@ -18128,6 +18151,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get financeFiltersHideResults => 'Bộ lọc đang ẩn mọi giao dịch trong kỳ này.';
+
+  @override
+  String get financeGroupTransactionsBy => 'Nhóm giao dịch theo';
 
   @override
   String get financeClearFilters => 'Xóa bộ lọc';

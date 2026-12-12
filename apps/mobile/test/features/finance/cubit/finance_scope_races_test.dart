@@ -7,6 +7,8 @@ import 'package:mobile/core/cache/cache_policy.dart';
 import 'package:mobile/core/cache/cache_store.dart';
 import 'package:mobile/core/cache/cached_resource_record.dart';
 import 'package:mobile/core/cache/offline_mutation_queue.dart';
+import 'package:mobile/core/cache/pending_mutation_record.dart';
+import 'package:mobile/core/config/api_config.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/data/models/finance/transaction_stats.dart';
@@ -380,6 +382,45 @@ void main() {
     expect(cubit.state.transactions.map((row) => row.id), ['default']);
     expect(cubit.state.search, 'replacement');
     expect(store.writes.single.params, {'search': 'replacement'});
+  });
+
+  test('failed refresh keeps only scoped pending expenses', () async {
+    const filters = FinanceTransactionQuery(
+      kind: FinanceTransactionKind.expense,
+    );
+    const workspace = 'pending-ledger';
+    final cubit = transactions();
+    addTearDown(cubit.close);
+    await cubit.load(workspace);
+    queue.pending.value = [
+      for (final (id, wallet, amount) in [
+        ('expense', 'food', -1),
+        ('income', 'food', 12),
+        ('elsewhere', 'travel', -2),
+        ('other-user', 'food', -7),
+      ])
+        PendingMutationRecord(
+          id: id,
+          feature: 'finance',
+          method: 'POST',
+          path: FinanceEndpoints.transactions(workspace),
+          workspaceId: workspace,
+          userId: id == 'other-user' ? 'other' : user,
+          createdAt: DateTime.utc(2026),
+          optimisticPatch: {'entityId': id},
+          payload: {'origin_wallet_id': wallet, 'amount': amount},
+        ),
+    ];
+    when(
+      () => repo.getTransactionsInfinite(
+        wsId: workspace,
+        walletId: 'food',
+        query: filters,
+      ),
+    ).thenThrow(StateError('Offline'));
+    await cubit.setFilters(query: filters, walletId: 'food');
+    expect(cubit.state.transactions.map((tx) => tx.id), ['expense']);
+    expect(queue.pending.value, hasLength(4));
   });
 
   test('transaction actor changes discard pending results', () async {

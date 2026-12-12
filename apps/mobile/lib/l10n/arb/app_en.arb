@@ -4190,6 +4190,18 @@
   "mailRestore": "Move to inbox",
   "mailSaveDraft": "Save draft",
   "mailSearch": "Search mail",
+  "mailAddLabel": "Add label",
+  "mailRemoveLabel": "Remove label",
+  "mailSelectUnread": "Select unread",
+  "mailSelectStarred": "Select starred",
+  "mailSelectUnstarred": "Select unstarred",
+  "mailSelectRead": "Select read",
+  "mailSelectionCount": "{count} selected",
+  "@mailSelectionCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "mailSelectAll": "Select all loaded messages",
   "mailSend": "Send",
   "mailSender": "Sender",
@@ -8890,6 +8902,7 @@
     }
   },
   "financeFiltersHideResults": "Your filters hide every transaction in this period.",
+  "financeGroupTransactionsBy": "Group transactions by",
   "financeClearFilters": "Clear filters",
   "financeNoTransactionsInPeriod": "No transactions in {period}",
   "@financeNoTransactionsInPeriod": {

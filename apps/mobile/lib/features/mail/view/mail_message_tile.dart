@@ -32,7 +32,7 @@ class MailMessageTile extends StatelessWidget {
   final bool thread;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback onSelect;
+  final VoidCallback? onSelect;
   final String workspaceId;
 
   /// The folder on screen; its own system label is not repeated as a badge.
@@ -243,6 +243,11 @@ class MailMessageTile extends StatelessWidget {
       workspaceId: workspaceId,
       entityId: item['id'] as String? ?? '',
       feature: 'mail',
+      relatedEntityIds:
+          (item['_pendingMailBatches'] as List?)
+              ?.whereType<String>()
+              .toList() ??
+          const [],
       child: Semantics(
         selected: selected || active,
         child: Material(
@@ -255,10 +260,12 @@ class MailMessageTile extends StatelessWidget {
               onTap: onTap,
               borderRadius: radius,
               hoverColor: colors.accent.withValues(alpha: 0.6),
-              onLongPress: () {
-                unawaited(AppHaptics.pickup());
-                onSelect();
-              },
+              onLongPress: onSelect == null
+                  ? null
+                  : () {
+                      unawaited(AppHaptics.pickup());
+                      onSelect!();
+                    },
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
@@ -268,8 +275,8 @@ class MailMessageTile extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (desktop) ...[
-                        _SelectBox(selected: selected, onSelect: onSelect),
+                      if (desktop && onSelect != null) ...[
+                        _SelectBox(selected: selected, onSelect: onSelect!),
                         const SizedBox(width: AppSpacing.xs),
                       ],
                       leading,

@@ -1,7 +1,7 @@
 ---
 title: Native mobile Finance
 description: Create-first actions, period views, empty states, and hidden amounts in mobile Finance.
-updatedAt: "2026-11-19"
+updatedAt: "2026-12-12"
 audience: users
 ---
 
@@ -63,6 +63,26 @@ Weeks start on Monday. The wallet, category, tag and creator chips share the
 kind pills' fill and clip only at the screen edge. Finance managers can also
 filter Transactions by tag. `finance_period_selector_test.dart` covers the
 granularity anchors, the Next limit and the centred label.
+
+### Group transactions
+
+The calendar beside the transaction type filters groups the loaded list by
+day (default), Monday-start week, month or year in local time. Changing the
+grouping keeps the selected period, search, filters and loaded pages.
+Tap a group header to collapse or expand it. Changing the grouping
+or the filter scope expands the groups again.
+
+The count covers loaded rows. Each currency has its own net, excluding
+transfers and hidden values. While more pages are available, the oldest
+group omits its net because the next page may contain more matching rows.
+Hide amounts also hides group totals. When a total is too long to fit,
+long-press it to see the full amount. Clearing filters keeps the date range
+and search. You can pick one wallet, category, creator and tag at a time.
+
+The grouping and reset journey runs in
+`transaction_list_page_screen_test.dart`. The failed-refresh case in
+`finance_scope_races_test.dart` checks pending edits against the active
+account, wallet and transaction filters.
 
 ## Empty transactions
 
@@ -321,7 +341,7 @@ Compare the native mini app with the standalone web Finance dashboard in
 | --- | --- | --- |
 | Overview | Balances, income and expense, category and balance trends | Balances, workspace-currency estimate, monthly cash-flow chart and recent activity |
 | Wallets | List, detail, create, edit, delete, credit and interest tools | List, detail, create, edit, delete, interest tracking, and credit summary, charge, payment and refund actions |
-| Transactions | List, detail, create, edit, delete, attachments, confidentiality and reporting preferences | Core transaction lifecycle, attachments, confidentiality and reporting preferences |
+| Transactions | List, detail, create, edit, delete, attachments, confidentiality and reporting preferences | Core transaction lifecycle, collapsible day, week, month and year groups, attachments, confidentiality and reporting preferences |
 | Categories | Create, edit, delete and migrate | Create, edit and delete. Migration is open |
 | Tags | Manage workspace tags and assign them to transactions | Create, edit and delete tags in Categories. Assign tags to transactions |
 | Budgets | Create, edit, delete and track category budgets | Create, edit, delete, detail, status and daily spending pace |
@@ -332,7 +352,7 @@ Compare the native mini app with the standalone web Finance dashboard in
 | Reports and charts | Balance trend, cash flow, category breakdown and invoice analytics | Wallet and cross-wallet cash flow, cumulative movement, category totals, and invoice totals by wallet and creator |
 | Wallet checkpoints | Record observed balances, batch check, history and transaction adjustments | Inline wallet review and timeline, checkpoint and interval adjustments, compact all-wallet check, filters, sorting, quick wallet creation and archive with Undo. Review status is shared with web; archiving is mobile-only |
 | Multi-currency | Wallet currencies, exchange rates and converted workspace totals | Wallet currencies, exchange rates, converted workspace totals and amount masking |
-| Filters and search | Text search plus wallet, category, tag, creator, date and transaction type filters | Text search, wallet, category, tag, creator, type and custom date ranges |
+| Filters and search | Text search plus wallet, category, tag, creator, date and transaction type filters | Text search, one wallet, category, tag and creator per filter, transaction type and custom date ranges |
 | Exports and imports | Transaction export, Money Lover import and invoice spreadsheet exports | Transaction CSV export, Money Lover import, and CSV or Excel exports for created and pending invoices |
 | Debts and loans | List, summary, create, edit, status and delete | Same, with the net position hero and overdue-first ordering |
 | Promotions | Create, edit, delete and apply to invoices | Same, with usage meters |

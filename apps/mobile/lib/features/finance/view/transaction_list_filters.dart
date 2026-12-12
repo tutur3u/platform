@@ -7,6 +7,7 @@ import 'package:mobile/core/ui/kit/app_filter_bar.dart';
 import 'package:mobile/core/ui/overlays/app_action_sheet.dart';
 import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/features/finance/cubit/transaction_list_cubit.dart';
+import 'package:mobile/features/finance/utils/finance_period.dart';
 import 'package:mobile/features/finance/view/finance_overview_month.dart';
 import 'package:mobile/features/finance/view/transaction_creator_picker.dart';
 import 'package:mobile/features/finance/view/transaction_tag_picker.dart';
@@ -22,6 +23,9 @@ class TransactionListFilters extends StatelessWidget {
   const TransactionListFilters({
     required this.state,
     required this.onChanged,
+    this.grouping = FinancePeriodKind.day,
+    this.onGroupingChanged,
+    this.onClearFilters,
     this.showTagFilter = false,
     this.showCreatorFilter = false,
     super.key,
@@ -29,6 +33,9 @@ class TransactionListFilters extends StatelessWidget {
 
   final TransactionListState state;
   final TransactionFiltersChanged onChanged;
+  final FinancePeriodKind grouping;
+  final ValueChanged<FinancePeriodKind>? onGroupingChanged;
+  final VoidCallback? onClearFilters;
   final bool showTagFilter;
   final bool showCreatorFilter;
 
@@ -46,6 +53,19 @@ class TransactionListFilters extends StatelessWidget {
           children: [
             AppFilterBar<FinanceTransactionKind>(
               scrollPadding: gutter,
+              trailing: onGroupingChanged == null
+                  ? null
+                  : Padding(
+                      padding: EdgeInsets.only(right: insets.right),
+                      child: IconButton(
+                        key: const ValueKey('finance-group-by'),
+                        tooltip:
+                            '${l10n.financeGroupTransactionsBy} '
+                            '${_groupLabel(context, grouping)}',
+                        icon: Icon(_groupIcon(grouping)),
+                        onPressed: () => unawaited(_pickGrouping(context)),
+                      ),
+                    ),
               options: [
                 AppFilterOption(
                   value: FinanceTransactionKind.all,
@@ -74,6 +94,15 @@ class TransactionListFilters extends StatelessWidget {
               child: Row(
                 spacing: AppSpacing.sm,
                 children: [
+                  if (state.hasNonDateFilters &&
+                      state.transactions.isNotEmpty &&
+                      onClearFilters != null)
+                    IconButton(
+                      key: const ValueKey('finance-filter-reset'),
+                      tooltip: l10n.financeClearFilters,
+                      icon: const Icon(LucideIcons.filterX),
+                      onPressed: onClearFilters,
+                    ),
                   AppFilterButton(
                     key: const ValueKey('finance-filter-wallet'),
                     icon: LucideIcons.wallet,
@@ -128,6 +157,41 @@ class TransactionListFilters extends StatelessWidget {
         );
       },
     );
+  }
+
+  String _groupLabel(BuildContext context, FinancePeriodKind kind) =>
+      switch (kind) {
+        FinancePeriodKind.day => context.l10n.financePeriodDay,
+        FinancePeriodKind.week => context.l10n.financePeriodWeek,
+        FinancePeriodKind.month => context.l10n.financeMonth,
+        FinancePeriodKind.year => context.l10n.financePeriodYear,
+      };
+
+  IconData _groupIcon(FinancePeriodKind kind) => switch (kind) {
+    FinancePeriodKind.day => LucideIcons.calendarDays,
+    FinancePeriodKind.week => LucideIcons.calendarRange,
+    FinancePeriodKind.month => LucideIcons.calendar,
+    FinancePeriodKind.year => LucideIcons.calendarFold,
+  };
+
+  Future<void> _pickGrouping(BuildContext context) async {
+    final picked = await showAppChoiceSheet<FinancePeriodKind>(
+      context: context,
+      title: context.l10n.financeGroupTransactionsBy,
+      selected: grouping,
+      choices: [
+        for (final kind in FinancePeriodKind.values)
+          AppSheetChoice(
+            key: ValueKey('finance-group-${kind.name}'),
+            value: kind,
+            label: _groupLabel(context, kind),
+            icon: _groupIcon(kind),
+          ),
+      ],
+    );
+    if (context.mounted && picked != null && picked != grouping) {
+      onGroupingChanged?.call(picked);
+    }
   }
 
   Future<void> _pickWallet(BuildContext context) async {

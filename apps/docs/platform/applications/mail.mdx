@@ -1,6 +1,6 @@
 ---
 title: Tuturuuu Mail
-updatedAt: '2026-11-21'
+updatedAt: '2026-12-12'
 description: Multi-mailbox client with permanent SES and Cloudflare transports.
 audience: users
 ---
@@ -70,6 +70,32 @@ Run `ttr resources run -- bun check:mobile` after native changes, and the Mail
 proxy auth tests plus the actual Mail build after auth-routing changes. Unit and
 widget checks do not prove real-provider sending, receiving, or store delivery;
 verify those separately with the intended authenticated account.
+
+### Select and organize mobile mail
+
+Long-press a conversation or use its desktop checkbox. Tap more rows to
+toggle them. The selection toolbar stays above the scrolling list. More
+options can replace the selection with all loaded rows, read or unread
+rows, or starred or unstarred rows. Loading another page does not select its
+rows automatically. Changing mailbox, folder or search clears the selection.
+
+The toolbar can archive, move to Trash, restore from Archive or Trash,
+change read or star state, and snooze. Open More options to mute threads
+or add or remove custom labels. Mixed selections offer both
+read states and both star states. Sent acts on individual messages.
+Drafts open in the editor and stay outside bulk actions. Mobile selection
+does not offer the web smart-label classifier or custom-folder moves.
+
+The service handles at most 100 IDs per request. Each batch checks the
+account before submission. Offline batches mark affected rows pending and
+apply read, star and folder changes to matching cached rows. Label badges
+refresh from the server. A failed action keeps the selection on rows still
+present after reloading the same list. Folder-wide Mark all read also
+includes unloaded mail and ignores selection.
+
+The fixture journeys in `mail_bulk_selection_test.dart` cover selection by
+folder, snooze, retry, pending changes and account changes during label
+selection. `mail_repository_test.dart` checks batch size and actor changes.
 
 ### Tablet reading pane and instant open
 

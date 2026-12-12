@@ -46,6 +46,13 @@ class TransactionListState extends Equatable {
   bool get isLoadingMore =>
       status == TransactionListStatus.loading && transactions.isNotEmpty;
 
+  bool get hasNonDateFilters =>
+      query.kind != FinanceTransactionKind.all ||
+      query.categoryId != null ||
+      query.tagId != null ||
+      query.creatorId != null ||
+      walletId != null;
+
   bool get hasFilters => !query.isEmpty || walletId != null;
 
   /// Identity of the listed scope. Without filters it is the search text,

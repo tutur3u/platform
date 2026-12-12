@@ -10,6 +10,7 @@ import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/features/finance/cubit/transaction_list_cubit.dart';
 import 'package:mobile/features/finance/finance_permissions.dart';
+import 'package:mobile/features/finance/utils/finance_period.dart';
 import 'package:mobile/features/finance/view/transaction_detail_action.dart';
 import 'package:mobile/features/finance/view/transaction_export_sheet.dart';
 import 'package:mobile/features/finance/view/transaction_import_sheet.dart';
@@ -106,6 +107,7 @@ class _TransactionListViewState extends State<_TransactionListView> {
   final _searchController = TextEditingController();
   Timer? _debounce;
   bool _isSearchVisible = false;
+  FinancePeriodKind _grouping = FinancePeriodKind.day;
 
   @override
   void initState() {
@@ -215,7 +217,7 @@ class _TransactionListViewState extends State<_TransactionListView> {
     await _onRefresh();
   }
 
-  /// Drops the kind, category and wallet filters and keeps the period.
+  /// Clears non-date filters and keeps the period and search.
   void _clearFilters() {
     final state = context.read<TransactionListCubit>().state;
     unawaited(
@@ -307,6 +309,8 @@ class _TransactionListViewState extends State<_TransactionListView> {
             builder: (context, state) => TransactionListBody(
               state: state,
               controller: _scrollController,
+              grouping: _grouping,
+              onGroupingChanged: (kind) => setState(() => _grouping = kind),
               workspaceId: context
                   .read<WorkspaceCubit>()
                   .state

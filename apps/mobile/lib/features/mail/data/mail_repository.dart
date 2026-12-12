@@ -12,6 +12,7 @@ import 'package:mobile/features/mail/data/mail_media_cache.dart';
 import 'package:mobile/features/mail/data/mail_pending_overlay.dart';
 import 'package:mobile/features/mail/data/mail_settings_snapshot.dart';
 
+part 'mail_bulk.dart';
 part 'mail_invitation_repository.dart';
 part 'mail_repository_settings.dart';
 
@@ -77,6 +78,7 @@ class MailRepository extends MailSettingsRepository {
       path: path,
       source: cached,
       pending: OfflineMutationQueue.instance.pending.value,
+      actorId: _settingsUserId,
     );
   }
 
@@ -140,6 +142,7 @@ class MailRepository extends MailSettingsRepository {
       path: path,
       source: result,
       pending: OfflineMutationQueue.instance.pending.value,
+      actorId: _settingsUserId,
     );
   }
 
@@ -421,42 +424,16 @@ class MailRepository extends MailSettingsRepository {
     DateTime? snoozedUntil,
     String? labelId,
     String? folderId,
-  }) async {
-    for (var start = 0; start < ids.length; start += 100) {
-      final end = start + 100 < ids.length ? start + 100 : ids.length;
-      final body = <String, dynamic>{
-        'action': action,
-        if (snoozedUntil != null)
-          'snoozedUntil': snoozedUntil.toUtc().toIso8601String(),
-        threads ? 'threadIds' : 'messageIds': ids.sublist(start, end),
-        if (labelId != null) 'labelId': labelId,
-        if (folderId != null) 'folderId': folderId,
-      };
-      final path =
-          '${mailboxPath(wsId, mailboxId)}/${threads ? 'threads' : 'messages'}/bulk';
-      if (await OfflineMutationQueue.instance.enqueueIfOffline(
-        feature: 'mail',
-        method: threads ? 'POST' : 'PATCH',
-        path: path,
-        workspaceId: wsId,
-        payload: body,
-      )) {
-        continue;
-      }
-      if (threads) {
-        await _cache.mutate(wsId, () => _api.postJson(path, body));
-      } else {
-        await _cache.mutate(wsId, () => _api.patchJson(path, body));
-      }
-      if (threads && (action == 'archive' || action == 'trash')) {
-        await Future.wait(
-          ids
-              .sublist(start, end)
-              .map((id) => _mediaCache.clearThread(wsId, mailboxId, id)),
-        );
-      }
-    }
-  }
+  }) => _submitBulk(
+    wsId,
+    mailboxId,
+    ids,
+    action,
+    threads: threads,
+    snoozedUntil: snoozedUntil,
+    labelId: labelId,
+    folderId: folderId,
+  );
 
   Future<void> markFolderRead(
     String wsId,

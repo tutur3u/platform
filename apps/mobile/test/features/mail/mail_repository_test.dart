@@ -145,6 +145,20 @@ void main() {
     verifyNever(() => api.postJson(any(), any()));
   });
 
+  test(
+    'a repository from another account cannot submit a bulk write',
+    () async {
+      var actor = 'first';
+      final scoped = MailRepository(apiClient: api, currentUserId: () => actor);
+      actor = 'second';
+      await expectLater(
+        scoped.bulk('ws', 'box', ['a'], 'mark_unread', threads: true),
+        throwsA(isA<ApiException>().having((e) => e.statusCode, 'status', 401)),
+      );
+      verifyNever(() => api.postJson(any(), any()));
+    },
+  );
+
   test('bulk threads are bounded to 100 ids per POST', () async {
     when(
       () => api.postJson(any(), any()),

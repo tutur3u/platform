@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/core/layout/layout_tokens.dart';
+import 'package:mobile/core/ui/components/app_tooltip.dart';
 import 'package:mobile/core/ui/kit/app_rich_row.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/core/utils/currency_conversion.dart';
 import 'package:mobile/data/models/finance/exchange_rate.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
+import 'package:mobile/features/finance/utils/finance_period.dart';
 import 'package:mobile/features/finance/utils/transaction_icon.dart';
 import 'package:mobile/features/finance/widgets/finance_hue.dart';
 import 'package:mobile/features/finance/widgets/finance_money.dart';
@@ -28,6 +30,7 @@ class FinanceTransactionRow extends StatelessWidget {
     required this.fallbackCurrency,
     this.exchangeRates = const [],
     this.onTap,
+    this.showDate = false,
     super.key,
   });
 
@@ -37,6 +40,7 @@ class FinanceTransactionRow extends StatelessWidget {
   final String fallbackCurrency;
   final List<ExchangeRate> exchangeRates;
   final VoidCallback? onTap;
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +62,8 @@ class FinanceTransactionRow extends StatelessWidget {
       else
         transaction.categoryName,
       transaction.walletName,
+      if (showDate && time != null)
+        MaterialLocalizations.of(context).formatShortDate(time.toLocal()),
       if (time != null)
         MaterialLocalizations.of(
           context,
@@ -109,13 +115,17 @@ class FinanceTransactionRow extends StatelessWidget {
 /// Transactions of one local calendar day, newest day first.
 typedef FinanceDayGroup = ({DateTime day, List<Transaction> transactions});
 
-List<FinanceDayGroup> groupTransactionsByDay(Iterable<Transaction> items) {
+List<FinanceDayGroup> groupTransactionsByDay(Iterable<Transaction> items) =>
+    groupTransactionsByPeriod(items, FinancePeriodKind.day);
+
+List<FinanceDayGroup> groupTransactionsByPeriod(
+  Iterable<Transaction> items,
+  FinancePeriodKind kind,
+) {
   final groups = <DateTime, List<Transaction>>{};
   for (final transaction in items) {
     final at = (transaction.takenAt ?? transaction.createdAt)?.toLocal();
-    final day = at == null
-        ? DateTime(1970)
-        : DateTime(at.year, at.month, at.day);
+    final day = FinancePeriod.containing(kind, at ?? DateTime(1970)).start;
     (groups[day] ??= []).add(transaction);
   }
   final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -161,6 +171,7 @@ class FinanceDayHeader extends StatelessWidget {
     required this.group,
     required this.fallbackCurrency,
     this.showNet = true,
+    this.label,
     this.now,
     super.key,
   });
@@ -168,6 +179,7 @@ class FinanceDayHeader extends StatelessWidget {
   final FinanceDayGroup group;
   final String fallbackCurrency;
   final bool showNet;
+  final String? label;
   final DateTime? now;
 
   @override
@@ -195,7 +207,7 @@ class FinanceDayHeader extends StatelessWidget {
             child: Semantics(
               header: true,
               child: Text(
-                financeDayLabel(context, group.day, now: now),
+                label ?? financeDayLabel(context, group.day, now: now),
                 style: style,
               ),
             ),
@@ -204,15 +216,18 @@ class FinanceDayHeader extends StatelessWidget {
             Flexible(
               child: Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: Text(
-                  net,
-                  key: const ValueKey('finance-day-net'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tokens.typography.numeric.copyWith(
-                    color: tokens.colorScheme.mutedForeground,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                child: AppTooltip(
+                  message: net,
+                  child: Text(
+                    net,
+                    key: const ValueKey('finance-day-net'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tokens.typography.numeric.copyWith(
+                      color: tokens.colorScheme.mutedForeground,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),

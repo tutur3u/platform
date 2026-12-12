@@ -448,26 +448,28 @@ class TransactionListCubit extends Cubit<TransactionListState> {
       if (!_isCurrent(requestGeneration, userId, wsId, scope)) {
         return;
       }
-      final visible = overlayPendingTransactions(
-        _wsId,
-        state.transactions,
-        _mutationQueue.pending.value,
-        search: state.search,
-      );
-      if (visible.isNotEmpty) {
+      final visible =
+          overlayPendingTransactions(
+                _wsId,
+                state.transactions,
+                _mutationQueue.pending.value
+                    .where((record) => record.userId == userId)
+                    .toList(growable: false),
+                search: state.search,
+                walletId: state.walletId,
+              )
+              .where(
+                (row) =>
+                    (state.walletId == null ||
+                        state.walletId == row.walletId) &&
+                    state.query.matches(row),
+              )
+              .toList(growable: false);
+      if (visible.isNotEmpty || state.transactions.isNotEmpty) {
         emit(
           state.copyWith(
             status: TransactionListStatus.loaded,
             transactions: visible,
-            error: e.toString(),
-          ),
-        );
-        return;
-      }
-      if (state.transactions.isNotEmpty) {
-        emit(
-          state.copyWith(
-            status: TransactionListStatus.loaded,
             error: e.toString(),
           ),
         );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/layout.dart';
+import 'package:mobile/core/ui/kit/app_grouped_slice.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/features/finance/cubit/transaction_list_cubit.dart';
 import 'package:mobile/features/finance/utils/finance_period.dart';
@@ -21,6 +22,8 @@ class TransactionListBody extends StatelessWidget {
     required this.onFiltersChanged,
     required this.onClearFilters,
     required this.onCreate,
+    this.grouping = FinancePeriodKind.day,
+    this.onGroupingChanged,
     this.onClearSearch,
     this.onLoadMore,
     this.workspaceId,
@@ -31,6 +34,8 @@ class TransactionListBody extends StatelessWidget {
   });
 
   final TransactionListState state;
+  final FinancePeriodKind grouping;
+  final ValueChanged<FinancePeriodKind>? onGroupingChanged;
   final ScrollController controller;
   final Future<void> Function() onRefresh;
   final ValueChanged<Transaction> onTransactionTap;
@@ -61,7 +66,7 @@ class TransactionListBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final groups = groupTransactionsByDay(state.transactions);
+    final groups = groupTransactionsByPeriod(state.transactions, grouping);
     final today = now ?? DateTime.now();
     final query = state.query;
     final start = query.start;
@@ -114,17 +119,24 @@ class TransactionListBody extends StatelessWidget {
             child: TransactionListFilters(
               state: state,
               onChanged: onFiltersChanged,
+              grouping: grouping,
+              onGroupingChanged: onGroupingChanged,
+              onClearFilters: onClearFilters,
               showTagFilter: showTagFilter,
               showCreatorFilter: showCreatorFilter,
             ),
           ),
           SliverAppPage(
             includeTop: false,
-            sliver: SliverList.builder(
-              itemCount: groups.length + 1,
-              itemBuilder: (context, index) => index == groups.length
-                  ? _footer(context, groups.isEmpty)
-                  : _group(groups[index]),
+            sliver: _GroupedLedger(
+              key: ValueKey((workspaceId, state.scopeKey, grouping)),
+              groups: groups,
+              grouping: grouping,
+              currency: state.workspaceCurrency,
+              hasMore: state.hasMore,
+              now: now,
+              row: _row,
+              footer: _footer(context, groups.isEmpty),
             ),
           ),
         ],
@@ -174,28 +186,10 @@ class TransactionListBody extends StatelessWidget {
         : const SizedBox.shrink();
   }
 
-  Widget _group(FinanceDayGroup group) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FinanceDayHeader(
-          group: group,
-          fallbackCurrency: state.workspaceCurrency,
-          now: now,
-        ),
-        AppGroupedCard(
-          dividerInset: 64,
-          children: [
-            for (final transaction in group.transactions) _row(transaction),
-          ],
-        ),
-      ],
-    );
-  }
-
   Widget _row(Transaction transaction) {
     final row = FinanceTransactionRow(
       transaction: transaction,
+      showDate: grouping != FinancePeriodKind.day,
       fallbackCurrency: state.workspaceCurrency,
       exchangeRates: state.exchangeRates,
       onTap: () => onTransactionTap(transaction),
@@ -209,5 +203,105 @@ class TransactionListBody extends StatelessWidget {
             feature: 'finance',
             child: row,
           );
+  }
+}
+
+class _GroupedLedger extends StatefulWidget {
+  const _GroupedLedger({
+    required this.groups,
+    required this.hasMore,
+    required this.grouping,
+    required this.currency,
+    required this.now,
+    required this.row,
+    required this.footer,
+    super.key,
+  });
+
+  final List<FinanceDayGroup> groups;
+  final bool hasMore;
+  final FinancePeriodKind grouping;
+  final String currency;
+  final DateTime? now;
+  final Widget Function(Transaction) row;
+  final Widget footer;
+
+  @override
+  State<_GroupedLedger> createState() => _GroupedLedgerState();
+}
+
+class _GroupedLedgerState extends State<_GroupedLedger> {
+  final _collapsed = <DateTime>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = [
+      for (final group in widget.groups) ...[
+        (group, -1),
+        if (!_collapsed.contains(group.day))
+          for (var i = 0; i < group.transactions.length; i++) (group, i),
+      ],
+    ];
+    return SliverList.builder(
+      itemCount: entries.length + 1,
+      itemBuilder: (context, index) {
+        if (index == entries.length) return widget.footer;
+        final (group, position) = entries[index];
+        if (position == -1) return _header(context, group);
+        return AppGroupedSlice(
+          position: AppSlicePosition.of(position, group.transactions.length),
+          dividerInset: 64,
+          child: widget.row(group.transactions[position]),
+        );
+      },
+    );
+  }
+
+  Widget _header(BuildContext context, FinanceDayGroup group) {
+    final expanded = !_collapsed.contains(group.day);
+    final period = FinancePeriod.containing(widget.grouping, group.day);
+    return Semantics(
+      expanded: expanded,
+      button: true,
+      child: InkWell(
+        key: ValueKey('finance-group-header-${group.day.toIso8601String()}'),
+        onTap: () => setState(() {
+          if (!_collapsed.remove(group.day)) _collapsed.add(group.day);
+        }),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimension,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                expanded ? Icons.expand_more : Icons.chevron_right,
+                size: 18,
+              ),
+              Expanded(
+                child: FinanceDayHeader(
+                  group: group,
+                  label: widget.grouping == FinancePeriodKind.day
+                      ? null
+                      : period.label(
+                          Localizations.localeOf(context).toString(),
+                        ),
+                  showNet: !widget.hasMore || group != widget.groups.last,
+                  fallbackCurrency: widget.currency,
+                  now: widget.now,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                child: Text(
+                  '(${group.transactions.length})',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

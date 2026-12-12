@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
-import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/features/finance/cubit/transaction_list_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -12,7 +11,7 @@ enum TransactionEmptyKind {
   /// Nothing recorded in the selected period (or at all).
   none,
 
-  /// Kind, category, tag or wallet filters hide every row of the period.
+  /// Filters other than the date range hide every row.
   filtered,
 
   /// A search query matches nothing.
@@ -22,11 +21,7 @@ enum TransactionEmptyKind {
 /// The period alone never counts as a filter: it is the view itself.
 TransactionEmptyKind transactionEmptyKindOf(TransactionListState state) {
   if (state.search.trim().isNotEmpty) return TransactionEmptyKind.search;
-  final query = state.query;
-  if (query.kind != FinanceTransactionKind.all ||
-      query.categoryId != null ||
-      query.tagId != null ||
-      state.walletId != null) {
+  if (state.hasNonDateFilters) {
     return TransactionEmptyKind.filtered;
   }
   return TransactionEmptyKind.none;

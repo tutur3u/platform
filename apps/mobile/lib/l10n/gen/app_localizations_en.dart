@@ -7608,6 +7608,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mailSearch => 'Search mail';
 
   @override
+  String get mailAddLabel => 'Add label';
+
+  @override
+  String get mailRemoveLabel => 'Remove label';
+
+  @override
+  String get mailSelectUnread => 'Select unread';
+
+  @override
+  String get mailSelectStarred => 'Select starred';
+
+  @override
+  String get mailSelectUnstarred => 'Select unstarred';
+
+  @override
+  String get mailSelectRead => 'Select read';
+
+  @override
+  String mailSelectionCount(int count) {
+    return '$count selected';
+  }
+
+  @override
   String get mailSelectAll => 'Select all loaded messages';
 
   @override
@@ -18348,6 +18371,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get financeFiltersHideResults => 'Your filters hide every transaction in this period.';
+
+  @override
+  String get financeGroupTransactionsBy => 'Group transactions by';
 
   @override
   String get financeClearFilters => 'Clear filters';

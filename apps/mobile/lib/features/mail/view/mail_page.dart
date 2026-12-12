@@ -421,6 +421,7 @@ class _MailWorkspaceState extends State<MailWorkspace> {
       _loading = true;
       _failed = false;
       if (!more && _visibleListKey != path) {
+        _selected.clear();
         _listResolved = cached != null;
         _hasMore = false;
         _items = _overlayReaderActions(
@@ -436,10 +437,7 @@ class _MailWorkspaceState extends State<MailWorkspace> {
           organization?['folders'],
         ).where((folder) => folder['kind'] == 'custom').toList();
       }
-      if (!more) {
-        _visibleListKey = path;
-        _selected.clear();
-      }
+      if (!more) _visibleListKey = path;
     });
     try {
       if (!more) unawaited(_loadOrganization(box));
@@ -471,6 +469,7 @@ class _MailWorkspaceState extends State<MailWorkspace> {
           more ? [..._items, ...items] : items,
           box,
         );
+        _selected.retainAll(_items.map((item) => item['id']));
         _listResolved = true;
         _page = page;
         _hasMore =

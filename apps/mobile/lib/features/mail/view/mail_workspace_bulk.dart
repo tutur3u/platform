@@ -27,11 +27,28 @@ extension _MailWorkspaceBulk on _MailWorkspaceState {
     Set<String>? ids,
   }) async {
     final box = _mailboxId;
-    if (_mutating || (ids ?? _selected).isEmpty || box == null) return;
+    if (!_canSelect || (ids ?? _selected).isEmpty || box == null) return;
     final threads = _threads;
     final selected = Set<String>.of(ids ?? _selected);
     final listKey = _visibleListKey;
+    DateTime? snoozedUntil;
+    if (action == 'snooze') {
+      snoozedUntil = await chooseMailSnoozeTime(context);
+      if (!mounted ||
+          snoozedUntil == null ||
+          !_canSelect ||
+          listKey != _visibleListKey ||
+          box != _mailboxId ||
+          selected.length != _selected.length ||
+          !_selected.containsAll(selected)) {
+        return;
+      }
+    }
     if (!await _beginMutation()) return;
+    if (!_accessVerified || !_mailboxes.any((entry) => entry['id'] == box)) {
+      _updateState(() => _mutating = false);
+      return;
+    }
     final sameList = listKey == _visibleListKey;
     final previous = _items;
     final generation = sameList ? ++_generation : _generation;
@@ -55,6 +72,7 @@ extension _MailWorkspaceBulk on _MailWorkspaceState {
         selected.toList(),
         action,
         threads: threads,
+        snoozedUntil: snoozedUntil,
         labelId: labelId,
         folderId: folderId,
       );
@@ -71,7 +89,7 @@ extension _MailWorkspaceBulk on _MailWorkspaceState {
         );
       }
     } finally {
-      if (mounted) await _load();
+      if (mounted && _canSubmitWrites) await _load();
       if (mounted) _updateState(() => _mutating = false);
     }
   }

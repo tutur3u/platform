@@ -177,7 +177,7 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
     unawaited(splitPreference.load());
     final list = Column(
       children: [
-        if (wide && _selected.isNotEmpty) _buildMailBulkToolbar(),
+        if (_selected.isNotEmpty) _buildMailBulkToolbar(),
         Expanded(
           child: NotificationListener<ScrollNotification>(
             onNotification: _onConversationScroll,
@@ -254,7 +254,6 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
                       showCompose: wide && !hasSidebar,
                     ),
                   ),
-                  if (!wide && _selected.isNotEmpty) _buildMailBulkToolbar(),
                   if (_failed && _listResolved)
                     MailRefreshNotice(
                       onRetry: () =>
@@ -347,8 +346,9 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
                               active:
                                   _split && _activeSelection?.id == item['id'],
                               selected: _selected.contains(item['id']),
-                              onSelect: () =>
-                                  _toggleSelection(item['id'] as String),
+                              onSelect: _canSelect
+                                  ? () => _toggleSelection(item['id'] as String)
+                                  : null,
                               onPressStart: () => _warmPreview(item),
                               onTap: () {
                                 if (_mutating) return;

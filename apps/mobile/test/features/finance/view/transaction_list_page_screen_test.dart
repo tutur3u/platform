@@ -11,7 +11,9 @@ import 'package:mobile/data/models/finance/transaction_query.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/finance/cubit/transaction_list_cubit.dart';
+import 'package:mobile/features/finance/utils/finance_period.dart';
 import 'package:mobile/features/finance/view/transaction_list_body.dart';
+import 'package:mobile/features/finance/view/transaction_list_empty.dart';
 import 'package:mobile/features/finance/view/transaction_list_page.dart';
 import 'package:mobile/features/settings/cubit/finance_preferences_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -120,6 +122,64 @@ void main() {
         ),
       ],
     );
+  }
+
+  test('a creator alone can hide matches and offer Clear filters', () {
+    expect(
+      transactionEmptyKindOf(
+        const TransactionListState(
+          query: FinanceTransactionQuery(creatorId: 'person'),
+        ),
+      ),
+      TransactionEmptyKind.filtered,
+    );
+  });
+
+  Future<void> checkGroupingAndFilters(WidgetTester tester) async {
+    final repo = _ControllableFinanceRepository();
+    final handle = await pumpTransactions(tester, repository: repo);
+    await pumpUntilFound(tester, find.text('Market groceries'));
+    final calls = repo.calls;
+    final l10n = screenL10n(tester);
+    final cubit = tester
+        .element(find.byType(TransactionListBody))
+        .read<TransactionListCubit>();
+    final initial = cubit.state.query;
+    for (final kind in [
+      FinancePeriodKind.year,
+      FinancePeriodKind.month,
+      FinancePeriodKind.week,
+    ]) {
+      await tester.tap(find.byKey(const ValueKey('finance-group-by')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('finance-group-${kind.name}')));
+      await tester.pumpAndSettle();
+      final label = FinancePeriod.containing(
+        kind,
+        financeSceneDate,
+      ).label('en');
+      expect(find.text(label), findsWidgets);
+      expect(find.text('(3)'), findsOneWidget);
+      expect(repo.calls, calls);
+      expect(cubit.state.query, initial);
+    }
+    final week = find.text('16 – 22 Nov 2026');
+    await tester.tap(week);
+    await tester.pumpAndSettle();
+    expect(find.text('Market groceries'), findsNothing);
+    expect(find.text('November payroll'), findsNothing);
+    await tester.tap(week);
+    await tester.pumpAndSettle();
+    expect(find.text('Market groceries'), findsOneWidget);
+    await tester.tap(find.text(l10n.financeExpense).first);
+    await pumpUntilFound(tester, find.byTooltip(l10n.financeClearFilters));
+    expect(find.text('November payroll'), findsNothing);
+    await tester.tap(find.byTooltip(l10n.financeClearFilters));
+    await pumpUntilFound(tester, find.text('November payroll'));
+    expect(cubit.state.query, initial);
+    expect(week, findsOneWidget);
+    expectNoLayoutOrFrameworkErrors(tester);
+    await handle.dispose(tester);
   }
 
   // Runs inside one test zone so CacheStore's shared Hive write queue never
@@ -286,6 +346,7 @@ void main() {
       expect(find.text(scrollL10n.financeQuickActions), findsOneWidget);
       expectNoLayoutOrFrameworkErrors(tester);
       await scrollHandle.dispose(tester);
+      await checkGroupingAndFilters(tester);
     },
   );
 }

@@ -14299,6 +14299,48 @@ abstract class AppLocalizations {
   /// **'Search mail'**
   String get mailSearch;
 
+  /// No description provided for @mailAddLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Add label'**
+  String get mailAddLabel;
+
+  /// No description provided for @mailRemoveLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove label'**
+  String get mailRemoveLabel;
+
+  /// No description provided for @mailSelectUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Select unread'**
+  String get mailSelectUnread;
+
+  /// No description provided for @mailSelectStarred.
+  ///
+  /// In en, this message translates to:
+  /// **'Select starred'**
+  String get mailSelectStarred;
+
+  /// No description provided for @mailSelectUnstarred.
+  ///
+  /// In en, this message translates to:
+  /// **'Select unstarred'**
+  String get mailSelectUnstarred;
+
+  /// No description provided for @mailSelectRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Select read'**
+  String get mailSelectRead;
+
+  /// No description provided for @mailSelectionCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String mailSelectionCount(int count);
+
   /// No description provided for @mailSelectAll.
   ///
   /// In en, this message translates to:
@@ -33774,6 +33816,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your filters hide every transaction in this period.'**
   String get financeFiltersHideResults;
+
+  /// No description provided for @financeGroupTransactionsBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Group transactions by'**
+  String get financeGroupTransactionsBy;
 
   /// No description provided for @financeClearFilters.
   ///

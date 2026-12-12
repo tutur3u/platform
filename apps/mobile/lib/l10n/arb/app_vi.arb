@@ -3832,6 +3832,18 @@
   "mailRestore": "Chuyển về hộp thư đến",
   "mailSaveDraft": "Lưu thư nháp",
   "mailSearch": "Tìm thư",
+  "mailAddLabel": "Thêm nhãn",
+  "mailRemoveLabel": "Gỡ nhãn",
+  "mailSelectUnread": "Chọn thư chưa đọc",
+  "mailSelectStarred": "Chọn thư có gắn sao",
+  "mailSelectUnstarred": "Chọn thư không gắn sao",
+  "mailSelectRead": "Chọn thư đã đọc",
+  "mailSelectionCount": "Đã chọn {count}",
+  "@mailSelectionCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
   "mailSelectAll": "Chọn tất cả thư đã tải",
   "mailSend": "Gửi",
   "mailSender": "Người gửi",
@@ -7983,6 +7995,7 @@
   "fleetBlockedByTasks": "{count} tác vụ đang chặn",
   "financeSearchNoResults": "Không có kết quả cho “{query}”",
   "financeFiltersHideResults": "Bộ lọc đang ẩn mọi giao dịch trong kỳ này.",
+  "financeGroupTransactionsBy": "Nhóm giao dịch theo",
   "financeClearFilters": "Xóa bộ lọc",
   "financeNoTransactionsInPeriod": "Không có giao dịch trong {period}",
   "financePeriodWeek": "Tuần",
