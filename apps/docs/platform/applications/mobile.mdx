@@ -220,6 +220,24 @@ see the copies.
 | Article drafts | Unpublished CMS entries with the text in the summary |
 | Stock counts, chat drafts, lessons and meeting notes | Notes only. No inventory adjustments, messages, course creation or meetings |
 
+Records that exceed a destination limit stay on the device. The selection
+screen explains what to edit before retrying. No receipt is written for a
+blocked record. The app never shortens the content or switches destinations
+automatically. To keep longer text, save it separately in Notes.
+
+- CMS accepts a title of up to 160 characters, a slug of up to 120 and a
+  summary of up to 1,000. Leave the slug blank to generate one.
+- Habit descriptions allow 400 characters including the localized label,
+  separators and completion dates. With no other text, 32 dates fit in
+  English and 33 exceed the limit. The limit can be reached sooner in Vietnamese.
+- Contact notes allow 1,000 characters. A value containing `@` must be a
+  valid email address. Other contact values are copied as phone numbers.
+- Drive reserves 41 of the 255 filename characters for a unique ID,
+  separator and `.txt`. The file name on the device can use up to 214 characters.
+- Completed timers must last at least one minute.
+
+These text limits count UTF-16 units. Some characters count as two.
+
 Reopen the tool anytime to copy new records or retry a failed selection.
 The encrypted device receipt identifies the account, workspace, product,
 record and revision. A confirmed revision is skipped, including after restart.
@@ -228,7 +246,12 @@ originals remain unchanged. Deleting a record on either side does not delete
 the other copy. This is a one-way copy, with no background synchronization.
 
 A pending account edit or lost connectivity can prevent a copy. Retry after
-reconnecting or resolving pending changes. If the outcome is uncertain,
+reconnecting or resolving pending changes. If a single create request fails
+validation with HTTP 400 and no earlier attempt is unresolved, the app
+reports that no copy was created. Check
+the record and destination and select it again to retry. An edited record
+still requires confirmation for a separate copy. If the outcome is uncertain,
+including a failed upload or finalization in a multi-step Drive copy,
 check the destination first. Mark a copy found, or confirm it is missing and
 select the record again. Notes, email drafts and transactions reuse the
 original request ID on retry. Pick the same mailbox or wallet.
@@ -239,7 +262,10 @@ The startup choice runs before Supabase, Firebase admission, account cache
 restoration, push setup and download recovery. The guest UI blocks standard
 Dart HTTP and TCP clients in the main isolate. Native services, operating
 system transfers and notifications require separate device verification.
-Regression coverage lives in `apps/mobile/test/features/guest/` and
+Copy limits, retries and consent are covered by `guest_copy_validation_test.dart`,
+`guest_delivery_test.dart`, `guest_sync_test.dart` and `guest_sync_view_test.dart`
+under `apps/mobile/test/features/guest/`.
+Startup regression coverage lives in `apps/mobile/test/features/guest/` and
 `apps/mobile/test/features/assistant/local/assistant_model_downloads_test.dart`
 with passive inspection covered by `model_transfer_inspection_test.dart`.
 

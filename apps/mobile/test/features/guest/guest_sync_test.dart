@@ -7,6 +7,7 @@ import 'package:mobile/features/guest/guest_product.dart';
 import 'package:mobile/features/guest/guest_store.dart';
 import 'package:mobile/features/guest/products/library_kind.dart';
 import 'package:mobile/features/guest/sync/guest_sync.dart';
+import 'package:mobile/l10n/gen/app_localizations_en.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ void main() {
       GuestSync(
         store,
         owner,
+        l10n: AppLocalizationsEn(),
         active: () => active,
         deliver:
             deliver ??
@@ -250,6 +252,84 @@ void main() {
       },
     );
   }
+
+  test('Drive keeps review even when the final request is rejected', () async {
+    final row = await save(LibraryKind.drive);
+    final sync = session(
+      deliver: (attempt) async {
+        attempt
+          ..beforeDispatch()
+          ..beforeDispatch();
+        sent.add(attempt.operation);
+        throw const GuestCreateRejected();
+      },
+    );
+    expect(await sync.copy(row), GuestSyncState.review);
+    await restart();
+    expect(await session().copy(row), GuestSyncState.review);
+    expect(sent, hasLength(1));
+  });
+
+  test('a rejected edited copy still requires duplicate consent', () async {
+    final original = await save(LibraryKind.cms);
+    expect(await session().copy(original), GuestSyncState.copied);
+    final edited = await save(LibraryKind.cms, 'Edited');
+    final sync = session(
+      deliver: (attempt) async {
+        attempt.beforeDispatch();
+        throw const GuestCreateRejected();
+      },
+    );
+    expect(await sync.copy(edited, allowNewCopy: true), GuestSyncState.changed);
+    await restart();
+    expect(session().wasRejected(edited), isTrue);
+    expect(await session().copy(edited), GuestSyncState.changed);
+    expect(session().status(original), GuestSyncState.copied);
+    expect(sent, hasLength(1));
+    expect(
+      await session().copy(edited, allowNewCopy: true),
+      GuestSyncState.copied,
+    );
+  });
+
+  test(
+    'rejection cannot clear a prior uncertain draft or its consent',
+    () async {
+      final first = await save(GuestProduct.mail);
+      const mailbox = (id: 'mailbox', label: 'Mailbox');
+      final sync = session(
+        deliver: (attempt) async {
+          attempt.beforeDispatch();
+          sent.add(attempt.operation);
+          if (sent.length == 1) throw TimeoutException('Unknown outcome');
+          throw const GuestCreateRejected();
+        },
+      );
+      expect(await sync.copy(first, target: mailbox), GuestSyncState.retry);
+      expect(await sync.copy(first, target: mailbox), GuestSyncState.retry);
+      expect(sync.wasRejected(first), isFalse);
+      expect(sent[1], sent.first);
+      final edited = await save(GuestProduct.mail, 'Edited');
+      expect(
+        await sync.copy(edited, target: mailbox, allowNewCopy: true),
+        GuestSyncState.changed,
+      );
+      expect(sync.wasRejected(edited), isTrue);
+      await restart();
+      expect(
+        await session().copy(edited, target: mailbox),
+        GuestSyncState.changed,
+      );
+      expect(sent, hasLength(3));
+      expect(session().retryTarget(first), mailbox);
+      final restored = await save(GuestProduct.mail);
+      expect(
+        await session().copy(restored, target: mailbox),
+        GuestSyncState.copied,
+      );
+      expect(sent.last, sent.first);
+    },
+  );
 
   test('receipt precedes dispatch and concurrent copies are fenced', () async {
     final row = await save(GuestProduct.documents);

@@ -3,12 +3,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/guest/guest_product.dart';
 import 'package:mobile/features/guest/guest_store.dart';
+import 'package:mobile/features/guest/products/library_kind.dart';
 import 'package:mobile/features/guest/sync/guest_sync.dart';
 import 'package:mobile/features/guest/sync/guest_sync_view.dart';
+import 'package:mobile/l10n/gen/app_localizations_en.dart';
 
 import '../../helpers/helpers.dart';
 
 void main() {
+  testWidgets('oversized drafts show a reason and cannot be selected', (
+    tester,
+  ) async {
+    final store = await GuestStore.inMemory();
+    final valid = ValueNotifier(true);
+    addTearDown(valid.dispose);
+    final l = AppLocalizationsEn();
+    try {
+      await store.put('cms', 'draft', {
+        'title': 'Long draft',
+        'body': 'a' * 1001,
+      });
+      final sync = GuestSync(
+        store,
+        (user: 'actor', workspace: 'ws'),
+        l10n: l,
+        active: () => true,
+        deliver: (_) async => fail('Unexpected delivery'),
+      );
+      await tester.pumpApp(
+        Scaffold(
+          body: GuestSyncView(
+            sync: sync,
+            valid: valid,
+            account: 'actor',
+            workspace: 'QA',
+            shared: false,
+            rows: [GuestRecord(LibraryKind.cms, store.entries('cms').single)],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l.guestSyncCmsSummary), findsOneWidget);
+      expect(
+        tester.widget<AppCheckboxRow>(find.byType(AppCheckboxRow)).onChanged,
+        isNull,
+      );
+      expect(find.text('Review selection (0)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await store.close();
+    }
+  });
+
   testWidgets(
     'only confirmed selections reach the reviewed account and workspace',
     (tester) async {
@@ -23,6 +70,7 @@ void main() {
         final sync = GuestSync(
           store,
           scope,
+          l10n: AppLocalizationsEn(),
           active: () => valid.value,
           deliver: (attempt) async {
             attempt.beforeDispatch();

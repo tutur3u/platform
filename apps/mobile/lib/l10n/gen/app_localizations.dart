@@ -11713,11 +11713,53 @@ abstract class AppLocalizations {
   /// **'Creates unpublished drafts with the text in the summary.'**
   String get guestSyncCms;
 
+  /// No description provided for @guestSyncCmsSlug.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten the article slug to 120 characters or leave it blank.'**
+  String get guestSyncCmsSlug;
+
+  /// No description provided for @guestSyncCmsSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'CMS summaries allow 1,000 characters. Save the full text in Notes or shorten the draft.'**
+  String get guestSyncCmsSummary;
+
+  /// No description provided for @guestSyncCmsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an article title of 1 to 160 characters.'**
+  String get guestSyncCmsTitle;
+
   /// No description provided for @guestSyncConfirm.
   ///
   /// In en, this message translates to:
   /// **'Copy to this workspace?'**
   String get guestSyncConfirm;
+
+  /// No description provided for @guestSyncContactEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct the email address or enter a phone number in offline mode.'**
+  String get guestSyncContactEmail;
+
+  /// No description provided for @guestSyncContactName.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten the contact name to 10,000 characters.'**
+  String get guestSyncContactName;
+
+  /// No description provided for @guestSyncContactNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact notes allow 1,000 characters. Save longer text in Notes.'**
+  String get guestSyncContactNote;
+
+  /// No description provided for @guestSyncContactPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten the phone number to 10,000 characters.'**
+  String get guestSyncContactPhone;
 
   /// No description provided for @guestSyncCopied.
   ///
@@ -11749,6 +11791,18 @@ abstract class AppLocalizations {
   /// **'Saves text files with unique names.'**
   String get guestSyncDrive;
 
+  /// No description provided for @guestSyncDriveFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a valid folder path of up to 1,024 characters or leave it blank.'**
+  String get guestSyncDriveFolder;
+
+  /// No description provided for @guestSyncDriveName.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten the file name to 214 characters to fit the unique suffix.'**
+  String get guestSyncDriveName;
+
   /// No description provided for @guestSyncDuplicate.
   ///
   /// In en, this message translates to:
@@ -11778,6 +11832,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I found the copy'**
   String get guestSyncFound;
+
+  /// No description provided for @guestSyncHabitLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Habit descriptions allow 400 characters including completion dates. Save the full history in Notes.'**
+  String get guestSyncHabitLimit;
 
   /// No description provided for @guestSyncHabits.
   ///
@@ -11821,6 +11881,12 @@ abstract class AppLocalizations {
   /// **'Open tasks'**
   String get guestSyncOpenTasks;
 
+  /// No description provided for @guestSyncRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'No copy was created. Check the record and destination, then select it to retry.'**
+  String get guestSyncRejected;
+
   /// No description provided for @guestSyncResolve.
   ///
   /// In en, this message translates to:
@@ -11850,6 +11916,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'People with access to this workspace may see these copies.'**
   String get guestSyncShared;
+
+  /// No description provided for @guestSyncTimerLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Time entries must last at least one minute. Keep shorter sessions on this device or record them in Notes.'**
+  String get guestSyncTimerLimit;
 
   /// No description provided for @guestSyncTitle.
   ///

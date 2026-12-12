@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:mobile/core/cache/cache_context.dart';
 import 'package:mobile/core/cache/cache_store.dart';
@@ -17,8 +19,17 @@ import 'package:mobile/features/guest/sync/guest_delivery.dart';
 import 'package:mobile/features/guest/sync/guest_sync.dart';
 import 'package:mobile/l10n/gen/app_localizations_en.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _Api extends Mock implements ApiClient {}
+
+class _Client extends Mock implements SupabaseClient {}
+
+class _Auth extends Mock implements GoTrueClient {}
+
+class _Session extends Mock implements Session {}
+
+class _Loopback extends HttpOverrides {}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +58,90 @@ void main() {
     debugCacheUserIdOverride = null;
   });
 
+  test(
+    'a rejected CMS POST can be retried but a 500 requires review',
+    () async {
+      final store = await GuestStore.inMemory();
+      addTearDown(store.close);
+      final client = _Client();
+      final auth = _Auth();
+      final session = _Session();
+      when(() => client.auth).thenReturn(auth);
+      when(() => auth.currentUser).thenReturn(
+        const User(
+          id: 'actor',
+          appMetadata: {},
+          userMetadata: {},
+          aud: 'authenticated',
+          createdAt: '2026-01-01',
+        ),
+      );
+      when(() => auth.currentSession).thenReturn(session);
+      when(() => session.accessToken).thenReturn('fixture');
+      when(() => session.expiresAt).thenReturn(
+        DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+            1000,
+      );
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final requests = <Map<String, dynamic>>[];
+      server.listen((request) async {
+        expect(request.method, 'POST');
+        expect(request.uri.path, CmsEndpoints.entries('ws'));
+        final body = await utf8.decoder.bind(request).join();
+        requests.add(jsonDecode(body) as Map<String, dynamic>);
+        final status = [400, 201, 500][requests.length - 1];
+        request.response
+          ..statusCode = status
+          ..headers.contentType = ContentType.json
+          ..write(
+            status == 201 ? '{"id":"created"}' : '{"error":"Invalid payload"}',
+          );
+        await request.response.close();
+      });
+      final socket = IOClient(_Loopback().createHttpClient(null));
+      addTearDown(socket.close);
+      final sync = GuestSync(
+        store,
+        (user: 'actor', workspace: 'ws'),
+        l10n: AppLocalizationsEn(),
+        active: () => true,
+        deliver: (attempt) => deliverGuestRecord(
+          attempt,
+          authClient: client,
+          httpClient: MockClient(
+            (request) => socket.post(
+              Uri.http('127.0.0.1:${server.port}', request.url.path),
+              headers: request.headers,
+              body: request.bodyBytes,
+            ),
+          ),
+        ),
+      );
+      const target = (
+        id: '11111111-1111-4111-8111-111111111111',
+        label: 'News',
+      );
+      final text = 'x' * 1000;
+      await store.put('cms', 'one', {'title': 'Draft', 'body': text});
+      final row = GuestRecord(LibraryKind.cms, store.entry('cms', 'one')!);
+      expect(await sync.copy(row, target: target), GuestSyncState.retry);
+      expect(sync.wasRejected(row), isTrue);
+      expect(requests.single['summary'], text);
+      expect(await sync.copy(row, target: target), GuestSyncState.copied);
+      expect(sync.wasRejected(row), isFalse);
+      await store.put('cms', 'two', {'title': 'Uncertain'});
+      final next = GuestRecord(LibraryKind.cms, store.entry('cms', 'two')!);
+      expect(await sync.copy(next, target: target), GuestSyncState.review);
+      expect(await sync.copy(next, target: target), GuestSyncState.review);
+      expect(sync.wasRejected(next), isFalse);
+      expect(requests, hasLength(3));
+      expect(store.entry('cms', 'one'), row.data);
+      expect(await queue.listPending(), isEmpty);
+    },
+  );
+
   test('a wallet currency change stops the write without queuing', () async {
     final store = await GuestStore.inMemory();
     addTearDown(store.close);
@@ -67,9 +162,10 @@ void main() {
     final sync = GuestSync(
       store,
       (user: 'actor', workspace: 'ws'),
+      l10n: AppLocalizationsEn(),
       active: () => true,
       deliver: (attempt) => OfflineMutationQueue.requireImmediateResponse(
-        () => createGuestCopy(attempt, api, transfer, AppLocalizationsEn()),
+        () => createGuestCopy(attempt, api, transfer),
       ),
     );
     final row = GuestRecord(
@@ -128,6 +224,7 @@ void main() {
         final sync = GuestSync(
           store,
           (user: 'actor', workspace: 'ws'),
+          l10n: AppLocalizationsEn(),
           active: () => true,
           deliver: (attempt) async {
             when(() => api.postJson(any(), any())).thenAnswer((call) async {
@@ -149,12 +246,7 @@ void main() {
             });
             try {
               return await OfflineMutationQueue.requireImmediateResponse(
-                () => createGuestCopy(
-                  attempt,
-                  api,
-                  transfer,
-                  AppLocalizationsEn(),
-                ),
+                () => createGuestCopy(attempt, api, transfer),
               );
             } on Object catch (error) {
               failure = error;

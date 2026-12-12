@@ -242,9 +242,11 @@ class _GuestSyncViewState extends State<GuestSyncView> {
     final l = context.l10n;
     final state = _sync.status(row);
     final label = switch (state) {
+      GuestSyncState.blocked => row.blockReason(_sync.l10n),
       GuestSyncState.ready => null,
       GuestSyncState.copied => l.guestSyncCopied,
       GuestSyncState.changed => l.guestSyncChanged,
+      GuestSyncState.retry when _sync.wasRejected(row) => l.guestSyncRejected,
       GuestSyncState.retry => [
         l.guestSyncRetry,
         ?_sync.retryTarget(row)?.label,
@@ -254,6 +256,7 @@ class _GuestSyncViewState extends State<GuestSyncView> {
     };
     final disabled =
         _busy ||
+        state == GuestSyncState.blocked ||
         state == GuestSyncState.copied ||
         state == GuestSyncState.review ||
         state == GuestSyncState.running;
@@ -269,6 +272,8 @@ class _GuestSyncViewState extends State<GuestSyncView> {
             children: [
               if (preview.isNotEmpty)
                 Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+              if (state == GuestSyncState.changed && _sync.wasRejected(row))
+                Semantics(liveRegion: true, child: Text(l.guestSyncRejected)),
               if (label != null)
                 Semantics(liveRegion: true, child: Text(label)),
             ],

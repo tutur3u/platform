@@ -610,6 +610,14 @@ the server deduplicates its operation ID. Verify restart, scope changes and
 manual review in `guest_sync_test.dart`, product mapping in
 `guest_delivery_test.dart` and consent in `guest_sync_view_test.dart`.
 
+Validate the formatted destination fields before writing a guest copy receipt.
+Measure UTF-16 units on the same localized habit description and suffixed Drive
+filename used for delivery. Keep rejected records on the device with a localized
+reason. Only a definitive single-create HTTP 400 permits a fresh retry without
+checking for a copy. Keep prior ambiguous operations and multi-step uploads
+protected. Exercise limits in `guest_copy_validation_test.dart` and the guarded
+HTTP client with the loopback fixture in `guest_delivery_test.dart`.
+
 For accounts, join local preferences and `TelemetryPreference.initialize` via
 `initializeBootstrapServices` before Supabase. Only `FirebaseAdmission` may start
 Firebase for signed-in users with push or telemetry allowed. No signed-out FCM.

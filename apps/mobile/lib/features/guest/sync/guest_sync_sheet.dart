@@ -110,8 +110,9 @@ Future<void> showGuestSync(BuildContext context) async {
     final session = sync = GuestSync(
       store,
       scope,
+      l10n: l,
       active: active,
-      deliver: (attempt) => deliverGuestRecord(attempt, l),
+      deliver: deliverGuestRecord,
       available: available,
     );
     switchWorkspace =

@@ -22,10 +22,12 @@ import 'package:mobile/features/guest/sync/guest_sync.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
 import 'package:mobile/features/notes/note_repository.dart';
 import 'package:mobile/l10n/l10n.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show SupabaseClient;
 
 /// Every create rechecks the actor and reviewed selection after authentication.
 class _ImportClient extends ApiClient {
-  _ImportClient(this.attempt) : super(expectedUserId: attempt.scope.user);
+  _ImportClient(this.attempt, {super.httpClient, super.authClient})
+    : super(expectedUserId: attempt.scope.user);
   final GuestAttempt attempt;
 
   @override
@@ -34,14 +36,27 @@ class _ImportClient extends ApiClient {
     Object? body, {
     bool requiresAuth = true,
     Duration timeout = const Duration(seconds: 30),
-  }) => postJsonGuarded(
-    path,
-    body,
-    beforeDispatch: () async {
-      checkUser(attempt.scope.user);
-      attempt.beforeDispatch();
-    },
-  );
+  }) async {
+    var dispatched = false;
+    try {
+      return await postJsonGuarded(
+        path,
+        body,
+        beforeDispatch: () async {
+          checkUser(attempt.scope.user);
+          attempt.beforeDispatch();
+          dispatched = true;
+        },
+      );
+    } on ApiException catch (error) {
+      if (dispatched &&
+          error.failureKind == ApiFailureKind.http &&
+          error.statusCode == 400) {
+        throw const GuestCreateRejected();
+      }
+      rethrow;
+    }
+  }
 }
 
 /// The signed upload itself is separate from Drive's API requests.
@@ -61,17 +76,22 @@ class _TransferClient extends http.BaseClient {
 }
 
 Future<String> deliverGuestRecord(
-  GuestAttempt attempt,
-  AppLocalizations l,
-) async {
-  final api = _ImportClient(attempt);
+  GuestAttempt attempt, {
+  http.Client? httpClient,
+  SupabaseClient? authClient,
+}) async {
+  final api = _ImportClient(
+    attempt,
+    httpClient: httpClient,
+    authClient: authClient,
+  );
   final transfer = _TransferClient(attempt);
   try {
     await OfflineMutationQueue.instance.init();
     final id = await ApiClient.runForUser(
       attempt.scope.user,
       () => OfflineMutationQueue.requireImmediateResponse(
-        () => createGuestCopy(attempt, api, transfer, l),
+        () => createGuestCopy(attempt, api, transfer),
       ),
     );
     if (id.isNotEmpty) {
@@ -125,9 +145,9 @@ Future<String> createGuestCopy(
   GuestAttempt attempt,
   ApiClient api,
   http.Client transfer,
-  AppLocalizations l,
 ) async {
   attempt.check();
+  final l = attempt.l10n;
   final row = attempt.record;
   final ws = attempt.scope.workspace;
   final user = attempt.scope.user;
@@ -224,7 +244,6 @@ Future<String> createGuestCopy(
       if (id != attempt.operation) throw StateError('Unexpected transaction');
       return attempt.operation;
     case GuestProduct.habits:
-      final days = (row.data['days'] as List<dynamic>? ?? []).cast<String>();
       final tracker =
           await HabitTrackerRepository(
             apiClient: api,
@@ -233,10 +252,7 @@ Future<String> createGuestCopy(
             ws,
             HabitTrackerInput(
               name: row.title,
-              description: [
-                if (row.body.isNotEmpty) row.body,
-                if (days.isNotEmpty) '${l.guestHabitDays}: ${days.join(', ')}',
-              ].join('\n'),
+              description: row.habitDescription(l),
               color: 'BLUE',
               icon: 'CircleCheck',
               trackingMode: HabitTrackerTrackingMode.eventLog,
@@ -288,27 +304,13 @@ Future<String> createGuestCopy(
         mail.dispose();
       }
     case LibraryKind.drive:
-      final name = row.title.replaceAll(RegExp(r'[/\\\x00-\x1f]'), '_');
-      final folder = row.group;
-      if (folder.isNotEmpty &&
-          folder
-              .split('/')
-              .any(
-                (part) =>
-                    part.isEmpty ||
-                    part == '.' ||
-                    part == '..' ||
-                    part.contains(r'\'),
-              )) {
-        throw StateError('Invalid folder');
-      }
       final file = await DriveRepository(apiClient: api, httpClient: transfer)
           .uploadBytes(
             ws,
-            filename: '$name-${attempt.operation}.txt',
+            filename: row.driveFilename(attempt.operation),
             bytes: utf8.encode(row.body),
             contentType: 'text/plain',
-            directoryPath: folder,
+            directoryPath: row.group,
           );
       return file.path;
     case LibraryKind.cms:

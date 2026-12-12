@@ -6,12 +6,20 @@ import 'package:mobile/core/cache/offline_mutation_queue.dart';
 import 'package:mobile/features/guest/guest_product.dart';
 import 'package:mobile/features/guest/guest_store.dart';
 import 'package:mobile/features/guest/products/library_kind.dart';
+import 'package:mobile/l10n/l10n.dart';
+
+part 'guest_copy_validation.dart';
 
 typedef GuestScope = ({String user, String workspace});
 typedef GuestTarget = ({String id, String label});
 typedef GuestDelivery = Future<String> Function(GuestAttempt attempt);
 
-enum GuestSyncState { ready, copied, changed, retry, review, running }
+enum GuestSyncState { ready, copied, changed, retry, review, running, blocked }
+
+/// Only a rejected create POST can clear a pending non-idempotent write.
+final class GuestCreateRejected implements Exception {
+  const GuestCreateRejected();
+}
 
 String _digest(Object value) =>
     sha256.convert(utf8.encode(jsonEncode(value))).toString();
@@ -64,6 +72,7 @@ class GuestRecord {
 class GuestAttempt {
   GuestAttempt._(
     this.scope,
+    this.l10n,
     this.record,
     this.operation,
     this.target,
@@ -71,11 +80,12 @@ class GuestAttempt {
   );
 
   final GuestScope scope;
+  final AppLocalizations l10n;
   final GuestRecord record;
   final String operation;
   final GuestTarget? target;
   final bool Function() _active;
-  bool _dispatched = false;
+  int _dispatches = 0;
 
   void check() {
     if (!_active()) throw StateError('Import scope changed');
@@ -84,7 +94,7 @@ class GuestAttempt {
   /// Called after credential preparation, including on verification retries.
   void beforeDispatch() {
     check();
-    _dispatched = true;
+    _dispatches++;
   }
 }
 
@@ -94,6 +104,7 @@ class GuestSync {
   GuestSync(
     this.store,
     this.scope, {
+    required this.l10n,
     required this.active,
     required this.deliver,
     this.available,
@@ -104,6 +115,7 @@ class GuestSync {
   Future<void> get settled => _settled;
 
   final GuestStore store;
+  final AppLocalizations l10n;
   final GuestScope scope;
   final bool Function() active;
   final GuestDelivery deliver;
@@ -118,6 +130,9 @@ class GuestSync {
 
   String pendingSummary(GuestRecord row) =>
       _receipt(row)['summary'] as String? ?? row.title;
+
+  bool wasRejected(GuestRecord row) =>
+      _receipt(row)['rejected'] == row.revision;
 
   GuestTarget? retryTarget(GuestRecord row) {
     final replays = _receipt(row)['replays'] as Map<String, dynamic>?;
@@ -134,9 +149,12 @@ class GuestSync {
     final copies = receipt['copies'] as Map<String, dynamic>? ?? {};
     if (receipt['review'] == true) return GuestSyncState.review;
     if (copies.containsKey(row.revision)) return GuestSyncState.copied;
+    if (row.blockReason(l10n) != null) return GuestSyncState.blocked;
     final replays = receipt['replays'] as Map<String, dynamic>? ?? {};
     if (replays.containsKey(row.revision)) return GuestSyncState.retry;
-    if (copies.isEmpty && receipt['revision'] == row.revision) {
+    if (copies.isEmpty &&
+        replays.isEmpty &&
+        receipt['revision'] == row.revision) {
       return GuestSyncState.retry;
     }
     return copies.isEmpty && replays.isEmpty
@@ -210,6 +228,7 @@ class GuestSync {
       final operation = replay?['operation'] as String? ?? newLocalMutationId();
       final attempt = GuestAttempt._(
         scope,
+        l10n,
         row,
         operation,
         target,
@@ -240,15 +259,22 @@ class GuestSync {
       try {
         attempt.check();
         server = await deliver(attempt);
-        if (server.isEmpty || !attempt._dispatched) {
+        if (server.isEmpty || attempt._dispatches == 0) {
           throw StateError('Missing server acknowledgment');
         }
-      } on Object {
-        if (!attempt._dispatched) {
+      } on Object catch (error) {
+        // A rejection cannot disprove an earlier ambiguous attempt.
+        final rejected =
+            error is GuestCreateRejected &&
+            attempt._dispatches == 1 &&
+            row.product != LibraryKind.drive &&
+            replay == null;
+        if (attempt._dispatches == 0 || rejected) {
           await store.put(_journal, key, {
             'copies': copies,
             'replays': replays,
             'revision': row.revision,
+            if (rejected) 'rejected': row.revision,
           });
         }
         return status(row);

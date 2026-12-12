@@ -6223,7 +6223,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestSyncCms => 'Creates unpublished drafts with the text in the summary.';
 
   @override
+  String get guestSyncCmsSlug => 'Shorten the article slug to 120 characters or leave it blank.';
+
+  @override
+  String get guestSyncCmsSummary => 'CMS summaries allow 1,000 characters. Save the full text in Notes or shorten the draft.';
+
+  @override
+  String get guestSyncCmsTitle => 'Use an article title of 1 to 160 characters.';
+
+  @override
   String get guestSyncConfirm => 'Copy to this workspace?';
+
+  @override
+  String get guestSyncContactEmail => 'Correct the email address or enter a phone number in offline mode.';
+
+  @override
+  String get guestSyncContactName => 'Shorten the contact name to 10,000 characters.';
+
+  @override
+  String get guestSyncContactNote => 'Contact notes allow 1,000 characters. Save longer text in Notes.';
+
+  @override
+  String get guestSyncContactPhone => 'Shorten the phone number to 10,000 characters.';
 
   @override
   String get guestSyncCopied => 'Copied';
@@ -6241,6 +6262,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestSyncDrive => 'Saves text files with unique names.';
 
   @override
+  String get guestSyncDriveFolder => 'Choose a valid folder path of up to 1,024 characters or leave it blank.';
+
+  @override
+  String get guestSyncDriveName => 'Shorten the file name to 214 characters to fit the unique suffix.';
+
+  @override
   String get guestSyncDuplicate => 'Edited records will create new copies. Existing copies stay unchanged.';
 
   @override
@@ -6254,6 +6281,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestSyncFound => 'I found the copy';
+
+  @override
+  String get guestSyncHabitLimit => 'Habit descriptions allow 400 characters including completion dates. Save the full history in Notes.';
 
   @override
   String get guestSyncHabits => 'Creates daily habits. Past check-ins are listed in the description.';
@@ -6277,6 +6307,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get guestSyncOpenTasks => 'Open tasks';
 
   @override
+  String get guestSyncRejected => 'No copy was created. Check the record and destination, then select it to retry.';
+
+  @override
   String get guestSyncResolve => 'Check for a copy';
 
   @override
@@ -6290,6 +6323,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get guestSyncShared => 'People with access to this workspace may see these copies.';
+
+  @override
+  String get guestSyncTimerLimit => 'Time entries must last at least one minute. Keep shorter sessions on this device or record them in Notes.';
 
   @override
   String get guestSyncTitle => 'Sync device records';

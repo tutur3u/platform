@@ -6181,7 +6181,28 @@ class AppLocalizationsVi extends AppLocalizations {
   String get guestSyncCms => 'Tạo bản nháp chưa xuất bản với nội dung trong phần tóm tắt.';
 
   @override
+  String get guestSyncCmsSlug => 'Rút gọn đường dẫn bài viết còn tối đa 120 ký tự hoặc để trống.';
+
+  @override
+  String get guestSyncCmsSummary => 'Phần tóm tắt CMS có tối đa 1.000 ký tự. Hãy lưu toàn văn vào Ghi chú hoặc rút gọn bản nháp.';
+
+  @override
+  String get guestSyncCmsTitle => 'Đặt tiêu đề bài viết từ 1 đến 160 ký tự.';
+
+  @override
   String get guestSyncConfirm => 'Sao chép vào không gian làm việc này?';
+
+  @override
+  String get guestSyncContactEmail => 'Sửa địa chỉ email hoặc nhập số điện thoại trong chế độ ngoại tuyến.';
+
+  @override
+  String get guestSyncContactName => 'Rút gọn tên liên hệ còn tối đa 10.000 ký tự.';
+
+  @override
+  String get guestSyncContactNote => 'Ghi chú của liên hệ có tối đa 1.000 ký tự. Hãy lưu nội dung dài hơn vào Ghi chú.';
+
+  @override
+  String get guestSyncContactPhone => 'Rút gọn số điện thoại còn tối đa 10.000 ký tự.';
 
   @override
   String get guestSyncCopied => 'Đã sao chép';
@@ -6199,6 +6220,12 @@ class AppLocalizationsVi extends AppLocalizations {
   String get guestSyncDrive => 'Lưu tệp văn bản với tên riêng biệt.';
 
   @override
+  String get guestSyncDriveFolder => 'Chọn đường dẫn thư mục hợp lệ dài tối đa 1.024 ký tự hoặc để trống.';
+
+  @override
+  String get guestSyncDriveName => 'Rút gọn tên tệp còn tối đa 214 ký tự để có chỗ cho hậu tố riêng.';
+
+  @override
   String get guestSyncDuplicate => 'Các mục đã sửa sẽ tạo bản sao mới. Những bản sao hiện có không thay đổi.';
 
   @override
@@ -6212,6 +6239,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get guestSyncFound => 'Đã tìm thấy bản sao';
+
+  @override
+  String get guestSyncHabitLimit => 'Mô tả thói quen có tối đa 400 ký tự, kể cả ngày hoàn thành. Hãy lưu toàn bộ lịch sử vào Ghi chú.';
 
   @override
   String get guestSyncHabits => 'Tạo thói quen hằng ngày. Các ngày đã hoàn thành được ghi trong phần mô tả.';
@@ -6235,6 +6265,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get guestSyncOpenTasks => 'Công việc chưa xong';
 
   @override
+  String get guestSyncRejected => 'Chưa tạo bản sao. Hãy kiểm tra dữ liệu và nơi lưu, rồi chọn lại để thử.';
+
+  @override
   String get guestSyncResolve => 'Kiểm tra bản sao';
 
   @override
@@ -6248,6 +6281,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get guestSyncShared => 'Người có quyền truy cập không gian làm việc này có thể thấy các bản sao.';
+
+  @override
+  String get guestSyncTimerLimit => 'Mỗi phiên phải kéo dài ít nhất một phút. Hãy giữ phiên ngắn hơn trên thiết bị hoặc lưu vào Ghi chú.';
 
   @override
   String get guestSyncTitle => 'Đồng bộ dữ liệu trên thiết bị';
