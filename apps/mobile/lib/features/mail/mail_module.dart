@@ -32,13 +32,13 @@ Widget _page(BuildContext context) => MailPage(
     GoRouterState.of(context).uri.queryParameters,
   ),
 );
-bool mailModuleAccessAvailable(BuildContext context) {
-  final user = context
-      .select<AuthCubit?, ({String? email, Map<String, dynamic>? metadata})>(
-        (cubit) => (
-          email: cubit?.state.user?.email,
-          metadata: cubit?.state.user?.appMetadata,
-        ),
-      );
-  return canDiscoverMail(user.email, appMetadata: user.metadata);
+bool mailModuleAccessAvailable(BuildContext context, {bool listen = true}) {
+  bool available(AuthCubit? cubit) {
+    final user = cubit?.state.user;
+    return canDiscoverMail(user?.email, appMetadata: user?.appMetadata);
+  }
+
+  return listen
+      ? context.select<AuthCubit?, bool>(available)
+      : available(context.read<AuthCubit?>());
 }

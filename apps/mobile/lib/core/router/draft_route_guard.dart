@@ -49,6 +49,19 @@ class DraftRouteGuard {
     return _routes.any((ref) => ref.target?.isFirst == false);
   }
 
+  /// Give the editor's own PopScope the first chance to save or veto Back.
+  /// Never fall through to a shell exit while a navigator owns a draft.
+  Future<void> requestBack() async {
+    _prune();
+    for (final ref in _routes.reversed) {
+      final route = ref.target;
+      if (route != null && !route.isFirst && route.isCurrent) {
+        await route.navigator?.maybePop();
+        return;
+      }
+    }
+  }
+
   static bool _tracks(Route<dynamic>? route) =>
       route is PageRoute<dynamic> && route.settings is! Page<dynamic>;
 }

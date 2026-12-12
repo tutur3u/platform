@@ -12,7 +12,9 @@ import 'package:mobile/features/workspace/workspace_presentation.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 class WorkspaceVisibilitySheet extends StatefulWidget {
-  const WorkspaceVisibilitySheet({super.key});
+  const WorkspaceVisibilitySheet({this.canSelect, super.key});
+
+  final bool Function()? canSelect;
 
   @override
   State<WorkspaceVisibilitySheet> createState() =>
@@ -34,6 +36,8 @@ class _WorkspaceVisibilitySheetState extends State<WorkspaceVisibilitySheet> {
     String id, {
     required bool visible,
   }) async {
+    // Hiding the current workspace immediately selects a replacement.
+    if (widget.canSelect?.call() == false) return;
     final wasCurrent = cubit.state.currentWorkspace?.id == id;
     try {
       await cubit.setWorkspaceHidden(id, hidden: !visible);
@@ -42,7 +46,9 @@ class _WorkspaceVisibilitySheetState extends State<WorkspaceVisibilitySheet> {
         final restored = cubit.state.visibleWorkspaces
             .where((workspace) => workspace.id == id)
             .firstOrNull;
-        if (restored != null) await cubit.selectWorkspace(restored);
+        if (restored != null && widget.canSelect?.call() != false) {
+          await cubit.selectWorkspace(restored);
+        }
       } else if (!visible &&
           wasCurrent &&
           cubit.state.hiddenWorkspaceIds.contains(id)) {
@@ -52,6 +58,9 @@ class _WorkspaceVisibilitySheetState extends State<WorkspaceVisibilitySheet> {
               ? context.l10n.workspaceHiddenLastToast
               : context.l10n.workspaceHiddenCurrentToast,
         );
+        if (widget.canSelect?.call() == false) {
+          await AppModalScope.maybeOf(context)?.close();
+        }
       }
     } on Object {
       // The cubit restores the previous preference and exposes Retry.

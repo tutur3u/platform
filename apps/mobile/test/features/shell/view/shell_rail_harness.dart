@@ -21,6 +21,7 @@ import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
 import 'package:mobile/features/assistant/cubit/assistant_chrome_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
+import 'package:mobile/features/cms/cubit/cms_access_cubit.dart';
 import 'package:mobile/features/settings/cubit/locale_cubit.dart';
 import 'package:mobile/features/settings/cubit/theme_cubit.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
@@ -69,6 +70,8 @@ const railShellRoutes = <String>[
   Routes.settingsAccounts,
   Routes.settingsAppearance,
   Routes.tasks,
+  Routes.taskSettings,
+  Routes.mail,
   Routes.inventory,
   Routes.inventorySales,
   Routes.inventoryProducts,
@@ -90,6 +93,7 @@ Future<RailShell> pumpRailShell(
     status: WorkspaceStatus.loaded,
     currentWorkspace: Workspace(id: 'ws', personal: true),
   ),
+  CmsAccessCubit? cms,
   ThemeCubit? theme,
   LocaleCubit? locale,
   shad.ThemeData? appTheme,
@@ -110,6 +114,7 @@ Future<RailShell> pumpRailShell(
     const Stream<WorkspaceState>.empty(),
     initialState: workspaceState,
   );
+  when(() => workspace.isClosed).thenReturn(false);
   when(() => workspace.hasAuthenticatedActor).thenReturn(false);
   when(workspace.loadWorkspaces).thenAnswer((_) async {});
   when(workspace.refreshHiddenWorkspaces).thenAnswer((_) async {});
@@ -158,6 +163,7 @@ Future<RailShell> pumpRailShell(
           BlocProvider(create: (_) => AssistantChromeCubit()),
           BlocProvider(create: (_) => ShellMiniNavCubit()),
           BlocProvider(create: (_) => ShellTitleOverrideCubit()),
+          if (cms != null) BlocProvider<CmsAccessCubit>.value(value: cms),
           if (theme != null) BlocProvider<ThemeCubit>.value(value: theme),
           if (locale != null) BlocProvider<LocaleCubit>.value(value: locale),
         ],

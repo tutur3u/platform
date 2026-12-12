@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/core/utils/search_text.dart';
@@ -47,13 +48,16 @@ Future<void> showAppsPicker(
   BuildContext context, {
   bool searchInitially = false,
 }) async {
+  if (DraftRouteGuard.instance.hasBlockingRoute) return;
   final tabs = context.read<AppTabCubit>();
   if (searchInitially) {
     await tabs.openWithSearch();
   } else {
     await tabs.clearSelection();
   }
-  if (context.mounted) context.go(Routes.apps);
+  if (context.mounted && !DraftRouteGuard.instance.hasBlockingRoute) {
+    context.go(Routes.apps);
+  }
 }
 
 class AppsScreen extends StatefulWidget {

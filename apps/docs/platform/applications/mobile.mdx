@@ -262,7 +262,10 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   screen. Root pages list visible apps by category with pinned apps first.
   The rail shows all available groups even when their labels are collapsed
   in the panel. Nested pages keep Back above the scrolling destinations.
-  Settings, sidebar modes and the account stay at the bottom.
+  Settings, sidebar modes and the account stay at the bottom. Tasks labels
+  its local destination **Task settings** to distinguish it from Settings.
+  Launching an app checks its current permissions, account, workspace and
+  visibility. Refreshing another app's access leaves it usable.
   Icons share one column across both widths. Desktop rows are 36dp high
   with a 2dp gap. Touch platforms retain 48dp navigation targets.
 - **Modes.** Expanded, Collapsed, Expand on hover and Minimal, as on web.
@@ -275,8 +278,13 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
 - **Workspace switcher.** Shows the current workspace's avatar and name. It
   opens the workspace list with its search field always visible, plus Create
   and Manage workspaces. On desktop Ctrl/Cmd+Shift+K opens the same picker
-  outside text editors. The picker stays available on nested routes and
-  refuses a workspace change while an unsaved draft route is open.
+  outside text editors and focuses search. Touch opens the list without
+  summoning the keyboard.
+- **Open drafts.** While a pushed editor such as Mail compose is open,
+  sidebar navigation, account changes and workspace changes (including
+  Create and Manage) wait for the editor to close. Back asks the editor to
+  save or veto the exit. A late creation response cannot switch a different
+  workspace or add the result to another account.
 - **Account menu.** The avatar opens a menu in the web order: name and email;
   Switch workspace, Profile and Settings (Home adds Timeline and Customize);
   Language (System, English, Vietnamese) and Theme (Light, Dark, System)
@@ -297,7 +305,10 @@ Intentional exceptions:
 
 Regression coverage:
 `apps/mobile/test/features/shell/view/shell_sidebar_capture_test.dart`
-(English and Vietnamese, light and dark, both widths and nested navigation),
+(English and Vietnamese, both widths, menu focus and dismissal, nested
+navigation and touch targets),
+`apps/mobile/test/features/shell/view/shell_sidebar_guard_test.dart`
+(Mail compose, workspace creation and app permissions),
 `apps/mobile/test/features/shell/view/shell_sidebar_web_parity_test.dart`
 (menu order, Settings, Theme, Log out confirmation, workspace search, collapse
 and expand, navigation on phones),

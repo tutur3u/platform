@@ -153,7 +153,7 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
               : AlignmentDirectional.topStart,
           backgroundColor: WidgetStatePropertyAll(colors.popover),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-          minimumSize: const WidgetStatePropertyAll(Size(240, 0)),
+          minimumSize: const WidgetStatePropertyAll(Size(224, 0)),
           side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: radius),
@@ -192,7 +192,9 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
                     borderRadius: radius,
                   ),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
+                    constraints: BoxConstraints(
+                      minHeight: sidebarTargetHeight(44),
+                    ),
                     child: extended
                         ? Padding(
                             padding: const EdgeInsets.symmetric(

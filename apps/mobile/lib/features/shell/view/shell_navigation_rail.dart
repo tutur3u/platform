@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/interaction/app_haptics.dart';
 import 'package:mobile/core/layout/layout_tokens.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/theme/appearance/appearance_scope.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
@@ -117,14 +118,14 @@ class ShellNavigationRail extends StatelessWidget {
                   ),
                   if (workspaceSwitcher case final picker?) ...[
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 7, 8),
                       child: picker,
                     ),
                     Divider(height: 1, color: style.border),
                   ],
                   if (leading case final back?) ...[
                     Padding(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 7, 8),
                       child: back,
                     ),
                     if (extended && moduleTitle != null)
@@ -171,7 +172,7 @@ class ShellNavigationRail extends StatelessWidget {
                   if (modeMenu != null || onSettings != null) ...[
                     Divider(height: 1, color: style.border),
                     Padding(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 7, 8),
                       child: _Utilities(
                         extended: extended,
                         settingsSelected: settingsSelected,
@@ -183,7 +184,7 @@ class ShellNavigationRail extends StatelessWidget {
                   if (footer case final account?) ...[
                     Divider(height: 1, color: style.border),
                     Padding(
-                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 7, 8),
                       child: account,
                     ),
                   ],
@@ -363,7 +364,9 @@ class ShellSidebarScaffold extends StatelessWidget {
     VoidCallback? onBrandTap,
   }) {
     final back = showSidebar ? this.back : null;
+    final drafts = DraftRouteGuard.instance;
     VoidCallback navigate(VoidCallback action) => () {
+      if (drafts.hasBlockingRoute) return;
       dismiss();
       action();
     };
@@ -387,7 +390,16 @@ class ShellSidebarScaffold extends StatelessWidget {
               extended: extended,
               glyph: const Icon(LucideIcons.arrowLeft),
               label: back.back.label,
-              onTap: back.back.enabled ? navigate(back.onTap) : null,
+              onTap: !back.back.enabled
+                  ? null
+                  : () {
+                      dismiss();
+                      if (drafts.hasBlockingRoute) {
+                        unawaited(drafts.requestBack());
+                      } else {
+                        back.onTap();
+                      }
+                    },
               onLongPress: back.back.enabled && back.onLongPress != null
                   ? navigate(back.onLongPress!)
                   : null,
@@ -398,7 +410,10 @@ class ShellSidebarScaffold extends StatelessWidget {
       selectedKey: selectedKey,
       onSelected: (key) {
         final child = items.where((item) => item.key == key).firstOrNull?.child;
-        if (child is! ShellDockNavIcon || !child.heading) dismiss();
+        if (child is! ShellDockNavIcon || !child.heading) {
+          if (drafts.hasBlockingRoute) return;
+          dismiss();
+        }
         onSelected(key);
       },
       extended: extended,
@@ -407,10 +422,7 @@ class ShellSidebarScaffold extends StatelessWidget {
         matchedLocation: location,
         includeWorkspacePicker: includeWorkspacePicker,
         onNavigate: dismiss,
-        onProfileSelected: () {
-          dismiss();
-          onProfileSelected();
-        },
+        onProfileSelected: navigate(onProfileSelected),
       ),
     );
   }

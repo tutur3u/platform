@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile/core/input/desktop_shortcut_platform.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
@@ -54,7 +55,8 @@ Future<void> showWorkspacePicker(
   );
   if (hiddenOnly || mode == WorkspacePickerMode.defaultWorkspace) {
     unawaited(cubit.refreshHiddenWorkspaces());
-  } else if (cubit.hasAuthenticatedActor &&
+  } else if (canSelect?.call() != false &&
+      cubit.hasAuthenticatedActor &&
       state.status != WorkspaceStatus.loading) {
     unawaited(cubit.loadWorkspaces());
   }
@@ -132,9 +134,10 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
 
   Future<void> _select(Workspace workspace) async {
     final cubit = context.read<WorkspaceCubit>();
+    final picker = widget;
     await _close();
-    if (widget.canSelect?.call() == false) return;
-    if (widget.mode == WorkspacePickerMode.defaultWorkspace) {
+    if (picker.canSelect?.call() == false) return;
+    if (picker.mode == WorkspacePickerMode.defaultWorkspace) {
       await cubit.setDefaultWorkspace(workspace);
     } else {
       await cubit.selectWorkspace(workspace);
@@ -143,22 +146,26 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
 
   Future<void> _manage() async {
     final cubit = context.read<WorkspaceCubit>();
+    final parent = widget.parentContext;
+    final canSelect = widget.canSelect;
     await _close();
-    if (!widget.parentContext.mounted) return;
+    if (!parent.mounted || canSelect?.call() == false) return;
     await showAppSheet<void>(
-      context: widget.parentContext,
+      context: parent,
       size: AppSheetSize.large,
       builder: (_) => BlocProvider.value(
         value: cubit,
-        child: const WorkspaceVisibilitySheet(),
+        child: WorkspaceVisibilitySheet(canSelect: canSelect),
       ),
     );
   }
 
   Future<void> _create() async {
+    final parent = widget.parentContext;
+    final canSelect = widget.canSelect;
     await _close();
-    if (!widget.parentContext.mounted) return;
-    await showCreateWorkspaceDialog(widget.parentContext);
+    if (!parent.mounted || canSelect?.call() == false) return;
+    await showCreateWorkspaceDialog(parent, canSelect: canSelect);
   }
 
   Future<void> _restore(Workspace workspace) async {
@@ -222,6 +229,7 @@ class _WorkspacePickerSheetState extends State<WorkspacePickerSheet> {
             selectedId: selectedId,
             hiddenOnly: hiddenOnly,
             filter: showFilter ? _filter : null,
+            autofocus: widget.searchable && supportsDesktopShortcuts(),
             query: query,
             loading:
                 choices.isEmpty &&

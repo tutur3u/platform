@@ -4,15 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/interaction/app_haptics.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
 import 'package:mobile/features/apps/models/app_category.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/features/apps/registry/app_registry.dart';
-import 'package:mobile/features/apps/view/apps_hub_results.dart';
 import 'package:mobile/features/apps/widgets/apps_picker_editor.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -67,7 +68,6 @@ class ShellSidebarApps extends StatelessWidget {
       (cubit) => cubit?.state.currentWorkspace?.id,
     );
     if (user == null || workspace == null) return const SizedBox.shrink();
-    final available = appsHubAvailability(context);
     final l10n = context.l10n;
     final modules = arrangeApps(
       AppRegistry.modules(context),
@@ -86,7 +86,13 @@ class ShellSidebarApps extends StatelessWidget {
     );
     void launch(AppModule module) {
       // A permission or workspace transition can precede the next build.
-      if (available != appsHubAvailability(context) ||
+      final auth = context.read<AuthCubit?>()?.state;
+      if (DraftRouteGuard.instance.hasBlockingRoute ||
+          auth?.status != AuthStatus.authenticated ||
+          auth?.user?.id != user ||
+          context.read<WorkspaceCubit?>()?.state.currentWorkspace?.id !=
+              workspace ||
+          !module.visibleIn(context, listen: false) ||
           tabs.state.hiddenAppIds.contains(module.id)) {
         return;
       }
@@ -151,7 +157,10 @@ class _CategoryState extends State<_Category> {
             child: InkWell(
               borderRadius: BorderRadius.circular(6),
               onTap: () => setState(() => _open = !_open),
-              child: Padding(
+              child: Container(
+                constraints: BoxConstraints(
+                  minHeight: sidebarTargetHeight(32.5),
+                ),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Row(
                   children: [

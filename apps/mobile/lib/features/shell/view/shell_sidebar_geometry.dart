@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/core/responsive/breakpoints.dart';
@@ -47,6 +48,16 @@ const double shellNavigationRailSlot =
 
 /// Height of one labelled sidebar destination.
 const double shellNavigationSidebarRowHeight = 36;
+
+/// Keep the desktop rhythm while reserving full touch targets on tablets.
+double sidebarTargetHeight([
+  double desktop = shellNavigationSidebarRowHeight,
+]) => switch (defaultTargetPlatform) {
+  TargetPlatform.iOS ||
+  TargetPlatform.android ||
+  TargetPlatform.fuchsia => kMinInteractiveDimension,
+  _ => desktop,
+};
 
 /// Whether a rail-mode window of [size] shows the labelled sidebar.
 bool shellNavigationExtendedFor(Size size) =>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 String sidebarBehaviorLabel(BuildContext context, SidebarBehavior behavior) {
@@ -15,25 +16,44 @@ String sidebarBehaviorLabel(BuildContext context, SidebarBehavior behavior) {
 
 class ShellSidebarModeMenu extends StatelessWidget {
   const ShellSidebarModeMenu({
+    required this.extended,
     required this.behavior,
     required this.onSelected,
     super.key,
   });
 
+  final bool extended;
   final SidebarBehavior behavior;
   final ValueChanged<SidebarBehavior>? onSelected;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppTokens.of(context).colorScheme;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final height = sidebarTargetHeight();
+    const inset = AppSpacing.xs;
+    final toEdge = extended
+        ? height + AppSpacing.sm
+        : (shellNavigationRailExtent + height) / 2;
+    // Anchor beside the rail and align the last choice with its trigger.
+    final menuHeight =
+        SidebarBehavior.values.length * kMinInteractiveDimension + 2 * inset;
     return PopupMenuButton<SidebarBehavior>(
       tooltip: context.l10n.appearanceSidebarTitle,
       enabled: onSelected != null,
       color: colors.popover,
+      position: PopupMenuPosition.over,
+      offset: Offset(rtl ? -toEdge : toEdge, height - menuHeight),
+      menuPadding: const EdgeInsets.symmetric(vertical: inset),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        side: BorderSide(color: colors.border),
+      ),
       padding: EdgeInsets.zero,
       iconSize: 16,
       style: IconButton.styleFrom(
-        minimumSize: const Size.square(36),
+        minimumSize: Size.square(height),
+        visualDensity: VisualDensity.standard,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       icon: const Icon(LucideIcons.panelLeft),

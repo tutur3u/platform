@@ -7,6 +7,7 @@ import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
+import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
@@ -31,6 +32,8 @@ void openSidebarWorkspacePicker(BuildContext context) {
           context.mounted &&
           !cubit.isClosed &&
           cubit.state.currentWorkspace?.id == workspaceId &&
+          account != null &&
+          auth?.state.status == AuthStatus.authenticated &&
           auth?.state.user?.id == account &&
           !DraftRouteGuard.instance.hasBlockingRoute,
     ),
@@ -94,9 +97,7 @@ class ShellSidebarWorkspaceSwitcher extends StatelessWidget {
           onTap: open,
           borderRadius: radius,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: shellNavigationSidebarRowHeight,
-            ),
+            constraints: BoxConstraints(minHeight: sidebarTargetHeight()),
             child: ShellSidebarLine(
               extended: extended,
               glyph: WorkspaceAvatar(workspace: workspace, radius: 10),

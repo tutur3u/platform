@@ -250,9 +250,11 @@ destinations. Other regression checks include `dock_action_choreography_test.dar
 
 ### Workspace picker
 
-Home, Apps, Mira, Alerts and Profile each show one workspace avatar button
-at the trailing edge of the shell header. Detail screens leave that button
-out. Account switching stays in Profile's account row.
+On phones, Home, Apps, Mira, Alerts and Profile show a workspace avatar at
+the trailing edge of the header. Detail screens leave that button out.
+On tablets and desktops the [sidebar](/platform/applications/mobile#sidebar-and-account-menu)
+keeps workspace search on nested routes. Selecting, creating or hiding a
+workspace cannot take the user away from an open draft.
 
 The sheet opens with the current account's cached list while membership and
 visibility refresh in the background. It shows nonempty Root workspace,
@@ -367,8 +369,8 @@ Coverage: `shell_dock_action_group_test.dart`.
 
 ### Root destinations
 
-The root dock and tablet rail use Home, Apps, Mira, Alerts and Profile in
-that order. The root dock has five icons. The legacy `shell-dock-root-tabs-v1`
+The phone dock uses Home, Apps, Mira, Alerts and Profile in that order.
+The sidebar places Profile in the account menu. The legacy `shell-dock-root-tabs-v1`
 pin preference stays on the device so older app installs can restore the layout
 on downgrade. Apps contains Tasks, Calendar, Mail, Finance,
 Drive and Timer when those modules are available. Profile contains Settings
@@ -379,9 +381,9 @@ tab as its Back destination.
 legacy preferences, workspace trigger placement and Back geometry at 390dp
 and 834dp. `shell_dock_bar_test.dart` covers choosing an overflow destination.
 
-### Workspace picker
+### Workspace selection and visibility
 
-Home and Profile provide the active-workspace picker in their top bars. The
+On phones the root tabs provide the active-workspace picker in their top bars. The
 44dp control shows the current workspace avatar and announces its name. When
 no workspace is selected it shows a workspace icon and opens the same picker.
 Settings retains the separate default-workspace and hidden-workspace controls.
@@ -401,9 +403,8 @@ Settings retains the separate default-workspace and hidden-workspace controls.
   is disabled with the limit message when the workspace limit is reached;
   Manage opens the visibility sheet and is not shown in the default workspace
   picker.
-- A filter field appears only above 8 workspaces, and then the sheet opens
-  tall; otherwise it fits its rows. Tapping a row switches and closes the
-  sheet.
+- Sidebar search is always visible. Other pickers show search above eight
+  workspaces. Long lists open tall and short lists fit their rows.
 - The hidden-workspaces list (Settings > Hidden workspaces) uses the same sheet
   with restore actions and no Create or Manage rows. The normal picker never
   exposes hide buttons.

@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
@@ -66,15 +65,7 @@ class ShellSidebarRow extends StatelessWidget {
     final style = ShellChromeStyle.of(context);
     final tokens = AppTokens.of(context);
     final ink = selected ? style.navSelectedInk : style.foreground;
-    final touch = switch (defaultTargetPlatform) {
-      TargetPlatform.iOS ||
-      TargetPlatform.android ||
-      TargetPlatform.fuchsia => true,
-      _ => false,
-    };
-    final height = touch
-        ? kMinInteractiveDimension
-        : shellNavigationSidebarRowHeight;
+    final height = sidebarTargetHeight();
     final radius = BorderRadius.circular(6);
     final row = Semantics(
       container: true,

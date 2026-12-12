@@ -29,6 +29,7 @@ class WorkspacePickerBodyData {
     required this.query,
     required this.loading,
     required this.canRestore,
+    this.autofocus = false,
   });
 
   final WorkspaceState state;
@@ -42,6 +43,7 @@ class WorkspacePickerBodyData {
   final TextEditingController? filter;
 
   /// Lower-cased, trimmed filter text.
+  final bool autofocus;
   final String query;
   final bool loading;
   final bool canRestore;
@@ -108,6 +110,7 @@ List<Widget> buildWorkspacePickerBody(
         child: AppSearchField(
           key: workspacePickerFilterKey,
           controller: filter,
+          autofocus: data.autofocus,
           placeholder: l10n.workspacePickerSearchHint,
           onChanged: (_) => actions.onFilterChanged(),
           onClear: actions.onClearFilter,

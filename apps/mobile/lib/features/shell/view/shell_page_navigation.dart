@@ -60,7 +60,12 @@ extension _ShellPageNavigation on _ShellPageState {
         key: _miniNavKey(module.id, entry.id),
         child: _buildCompactNavIcon(
           icon: entry.icon,
-          semanticLabel: entry.label(context.l10n),
+          semanticLabel:
+              entry.route == Routes.taskSettings &&
+                  shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
+                      ShellNavigationMode.rail
+              ? context.l10n.taskSettingsTitle
+              : entry.label(context.l10n),
         ),
       ),
     ),

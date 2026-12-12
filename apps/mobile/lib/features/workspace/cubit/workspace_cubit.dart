@@ -9,6 +9,11 @@ import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:mobile/features/workspace/data/workspace_recents_store.dart';
 import 'package:mobile/features/workspace/data/workspace_visibility_repository.dart';
 
+/// The initiating account no longer owns an in-flight workspace creation.
+class WorkspaceCreationCancelled implements Exception {
+  const WorkspaceCreationCancelled();
+}
+
 /// Manages workspace selection, listing, and creation.
 class WorkspaceCubit extends Cubit<WorkspaceState> {
   WorkspaceCubit({
@@ -151,10 +156,15 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
     String name, {
     File? avatarFile,
   }) async {
+    final actor = _repo.authenticatedUserId;
+    final epoch = _actorEpoch;
+    bool current() =>
+        !isClosed && epoch == _actorEpoch && actor == _repo.authenticatedUserId;
     emit(state.copyWith(isCreating: true));
 
     try {
       final result = await _repo.createWorkspace(name, avatarFile: avatarFile);
+      if (!current()) throw const WorkspaceCreationCancelled();
 
       emit(
         state.copyWith(
@@ -163,12 +173,14 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
         ),
       );
       await _repo.saveCachedWorkspaces(state.workspaces);
+      if (!current()) throw const WorkspaceCreationCancelled();
 
       // Refresh limits after creation
       unawaited(_loadLimits());
 
       return result;
     } on Exception {
+      if (!current()) throw const WorkspaceCreationCancelled();
       emit(state.copyWith(isCreating: false));
       rethrow;
     }

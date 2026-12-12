@@ -9,8 +9,12 @@ import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_preferences.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/data/models/workspace.dart';
+import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
+import 'package:mobile/features/settings/cubit/locale_cubit.dart';
+import 'package:mobile/features/settings/cubit/theme_cubit.dart';
+import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -64,11 +68,18 @@ Future<RailShell> _pump(
     tester,
     tablet ? const Size(834, 1194) : const Size(1440, 900),
   );
+  final settings = SettingsRepository();
+  final theme = ThemeCubit(settingsRepository: settings);
+  final locale = LocaleCubit(settingsRepository: settings);
+  addTearDown(theme.close);
+  addTearDown(locale.close);
   return await pumpRailShell(
     tester,
     location,
     authState: const AuthState.authenticated(_user),
     workspaceState: _workspace,
+    theme: theme,
+    locale: locale,
     brightness: brightness,
     sorbet: const SorbetTheme(),
     sidebarBehavior: 'override:$mode',
@@ -88,6 +99,181 @@ void main() {
 
   // RepaintBoundary captures are exported only with DESIGN_RENDER_DIR.
   for (final (device, tablet) in [('desktop', false), ('tablet', true)]) {
+    testWidgets('$device nested menus stay anchored and dismiss cleanly', (
+      tester,
+    ) async {
+      // Preserve actual menu shadows in the review captures.
+      final shadows = debugDisableShadows;
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = shadows);
+      final shell = await _pump(
+        tester,
+        location: Routes.tasks,
+        tablet: tablet,
+        language: tablet ? 'vi' : 'en',
+        brightness: tablet ? Brightness.dark : Brightness.light,
+      );
+      final l10n = shellL10n(tester);
+      final rail = tester.getRect(find.byType(ShellNavigationRail));
+      final window =
+          Offset.zero &
+          (tester.view.physicalSize / tester.view.devicePixelRatio);
+      final outside = window.topRight + const Offset(-24, 160);
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await settleShell(tester);
+      }
+
+      Future<void> dismiss() async {
+        if (tablet) {
+          await tester.tapAt(outside);
+        } else {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        }
+        await settleShell(tester);
+        expect(shell.path, Routes.tasks);
+      }
+
+      Future<void> capture(String name) async {
+        await precacheVisibleImages(tester);
+        await captureRailShell(tester, '${device}_$name');
+      }
+
+      void withinWindow(Finder target) {
+        final rect = tester.getRect(target);
+        expect(rect.intersect(window), rect);
+      }
+
+      final switcher = find.byKey(shellSidebarWorkspaceSwitcherKey);
+      final filter = find.byKey(workspacePickerFilterKey);
+      final workspaceFocus = Focus.of(
+        tester.element(_inRail(find.byType(WorkspaceAvatar))),
+      );
+      if (!tablet) {
+        workspaceFocus.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleShell(tester);
+      } else {
+        await tap(switcher);
+      }
+      withinWindow(filter);
+      expect(tester.getCenter(filter).dx, closeTo(window.center.dx, 2));
+      final edit = find.descendant(
+        of: filter,
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(edit).focusNode.hasFocus, !tablet);
+      await capture('workspace');
+      await tester.enterText(edit, 'sandbox');
+      await settleShell(tester);
+      expect(find.byKey(workspacePickerRowKey('sandbox')), findsOneWidget);
+      expect(find.byKey(workspacePickerRowKey('studio')), findsNothing);
+      await dismiss();
+      expect(filter, findsNothing);
+      if (!tablet) expect(workspaceFocus.hasFocus, isTrue);
+
+      await tap(switcher);
+      await tap(find.byKey(const ValueKey('workspace-picker-create')));
+      withinWindow(find.text(l10n.workspaceCreateCancel));
+      await capture('create_workspace');
+      await tap(find.text(l10n.workspaceCreateCancel));
+      expect(shell.path, Routes.tasks);
+      expect(find.text(l10n.workspaceCreateCancel), findsNothing);
+
+      await tap(switcher);
+      await tap(find.byKey(const ValueKey('workspace-picker-manage')));
+      final current = find.byKey(const ValueKey('workspace-visible-studio'));
+      withinWindow(current);
+      await capture('manage_workspaces');
+      await dismiss();
+      expect(current, findsNothing);
+
+      final mode = find.byTooltip(l10n.appearanceSidebarTitle);
+      final options = find.byType(CheckedPopupMenuItem<SidebarBehavior>);
+      final modeRect = tester.getRect(mode);
+      final modeFocus = Focus.of(
+        tester.element(_inRail(find.byIcon(LucideIcons.panelLeft))),
+      );
+      if (!tablet) {
+        modeFocus.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleShell(tester);
+      } else {
+        await tap(mode);
+      }
+      expect(options, findsNWidgets(4));
+      withinWindow(options.first);
+      withinWindow(options.last);
+      final menu = tester
+          .getRect(options.first)
+          .expandToInclude(tester.getRect(options.last));
+      expect(menu.left, closeTo(rail.right, 1));
+      expect(menu.bottom, closeTo(modeRect.bottom, 8));
+      await capture('mode');
+      await dismiss();
+      expect(options, findsNothing);
+      if (!tablet) expect(modeFocus.hasFocus, isTrue);
+
+      final account = _inRail(find.byTooltip(l10n.authAccountsTitle));
+      final header = find.byKey(shellAccountMenuHeaderKey);
+      final accountFocus = tester
+          .widget<InkWell>(
+            find.descendant(of: account, matching: find.byType(InkWell)).first,
+          )
+          .focusNode!;
+      if (!tablet) {
+        accountFocus.requestFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleShell(tester);
+      } else {
+        await tap(account);
+      }
+      withinWindow(header);
+      expect(tester.getSize(header).width, greaterThanOrEqualTo(224));
+      withinWindow(find.text(l10n.authLogOut));
+      expect(tester.getTopLeft(header).dx, greaterThanOrEqualTo(rail.right));
+      await capture('account');
+      await tap(find.text(l10n.settingsTheme));
+      final theme = find.text(l10n.settingsThemeDark);
+      withinWindow(theme);
+      expect(
+        tester.getTopLeft(theme).dx,
+        greaterThan(tester.getTopRight(header).dx),
+      );
+      await capture('theme');
+      await dismiss();
+      if (header.evaluate().isNotEmpty) await dismiss();
+      expect(header, findsNothing);
+      expect(theme, findsNothing);
+      if (!tablet) expect(accountFocus.hasFocus, isTrue);
+
+      await tap(railItem(l10n.taskSettingsTitle));
+      expect(shell.path, Routes.taskSettings);
+      await capture('task_settings');
+      await tap(railItem(l10n.navBack));
+      // A cold start in a peer section returns to Home.
+      expect(shell.path, Routes.home);
+      await tap(find.byKey(const ValueKey('sidebar-app-tasks')));
+      expect(shell.path, Routes.tasks);
+      await tap(find.byKey(const ValueKey('sidebar-app-launcher')));
+      expect(shell.path, Routes.apps);
+      final search = find.descendant(
+        of: find.byKey(const ValueKey('apps-search-field')),
+        matching: find.byType(EditableText),
+      );
+      expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue);
+      await tester.enterText(search, l10n.navTasks);
+      await settleShell(tester);
+      await capture('apps_search');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await settleShell(tester);
+      expect(shell.path, Routes.tasks);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final (language, brightness) in [
       ('en', Brightness.light),
       ('vi', Brightness.dark),
@@ -132,12 +318,48 @@ void main() {
             find.byKey(const ValueKey('sidebar-app-inventory')),
             findsNothing,
           );
+          if (tablet) {
+            for (final target in [
+              find.byKey(shellSidebarWorkspaceSwitcherKey),
+              find.byTooltip(l10n.appearanceSidebarTitle),
+              if (expanded)
+                find.ancestor(
+                  of: _inRail(find.text(l10n.appsCategoryWork.toUpperCase())),
+                  matching: find.byType(InkWell),
+                ),
+            ]) {
+              final size = tester.getSize(target);
+              expect(
+                size.width,
+                greaterThanOrEqualTo(48),
+                reason: target.toString(),
+              );
+              expect(
+                size.height,
+                greaterThanOrEqualTo(48),
+                reason: target.toString(),
+              );
+            }
+          }
           await precacheVisibleImages(tester);
           await captureRailShell(tester, name);
+          if (!expanded) {
+            final modeButton = find.byTooltip(l10n.appearanceSidebarTitle);
+            await tester.tap(modeButton);
+            await settleShell(tester);
+            final choices = find.byType(CheckedPopupMenuItem<SidebarBehavior>);
+            expect(tester.getTopLeft(choices.first).dx, closeTo(64, 1));
+            await tester.tapAt(const Offset(590, 160));
+            await settleShell(tester);
+            expect(choices, findsNothing);
+            expect(shell.path, Routes.apps);
+          }
           await tester.tap(find.byKey(const ValueKey('sidebar-app-tasks')));
           await settleShell(tester);
           expect(shell.path, Routes.tasks);
           expect(railItem(l10n.navBack), findsOneWidget);
+          expect(railItem(l10n.taskSettingsTitle), findsOneWidget);
+          expect(railItem(l10n.navSettings), findsOneWidget);
           expect(
             _inRail(find.byKey(shellSidebarWorkspaceSwitcherKey)),
             findsOneWidget,
@@ -156,6 +378,40 @@ void main() {
       }
     }
   }
+
+  testWidgets(
+    'hover keeps the account menu and its submenu mounted off the rail',
+    (tester) async {
+      await _pump(tester, mode: 'hover');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(600, 300));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(32, 820));
+      await settleShell(tester);
+      final panel = find.byKey(const ValueKey('shell-sidebar-overlay'));
+      final l10n = shellL10n(tester);
+      final trigger = find.descendant(
+        of: panel,
+        matching: find.byTooltip(l10n.authAccountsTitle),
+      );
+      await mouse.moveTo(tester.getCenter(trigger));
+      await mouse.down(tester.getCenter(trigger));
+      await mouse.up();
+      await settleShell(tester);
+      await mouse.moveTo(tester.getCenter(find.text(l10n.settingsLanguage)));
+      await settleShell(tester);
+      expect(panel, findsOneWidget);
+      final language = find.text(l10n.settingsLanguageVietnamese);
+      expect(language.hitTestable(), findsOneWidget);
+      await mouse.moveTo(tester.getCenter(language));
+      await settleShell(tester);
+      expect(language.hitTestable(), findsOneWidget);
+      await captureRailShell(tester, 'desktop_hover_language');
+      await tester.tapAt(const Offset(900, 140));
+      await settleShell(tester);
+      expect(find.byKey(shellAccountMenuHeaderKey), findsNothing);
+    },
+  );
 
   testWidgets('groups, live visibility, logo and launcher use native routing', (
     tester,

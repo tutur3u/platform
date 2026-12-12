@@ -17,7 +17,10 @@ import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 /// Shows a bottom sheet (compact) or dialog (medium+) for creating a new
 /// workspace.
-Future<void> showCreateWorkspaceDialog(BuildContext context) async {
+Future<void> showCreateWorkspaceDialog(
+  BuildContext context, {
+  bool Function()? canSelect,
+}) async {
   final workspaceCubit = context.read<WorkspaceCubit>();
 
   await showAdaptiveSheet<void>(
@@ -25,14 +28,16 @@ Future<void> showCreateWorkspaceDialog(BuildContext context) async {
     builder: (context) {
       return BlocProvider<WorkspaceCubit>.value(
         value: workspaceCubit,
-        child: const _CreateWorkspaceContent(),
+        child: _CreateWorkspaceContent(canSelect: canSelect),
       );
     },
   );
 }
 
 class _CreateWorkspaceContent extends StatefulWidget {
-  const _CreateWorkspaceContent();
+  const _CreateWorkspaceContent({required this.canSelect});
+
+  final bool Function()? canSelect;
 
   @override
   State<_CreateWorkspaceContent> createState() =>
@@ -52,6 +57,10 @@ class _CreateWorkspaceContentState extends State<_CreateWorkspaceContent> {
   }
 
   Future<void> _onSubmit() async {
+    if (widget.canSelect?.call() == false) {
+      await Navigator.maybePop(context);
+      return;
+    }
     final name = _controller.text.trim();
     if (name.isEmpty) {
       setState(() => _error = context.l10n.workspaceCreateNameRequired);
@@ -67,6 +76,13 @@ class _CreateWorkspaceContentState extends State<_CreateWorkspaceContent> {
         avatarFile: _avatarFile,
       );
       if (!mounted) return;
+      // The account, workspace or active editor can change during creation.
+      if (widget.canSelect?.call() == false) {
+        if (ModalRoute.isCurrentOf(context) == true) {
+          await Navigator.maybePop(context);
+        }
+        return;
+      }
 
       final toastContext = Navigator.of(context, rootNavigator: true).context;
       if (!toastContext.mounted) return;
@@ -88,6 +104,10 @@ class _CreateWorkspaceContentState extends State<_CreateWorkspaceContent> {
 
       // Close dialog
       await Navigator.maybePop(context);
+    } on WorkspaceCreationCancelled {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        await Navigator.maybePop(context);
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       final toastContext = Navigator.of(context, rootNavigator: true).context;

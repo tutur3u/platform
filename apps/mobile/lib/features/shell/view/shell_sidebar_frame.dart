@@ -251,6 +251,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
     Widget rail(bool extended) => buildRail!(
       extended,
       ShellSidebarModeMenu(
+        extended: extended,
         behavior: behavior,
         onSelected: canSelect ? select : null,
       ),

@@ -63,9 +63,11 @@ String _labelShip(AppLocalizations l10n) => l10n.mastermindTabShip;
 String _labelInsights(AppLocalizations l10n) => l10n.mastermindTabInsights;
 Widget _page(BuildContext context) => const FleetTodayPage();
 
-bool mastermindOwnerVisible(BuildContext context) =>
-    context.select<MastermindAccessCubit?, bool>(
-      (cubit) =>
-          cubit?.state.status == MastermindAccessStatus.loaded &&
-          cubit?.state.visible == true,
-    );
+bool mastermindOwnerVisible(BuildContext context, {bool listen = true}) {
+  bool available(MastermindAccessCubit? cubit) =>
+      cubit?.state.status == MastermindAccessStatus.loaded &&
+      cubit?.state.visible == true;
+  return listen
+      ? context.select<MastermindAccessCubit?, bool>(available)
+      : available(context.read<MastermindAccessCubit?>());
+}

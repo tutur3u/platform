@@ -14,7 +14,7 @@ import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/cubit/shell_profile_state.dart';
 import 'package:mobile/features/shell/view/account_presentation.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
-import 'package:mobile/features/workspace/widgets/workspace_picker_sheet.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Key of the account menu's name and email header.
@@ -71,13 +71,7 @@ List<Widget> shellAccountMenuChildren(
       _item(
         l10n.settingsSwitchWorkspace,
         LucideIcons.layers,
-        () => unawaited(
-          showWorkspacePicker(
-            context,
-            // Switching workspace over an open draft would discard it.
-            canSelect: () => !DraftRouteGuard.instance.hasBlockingRoute,
-          ),
-        ),
+        () => openSidebarWorkspacePicker(context),
       ),
     _item(
       l10n.profileTitle,
@@ -222,6 +216,7 @@ Widget _item(
   onPressed: onPressed == null
       ? null
       : () {
+          if (DraftRouteGuard.instance.hasBlockingRoute) return;
           unawaited(AppHaptics.selection());
           onPressed();
         },
@@ -239,7 +234,7 @@ class _ShellAccountMenuHeader extends StatelessWidget {
     final email = identity.email;
     return ConstrainedBox(
       key: shellAccountMenuHeaderKey,
-      constraints: const BoxConstraints(maxWidth: 280),
+      constraints: const BoxConstraints(minWidth: 224, maxWidth: 280),
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,

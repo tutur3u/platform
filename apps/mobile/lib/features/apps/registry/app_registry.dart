@@ -391,79 +391,90 @@ class AppRegistry {
     return !isPersonalWorkspace;
   }
 
-  static bool _showInventoryModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'inventory');
+  static bool _showInventoryModule(
+    BuildContext context, {
+    bool listen = true,
+  }) => _moduleAccessAvailable(context, 'inventory', listen: listen);
 
-  static bool _showDriveModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'drive');
+  static bool _showDriveModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'drive', listen: listen);
 
-  static bool _showDocumentsModule(BuildContext context) =>
-      _showDocumentsView(context) || notesViewAvailable(context);
+  static bool _showDocumentsModule(
+    BuildContext context, {
+    bool listen = true,
+  }) =>
+      _showDocumentsView(context, listen: listen) ||
+      notesViewAvailable(context, listen: listen);
 
-  static bool _showDocumentsView(BuildContext context) =>
-      _moduleAccessAvailable(context, 'documents');
+  static bool _showDocumentsView(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'documents', listen: listen);
 
-  static bool _showCmsModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'cms');
+  static bool _showCmsModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'cms', listen: listen);
 
-  static bool _showEducationModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'education');
+  static bool _showEducationModule(
+    BuildContext context, {
+    bool listen = true,
+  }) => _moduleAccessAvailable(context, 'education', listen: listen);
 
-  static bool _showCrmModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'crm');
+  static bool _showCrmModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'crm', listen: listen);
 
-  static bool _showMeetModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'meet');
+  static bool _showMeetModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'meet', listen: listen);
 
-  static bool _showChatModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'chat');
+  static bool _showChatModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'chat', listen: listen);
 
-  static bool notesViewAvailable(BuildContext context) =>
-      _moduleAccessAvailable(context, 'notes');
+  static bool notesViewAvailable(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'notes', listen: listen);
 
-  static bool _showHabitsModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'habits');
+  static bool _showHabitsModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'habits', listen: listen);
 
-  static bool _showTimerModule(BuildContext context) =>
-      _moduleAccessAvailable(context, 'timer');
+  static bool _showTimerModule(BuildContext context, {bool listen = true}) =>
+      _moduleAccessAvailable(context, 'timer', listen: listen);
 
-  static bool _hideSettingsModuleFromAppsHub(BuildContext context) => false;
+  static bool _hideSettingsModuleFromAppsHub(
+    BuildContext context, {
+    bool listen = true,
+  }) => false;
 
-  static bool _moduleAccessAvailable(BuildContext context, String moduleId) {
-    if (_isModuleHiddenByWorkspaceSecret(context, moduleId)) return false;
+  static bool _moduleAccessAvailable(
+    BuildContext context,
+    String moduleId, {
+    required bool listen,
+  }) {
+    bool allowed<T>(bool Function(T) project) =>
+        listen ? context.select<T, bool>(project) : project(context.read<T>());
+    if (!allowed<WorkspaceCubit?>(
+      (cubit) => !(cubit?.state.hiddenModuleIds.contains(moduleId) ?? false),
+    )) {
+      return false;
+    }
     return switch (moduleId) {
-      'inventory' => context.select<InventoryAccessCubit?, bool>(
+      'inventory' => allowed<InventoryAccessCubit?>(
         (cubit) =>
             cubit?.state.status == InventoryAccessStatus.loaded &&
             cubit?.state.enabled == true,
       ),
-      'education' => context.select<EducationAccessCubit?, bool>(
+      'education' => allowed<EducationAccessCubit?>(
         (cubit) =>
             cubit?.state.status == EducationAccessStatus.loaded &&
             cubit?.state.enabled == true,
       ),
-      'cms' => context.select<CmsAccessCubit?, bool>(
+      'cms' => allowed<CmsAccessCubit?>(
         (cubit) =>
             cubit?.state.status == CmsAccessStatus.loaded &&
             cubit?.state.enabled == true,
       ),
-      'habits' => context.select<HabitsAccessCubit?, bool>(
+      'habits' => allowed<HabitsAccessCubit?>(
         (cubit) =>
             cubit?.state.status == HabitsAccessStatus.loaded &&
             cubit?.state.enabled == true,
       ),
       _ => true,
     };
-  }
-
-  static bool _isModuleHiddenByWorkspaceSecret(
-    BuildContext context,
-    String moduleId,
-  ) {
-    final hiddenModuleIds = context.select<WorkspaceCubit?, List<String>?>(
-      (cubit) => cubit?.state.hiddenModuleIds,
-    );
-    return hiddenModuleIds?.contains(moduleId) ?? false;
   }
 
   static List<AppModule> modules(BuildContext context) {

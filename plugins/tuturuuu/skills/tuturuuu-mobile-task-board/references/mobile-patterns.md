@@ -263,9 +263,11 @@ localization changes.
   slots, and equal `contentIdentity` skips the route fade
   (`shell_dock_motion_test.dart`). See `shell_root_tabs_test.dart` and
   `shell_viewport_checks.dart` for bound and touch-target coverage.
-- The shell owns one workspace picker in the trailing header position on
-  each of Home, Apps, Mira, Alerts and Profile. Route-local search leaves
-  that position available on root tabs. Open the picker using the active
+- The phone shell owns the trailing workspace picker on root tabs. Wider
+  layouts keep it in the sidebar on root and nested routes. Pass the same
+  selection guard to Create and Manage, and recheck account ownership after
+  async creation. Cover exits with a pushed Mail composer in
+  `shell_sidebar_guard_test.dart`. Open the picker using the active
   account's cached memberships and keep the grouped rows visible during
   background refresh. See the [mobile shell decision](../../../../../apps/docs/platform/features/mobile-settings-shell.mdx#workspace-picker).
 - A page whose actions replace dock navigation (the Mail reader) passes a
@@ -286,7 +288,9 @@ localization changes.
   it. Chrome that changes per location inside the dock or title
   needs no per-route animation of its own; give it equal heights so the
   material never resizes (`shell_route_transition_test.dart`).
-- Root tabs use the same five `ShellRootTab`s in the dock and tablet rail.
+- Root tabs share five `ShellRootTab`s. The sidebar moves Profile into the
+  account menu. Recheck the selected module with
+  `visibleIn(context, listen: false)` immediately before sidebar launch.
   App destinations reuse the Apps origin flow so Back returns to the root
   that opened them. `shell_root_tabs_test.dart` covers the root destinations.
 - Timeline grids build their day columns lazily (`ListView` with a fixed

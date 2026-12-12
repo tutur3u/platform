@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 typedef AppLabelBuilder = String Function(AppLocalizations l10n);
-typedef AppVisibility = bool Function(BuildContext context);
+typedef AppVisibility = bool Function(BuildContext context, {bool listen});
 typedef MiniAppLabelBuilder = String Function(AppLocalizations l10n);
 typedef MiniAppVisibility = bool Function(BuildContext context);
 
@@ -56,7 +56,9 @@ class AppModule {
 
   String label(AppLocalizations l10n) => labelBuilder(l10n);
 
-  bool visibleIn(BuildContext context) => isVisible?.call(context) ?? true;
+  /// Use the same policy for reactive discovery and a final launch check.
+  bool visibleIn(BuildContext context, {bool listen = true}) =>
+      isVisible?.call(context, listen: listen) ?? true;
 
   List<MiniAppNavItem> miniAppNavItemsFor(BuildContext context) {
     return miniAppNavItems

@@ -57,9 +57,10 @@ class _FleetAccessVisibilityState extends State<FleetAccessVisibility> {
 /// Whether a Fleet entry shows, for callers that read it during their build.
 /// A forgotten answer (first use or an account switch) is asked for once the
 /// frame ends.
-bool fleetAccessEntryVisible(BuildContext context) {
+bool fleetAccessEntryVisible(BuildContext context, {bool listen = true}) {
   final cubit = context.read<FleetAccessCubit?>();
   if (cubit == null) return false;
+  if (!listen) return cubit.state.visible;
   final status = context.select<FleetAccessCubit, FleetAccessStatus>(
     (c) => c.state.status,
   );

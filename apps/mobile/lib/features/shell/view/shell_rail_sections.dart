@@ -3,6 +3,7 @@ import 'package:mobile/core/ui/components/app_tooltip.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 
 /// A collapsible section heading among a page's sidebar destinations, such
 /// as Mail's Folders and Labels. The icon rail shows a compact chevron with
@@ -42,7 +43,7 @@ class ShellRailSectionHeading extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(style.rowRadius),
         child: SizedBox(
-          height: extended ? 32 : 24,
+          height: sidebarTargetHeight(extended ? 32 : 24),
           width: extended ? double.infinity : 44,
           child: ExcludeSemantics(
             child: extended
