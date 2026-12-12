@@ -38,23 +38,25 @@ newest settled decision. Page loads are ordered only by a counter taken when
 each load starts, so setting the system clock back never makes a new load look
 older. A settled decision from an older load (a preload or a cached Back entry
 shown later) is refused, and the same load reported with conflicting decisions
-settles off. An unsettled load keeps the newest settled decision unless the
-browser's monotonic clock, or a forward step of the wall clock, puts it more
-than 120 seconds after the load that settled it (the monotonic clock can pause
-while the device sleeps); then, or when nothing has settled yet, it is off,
-and that load counts as a settled off: any load that started before it,
-including a preload or cached entry not shown until later, is refused, while a
-load started after it is decided normally. While a task is open, that off
-waits for the task to close like any other change. A wall clock set back never extends or shortens that window by itself. The
-window is checked only when a page loads: no timer turns the shell off between
-loads, so there is no bound on how long a mode lasts without a new load. The
-tab remembers 16 pairs. A pair it has forgotten starts off and treats every
-load up to the newest one the forgotten pairs had seen as already settled, so
-a cached entry from before a revocation, replayed in any order or after an
-unsettled load, cannot turn the shell back on; a load started after that is
-decided normally. While a task is open, a new decision within the same
-actor and workspace waits until the task closes, so a revoked rule or a
-failed read takes effect at the next close rather than under the open task.
+settles off.
+
+If a read is unsettled, the tab keeps the last decision for up to 120 seconds
+from the load that settled it. The tab checks elapsed time only on page loads.
+There is no timer, so a tab can keep its mode indefinitely between loads.
+Either the monotonic clock or forward wall-clock time can end the window.
+This accounts for devices whose monotonic clock pauses during sleep.
+
+If the window has expired or there is no prior decision, the unsettled load
+records an off decision at its own position in the load order. Earlier loads
+cannot override it, even if a preload first appears after expiry.
+
+The tab remembers 16 actor and workspace pairs. A forgotten pair starts off.
+The tab rejects loads up to and including the newest load seen across all
+evicted pairs. A new decision must come from a load started after both that
+cutoff and any later load that recorded expiry.
+
+While a task is open, a new decision for the same actor and workspace waits
+until the task closes. This includes revocations, failed reads and expiry.
 Switching actor or workspace mounts a new dialog tree and applies that pair's
 decision at once. The task dialog, the board and the page keep one component
 tree in both modes, so a change of mode never remounts them; with the shell

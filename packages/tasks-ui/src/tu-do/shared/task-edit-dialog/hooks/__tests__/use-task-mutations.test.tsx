@@ -420,6 +420,44 @@ describe('useTaskMutations', () => {
     expect(updateWorkspaceTask).toHaveBeenCalledTimes(2);
   });
 
+  it.each([{ serializeRenames: true }, { serializeRenames: false }])(
+    'resolves a rename of a task with no ID as a no-op (serializeRenames $serializeRenames)',
+    async ({ serializeRenames }) => {
+      const broadcast = vi.fn();
+      const onUpdate = vi.fn();
+      const setQueryData = vi.spyOn(queryClient, 'setQueryData');
+      const cacheBefore = queryClient.getQueryData(['tasks', 'personal-board']);
+      const { result } = renderHook(
+        () =>
+          useTaskMutations(
+            makeProps({
+              taskId: undefined,
+              isCreateMode: true,
+              taskName: '',
+              serializeRenames,
+              fallbackBroadcast: broadcast,
+              onUpdate,
+            })
+          ),
+        { wrapper }
+      );
+
+      let saved: Promise<boolean> | undefined;
+      act(() => {
+        saved = result.current.saveNameToDatabase('New task title');
+      });
+      await expect(saved).resolves.toBe(true);
+
+      expect(updateWorkspaceTask).not.toHaveBeenCalled();
+      expect(setQueryData).not.toHaveBeenCalled();
+      expect(queryClient.getQueryData(['tasks', 'personal-board'])).toBe(
+        cacheBefore
+      );
+      expect(broadcast).not.toHaveBeenCalled();
+      expect(onUpdate).not.toHaveBeenCalled();
+    }
+  );
+
   it('skips a rename back to the opened title with serialized renames off', async () => {
     const { result } = renderHook(() => useTaskMutations(makeProps()), {
       wrapper,

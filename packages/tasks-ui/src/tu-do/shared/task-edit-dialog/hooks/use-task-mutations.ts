@@ -498,9 +498,10 @@ export function useTaskMutations({
       // carry no revision), so it sends the rename; a repeated rename is
       // harmless, a skipped one loses the edit.
       const loaded = (loadedNameRef.current || '').trim();
+      const ack = ackedNameRef.current;
       const acked =
-        ackedNameRef.current?.taskId === taskId
-          ? ackedNameRef.current.name.trim()
+        ack !== null && taskId !== undefined && ack.taskId === taskId
+          ? ack.name.trim()
           : loaded;
       const unchanged = serializeRenames
         ? trimmedName === acked && trimmedName === loaded
