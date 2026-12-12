@@ -167,6 +167,16 @@ when the local checkout lacks package configuration.
 - **Assistant Message Actions**: Private Chat reactions/replies require a native conversation and an authoritative saved-message receipt; a UUID-shaped optimistic row is insufficient. Use the native reaction operation contract for uncertainty recovery and preserve message content when applying receipts. Reply jumps suspend bottom-follow and retain bubble keys through acknowledgment ID relocation. See [mobile message actions and appearance](../../../../../apps/docs/platform/features/assistant-live.mdx#mobile-message-actions-and-appearance) for supported scopes and regression targets.
 - **Small File Bias**: Treat ~200 LOC for Flutter widgets and ~300 LOC for pages/views as guidance for identifying cohesive extractions. Extract shared badges, bubbles, banners, sheets, and cards into dedicated widget files early.
 
+### Guest and desktop startup
+
+Keep guest admission passive. The downloader's normal startup can reschedule
+interrupted transfers. Check its native task query and stored records against
+the locked plugin when upgrading. Keep every mutation drain inside the replay
+guard through acknowledgment persistence. At desktop handoff, check the live
+draft guard after asynchronous package verification and before launching the
+helper. See the [mobile startup decisions](../../../../../apps/docs/platform/applications/mobile.mdx)
+and the guest, transfer inspection and desktop controller regressions.
+
 ### Offline downloads
 
 For MobileFlags polling, reconnect, logout, cache retention, and flag-gated

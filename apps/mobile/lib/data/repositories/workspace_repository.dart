@@ -28,10 +28,12 @@ class WorkspaceRepository {
     ApiClient? apiClient,
     http.Client? httpClient,
     CacheStore? cacheStore,
+    OfflineMutationQueue? mutationQueue,
     String? Function()? cacheUserId,
   }) : _api = apiClient ?? ApiClient(),
        _httpClient = httpClient ?? http.Client(),
        _cacheStore = cacheStore ?? CacheStore.instance,
+       _mutationQueue = mutationQueue ?? OfflineMutationQueue.instance,
        _cacheUserId = cacheUserId ?? currentCacheUserId;
 
   static const CachePolicy _workspacesCachePolicy = CachePolicies.metadata;
@@ -40,6 +42,7 @@ class WorkspaceRepository {
   String? get authenticatedUserId => _cacheUserId();
 
   final CacheStore _cacheStore;
+  final OfflineMutationQueue _mutationQueue;
   final String? Function() _cacheUserId;
   final ApiClient _api;
   final http.Client _httpClient;
@@ -158,7 +161,7 @@ class WorkspaceRepository {
     final actor = _cacheUserId();
     final workspaces = (await _fetchWorkspacesRemote()).toList();
     if (_cacheUserId() != actor) throw StateError('Workspace account changed');
-    for (final item in await OfflineMutationQueue.instance.listPending()) {
+    for (final item in await _mutationQueue.listPending()) {
       if (item.feature == 'workspace' &&
           item.method == 'WORKSPACE_CREATE' &&
           item.entityId != null &&
@@ -302,7 +305,7 @@ class WorkspaceRepository {
 
   /// Fetches a single workspace by ID.
   Future<Workspace?> getWorkspaceById(String wsId) async {
-    final pending = (await OfflineMutationQueue.instance.listPending())
+    final pending = (await _mutationQueue.listPending())
         .where(
           (item) =>
               item.feature == 'workspace' &&
@@ -422,12 +425,18 @@ class WorkspaceRepository {
   /// Returns the created [WorkspaceCreationResult] or throws [ApiException].
   Future<WorkspaceCreationResult> createWorkspace(
     String name, {
+    required String expectedUserId,
+    required void Function() checkScope,
     File? avatarFile,
   }) async {
+    checkScope();
     final localId = newLocalMutationId();
     final payload = <String, dynamic>{'name': name};
-    if (avatarFile != null) {
-      final optimized = await optimizeProfileMediaFile(avatarFile);
+    final optimized = avatarFile == null
+        ? null
+        : await optimizeProfileMediaFile(avatarFile);
+    checkScope();
+    if (optimized != null) {
       payload.addAll({
         'avatarFilename': optimized.filename,
         'avatarContentType': optimized.contentType,
@@ -435,6 +444,9 @@ class WorkspaceRepository {
       });
     }
     return await queueOrSendValue<WorkspaceCreationResult>(
+      queue: _mutationQueue,
+      expectedUserId: expectedUserId,
+      checkScope: checkScope,
       feature: 'workspace',
       method: 'WORKSPACE_CREATE',
       path: WorkspaceEndpoints.team,
@@ -445,28 +457,48 @@ class WorkspaceRepository {
         workspace: Workspace(id: id, name: name),
         avatarUploadFailed: false,
       ),
-      send: () => _createRemoteWorkspace(name, avatarFile: avatarFile),
+      send: () => ApiClient.runForUser(
+        expectedUserId,
+        () => _createRemoteWorkspace(
+          name,
+          avatar: optimized,
+          expectedUserId: expectedUserId,
+          checkScope: checkScope,
+        ),
+      ),
     );
   }
 
   Future<WorkspaceCreationResult> _createRemoteWorkspace(
     String name, {
-    File? avatarFile,
+    required OptimizedProfileMedia? avatar,
+    required String expectedUserId,
+    required void Function() checkScope,
   }) async {
-    final json = await _api.postJson(WorkspaceEndpoints.team, {'name': name});
+    checkScope();
+    final json = await _api.postJsonGuarded(WorkspaceEndpoints.team, {
+      'name': name,
+    }, beforeDispatch: () async => checkScope());
+    checkScope();
 
     final wsId = json['id'] as String;
     var avatarUploadFailed = false;
 
-    if (avatarFile != null) {
+    if (avatar != null) {
       try {
-        await updateWorkspaceAvatar(wsId, avatarFile);
+        await _uploadAvatar(
+          wsId,
+          avatar,
+          expectedUserId: expectedUserId,
+          checkScope: checkScope,
+        );
       } on Exception catch (_) {
         // Workspace creation already succeeded; avatar upload is best-effort.
         avatarUploadFailed = true;
       }
     }
 
+    checkScope();
     // Creation is already committed. A detail-read outage must never turn it
     // into another queued create and duplicate the workspace on replay.
     Workspace? ws;
@@ -498,13 +530,24 @@ class WorkspaceRepository {
   }
 
   Future<void> updateWorkspaceAvatar(String wsId, File avatarFile) async {
-    final optimized = await optimizeProfileMediaFile(avatarFile);
+    await _uploadAvatar(wsId, await optimizeProfileMediaFile(avatarFile));
+  }
+
+  Future<void> _uploadAvatar(
+    String wsId,
+    OptimizedProfileMedia optimized, {
+    String? expectedUserId,
+    void Function()? checkScope,
+  }) async {
     final encodedBytes = base64Encode(optimized.bytes);
     final filename = optimized.filename;
     final contentType = optimized.contentType;
     await queueOrSendVoid(
       feature: 'workspace',
       method: 'WORKSPACE_AVATAR_UPLOAD',
+      queue: _mutationQueue,
+      expectedUserId: expectedUserId,
+      checkScope: checkScope,
       path: WorkspaceEndpoints.avatar(wsId),
       workspaceId: wsId,
       entityId: wsId,
@@ -514,6 +557,7 @@ class WorkspaceRepository {
         'bytes': encodedBytes,
       },
       send: () => deliverWorkspaceAvatar(
+        checkScope: checkScope,
         api: _api,
         httpClient: _httpClient,
         workspaceId: wsId,
@@ -547,8 +591,8 @@ class WorkspaceRepository {
       policy: CachePolicies.metadata,
     );
     final rawIds = json['hiddenModuleIds'];
-    if (rawIds is! List) {
-      return const [];
+    if (rawIds is! List || rawIds.any((id) => id is! String)) {
+      throw const FormatException('Invalid workspace module visibility');
     }
 
     return rawIds

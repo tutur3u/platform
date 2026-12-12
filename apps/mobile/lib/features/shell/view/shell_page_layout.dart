@@ -233,6 +233,16 @@ extension _ShellPageLayout on _ShellPageState {
         .where((item) => item.key != backKey)
         .toList();
 
+    bool canLaunchFromSidebar() {
+      final current = context.read<WorkspaceCubit>().state;
+      if (workspace.currentWorkspace?.id != current.currentWorkspace?.id ||
+          !current.moduleVisibilityResolved) {
+        return false;
+      }
+      return activeModule == null ||
+          !current.hiddenModuleIds.contains(activeModule.id);
+    }
+
     return ShellSidebarScaffold(
       location: widget.matchedLocation,
       showSidebar: railVisible,
@@ -240,7 +250,10 @@ extension _ShellPageLayout on _ShellPageState {
       moduleTitle: isMiniAppRoute ? activeModule?.label(l10n) : null,
       showApps: _isRootTabLocation(widget.matchedLocation) && !isMiniAppRoute,
       onHome: () => _onItemTapped(Routes.home, context),
-      onLaunch: () => unawaited(showAppsPicker(context, searchInitially: true)),
+      onLaunch: () {
+        if (!canLaunchFromSidebar()) return;
+        unawaited(showAppsPicker(context, searchInitially: true));
+      },
       settingsSelected: isSettingsRoute,
       onSettings: () {
         if (widget.matchedLocation != Routes.settings) {
@@ -256,7 +269,13 @@ extension _ShellPageLayout on _ShellPageState {
           .where((item) => item.key != ShellRootTab.profile.key)
           .toList(),
       selectedKey: selectedKey,
-      onSelected: navContent.onSelected,
+      onSelected: (key) {
+        if ((isMiniAppRoute || key == ShellRootTab.apps.key) &&
+            !canLaunchFromSidebar()) {
+          return;
+        }
+        navContent.onSelected(key);
+      },
       onProfileSelected: () => _onItemTapped(Routes.profileRoot, context),
       body: _buildBodyWithFloatingNav(
         body: globalBody,

@@ -183,8 +183,12 @@ Removing app data or losing the device key can permanently lose these records.
 
 From an account, use **Settings → Preferences → Privacy → Offline mode**.
 The sign-in screen also offers **Use without an account**. Finish or cancel
-model downloads first. Fully close and reopen Tuturuuu to switch. The current
-process stays online until closed. The device workspace does not open or edit
+model downloads first. On Android and iOS, every attempt to open the device
+workspace checks for active, paused and recoverable transfers, including after
+an upgrade or a saved offline choice. The check never starts or resumes a job.
+If the check fails, retry or connect to an account to manage downloads.
+Fully close and reopen Tuturuuu to switch. The current process stays online
+until closed. The device workspace does not open or edit
 a signed-in workspace's cached data.
 
 Choose **Connect to an account** and confirm **Connect and sync** to allow
@@ -198,7 +202,8 @@ restoration, push setup and download recovery. The guest UI blocks standard
 Dart HTTP and TCP clients in the main isolate. Native services, operating
 system transfers and notifications require separate device verification.
 Regression coverage lives in `apps/mobile/test/features/guest/` and
-`apps/mobile/test/features/assistant/local/assistant_model_downloads_test.dart`.
+`apps/mobile/test/features/assistant/local/assistant_model_downloads_test.dart`
+with passive inspection covered by `model_transfer_inspection_test.dart`.
 
 ## Offline rollout flags
 
@@ -311,7 +316,13 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   sidebar navigation, account changes and workspace changes (including
   Create and Manage) wait for the editor to close. Back asks the editor to
   save or veto the exit. A late creation response cannot switch a different
-  workspace or add the result to another account.
+  workspace or add the result to another account. Workspace creation keeps
+  the initiating account through avatar preparation, offline queueing and
+  upload. An account change blocks further requests.
+- **App visibility.** After switching workspaces, sidebar app launches wait
+  for that workspace’s module settings. If loading fails, use **Retry**.
+  See `workspace_visibility_test.dart`, `shell_sidebar_guard_test.dart` and
+  `workspace_creation_scope_test.dart` for scope changes during these steps.
 - **Account menu.** The avatar opens a 224dp menu beside the sidebar.
   The name and email open Profile, Home shortcuts (Timeline and Customize),
   Switch workspace, Switch account and Add account. The main list shows
@@ -527,9 +538,12 @@ states are covered by `build-download-options.test.ts` in the Web download route
 Direct desktop betas default to automatic downloads and installation at the
 next signed-in startup. **Settings → Desktop updates** controls
 both choices on this device. Guest and offline sessions skip background update
-requests. Updates never restart an open workspace automatically. Operating
-system approval still applies, unsigned Windows installers stay manual, and
-store builds update through their store. See the
+requests. Updates never restart an open workspace automatically. A startup
+install waits for another launch if edits are pending or replay is active.
+**Install and restart** is unavailable until pushed editors close and queued
+edits finish syncing. Replay waits while control passes to the installer.
+Operating system approval still applies. Unsigned Windows installers stay
+manual, and store builds update through their store. See the
 [desktop update guide](/build/devops/desktop-beta-distribution#automatic-desktop-updates)
 and `desktop_update_controller_test.dart` for scheduling and retry behavior.
 

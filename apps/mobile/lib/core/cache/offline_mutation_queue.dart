@@ -18,6 +18,7 @@ import 'package:mobile/core/cache/offline_inventory_create.dart';
 import 'package:mobile/core/cache/offline_inventory_mutation.dart';
 import 'package:mobile/core/cache/offline_inventory_persistence.dart';
 import 'package:mobile/core/cache/offline_network.dart';
+import 'package:mobile/core/cache/offline_replay_guard.dart';
 import 'package:mobile/core/cache/offline_resource_reference.dart';
 import 'package:mobile/core/cache/pending_mutation_record.dart';
 import 'package:mobile/core/cache/profile_avatar_delivery.dart';
@@ -101,6 +102,13 @@ class OfflineMutationQueue with WidgetsBindingObserver {
   final Map<String, ApiClient> _foregroundInventoryClients = {};
   final ValueNotifier<List<PendingMutationRecord>> pending = ValueNotifier([]);
   final ValueNotifier<Set<String>> syncingIds = ValueNotifier({});
+  late final replayGuard = OfflineReplayGuard(
+    hasPendingWrites: () =>
+        !_initialized ||
+        _disposed ||
+        pending.value.isNotEmpty ||
+        syncingIds.value.isNotEmpty,
+  );
   final ValueNotifier<int> syncRevision = ValueNotifier(0);
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   StreamSubscription<supa.AuthState>? _authSubscription;
@@ -482,7 +490,7 @@ class OfflineMutationQueue with WidgetsBindingObserver {
   Future<void> drain() {
     if (_disposed) return Future<void>.value();
     if (_drainFuture != null) return _drainFuture!;
-    return _drainFuture = _drain().whenComplete(() {
+    return _drainFuture = replayGuard.replay(_drain).whenComplete(() {
       _drainFuture = null;
     });
   }
@@ -647,28 +655,6 @@ class OfflineMutationQueue with WidgetsBindingObserver {
       }
     } finally {
       await refresh();
-    }
-  }
-
-  Future<bool> _holdMailSettingsDispatch(PendingMutationRecord record) async {
-    try {
-      // Without a server receipt, a restart cannot distinguish an accepted
-      // PATCH from one that never left the device. Persist review before send.
-      final retained = await _store.updatePendingMutation(record.id, (current) {
-        if (_disposed ||
-            current.userId != _userId() ||
-            _cancelingIds.contains(current.id) ||
-            current.status != PendingMutationStatus.queued) {
-          throw StateError('Mail settings dispatch is no longer admitted');
-        }
-        return current.copyWith(status: PendingMutationStatus.conflict);
-      });
-      return retained != null &&
-          !_disposed &&
-          record.userId == _userId() &&
-          !_cancelingIds.contains(record.id);
-    } on Object {
-      return false;
     }
   }
 

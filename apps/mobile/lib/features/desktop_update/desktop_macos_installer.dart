@@ -27,7 +27,10 @@ Future<String> _team(String app) async {
   return match[1]!;
 }
 
-Future<void> installMacosDesktopUpdate(File image) async {
+Future<void> installMacosDesktopUpdate(
+  File image, {
+  required void Function() checkHandoff,
+}) async {
   final executable = File(Platform.resolvedExecutable);
   final app = executable.parent.parent.parent;
   if (!app.path.endsWith('.app') || app.path.startsWith('/Volumes/')) {
@@ -106,6 +109,7 @@ Future<void> installMacosDesktopUpdate(File image) async {
     await helper.writeAsString(_macosScript, flush: true);
     await _run('/usr/bin/hdiutil', ['detach', mount.path]);
     attached = false;
+    checkHandoff();
     await Process.start('/bin/sh', [
       helper.path,
       '$pid',

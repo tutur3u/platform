@@ -16,6 +16,7 @@ import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
+import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Keep dock icons untouched. Map native registry glyphs to their Lucide
@@ -64,15 +65,26 @@ class ShellSidebarApps extends StatelessWidget {
           ? auth?.state.user?.id
           : null,
     );
-    final workspace = context.select<WorkspaceCubit?, String?>(
-      (cubit) => cubit?.state.currentWorkspace?.id,
-    );
-    if (user == null || workspace == null) return const SizedBox.shrink();
+    final scope = context.watch<WorkspaceCubit?>()?.state;
+    final workspace = scope?.currentWorkspace?.id;
+    if (user == null || scope == null || workspace == null) {
+      return const SizedBox.shrink();
+    }
+    if (scope.moduleVisibilityStatus == WorkspaceStatus.error) {
+      return ShellSidebarRow(
+        extended: extended,
+        glyph: const Icon(LucideIcons.refreshCw),
+        label: context.l10n.commonRetry,
+        onTap: context.read<WorkspaceCubit>().retryModuleVisibility,
+      );
+    }
+    if (!scope.moduleVisibilityResolved) return const SizedBox.shrink();
     final l10n = context.l10n;
-    final modules = arrangeApps(
-      AppRegistry.modules(context),
-      tabs,
-    ).where((module) => !tabs.state.hiddenAppIds.contains(module.id));
+    final modules = arrangeApps(AppRegistry.modules(context), tabs).where(
+      (module) =>
+          scope.canLaunchModule(module.id) &&
+          !tabs.state.hiddenAppIds.contains(module.id),
+    );
     final pins = tabs.state.pinnedAppIds;
     final groups = <AppCategory?, List<AppModule>>{};
     for (final module in modules) {
@@ -87,11 +99,12 @@ class ShellSidebarApps extends StatelessWidget {
     void launch(AppModule module) {
       // A permission or workspace transition can precede the next build.
       final auth = context.read<AuthCubit?>()?.state;
+      final current = context.read<WorkspaceCubit?>()?.state;
       if (DraftRouteGuard.instance.hasBlockingRoute ||
           auth?.status != AuthStatus.authenticated ||
           auth?.user?.id != user ||
-          context.read<WorkspaceCubit?>()?.state.currentWorkspace?.id !=
-              workspace ||
+          current?.currentWorkspace?.id != workspace ||
+          current?.canLaunchModule(module.id) != true ||
           !module.visibleIn(context, listen: false) ||
           tabs.state.hiddenAppIds.contains(module.id)) {
         return;

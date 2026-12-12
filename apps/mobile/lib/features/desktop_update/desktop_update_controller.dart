@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mobile/core/cache/offline_replay_guard.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/features/desktop_update/desktop_installer.dart';
 import 'package:mobile/features/desktop_update/desktop_release.dart';
 import 'package:mobile/features/desktop_update/desktop_update_ledger.dart';
@@ -24,6 +26,7 @@ class DesktopUpdateController extends ChangeNotifier {
   DesktopUpdateController({
     required this.repository,
     required this.installer,
+    required this.replayGuard,
     required this.platform,
     required this.version,
     required this.run,
@@ -38,6 +41,7 @@ class DesktopUpdateController extends ChangeNotifier {
 
   final DesktopUpdateRepository repository;
   final DesktopInstaller installer;
+  final OfflineReplayGuard replayGuard;
   final String platform;
   final String version;
   final String run;
@@ -56,6 +60,10 @@ class DesktopUpdateController extends ChangeNotifier {
   bool get downloads => _ledger.downloads;
   bool get automatic => _ledger.automatic;
   bool get startup => _startup;
+  bool get canInstall =>
+      !_closed &&
+      !DraftRouteGuard.instance.hasBlockingRoute &&
+      replayGuard.idle;
   bool get installing => status == DesktopUpdateStatus.installing;
   DesktopRelease? get ready => _ready;
   bool get scheduled => ready != null && _ledger.pending == ready!.tag;
@@ -205,19 +213,36 @@ class DesktopUpdateController extends ChangeNotifier {
     _publish(DesktopUpdateStatus.ready);
   });
 
-  Future<void> install() => _run(() async {
-    final release = _ready;
-    if (release != null) await _handoff(release);
-  });
+  Future<void> install() async {
+    if (!canInstall) return;
+    await _run(() async {
+      final release = _ready;
+      if (release != null) await _handoff(release);
+    });
+  }
 
   Future<void> _handoff(DesktopRelease release) async {
-    // Commit the attempt before invoking any OS prompt or detached process.
-    // A cancellation, crash, or relaunch into the old binary stays manual.
-    _publish(DesktopUpdateStatus.installing);
-    await _ledger.consume(release);
-    if (_closed) return;
-    await installer.install(release, repository);
-    _publish(DesktopUpdateStatus.ready);
+    if (!canInstall) {
+      _publish(DesktopUpdateStatus.ready);
+      return;
+    }
+    await replayGuard.pauseWhile(() async {
+      // Keep the one-shot record durable before any OS prompt. Drafts can
+      // appear while writing it or verifying the platform package.
+      _publish(DesktopUpdateStatus.installing);
+      await _ledger.consume(release);
+      void checkHandoff() {
+        if (_closed ||
+            DraftRouteGuard.instance.hasBlockingRoute ||
+            replayGuard.hasPendingWrites()) {
+          throw StateError('Restart blocked by active work');
+        }
+      }
+
+      checkHandoff();
+      await installer.install(release, repository, checkHandoff: checkHandoff);
+      _publish(DesktopUpdateStatus.ready);
+    });
   }
 
   @override

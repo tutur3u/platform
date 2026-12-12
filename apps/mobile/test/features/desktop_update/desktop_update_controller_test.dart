@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile/core/cache/offline_replay_guard.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/features/desktop_update/desktop_installer.dart';
 import 'package:mobile/features/desktop_update/desktop_release.dart';
 import 'package:mobile/features/desktop_update/desktop_update_controller.dart';
@@ -20,6 +22,7 @@ import 'desktop_update_test.dart' show fixture;
 class _Installer implements DesktopInstaller {
   bool trusted = true;
   bool cancel = false;
+  void Function()? beforeHandoff;
   final attempts = <String>[];
 
   @override
@@ -31,8 +34,11 @@ class _Installer implements DesktopInstaller {
   @override
   Future<void> install(
     DesktopRelease release,
-    DesktopUpdateRepository repository,
-  ) async {
+    DesktopUpdateRepository repository, {
+    required void Function() checkHandoff,
+  }) async {
+    beforeHandoff?.call();
+    checkHandoff();
     attempts.add(release.tag);
     if (cancel) throw const FileSystemException('Cancelled');
   }
@@ -41,6 +47,8 @@ class _Installer implements DesktopInstaller {
 void main() {
   late Directory directory;
   late _Installer installer;
+  late OfflineReplayGuard replay;
+  late bool pending;
   late String tag;
   late List<int> bytes;
   late List<int> expected;
@@ -55,6 +63,8 @@ void main() {
     directory = await Directory.systemTemp.createTemp('desktop-update-');
     tag = 'desktop-v2.0.0';
     installer = _Installer();
+    pending = false;
+    replay = OfflineReplayGuard(hasPendingWrites: () => pending);
     controllers = [];
     bytes = [1, 2, 3];
     expected = [1, 2, 3];
@@ -96,6 +106,7 @@ void main() {
     final controller = DesktopUpdateController(
       repository: repository,
       installer: installer,
+      replayGuard: replay,
       platform: platform,
       run: '1',
       version: version,
@@ -106,6 +117,100 @@ void main() {
     controllers.add(controller);
     return controller;
   }
+
+  test(
+    'pending writes and unpersisted acknowledgments defer startup',
+    () async {
+      await launch().check();
+      pending = true;
+      final blocked = launch();
+      await blocked.check();
+      expect(blocked.startup, isFalse);
+      expect(blocked.scheduled, isTrue);
+      expect(installer.attempts, isEmpty);
+      final accepted = Completer<void>();
+      final acknowledged = Completer<void>();
+      final drain = replay.replay(() async {
+        pending = false;
+        accepted.complete();
+        await acknowledged.future;
+      });
+      await accepted.future;
+      final next = launch();
+      await next.check();
+      await next.install();
+      expect(installer.attempts, isEmpty);
+      expect(next.scheduled, isTrue);
+      acknowledged.complete();
+      await drain;
+      await next.install();
+      expect(installer.attempts, [tag]);
+    },
+  );
+
+  test('reconnect waits for installer cancellation before replay', () async {
+    await launch().check();
+    var sent = false;
+    late Future<void> drain;
+    installer
+      ..cancel = true
+      ..beforeHandoff = () {
+        drain = replay.replay(() async {
+          sent = true;
+        });
+        expect(sent, isFalse);
+      };
+    final next = launch();
+    await next.check();
+    expect(next.status, DesktopUpdateStatus.installFailed);
+    await drain;
+    expect(sent, isTrue);
+    expect(installer.attempts, [tag]);
+  });
+
+  testWidgets('open drafts block manual restart including late handoff', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        navigatorObservers: [DraftRouteGuard.instance.toObserver()],
+        home: const SizedBox.shrink(),
+      ),
+    );
+    void compose() {
+      unawaited(
+        navigator.currentState!.push<void>(
+          MaterialPageRoute<void>(builder: (_) => const Text('Unsaved draft')),
+        ),
+      );
+    }
+
+    final update = launch(startup: false);
+    await tester.runAsync(update.check);
+    expect(update.ready, isNotNull);
+    compose();
+    await tester.pumpAndSettle();
+    expect(update.canInstall, isFalse);
+    await tester.runAsync(update.install);
+    expect(update.scheduled, isTrue);
+    expect(installer.attempts, isEmpty);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(update.canInstall, isTrue);
+    installer.beforeHandoff = compose;
+    await tester.runAsync(update.install);
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved draft'), findsOneWidget);
+    expect(installer.attempts, isEmpty);
+    expect(update.installing, isFalse);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    installer.beforeHandoff = null;
+    await tester.runAsync(update.install);
+    expect(installer.attempts, [tag]);
+  });
 
   for (final platform in desktopAssets.keys) {
     test(

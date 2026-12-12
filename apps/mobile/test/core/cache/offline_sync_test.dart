@@ -91,6 +91,46 @@ void main() {
     await queue.synchronize();
   });
 
+  test(
+    'restart and replay exclude each other through durable cleanup',
+    () async {
+      final accepted = Completer<void>();
+      final release = Completer<void>();
+      var sends = 0;
+      queue.registerDispatcher('notes', (_) async {
+        sends++;
+        if (!accepted.isCompleted) accepted.complete();
+        await release.future;
+      });
+      await queue.synchronize();
+      final guard = queue.replayGuard;
+      expect(guard.idle, isTrue);
+      late Future<void> replay;
+      try {
+        await guard.pauseWhile(() async {
+          await queue.enqueue(edit('create', replaySafe: false));
+          online = true;
+          replay = queue.drain();
+          await Future<void>.delayed(Duration.zero);
+          expect(sends, 0);
+        });
+        await accepted.future;
+        expect(guard.idle, isFalse);
+        await expectLater(
+          guard.pauseWhile(() async => fail('restart during acceptance')),
+          throwsStateError,
+        );
+      } finally {
+        release.complete();
+      }
+      await replay;
+      await queue.synchronize();
+      expect(sends, 1);
+      expect(await queue.listPending(), isEmpty);
+      expect(guard.idle, isTrue);
+    },
+  );
+
   test('discard cannot delete an edit already being sent', () async {
     final entered = Completer<void>();
     final release = Completer<void>();

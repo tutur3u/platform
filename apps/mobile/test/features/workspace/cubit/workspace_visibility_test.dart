@@ -58,6 +58,35 @@ void main() {
     await Future<void>.delayed(Duration.zero);
   }
 
+  test(
+    'switch hides launches through failure, retry and late A-B-A flags',
+    () async {
+      await load();
+      final stale = Completer<List<String>>();
+      when(
+        () => repo.getMobileHiddenModuleIds(team.id),
+      ).thenAnswer((_) => stale.future);
+      await cubit.selectWorkspace(team);
+      expect(cubit.state.canLaunchModule('chat'), isFalse);
+      await cubit.selectWorkspace(personal);
+      when(
+        () => repo.getMobileHiddenModuleIds(team.id),
+      ).thenThrow(Exception('offline'));
+      await cubit.selectWorkspace(team);
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.moduleVisibilityStatus, WorkspaceStatus.error);
+      expect(cubit.state.canLaunchModule('chat'), isFalse);
+      when(
+        () => repo.getMobileHiddenModuleIds(team.id),
+      ).thenAnswer((_) async => ['chat']);
+      await cubit.retryModuleVisibility();
+      stale.complete([]);
+      await Future<void>.delayed(Duration.zero);
+      expect(cubit.state.canLaunchModule('chat'), isFalse);
+      expect(cubit.state.canLaunchModule('tasks'), isTrue);
+    },
+  );
+
   test('restores the account workspace after visibility settles', () async {
     final visibilityReady = Completer<List<String>>();
     when(

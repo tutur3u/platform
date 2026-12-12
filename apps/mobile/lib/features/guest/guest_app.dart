@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/startup/launch_mode.dart';
 import 'package:mobile/core/ui/ui.dart';
+import 'package:mobile/features/assistant/local/model_transfer_inspection.dart';
 import 'package:mobile/features/guest/guest_product.dart';
 import 'package:mobile/features/guest/guest_product_page.dart';
 import 'package:mobile/features/guest/guest_store.dart';
@@ -37,6 +38,7 @@ class GuestApp extends StatelessWidget {
     required this.mode,
     required this.onAccount,
     this.open = GuestStore.open,
+    this.transfersIdle = modelTransfersIdle,
     this.save = _save,
     super.key,
   });
@@ -44,6 +46,7 @@ class GuestApp extends StatelessWidget {
   final LaunchMode mode;
   final VoidCallback onAccount;
   final Future<GuestStore> Function() open;
+  final Future<bool> Function() transfersIdle;
   final Future<void> Function(LaunchMode) save;
 
   static Future<void> _save(LaunchMode mode) => mode.save();
@@ -72,6 +75,7 @@ class _GuestHomeState extends State<_GuestHome> {
   GuestStore? _store;
   bool _busy = false;
   bool _failed = false;
+  bool _downloadsBlocked = false;
 
   @override
   void initState() {
@@ -81,8 +85,18 @@ class _GuestHomeState extends State<_GuestHome> {
 
   Future<void> _open() async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failed = false;
+      _downloadsBlocked = false;
+    });
     try {
+      final idle = await widget.app.transfersIdle();
+      if (!mounted) return;
+      if (!idle) {
+        setState(() => _downloadsBlocked = true);
+        return;
+      }
       if (widget.app.mode != LaunchMode.guest) {
         await widget.app.save(LaunchMode.guest);
       }
@@ -159,6 +173,10 @@ class _GuestHomeState extends State<_GuestHome> {
                 if (_busy)
                   const LinearProgressIndicator()
                 else ...[
+                  if (_downloadsBlocked) ...[
+                    Text(l.guestDownloads),
+                    const AppGap(12),
+                  ],
                   if (_failed) ...[Text(l.guestStorageError), const AppGap(12)],
                   if (store == null)
                     AppButton.primary(

@@ -36,6 +36,28 @@ extension OfflineMutationDispatch on OfflineMutationQueue {
     return remaining;
   }
 
+  Future<bool> _holdMailSettingsDispatch(PendingMutationRecord record) async {
+    try {
+      // Without a server receipt, a restart cannot distinguish an accepted
+      // PATCH from one that never left the device. Persist review before send.
+      final retained = await _store.updatePendingMutation(record.id, (current) {
+        if (_disposed ||
+            current.userId != _userId() ||
+            _cancelingIds.contains(current.id) ||
+            current.status != PendingMutationStatus.queued) {
+          throw StateError('Mail settings dispatch is no longer admitted');
+        }
+        return current.copyWith(status: PendingMutationStatus.conflict);
+      });
+      return retained != null &&
+          !_disposed &&
+          record.userId == _userId() &&
+          !_cancelingIds.contains(record.id);
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> _dispatchHttpMutation(PendingMutationRecord record) async {
     final borrowed = _foregroundInventoryClients[record.id];
     final api =

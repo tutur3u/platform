@@ -22,6 +22,7 @@ Future<void> queueOrSendVoid({
   OfflineMutationQueue? queue,
   ApiClient? apiClient,
   String? expectedUserId,
+  void Function()? checkScope,
 }) async {
   final mutations = queue ?? OfflineMutationQueue.instance;
   final localId = entityId ?? newLocalMutationId();
@@ -47,10 +48,12 @@ Future<void> queueOrSendVoid({
     entityId: localId,
     replaySafe: replaySafe,
     expectedUserId: expectedUserId,
+    checkScope: checkScope,
   )) {
     return;
   }
   try {
+    checkScope?.call();
     await send();
   } on ApiException catch (error) {
     if (!await mutations.enqueueAfterNetworkFailure(
@@ -63,6 +66,7 @@ Future<void> queueOrSendVoid({
       entityId: localId,
       replaySafe: replaySafe,
       expectedUserId: expectedUserId,
+      checkScope: checkScope,
     )) {
       rethrow;
     }
@@ -82,6 +86,7 @@ Future<void> queueOrSendVoid({
       entityId: localId,
       replaySafe: replaySafe,
       expectedUserId: expectedUserId,
+      checkScope: checkScope,
     );
     if (!queued) rethrow;
   }

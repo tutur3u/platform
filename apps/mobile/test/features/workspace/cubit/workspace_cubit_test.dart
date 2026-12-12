@@ -36,6 +36,9 @@ void main() {
       when(
         () => repository.getDefaultWorkspace(),
       ).thenAnswer((_) async => null);
+      when(
+        () => repository.getMobileHiddenModuleIds(any()),
+      ).thenAnswer((_) async => []);
       when(() => repository.getWorkspaceLimits()).thenThrow(Exception('skip'));
       when(
         () => repository.saveCachedWorkspaces(any()),

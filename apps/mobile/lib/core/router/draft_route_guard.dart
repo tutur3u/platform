@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 /// Tracks imperatively pushed pages, such as the Mail composer or a form, that
@@ -7,7 +9,7 @@ import 'package:flutter/widgets.dart';
 /// root or nested, is not. Application shortcuts consult this guard, rather
 /// than the focused widget, before moving the app to another destination, so a
 /// draft is protected even when focus sits outside its route.
-class DraftRouteGuard {
+class DraftRouteGuard extends ChangeNotifier {
   DraftRouteGuard._();
 
   static final instance = DraftRouteGuard._();
@@ -23,11 +25,16 @@ class DraftRouteGuard {
   void _add(Route<dynamic> route) {
     _prune();
     _routes.add(WeakReference(route));
+    // Navigator notifications can run during build. Read the live routes
+    // synchronously at admission, then refresh visible controls after build.
+    scheduleMicrotask(notifyListeners);
   }
 
   void _remove(Route<dynamic>? route) {
+    final count = _routes.length;
     _routes.removeWhere((ref) => ref.target == null || ref.target == route);
     _prune();
+    if (_routes.length != count) scheduleMicrotask(notifyListeners);
   }
 
   void _prune() => _routes.removeWhere((ref) {

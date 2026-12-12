@@ -52,6 +52,7 @@ Future<RailShell> _pump(
   WidgetTester tester, {
   CmsAccessCubit? cms,
   GlobalKey<NavigatorState>? mail,
+  WorkspaceState scope = _state,
 }) {
   useShellWindow(tester, const Size(1440, 900));
   final observer = DraftRouteGuard.instance.toObserver();
@@ -59,7 +60,7 @@ Future<RailShell> _pump(
     tester,
     mail == null ? Routes.apps : Routes.mail,
     authState: const AuthState.authenticated(_user),
-    workspaceState: _state,
+    workspaceState: scope,
     cms: cms,
     homePage: (_) => const SizedBox.shrink(),
     page: (route) => route != Routes.mail
@@ -78,6 +79,7 @@ Future<RailShell> _pump(
 
 void main() {
   useFakeSidebarPreferences();
+  setUpAll(() => registerFallbackValue(() {}));
   setUp(mockShellBackChannel);
 
   test('late creation cannot populate the next account or its cache', () async {
@@ -85,7 +87,11 @@ void main() {
     final creation = Completer<WorkspaceCreationResult>();
     when(() => repo.authenticatedUserId).thenReturn('fixture');
     when(
-      () => repo.createWorkspace('Test workspace'),
+      () => repo.createWorkspace(
+        'Test workspace',
+        expectedUserId: 'fixture',
+        checkScope: any(named: 'checkScope'),
+      ),
     ).thenAnswer((_) => creation.future);
     when(repo.clearSelectedWorkspace).thenAnswer((_) async {});
     final workspace = WorkspaceCubit(workspaceRepository: repo);
@@ -104,6 +110,43 @@ void main() {
     expect(workspace.state.isCreating, isFalse);
     verifyNever(() => repo.saveCachedWorkspaces(any()));
   });
+
+  testWidgets('unresolved workspace modules cannot launch from the sidebar', (
+    tester,
+  ) async {
+    final shell = await _pump(
+      tester,
+      scope: _state.copyWith(
+        currentWorkspace: _sandbox,
+        moduleVisibilityStatus: WorkspaceStatus.loading,
+      ),
+    );
+    expect(find.byKey(const ValueKey('sidebar-app-tasks')), findsNothing);
+    final launcher = find.byKey(const ValueKey('sidebar-app-launcher'));
+    final tabs = tester.element(launcher).read<AppTabCubit>();
+    await tester.tap(launcher);
+    await settleShell(tester);
+    expect(shell.path, Routes.apps);
+    expect(tabs.state.shouldAutoFocus, isFalse);
+    expect(tabs.state.selectedId, isNull);
+  });
+
+  testWidgets(
+    'visibility revoked before a rebuild blocks a stale sidebar row',
+    (tester) async {
+      final shell = await _pump(tester);
+      final row = find.byKey(const ValueKey('sidebar-app-tasks'));
+      final tabs = tester.element(row).read<AppTabCubit>();
+      final workspace = tester.element(row).read<WorkspaceCubit>();
+      when(() => workspace.state).thenReturn(
+        _state.copyWith(moduleVisibilityStatus: WorkspaceStatus.loading),
+      );
+      await tester.tap(row);
+      await settleShell(tester);
+      expect(shell.path, Routes.apps);
+      expect(tabs.state.selectedId, isNull);
+    },
+  );
 
   testWidgets('a disabled CMS refresh leaves Tasks launchable', (tester) async {
     final cms = _Cms();

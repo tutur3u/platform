@@ -42,11 +42,13 @@ class _Transport implements ModelTransferTransport {
   final transfer = _Transfer();
   ModelTransfer? retained;
   int starts = 0;
+  int initializations = 0;
   final entered = Completer<void>();
   bool? wifiOnly;
   Completer<void>? initialization;
   @override
   Future<void> initialize() async {
+    initializations++;
     await initialization?.future;
   }
 

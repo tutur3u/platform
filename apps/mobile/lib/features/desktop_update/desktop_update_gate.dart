@@ -5,7 +5,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile/core/cache/offline_mutation_queue.dart';
 import 'package:mobile/core/layout/layout.dart';
+import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/ui/components/app_loading_indicator.dart';
 import 'package:mobile/core/widgets/shadcn_flutter_compat.dart' as shad;
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
@@ -75,6 +77,7 @@ class DesktopUpdateGate extends StatelessWidget {
         directory: Directory('${support.path}/desktop-updates'),
       ),
       installer: DesktopInstaller(),
+      replayGuard: OfflineMutationQueue.instance.replayGuard,
       platform: Platform.operatingSystem,
       version: installed.version,
       run: _releaseRun,
@@ -295,9 +298,19 @@ class _UpdateBanner extends StatelessWidget {
             children: [
               Text(message),
               if (release != null) ...[
-                shad.PrimaryButton(
-                  onPressed: update.busy ? null : update.install,
-                  child: Text(l10n.desktopUpdateInstall),
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    DraftRouteGuard.instance,
+                    update.replayGuard,
+                    OfflineMutationQueue.instance.pending,
+                    OfflineMutationQueue.instance.syncingIds,
+                  ]),
+                  builder: (context, child) => shad.PrimaryButton(
+                    onPressed: update.busy || !update.canInstall
+                        ? null
+                        : update.install,
+                    child: Text(l10n.desktopUpdateInstall),
+                  ),
                 ),
                 shad.OutlineButton(
                   onPressed: update.busy ? null : update.toggleSchedule,

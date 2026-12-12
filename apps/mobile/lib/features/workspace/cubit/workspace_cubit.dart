@@ -45,6 +45,7 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
   int _visibilityRequest = 0;
   int _loadRequestToken = 0;
   int _selectionRevision = 0;
+  int _moduleRequest = 0;
 
   /// Loads workspaces and resolves the default workspace.
   ///
@@ -132,12 +133,13 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
       state.copyWith(
         currentWorkspace: workspace,
         hiddenModuleIds: const [],
+        moduleVisibilityStatus: WorkspaceStatus.loading,
         recentWorkspaceIds: recents,
       ),
     );
     if (_actor case final actor?) unawaited(_saveRecents(actor, _actorEpoch));
-    await _repo.saveSelectedWorkspace(workspace);
     unawaited(_loadMobileModuleFlags(workspace.id));
+    await _repo.saveSelectedWorkspace(workspace);
   }
 
   Future<void> setDefaultWorkspace(Workspace workspace) async {
@@ -157,14 +159,28 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
     File? avatarFile,
   }) async {
     final actor = _repo.authenticatedUserId;
+    if (actor == null || actor.isEmpty || (_actor != null && actor != _actor)) {
+      throw const WorkspaceCreationCancelled();
+    }
     final epoch = _actorEpoch;
-    bool current() =>
-        !isClosed && epoch == _actorEpoch && actor == _repo.authenticatedUserId;
+    void checkScope() {
+      if (isClosed ||
+          epoch != _actorEpoch ||
+          actor != _repo.authenticatedUserId) {
+        throw const WorkspaceCreationCancelled();
+      }
+    }
+
     emit(state.copyWith(isCreating: true));
 
     try {
-      final result = await _repo.createWorkspace(name, avatarFile: avatarFile);
-      if (!current()) throw const WorkspaceCreationCancelled();
+      final result = await _repo.createWorkspace(
+        name,
+        avatarFile: avatarFile,
+        expectedUserId: actor,
+        checkScope: checkScope,
+      );
+      checkScope();
 
       emit(
         state.copyWith(
@@ -173,15 +189,17 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
         ),
       );
       await _repo.saveCachedWorkspaces(state.workspaces);
-      if (!current()) throw const WorkspaceCreationCancelled();
+      checkScope();
 
       // Refresh limits after creation
       unawaited(_loadLimits());
 
       return result;
-    } on Exception {
-      if (!current()) throw const WorkspaceCreationCancelled();
-      emit(state.copyWith(isCreating: false));
+    } on Object {
+      if (!isClosed && epoch == _actorEpoch) {
+        emit(state.copyWith(isCreating: false));
+      }
+      checkScope();
       rethrow;
     }
   }
@@ -299,21 +317,44 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
       emptyMembershipConfirmed: includeServerDefault && workspaces.isEmpty,
       currentWorkspace: current,
       defaultWorkspace: defaultWorkspace,
-      hiddenModuleIds: hiddenModuleIds,
+      hiddenModuleIds: hiddenModuleIds ?? const [],
+      moduleVisibilityStatus: hiddenModuleIds == null
+          ? WorkspaceStatus.error
+          : WorkspaceStatus.loaded,
       error: null,
     );
   }
 
+  Future<void> retryModuleVisibility() async {
+    final wsId = state.currentWorkspace?.id;
+    if (wsId == null || state.moduleVisibilityStatus != WorkspaceStatus.error) {
+      return;
+    }
+    emit(state.copyWith(moduleVisibilityStatus: WorkspaceStatus.loading));
+    await _loadMobileModuleFlags(wsId);
+  }
+
   Future<void> _loadMobileModuleFlags(String wsId) async {
     final actor = _actor;
+    final epoch = _actorEpoch;
+    final request = ++_moduleRequest;
     final hiddenModuleIds = await _getMobileHiddenModuleIds(wsId);
     if (isClosed ||
+        epoch != _actorEpoch ||
+        request != _moduleRequest ||
         _actor != actor ||
         _repo.authenticatedUserId != actor ||
         state.currentWorkspace?.id != wsId) {
       return;
     }
-    emit(state.copyWith(hiddenModuleIds: hiddenModuleIds));
+    emit(
+      state.copyWith(
+        hiddenModuleIds: hiddenModuleIds ?? const [],
+        moduleVisibilityStatus: hiddenModuleIds == null
+            ? WorkspaceStatus.error
+            : WorkspaceStatus.loaded,
+      ),
+    );
   }
 
   bool _isCurrentLoad(int requestToken) {
@@ -340,6 +381,7 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
     return resolvedState.copyWith(
       currentWorkspace: selectedWorkspace,
       hiddenModuleIds: state.hiddenModuleIds,
+      moduleVisibilityStatus: state.moduleVisibilityStatus,
     );
   }
 
@@ -420,9 +462,10 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
         currentWorkspace: current,
         visibilityStatus: WorkspaceStatus.loaded,
         visibilityResolved: true,
-        hiddenModuleIds: current?.id == state.currentWorkspace?.id
-            ? state.hiddenModuleIds
-            : const [],
+        hiddenModuleIds: scopeChanged ? const [] : state.hiddenModuleIds,
+        moduleVisibilityStatus: scopeChanged
+            ? WorkspaceStatus.loading
+            : state.moduleVisibilityStatus,
         visibilityError: null,
       ),
     );
@@ -511,17 +554,22 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
       _applyHidden(rollback.toList());
       await _persistVisibility(actor, epoch);
       if (!_mutationCurrent(actor, epoch)) return;
-      emit(
-        state.copyWith(
-          visibilityError: error.toString(),
-          currentWorkspace:
-              selectionRevision == _selectionRevision &&
-                  previousCurrent != null &&
-                  !rollback.contains(previousCurrent.id)
-              ? previousCurrent
-              : state.currentWorkspace,
-        ),
-      );
+      if (selectionRevision == _selectionRevision &&
+          previousCurrent != null &&
+          !rollback.contains(previousCurrent.id) &&
+          previousCurrent.id != state.currentWorkspace?.id) {
+        emit(
+          state.copyWith(
+            currentWorkspace: previousCurrent,
+            hiddenModuleIds: const [],
+            moduleVisibilityStatus: WorkspaceStatus.loading,
+            visibilityError: error.toString(),
+          ),
+        );
+        unawaited(_loadMobileModuleFlags(previousCurrent.id));
+      } else {
+        emit(state.copyWith(visibilityError: error.toString()));
+      }
       rethrow;
     } finally {
       if (_mutationCurrent(actor, epoch)) {
@@ -536,11 +584,11 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
     }
   }
 
-  Future<List<String>> _getMobileHiddenModuleIds(String wsId) async {
+  Future<List<String>?> _getMobileHiddenModuleIds(String wsId) async {
     try {
       return await _repo.getMobileHiddenModuleIds(wsId);
     } on Object {
-      return const [];
+      return null;
     }
   }
 }

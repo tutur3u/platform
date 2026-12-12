@@ -13,6 +13,7 @@ class WorkspaceState extends Equatable {
     this.currentWorkspace,
     this.defaultWorkspace,
     this.hiddenModuleIds = const [],
+    this.moduleVisibilityStatus = WorkspaceStatus.loaded,
     this.limits,
     this.error,
     this.isCreating = false,
@@ -54,6 +55,11 @@ class WorkspaceState extends Equatable {
   final Workspace? currentWorkspace;
   final Workspace? defaultWorkspace;
   final List<String> hiddenModuleIds;
+  final WorkspaceStatus moduleVisibilityStatus;
+  bool get moduleVisibilityResolved =>
+      moduleVisibilityStatus == WorkspaceStatus.loaded;
+  bool canLaunchModule(String id) =>
+      hasWorkspace && moduleVisibilityResolved && !hiddenModuleIds.contains(id);
   final WorkspaceLimits? limits;
   final String? error;
   final bool isCreating;
@@ -75,6 +81,7 @@ class WorkspaceState extends Equatable {
     Object? currentWorkspace = _sentinel,
     Object? defaultWorkspace = _sentinel,
     List<String>? hiddenModuleIds,
+    WorkspaceStatus? moduleVisibilityStatus,
     Object? limits = _sentinel,
     Object? error = _sentinel,
     bool? isCreating,
@@ -103,6 +110,8 @@ class WorkspaceState extends Equatable {
         ? this.defaultWorkspace
         : defaultWorkspace as Workspace?,
     hiddenModuleIds: hiddenModuleIds ?? this.hiddenModuleIds,
+    moduleVisibilityStatus:
+        moduleVisibilityStatus ?? this.moduleVisibilityStatus,
     limits: limits == _sentinel ? this.limits : limits as WorkspaceLimits?,
     error: error == _sentinel ? this.error : error as String?,
     isCreating: isCreating ?? this.isCreating,
@@ -122,6 +131,7 @@ class WorkspaceState extends Equatable {
     currentWorkspace,
     defaultWorkspace,
     hiddenModuleIds,
+    moduleVisibilityStatus,
     limits,
     error,
     isCreating,

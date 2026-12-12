@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile/features/assistant/local/assistant_local_model.dart';
 import 'package:mobile/features/assistant/local/assistant_model_download_failure.dart';
 import 'package:mobile/features/assistant/local/assistant_model_transfer.dart';
+import 'package:mobile/features/assistant/local/model_transfer_inspection.dart';
 import 'package:path_provider/path_provider.dart';
 
 enum ModelDownloadPhase {
@@ -45,6 +46,7 @@ class AssistantModelDownloads {
     required ModelTransferTransport transport,
     required Future<Directory> Function() directory,
     this.models = assistantLocalModels,
+    this.transfersIdle = modelTransfersIdle,
     this.budgetBytes = 1024 * 1024 * 1024,
   }) : _transport = transport,
        _directory = directory;
@@ -59,6 +61,7 @@ class AssistantModelDownloads {
   final Future<Directory> Function() _directory;
   final List<AssistantLocalModel> models;
   final int budgetBytes;
+  final Future<bool> Function() transfersIdle;
   final state = ValueNotifier<ModelDownloadState?>(null);
   Future<void>? _initialization;
   Future<File>? _job;
@@ -70,8 +73,11 @@ class AssistantModelDownloads {
   /// Native downloads can outlive the account process. Check restored jobs
   /// first, then reserve admission synchronously before persisting the mode.
   Future<bool> prepareOfflineLaunch(Future<void> Function() persist) async {
-    await initialize();
     if (busy) return false;
+    final recovery = _initialization;
+    if (recovery != null) await recovery;
+    final idle = await transfersIdle();
+    if (!idle || busy || recovery != _initialization) return false;
     _offlineLaunch = true;
     await persist();
     return true;
@@ -86,6 +92,7 @@ class AssistantModelDownloads {
   });
 
   Future<void> _initialize() async {
+    if (_offlineLaunch) return;
     await _transport.initialize();
     for (final model in models) {
       if (model.requiresLicensedImport) continue;

@@ -8,16 +8,18 @@ import 'package:mobile/features/desktop_update/desktop_update_repository.dart';
 class DesktopInstaller {
   Future<void> install(
     DesktopRelease release,
-    DesktopUpdateRepository repository,
-  ) async {
+    DesktopUpdateRepository repository, {
+    required void Function() checkHandoff,
+  }) async {
     if (!await repository.verified(release)) {
       throw const FormatException('Update integrity check failed');
     }
+    checkHandoff();
     final file = repository.package(release);
     if (Platform.isMacOS) {
-      await installMacosDesktopUpdate(file);
+      await installMacosDesktopUpdate(file, checkHandoff: checkHandoff);
     } else if (Platform.isWindows) {
-      await _installWindows(file, release.digest);
+      await _installWindows(file, release.digest, checkHandoff);
     } else if (Platform.isLinux) {
       // The root-owned helper stages and rechecks bytes after authorization.
       final result = await Process.run('/usr/bin/pkexec', [
@@ -30,6 +32,7 @@ class DesktopInstaller {
       }
       final helper = File('${file.parent.path}/relaunch.sh');
       await helper.writeAsString(_linuxScript, flush: true);
+      checkHandoff();
       await Process.start('/bin/sh', [
         helper.path,
         '$pid',
@@ -79,8 +82,13 @@ class DesktopInstaller {
     return script;
   }
 
-  Future<void> _installWindows(File file, String digest) async {
+  Future<void> _installWindows(
+    File file,
+    String digest,
+    void Function() checkHandoff,
+  ) async {
     final script = await _verifyWindows(file, digest);
+    checkHandoff();
     await Process.start('powershell.exe', [
       '-NoProfile',
       '-NonInteractive',

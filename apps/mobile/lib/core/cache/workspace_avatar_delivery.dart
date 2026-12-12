@@ -15,8 +15,10 @@ Future<void> deliverWorkspaceAvatar({
   required String filename,
   required String contentType,
   required String encodedBytes,
+  void Function()? checkScope,
 }) async {
   final optimized = await optimizeProfileMediaBytes(base64Decode(encodedBytes));
+  checkScope?.call();
   final signed = await api.postJson(
     WorkspaceEndpoints.avatarUploadUrl(workspaceId),
     {'filename': optimized.filename},
@@ -30,6 +32,7 @@ Future<void> deliverWorkspaceAvatar({
       statusCode: 0,
     );
   }
+  checkScope?.call();
   late http.Response uploaded;
   try {
     uploaded = await httpClient
@@ -59,6 +62,7 @@ Future<void> deliverWorkspaceAvatar({
       statusCode: uploaded.statusCode,
     );
   }
+  checkScope?.call();
   await api.patchJson(WorkspaceEndpoints.avatar(workspaceId), {
     'filePath': filePath,
   });

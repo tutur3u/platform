@@ -79,6 +79,25 @@ void main() {
     },
   );
 
+  test(
+    'offline scheduling checks recovery without initializing the downloader',
+    () async {
+      final inspection = AssistantModelDownloads(
+        transport: transport,
+        directory: () async => directory,
+        transfersIdle: () async => false,
+      );
+      expect(
+        await inspection.prepareOfflineLaunch(
+          () async => fail('recoverable job'),
+        ),
+        isFalse,
+      );
+      expect(transport.starts, 0);
+      expect(transport.initializations, 0);
+    },
+  );
+
   test('a native transfer blocks scheduling an offline launch', () async {
     final result = downloads.download(model, wifiOnly: true);
     await entered();

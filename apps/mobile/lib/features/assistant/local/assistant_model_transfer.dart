@@ -47,7 +47,7 @@ abstract interface class ModelTransferTransport {
 }
 
 class NativeModelTransferTransport implements ModelTransferTransport {
-  final _downloader = FileDownloader.scoped('mira-public-models');
+  late final _downloader = FileDownloader.scoped('mira-public-models');
   static String taskId(AssistantLocalModel model) =>
       'mira-${model.id}-${model.sha256}';
 
