@@ -429,6 +429,27 @@ describe('load ordering', () => {
     state = observeShellDecision(state, A, true, at(2));
     expect(state.applied).toBe(true);
   });
+
+  it('refreshes an older workspace at capacity, then evicts the oldest remaining one', () => {
+    let state = INITIAL_SHELL_DECISION;
+    for (let i = 0; i < MAX_RECORDS; i++)
+      state = observeShellDecision(state, `actor-1:ws-${i}`, null, at(i + 1));
+
+    // Revisiting ws-0 moves it to the newest place without evicting anything.
+    state = observeShellDecision(state, 'actor-1:ws-0', true, at(100));
+    expect(Object.keys(state.records)).toHaveLength(MAX_RECORDS);
+    expect(Object.keys(state.records).at(-1)).toBe('actor-1:ws-0');
+    expect(state.evictedOrder).toBe(Number.NEGATIVE_INFINITY);
+
+    // A new workspace evicts ws-1; the floor comes from ws-1 alone.
+    state = observeShellDecision(state, A, null, at(101));
+    expect(Object.keys(state.records)).toHaveLength(MAX_RECORDS);
+    expect(Object.keys(state.records).at(-1)).toBe(A);
+    expect(state.records['actor-1:ws-0']?.latest).toBe(true);
+    expect(state.records['actor-1:ws-1']).toBeUndefined();
+    expect(state.records['actor-1:ws-2']).toBeDefined();
+    expect(state.evictedOrder).toBe(2);
+  });
 });
 
 describe('useAppliedNavigationShell', () => {

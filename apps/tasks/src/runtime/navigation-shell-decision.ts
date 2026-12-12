@@ -144,19 +144,16 @@ export function observeShellDecision(
   const applied = switched || !state.taskOpen ? record.latest : state.applied;
   if (!switched && record === known && applied === state.applied) return state;
   const { [key]: _previous, ...others } = state.records;
-  const keys = Object.keys(others);
-  const evicted = keys.slice(0, Math.max(0, keys.length - (MAX_RECORDS - 1)));
-  const kept = keys.slice(evicted.length);
+  const pairs = Object.entries(others);
+  const evicted = pairs.slice(0, Math.max(0, pairs.length - (MAX_RECORDS - 1)));
+  const kept = pairs.slice(evicted.length);
   return {
     key,
     applied,
     taskOpen: state.taskOpen,
-    records: {
-      ...Object.fromEntries(kept.map((other) => [other, others[other]])),
-      [key]: record,
-    },
+    records: { ...Object.fromEntries(kept), [key]: record },
     evictedOrder: evicted.reduce(
-      (newest, other) => Math.max(newest, others[other]?.seenOrder ?? newest),
+      (newest, [, other]) => Math.max(newest, other.seenOrder),
       state.evictedOrder
     ),
   };
