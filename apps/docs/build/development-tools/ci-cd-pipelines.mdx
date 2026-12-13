@@ -109,6 +109,10 @@ Compare the sorted concatenation of all four lists, excluding the count headers,
 with the sorted unsharded `--list` output. Keep duplicates in this comparison.
 Omit `--list` to execute a shard or omit both flags to run the complete suite.
 
+The runner keeps `GITHUB_OUTPUT` out of the test processes so workflow
+fixtures cannot append their own outputs to the shard receipt. Fixtures
+that exercise step output should supply a private temporary file.
+
 The stable `Root script tests (24)` check requires a successful matrix and
 four indexed success outputs with the same SHA-256 digest of the complete
 ordered plan. Failure in one shard leaves its peers running for diagnostics.

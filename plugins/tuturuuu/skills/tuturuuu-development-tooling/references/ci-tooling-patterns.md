@@ -335,7 +335,9 @@ retain all fresh root/shard/Rust, switchboard and stable-name failure cases.
 For hosted root scripts, compare the sorted concatenation of all four
 `scripts/run-script-tests.js --list --shard=N` inventories (N = 0 through 3)
 against unsharded discovery without deduplicating. Check each execution step
-and the matching plan receipts under `Root script tests (24)`. For a pinned
+and the matching plan receipts under `Root script tests (24)`. Give each
+shard a fresh output file and check for exactly one receipt on success
+and no output on failure. Fixture outputs must stay private. For a pinned
 pre-partition release, verify the successful full-suite step and absence
 of any root shard. Reject mixed attempts and partial plans. Time setup,
 queueing and the slowest shard separately before refreshing the long-file

@@ -211,6 +211,10 @@ function runScriptTests({
       concurrency: Math.max(1, Math.min(4, availableParallelism())),
     },
   ];
+  // Workflow fixtures can emit outputs of their own. Only this runner writes
+  // the shard receipt into the enclosing step's output file.
+  const env = { ...process.env };
+  delete env.GITHUB_OUTPUT;
   let exitCode = 0;
   for (const group of groups) {
     if (!group.files.length) continue;
@@ -222,7 +226,7 @@ function runScriptTests({
         `--test-concurrency=${group.concurrency}`,
         ...group.files,
       ],
-      { cwd: repoRoot, stdio: 'inherit' }
+      { cwd: repoRoot, env, stdio: 'inherit' }
     );
     if (result.error) throw result.error;
     if (exitCode === 0) exitCode = result.status ?? 1;

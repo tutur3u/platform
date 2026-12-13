@@ -270,6 +270,35 @@ test('hosted shards execute the canonical discovery exactly once, independent of
   );
 });
 
+test('only the runner writes to the enclosing step output', (t) => {
+  const repoRoot = createFixture(t);
+  const outputPath = path.join(repoRoot, 'step output');
+  const runner = path.join(__dirname, 'run-script-tests.js');
+  const env = { ...process.env, GITHUB_OUTPUT: outputPath };
+  delete env.NODE_TEST_CONTEXT;
+  write(
+    repoRoot,
+    'scripts/fixture.test.js',
+    `if (process.env.GITHUB_OUTPUT) {
+      require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'fixture=unexpected\\n');
+    }`
+  );
+  const source = `process.exitCode = require(${JSON.stringify(runner)}).runScriptTests({
+    repoRoot: process.cwd(), supplementalPaths: [], shard: 0,
+    outputPath: process.env.GITHUB_OUTPUT
+  })`;
+  const result = spawnSync(process.execPath, ['-e', source], {
+    cwd: repoRoot,
+    env,
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(
+    fs.readFileSync(outputPath, 'utf8'),
+    /^shard0=0-[a-f0-9]{64}\n$/u
+  );
+});
+
 test('invalid, empty, failed and interrupted shards cannot report success', (t) => {
   for (const value of ['', '-1', '4', '1/4', '01', '0x1', '1.5']) {
     assert.throws(
