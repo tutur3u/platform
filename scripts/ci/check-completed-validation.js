@@ -5,7 +5,12 @@ const unitShardJobs = [0, 1, 2, 3].map((index) => `Unit test shard (${index})`);
 const VALIDATION_JOBS = {
   'oxc-check.yaml': ['Oxfmt Format Check', 'Oxlint Lint Check'],
   'codecov.yaml': [...unitShardJobs, 'Run tests and collect coverage'],
-  'turbo-unit-tests.yaml': [...unitShardJobs, 'Unit Tests (24)'],
+  'turbo-unit-tests.yaml': [
+    ...unitShardJobs,
+    ...[0, 1, 2, 3].map((index) => `Root script shard (${index})`),
+    'Root script tests (24)',
+    'Unit Tests (24)',
+  ],
 };
 
 function isCompletedValidation(run, { repository, sha }) {

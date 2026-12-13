@@ -74,8 +74,18 @@ jobs:
       workflow_name: codecov.yaml
       check_release_only: true
 
-  root-script-tests:
-    name: Root script tests (24)
+  root-script-shards:
+    name: Root script shard (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [0, 1, 2, 3]
+    outputs:
+      shard0: ${{ steps.suite.outputs.shard0 }}
+      shard1: ${{ steps.suite.outputs.shard1 }}
+      shard2: ${{ steps.suite.outputs.shard2 }}
+      shard3: ${{ steps.suite.outputs.shard3 }}
     needs: [check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
@@ -109,8 +119,34 @@ jobs:
           ruby --version
           node -e "console.log(require.resolve('@playwright/test'))"
 
-      - name: Run complete root script suite
-        run: node scripts/run-script-tests.js
+      - name: Run root script shard
+        id: suite
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/run-script-tests.js --shard="$SHARD"
+
+  root-script-tests:
+    name: Root script tests (24)
+    needs: [check-ci, root-script-shards]
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Require all root script shards from one plan
+        shell: bash
+        env:
+          RESULT: ${{ needs.root-script-shards.result }}
+          S0: ${{ needs.root-script-shards.outputs.shard0 }}
+          S1: ${{ needs.root-script-shards.outputs.shard1 }}
+          S2: ${{ needs.root-script-shards.outputs.shard2 }}
+          S3: ${{ needs.root-script-shards.outputs.shard3 }}
+        run: |
+          set -euo pipefail
+          [[ "$RESULT" == success && "$S0" =~ ^0-([a-f0-9]{64})$ ]]
+          digest="${BASH_REMATCH[1]}"
+          [[ "$S1" == "1-$digest" && "$S2" == "2-$digest" && "$S3" == "3-$digest" ]]
 
   backend-source-qualification:
     name: Rust source qualification (1.95)

@@ -221,6 +221,34 @@ const job = (name, conclusion = 'success', steps) => ({
   conclusion,
   steps,
 });
+const rootShards = [0, 1, 2, 3].map((index) =>
+  job(`Root script shard (${index})`, 'success', [job('Run root script shard')])
+);
+
+test('each root shard needs unique successful execution in this attempt', () => {
+  const other = [
+    job('Root script tests (24)'),
+    ...[0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`)),
+  ];
+  for (const shard of rootShards) {
+    const rest = [...other, ...rootShards.filter((entry) => entry !== shard)];
+    for (const invalid of [
+      [],
+      [shard, shard],
+      [job(shard.name)],
+      [job(shard.name, 'success', [job('Run root script shard', 'skipped')])],
+      ...['failure', 'skipped', 'cancelled'].map((conclusion) => [
+        { ...shard, conclusion },
+      ]),
+    ]) {
+      assert.equal(
+        runExecuted('turbo-unit-tests.yaml', { jobs: [...rest, ...invalid] }),
+        false
+      );
+    }
+  }
+});
+
 test('a green run counts only when its checks executed', () => {
   const ran = [
     job('Type Check', 'success', [
@@ -241,13 +269,14 @@ test('a green run counts only when its checks executed', () => {
   const shards = [0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`));
   assert.equal(
     runExecuted('turbo-unit-tests.yaml', {
-      jobs: [...shards, job('Root script tests (24)')],
+      jobs: [...shards, ...rootShards, job('Root script tests (24)')],
     }),
     true
   );
   assert.equal(
     runExecuted('turbo-unit-tests.yaml', {
       jobs: [
+        ...rootShards,
         ...shards.slice(1),
         job('Unit test shard (0)', 'skipped'),
         job('Root script tests (24)'),
@@ -255,7 +284,10 @@ test('a green run counts only when its checks executed', () => {
     }),
     false
   );
-  assert.equal(runExecuted('turbo-unit-tests.yaml', { jobs: shards }), false);
+  assert.equal(
+    runExecuted('turbo-unit-tests.yaml', { jobs: [...shards, ...rootShards] }),
+    false
+  );
   assert.equal(
     runExecuted('oxc-check.yaml', {
       jobs: [job('Oxlint Lint Check'), job('Oxfmt Format Check')],
@@ -352,6 +384,7 @@ const executedJobs = {
   ],
   'turbo-unit-tests.yaml': [
     job('Root script tests (24)'),
+    ...rootShards,
     ...[0, 1, 2, 3].map((n) => job(`Unit test shard (${n})`)),
   ],
   'oxc-check.yaml': [job('Oxlint Lint Check'), job('Oxfmt Format Check')],

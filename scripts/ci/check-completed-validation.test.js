@@ -27,6 +27,8 @@ const run = {
 };
 const unitNames = [
   ...Array.from({ length: 4 }, (_, i) => `Unit test shard (${i})`),
+  ...Array.from({ length: 4 }, (_, i) => `Root script shard (${i})`),
+  'Root script tests (24)',
   'Unit Tests (24)',
 ];
 function fixture({ candidate = run, jobs, current = candidate } = {}) {
@@ -117,7 +119,7 @@ test('missing/duplicate job or unfinished aggregate is not proof', async () => {
     conclusion: 'success',
   }));
   for (const invalid of [
-    jobs.slice(1),
+    ...jobs.map((item) => jobs.filter((other) => other !== item)),
     [...jobs, jobs[0]],
     [...jobs.slice(0, -1), { ...jobs.at(-1), status: 'queued' }],
   ]) {

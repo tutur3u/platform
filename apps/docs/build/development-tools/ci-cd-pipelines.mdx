@@ -85,29 +85,32 @@ are supplied only to trusted main or production runs, never untrusted PRs.
 
 ## Hosted root script qualification
 
-The `Test` workflow runs the complete selection exported by
-`scripts/run-script-tests.js` in a separate `Root script tests (24)` job on the
-exact checkout. The runner executes files whose assertions depend on a real
-subprocess deadline serially first (`TIMING_SENSITIVE_TESTS` in
-`scripts/run-script-tests.js`), then runs the remaining files in parallel with up to
-four workers. Deadlines are not raised without measured p95 evidence in the commit.
-The existing paused-runtime discovery policy remains unchanged. No shell glob or
-subset replaces the canonical selection. The job uses Node's default reporter; it
-no longer passes `--test-reporter=tap`.
+The `Test` workflow splits the full `scripts/run-script-tests.js` discovery
+across four hosted jobs named `Root script shard (0)` through `(3)`. Each checks
+out the exact SHA with full history, checks runner policy, installs frozen
+dependencies, verifies Ruby and Playwright, and uses the Web `NODE_PATH`.
+The jobs need no application secrets, browser install or workspace build.
 
-The job installs the frozen dependencies with the existing Bun setup, verifies
-Ruby and `@playwright/test` resolution, and exposes the owning Web dependency
-location through `NODE_PATH`. It needs no application secrets, browser install,
-workspace build, deployment, or production action. The unit-test aggregation
-requires successful package shards or verified duplicate package evidence, and
-always requires the fresh root script job to succeed when checks are relevant.
+Each runner assigns the longest estimated files first to the least loaded
+shard, breaking ties deterministically. Timing hints only affect placement.
+New files get a one-second estimate. Each shard runs its deadline-sensitive
+files serially before starting up to four parallel workers. A serial second
+therefore counts as four worker-seconds. Keep the paused-runtime exclusions,
+default reporter and existing deadlines. Require measured p95 evidence before
+raising a deadline.
 
-Configuration and release-relevance gates still apply. The root script job does
-not reuse the package-shard duplicate-validation result. A skipped job or green
-package shards do not prove root script qualification: require the exact-head
-job, prerequisite results, complete discovery count, and full test runner summary.
-Historical failures remain unresolved until their actual cases pass on the
-qualified source; do not infer a fix from a different branch's test bytes.
+Use `node scripts/run-script-tests.js --list --shard=0` to inspect one shard.
+Compare the sorted concatenation of all four lists, excluding the count headers,
+with the sorted unsharded `--list` output. Keep duplicates in this comparison.
+Omit `--list` to execute a shard or omit both flags to run the complete suite.
+
+The stable `Root script tests (24)` check requires a successful matrix and
+four indexed success outputs with the same SHA-256 digest of the complete
+ordered plan. Failure in one shard leaves its peers running for diagnostics.
+The unit summary requires fresh root success even on admitted documentation
+changes. For release evidence, verify the aggregate and each shard's
+`Run root script shard` step in the same attempt. A partial rerun that lacks
+any of those jobs cannot establish complete release evidence.
 
 ## Hosted Rust source qualification
 

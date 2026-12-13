@@ -7,6 +7,8 @@ const test = require('node:test');
 
 const {
   discoverScriptTests,
+  main,
+  planScriptShards,
   runScriptTests,
 } = require('./run-script-tests.js');
 
@@ -216,4 +218,80 @@ test('missing-root subprocesses exit nonzero and name the root', (t) => {
 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /missing-child-root/);
+});
+
+test('hosted shards execute the canonical discovery exactly once, independent of input order', (t) => {
+  const all = discoverScriptTests();
+  const plan = planScriptShards(all);
+  assert.deepEqual(plan, planScriptShards([...all].reverse()));
+  assert.equal(plan.length, 4);
+  const outputPath = path.join(createFixture(t), 'receipts');
+  const serial = new Set();
+  runScriptTests({
+    spawnImpl(_command, args) {
+      if (serial.size === 0) {
+        assert.equal(args[2], '--test-concurrency=1');
+        for (const file of args.slice(3)) serial.add(file);
+      }
+      return { status: 0 };
+    },
+  });
+  assert.ok(serial.has('scripts/ci/production-publication-policy.test.js'));
+  const executed = [];
+  for (const [shard, expected] of plan.entries()) {
+    const selected = [];
+    const code = runScriptTests({
+      shard,
+      outputPath,
+      spawnImpl(_command, args) {
+        const files = args.slice(3);
+        if (files.some((file) => serial.has(file))) {
+          assert.equal(selected.length, 0);
+          assert.equal(args[2], '--test-concurrency=1');
+          assert.ok(files.every((file) => serial.has(file)));
+        }
+        selected.push(...files);
+        return { status: 0 };
+      },
+    });
+    assert.equal(code, 0);
+    assert.ok(selected.length);
+    assert.deepEqual(selected.sort(), [...expected].sort());
+    executed.push(...selected);
+  }
+  assert.deepEqual(executed.sort(), [...all].sort());
+  const receipts = fs.readFileSync(outputPath, 'utf8').trim().split('\n');
+  assert.equal(receipts.length, 4);
+  const digest = receipts[0].split('-')[1];
+  assert.match(digest, /^[a-f0-9]{64}$/u);
+  assert.deepEqual(
+    receipts,
+    [0, 1, 2, 3].map((n) => `shard${n}=${n}-${digest}`)
+  );
+});
+
+test('invalid, empty, failed and interrupted shards cannot report success', (t) => {
+  for (const value of ['', '-1', '4', '1/4', '01', '0x1', '1.5']) {
+    assert.throws(
+      () => main([`--shard=${value}`, '--list']),
+      /Unknown argument/
+    );
+  }
+  assert.throws(() => main(['--shard=0', '--shard=1']), /Unknown argument/);
+  const repoRoot = createFixture(t);
+  write(repoRoot, 'scripts/one.test.js');
+  const outputPath = path.join(repoRoot, 'receipt');
+  const options = { repoRoot, supplementalPaths: [], outputPath };
+  assert.throws(() => runScriptTests({ ...options, shard: 1 }), /empty/);
+  for (const status of [null, 7]) {
+    assert.equal(
+      runScriptTests({
+        ...options,
+        shard: 0,
+        spawnImpl: () => ({ status }),
+      }),
+      status ?? 1
+    );
+  }
+  assert.equal(fs.existsSync(outputPath), false);
 });

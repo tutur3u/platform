@@ -332,6 +332,13 @@ changing this gate. Classifier tests alone miss existing summary contracts. Test
 every applicable summary shell step with explicit classification fixtures;
 retain all fresh root/shard/Rust, switchboard and stable-name failure cases.
 
+For hosted root scripts, compare the sorted concatenation of all four
+`scripts/run-script-tests.js --list --shard=N` inventories (N = 0 through 3)
+against unsharded discovery without deduplicating. Check each execution step
+and the matching plan receipts under `Root script tests (24)`. Time setup,
+queueing and the slowest shard separately before refreshing the long-file
+weights. See [hosted root qualification](../../../../../apps/docs/build/development-tools/ci-cd-pipelines.mdx#hosted-root-script-qualification).
+
 Self-hosted PR routing is default-off and limited to same-repository, non-bot `pull_request` jobs without secrets, installing with a frozen lockfile and no lifecycle scripts, with isolated state and an always-run workspace wipe. See [GitHub Actions Runbook: PR runner pool, variable, canary and kill switch](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/devops/github-actions-runbook.mdx#pr-runner-pool-variable-canary-and-kill-switch) in the private `tutur3u/internal-docs` repository. When inventorying action steps, JavaScript actions have no `runs.steps`.
 
 Mobile PR selection lives in [`scripts/ci/mobile-build-selection.ts`](../../../../../scripts/ci/mobile-build-selection.ts), called by the

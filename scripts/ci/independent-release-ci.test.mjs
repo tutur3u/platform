@@ -34,6 +34,10 @@ const jobs = [
     ...job('Type Check'),
     steps: [job('Run type check')],
   },
+  ...[0, 1, 2, 3].map((index) => ({
+    ...job(`Root script shard (${index})`),
+    steps: [job('Run root script shard')],
+  })),
   ...[
     'Root script tests (24)',
     coverage,

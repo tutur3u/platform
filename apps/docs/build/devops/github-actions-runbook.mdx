@@ -611,7 +611,9 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
 
 ### Core workflow layout
 
-- **Test** keeps four hosted unit contexts and the root script gate. Workspace
+- **Test** keeps four hosted unit contexts and the root script gate.
+  Four [root script shards](/build/development-tools/ci-cd-pipelines#hosted-root-script-qualification)
+  feed the stable `Root script tests (24)` check. Workspace
   weights come from Vitest durations, with a file-count estimate for new
   workspaces. Each worker also runs one duration-balanced Vitest Meet Core
   partition. Vitest discovers the test files, and the timing snapshot only
@@ -684,7 +686,7 @@ workflow's full Turbo scope.
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.
-The required Test root-script job checks the runner routes with
+Each Test root script shard checks the runner routes with
 `scripts/ci/self-hosted-policy.js`.
 
 ## Calendar owning-suite timings

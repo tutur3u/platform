@@ -159,9 +159,17 @@ const executionEvidence = {
     [
       'Root script tests (24)',
       ...[0, 1, 2, 3].map((n) => `Unit test shard (${n})`),
-    ].every((name) =>
-      jobs.some((job) => job.name === name && job.conclusion === 'success')
-    ),
+      ...[0, 1, 2, 3].map((n) => `Root script shard (${n})`),
+    ].every((name) => {
+      const matches = jobs.filter((job) => job.name === name);
+      if (matches.length !== 1 || matches[0].conclusion !== 'success')
+        return false;
+      if (!name.startsWith('Root script shard')) return true;
+      return matches[0].steps?.some(
+        (step) =>
+          step.name === 'Run root script shard' && step.conclusion === 'success'
+      );
+    }),
   'oxc-check.yaml': (jobs) =>
     ['Oxlint Lint Check', 'Oxfmt Format Check'].every((name) =>
       jobs.some((job) => job.name === name && job.conclusion === 'success')

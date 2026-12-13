@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const { availableParallelism } = require('node:os');
 const path = require('node:path');
@@ -147,13 +148,51 @@ function discoverScriptTests({
   return files;
 }
 
+// Approximate hosted seconds for the long tail in Test run 49057616294.
+// These are scheduling hints only. Discovery owns membership, including new files.
+const HOSTED_SECONDS = new Map([
+  ['scripts/ci/production-publication-policy.test.js', 57],
+  ['scripts/ci/cf-worker-settings-cli.test.mjs', 23],
+  ['scripts/ci/normalize-release-notes.test.js', 11],
+  ['scripts/ci/sql-grant-guard.test.js', 48],
+  ['scripts/ci/wave1-native-history-baseline.test.mjs', 45],
+  ['scripts/ci/sql-grant-inherited-acl.test.js', 30],
+  ['scripts/ci/tasks-release-fence.test.mjs', 34],
+  ['scripts/ci/satellite-upload-gate.test.mjs', 27],
+  ['scripts/ci/security-definer-acl.test.js', 19],
+  ['scripts/check-staging-hosts.test.js', 18],
+  ['scripts/ci/e2e-result-plan.test.js', 17],
+]);
+
+function planScriptShards(files) {
+  const shards = Array.from({ length: 4 }, () => ({ files: [], load: 0 }));
+  // A serial second occupies the whole runner. Start the longest parallel
+  // files first so a late 45-second test cannot strand three idle workers.
+  const cost = (file) =>
+    (HOSTED_SECONDS.get(file) ?? 1) *
+    (TIMING_SENSITIVE_TESTS.has(file) ? 4 : 1);
+  // Use code-unit order for equal weights across different runner locales.
+  const ranked = [...files].sort().sort((a, b) => cost(b) - cost(a));
+  for (const file of ranked) {
+    const target = shards.reduce((a, b) => (a.load <= b.load ? a : b));
+    target.files.push(file);
+    target.load += cost(file);
+  }
+  return shards.map((shard) => shard.files);
+}
+
 function runScriptTests({
   repoRoot = path.resolve(__dirname, '..'),
   listOnly = false,
   spawnImpl = spawnSync,
+  shard,
+  outputPath,
   ...discoveryOptions
 } = {}) {
-  const files = discoverScriptTests({ repoRoot, ...discoveryOptions });
+  const all = discoverScriptTests({ repoRoot, ...discoveryOptions });
+  const plan = shard === undefined ? undefined : planScriptShards(all);
+  const files = plan ? plan[shard] : all;
+  if (!files?.length) throw new Error('Invalid or empty script-test shard');
   console.log(`Discovered ${files.length} script test files.`);
 
   if (listOnly) {
@@ -188,15 +227,25 @@ function runScriptTests({
     if (result.error) throw result.error;
     if (exitCode === 0) exitCode = result.status ?? 1;
   }
+  if (plan && exitCode === 0 && outputPath) {
+    const digest = createHash('sha256')
+      .update(JSON.stringify(plan))
+      .digest('hex');
+    fs.appendFileSync(outputPath, `shard${shard}=${shard}-${digest}\n`);
+  }
   return exitCode;
 }
 
 function main(argv = process.argv.slice(2)) {
-  const unknownArguments = argv.filter((argument) => argument !== '--list');
-  if (unknownArguments.length > 0) {
-    throw new Error(`Unknown argument: ${unknownArguments[0]}`);
+  const args = argv.filter((argument) => argument !== '--list');
+  if (args.length > 1 || (args.length && !/^--shard=[0-3]$/u.test(args[0]))) {
+    throw new Error(`Unknown argument: ${args.join(' ')}`);
   }
-  return runScriptTests({ listOnly: argv.includes('--list') });
+  return runScriptTests({
+    listOnly: argv.includes('--list'),
+    shard: args.length ? Number(args[0].at(-1)) : undefined,
+    outputPath: process.env.GITHUB_OUTPUT,
+  });
 }
 
 if (require.main === module) {
@@ -215,5 +264,6 @@ module.exports = {
   discoverScriptTests,
   isScriptTest,
   main,
+  planScriptShards,
   runScriptTests,
 };

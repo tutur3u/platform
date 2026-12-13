@@ -158,7 +158,10 @@ const scope = (codeOutput, results = {}) => ({
 
 test('root script tests run for every admitted diff and their failures reach the unit summary', () => {
   const root = workflow.jobs['root-script-tests'];
-  assert.deepEqual(root.needs, ['check-ci']);
+  const shards = workflow.jobs['root-script-shards'];
+  assert.deepEqual(shards.needs, ['check-ci']);
+  assert.deepEqual(root.needs, ['check-ci', 'root-script-shards']);
+  assert.equal(root.name, 'Root script tests (24)');
   const summary = workflow.jobs.build;
   assert.ok(summary.needs.includes('root-script-tests'));
   const required = summary.steps.find((step) => step.env?.ROOT_SCRIPT_RESULT);
@@ -168,12 +171,16 @@ test('root script tests run for every admitted diff and their failures reach the
     'root script success is always required'
   );
   for (const codeOutput of ['false', 'true', '', 'garbage']) {
-    const admitted = scope(codeOutput);
-    assert.equal(evaluateExpression(root.if, admitted), true, codeOutput);
-    admitted.github.event.pull_request.labels = [];
-    assert.equal(evaluateExpression(root.if, admitted), false, codeOutput);
-    admitted.github.event_name = 'push';
-    assert.equal(evaluateExpression(root.if, admitted), true, codeOutput);
+    for (const job of [shards, root]) {
+      const admitted = scope(codeOutput);
+      assert.equal(evaluateExpression(job.if, admitted), true, codeOutput);
+      admitted.github.event.pull_request.labels = [];
+      assert.equal(evaluateExpression(job.if, admitted), false, codeOutput);
+      admitted.github.event_name = 'push';
+      assert.equal(evaluateExpression(job.if, admitted), true, codeOutput);
+      admitted.needs['check-ci'].outputs.run_checks = 'false';
+      assert.equal(evaluateExpression(job.if, admitted), false);
+    }
   }
   assert.equal(
     spawnSync('bash', ['-e', '-c', required.run], {
@@ -337,8 +344,53 @@ test('complete summaries accept only proven docs skips and always require fresh 
 });
 
 test('root script ratchets receive complete parent history', () => {
-  const checkout = workflow.jobs['root-script-tests'].steps.find((step) =>
+  const checkout = workflow.jobs['root-script-shards'].steps.find((step) =>
     step.uses?.startsWith('actions/checkout@')
   );
   assert.equal(checkout.with['fetch-depth'], 0);
+});
+
+test('the hosted root gate requires four matching successful receipts', () => {
+  const shards = workflow.jobs['root-script-shards'];
+  assert.equal(shards.name, 'Root script shard (${{ matrix.shard }})');
+  assert.deepEqual(shards.strategy.matrix, { shard: [0, 1, 2, 3] });
+  assert.equal(shards.strategy['fail-fast'], false);
+  assert.equal(shards.strategy['max-parallel'], 4);
+  assert.equal(shards['runs-on'], 'ubuntu-latest');
+  assert.deepEqual(shards.permissions, { contents: 'read' });
+  const suite = shards.steps.find((step) => step.id === 'suite');
+  assert.equal(suite.name, 'Run root script shard');
+  assert.equal(suite.env.SHARD, '${{ matrix.shard }}');
+  assert.equal(suite.run, 'node scripts/run-script-tests.js --shard="$SHARD"');
+  const gate = workflow.jobs['root-script-tests'].steps[0];
+  assert.equal(gate.env.RESULT, '${{ needs.root-script-shards.result }}');
+  const digest = 'a'.repeat(64);
+  const env = { RESULT: 'success' };
+  for (const n of shards.strategy.matrix.shard) {
+    assert.equal(
+      shards.outputs[`shard${n}`],
+      `\${{ steps.suite.outputs.shard${n} }}`
+    );
+    assert.equal(
+      gate.env[`S${n}`],
+      `\${{ needs.root-script-shards.outputs.shard${n} }}`
+    );
+    env[`S${n}`] = `${n}-${digest}`;
+  }
+  const run = (extra) =>
+    spawnSync('bash', ['-c', gate.run], { env: { ...env, ...extra } }).status;
+  assert.equal(run({}), 0);
+  for (const RESULT of ['failure', 'cancelled', 'skipped', '']) {
+    assert.notEqual(run({ RESULT }), 0);
+  }
+  for (const n of shards.strategy.matrix.shard) {
+    for (const value of [
+      '',
+      'bad',
+      `${n}-${'b'.repeat(64)}`,
+      `${(n + 1) % 4}-${digest}`,
+    ]) {
+      assert.notEqual(run({ [`S${n}`]: value }), 0);
+    }
+  }
 });
