@@ -1,7 +1,7 @@
 ---
 title: "Web vinext Workers"
 description: "apps/web built with vinext on Vite+ as route-family Cloudflare Workers: families, build, checks, bindings and known gaps."
-updatedAt: "2026-12-09"
+updatedAt: "2026-12-13"
 audience: developers
 ---
 
@@ -259,15 +259,17 @@ readback. Otherwise it fails closed as `upload-retry-blocked` or
 environment token scope is the authorization boundary.
 
 Wrangler inherits secret bindings from the most recently uploaded version.
-For Workers with retained secrets, the publisher accepts an inactive latest
-version only if it immediately followed the serving upload and the provider's
-deployment history records that exact version at 0% under the same run and
-full build SHA as the active rollback. If a promotion intervened, it must
+For Workers with retained secrets, a recorded rollback proves the inactive
+latest version when it immediately followed the serving upload and the
+provider's deployment history records that exact version at 0% under the
+same run and full build SHA as the active rollback. If a promotion intervened, it must
 record 100% on that same candidate under the same run and SHA. A run that
 stopped while uploading leaves no deployment history, so its own
 `web-vinext-publish-receipt` is the proof instead. The publisher reads failed
-receipts from the last ten completed publish runs on main and checks each
-artifact digest. It accepts the inactive version only if all of these hold:
+receipts from the last ten completed publish runs on main. Only failed
+first attempts of this repository's publish workflow qualify. The artifact
+digest and receipt run identity must match. For a single upload all of
+these conditions must hold:
 
 - the receipt's leg is still `uploading` or `uploaded`, with no stage,
   promotion or rollback deployment;
@@ -280,10 +282,12 @@ artifact digest. It accepts the inactive version only if all of these hold:
   times, so a version without that field is never adopted;
 - the version is the serving version's direct successor.
 
-Each recovery clears one stopped run. A retry that stops again after its own
-upload leaves a second inactive version, and the publisher stops until that
-state is reconciled. A family named in `accept_leftovers` skips this receipt
-path and needs the provider proof described in
+Two to four consecutive upload-only versions can be proven automatically.
+The publisher matches each one to a distinct failed run and verifies the
+[whole chain](/build/devops/web-vinext-leftover-chains) against the attested
+seals. It leaves the uploads inactive. Only the new candidate can receive
+traffic. Missing evidence stops publication before upload. A family named
+in `accept_leftovers` skips receipt matching and needs the provider proof in
 [Accepting named leftovers](#accepting-named-leftovers) instead.
 
 Version and settings parity still require matching secret binding names and

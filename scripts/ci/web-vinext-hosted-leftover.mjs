@@ -32,12 +32,11 @@ export function sameUploader(version, serving) {
  * candidate is identified by its seal tag, build message, upload time and an
  * uploader identical to the serving version's.
  */
-export function provesUploadLeftover({
+export function matchesUploadReceipt({
   family,
   current,
   projected,
   history,
-  recent,
   receipt,
 }) {
   const leg = receipt?.families?.[family];
@@ -45,21 +44,30 @@ export function provesUploadLeftover({
   const started = Date.parse(receipt?.startedAt);
   const finished = Date.parse(receipt?.finishedAt);
   return Boolean(
-    receipt.failed === true &&
+    receipt?.failed === true &&
+    typeof receipt.startedAt === 'string' &&
+    typeof receipt.finishedAt === 'string' &&
     !receipt.verifiedAt &&
     leg &&
     UPLOAD_PHASES.has(leg.status) &&
     WRITE_FIELDS.every((field) => !Object.hasOwn(leg, field)) &&
     leg.preimage?.version === current.id &&
     leg.preimage?.deployment === history[0]?.id &&
-    (leg.candidateVersion
+    (Object.hasOwn(leg, 'candidateVersion')
       ? leg.candidateVersion === projected.id
       : leg.status === 'uploading' && sameUploader(projected, current)) &&
     projected.annotations?.[TAG] === leg.sealSha256 &&
     projected.annotations?.[MESSAGE] === `vinext ${family} ${receipt.sha}` &&
-    projected.number === current.number + 1 &&
     started <= created &&
-    created <= finished &&
+    created <= finished
+  );
+}
+
+export function provesUploadLeftover(input) {
+  const { current, projected, recent } = input;
+  return (
+    matchesUploadReceipt(input) &&
+    projected.number === current.number + 1 &&
     JSON.stringify(recent?.items?.map(({ id }) => id)) ===
       JSON.stringify([projected.id, current.id])
   );

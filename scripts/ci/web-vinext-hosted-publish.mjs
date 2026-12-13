@@ -20,11 +20,10 @@ import {
   leftoverSealRunIds,
   readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
+import { receiptSource } from './web-vinext-hosted-receipt-source.mjs';
 import * as chain from './web-vinext-hosted-accept-chain.mjs';
 import {
-  loadFailedPublishReceipts,
   loadRollbackPlan,
-  onceReceipts,
   restoreWebVersion,
   rollbackInput,
 } from './web-vinext-hosted-rollback.mjs';
@@ -573,6 +572,7 @@ async function main(mode, env) {
     env,
     selectFamilies(options.families)
   );
+  const leftoverSeals = chain.loadLeftoverSeals(plan, options.directory, env);
   return publishFamilies(plan, {
     checkMounts: webMountPublicationCheck(plan, env),
     provider: cloudflareProvider({
@@ -580,13 +580,10 @@ async function main(mode, env) {
       pinBranch,
       acceptLeftovers,
       acceptWindow: plan.acceptWindow,
-      leftoverSeals: chain.loadLeftoverSeals(plan, options.directory, env),
-      failedReceipts: onceReceipts(() =>
-        loadFailedPublishReceipts({
-          runnerTemp: env.RUNNER_TEMP,
-          currentRunId: env.GITHUB_RUN_ID,
-        })
-      ),
+      leftoverSeals,
+      failedReceipts: receiptSource(plan.sha, directory, env, {
+        leftoverSeals,
+      }),
     }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),

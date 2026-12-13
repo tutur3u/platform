@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   assertSettingsProjection,
   MESSAGE,
+  SECRET_SOURCE,
   TAG,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
@@ -17,7 +18,10 @@ import {
   sealedVersionModules,
   versionModuleDigests,
 } from './web-vinext-hosted-accept.mjs';
-import { sameUploader } from './web-vinext-hosted-leftover.mjs';
+import {
+  matchesUploadReceipt,
+  sameUploader,
+} from './web-vinext-hosted-leftover.mjs';
 import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { verifySealedFamily } from './web-vinext-sealed-artifact.mjs';
 import {
@@ -110,6 +114,10 @@ export function loadLeftoverSeals(plan, directory, env) {
       ),
     'Prepared leftover seals changed'
   );
+  return readPreparedSeals(prepared, directory);
+}
+
+export function readPreparedSeals(prepared, directory) {
   return prepared.map(({ runId, sha, createdAt, families }) => ({
     runId,
     sha,
@@ -261,25 +269,75 @@ function projects(element, context, latest) {
   }
 }
 
-/**
- * Establishes the latest version's secret source when a family names a
- * leftover chain checked against `leftover_seal_run_ids`. Otherwise the
- * existing single-leftover and unnamed paths apply unchanged.
- *
- * Every version above serving must be named, contiguous from serving + 1,
- * undeployed at any percentage, uploaded by serving's uploader, project the
- * serving settings, and be byte-exact against its own attested seal. A secret
- * write creates a new version, so a fully named chain with no gap leaves no
- * secret write between serving and the top: the top carries serving's secret
- * values, and the candidate uploaded on top inherits them.
- */
+/** Resolve every listed version against its own failed publish before
+ * handing the same provider reads to the manual chain verifier. */
+async function receiptChain(options, count) {
+  const { current, projected, history, failedReceipts, target } = options;
+  assert.ok(
+    count <= MAX_LEFTOVER_CHAIN && failedReceipts?.loadSeals,
+    SECRET_SOURCE
+  );
+  const recent = await options.recent(count + 1);
+  const ids = recent?.items?.map((item) => item?.id);
+  assert.ok(
+    ids?.length === count + 1 &&
+      ids[0] === projected.id &&
+      ids.at(-1) === current.id &&
+      ids.every((id) => typeof id === 'string' && UUID.test(id)) &&
+      new Set(ids).size === ids.length,
+    SECRET_SOURCE
+  );
+  const chain = ids.slice(0, -1).reverse();
+  const receipts = await failedReceipts.load();
+  const elements = [];
+  const matches = [];
+  for (const id of chain) {
+    const element = await options.readVersion(id);
+    const found = receipts.filter((receipt) =>
+      matchesUploadReceipt({
+        family: target.family,
+        current,
+        projected: element,
+        history,
+        receipt,
+      })
+    );
+    assert.ok(found.length === 1, SECRET_SOURCE);
+    elements.push(element);
+    matches.push(found[0]);
+  }
+  const runs = matches.map((receipt) => String(receipt.runIdentity));
+  assert.ok(new Set(runs).size === count, SECRET_SOURCE);
+  const { seals, window } = failedReceipts.loadSeals(matches);
+  const evidence = await verifyChain(options, chain, seals, window, elements);
+  return { ...evidence, publishRuns: runs };
+}
+
 export async function assertLeftoverSource(options) {
-  const { named, leftoverSeals } = options;
+  const { named, leftoverSeals, failedReceipts, projected, current } = options;
+  if (named === undefined && projected.number > current.number + 1)
+    return receiptChain(options, projected.number - current.number);
   if (leftoverSeals === undefined || named === undefined)
-    return assertLatestSource(options);
-  const { target, current, projected, history, window } = options;
+    return assertLatestSource({
+      ...options,
+      failedReceipts: failedReceipts?.load ?? failedReceipts,
+    });
+  return verifyChain(
+    options,
+    String(named).split('+'),
+    leftoverSeals,
+    options.window
+  );
+}
+
+/**
+ * No version may intervene between serving and the top. Every upload must
+ * preserve serving's settings and match its own attested seal byte for byte.
+ * Re-list after seal resolution so a newer upload invalidates the proof.
+ */
+async function verifyChain(options, chain, leftoverSeals, window, elements) {
+  const { target, current, projected, history } = options;
   const { family } = target;
-  const chain = String(named).split('+');
   const context = {
     family,
     current,
@@ -295,12 +353,15 @@ export async function assertLeftoverSource(options) {
     history,
     seals: leftoverSeals,
     runStartedAt: window?.runStartedAt,
-    elements: [],
+    elements: elements ?? [],
     projections: [],
   };
   let phase = 'versions';
   try {
-    for (const id of chain) proof.elements.push(await options.readVersion(id));
+    if (!elements) {
+      for (const id of chain)
+        proof.elements.push(await options.readVersion(id));
+    }
     // assertSettingsProjection runs assertCandidate against serving.
     // Only the top element is the latest upload the public settings project.
     proof.projections = proof.elements.map((element) =>

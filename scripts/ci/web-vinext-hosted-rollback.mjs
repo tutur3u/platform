@@ -215,7 +215,12 @@ export function loadFailedPublishReceipts({
       continue;
     try {
       const receipt = readPublishReceipt(run, runnerTemp, gh);
-      if (receipt.failed === true) receipts.push(receipt);
+      if (
+        run.conclusion === 'failure' &&
+        run.run_attempt === 1 &&
+        receipt.failed === true
+      )
+        receipts.push(receipt);
     } catch (error) {
       // A run without a readable receipt proves nothing and is skipped.
       console.warn(
