@@ -4937,7 +4937,22 @@
     {
       "family": "web-rest",
       "localized": true,
+      "pattern": "/sheets"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
       "pattern": "/shortener"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
+      "pattern": "/slides"
+    },
+    {
+      "family": "web-rest",
+      "localized": true,
+      "pattern": "/whiteboards"
     },
     {
       "family": "web-rest",

@@ -13121,6 +13121,18 @@
     "too_many_requests": "Có quá nhiều yêu cầu Office. Vui lòng thử lại sau.",
     "unauthorized": "Đăng nhập để tiếp tục."
   },
+  "office-app-entry": {
+    "app": {
+      "sheets": "Bảng tính",
+      "slides": "Bài trình chiếu"
+    },
+    "choose_description": "{app} chưa được bật trong không gian làm việc mặc định của bạn. Hãy chọn một không gian làm việc của bạn có sẵn ứng dụng này.",
+    "choose_title": "Chọn không gian làm việc cho {app}",
+    "personal_workspace": "Không gian làm việc cá nhân",
+    "unavailable_description": "Chưa có không gian làm việc nào của bạn dùng được {app}. Hãy hỏi quản trị viên không gian làm việc về quyền truy cập.",
+    "unavailable_title": "{app} hiện chưa khả dụng",
+    "untitled_workspace": "Không gian làm việc chưa đặt tên"
+  },
   "office-workspace": {
     "assist": {
       "empty": "Chưa có gợi ý.",

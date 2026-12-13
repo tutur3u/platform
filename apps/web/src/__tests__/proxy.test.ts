@@ -121,6 +121,12 @@ vi.mock('@tuturuuu/utils/email/client', async (importOriginal) => ({
   ) => mocks.isExactTuturuuuDotComEmail(...args),
 }));
 
+function getProxyOptions() {
+  return mocks.createCentralizedAuthProxy.mock.calls[0]?.[0] as
+    | { isPublicPath?: (pathname: string) => boolean }
+    | undefined;
+}
+
 describe('web proxy api handling', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -1246,11 +1252,7 @@ describe('web proxy api handling', () => {
     const { proxy } = await import('../proxy');
     await proxy(new NextRequest('http://localhost/en'));
 
-    const authOptions = mocks.createCentralizedAuthProxy.mock.calls[0]?.[0] as
-      | {
-          isPublicPath?: (pathname: string) => boolean;
-        }
-      | undefined;
+    const authOptions = getProxyOptions();
 
     expect(authOptions?.isPublicPath?.('/en')).toBe(true);
     expect(authOptions?.isPublicPath?.('/vi')).toBe(true);
@@ -1262,11 +1264,7 @@ describe('web proxy api handling', () => {
     const { proxy } = await import('../proxy');
     await proxy(new NextRequest('http://localhost/auth/recovery/confirm'));
 
-    const authOptions = mocks.createCentralizedAuthProxy.mock.calls[0]?.[0] as
-      | {
-          isPublicPath?: (pathname: string) => boolean;
-        }
-      | undefined;
+    const authOptions = getProxyOptions();
 
     expect(authOptions?.isPublicPath?.('/auth/recovery')).toBe(true);
     expect(authOptions?.isPublicPath?.('/auth/recovery/confirm')).toBe(true);
@@ -1281,11 +1279,7 @@ describe('web proxy api handling', () => {
     const { proxy } = await import('../proxy');
     await proxy(new NextRequest('http://localhost/some-nonexistent-path-xyz'));
 
-    const authOptions = mocks.createCentralizedAuthProxy.mock.calls[0]?.[0] as
-      | {
-          isPublicPath?: (pathname: string) => boolean;
-        }
-      | undefined;
+    const authOptions = getProxyOptions();
 
     // Unknown shapes skip the login redirect; the [wsId] layout renders 404.
     for (const pathname of [
@@ -1305,6 +1299,11 @@ describe('web proxy api handling', () => {
       '/en/acme-handle/settings/members',
       '/settings',
       '/vi/settings/security',
+      ...['whiteboards', 'sheets', 'slides'].flatMap((app) => [
+        '/' + app,
+        '/en/' + app,
+        '/vi/' + app,
+      ]),
     ])
       expect(authOptions?.isPublicPath?.(pathname), pathname).toBe(false);
   });

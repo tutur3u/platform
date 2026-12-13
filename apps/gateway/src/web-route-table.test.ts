@@ -21,6 +21,14 @@ function sampleUrl(pattern: string, optionalEmpty = false) {
 }
 
 describe('vinext route table', () => {
+  it('routes Whiteboards entry to Web until the satellite mounts', () => {
+    for (const path of ['/whiteboards', '/en/whiteboards', '/vi/whiteboards']) {
+      expect(route(path)).toBe('web-rest');
+    }
+    expect(route('/whiteboards-archive')).toBe('dashboard');
+    expect(route('/vi/personal/whiteboards')).toBe('dashboard-apps');
+  });
+
   it('routes every app route entry back to its own family', () => {
     for (const entry of webRouteTable.routes) {
       const urls = [sampleUrl(entry.pattern)];

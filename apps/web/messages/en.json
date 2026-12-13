@@ -13121,6 +13121,18 @@
     "too_many_requests": "Too many Office requests. Try again shortly.",
     "unauthorized": "Sign in to continue."
   },
+  "office-app-entry": {
+    "app": {
+      "sheets": "Sheets",
+      "slides": "Slides"
+    },
+    "choose_description": "{app} isn’t turned on in your default workspace. Choose one of your workspaces where it’s available.",
+    "choose_title": "Choose a workspace for {app}",
+    "personal_workspace": "Personal workspace",
+    "unavailable_description": "None of your workspaces can use {app} yet. Ask a workspace administrator about access.",
+    "unavailable_title": "{app} isn’t available yet",
+    "untitled_workspace": "Untitled workspace"
+  },
   "office-workspace": {
     "assist": {
       "empty": "No suggestions yet.",
