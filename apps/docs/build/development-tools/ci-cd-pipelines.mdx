@@ -91,6 +91,11 @@ out the exact SHA with full history, checks runner policy, installs frozen
 dependencies, verifies Ruby and Playwright, and uses the Web `NODE_PATH`.
 The jobs need no application secrets, browser install or workspace build.
 
+For a pinned release with a pre-partition workflow, require exactly one
+successful `Root script tests (24)` job that ran `Run complete root script suite`
+successfully. Any shard job requires a complete four-shard run. Mixed plans
+fail verification. Both formats require four successful unit test jobs.
+
 Each runner assigns the longest estimated files first to the least loaded
 shard, breaking ties deterministically. Timing hints only affect placement.
 New files get a one-second estimate. Each shard runs its deadline-sensitive

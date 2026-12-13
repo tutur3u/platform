@@ -155,21 +155,35 @@ const executionEvidence = {
             step.name === 'Run type check' && step.conclusion === 'success'
         )
     ),
-  'turbo-unit-tests.yaml': (jobs) =>
-    [
-      'Root script tests (24)',
-      ...[0, 1, 2, 3].map((n) => `Unit test shard (${n})`),
-      ...[0, 1, 2, 3].map((n) => `Root script shard (${n})`),
-    ].every((name) => {
+  'turbo-unit-tests.yaml': (jobs) => {
+    const root = jobs.filter((job) => job.name === 'Root script tests (24)');
+    if (root.length !== 1 || root[0].conclusion !== 'success') return false;
+    const indexes = [0, 1, 2, 3];
+    const passedOnce = (name, stepName) => {
       const matches = jobs.filter((job) => job.name === name);
       if (matches.length !== 1 || matches[0].conclusion !== 'success')
         return false;
-      if (!name.startsWith('Root script shard')) return true;
-      return matches[0].steps?.some(
-        (step) =>
-          step.name === 'Run root script shard' && step.conclusion === 'success'
-      );
-    }),
+      if (!stepName) return true;
+      const steps = matches[0].steps?.filter((step) => step.name === stepName);
+      return steps?.length === 1 && steps[0].conclusion === 'success';
+    };
+    if (!indexes.every((n) => passedOnce(`Unit test shard (${n})`)))
+      return false;
+
+    // A pinned source can predate partitioning. Never combine the two plans.
+    const shards = jobs.filter((job) =>
+      job.name?.startsWith('Root script shard')
+    );
+    const complete = 'Run complete root script suite';
+    if (!shards.length) return passedOnce(root[0].name, complete);
+    if (root[0].steps?.some((step) => step.name === complete)) return false;
+    return (
+      shards.length === indexes.length &&
+      indexes.every((n) =>
+        passedOnce(`Root script shard (${n})`, 'Run root script shard')
+      )
+    );
+  },
   'oxc-check.yaml': (jobs) =>
     ['Oxlint Lint Check', 'Oxfmt Format Check'].every((name) =>
       jobs.some((job) => job.name === name && job.conclusion === 'success')
