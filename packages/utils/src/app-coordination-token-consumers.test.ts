@@ -14,6 +14,8 @@ import {
 
 const repoRoot = join(__dirname, '../../..');
 const TOKEN_MODULE = 'packages/utils/src/app-coordination-token.ts';
+const EXTERNAL_TRANSFER_MODULE =
+  'apps/web/src/lib/auth/external-session-transfer.ts';
 const TRANSFER_MODULE = 'packages/utils/src/session-assurance-transfer.ts';
 
 /**
@@ -173,40 +175,87 @@ const SKIPPED_DIRECTORIES = new Set([
   'node_modules',
 ]);
 
-function sourceFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+function* sourceFiles(directory: string): Generator<string> {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      return SKIPPED_DIRECTORIES.has(entry.name) || entry.name.startsWith('.')
-        ? []
-        : sourceFiles(path);
-    }
-    return /\.(?:ts|tsx|mts|cts)$/u.test(entry.name) &&
+      if (!SKIPPED_DIRECTORIES.has(entry.name) && !entry.name.startsWith('.')) {
+        yield* sourceFiles(path);
+      }
+    } else if (
+      /\.(?:ts|tsx|mts|cts)$/u.test(entry.name) &&
       !/\.(?:test|spec)\.[cm]?tsx?$/u.test(entry.name) &&
       !entry.name.endsWith('.d.ts') &&
       !entry.name.includes('test-support')
-      ? [relative(repoRoot, path).split('\\').join('/')]
-      : [];
-  });
+    ) {
+      yield relative(repoRoot, path).split('\\').join('/');
+    }
+  }
 }
 
-const files = ['apps', 'packages'].flatMap((root) =>
-  sourceFiles(join(repoRoot, root))
-);
-const read = (file: string) => readFileSync(join(repoRoot, file), 'utf8');
 const count = (text: string, pattern: RegExp) =>
   [...text.matchAll(pattern)].length;
 
+// Share one inventory across the static checks without retaining source text.
+function scanConsumers() {
+  const aliasPattern =
+    /\b(?:verifyAppCoordinationToken|verifySessionAssuranceTransferToken|createSessionAssuranceTransferToken|createExternalSessionTransferToken|verifyExternalSessionTransferToken)\s+as\b/u;
+  const assurancePattern =
+    /\b(?:createSessionAssuranceTransferToken|verifySessionAssuranceTransferToken|SESSION_ASSURANCE_TRANSFER_TOKEN_TYPE)\b|session_assurance_transfer|assurance:transfer/u;
+  const externalPattern =
+    /\b(?:createExternalSessionTransferToken|verifyExternalSessionTransferToken|EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE)\b|external_session_transfer/u;
+  const found: Record<string, number> = {};
+  const missingGates: { file: string; gate: string }[] = [];
+  const aliases: string[] = [];
+  const assuranceUsers: string[] = [];
+  const externalUsers: string[] = [];
+  let assuranceCalls = 0;
+  let externalCalls = 0;
+
+  for (const root of ['apps', 'packages']) {
+    for (const file of sourceFiles(join(repoRoot, root))) {
+      const source = readFileSync(join(repoRoot, file), 'utf8');
+      if (file !== TOKEN_MODULE) {
+        const calls = count(source, /\bverifyAppCoordinationToken\(/gu);
+        if (calls > 0) found[file] = calls;
+      }
+      for (const gate of REVIEWED_CONSUMERS[file]?.gates ?? []) {
+        if (!source.includes(gate)) missingGates.push({ file, gate });
+      }
+      if (aliasPattern.test(source)) aliases.push(file);
+      if (assurancePattern.test(source)) assuranceUsers.push(file);
+      if (externalPattern.test(source)) externalUsers.push(file);
+      if (file === TRANSFER_MODULE) {
+        assuranceCalls = count(
+          source,
+          /\bverifySessionAssuranceTransferToken\(/gu
+        );
+      }
+      if (file === EXTERNAL_TRANSFER_MODULE) {
+        externalCalls = count(
+          source,
+          /\bverifyExternalSessionTransferToken\(/gu
+        );
+      }
+    }
+  }
+
+  return {
+    found,
+    missingGates,
+    aliases,
+    assuranceUsers: assuranceUsers.sort(),
+    externalUsers: externalUsers.sort(),
+    assuranceCalls,
+    externalCalls,
+  };
+}
+
+const inventory = scanConsumers();
+
 describe('app-coordination token consumers', () => {
   it('lists every verifyAppCoordinationToken call site with its gates', () => {
-    const found: Record<string, number> = {};
-    for (const file of files) {
-      if (file === TOKEN_MODULE) continue;
-      const calls = count(read(file), /\bverifyAppCoordinationToken\(/gu);
-      if (calls > 0) found[file] = calls;
-    }
-
-    expect(found).toEqual(
+    expect(inventory.found).toEqual(
       Object.fromEntries(
         Object.entries(REVIEWED_CONSUMERS).map(([file, { calls }]) => [
           file,
@@ -214,41 +263,24 @@ describe('app-coordination token consumers', () => {
         ])
       )
     );
-    for (const [file, { gates }] of Object.entries(REVIEWED_CONSUMERS)) {
-      for (const gate of gates) expect(read(file), file).toContain(gate);
-    }
+    expect(inventory.missingGates).toEqual([]);
   });
 
   it('never aliases the verifier or its transfer counterpart', () => {
-    for (const file of files) {
-      expect(read(file), file).not.toMatch(
-        /\b(?:verifyAppCoordinationToken|verifySessionAssuranceTransferToken|createSessionAssuranceTransferToken|createExternalSessionTransferToken|verifyExternalSessionTransferToken)\s+as\b/u
-      );
-    }
+    expect(inventory.aliases).toEqual([]);
   });
 
   it('confines assurance transfer minting and verification to one reader', () => {
-    const pattern =
-      /\b(?:createSessionAssuranceTransferToken|verifySessionAssuranceTransferToken|SESSION_ASSURANCE_TRANSFER_TOKEN_TYPE)\b|session_assurance_transfer|assurance:transfer/u;
-    const users = files.filter((file) => pattern.test(read(file))).sort();
-
-    expect(users).toEqual([TOKEN_MODULE, TRANSFER_MODULE]);
-    expect(
-      count(read(TRANSFER_MODULE), /\bverifySessionAssuranceTransferToken\(/gu)
-    ).toBe(1);
+    expect(inventory.assuranceUsers).toEqual([TOKEN_MODULE, TRANSFER_MODULE]);
+    expect(inventory.assuranceCalls, TRANSFER_MODULE).toBe(1);
   });
 
   it('confines external session transfer minting and verification to the PKCE handoff', () => {
-    const pattern =
-      /\b(?:createExternalSessionTransferToken|verifyExternalSessionTransferToken|EXTERNAL_SESSION_TRANSFER_TOKEN_TYPE)\b|external_session_transfer/u;
-    const transfer = 'apps/web/src/lib/auth/external-session-transfer.ts';
-    expect(files.filter((file) => pattern.test(read(file))).sort()).toEqual([
-      transfer,
+    expect(inventory.externalUsers).toEqual([
+      EXTERNAL_TRANSFER_MODULE,
       TOKEN_MODULE,
     ]);
-    expect(
-      count(read(transfer), /\bverifyExternalSessionTransferToken\(/gu)
-    ).toBe(1);
+    expect(inventory.externalCalls, EXTERNAL_TRANSFER_MODULE).toBe(1);
   });
 
   it('accepts an assurance transfer only in readSessionAssuranceTransfer', () => {
