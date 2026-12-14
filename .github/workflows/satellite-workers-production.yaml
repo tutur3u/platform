@@ -154,7 +154,6 @@ jobs:
           phase: begin
           mode: enforce
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: ${{ matrix.app }}
           environment: production
           max-wait-minutes: '5'

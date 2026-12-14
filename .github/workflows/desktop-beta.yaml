@@ -357,17 +357,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      # Registers the release before any attestation or publication.
-      - name: Register with the deployment coordinator
-        id: coordinator
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
-          project: desktop-beta
-          environment: production
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: desktop-beta-*
@@ -378,7 +367,6 @@ jobs:
       - name: Verify publication prerequisites
         run: node scripts/desktop-deployment/verify-publication.mjs
       - name: Attest beta packages
-        if: steps.coordinator.outputs.publish == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/desktop-artifacts/*
@@ -386,23 +374,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-deployment/verify-provenance.mjs
-      - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish == 'true'
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: desktop-beta
-          environment: production
       - name: Recheck source order before publishing
-        if: steps.coordinator.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs --assert-current
       - name: Publish immutable beta release
         id: publication
-        if: steps.coordinator.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-deployment/publish.mjs
@@ -412,16 +389,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DESKTOP_DRAFT_TAG: ${{ steps.publication.outputs.draft_tag }}
         run: node scripts/desktop-deployment/cleanup-draft.mjs
-      - name: Report to the deployment coordinator
-        if: always()
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: desktop-beta
-          environment: production
-          job-status: ${{ job.status }}
 
   release-head-when-stale:
     # A failed-job rerun keeps its old allocation. When publication refused

@@ -77,7 +77,7 @@ for (const app of [
     // coordinator skipped, which produced none.
     assert.match(
       evidence.if,
-      /^always\(\)(?: && steps\.coordinator\.outputs\.publish == 'true')?$/
+      /^always\(\)(?: && steps\.coordinator\.outputs\.publish != 'false')?$/
     );
     assert.match(evidence.with.path, /settings-\*\.json$/);
   });
@@ -119,12 +119,12 @@ for (const app of ['coordination', 'cron-control', 'devbox-control']) {
     for (const index of [download, seal, identity]) {
       assert.equal(
         steps[index].if,
-        "steps.coordinator.outputs.publish == 'true'"
+        "steps.coordinator.outputs.publish != 'false'"
       );
     }
     assert.match(
       steps[publish].if,
-      /^steps\.coordinator\.outputs\.publish == 'true'(?: && steps\.already-serving\.outputs\.reuse == 'false')?$/u
+      /^steps\.coordinator\.outputs\.publish != 'false'(?: && steps\.already-serving\.outputs\.reuse == 'false')?$/u
     );
   });
 }

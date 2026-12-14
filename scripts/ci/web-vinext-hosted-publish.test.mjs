@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
@@ -16,20 +15,6 @@ import {
 import { fixtureApp, SHA } from './web-vinext-seal.fixture.mjs';
 import { sealFamily } from './web-vinext-seal.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
-
-const { readWorkflow } = createRequire(import.meta.url)(
-  './workflow-yaml-test-helper'
-);
-
-// Every scope that can mint an ID token; `write-all` grants it implicitly.
-const idTokenGrants = ({ permissions, jobs }) =>
-  [['workflow', permissions], ...Object.entries(jobs)].flatMap(
-    ([scope, value]) => {
-      const granted = scope === 'workflow' ? value : value.permissions;
-      if (granted === 'write-all') return [`${scope}: write-all`];
-      return granted?.['id-token'] === 'write' ? [scope] : [];
-    }
-  );
 
 const RUN = '46406266303';
 const DIGEST = 'b'.repeat(64);
@@ -409,16 +394,7 @@ test('the workflow uses trusted source and a single protected credential step', 
     /VINEXT_HOSTED_PUBLISH_TOKEN[\s\S]+VINEXT_MOUNT_READ_TOKEN/u
   );
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
-  assert.doesNotMatch(workflow, /pull_request:|\bpush:/u);
-  // The one OIDC grant reports the publish to the deployment coordinator, from
-  // the trusted workflow commit's own local action.
-  assert.deepEqual(
-    idTokenGrants(
-      readWorkflow('web-vinext-families-publish.yaml', { raw: true })
-    ),
-    ['publish']
-  );
-  assert.match(workflow, /uses: \.\/\.github\/actions\/deploy-coordinator/u);
+  assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);
   assert.doesNotMatch(
     workflow,
     /github\.actor == 'vhpx'|triggering_actor == 'vhpx'/u
@@ -504,28 +480,4 @@ test('mount evidence gates no-op publishes and is rechecked before promotion', a
   await assert.rejects(stale.execute());
   assert.equal(checks, 3);
   assert.ok(stale.traffic.every((traffic) => traffic.candidate !== 100));
-});
-
-test('the single OIDC grant check sees every other way to grant it', () => {
-  const live = readWorkflow('web-vinext-families-publish.yaml', { raw: true });
-  const mutate = (change) => {
-    const copy = structuredClone(live);
-    change(copy);
-    return idTokenGrants(copy);
-  };
-  for (const change of [
-    (w) => {
-      w.permissions = 'write-all';
-    },
-    (w) => {
-      w.jobs.admission.permissions = 'write-all';
-    },
-    (w) => {
-      w.jobs.publish.permissions = 'write-all';
-    },
-    (w) => {
-      w.jobs.admission.permissions = { 'id-token': 'write' };
-    },
-  ])
-    assert.notDeepEqual(mutate(change), ['publish']);
 });

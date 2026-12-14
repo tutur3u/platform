@@ -442,7 +442,7 @@ test('workflow keeps admission, policy, serialization, token isolation and no-bu
     deploy.find(
       (step) => step.name === 'Record successful Cloudflare deployment'
     ).if,
-    "inputs.realtime_only != true && steps.admission.outputs.superseded != 'true' && steps.coordinator.outputs.publish == 'true'"
+    "inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'"
   );
   const publish = deploy.find((step) => step.id === 'signaling');
   assert.match(

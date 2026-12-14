@@ -11,9 +11,6 @@ on:
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
-      - 'scripts/ci/control-worker-release.mjs'
-      - 'scripts/ci/independent-release-ci.mjs'
-      - 'scripts/ci/deploy-coordinator-publication.test.js'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-publication-command.mjs'
@@ -39,9 +36,6 @@ on:
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
-      - 'scripts/ci/control-worker-release.mjs'
-      - 'scripts/ci/independent-release-ci.mjs'
-      - 'scripts/ci/deploy-coordinator-publication.test.js'
       - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json'
@@ -51,15 +45,6 @@ on:
       - 'bun.lock'
       - 'package.json'
   workflow_dispatch:
-    inputs:
-      release:
-        description: Publish the deployment coordinator from the exact main tip
-        type: boolean
-        default: false
-      source_sha:
-        description: Full main dispatch SHA for an independent release
-        type: string
-        default: ''
   workflow_call:
 permissions:
   contents: read
@@ -121,7 +106,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      actions: read
       contents: read
     env:
       CF_SEND_TELEMETRY: 'false'
@@ -130,20 +114,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-          fetch-depth: ${{ inputs.release && '0' || '1' }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - name: Admit exact main release
-        if: inputs.release == true || inputs.source_sha != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_SHA: ${{ inputs.source_sha }}
-          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
-        run: node scripts/ci/control-worker-release.mjs admit deploy-coordinator
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - run: bun run type-check
         working-directory: apps/deploy-coordinator
@@ -153,8 +129,8 @@ jobs:
         working-directory: apps/deploy-coordinator
       - run: bun run test --maxWorkers=2
         working-directory: apps/deploy-coordinator
-      - name: Test the GitHub Actions client and self-publication gates
-        run: node --test scripts/ci/deploy-coordinator-client.test.mjs scripts/ci/deploy-coordinator-publication.test.js
+      - name: Test the GitHub Actions client
+        run: node --test scripts/ci/deploy-coordinator-client.test.mjs
       - name: Accept the source Worker, lane lock and stop fence in workerd
         run: node --test apps/deploy-coordinator/scripts/verify-worker-runtime.mjs
       - name: Build the Worker
@@ -186,8 +162,7 @@ jobs:
           include-hidden-files: true
   deploy:
     needs: validate
-    # The coordinator must be upgradable before clients switch to enforce.
-    if: (!cancelled() && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == true && inputs.source_sha == github.sha) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write
@@ -204,7 +179,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
@@ -221,17 +195,29 @@ jobs:
         run: node scripts/ci/cf-build-output-tree.mjs verify apps/deploy-coordinator
       - name: Recheck the downloaded artifact identity
         run: node scripts/ci/cf-worker-parity.mjs apps/deploy-coordinator scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$CLOUDFLARE_ACCOUNT_ID"
+      # The first publication has no live Worker to read; every later one
+      # verifies the live settings before publishing.
+      - name: Detect whether the Worker is already published
+        id: live
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN'; exit 1; }
+          header_file="$RUNNER_TEMP/deploy-coordinator-auth-header"
+          trap 'rm -f "$header_file"' EXIT
+          ( umask 077; printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" > "$header_file" )
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -H "@$header_file" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/tuturuuu-deploy-coordinator/settings")
+          case "$status" in
+            200) echo 'published=true' >> "$GITHUB_OUTPUT" ;;
+            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected Cloudflare status $status"; exit 1 ;;
+          esac
       - name: Capture and verify settings before publication
+        if: steps.live.outputs.published == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/cf-worker-settings.mjs before scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-before.json"
-      - name: Verify source and captured rollback target before publication
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
-          GH_TOKEN: ${{ github.token }}
-          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
-          REQUESTED_SHA: ${{ inputs.source_sha }}
-        run: node scripts/ci/control-worker-release.mjs before deploy-coordinator
       - name: Publish the exact artifact with its secrets
         working-directory: apps/deploy-coordinator
         env:
@@ -247,16 +233,21 @@ jobs:
           node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file"
       - name: Capture and compare settings after publication
+        if: steps.live.outputs.published == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/cf-worker-settings.mjs after scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-before.json" "$RUNNER_TEMP/deploy-coordinator-settings-after.json"
-      - name: Verify the exact Worker source at 100 percent
+      - name: Verify the first publication's settings
+        if: steps.live.outputs.published == 'false'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
-        run: node scripts/ci/control-worker-release.mjs verify deploy-coordinator
+        run: node scripts/ci/cf-worker-settings.mjs verify scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-after.json"
+      # A first custom-domain attach can take minutes to issue its certificate.
       - name: Check the public health route
+        env:
+          ATTEMPTS: ${{ steps.live.outputs.published == 'true' && '6' || '20' }}
         run: |
-          for attempt in $(seq 1 6); do
+          for attempt in $(seq 1 "$ATTEMPTS"); do
             if curl -fsS --max-time 15 https://deploy.tuturuuu.com/health; then exit 0; fi
             sleep 30
           done
@@ -269,7 +260,7 @@ jobs:
           name: deploy-coordinator-settings-${{ github.sha }}
           path: ${{ runner.temp }}/deploy-coordinator-settings-*.json
           retention-days: 7
-          if-no-files-found: error
+          if-no-files-found: warn
       - name: Record successful Cloudflare deployment
         continue-on-error: true
         env:

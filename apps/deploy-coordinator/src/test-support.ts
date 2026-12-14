@@ -363,7 +363,6 @@ export async function githubSigner(kid = 'test-key') {
       aud: AUDIENCE,
       exp: nowSeconds + 300,
       nbf: nowSeconds - 5,
-      iat: nowSeconds - 5,
       repository: 'tutur3u/platform',
       repository_id: REPOSITORY_ID,
       ref: 'refs/heads/production',
