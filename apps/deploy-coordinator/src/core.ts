@@ -1,3 +1,4 @@
+import { applyOutcome, recordAudit } from './outcome';
 import {
   makeRoomForLane,
   markerKey,
@@ -144,6 +145,7 @@ export class EnvironmentCore {
       supersededBy: null,
       attempt: null,
       reconciled: false,
+      ...(input.audit && { audit: input.audit }),
       failureReason: null,
       closedBy: null,
       idempotencyKey: input.idempotencyKey,
@@ -335,6 +337,8 @@ export class EnvironmentCore {
     now: number
   ) {
     const deployment = this.#owned(id, runId);
+    // Persisted only by the branches below that accept this grant and write.
+    recordAudit(deployment, input.audit);
     if (
       deployment.status === 'unknown' &&
       isSatelliteProduction(this.project, this.environment)
@@ -362,7 +366,7 @@ export class EnvironmentCore {
     }
     if (deployment.status === 'publishing') {
       this.#matching(deployment, input.grant);
-      this.#applyOutcome(deployment, input);
+      applyOutcome(deployment, input);
       this.#finish(deployment, now);
       if (
         input.outcome === 'succeeded' &&
@@ -379,7 +383,7 @@ export class EnvironmentCore {
     }
     if (deployment.status === 'unknown') {
       this.#matching(deployment, input.grant);
-      this.#applyOutcome(deployment, input);
+      applyOutcome(deployment, input);
       deployment.reconciled = true;
       deployment.updatedAt = now;
       this.store.writeDeployment(deployment);
@@ -460,7 +464,7 @@ export class EnvironmentCore {
       leaseDeadlineMs: now,
     };
     deployment.closedBy = actor;
-    this.#applyOutcome(deployment, {
+    applyOutcome(deployment, {
       grant: deployment.attempt,
       outcome,
       url,
@@ -615,13 +619,6 @@ export class EnvironmentCore {
     )
       fail('STALE_GRANT');
     return attempt;
-  }
-  #applyOutcome(deployment: Deployment, input: CompleteInput) {
-    deployment.status = input.outcome;
-    deployment.url = input.url ?? deployment.url;
-    deployment.artifact = input.artifact ?? deployment.artifact;
-    deployment.failureReason =
-      input.outcome === 'failed' ? (input.failureReason ?? 'FAILED') : null;
   }
 
   // Records a terminal transition, frees the lane and applies retention.

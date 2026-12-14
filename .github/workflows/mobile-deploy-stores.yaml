@@ -297,14 +297,13 @@ jobs:
 
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: mobile-android
           environment: production
 
@@ -425,6 +424,16 @@ jobs:
           test "$(wc -m < "$notes_dir/whatsnew-en-US")" -le 500
           echo "MOBILE_PLAY_NOTES=$notes_dir" >> "$GITHUB_ENV"
 
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: mobile-android
+          environment: production
+
       - name: Recheck source order before the Play upload
         if: steps.existing.outputs.present != 'true'
         env:
@@ -432,7 +441,7 @@ jobs:
         run: node ../../scripts/app-version/allocate.mjs --assert-current
 
       - name: Publish Android App Bundle to Google Play internal
-        if: steps.existing.outputs.present != 'true'
+        if: steps.coordinator.outputs.publish == 'true' && steps.existing.outputs.present != 'true'
         # One edit uploads the bundle and commits a completed internal release
         # with ERROR_IF_IN_REVIEW, so it never cancels a release in review.
         run: node ../../scripts/mobile-deployment/play-beta.mjs --upload "${{ needs.mobile-credentials-preflight.outputs.build_number }}" build/app/outputs/bundle/productionRelease/app-production-release.aab "$MOBILE_PLAY_NOTES"
@@ -446,6 +455,7 @@ jobs:
         run: node ../../scripts/app-version/allocate.mjs --assert-current
 
       - name: Add Vietnamese notes and promote to Google Play testing tracks
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           GOOGLE_PLAY_BETA_TRACKS: ${{ vars.GOOGLE_PLAY_BETA_TRACKS || '' }}
         run: node ../../scripts/mobile-deployment/play-beta.mjs "${{ needs.mobile-credentials-preflight.outputs.build_number }}" "$MOBILE_PLAY_NOTES"
@@ -461,13 +471,13 @@ jobs:
           rm -f "$RUNNER_TEMP/mobile-deployment-android-oidc.json"
 
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mobile-android
           environment: production
@@ -502,14 +512,13 @@ jobs:
 
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: mobile-ios
           environment: production
 
@@ -697,8 +706,18 @@ jobs:
             test ! -e "$app_path/Watch/TuturuuuWatch.app"
           fi
 
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: mobile-ios
+          environment: production
+
       - name: Verify and upload iOS Crashlytics symbols
-        if: steps.existing.outputs.present != 'true'
+        if: steps.coordinator.outputs.publish == 'true' && steps.existing.outputs.present != 'true'
         shell: bash
         run: bash ../../scripts/mobile-deployment/upload-ios-symbols.sh build/ios/archive/Runner.xcarchive ios/Runner/GoogleService-Info-production.plist ios/Pods/FirebaseCrashlytics/upload-symbols
 
@@ -747,7 +766,7 @@ jobs:
         run: node ../../scripts/mobile-deployment/verify-store.mjs ios-internal-group
 
       - name: Upload iOS IPA to TestFlight
-        if: steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
+        if: steps.coordinator.outputs.publish == 'true' && steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -764,6 +783,7 @@ jobs:
         run: node ../../scripts/app-version/allocate.mjs --assert-current
 
       - name: Verify TestFlight and distribute to beta groups
+        if: steps.coordinator.outputs.publish == 'true'
         timeout-minutes: 35
         env:
           LEDGER_RECHECK: "true"
@@ -776,7 +796,7 @@ jobs:
         run: node ../../scripts/mobile-deployment/verify-store.mjs ios "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
 
       - name: Add Vietnamese TestFlight notes
-        if: inputs.mode != 'release_ios_internal'
+        if: steps.coordinator.outputs.publish == 'true' && inputs.mode != 'release_ios_internal'
         continue-on-error: true
         run: node ../../scripts/mobile-deployment/testflight-vi-notes.mjs "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
 
@@ -810,13 +830,13 @@ jobs:
           rm -f "$RUNNER_TEMP/mobile-deployment-ios-oidc.json"
 
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mobile-ios
           environment: production
@@ -850,14 +870,13 @@ jobs:
 
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: mobile-macos
           environment: production
 
@@ -889,8 +908,18 @@ jobs:
         if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
         run: bash scripts/desktop-deployment/mac-app-store-build.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: mobile-macos
+          environment: production
+
       - name: Sign and upload macOS package to App Store Connect
-        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
+        if: steps.coordinator.outputs.publish == 'true' && steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
@@ -900,7 +929,7 @@ jobs:
         run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-upload -- bash scripts/desktop-deployment/mac-app-store-upload.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Verify App Store Connect accepted the macOS build
-        if: steps.preflight.outputs.ready == 'true'
+        if: steps.coordinator.outputs.publish == 'true' && steps.preflight.outputs.ready == 'true'
         timeout-minutes: 35
         env:
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
@@ -917,13 +946,13 @@ jobs:
           rm -rf "$RUNNER_TEMP/mobile-deployment" "$RUNNER_TEMP/mac-app-store" "$RUNNER_TEMP"/apple-bundle-macos-*
 
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: observe
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mobile-macos
           environment: production

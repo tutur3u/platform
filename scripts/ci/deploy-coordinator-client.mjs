@@ -3,12 +3,12 @@
 //   begin     register the deploy job, wait for a grant, start a heartbeat
 //   check     before a provider effect: fail in enforce mode if the lease lapsed
 //   finish    stop the heartbeat and report the job outcome
-// DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce.
+// DEPLOY_COORDINATOR_MODE selects off, observe or enforce; see resolveMode.
 import {
   allowTasksRecovery,
   isTasksRecoveryContext,
 } from './tasks-coordinator-recovery.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -17,9 +17,26 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  authorizeBreakGlass,
+  breakGlassAnnotation,
+  breakGlassReceipt,
+  breakGlassSummary,
+  breakGlassUse,
+  confirmBreakGlass,
+} from './deploy-coordinator-break-glass.mjs';
+import {
+  AdmissionBlocked,
+  qualifiedAncestry,
+} from './deploy-coordinator-qualification.mjs';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
-import { requiresGrant } from './deploy-coordinator-grant-policy.mjs';
+import {
+  isKnownEnvironment,
+  requiresGrant,
+  resolveMode,
+} from './deploy-coordinator-grant-policy.mjs';
 
+export { qualifiedAncestry };
 export const AUDIENCE = 'tuturuuu-deploy-coordinator';
 export const LIMITS = {
   attempts: 3,
@@ -34,8 +51,6 @@ export const LIMITS = {
 };
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-class AdmissionBlocked extends Error {}
 
 const claimDecisions = new Set([
   'granted',
@@ -59,72 +74,11 @@ function validGrant(grant, now) {
   return validGrantRef(grant) && Date.parse(grant.leaseDeadline) > now;
 }
 
-function warnBypass(log, reason) {
-  const escaped = String(reason)
-    .replaceAll('%', '%25')
-    .replaceAll('\r', '%0D')
-    .replaceAll('\n', '%0A');
-  log(
-    `::warning title=Deployment coordinator bypass::${escaped}; publishing without a grant.`
-  );
-}
-
 const isUpskiiProduction = (config) =>
   config.project === 'upskii' && config.environment === 'production';
 
-const commitSha = /^[0-9a-f]{40}$/;
-
-export function qualifiedAncestry(
-  { candidateSha, liveSha, recordedSha, queuedShas },
-  git = (args) => spawnSync('git', args, { encoding: 'utf8', timeout: 10_000 })
-) {
-  if (
-    !commitSha.test(candidateSha) ||
-    !commitSha.test(liveSha) ||
-    !Array.isArray(queuedShas) ||
-    queuedShas.length > 20 ||
-    queuedShas.some((sha) => typeof sha !== 'string' || !commitSha.test(sha))
-  )
-    throw new AdmissionBlocked('INVALID_QUALIFICATION_ANCHORS');
-  if (recordedSha !== null && recordedSha !== liveSha)
-    throw new AdmissionBlocked('LIVE_SHA_NEEDS_RECONCILIATION');
-
-  const head = git(['rev-parse', 'HEAD']);
-  const shallow = git(['rev-parse', '--is-shallow-repository']);
-  if (
-    head.status !== 0 ||
-    head.stdout.trim() !== candidateSha ||
-    shallow.status !== 0 ||
-    shallow.stdout.trim() !== 'false'
-  )
-    throw new AdmissionBlocked('QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT');
-
-  const includes = (ancestor, descendant) => {
-    const result = git(['merge-base', '--is-ancestor', ancestor, descendant]);
-    if (result.status !== 0 && result.status !== 1)
-      throw new AdmissionBlocked('QUALIFICATION_ANCESTRY_UNAVAILABLE');
-    return result.status === 0;
-  };
-  if (!includes(candidateSha, 'origin/main'))
-    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_OFF_MAIN');
-  const coveredByLive = includes(candidateSha, liveSha);
-  if (coveredByLive) return { liveSha, ancestors: [], coveredByLive };
-  if (!includes(liveSha, candidateSha))
-    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_DIVERGED');
-
-  const needed = new Set(queuedShas);
-  needed.delete(liveSha);
-  const ancestors = [
-    liveSha,
-    ...[...needed].filter((sha) => includes(sha, candidateSha)),
-  ];
-  return { liveSha, ancestors, coveredByLive };
-}
-
 export function readConfig(env) {
-  const mode = ['observe', 'enforce'].includes(env.DEPLOY_COORDINATOR_MODE)
-    ? env.DEPLOY_COORDINATOR_MODE
-    : 'off';
+  const mode = resolveMode(env);
   const defaultWait = env.DC_ENVIRONMENT === 'production' ? 60 : 30;
   const maxWait = Number.parseInt(env.DC_MAX_WAIT_MINUTES, 10);
   const workerId = `${env.GITHUB_RUN_ID || 'local'}:${env.GITHUB_RUN_ATTEMPT || '1'}:${env.GITHUB_JOB || 'job'}`;
@@ -138,6 +92,7 @@ export function readConfig(env) {
     candidateSha: env.GITHUB_SHA || '',
     liveSha: env.DC_UPSKII_LIVE_SHA || '',
     deploymentId: env.DC_DEPLOYMENT_ID || '',
+    breakGlass: env.DEPLOY_COORDINATOR_BREAK_GLASS || '',
     failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
     satelliteReceipt: env.DC_SATELLITE_RECEIPT || '',
     plan: env.DC_PLAN_DIGEST
@@ -237,7 +192,7 @@ export function createClient({
 
   const post = (path, body) =>
     ciRequest(path, { method: 'POST', body: JSON.stringify(body) });
-  return { config, post, proof, log };
+  return { config, env, post, proof, log };
 }
 
 const describe = (response) =>
@@ -251,18 +206,31 @@ export async function begin(
 ) {
   const { config, post, log } = client;
   const enforce = config.mode === 'enforce';
-  const strictQueue = enforce && config.environment === 'production';
-  const proceed = (reason, deploymentId = '') => {
-    if (requiresGrant(config)) throw new AdmissionBlocked(reason);
-    if (reason && strictQueue) warnBypass(log, reason);
-    else if (reason)
-      log(`Deploy coordinator: ${reason}; publishing without it.`);
+  const strictQueue = requiresGrant(config);
+  // A production publish without a grant is possible only under break-glass,
+  // and only when the coordinator itself is unreachable or answers 5xx.
+  const breakGlassFor = (response) =>
+    authorizeBreakGlass({
+      raw: config.breakGlass,
+      project: config.project,
+      response,
+      nowMs: now(),
+    });
+  const proceed = (reason, deploymentId = '', response = null) => {
+    if (strictQueue) {
+      const bg = breakGlassFor(response);
+      if (!bg.ok) throw new AdmissionBlocked(reason);
+      const breakGlass = breakGlassUse(bg, { reason, nowMs: now() });
+      log(breakGlassAnnotation(breakGlass, config));
+      return { publish: true, deploymentId, grant: null, breakGlass };
+    }
+    if (reason) log(`Deploy coordinator: ${reason}; publishing without it.`);
     return { publish: true, deploymentId, grant: null };
   };
   if (config.mode === 'off') return proceed('');
   if (!/^https:\/\/[^/]+/.test(config.origin))
     return proceed('DEPLOY_COORDINATOR_ORIGIN is not an https origin');
-  if (!config.project || !config.environment)
+  if (!config.project || !isKnownEnvironment(config.environment))
     return proceed('project and environment inputs are required');
   const qualified = isUpskiiProduction(config);
   if (qualified && !/^sha256:[0-9a-f]{64}$/.test(config.artifact?.digest ?? ''))
@@ -279,7 +247,7 @@ export async function begin(
   }
   const created = await post('/deployments', body);
   if (!created.ok || typeof created.body?.deployment?.id !== 'string')
-    return proceed(`registration failed (${describe(created)})`);
+    return proceed(`registration failed (${describe(created)})`, '', created);
   const deployment = created.body.deployment;
   const id = deployment.id;
   log(`Deploy coordinator: registered ${id} (${deployment.status}).`);
@@ -294,12 +262,13 @@ export async function begin(
 
   // Publishing without a grant closes the registered deployment first, so the
   // coordinator never shows it queued after an uncoordinated publish.
-  const uncoordinated = async (reason) => {
-    if (requiresGrant(config)) throw new AdmissionBlocked(reason);
+  const uncoordinated = async (reason, response = null) => {
+    if (strictQueue && !breakGlassFor(response).ok)
+      throw new AdmissionBlocked(reason);
     await post(`/deployments/${id}/skip`, {
       reason: 'PUBLISHED_UNCOORDINATED',
-    });
-    return proceed(reason, id);
+    }).catch(() => null);
+    return proceed(reason, id, response);
   };
 
   const deadline = now() + config.maxWaitMs;
@@ -328,7 +297,7 @@ export async function begin(
     });
     if (!claimed.ok || !claimDecisions.has(claimed.body?.decision)) {
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
-      return uncoordinated(`claim failed (${describe(claimed)})`);
+      return uncoordinated(`claim failed (${describe(claimed)})`, claimed);
     }
     const answer = claimed.body;
     if (answer.decision === 'granted') {
@@ -471,11 +440,21 @@ export async function heartbeat(client, { now, sleep, readState, markFenced }) {
 
 export async function finish(
   client,
-  { readState, removeState, stopHeartbeat }
+  { readState, removeState, stopHeartbeat, writeReceipt = () => {} }
 ) {
   const state = readState();
   stopHeartbeat(state);
   removeState();
+  if (state?.breakGlass) {
+    const receipt = breakGlassReceipt(
+      state.breakGlass,
+      client.config,
+      client.env
+    );
+    writeReceipt(receipt);
+    client.log(breakGlassAnnotation(state.breakGlass, client.config));
+    return receipt.outcome;
+  }
   if (!state?.grant) return null;
   let outcome = client.config.jobStatus === 'success' ? 'succeeded' : 'failed';
   let satelliteOutcome;
@@ -594,9 +573,14 @@ async function main(phase) {
   } else if (phase === 'begin') {
     const result = await begin(client, lease);
     if (client.config.mode === 'enforce' && result.publish && !result.grant)
-      writeFileSync(stateFile, JSON.stringify({ bypass: true }), {
-        mode: 0o600,
-      });
+      writeFileSync(
+        stateFile,
+        JSON.stringify({
+          bypass: true,
+          ...(result.breakGlass && { breakGlass: result.breakGlass }),
+        }),
+        { mode: 0o600 }
+      );
     output('publish', String(result.publish));
     output('deployment-id', result.deploymentId);
   } else if (phase === 'heartbeat') {
@@ -608,16 +592,17 @@ async function main(phase) {
     });
   } else if (phase === 'check' || phase === 'check-tasks-recovery') {
     const recovery = phase === 'check-tasks-recovery';
-    if (recovery && !isTasksRecoveryContext(client.config)) {
+    if (recovery && !isTasksRecoveryContext(client.config))
       throw new AdmissionBlocked(
         'Tasks recovery requires its enforced production coordinator'
       );
-    }
     let code = existsSync(fencedFile) ? readFileSync(fencedFile, 'utf8') : null;
     if (recovery && code === 'LEASE_LAPSED') code = null;
     if (!code && client.config.mode === 'enforce') {
       const state = readState();
-      if (state?.grant) {
+      if (!isKnownEnvironment(client.config.environment))
+        code = 'INVALID_ENVIRONMENT';
+      else if (state?.grant) {
         const { attemptId, epoch } = state.grant;
         const intent = env.DC_SATELLITE_WRITE
           ? JSON.parse(env.DC_SATELLITE_WRITE)
@@ -644,6 +629,12 @@ async function main(phase) {
         )
           code =
             confirmed?.error === 'STOPPED' ? 'STOPPED' : 'LEASE_NOT_CONFIRMED';
+      } else if (state?.breakGlass) {
+        const bg = confirmBreakGlass(state.breakGlass, {
+          project: client.config.project,
+          nowMs: Date.now(),
+        });
+        if (!bg.ok) code = bg.reason;
       } else if (requiresGrant(client.config) || state?.bypass !== true) {
         code = 'LEASE_STATE_MISSING';
       }
@@ -657,16 +648,25 @@ async function main(phase) {
   } else if (phase === 'finish') {
     if (client.config.mode === 'off') return;
     await finish(client, {
+      writeReceipt: (receipt) => {
+        const dir = env.RUNNER_TEMP || '/tmp';
+        writeFileSync(
+          `${dir}/deploy-coordinator-break-glass-${receipt.project}.json`,
+          JSON.stringify(receipt, null, 2),
+          { mode: 0o600 }
+        );
+        if (env.GITHUB_STEP_SUMMARY)
+          appendFileSync(env.GITHUB_STEP_SUMMARY, breakGlassSummary(receipt));
+      },
       readState,
       removeState: () => rmSync(stateFile, { force: true }),
       stopHeartbeat: (state) => {
         rmSync(fencedFile, { force: true });
-        if (state?.pid) {
-          try {
-            process.kill(state.pid);
-          } catch {
-            // Already exited.
-          }
+        if (!state?.pid) return;
+        try {
+          process.kill(state.pid);
+        } catch {
+          // Already exited.
         }
       },
     });
@@ -678,7 +678,7 @@ async function main(phase) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main(process.argv[2]).catch((error) => {
     const phase = process.argv[2];
-    const enforce = process.env.DEPLOY_COORDINATOR_MODE === 'enforce';
+    const enforce = resolveMode(process.env) === 'enforce';
     if (
       error instanceof AdmissionBlocked ||
       ((phase === 'begin' ||

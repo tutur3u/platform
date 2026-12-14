@@ -147,6 +147,10 @@ jobs:
     # main-only branch policy and environment-scoped Modal secrets.
     environment: discord-production
     if: needs.trigger.outputs.trusted == 'true'
+    permissions:
+      contents: read
+      # Reports the deploy to the deployment coordinator with GitHub OIDC.
+      id-token: write
     concurrency:
       group: discord-modal-deploy
       cancel-in-progress: false
@@ -271,6 +275,27 @@ jobs:
           ref: ${{ steps.trigger.outputs.head_sha }}
           persist-credentials: false
 
+      # The checked-out head can trail the workflow's commit when apps/discord
+      # is unchanged at the tip, so the coordinator action and client come from
+      # the commit that is running this workflow.
+      - name: Use the workflow commit's deployment coordinator client
+        if: steps.trigger.outputs.head_sha != github.sha
+        working-directory: ${{ github.workspace }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" --worktree -- .github/actions/deploy-coordinator scripts/ci/deploy-coordinator-break-glass.mjs scripts/ci/deploy-coordinator-client.mjs scripts/ci/deploy-coordinator-grant-policy.mjs scripts/ci/deploy-coordinator-qualification.mjs scripts/ci/deploy-coordinator-request.mjs scripts/ci/tasks-coordinator-recovery.mjs
+
+      - name: Register with the deployment coordinator
+        id: coordinator
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
+          project: discord
+          environment: production
+
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -298,8 +323,18 @@ jobs:
             exit 1
           fi
 
+      - name: Check the deployment coordinator lease
+        if: steps.trigger.outputs.trusted == 'true' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: discord
+          environment: production
+
       - name: Deploy app
-        if: steps.trigger.outputs.trusted == 'true'
+        if: steps.trigger.outputs.trusted == 'true' && steps.coordinator.outputs.publish == 'true'
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -309,3 +344,16 @@ jobs:
           else
             uv run modal deploy app.py
           fi
+
+      - name: Report to the deployment coordinator
+        if: always()
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: discord
+          environment: production
+          job-status: ${{ job.status }}
+          artifact-kind: commit
+          artifact-id: ${{ steps.trigger.outputs.head_sha }}

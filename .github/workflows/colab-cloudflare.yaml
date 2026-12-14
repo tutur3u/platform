@@ -156,36 +156,36 @@ jobs:
           node-version: 24
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: colab
           environment: production
       - run: bun install --frozen-lockfile
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           name: colab-assets-${{ github.sha }}
           path: apps/colab/dist
       - name: Bake the public commit into build-info
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         working-directory: apps/colab
         run: node scripts/bake-build-commit.mjs
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: colab
           environment: production
       - name: Deploy the verified revision
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         working-directory: apps/colab
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COLAB_CLOUDFLARE_API_TOKEN }}
@@ -193,11 +193,11 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing COLAB_CLOUDFLARE_API_TOKEN'; exit 1; }
           bun x --no-install wrangler deploy --message "$GITHUB_SHA"
       - name: Verify canonical health and deployed assets
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         working-directory: apps/colab
         run: node scripts/verify-deployment.mjs
       - name: Record successful Cloudflare deployment
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -205,11 +205,11 @@ jobs:
           DEPLOYMENT_MARKER_WORKFLOW_NAME: colab-cloudflare.yaml
         run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: colab
           environment: production

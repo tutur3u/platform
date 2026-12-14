@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(54);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(54);
+    expect(PROJECTS).toHaveLength(57);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(57);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -72,9 +72,15 @@ describe('project catalog', () => {
         const file = typeof rule === 'string' ? rule : rule.reusable;
         const source = read(file);
         // A job gated on the production ref that runs in a protected
-        // GitHub Environment: the publisher, not a qualification build.
+        // GitHub Environment: the publisher, not a qualification build. A
+        // rule that opts into main dispatch or workflow_run is gated on main instead.
+        const fromMain =
+          typeof rule !== 'string' &&
+          (rule.allowMainDispatch === true || rule.workflowRun === true);
         expect(source, file).toMatch(
-          /^\s+if:.*github\.ref == 'refs\/heads\/production'/m
+          fromMain
+            ? /github\.ref == 'refs\/heads\/main'/
+            : /^\s+if:.*github\.ref == 'refs\/heads\/production'/m
         );
         expect(source, file).toMatch(/^\s+environment:/m);
         // Listing a workflow that never calls the coordinator is dead wiring.

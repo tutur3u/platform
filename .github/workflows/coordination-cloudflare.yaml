@@ -185,55 +185,55 @@ jobs:
           persist-credentials: false
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: coordination
           environment: production
       - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           name: coordination-worker-${{ github.sha }}
           path: apps/coordination/.cloudflare/output
       - name: Recheck the sealed Build Output bytes
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: node scripts/ci/cf-build-output-tree.mjs verify apps/coordination
       - name: Recheck the downloaded artifact identity
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: node scripts/ci/cf-worker-parity.mjs apps/coordination scripts/ci/fixtures/cf-worker-parity/coordination.json "$CLOUDFLARE_ACCOUNT_ID"
       - name: Capture and verify settings before publication
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COORDINATION_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/cf-worker-settings.mjs before scripts/ci/fixtures/cf-worker-parity/coordination.json "$RUNNER_TEMP/coordination-settings-before.json"
       - name: Require pre-provisioned server credentials
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: |
           jq -e '(.secrets | type == "array") and (.secrets | index("COORDINATION_TOKEN") != null)' "$RUNNER_TEMP/coordination-settings-before.json" > /dev/null
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: coordination
           environment: production
       - name: Verify source and captured rollback target before publication
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COORDINATION_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
           GH_TOKEN: ${{ github.token }}
@@ -241,7 +241,7 @@ jobs:
           REQUESTED_SHA: ${{ inputs.source_sha }}
         run: node scripts/ci/control-worker-release.mjs before coordination
       - name: Publish the exact prebuilt artifact
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         working-directory: apps/coordination
         env:
           CF_SEND_TELEMETRY: 'false'
@@ -251,16 +251,16 @@ jobs:
           node ../../scripts/ci/cf-build-output-tree.mjs verify .
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA"
       - name: Capture and compare settings after publication
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COORDINATION_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/cf-worker-settings.mjs after scripts/ci/fixtures/cf-worker-parity/coordination.json "$RUNNER_TEMP/coordination-settings-before.json" "$RUNNER_TEMP/coordination-settings-after.json"
       - name: Verify the coordination token survived publication
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: |
           jq -e '(.secrets | type == "array") and (.secrets | index("COORDINATION_TOKEN") != null)' "$RUNNER_TEMP/coordination-settings-after.json" > /dev/null
       - name: Retain settings and rollback evidence
-        if: always() && steps.coordinator.outputs.publish != 'false'
+        if: always() && steps.coordinator.outputs.publish == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coordination-settings-${{ github.sha }}
@@ -268,12 +268,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Verify the exact Worker version at 100 percent
-        if: steps.coordinator.outputs.publish != 'false' && inputs.release
+        if: steps.coordinator.outputs.publish == 'true' && inputs.release
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.COORDINATION_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/control-worker-release.mjs verify coordination
       - name: Record successful Cloudflare deployment
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -281,11 +281,11 @@ jobs:
           DEPLOYMENT_MARKER_WORKFLOW_NAME: coordination-cloudflare.yaml
         run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: coordination
           environment: production

@@ -115,31 +115,31 @@ jobs:
           python3 scripts/ci/tasks-native-artifact.py --profile production verify apps/tasks --receipt apps/tasks/tasks-production-artifact.json
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: tasks
           environment: production
       - name: Verify the release still belongs to the authorized ref
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: |
           ref=refs/heads/production
           if [[ "$TASKS_INDEPENDENT_RELEASE" == "true" ]]; then ref=refs/heads/main; fi
           test "$(git ls-remote origin "$ref" | cut -f1)" = "$TASKS_SOURCE_SHA"
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: tasks
           environment: production
       - name: Upload, smoke at zero traffic, then publish and observe
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         id: release
         timeout-minutes: 22
         env:
@@ -163,20 +163,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Record verified Tasks deployment
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
           DEPLOYMENT_MARKER_WORKFLOW_NAME: tasks-cloudflare.yaml
         run: node scripts/ci/record-deployment-marker.ts
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: tasks
           environment: production
