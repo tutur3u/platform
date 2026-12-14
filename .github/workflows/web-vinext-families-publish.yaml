@@ -215,12 +215,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: web-vinext-production-publish
-    permissions:
-      actions: read
-      attestations: read
-      contents: read
-      # Reports the publish to the deployment coordinator with GitHub OIDC.
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -229,21 +223,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      # Registers the publish before any download or provider effect. The
-      # token names the main commit running this workflow, which may differ
-      # from the production commit being published.
-      - name: Register with the deployment coordinator
-        id: coordinator
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
-          project: web-vinext
-          environment: production
       - name: Download and verify the exact attested seal
-        if: steps.coordinator.outputs.publish == 'true' && needs.admission.outputs.rollback_run_id == ''
+        if: needs.admission.outputs.rollback_run_id == ''
         run: node scripts/ci/web-vinext-hosted-publish.mjs prepare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -254,25 +235,14 @@ jobs:
           VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
           VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ needs.admission.outputs.leftover_seal_run_ids }}
       - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish == 'true'
         with:
           bun-version: 1.4.4
           cache-enabled: "false"
           package-cache-enabled: "false"
       - name: Install locked publisher dependencies
-        if: steps.coordinator.outputs.publish == 'true' && needs.admission.outputs.rollback_run_id == ''
+        if: needs.admission.outputs.rollback_run_id == ''
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u
-      - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish == 'true'
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: web-vinext
-          environment: production
       - name: Stage, prove and publish the approved families
-        if: steps.coordinator.outputs.publish == 'true'
         run: node scripts/ci/web-vinext-hosted-publish.mjs publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -302,15 +272,3 @@ jobs:
           path: ${{ runner.temp }}/vinext-rollback-receipt.json
           if-no-files-found: warn
           retention-days: 14
-      - name: Report to the deployment coordinator
-        if: always()
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: web-vinext
-          environment: production
-          job-status: ${{ job.status }}
-          artifact-kind: commit
-          artifact-id: ${{ needs.admission.outputs.rollback_run_id == '' && needs.admission.outputs.sha || '' }}

@@ -4,27 +4,17 @@ description: >-
   effects on its lease and report the outcome. Composite actions have no post
   step, so a job uses it with phase begin before publishing, check before each
   provider effect and finish under if: always(). The job needs id-token: write.
-  Mode off skips everything. Production enforce blocks a known stop or busy lane
-  and, when the coordinator is unreachable, blocks the publish unless a valid
-  break-glass variable covers the project.
+  Mode off skips everything. Production enforce blocks a known stop or busy lane.
 inputs:
   phase:
     description: begin, attach, check, detach or finish
     required: true
   mode:
-    description: >-
-      off, observe or enforce; pass vars.DEPLOY_COORDINATOR_MODE. Any other or
-      empty value is off for preview or staging and enforce otherwise.
+    description: off, observe or enforce; pass vars.DEPLOY_COORDINATOR_MODE
     required: false
-    default: ''
+    default: 'off'
   origin:
     description: Coordinator https origin; pass vars.DEPLOY_COORDINATOR_ORIGIN
-    required: false
-    default: ''
-  break-glass:
-    description: >-
-      begin only; pass vars.DEPLOY_COORDINATOR_BREAK_GLASS. Honoured for a
-      production coordinator outage (transport or 5xx) and never for a refusal.
     required: false
     default: ''
   project:
@@ -90,10 +80,9 @@ inputs:
 outputs:
   publish:
     description: >-
-      "true" only when the begin phase admitted the publish. "false" when enforce
-      mode blocked or skipped it (superseded, held, terminal, or a production
-      outage without break-glass), and whenever no begin phase reported
-    value: ${{ steps.begin.outputs.publish || 'false' }}
+      "false" only when enforce mode durably decided the job must not publish
+      (superseded, held or already terminal); otherwise "true"
+    value: ${{ steps.begin.outputs.publish || 'true' }}
   deployment-id:
     description: Coordinator deployment id, when registered
     value: ${{ steps.begin.outputs.deployment-id }}
@@ -106,7 +95,6 @@ runs:
       env:
         DEPLOY_COORDINATOR_MODE: ${{ inputs.mode }}
         DEPLOY_COORDINATOR_ORIGIN: ${{ inputs.origin }}
-        DEPLOY_COORDINATOR_BREAK_GLASS: ${{ inputs.break-glass }}
         DC_PROJECT: ${{ inputs.project }}
         DC_ENVIRONMENT: ${{ inputs.environment }}
         DC_LANE: ${{ inputs.lane }}

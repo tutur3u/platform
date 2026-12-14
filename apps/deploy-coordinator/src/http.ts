@@ -1,4 +1,3 @@
-import { auditLink } from './audit';
 import { verifySatelliteReadback } from './satellite-readback';
 import { utcDay } from './core';
 import type { CallContext, Operation } from './environment-service';
@@ -350,7 +349,6 @@ async function createDeployment(
         runId,
         idempotencyKey,
         bodyDigest: await v.digestOf({ sha, lane, plan, artifact }),
-        audit: await auditLink(request, claims, artifact, sha),
       },
     },
     false
@@ -402,7 +400,6 @@ async function ciAction(
     operation = { op: 'skip', id, runId, reason: v.code(body.reason) };
   else {
     const outcome = v.outcome(body.outcome);
-    const artifact = v.artifact(body.artifact);
     operation = {
       op: 'complete',
       id,
@@ -411,8 +408,7 @@ async function ciAction(
         grant: v.grant(body.grant),
         outcome,
         url: body.url == null ? null : v.httpsUrl(body.url),
-        artifact,
-        audit: await auditLink(request, claims, artifact, null),
+        artifact: v.artifact(body.artifact),
         ...((target.project.id === 'upskii' ||
           isSatelliteProduction(target.project.id, target.environment)) && {
           failureSafe: body.failureSafe === true,

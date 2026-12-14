@@ -4,7 +4,7 @@
 export const ENVIRONMENTS = ['preview', 'staging', 'production'] as const;
 export type EnvironmentName = (typeof ENVIRONMENTS)[number];
 
-export type Provider = 'cloudflare' | 'modal' | 'store' | 'supabase' | 'vercel';
+export type Provider = 'cloudflare' | 'store' | 'supabase' | 'vercel';
 
 // A workflow allowed to report for an environment. A job inside a reusable
 // workflow reports that reusable file as its `job_workflow_ref` and the
@@ -17,8 +17,6 @@ export type WorkflowRule =
       caller: string;
       deploymentEnvironment?: string;
       allowMainDispatch?: boolean;
-      // A workflow_run on main reports for this rule only, not a dispatch.
-      workflowRun?: boolean;
     };
 
 export type ProjectEntry = {
@@ -177,14 +175,11 @@ const controlWorker = (id: string): ProjectEntry => {
 // is not reportable until that workflow can state its source commit.
 // Mobile store publishes, one project per store: the jobs run in parallel in
 // one run, so a shared project would serialize them on one lane.
-const store = (
-  id: string,
-  workflow = 'mobile-deploy-stores.yaml'
-): ProjectEntry => ({
+const store = (id: string): ProjectEntry => ({
   id,
   provider: 'store',
   workflows: {
-    production: [workflow],
+    production: ['mobile-deploy-stores.yaml'],
     staging: [],
     preview: [],
   },
@@ -229,34 +224,15 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('teach', SERVING_PRODUCTION),
   cutover('tools', SERVING_PRODUCTION),
   cutover('track'),
-  cutover('roadmap', SERVING_PRODUCTION),
-  cutover('lms', SERVING_PRODUCTION),
+  worker('roadmap', SERVING_RULE),
+  worker('lms', SERVING_RULE),
   worker('mastermind', 'mastermind-cloudflare.yaml'),
   worker('colab', 'colab-cloudflare.yaml'),
   controlWorker('coordination'),
   controlWorker('cron-control'),
   controlWorker('devbox-control'),
   worker('lettin', 'lettin-cloudflare.yaml'),
-  // meet-cloudflare.yaml publishes from the production branch and from a main
-  // dispatch in either protected Meet environment.
-  {
-    ...worker('meet-worker', 'meet-cloudflare.yaml'),
-    workflows: {
-      production: [
-        'meet-cloudflare.yaml',
-        ...['meet-cloudflare-production', 'meet-production'].map(
-          (deploymentEnvironment): WorkflowRule => ({
-            reusable: 'meet-cloudflare.yaml',
-            caller: 'meet-cloudflare.yaml',
-            deploymentEnvironment,
-            allowMainDispatch: true,
-          })
-        ),
-      ],
-      staging: [],
-      preview: [],
-    },
-  },
+  worker('meet-worker', 'meet-cloudflare.yaml'),
   worker('meet-realtime', {
     reusable: 'meet-cloudflare.yaml',
     caller: 'meet-realtime-cloudflare.yaml',
@@ -264,31 +240,6 @@ export const PROJECTS: readonly ProjectEntry[] = [
     allowMainDispatch: true,
   }),
   worker('parley', 'parley-cloudflare.yaml'),
-  // Vinext Web families published together by one hosted publisher from a main
-  // dispatch or from the workflow_run after the sealed production build, in
-  // its protected publish environment.
-  {
-    id: 'web-vinext',
-    provider: 'cloudflare',
-    workflows: {
-      production: [
-        {
-          reusable: 'web-vinext-families-publish.yaml',
-          caller: 'web-vinext-families-publish.yaml',
-          deploymentEnvironment: 'web-vinext-production-publish',
-          allowMainDispatch: true,
-        },
-        {
-          reusable: 'web-vinext-families-publish.yaml',
-          caller: 'web-vinext-families-publish.yaml',
-          deploymentEnvironment: 'web-vinext-production-publish',
-          workflowRun: true,
-        },
-      ],
-      staging: [],
-      preview: [],
-    },
-  },
   cutover('worlds', [
     {
       reusable: 'worlds-cloudflare.yaml',
@@ -302,29 +253,13 @@ export const PROJECTS: readonly ProjectEntry[] = [
   // The tuturuuu.com gateway Worker, published by the Web OpenNext workflow.
   worker('gateway', 'web-opennext.yaml'),
   ...WEB_FAMILIES.map((family) => worker(`web-${family}`, 'web-opennext.yaml')),
-  // Production schema migrations: supabase-production.yaml's dispatch on the
-  // production branch, its workflow_run on main after a verified planner or
-  // staging migration, and the one-shot migration-only dispatch from main,
-  // each bound to the protected migration environment.
+  // Production schema migrations: supabase-production.yaml's manual,
+  // USER-OK-gated dispatch on the production branch.
   {
     id: 'database',
     provider: 'supabase',
     workflows: {
-      production: [
-        'supabase-production.yaml',
-        {
-          reusable: 'supabase-production.yaml',
-          caller: 'supabase-production.yaml',
-          deploymentEnvironment: 'supabase-production-migrations',
-          workflowRun: true,
-        },
-        {
-          reusable: 'supabase-production-migration-only.yaml',
-          caller: 'supabase-production-migration-only.yaml',
-          deploymentEnvironment: 'supabase-production-migrations',
-          allowMainDispatch: true,
-        },
-      ],
+      production: ['supabase-production.yaml'],
       staging: [],
       preview: [],
     },
@@ -342,32 +277,6 @@ export const PROJECTS: readonly ProjectEntry[] = [
   store('mobile-android'),
   store('mobile-ios'),
   store('mobile-macos'),
-  // The desktop beta release, published from the production branch.
-  store('desktop-beta', 'desktop-beta.yaml'),
-  // The Discord bot's Modal app: deployed after Discord Python CI succeeds on
-  // main, or by a main dispatch, from its protected environment.
-  {
-    id: 'discord',
-    provider: 'modal',
-    workflows: {
-      production: [
-        {
-          reusable: 'discord-modal-deploy.yml',
-          caller: 'discord-modal-deploy.yml',
-          deploymentEnvironment: 'discord-production',
-          allowMainDispatch: true,
-        },
-        {
-          reusable: 'discord-modal-deploy.yml',
-          caller: 'discord-modal-deploy.yml',
-          deploymentEnvironment: 'discord-production',
-          workflowRun: true,
-        },
-      ],
-      staging: [],
-      preview: [],
-    },
-  },
 ];
 
 // The only workflow whose OIDC token may register a main push with the

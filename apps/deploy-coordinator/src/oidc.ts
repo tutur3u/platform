@@ -10,17 +10,8 @@ export const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 export const GITHUB_JWKS_URL = `${GITHUB_ISSUER}/.well-known/jwks`;
 
 // Pull request events never authorize a deployment, whatever the ref.
-// workflow_run is verified here but authorized only for a catalog rule that
-// sets `workflowRun` (authorizeForEnvironment).
-const ALLOWED_EVENTS = new Set([
-  'push',
-  'workflow_dispatch',
-  'schedule',
-  'workflow_run',
-]);
+const ALLOWED_EVENTS = new Set(['push', 'workflow_dispatch', 'schedule']);
 const CLOCK_SKEW_SECONDS = 60;
-// A runner mints a token for each call, so an older one is a replay.
-const MAX_TOKEN_AGE_SECONDS = 5 * 60;
 const MAX_TOKEN_LENGTH = 8_192;
 
 export type GithubClaims = {
@@ -169,12 +160,6 @@ export async function verifyGithubToken(
     return { ok: false, reason: 'EXPIRED' };
   if (typeof payload.nbf === 'number' && payload.nbf - CLOCK_SKEW_SECONDS > now)
     return { ok: false, reason: 'NOT_YET_VALID' };
-  if (typeof payload.iat !== 'number')
-    return { ok: false, reason: 'MALFORMED' };
-  if (now - payload.iat > MAX_TOKEN_AGE_SECONDS)
-    return { ok: false, reason: 'EXPIRED' };
-  if (payload.iat - CLOCK_SKEW_SECONDS > now)
-    return { ok: false, reason: 'NOT_YET_VALID' };
   if (String(payload.repository_id) !== options.repositoryId)
     return { ok: false, reason: 'BAD_REPOSITORY' };
   const claims = {
@@ -236,24 +221,14 @@ export function authorizeForEnvironment(
     environment === 'production' &&
     claims.ref === 'refs/heads/main' &&
     claims.event_name === 'workflow_dispatch';
-  // A workflow_run token runs on main and reports only for a rule that names
-  // its protected environment and opts in with `workflowRun`.
-  const mainRun =
-    !repository &&
-    environment === 'production' &&
-    claims.ref === 'refs/heads/main' &&
-    claims.event_name === 'workflow_run';
-  const mainRules =
-    mainDispatch || mainRun
-      ? rules.filter(
-          (rule) =>
-            typeof rule !== 'string' &&
-            rule.deploymentEnvironment &&
-            (mainRun ? rule.workflowRun : rule.allowMainDispatch)
-        )
-      : [];
-  if (claims.event_name === 'workflow_run' && (!mainRun || !mainRules.length))
-    return 'BAD_EVENT';
+  const mainRules = mainDispatch
+    ? rules.filter(
+        (rule) =>
+          typeof rule !== 'string' &&
+          rule.allowMainDispatch &&
+          rule.deploymentEnvironment
+      )
+    : [];
   if (claims.ref !== ref && mainRules.length === 0) return 'BAD_REF';
   const matchedRules = claims.ref === ref ? rules : mainRules;
   const at = (file: string) =>
@@ -265,8 +240,7 @@ export function authorizeForEnvironment(
       : claims.job_workflow_ref === at(rule.reusable) &&
         claims.workflow_ref === at(rule.caller) &&
         (!rule.deploymentEnvironment ||
-          (claims.event_name ===
-            (rule.workflowRun ? 'workflow_run' : 'workflow_dispatch') &&
+          (claims.event_name === 'workflow_dispatch' &&
             claims.environment === rule.deploymentEnvironment))
   );
   if (!allowed) return 'BAD_WORKFLOW';

@@ -297,25 +297,25 @@ jobs:
       # the lane is held only for the publish.
       - name: Register with the deployment coordinator
         id: coordinator
+        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: web-${{ matrix.family }}
           environment: production
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: web-${{ matrix.family }}
           environment: production
       - name: Deploy the family Worker
-        if: steps.coordinator.outputs.publish == 'true'
+        if: steps.coordinator.outputs.publish != 'false'
         working-directory: apps/web
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
@@ -340,11 +340,11 @@ jobs:
           echo "::warning::The deployment coordinator refused this $PROJECT production publish (superseded, held or already terminal); nothing was published."
           echo "Deployment coordinator refused this $PROJECT production publish; nothing was published." >> "$GITHUB_STEP_SUMMARY"
       - name: Report to the deployment coordinator
-        if: always()
+        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: web-${{ matrix.family }}
           environment: production
@@ -448,26 +448,25 @@ jobs:
             "$RUNNER_TEMP/gateway-settings.json"
       - name: Register with the deployment coordinator
         id: coordinator
-        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: gateway
           environment: production
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish == 'true' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: gateway
           environment: production
       - name: Upload the gateway version (cf prebuilt, version-only at 0%)
-        if: steps.coordinator.outputs.publish == 'true' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
         env:
           GATEWAY_CF_VERSION_UPLOAD_LIVE: 'true'
           GATEWAY_SEALED_BUILD: ${{ steps.gateway-seal.outputs.directory }}
@@ -487,16 +486,16 @@ jobs:
       # is set. An upload that is never served would become the Worker's latest
       # version and block or ride along with later secret writes.
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish == 'true' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: gateway
           environment: production
       - name: Deploy gateway traffic with cf
-        if: steps.coordinator.outputs.publish == 'true' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
         run: |
@@ -522,19 +521,19 @@ jobs:
           done
           echo "Deployed gateway version $version at 100%."
       - name: Verify the gateway answers
-        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
+        if: steps.coordinator.outputs.publish != 'false'
         run: |
           status=$(curl --silent --retry 5 --retry-delay 5 --max-time 30 --output /dev/null \
             --write-out '%{http_code}' https://tuturuuu.com/api/build-info)
           test "$status" = 200
       - name: Report to the deployment coordinator
-        if: always()
+        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         continue-on-error: true
         timeout-minutes: 5
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: gateway
           environment: production

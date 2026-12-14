@@ -407,16 +407,7 @@ test('Cloudflare app PR validation never shares the production deploy lock', () 
     assert.ok(workflow.concurrency.group.startsWith(`${prefix}-`), file);
     assert.notEqual(workflow.concurrency.queue, 'max', file);
     const deploy = workflow.jobs.deploy;
-    const coordinator = file === 'deploy-coordinator-cloudflare.yaml';
-    if (coordinator) {
-      assert.equal(
-        deploy.if,
-        "!cancelled() && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == ''",
-        file
-      );
-    } else {
-      assert.match(String(deploy.if), /refs\/heads\/production/u, file);
-    }
+    assert.match(String(deploy.if), /refs\/heads\/production/u, file);
     assert.deepEqual(
       deploy.concurrency,
       {
@@ -427,9 +418,7 @@ test('Cloudflare app PR validation never shares the production deploy lock', () 
       file
     );
     const pr = context('refs/pull/7/merge', 'a', 1, 'pull_request', 7);
-    const production = coordinator
-      ? context('refs/heads/main', 'b', 2, 'workflow_dispatch')
-      : context('refs/heads/production', 'b', 2, 'push');
+    const production = context('refs/heads/production', 'b', 2, 'push');
     assert.equal(render(workflow.concurrency['cancel-in-progress'], pr), true);
     assert.equal(
       render(workflow.concurrency['cancel-in-progress'], production),

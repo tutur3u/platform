@@ -67,14 +67,6 @@ export type SatelliteRecoveryProof = {
   versionId: string;
 };
 
-// Joins the OIDC token that reported a deployment (digest only) to the commit it
-// publishes and the GitHub run, for audit.
-export type AuditLink = {
-  tokenSha256: string;
-  publishedSha: string | null;
-  runId: number;
-};
-
 export type Deployment = {
   id: string;
   project: string;
@@ -96,7 +88,6 @@ export type Deployment = {
   supersededBy: string | null;
   attempt: Attempt | null;
   reconciled: boolean;
-  audit?: AuditLink;
   satelliteWrites?: SatelliteWriteIntent[];
   satelliteRecovery?: SatelliteRecoveryProof;
   failureReason: string | null;
@@ -141,11 +132,9 @@ export type CreateInput = {
   runId: number | null;
   idempotencyKey: string;
   bodyDigest: string;
-  audit?: AuditLink;
 };
 
 export type CompleteInput = {
-  audit?: AuditLink;
   grant: Pick<Grant, 'attemptId' | 'epoch'>;
   outcome: 'succeeded' | 'failed';
   url: string | null;

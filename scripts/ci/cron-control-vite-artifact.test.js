@@ -81,7 +81,7 @@ test('Cron Control qualifies its cf Build Output and deploys the same immutable 
   assert.ok(download >= 0 && recheck > download && before > recheck);
   assert.ok(lease > before && reuse > lease && publish > reuse);
   assert.ok(after > publish && confirm > after && marker > confirm);
-  const allowed = "steps.coordinator.outputs.publish == 'true'";
+  const allowed = "steps.coordinator.outputs.publish != 'false'";
   assert.equal(deployment[reuse].if, undefined);
   assert.equal(
     deployment[reuse].env.CRON_COORDINATOR_PUBLISH,

@@ -109,13 +109,10 @@ function run(env, routes, git) {
 }
 
 describe('deploy coordinator client', () => {
-  test('defaults to enforce when environment is unset and off for staging', async () => {
-    assert.equal(readConfig({}).mode, 'enforce');
-    assert.equal(readConfig({ DC_ENVIRONMENT: 'staging' }).mode, 'off');
-    const h = run(
-      { DEPLOY_COORDINATOR_MODE: '', DC_ENVIRONMENT: 'staging' },
-      {}
-    );
+  test('defaults to off and never calls the network', async () => {
+    assert.equal(readConfig({}).mode, 'off');
+    assert.equal(readConfig({ DEPLOY_COORDINATOR_MODE: 'yes' }).mode, 'off');
+    const h = run({ DEPLOY_COORDINATOR_MODE: '' }, {});
     assert.deepEqual(await begin(h.client, h.deps), {
       publish: true,
       deploymentId: '',
@@ -422,17 +419,17 @@ describe('deploy coordinator client', () => {
     );
   });
 
-  test('fails closed on outages and budgets, and blocks a durable stop', async () => {
+  test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {
     const legacy = { DC_PROJECT: 'legacy-fixture' };
     const legacyProd = '/v1/projects/legacy-fixture/environments/production';
     const outage = run(legacy, {
       [`POST ${legacyProd}/deployments`]: [new Error('ECONNRESET')],
     });
-    await assert.rejects(
-      begin(outage.client, outage.deps),
-      /registration failed/
+    assert.equal((await begin(outage.client, outage.deps)).publish, true);
+    assert.match(
+      outage.logs.join('\n'),
+      /::warning title=Deployment coordinator bypass::/
     );
-    assert.doesNotMatch(outage.logs.join('\n'), /bypass/);
     assert.equal(
       outage.server.calls.filter((call) => call.path.endsWith('/deployments'))
         .length,
@@ -445,7 +442,7 @@ describe('deploy coordinator client', () => {
         { status: 429, body: { error: 'BUDGET_EXHAUSTED' } },
       ],
     });
-    await assert.rejects(begin(budget.client, budget.deps), /BUDGET_EXHAUSTED/);
+    assert.equal((await begin(budget.client, budget.deps)).publish, true);
     assert.equal(
       budget.server.calls.filter((c) => !c.path.startsWith('/request')).length,
       1
