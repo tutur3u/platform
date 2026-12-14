@@ -232,8 +232,9 @@ jobs:
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: worlds
           environment: production
           max-wait-minutes: '10'
@@ -270,7 +271,7 @@ jobs:
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: worlds
           environment: production
@@ -333,7 +334,7 @@ jobs:
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: worlds
           environment: production

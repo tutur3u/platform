@@ -280,46 +280,46 @@ jobs:
       # admission below does not run, so nothing is captured or published.
       - name: Register with the deployment coordinator
         id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: mastermind
           environment: production
       - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           node-version: 24.22.0
       - name: Install frozen dependencies without lifecycle scripts
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         with:
           name: mastermind-cutover-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/mastermind-cutover
       - name: Restore and verify the sealed exact-source artifact
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: |
           python3 scripts/ci/mastermind-native-artifact.py restore apps/mastermind --archive "$RUNNER_TEMP/mastermind-cutover/mastermind-native.tar.gz" --receipt "$RUNNER_TEMP/mastermind-native-artifact.json"
           python3 scripts/ci/mastermind-native-artifact.py verify apps/mastermind --receipt "$RUNNER_TEMP/mastermind-native-artifact.json"
       - name: Locate the restored emitted config
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         id: output
         run: python3 scripts/ci/mastermind-native-artifact.py config apps/mastermind
       - name: Convert to cf Build Output without rebuilding
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           EMITTED_CONFIG: ${{ steps.output.outputs.config }}
         run: node scripts/ci/void-cf-output.mjs --config "$EMITTED_CONFIG" --out "$RUNNER_TEMP/mastermind-cf" --sha "$SOURCE_SHA"
       - name: Require the Worker runtime secret names
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
@@ -364,7 +364,7 @@ jobs:
       # head may publish, checked after this job holds the deploy slot.
       - name: Admit only the current production head
         id: admission
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outputs.publish == 'true'
         run: |
           head=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/production | cut -f1)
           test -n "$head" || { echo 'Cannot read the production head'; exit 1; }
@@ -380,11 +380,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/void-cf-publisher.mjs capture --worker tuturuuu-mastermind --out "$RUNNER_TEMP/mastermind-rollback.json"
       - name: Check the deployment coordinator lease
-        if: steps.admission.outputs.superseded == 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: steps.admission.outputs.superseded == 'false'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production
@@ -513,11 +513,11 @@ jobs:
           echo "::warning::The deployment coordinator refused this $PROJECT production publish (superseded, held or already terminal); nothing was published."
           echo "Deployment coordinator refused this $PROJECT production publish; nothing was published." >> "$GITHUB_STEP_SUMMARY"
       - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always()
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production

@@ -266,15 +266,20 @@ test('store workflow promotes opted-in Play tracks, localizes notes, and alerts'
     android.find((step) => step.run?.includes('play-beta.mjs --check')).id,
     'existing'
   );
-  for (const name of [
-    'Build and verify signed Android App Bundle',
-    'Publish Android App Bundle to Google Play internal',
-  ]) {
-    assert.equal(
-      android.find((step) => step.name === name).if,
-      "steps.existing.outputs.present != 'true'"
-    );
-  }
+  // The build has no store effect; only the upload waits for the coordinator.
+  assert.equal(
+    android.find(
+      (step) => step.name === 'Build and verify signed Android App Bundle'
+    ).if,
+    "steps.existing.outputs.present != 'true'"
+  );
+  assert.equal(
+    android.find(
+      (step) =>
+        step.name === 'Publish Android App Bundle to Google Play internal'
+    ).if,
+    "steps.coordinator.outputs.publish == 'true' && steps.existing.outputs.present != 'true'"
+  );
   const viStep = ios.find((step) =>
     step.run?.includes('testflight-vi-notes.mjs')
   );

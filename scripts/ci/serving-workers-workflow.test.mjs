@@ -210,7 +210,7 @@ test('failure retains receipts and finalizes only a publication with the coordin
 test('a coordinator skip also skips reading the missing build artifact', () => {
   assert.match(
     publisher,
-    /name: Record the artifact digest for the receipt\n +if: steps\.coordinator\.outputs\.publish != 'false'/
+    /name: Record the artifact digest for the receipt\n +if: steps\.coordinator\.outcome == 'skipped' \|\| steps\.coordinator\.outputs\.publish == 'true'/
   );
 });
 

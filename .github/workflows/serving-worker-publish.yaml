@@ -80,52 +80,53 @@ jobs:
       # and the release environment without registering a deployment.
       - name: Register with the deployment coordinator
         id: coordinator
-        if: ${{ !inputs.rehearse && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce') }}
+        if: ${{ !inputs.rehearse }}
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          break-glass: ${{ vars.DEPLOY_COORDINATOR_BREAK_GLASS }}
           project: ${{ inputs.app }}
           environment: production
           max-wait-minutes: '5'
       - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         with:
           node-version: 24.22.0
-      - if: steps.coordinator.outputs.publish != 'false'
+      - if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         with:
           name: ${{ inputs.artifact }}
           path: ${{ runner.temp }}/serving-artifact
       - name: Record the artifact digest for the receipt
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         run: |
           digest="$(cd "$RUNNER_TEMP/serving-artifact" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"
           echo "ARTIFACT_SHA256=$digest" >> "$GITHUB_ENV"
       - name: Restore, verify and convert the sealed artifact
         id: restore
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         env:
           NOVA_ABUSE_GUARD_FAMILIES: ${{ vars.NOVA_ABUSE_GUARD_FAMILIES }}
         run: node scripts/ci/serving-workers.mjs restore "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-artifact" "$RUNNER_TEMP/serving-cf"
       - name: Check the deployment coordinator lease
-        if: ${{ !inputs.rehearse && steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce') }}
+        if: ${{ !inputs.rehearse && steps.coordinator.outputs.publish == 'true' }}
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
       - name: Publish or rehearse the sealed Worker
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.coordinator.outcome == 'skipped' || steps.coordinator.outputs.publish == 'true'
         env:
           SERVING_WORKERS_PUBLICATION: ${{ vars.SERVING_WORKERS_PUBLICATION }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.SERVING_WORKERS_CLOUDFLARE_API_TOKEN }}
@@ -170,11 +171,11 @@ jobs:
           echo "::warning::The deployment coordinator refused this $PROJECT production publish (superseded, held or already terminal); nothing was published."
           echo "Deployment coordinator refused this $PROJECT production publish; nothing was published." >> "$GITHUB_STEP_SUMMARY"
       - name: Report to the deployment coordinator
-        if: always() && !inputs.rehearse && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always() && !inputs.rehearse
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          mode: ${{ vars.DEPLOY_COORDINATOR_MODE || 'enforce' }}
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
