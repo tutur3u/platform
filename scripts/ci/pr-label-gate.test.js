@@ -117,7 +117,7 @@ const PROTECTED_TRIGGERS = {
   'topic-delivery-foundation-contract.yaml': '6880af5bb579ac39',
   'track-cloudflare.yaml': '720b202ce2c58683',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
-  'turbo-cache-cloudflare.yaml': 'c8aeb63fcad4a92e',
+  'turbo-cache-cloudflare.yaml': '68a12787010633bf',
   'turbo-unit-tests.yaml': '47acd08d33c6cf4c',
   'tutoring-absence-credit-contract.yaml': 'f0f9259c069d33ec',
   'tutoring-teacher-hours-contract.yaml': 'cb666f22d4bbdc8f',

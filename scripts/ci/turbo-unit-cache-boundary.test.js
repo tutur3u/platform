@@ -63,7 +63,7 @@ test('non-exact refs render no secrets in job or step bindings', (t) => {
 test('cache credential references are confined to remote-cache action inputs', () => {
   const job = workflow.jobs['test-shards'];
   const cacheCredentials =
-    /\b(?:TURBO_TOKEN|TURBO_TEAM|TURBO_REMOTE_CACHE_SIGNATURE_KEY)\b/u;
+    /\b(?:TURBO_TOKEN|TURBO_CACHE_GHA_TOKEN|TURBO_TEAM|TURBO_REMOTE_CACHE_SIGNATURE_KEY)\b/u;
   const { steps, ...jobSettings } = job;
   assert.doesNotMatch(JSON.stringify(workflow.env ?? {}), cacheCredentials);
   assert.doesNotMatch(JSON.stringify(jobSettings), cacheCredentials);

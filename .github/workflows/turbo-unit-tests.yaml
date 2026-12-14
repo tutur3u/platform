@@ -229,7 +229,8 @@ jobs:
 
   # One first-attempt run serves either switchboard entry. Historical unit-only
   # receipts cannot prove coverage, so generated pushes also execute fresh shards.
-  # The hosted shards use signed remote caching when the isolated gate approves.
+  # Pin the endpoint and team together. The cache writer is distinct from
+  # the legacy hosted token. A missing writer or signing key stays local.
   test-shards:
     name: Unit test shard (${{ matrix.shard }})
     needs: [changes, check-ci, coverage-check-ci, cache-gate]
@@ -283,11 +284,11 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_API || '' }}
+          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
           require-signature: 'true'
           signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
+          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
 
       - name: Test
         # Cap Turbo concurrency so parallel package test suites don't
@@ -297,11 +298,11 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_API || '' }}
+          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
           require-signature: 'true'
           signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
+          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -37,6 +37,13 @@ on:
       - 'bun.lock'
       - 'package.json'
   workflow_dispatch:
+    inputs:
+      cache_mode:
+        description: Qualify an additional read-write build on main without deploying
+        type: choice
+        required: true
+        default: 'off'
+        options: ['off', 'read-write']
 permissions:
   contents: read
   deployments: read
@@ -112,6 +119,16 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Validate explicit cache mode and exact branch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REQUESTED_MODE: ${{ inputs.cache_mode }}
+        run: |
+          case "$REQUESTED_MODE" in
+            off) ;;
+            read-write) test "$GITHUB_REF" = refs/heads/main ;;
+            *) exit 1 ;;
+          esac
       - name: Check qualification wiring
         run: node --test scripts/ci/turbo-cache-workflow.test.js
       - run: bun run type-check
@@ -131,9 +148,27 @@ jobs:
         run: node --test apps/turbo-cache/scripts/verify-worker-runtime.mjs
         env:
           TURBO_CACHE_TEST_BUILD_OUTPUT: '1'
+      - name: Isolate the accepted off output before the next build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cache_mode == 'read-write'
+        run: mv apps/turbo-cache/.cloudflare/output "$RUNNER_TEMP/turbo-cache-off"
+      - name: Build the explicitly requested read-write candidate
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cache_mode == 'read-write'
+        run: bun run build
+        working-directory: apps/turbo-cache
+        env:
+          TURBO_CACHE_BUILD_MODE: 'read-write'
+      - name: Accept emitted read-write Worker and durable fence in workerd
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cache_mode == 'read-write'
+        run: node --test apps/turbo-cache/scripts/verify-worker-runtime.mjs
+        env:
+          TURBO_CACHE_TEST_BUILD_OUTPUT: '1'
+          TURBO_CACHE_EXPECTED_MODE: 'read-write'
       - name: Stage the accepted cf Build Output
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          node scripts/ci/cf-build-output-tree.mjs seal apps/turbo-cache
+          node scripts/ci/cf-build-output-tree.mjs seal apps/turbo-cache "$SOURCE_SHA"
+          node scripts/ci/cf-build-output-tree.mjs verify apps/turbo-cache "$SOURCE_SHA"
           cp -R apps/turbo-cache/.cloudflare/output "$RUNNER_TEMP/turbo-cache-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

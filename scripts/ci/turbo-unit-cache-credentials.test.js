@@ -4,13 +4,17 @@ const {
   cacheAction,
   cacheBindings,
   secrets,
-  vars,
 } = require('./turbo-unit-cache-test-helper');
 
-function cacheInputs(t, github, jobId) {
+function cacheInputs(t, github, jobId = 'test-shards') {
   const { steps } = cacheBindings(t, github, jobId);
   const consumers = steps.filter((step) => step.uses === cacheAction);
   assert.equal(consumers.length, 2);
+  if (jobId === 'test-shards') {
+    for (const step of consumers) {
+      assert.equal(step.with['require-signature'], 'true');
+    }
+  }
   return consumers.map((step) =>
     ['api', 'team', 'token', 'signature-key'].map((key) => step.with[key] ?? '')
   );
@@ -46,9 +50,9 @@ for (const event_name of ['push', 'workflow_dispatch']) {
   for (const ref of ['refs/heads/main', 'refs/heads/production']) {
     test(`unit cache receives signed inputs for ${event_name} ${ref}`, (t) => {
       const signed = [
-        vars.TURBO_API,
-        vars.TURBO_TEAM,
-        secrets.TURBO_TOKEN,
+        'https://turbo-cache.tuturuuu.com',
+        'tuturuuu',
+        secrets.TURBO_CACHE_GHA_TOKEN,
         secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY,
       ];
       assert.deepEqual(

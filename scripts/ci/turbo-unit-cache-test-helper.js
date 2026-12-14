@@ -13,7 +13,8 @@ const workflow = readWorkflow('turbo-unit-tests.yaml');
 const cacheAction = './.github/actions/run-with-turbo-remote-cache';
 const vars = { TURBO_API: 'https://cache.example.test', TURBO_TEAM: 'ci-team' };
 const secrets = {
-  TURBO_TOKEN: 'sample-token',
+  TURBO_TOKEN: 'legacy-token',
+  TURBO_CACHE_GHA_TOKEN: 'dedicated-writer',
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'x'.repeat(32),
 };
 

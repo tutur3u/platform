@@ -14,6 +14,7 @@ const remoteCredentialNames = new Set([
   'TURBO_REMOTE_CACHE_SIGNATURE_KEY',
   'TURBO_TEAM',
   'TURBO_TOKEN',
+  'TURBO_CACHE_GHA_TOKEN',
 ]);
 function readWorkflow(workflowName) {
   return fs.readFileSync(path.join(workflowsDir, workflowName), 'utf8');
@@ -350,12 +351,29 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
     );
     assert.doesNotMatch(
       workflow,
-      /(?:echo|printf)[^\n]*TURBO_(?:TOKEN|TEAM|API|REMOTE_CACHE_SIGNATURE_KEY)[^\n]*GITHUB_ENV/iu,
+      /(?:echo|printf)[^\n]*TURBO_(?:TOKEN|CACHE_GHA_TOKEN|TEAM|API|REMOTE_CACHE_SIGNATURE_KEY)[^\n]*GITHUB_ENV/iu,
       `${workflowName} must not persist remote credentials through GITHUB_ENV`
     );
 
+    const writerLines = workflow
+      .split('\n')
+      .filter((line) => /\bTURBO_CACHE_GHA_TOKEN\b/iu.test(line));
+    assert.equal(
+      writerLines.length,
+      workflowName === 'turbo-unit-tests.yaml' ? 2 : 0,
+      workflowName
+    );
+    for (const line of writerLines) {
+      assert.match(
+        line,
+        /^\s+token: .*needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_CACHE_GHA_TOKEN \|\| '' \}\}$/u
+      );
+    }
     for (const line of workflow.split('\n')) {
-      if (!line.includes('token:') || !line.includes('secrets.TURBO_TOKEN')) {
+      if (
+        !line.includes('token:') ||
+        !/secrets\.TURBO_(?:TOKEN|CACHE_GHA_TOKEN)\b/u.test(line)
+      ) {
         continue;
       }
 
@@ -377,7 +395,7 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
       if (workflowName === 'turbo-unit-tests.yaml') {
         assert.match(
           line,
-          /needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_TOKEN \|\| ''/u,
+          /needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_CACHE_GHA_TOKEN \|\| ''/u,
           `${workflowName} must bind the token after the exact-ref cache gate`
         );
         continue;
@@ -395,6 +413,20 @@ test('cacheable JavaScript workflow commands use the remote-cache wrapper', () =
       // Qualify the cache Worker cold without depending on its own artifacts.
       if (
         !/^\s+run:/mu.test(step) ||
+        (workflowName === 'turbo-cache-cloudflare.yaml' &&
+          step
+            .trim()
+            .split('\n')
+            .map((line) => line.trim())
+            .join('\n') ===
+            [
+              '- name: Build the explicitly requested read-write candidate',
+              "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.cache_mode == 'read-write'",
+              'run: bun run build',
+              'working-directory: apps/turbo-cache',
+              'env:',
+              "TURBO_CACHE_BUILD_MODE: 'read-write'",
+            ].join('\n')) ||
         (workflowName === 'turbo-cache-cloudflare.yaml' &&
           /^\s+- name: Build the Worker without restoring compiled artifacts\n\s+run: bun run build\n\s+working-directory: apps\/turbo-cache\s*$/u.test(
             step

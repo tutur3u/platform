@@ -1,9 +1,11 @@
 import { bindings, defineConfig, exports } from 'cf/config';
 
-// Self-hosted Turborepo remote cache. Deployment identity for the cf CLI.
-// Nothing here enables the cache: TURBO_CACHE_MODE defaults to `off`, and the
-// owner flips it per the runbook (apps/docs/build/devops/turbo-remote-cache.mdx)
-// after creating the bucket, lifecycle rule and secrets.
+// Only the opt-in qualification build selects a different text binding.
+const mode = process.env.TURBO_CACHE_BUILD_MODE ?? 'off';
+if (mode !== 'off' && mode !== 'read-write') {
+  throw new Error('Invalid TURBO_CACHE_BUILD_MODE');
+}
+
 export default defineConfig({
   accountId: 'e8912e2867beecc673d171907bf09649',
   worker: {
@@ -29,7 +31,7 @@ export default defineConfig({
         namespace: '4207',
         simple: { limit: 600, period: 10 },
       }),
-      TURBO_CACHE_MODE: bindings.text('off'),
+      TURBO_CACHE_MODE: bindings.text(mode),
       TURBO_CACHE_REQUIRE_SIGNATURE: bindings.text('true'),
       TURBO_CACHE_TTL_DAYS: bindings.text('7'),
       TURBO_CACHE_MAX_ARTIFACT_BYTES: bindings.text('104857600'),
