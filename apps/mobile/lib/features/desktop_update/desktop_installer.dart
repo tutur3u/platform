@@ -17,7 +17,11 @@ class DesktopInstaller {
     checkHandoff();
     final file = repository.package(release);
     if (Platform.isMacOS) {
-      await installMacosDesktopUpdate(file, checkHandoff: checkHandoff);
+      await installMacosDesktopUpdate(
+        file,
+        tag: release.tag,
+        checkHandoff: checkHandoff,
+      );
     } else if (Platform.isWindows) {
       await _installWindows(file, release.digest, checkHandoff);
     } else if (Platform.isLinux) {

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   documentKind,
   goldOverlap,
@@ -16,6 +16,7 @@ import {
   MemoryStore,
   SequentialIdentity,
 } from '../src/memory';
+import * as records from '../src/records';
 
 const host = {
   id: 'example-host',
@@ -169,7 +170,7 @@ test('overlapping answers preserve provenance, corrections, uncertainty and dist
   ).toEqual([second]);
 });
 
-test('graph hops retain exact UTF-16 evidence and discard ambiguous and invented source quotes', async () => {
+function graphFixture() {
   const pages = validateSourcePages([
     { page: 2, text: '😀 A owns B. repeated repeated' },
   ]);
@@ -201,6 +202,11 @@ test('graph hops retain exact UTF-16 evidence and discard ambiguous and invented
     ],
     relations: [{ from: 0, to: 1, relation: 'owns' }],
   };
+  return { pages, run, parsed };
+}
+
+test('graph hops retain exact UTF-16 evidence and discard ambiguous and invented source quotes', async () => {
+  const { pages, run, parsed } = graphFixture();
   const graph = await linkEvidence(run, pages, [
     parsed,
     { ...parsed, quote: 'repeated' },
@@ -224,6 +230,29 @@ test('graph hops retain exact UTF-16 evidence and discard ambiguous and invented
   expect(() =>
     validateSourcePages([{ page: 1, text: 'x'.repeat(12_001) }])
   ).toThrow();
+});
+
+test('graph entities follow source order when the second digest resolves first', async () => {
+  const { pages, run, parsed } = graphFixture();
+  const hash = records.sha256;
+  const second = JSON.stringify([run.projectId, 'b', 'org']);
+  // A cache hit for B overtakes A's native digest without timers or fake IDs.
+  const cached = await hash(second);
+  const digest = vi
+    .spyOn(records, 'sha256')
+    .mockImplementation((value) =>
+      value === second ? Promise.resolve(cached) : hash(value)
+    );
+  try {
+    const graph = await linkEvidence(run, pages, [parsed]);
+    expect(digest).toHaveBeenCalledWith(second);
+    expect(graph.entities.map(({ name }) => name)).toEqual(['A', 'B']);
+    expect(graph.facts[0]?.entityIds).toEqual(
+      graph.entities.map(({ id }) => id)
+    );
+  } finally {
+    digest.mockRestore();
+  }
 });
 
 test('declared CSV and TSV media types recognize tabular input independently of the filename', () => {

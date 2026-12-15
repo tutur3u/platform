@@ -40,7 +40,7 @@ test('verifies Linux bytes against the exact protected workflow identity', async
         '--signer-workflow',
         'tutur3u/platform/.github/workflows/desktop-beta.yaml',
         '--source-ref',
-        'refs/heads/production',
+        'refs/heads/main',
         '--source-digest',
         source,
         '--deny-self-hosted-runners',
@@ -69,4 +69,39 @@ test('rejects an unpinned source identity', () => {
     () => provenanceVerificationArgs('package.deb', 'production'),
     /exact source SHA/
   );
+});
+
+test('Mac attestation binds the signed disk image to the main release', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'desktop-provenance-'));
+  const name = 'Tuturuuu-macos-universal.dmg';
+  try {
+    await writeFile(join(directory, name), 'package');
+    await writeFile(
+      join(directory, 'verified-macos.json'),
+      JSON.stringify({
+        platform: 'macos',
+        name,
+        source,
+        run: '123',
+        verification: 'developer-id-notarized-stapled',
+        sha256: createHash('sha256').update('package').digest('hex'),
+      })
+    );
+    const calls = [];
+    await verifyProvenance(directory, source, '123', 'macos', (args) =>
+      calls.push(args)
+    );
+    assert.deepEqual(calls, [
+      provenanceVerificationArgs(join(directory, name), source),
+    ]);
+    await writeFile(join(directory, name), 'modified');
+    await assert.rejects(
+      verifyProvenance(directory, source, '123', 'macos', () => {
+        assert.fail('tampered DMG reached the verification command');
+      }),
+      /does not match/
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
