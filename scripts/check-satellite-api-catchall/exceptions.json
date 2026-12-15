@@ -3,9 +3,6 @@
   "task": "VHP-374",
   "expires": "2026-12-15T12:00:00+07:00",
   "routes": {
-    "apps/cms/src/app/[locale]/(dashboard)/[wsId]/chat/page.tsx": [
-      "/api/ai/chat"
-    ],
     "apps/lettin/src/app/[locale]/[wsId]/wiki/[worldId]/[section]/page.tsx": [
       "/api/v1/wiki/share/exchange"
     ],
