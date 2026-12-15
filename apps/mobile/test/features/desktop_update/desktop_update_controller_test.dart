@@ -84,6 +84,7 @@ void main() {
     String platform = 'linux',
     String version = '1.0.0',
     String? legacy,
+    bool Function()? takeInstallFailure,
     bool startup = true,
   }) {
     final repository = DesktopUpdateRepository(
@@ -113,10 +114,52 @@ void main() {
       online: () async => online,
       startup: startup,
       legacyPending: legacy,
+      takeInstallFailure: takeInstallFailure,
     );
     controllers.add(controller);
     return controller;
   }
+
+  testWidgets('a signed-out content frame confirms launch once', (
+    tester,
+  ) async {
+    var frames = 0;
+    Widget host() => MaterialApp(
+      home: DesktopUpdateHost(
+        signedIn: false,
+        startup: true,
+        create: ({required startup}) async =>
+            throw StateError('Unexpected update check'),
+        onFirstFrame: () async {
+          frames++;
+        },
+        child: const Text('Ready'),
+      ),
+    );
+    await tester.pumpWidget(host());
+    expect(find.text('Ready'), findsOneWidget);
+    expect(frames, 1);
+    await tester.pumpWidget(host());
+    expect(frames, 1);
+  });
+
+  test('Mac recovery reports once before any automatic check', () async {
+    var failures = 1;
+    final update = launch(
+      platform: 'macos',
+      takeInstallFailure: () => failures-- > 0,
+    );
+    online = false;
+    await update.check();
+    expect(update.status, DesktopUpdateStatus.installFailed);
+    expect(update.startup, isFalse);
+    expect(update.showBanner, isTrue);
+    expect(update.ready, isNull);
+    expect(checks, 0);
+    expect(installer.attempts, isEmpty);
+    await update.check(manual: true);
+    expect(update.status, DesktopUpdateStatus.offline);
+  });
 
   test(
     'pending writes and unpersisted acknowledgments defer startup',

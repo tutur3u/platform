@@ -221,6 +221,9 @@ export function authorizeForEnvironment(
     environment === 'production' &&
     claims.ref === 'refs/heads/main' &&
     claims.event_name === 'workflow_dispatch';
+  if (project.mainDispatchOnly && !mainDispatch) return 'BAD_REF';
+  if (project.mainDispatchOnly && claims.repository !== 'tutur3u/platform')
+    return 'BAD_REPOSITORY';
   const mainRules = mainDispatch
     ? rules.filter(
         (rule) =>

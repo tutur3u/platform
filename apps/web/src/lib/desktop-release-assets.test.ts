@@ -17,7 +17,7 @@ describe('public GitHub desktop asset listing', () => {
       {
         platform: 'macos',
         architecture: 'universal',
-        minimumOs: '12',
+        minimumOs: '13.5',
         size: null,
         unsigned: false,
         tag,

@@ -203,7 +203,7 @@ function expression(source, github) {
           },
         },
       },
-      inputs: {},
+      inputs: github.inputs ?? {},
       vars: { PROMOTION_PIN_SHAS: '' },
       contains: (items, item) => items.includes(item),
       startsWith: (value, prefix) => value.startsWith(prefix),

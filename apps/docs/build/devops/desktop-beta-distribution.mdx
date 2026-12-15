@@ -36,25 +36,32 @@ platform rules and available and missing card states are covered by
 
 ## Release workflow
 
-`.github/workflows/desktop-beta.yaml` runs on relevant production pushes or an
-explicit dispatch from `production` with `dry_run=false`. The default manual
-dispatch is a Windows-only dry run with no publication. Desktop publication is opt-in: keep the
-repository variable `DESKTOP_BETA_ENABLED` unset until the selected platforms
-complete native verification. Windows signing may remain unconfigured under the
-unsigned-beta policy below. While disabled, the workflow reports **coming soon** and
-does not publish; this is a deferred release, not a successful desktop rollout.
-Set it to `true` only after completing the platform prerequisites below.
-Set repository variable `DESKTOP_BETA_PLATFORMS` to a comma-separated subset of
-`windows,macos,linux` (default: all three). Selected platforms build concurrently.
-To include Windows alongside the existing macOS/Linux channel, set the release
-variable to `windows,macos,linux` after this workflow reaches production. A retained
-`macos,linux` setting still excludes Windows. Linux and unsigned Windows can ship
-while another platform completes signing setup.
-The `desktop-beta` GitHub environment owns the release configuration. Publication
-can publish the successfully verified selected-platform subset; failed platforms
-remain unavailable. Present invalid assets block publication rather than being
-dropped. Windows packages may be explicitly unsigned under the decision below. macOS
-still requires its certificate and notarization credentials.
+Direct macOS distribution requires a reviewed dispatch of
+`.github/workflows/desktop-beta.yaml` on `main`. Pushes cannot publish.
+Keep `DESKTOP_BETA_ENABLED` off until the release owner confirms all inputs
+and an active deployment coordinator with the desktop main-dispatch rule.
+The repository allowlist `DESKTOP_BETA_PLATFORMS` must include `macos`.
+Even if it lists other platforms, this release builds only the Mac package.
+The default `dry_run=true` still runs unsigned Windows verification only.
+
+1. Confirm the `desktop-beta` environment requires reviewers and admits only
+   `main`. Set `DESKTOP_SIGNING_SOURCE` to `environment` or leave it unset.
+   The desktop vault contract does not supply a Developer ID profile.
+2. Hold the reviewed main tip through publication. Verify the latest successful
+   attempts of all eight required workflows at that exact SHA on main, including
+   path-filtered checks. The release gate records the attempt IDs. A changed
+   tip, a new attempt or missing evidence blocks publication.
+3. With `DESKTOP_BETA_ENABLED=true`, supply the full lowercase main SHA as
+   `expected_sha` and set `dry_run=false`. Review the evidence before approving
+   allocation and the protected build. Confirm the shared ledger's version
+   and build are current. A superseded run stops without dispatching another.
+4. Before approving publication, verify the exact signed artifact from the run.
+   On a Mac, install it in Applications, launch it, complete the OAuth return,
+   quit and reopen to verify session persistence, and check an upgrade over
+   the previous beta. Record the SHA, run, build and DMG digest.
+5. Confirm the coordinator granted publication, the immutable prerelease contains
+   the verified DMG, and the desktop channel record and download link agree.
+   Reconcile a failed or interrupted attempt before dispatching again.
 
 Build inputs contain only allowlisted public URLs, publishable Supabase keys,
 OAuth client IDs, and feature flags. `DESKTOP_PUBLIC_CONFIG` is a JSON environment
@@ -147,9 +154,9 @@ matching publisher signatures and rejects unsigned installers.
 
 ### Build Windows artifacts without publishing
 
-Dispatch `desktop-beta.yaml` on the implementation branch with `dry_run=true`. The `windows-latest` job
+Dispatch `desktop-beta.yaml` on `main` with the approved `expected_sha` and `dry_run=true`. The `windows-latest` job
 uses placeholder public configuration and `contents: read`, without signing credentials or publication rights.
-Dry runs skip release jobs, including on `production`. Production sign-in and updates need separate qualification.
+Dry runs skip release jobs. Production sign-in and updates need separate qualification.
 
 The seven-day `desktop-windows-x64-dry-run` artifact contains:
 
@@ -175,15 +182,20 @@ Packaging/updating targets x64; ARM64 needs separate native qualification.
 | --- | --- |
 | Windows | `WINDOWS_SIGNING_CERTIFICATE_PFX_B64`, `WINDOWS_SIGNING_CERTIFICATE_PASSWORD` secrets: trusted Authenticode code-signing certificate with private key. |
 | macOS | `MACOS_CERTIFICATE_P12_B64`, `MACOS_CERTIFICATE_PASSWORD` secrets: **Developer ID Application** certificate, not the App Store distribution certificate. |
+| macOS provisioning | `MACOS_DEVELOPER_ID_PROFILE_B64` protected secret containing canonical single-line base64 of the CMS-signed Developer ID provisioning profile for `com.tuturuuu.app.mobile`. |
 | macOS identity | `MACOS_SIGNING_IDENTITY`, `APPLE_TEAM_ID` environment variables identifying the intended Developer ID signer. |
 | Notarization | `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY_P8_B64` secrets. |
 
-Keep source signing material in the dedicated encrypted Infrastructure desktop
-vault. Desktop jobs use protected environment secrets by default; the explicit
-vault opt-in obtains only the matching platform's approved material through its
-separate desktop OIDC contract. Never use the mobile bundle endpoint or token for
-desktop jobs. Certificate issuance, rotation, and identity verification remain
-prerequisites for a real release.
+The approved Apple signing owner must supply a current macOS all-devices
+profile matching the imported Developer ID Application certificate and team.
+The profile must authorize the production application identifier and its
+Keychain group. The signer embeds the profile and checks the signed group
+before notarization. Keep App Store profiles and development identities separate.
+
+The direct Mac job uses only the previously approved protected environment.
+It checks all signing inputs before version allocation and again before building.
+A vault selection stops the job. Keep the separate Windows vault path isolated.
+Never substitute mobile signing materials or switch sources after a denial.
 
 ## Packages and trust
 
@@ -207,7 +219,7 @@ or mismatched receipts.
 Actions artifacts expire after seven days and are intended for CI inspection.
 Public downloads use persistent GitHub Release assets, which do not require a
 repository token in the browser. The workflow attests the packages and verifies
-each signed attestation against the exact source SHA, protected `production` ref,
+each signed attestation against the exact source SHA, protected `main` ref,
 desktop workflow identity, and GitHub-hosted runner policy before it uploads a
 draft `desktop-v<version>-<build>` prerelease, then makes the complete selected-platform prerelease
 visible. It never marks the desktop beta as the repository's latest stable
@@ -369,7 +381,7 @@ Windows CI gates, not evidence established by source-policy tests on another OS.
 For pre-promotion diagnostics, dispatch this workflow on `main` with
 `diagnostics_only=true`. The job uses the separate `desktop-diagnostics` environment,
 restricted to the `main` branch and containing only `DESKTOP_PUBLIC_CONFIG`. Keep
-`desktop-beta` restricted to `production`; do not copy signing secrets into the
+`desktop-beta` restricted to `main`. Never copy signing secrets into the
 diagnostics environment. A branch-policy rejection happens before runner allocation
 and produces no build or certification logs. It runs the same production-channel build, installed-app
 smoke, and strict certification checks, but uploads only validation evidence.
@@ -410,15 +422,15 @@ package before installing it using GitHub CLI and the exact source SHA recorded
 in that release's notes:
 
 ```sh
-gh attestation verify ./Tuturuuu-linux-x64.deb \
+gh attestation verify ./Tuturuuu-macos-universal.dmg \
   --repo tutur3u/platform \
   --signer-workflow tutur3u/platform/.github/workflows/desktop-beta.yaml \
-  --source-ref refs/heads/production \
+  --source-ref refs/heads/main \
   --source-digest <release-source-sha> \
   --deny-self-hosted-runners
 ```
 
-Use the downloaded `.dmg` or `.exe` path to verify those platforms. The workflow
+For older releases, use the package path and source ref recorded in their release notes. The workflow
 runs the same verification before publication and blocks the whole selected
 release if any signature, artifact digest, or workflow identity fails.
 Linux's signed provenance covers the exact Debian archive; it is not an embedded
@@ -435,12 +447,10 @@ The unsigned beta exception above applies until a supported signer is provisione
 
 ## Failed platform builds
 
-Platform builds run independently. If one fails, the publication job may still
-publish the successful platforms after exact run/source/hash receipts and signed
-provenance verification. A present but incomplete or invalid package blocks
-publication; missing failed platforms remain unavailable. Cancelled workflows do
-not publish. The workflow itself remains failed so the platform problem stays
-visible.
+A failed or cancelled macOS build blocks publication. The package must
+match the approved platform, source, run and SHA-256 receipt. Missing or
+invalid packages, stale ledger entries and failed provenance checks block
+publication.
 
 macOS signing failures report only a fixed stage name, such as certificate import,
 artifact signing, notarization, or Gatekeeper assessment. Private command arguments,
@@ -450,7 +460,8 @@ posting credentials or weakening the signing gates.
 ## Infrastructure desktop status
 
 The root workspace's Infrastructure **Desktop deployment** page shows public
-production beta workflow jobs and the latest published artifact for each platform.
+production-branch beta jobs and the latest published artifact for each platform.
+Use the exact Actions run and channel record to verify a main dispatch.
 A checksum or release entry is metadata, not independent signature verification.
 The explicit provenance step is reported only when that step passed in the shown
 run; artifacts from earlier runs remain separate. Provider configuration stays
@@ -518,7 +529,8 @@ into a `PASS` result.
 
 ### Infrastructure desktop signing contract
 
-The separate Infrastructure desktop contract admits only the direct
+The separate Infrastructure desktop vault is ineligible for this release.
+Its contract admits only the direct
 `desktop-beta.yaml` workflow on `production`, in the protected `desktop-beta`
 environment, with audience `tuturuuu-desktop-deployment`. Signature, issuer,
 subject, source SHA, numeric run/attempt, event and GitHub-hosted runner claims

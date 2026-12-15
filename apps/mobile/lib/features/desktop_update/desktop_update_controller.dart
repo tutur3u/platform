@@ -33,6 +33,7 @@ class DesktopUpdateController extends ChangeNotifier {
     required this.online,
     required bool startup,
     String? legacyPending,
+    this.takeInstallFailure,
   }) : _startup = startup,
        _ledger = DesktopUpdateLedger(
          repository.directory,
@@ -46,6 +47,7 @@ class DesktopUpdateController extends ChangeNotifier {
   final String version;
   final String run;
   final Future<bool> Function() online;
+  final bool Function()? takeInstallFailure;
   final DesktopUpdateLedger _ledger;
   bool _startup;
   bool _closed = false;
@@ -114,6 +116,14 @@ class DesktopUpdateController extends ChangeNotifier {
 
   Future<void> check({bool manual = false}) => _run(() async {
     if (manual) _dismissed = null;
+    if (platform == 'macos' && (takeInstallFailure?.call() ?? false)) {
+      // Surface a detached failure even while offline or downloads are off.
+      // The consumed handoff remains skipped until an explicit user action.
+      _ready = null;
+      _dismissed = null;
+      _publish(DesktopUpdateStatus.installFailed);
+      return;
+    }
     final pending = _ledger.pending;
     if (!manual && !downloads && pending == null) return;
     if (pending == null || manual) continueStartup();

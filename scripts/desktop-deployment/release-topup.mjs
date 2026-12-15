@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { runCommand } from './command.mjs';
+import { assertDesktopLease, runCommand } from './command.mjs';
 import { readDraftRelease } from './draft-release.mjs';
 
 // A rerun of a failed platform leg, or a fresh release of the same commit,
@@ -61,7 +61,10 @@ export function topUpRelease(
 ) {
   const { release } = readDraftRelease(tag, execute);
   const missing = planTopUp(release, { tag, source, files });
-  const gh = (args) => execute('gh', args, { stdio: 'inherit' });
+  const gh = (args) => {
+    assertDesktopLease(execute);
+    execute('gh', args, { stdio: 'inherit' });
+  };
   const editNotes = (names, current = release) =>
     gh([
       'release',
@@ -92,15 +95,18 @@ export function topUpRelease(
     clearStarters(release);
     // Checksums and warnings go public before the packages they describe.
     editNotes(files.map((file) => file.name));
+    const upload = [
+      'release',
+      'upload',
+      tag,
+      '--repo',
+      'tutur3u/platform',
+      ...missing.map(({ name }) => join(directory, name)),
+    ];
+    // A refused check is not a failed upload. Do not start recovery writes.
+    assertDesktopLease(execute);
     try {
-      gh([
-        'release',
-        'upload',
-        tag,
-        '--repo',
-        'tutur3u/platform',
-        ...missing.map(({ name }) => join(directory, name)),
-      ]);
+      execute('gh', upload, { stdio: 'inherit' });
     } catch (error) {
       // List exactly what GitHub accepted, and drop half-uploaded leftovers.
       const current = readDraftRelease(tag, execute).release;

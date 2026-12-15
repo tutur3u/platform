@@ -116,10 +116,10 @@ function provenanceClaim(files) {
     ({ verification }) => verification === 'published-unverified'
   );
   if (!unverified.length)
-    return 'All packages have cryptographically signed GitHub build provenance verified against this workflow, production ref, and exact source SHA before publication.';
+    return 'All packages have cryptographically signed GitHub build provenance verified against this workflow, main ref, and exact source SHA before publication.';
   if (unverified.length === files.length)
     return 'These packages were published by an earlier build, and their GitHub build provenance was not re-verified; check it before installing.';
-  return `Packages built by this run have cryptographically signed GitHub build provenance verified against this workflow, production ref, and exact source SHA before publication. ${unverified.map(({ name }) => name).join(', ')} came from an earlier build and were not re-verified; check their provenance before installing.`;
+  return `Packages built by this run have cryptographically signed GitHub build provenance verified against this workflow, main ref, and exact source SHA before publication. ${unverified.map(({ name }) => name).join(', ')} came from an earlier build and were not re-verified; check their provenance before installing.`;
 }
 
 function trust({ name, verification }) {
@@ -210,7 +210,7 @@ ${ordered
 ${ordered.map(trust).join(' ')} ${provenanceClaim(ordered)} To check it with GitHub CLI:
 
 \`\`\`sh
-gh attestation verify <downloaded-package> --repo ${repository} --signer-workflow ${repository}/.github/workflows/desktop-beta.yaml --source-ref refs/heads/production --source-digest ${source} --deny-self-hosted-runners
+gh attestation verify <downloaded-package> --repo ${repository} --signer-workflow ${repository}/.github/workflows/desktop-beta.yaml --source-ref refs/heads/main --source-digest ${source} --deny-self-hosted-runners
 \`\`\`
 
 <details>
