@@ -1,36 +1,31 @@
 name: Desktop Beta Distribution
 
 on:
-  push:
-    branches: [production]
-    paths:
-      - "apps/mobile/**"
-      - "scripts/desktop-deployment/**"
-      - "packages/utils/src/desktop-signing-profiles.ts"
-      - ".github/workflows/desktop-beta.yaml"
-      - ".github/actions/setup-flutter-with-cache/**"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - "scripts/desktop-deployment/**"
+      - "scripts/ci/beta-release*.mjs"
+      - ".github/actions/recheck-beta-release/**"
       - "scripts/mobile-deployment/build-name.mjs"
       - "scripts/ci/normalize-release-notes.js"
       - ".github/workflows/desktop-beta.yaml"
       - ".github/actions/setup-flutter-with-cache/**"
   workflow_dispatch:
     inputs:
+      expected_sha:
+        description: Approved full main commit SHA
+        type: string
+        required: true
       dry_run:
         description: "Build unsigned Windows artifacts only, without publishing"
         type: boolean
         default: true
 
-# Pull requests supersede. A production push, and a manual run that publishes,
-# share one non-cancelling group for the whole run, including version
-# derivation. A dry manual run stays on its own group. queue max cannot sit on
-# this block: pull requests cancel, and GitHub rejects that together with
-# queue max. The publish job still holds desktop-beta-production-publish.
+# Serialize releases from allocation through publication. PR checks supersede
+# one another. A manual dry run has its own group and cannot cancel a release.
 concurrency:
-  group: ${{ ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1) && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || ((github.event_name == 'push' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.dry_run == false)) && 'desktop-beta-production' || format('desktop-beta-{0}-{1}-{2}', github.ref, github.sha, github.run_id) }}
+  group: ${{ ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1) && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.dry_run == false) && 'desktop-beta-production' || format('desktop-beta-{0}-{1}-{2}', github.ref, github.sha, github.run_id) }}
   cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1 }}
 
 permissions:
@@ -51,28 +46,74 @@ jobs:
   validate:
     name: Desktop distribution tests
     needs: check-ci
-    if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (needs.check-ci.outputs.should_run == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: node --test scripts/desktop-deployment/*.test.mjs
+      - run: node --test scripts/ci/beta-release.test.mjs scripts/desktop-deployment/*.test.mjs
+
+  qualify:
+    name: Verify exact main beta checks
+    needs: check-ci
+    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform' && needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      evidence: ${{ steps.checks.outputs.evidence }}
+      enabled: ${{ steps.status.outputs.enabled }}
+      platforms: ${{ steps.platforms.outputs.platforms }}
+      matrix: ${{ steps.platforms.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/ci/beta-release.mjs
+      - id: status
+        if: ${{ !inputs.dry_run }}
+        env:
+          ENABLED: ${{ vars.DESKTOP_BETA_ENABLED == 'true' }}
+        run: |
+          echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+          if [ "$ENABLED" != true ]; then
+            echo 'Desktop downloads are coming soon. Signing setup and platform verification are deferred; no desktop release was published.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - id: platforms
+        if: steps.status.outputs.enabled == 'true'
+        env:
+          DESKTOP_BETA_PLATFORMS: ${{ vars.DESKTOP_BETA_PLATFORMS }}
+        run: node scripts/desktop-deployment/platforms.mjs --macos-only
 
   windows-dry-run:
     name: Windows x64 installer dry run
-    needs: [check-ci, validate]
-    if: (needs.check-ci.outputs.should_run == 'true' && github.event_name == 'workflow_dispatch' && inputs.dry_run) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [check-ci, validate, qualify]
+    if: (needs.check-ci.outputs.should_run == 'true' && github.event_name == 'workflow_dispatch' && inputs.dry_run && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
+      actions: read
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -120,16 +161,16 @@ jobs:
     name: Desktop beta availability
     # GitHub requires push access to include draft releases in the listing.
     permissions:
-      # Ledger tag refs, and a head release when this commit is superseded.
-      actions: write
+      actions: read
       contents: write
-    needs: check-ci
-    if: (needs.check-ci.outputs.should_run == 'true' && github.ref == 'refs/heads/production' && !inputs.dry_run) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [check-ci, validate, qualify]
+    environment: desktop-beta
+    if: (needs.qualify.outputs.enabled == 'true' && needs.check-ci.outputs.should_run == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.dry_run) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     outputs:
-      enabled: ${{ steps.status.outputs.enabled }}
-      platforms: ${{ steps.platforms.outputs.platforms }}
-      matrix: ${{ steps.platforms.outputs.matrix }}
+      enabled: ${{ needs.qualify.outputs.enabled }}
+      platforms: ${{ needs.qualify.outputs.platforms }}
+      matrix: ${{ needs.qualify.outputs.matrix }}
       version: ${{ steps.version.outputs.version }}
       build: ${{ steps.version.outputs.build }}
       superseded: ${{ steps.version.outputs.superseded }}
@@ -138,48 +179,52 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - id: platforms
+      # The desktop override can tighten observation only. Global off still stops publication.
+      - name: Require protected direct macOS provisioning before allocation
         env:
-          DESKTOP_BETA_PLATFORMS: ${{ vars.DESKTOP_BETA_PLATFORMS }}
-        run: node scripts/desktop-deployment/platforms.mjs
-      - id: status
-        env:
-          ENABLED: ${{ vars.DESKTOP_BETA_ENABLED == 'true' }}
+          MODE: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+          ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          PROFILE_READY: ${{ (vars.DESKTOP_SIGNING_SOURCE == '' || vars.DESKTOP_SIGNING_SOURCE == 'environment') && secrets.MACOS_DEVELOPER_ID_PROFILE_B64 != '' && secrets.MACOS_CERTIFICATE_P12_B64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && vars.MACOS_SIGNING_IDENTITY != '' && vars.APPLE_TEAM_ID != '' && secrets.APP_STORE_CONNECT_API_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 != '' }}
         run: |
-          echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
-          if [ "$ENABLED" != true ]; then
-            echo 'Desktop downloads are coming soon. Signing setup and platform verification are deferred; no desktop release was published.' >> "$GITHUB_STEP_SUMMARY"
+          test "$MODE" = enforce
+          test -n "$ORIGIN"
+          if [ "$PROFILE_READY" != true ]; then
+            echo "::error::Protected Developer ID signing, provisioning and notarization inputs are required."
+            exit 1
           fi
-      # Desktop and mobile read one ledger, so a production commit gets the same
+      # Desktop and mobile read one ledger, so a main commit gets the same
       # X.Y.Z and build number on every platform.
       - name: Allocate shared app version
         id: version
-        if: steps.status.outputs.enabled == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs
-      # A newer production commit allocated first and contains this one; a
-      # desktop release of the production head carries these changes forward.
-      - name: Release the production head instead
+      - name: Stop a superseded release
         if: steps.version.outputs.superseded == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST repos/tutur3u/platform/actions/workflows/desktop-beta.yaml/dispatches -f ref=production -f 'inputs[dry_run]=false'
+        run: exit 1
 
   build:
     name: Desktop beta (${{ matrix.platform }})
-    needs: [check-ci, validate, release-status]
-    if: (needs.release-status.outputs.enabled == 'true' && needs.release-status.outputs.superseded == 'false' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [check-ci, validate, release-status, qualify]
+    if: (needs.release-status.outputs.enabled == 'true' && needs.release-status.outputs.superseded == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.dry_run) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     environment: desktop-beta
     permissions:
+      actions: read
       contents: read
       deployments: read
       id-token: write
     timeout-minutes: 60
+    outputs:
+      artifact_id: ${{ steps.package-upload.outputs.artifact-id }}
+      build_attempt: ${{ github.run_attempt }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.release-status.outputs.matrix) }}
@@ -190,7 +235,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -201,7 +250,7 @@ jobs:
         if: matrix.platform != 'windows'
         shell: bash
         env:
-          SIGNING_READY: ${{ matrix.platform == 'linux' || (vars.DESKTOP_SIGNING_SOURCE == 'vault' && ((matrix.platform == 'windows' && secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN != '') || (matrix.platform == 'macos' && secrets.DESKTOP_MACOS_VAULT_CI_TOKEN != ''))) || (vars.DESKTOP_SIGNING_SOURCE != 'vault' && ((matrix.platform == 'windows' && secrets.WINDOWS_SIGNING_CERTIFICATE_PFX_B64 != '' && secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD != '') || (matrix.platform == 'macos' && secrets.MACOS_CERTIFICATE_P12_B64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && vars.MACOS_SIGNING_IDENTITY != '' && vars.APPLE_TEAM_ID != '' && secrets.APP_STORE_CONNECT_API_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 != ''))) }}
+          SIGNING_READY: ${{ matrix.platform == 'macos' && (vars.DESKTOP_SIGNING_SOURCE == '' || vars.DESKTOP_SIGNING_SOURCE == 'environment') && secrets.MACOS_DEVELOPER_ID_PROFILE_B64 != '' && secrets.MACOS_CERTIFICATE_P12_B64 != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && vars.MACOS_SIGNING_IDENTITY != '' && vars.APPLE_TEAM_ID != '' && secrets.APP_STORE_CONNECT_API_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 != '' }}
         run: |
           if [ "$SIGNING_READY" != true ]; then
             echo "::error::Desktop signing credentials are not configured. Public beta publication is blocked."
@@ -279,13 +328,6 @@ jobs:
           DESKTOP_SIGNING_SOURCE: vault
           DESKTOP_VAULT_CI_TOKEN: ${{ secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN }}
         run: node scripts/desktop-deployment/package-vault-ci.mjs
-      - name: Sign macOS beta with Infrastructure vault
-        if: matrix.platform == 'macos' && vars.DESKTOP_SIGNING_SOURCE == 'vault'
-        env:
-          DESKTOP_PLATFORM: macos
-          DESKTOP_SIGNING_SOURCE: vault
-          DESKTOP_VAULT_CI_TOKEN: ${{ secrets.DESKTOP_MACOS_VAULT_CI_TOKEN }}
-        run: node scripts/desktop-deployment/package-vault-ci.mjs
       - name: Package Windows beta
         if: matrix.platform == 'windows' && vars.DESKTOP_SIGNING_SOURCE != 'vault'
         env:
@@ -293,10 +335,14 @@ jobs:
           WINDOWS_SIGNING_CERTIFICATE_PFX_B64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PFX_B64 }}
           WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
         run: node scripts/desktop-deployment/package-ci.mjs
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
       - name: Sign and notarize macOS beta
-        if: matrix.platform == 'macos' && vars.DESKTOP_SIGNING_SOURCE != 'vault'
+        if: matrix.platform == 'macos' && (vars.DESKTOP_SIGNING_SOURCE == '' || vars.DESKTOP_SIGNING_SOURCE == 'environment')
         env:
           DESKTOP_PLATFORM: macos
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
           MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
@@ -309,6 +355,7 @@ jobs:
         if: matrix.platform == 'windows'
         run: pwsh -NoProfile -File scripts/desktop-deployment/smoke-windows.ps1
       - name: Upload isolated beta package
+        id: package-upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-beta-${{ matrix.platform }}
@@ -329,22 +376,58 @@ jobs:
         shell: bash
         run: node -e 'require("node:fs").rmSync(require("node:path").join(process.env.RUNNER_TEMP,"desktop-public.json"),{force:true})'
 
+  macos-smoke:
+    name: Verify installed macOS beta on a fresh runner
+    needs: [build, release-status, qualify]
+    if: (needs.build.outputs.artifact_id != '' && needs.release-status.result == 'success' && needs.qualify.result == 'success' && needs.release-status.outputs.enabled == 'true' && needs.release-status.outputs.superseded == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.dry_run && needs.release-status.outputs.platforms == 'macos' && needs.build.result == 'success') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: macos-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      sha256: ${{ steps.smoke.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/desktop-artifacts
+      - name: Check the signed image and two installed launches
+        id: smoke
+        env:
+          BUILD_ATTEMPT: ${{ needs.build.outputs.build_attempt }}
+          MACOS_ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+          DESKTOP_VERSION: ${{ needs.release-status.outputs.version }}
+          DESKTOP_BUILD: ${{ needs.release-status.outputs.build }}
+        run: node scripts/desktop-deployment/smoke-macos.mjs
+
   publish:
     name: Publish verified desktop beta
     concurrency:
       group: desktop-beta-production-publish
       cancel-in-progress: false
       queue: max
-    needs: [build, release-status]
+    needs: [build, macos-smoke, release-status, qualify]
+    outputs:
+      published: ${{ steps.publication.outcome == 'success' }}
     env:
       DESKTOP_BETA_PLATFORMS: ${{ needs.release-status.outputs.platforms }}
       DESKTOP_VERSION: ${{ needs.release-status.outputs.version }}
       DESKTOP_BUILD: ${{ needs.release-status.outputs.build }}
-    if: (always() && !cancelled() && needs.release-status.outputs.enabled == 'true' && needs.release-status.outputs.superseded == 'false' && github.ref == 'refs/heads/production' && (needs.build.result == 'success' || needs.build.result == 'failure')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (always() && !cancelled() && needs.qualify.result == 'success' && needs.release-status.outputs.enabled == 'true' && needs.release-status.outputs.superseded == 'false' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !inputs.dry_run && needs.release-status.outputs.platforms == 'macos' && needs.build.result == 'success' && needs.macos-smoke.result == 'success') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     environment: desktop-beta
     runs-on: macos-latest
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: write
       id-token: write
       attestations: write
@@ -353,34 +436,93 @@ jobs:
         with:
           # Release notes list app changes since the previous desktop beta.
           fetch-depth: 0
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Require enforced release coordination
+        env:
+          MODE: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+        run: test "$MODE" = enforce
+      # Registers the release before any attestation or publication.
+      - name: Register with the deployment coordinator
+        id: coordinator
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: desktop-beta
+          environment: production
+      - name: Require a registered desktop deployment
+        if: steps.coordinator.outputs.publish == 'true'
+        env:
+          DEPLOYMENT_ID: ${{ steps.coordinator.outputs.deployment-id }}
+        run: test -n "$DEPLOYMENT_ID"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: desktop-beta-*
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/desktop-artifacts
       - name: Select successful verified platforms
         run: node scripts/desktop-deployment/select-publication.mjs
       - name: Verify publication prerequisites
         run: node scripts/desktop-deployment/verify-publication.mjs
+      - name: Require the smoke-tested disk image
+        shell: bash
+        env:
+          TESTED_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}
+        run: |
+          [[ "$TESTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          actual=$(shasum -a 256 "$RUNNER_TEMP/desktop-artifacts/Tuturuuu-macos-universal.dmg")
+          test "${actual%% *}" = "$TESTED_SHA256"
+      - name: Check the coordinator lease before attestation
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: desktop-beta
+          environment: production
       - name: Attest beta packages
+        if: steps.coordinator.outputs.publish == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/desktop-artifacts/*
       - name: Verify signed beta provenance
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-deployment/verify-provenance.mjs
+      - uses: ./.github/actions/recheck-beta-release
+        with:
+          evidence: ${{ needs.qualify.outputs.evidence }}
+      - name: Check the deployment coordinator lease
+        if: steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: desktop-beta
+          environment: production
       - name: Recheck source order before publishing
+        if: steps.coordinator.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs --assert-current
       - name: Publish immutable beta release
         id: publication
+        if: steps.coordinator.outputs.publish == 'true'
         env:
+          TESTED_SHA256: ${{ needs.macos-smoke.outputs.sha256 }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          BETA_EVIDENCE: ${{ needs.qualify.outputs.evidence }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-deployment/publish.mjs
       - name: Remove this run's failed draft
@@ -389,40 +531,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DESKTOP_DRAFT_TAG: ${{ steps.publication.outputs.draft_tag }}
         run: node scripts/desktop-deployment/cleanup-draft.mjs
-
-  release-head-when-stale:
-    # A failed-job rerun keeps its old allocation. When publication refused
-    # because a newer commit holds the ledger, one head release carries the work.
-    name: Release the production head after a stale attempt
-    needs: [release-status, publish]
-    if: (always() && needs.release-status.outputs.superseded == 'false' && needs.publish.result == 'failure') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Report to the deployment coordinator
+        if: always()
+        uses: ./.github/actions/deploy-coordinator
         with:
-          persist-credentials: false
-          sparse-checkout: scripts/app-version
-      - name: Check whether a newer commit holds the ledger
-        id: stale
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/app-version/allocate.mjs --report-stale
-      - name: Release the production head
-        if: steps.stale.outputs.stale == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST repos/tutur3u/platform/actions/workflows/desktop-beta.yaml/dispatches -f ref=production -f 'inputs[dry_run]=false'
+          phase: finish
+          mode: ${{ (vars.DEPLOY_COORDINATOR_MODE == 'observe' && vars.DESKTOP_BETA_COORDINATOR_MODE) || vars.DEPLOY_COORDINATOR_MODE }}
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: desktop-beta
+          environment: production
+          job-status: ${{ job.status }}
 
   report-beta-status:
     # Separate from publication so a status failure can be retried without
     # touching the immutable release.
     name: Report desktop beta channel status
     needs: [release-status, publish]
-    if: (needs.publish.result == 'success') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (needs.publish.result == 'success' && needs.publish.outputs.published == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -430,6 +555,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: scripts/app-version
       - name: Report the desktop beta channel status

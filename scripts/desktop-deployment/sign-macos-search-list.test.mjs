@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
 import {
+  certificateListing,
+  details,
+  fingerprint,
+  prepareFixture,
+  profileInput,
+  profileXml,
+  runFixturePython,
+  signedXml,
+} from './developer-id-fixture.mjs';
+import {
   mkdir,
   mkdtemp,
   readFile,
@@ -13,6 +23,7 @@ import test from 'node:test';
 import { withMacosSigning } from './sign-macos.mjs';
 
 const inputs = {
+  MACOS_DEVELOPER_ID_PROFILE_B64: profileInput,
   MACOS_CERTIFICATE_P12_B64: 'Zml4dHVyZQ==',
   MACOS_CERTIFICATE_PASSWORD: 'synthetic',
   MACOS_SIGNING_IDENTITY: 'Developer ID Application: Fixture (TEAM123456)',
@@ -31,7 +42,7 @@ async function fixture(run) {
   Object.assign(process.env, values);
   try {
     const app = join(directory, 'Fixture.app');
-    await mkdir(app);
+    await prepareFixture(app);
     await writeFile(join(app, 'binary'), Buffer.from([0xfe, 0xed, 0xfa, 0xcf]));
     await run({ directory, app });
   } finally {
@@ -58,8 +69,11 @@ function transport(directory, failure) {
     get current() {
       return current;
     },
-    execute(command, args) {
+    execute(command, args, settings) {
+      if (command === '/usr/bin/python3')
+        return runFixturePython(args, settings);
       calls.push([command, ...args]);
+      if (command === 'security' && args[0] === 'cms') return profileXml;
       if (command === 'security' && args[0] === 'list-keychains') {
         if (!args.includes('-s'))
           return current
@@ -72,9 +86,20 @@ function transport(directory, failure) {
           throw new Error('private restore failure');
         return '';
       }
+      if (command === 'security' && args[0] === 'find-certificate') {
+        assert.deepEqual(args, [
+          'find-certificate',
+          '-a',
+          '-Z',
+          '-c',
+          inputs.MACOS_SIGNING_IDENTITY,
+          owned,
+        ]);
+        return certificateListing;
+      }
       if (command === 'security' && args[0] === 'find-identity') {
         if (failure === 'identity') throw new Error('private identity failure');
-        return `1) ${'A'.repeat(40)} "${inputs.MACOS_SIGNING_IDENTITY}"\n1 valid identities found\n`;
+        return `1) ${fingerprint} "${inputs.MACOS_SIGNING_IDENTITY}"\n1 valid identities found\n`;
       }
       if (command === 'codesign' && args.includes('--sign')) {
         // Model the documented OS requirement, independently of signer implementation.
@@ -86,8 +111,10 @@ function transport(directory, failure) {
       }
       return '';
     },
-    inspect() {
-      return { status: 0, stderr: 'TeamIdentifier=TEAM123456\n' };
+    inspect(command, args) {
+      if (args.includes('--entitlements'))
+        return { status: 0, stdout: signedXml, stderr: '' };
+      return { status: 0, stderr: details };
     },
   };
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +75,24 @@ Future<void> _drainToasts(WidgetTester tester) async {
 }
 
 void main() {
-  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const connectivity = MethodChannel('dev.fluttercommunity.plus/connectivity');
+  const changes = MethodChannel(
+    'dev.fluttercommunity.plus/connectivity_status',
+  );
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+    messenger
+      ..setMockMethodCallHandler(connectivity, (_) async => ['wifi'])
+      ..setMockMethodCallHandler(changes, (_) async => null);
+  });
+  tearDown(() {
+    messenger
+      ..setMockMethodCallHandler(connectivity, null)
+      ..setMockMethodCallHandler(changes, null);
+  });
 
   late CubitHarness harness;
   setUp(() {

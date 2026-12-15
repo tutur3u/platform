@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { runCommand } from './command.mjs';
+import { assertDesktopLease, runCommand } from './command.mjs';
 import { readDraftRelease } from './draft-release.mjs';
+import { DESKTOP_PLATFORMS } from './platforms.mjs';
 
 // A rerun of a failed platform leg, or a fresh release of the same commit,
 // reuses the commit's ledger tag. When an earlier attempt already published a
@@ -30,6 +31,19 @@ export function planTopUp(release, { tag, source, files }) {
     throw new Error(
       `Rerun is missing verified packages already on ${tag} (${absent.map((asset) => asset?.name).join(', ')}); rerun every platform job`
     );
+  // Check both the existing release and its final readback. A re-signed Mac
+  // build cannot prove that a different immutable disk image launched.
+  const mac = files.find((file) => file.name === DESKTOP_PLATFORMS.macos.name);
+  if (
+    mac &&
+    release.assets.some(
+      (item) =>
+        item?.name === mac.name &&
+        item.state === 'uploaded' &&
+        item.digest !== `sha256:${mac.sha256}`
+    )
+  )
+    throw new Error('Published Mac disk image differs from the smoke test');
   const missing = [];
   for (const file of files) {
     const asset = release.assets.find((item) => item?.name === file.name);
@@ -61,7 +75,10 @@ export function topUpRelease(
 ) {
   const { release } = readDraftRelease(tag, execute);
   const missing = planTopUp(release, { tag, source, files });
-  const gh = (args) => execute('gh', args, { stdio: 'inherit' });
+  const gh = (args) => {
+    assertDesktopLease(execute);
+    execute('gh', args, { stdio: 'inherit' });
+  };
   const editNotes = (names, current = release) =>
     gh([
       'release',
@@ -92,18 +109,22 @@ export function topUpRelease(
     clearStarters(release);
     // Checksums and warnings go public before the packages they describe.
     editNotes(files.map((file) => file.name));
+    const upload = [
+      'release',
+      'upload',
+      tag,
+      '--repo',
+      'tutur3u/platform',
+      ...missing.map(({ name }) => join(directory, name)),
+    ];
+    // A refused check is not a failed upload. Do not start recovery writes.
+    assertDesktopLease(execute);
     try {
-      gh([
-        'release',
-        'upload',
-        tag,
-        '--repo',
-        'tutur3u/platform',
-        ...missing.map(({ name }) => join(directory, name)),
-      ]);
+      execute('gh', upload, { stdio: 'inherit' });
     } catch (error) {
       // List exactly what GitHub accepted, and drop half-uploaded leftovers.
       const current = readDraftRelease(tag, execute).release;
+      planTopUp(current, { tag, source, files });
       clearStarters(current);
       editNotes(accepted(current), current);
       throw error;

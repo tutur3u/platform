@@ -9,7 +9,7 @@ export const DESKTOP_PACKAGES = {
   macos: {
     name: 'Tuturuuu-macos-universal.dmg',
     architecture: 'universal',
-    minimumOs: '12',
+    minimumOs: '13.5',
   },
   linux: {
     name: 'Tuturuuu-linux-x64.deb',

@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { lstat, open, readdir, rm } from 'node:fs/promises';
+import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { readRegularFile } from '../safe-fs.js';
 import { codesignDiagnostic } from './codesign-diagnostic.mjs';
@@ -75,6 +75,80 @@ function importedIdentity(output, requested) {
   return [...fingerprints][0];
 }
 
+// Use the macOS identity handle only to select the imported certificate.
+// The provisioning profile must authorize its full SHA-256 digest.
+function certificateDigest(execute, identity, keychain, handle) {
+  const listing = execute(
+    'security',
+    ['find-certificate', '-a', '-Z', '-c', identity, keychain],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 10000,
+      maxBuffer: identityOutputLimit,
+    }
+  );
+  if (
+    typeof listing !== 'string' ||
+    Buffer.byteLength(listing, 'utf8') > identityOutputLimit
+  )
+    throw new Error('Invalid certificate listing');
+  const hashes = listing
+    .split(/\r?\n/u)
+    .filter((line) => line.startsWith('SHA-'));
+  const digest = hashes[0]?.match(/^SHA-256 hash: ([a-fA-F0-9]{64})$/u);
+  const selector = hashes[1]?.match(/^SHA-1 hash: ([a-fA-F0-9]{40})$/u);
+  if (hashes.length !== 2 || !digest || selector?.[1].toUpperCase() !== handle)
+    throw new Error('Unique imported certificate required');
+  return digest[1].toUpperCase();
+}
+
+function directEntitlements(execute, mode, input, ...args) {
+  return execute(
+    '/usr/bin/python3',
+    [
+      '-I',
+      join(import.meta.dirname, 'developer-id-entitlements.py'),
+      mode,
+      process.env.APPLE_TEAM_ID,
+      ...args,
+    ],
+    {
+      env: {},
+      input,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: 10000,
+      maxBuffer: identityOutputLimit,
+    }
+  );
+}
+
+// Keys a Developer ID app may carry only when an embedded provisioning profile
+// grants them. Without one, amfid refuses to launch the app.
+const restrictedEntitlement =
+  /^(?:keychain-access-groups|com\.apple\.application-identifier|com\.apple\.developer\.)/u;
+
+/** Fails closed on the entitlements codesign actually embedded in the app. */
+export function assertSignedEntitlements(
+  xml,
+  { embeddedProfile = false } = {}
+) {
+  if (
+    typeof xml !== 'string' ||
+    Buffer.byteLength(xml, 'utf8') > identityOutputLimit ||
+    !/<plist[\s>]/u.test(xml) ||
+    !xml.includes('</plist>')
+  )
+    throw new Error('Invalid signed entitlements');
+  if (/\$[({]/u.test(xml)) throw new Error('Unresolved entitlement variable');
+  const keys = [...xml.matchAll(/<key>([^<]*)<\/key>/gu)].map(([, key]) => key);
+  if (keys.some((key) => restrictedEntitlement.test(key)) && !embeddedProfile)
+    throw new Error(
+      'Restricted entitlements need an embedded provisioning profile'
+    );
+  return keys;
+}
+
 // Commands handling private inputs never inherit stdout/stderr. The caller gets
 // only fixed stage/classification errors; the keychain, P12 and API key always leave with the runner.
 export async function withMacosSigning(
@@ -82,6 +156,7 @@ export async function withMacosSigning(
   { execute = execFileSync, inspect = spawnSync } = {}
 ) {
   const names = [
+    'MACOS_DEVELOPER_ID_PROFILE_B64',
     'MACOS_CERTIFICATE_P12_B64',
     'MACOS_CERTIFICATE_PASSWORD',
     'MACOS_SIGNING_IDENTITY',
@@ -110,6 +185,8 @@ export async function withMacosSigning(
   if (!temp) throw new Error('CI runner required');
   const keychain = join(temp, 'desktop-signing.keychain-db');
   const certificate = join(temp, 'desktop-signing.p12');
+  const profile = join(temp, 'desktop-developer-id.provisionprofile');
+  const rendered = join(temp, 'desktop-direct.entitlements');
   const key = join(temp, 'desktop-notary.p8');
   const password = randomBytes(32).toString('hex');
   const identity = process.env.MACOS_SIGNING_IDENTITY;
@@ -178,7 +255,7 @@ export async function withMacosSigning(
     if (originalSearchList.includes(keychain))
       throw new Error('Owned signing keychain collision');
     stage = 'private-input-ownership';
-    for (const path of [keychain, certificate, key]) {
+    for (const path of [keychain, certificate, key, profile, rendered]) {
       try {
         await lstat(path);
         throw new Error('Preexisting signing path');
@@ -257,8 +334,42 @@ export async function withMacosSigning(
         ],
         artifactKind
       );
+    let verified = false;
     await callback({
       async signApp(app) {
+        verified = false;
+        stage = 'developer-id-profile';
+        const encoded = process.env.MACOS_DEVELOPER_ID_PROFILE_B64;
+        const bytes = Buffer.from(encoded, 'base64');
+        const contents = join(app, 'Contents');
+        const embedded = join(contents, 'embedded.provisionprofile');
+        const info = join(contents, 'Info.plist');
+        if (
+          !bytes.length ||
+          bytes.length > 1048576 ||
+          bytes.toString('base64') !== encoded ||
+          !(await lstat(app)).isDirectory() ||
+          !(await lstat(contents)).isDirectory() ||
+          !(await lstat(info)).isFile()
+        )
+          throw new Error('Invalid direct signing input');
+        await writePrivateInput(profile, bytes);
+        const decoded = execute('security', ['cms', '-D', '-i', profile], {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          maxBuffer: 2097152,
+          timeout: 10000,
+        });
+        const xml = directEntitlements(
+          execute,
+          'render',
+          decoded,
+          certificateDigest(execute, identity, keychain, fingerprint),
+          info,
+          'apps/mobile/macos/Runner/Release.entitlements'
+        );
+        await writePrivateInput(rendered, xml);
+        await writeFile(embedded, bytes, { flag: 'wx', mode: 0o644 });
+
         // Sign real Mach-O files first, then nested bundles from the inside out.
         async function visit(path) {
           const stat = await lstat(path);
@@ -288,11 +399,7 @@ export async function withMacosSigning(
           }
         }
         await visit(app);
-        sign(
-          app,
-          'application',
-          'apps/mobile/macos/Runner/Release.entitlements'
-        );
+        sign(app, 'application', rendered);
         exec(
           'codesign',
           ['--verify', '--deep', '--strict', app],
@@ -306,11 +413,35 @@ export async function withMacosSigning(
           details.status !== 0 ||
           !details.stderr
             .split('\n')
+            .includes('Identifier=com.tuturuuu.app.mobile') ||
+          !details.stderr
+            .split('\n')
             .includes(`TeamIdentifier=${process.env.APPLE_TEAM_ID}`)
         )
           throw new Error('Unexpected signing team');
+        // Check what codesign embedded, not the source file, before notarizing.
+        stage = 'signed-entitlements-verification';
+        const signed = inspect(
+          'codesign',
+          ['-d', '--entitlements', '-', '--xml', app],
+          { encoding: 'utf8', maxBuffer: identityOutputLimit }
+        );
+        if (signed.status !== 0)
+          throw new Error('Signed entitlements unreadable');
+        const retained = await readRegularFile(embedded, {
+          maxBytes: bytes.length,
+        });
+        assertSignedEntitlements(signed.stdout, {
+          embeddedProfile: retained.equals(bytes),
+        });
+        if (!retained.equals(bytes))
+          throw new Error('Embedded profile changed');
+        directEntitlements(execute, 'verify', signed.stdout);
+        verified = true;
       },
       async notarize(dmg) {
+        stage = 'signed-entitlements-verification';
+        if (!verified) throw new Error('App signature not verified');
         sign(dmg, 'disk-image');
         const result = JSON.parse(
           exec('xcrun', [

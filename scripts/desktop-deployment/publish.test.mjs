@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { nextDesktopVersion } from './release-version.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const lease = [
+  'node',
+  join(root, 'scripts/ci/deploy-coordinator-client.mjs'),
+  'check',
+];
 const source = 'a'.repeat(40);
 const name = 'Tuturuuu-linux-x64.deb';
 const sha256 = createHash('sha256').update('synthetic package').digest('hex');
@@ -34,16 +39,30 @@ async function runPublication(
     desktopBuild = build,
     releases = history,
     stale = false,
+    refuseCreate = false,
+    refusePublish = '',
+    uncertainEdit = false,
+    expected = source,
+    tested = sha256,
+    evidence = 'c'.repeat(64),
+    moved = false,
+    ref = 'refs/heads/main',
+    event = 'workflow_dispatch',
   } = {}
 ) {
-  const name =
-    platform === 'windows'
-      ? 'Tuturuuu-windows-x64-setup.exe'
-      : 'Tuturuuu-linux-x64.deb';
+  const name = {
+    windows: 'Tuturuuu-windows-x64-setup.exe',
+    macos: 'Tuturuuu-macos-universal.dmg',
+    linux: 'Tuturuuu-linux-x64.deb',
+  }[platform];
   const temp = await mkdtemp(join(tmpdir(), 'desktop-draft-test-'));
   try {
     const directory = join(temp, 'desktop-artifacts');
     await mkdir(directory);
+    const output = join(temp, 'output');
+    const state = join(temp, 'release-state');
+    await writeFile(output, '');
+    await writeFile(state, 'absent');
     await writeFile(join(directory, name), 'synthetic package');
     await writeFile(
       join(directory, `verified-${platform}.json`),
@@ -77,8 +96,20 @@ async function runPublication(
     await writeFile(
       join(temp, 'node.mjs'),
       `import fs from 'node:fs';
-fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(['node', ...process.argv.slice(2)]) + '\\n');
-if (process.env.TEST_STALE === 'true') { console.error('stale'); process.exit(1); }
+import assert from 'node:assert/strict';
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(['node', ...args]) + '\\n');
+if (args[1] === 'check') {
+  assert.equal(process.env.DEPLOY_COORDINATOR_MODE, 'enforce');
+  assert.equal(process.env.DEPLOY_COORDINATOR_ORIGIN, 'https://deploy.tuturuuu.com');
+  assert.equal(process.env.DC_PROJECT, 'desktop-beta');
+  assert.equal(process.env.DC_ENVIRONMENT, 'production');
+  const draft = fs.readFileSync(process.env.TEST_STATE, 'utf8') === 'draft';
+  const refusal = draft ? process.env.TEST_REFUSE_PUBLISH : process.env.TEST_REFUSE_CREATE;
+  if (refusal) { console.error('lease refused: ' + refusal); process.exit(1); }
+}
+if (process.env.TEST_MOVED === 'true' && process.argv.includes('--recheck')) process.exit(1);
+if (process.env.TEST_STALE === 'true' && args.includes('--assert-current')) { console.error('stale'); process.exit(1); }
 `
     );
     await writeFile(
@@ -96,10 +127,16 @@ const args = process.argv.slice(2);
 const fixture = JSON.parse(fs.readFileSync(process.env.TEST_FIXTURE, 'utf8'));
 fs.appendFileSync(process.env.TEST_CALLS, JSON.stringify(args) + '\\n');
 if (args[0] === 'api' && args[1] === '--paginate') { for (const line of fixture.releases) console.log(line); process.exit(0); }
-if (args[0] === 'release' && args[1] === 'create') process.exit(0);
+if (args[0] === 'release' && args[1] === 'create') {
+  fs.writeFileSync(process.env.TEST_STATE, args.includes('--draft') ? 'draft' : 'public');
+  process.exit(0);
+}
 if (args[0] === 'release' && args[1] === 'view') { console.log(JSON.stringify(fixture.view)); process.exit(0); }
 if (args[0] === 'api' && args[1] === 'repos/tutur3u/platform/releases/456') { console.log(JSON.stringify(fixture.release)); process.exit(0); }
-if (args[0] === 'release' && args[1] === 'edit') process.exit(0);
+if (args[0] === 'release' && args[1] === 'edit') {
+  if (args.includes('--draft=false')) fs.writeFileSync(process.env.TEST_STATE, 'public');
+  process.exit(process.env.TEST_UNCERTAIN_EDIT === 'true' ? 1 : 0);
+}
 console.error('gh: Not Found (HTTP 404)'); process.exit(1);
 `
     );
@@ -133,15 +170,29 @@ console.error('gh: Not Found (HTTP 404)'); process.exit(1);
           PATH: `${temp}${delimiter}${env.PATH ?? ''}`,
           DESKTOP_COMMAND_STUB_ROOT: temp,
           RUNNER_TEMP: temp,
-          GITHUB_REF: 'refs/heads/production',
+          EXPECTED_SHA: expected,
+          TESTED_SHA256: tested,
+          BETA_EVIDENCE: evidence,
+          GITHUB_EVENT_NAME: event,
+          GITHUB_REF: ref,
           GITHUB_REPOSITORY: 'tutur3u/platform',
           GITHUB_SHA: source,
           GITHUB_RUN_ID: '123',
+          GITHUB_OUTPUT: output,
+          DEPLOY_COORDINATOR_MODE: 'observe',
+          DEPLOY_COORDINATOR_ORIGIN: 'https://wrong.invalid',
+          DC_PROJECT: 'wrong',
+          DC_ENVIRONMENT: 'staging',
           DESKTOP_BETA_PLATFORMS: platform,
           DESKTOP_VERSION: desktopVersion,
           DESKTOP_BUILD: desktopBuild,
           TEST_FIXTURE: join(temp, 'fixture.json'),
           TEST_STALE: String(stale),
+          TEST_STATE: state,
+          TEST_REFUSE_CREATE: refuseCreate ? 'STOP' : '',
+          TEST_REFUSE_PUBLISH: refusePublish,
+          TEST_UNCERTAIN_EDIT: String(uncertainEdit),
+          TEST_MOVED: String(moved),
           TEST_CALLS: join(temp, 'calls.jsonl'),
         },
       }
@@ -156,6 +207,8 @@ console.error('gh: Not Found (HTTP 404)'); process.exit(1);
     return {
       result,
       calls,
+      output: await readFile(output, 'utf8'),
+      state: await readFile(state, 'utf8'),
       notes: await readFile(
         join(temp, 'desktop-release-notes.md'),
         'utf8'
@@ -165,6 +218,31 @@ console.error('gh: Not Found (HTTP 404)'); process.exit(1);
     await rm(temp, { recursive: true, force: true });
   }
 }
+
+test('desktop publisher rejects other refs, events and missing evidence before calling gh', async () => {
+  for (const options of [
+    { expected: 'b'.repeat(40) },
+    { evidence: '' },
+    { evidence: 'c'.repeat(63) },
+    { ref: 'refs/heads/production' },
+    { ref: 'refs/heads/Main' },
+    { ref: 'refs/heads/other' },
+    { ref: 'refs/tags/main' },
+    { event: 'push' },
+    { event: 'pull_request' },
+  ]) {
+    const { result, calls } = await runPublication(
+      {},
+      undefined,
+      'linux',
+      'deb-package-verified',
+      options
+    );
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /originate from main/);
+    assert.deepEqual(calls, []);
+  }
+});
 
 test('actual publisher verifies a draft by database ID when tag REST lookup is 404', async () => {
   const { result, calls } = await runPublication();
@@ -300,6 +378,108 @@ test('invalid database IDs are rejected before REST lookup or publication', asyn
   }
 });
 
+function publishMac(options) {
+  return runPublication(
+    {},
+    undefined,
+    'macos',
+    'developer-id-notarized-stapled',
+    options
+  );
+}
+
+test('missing or mismatched Mac launch proof stops before any release operation', async () => {
+  for (const tested of ['', '0'.repeat(64)]) {
+    const { result, calls, output, state } = await publishMac({ tested });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /installed smoke test/);
+    assert.deepEqual(calls, []);
+    assert.equal(output, '');
+    assert.equal(state, 'absent');
+  }
+});
+
+test('Mac-only draft publishes only the verified universal disk image', async () => {
+  const { result, calls, notes, output, state } = await publishMac();
+  assert.equal(result.status, 0, result.stderr);
+  const create = calls.findIndex((args) => args[1] === 'create');
+  assert.ok(create > 0 && calls[create].includes('--draft'));
+  assert.deepEqual(calls[create - 1], lease);
+  assert.ok(calls.at(-4).includes('--assert-current'));
+  assert.ok(calls.at(-3).includes('--recheck'));
+  assert.deepEqual(calls.at(-2), lease);
+  assert.equal(state, 'public');
+  assert.equal(output, '');
+  assert.match(notes, /\| macOS \| \[Tuturuuu-macos-universal\.dmg\]/);
+  assert.match(notes, /Developer ID signed, notarized, and stapled/);
+  assert.match(notes, new RegExp(sha256));
+  assert.doesNotMatch(notes, /Tuturuuu-(?:windows|linux)-/);
+  assert.ok(calls.at(-1).includes('--draft=false'));
+
+  const other = await runPublication(
+    {},
+    undefined,
+    'macos',
+    'unsigned-windows'
+  );
+  assert.notEqual(other.result.status, 0);
+  assert.ok(!other.calls.some((args) => args.includes('--draft=false')));
+});
+
+test('a refused lease before Mac upload leaves no release to clean up', async () => {
+  const { result, calls, state, output } = await publishMac({
+    refuseCreate: true,
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /lease refused: STOP/);
+  assert.deepEqual(calls.at(-1), lease);
+  assert.ok(
+    calls.every((args) => args[0] === 'node' || args[1] === '--paginate')
+  );
+  assert.equal(state, 'absent');
+  assert.equal(output, '');
+});
+
+for (const reason of ['STOP', 'EXPIRED', 'UNAVAILABLE']) {
+  test(`Mac draft stays private when the final lease check reports ${reason}`, async () => {
+    const { result, calls, state, output } = await publishMac({
+      refusePublish: reason,
+    });
+    assert.notEqual(result.status, 0);
+    assert.ok(result.stderr.includes('lease refused: ' + reason));
+    const create = calls.findIndex((args) => args[1] === 'create');
+    assert.ok(create > 0 && calls[create].includes('--draft'));
+    assert.deepEqual(calls[create - 1], lease);
+    assert.deepEqual(
+      calls
+        .slice(create + 1)
+        .map((args) => (args[0] === 'node' ? args.at(-1) : args[1])),
+      [
+        'view',
+        'repos/tutur3u/platform/releases/456',
+        '--paginate',
+        '--assert-current',
+        '--recheck',
+        'check',
+      ]
+    );
+    assert.deepEqual(calls.at(-1), lease);
+    assert.equal(state, 'draft');
+    assert.equal(output, '');
+  });
+}
+
+test('a lost acknowledgement after a public edit never requests deletion', async () => {
+  const { result, calls, state, output } = await publishMac({
+    uncertainEdit: true,
+  });
+  assert.notEqual(result.status, 0);
+  assert.deepEqual(calls.at(-2), lease);
+  assert.ok(calls.at(-1).includes('--draft=false'));
+  assert.equal(state, 'public');
+  assert.equal(output, '');
+});
+
 test('actual Windows release notes disclose unsigned trust and checksum without claiming Authenticode', async () => {
   const { result, notes } = await runPublication(
     {},
@@ -404,7 +584,21 @@ test('a stale ledger stops a draft from going public', async () => {
   const publicEdit = ok.calls.findIndex((args) =>
     args.includes('--draft=false')
   );
-  assert.ok(recheck !== -1 && recheck < publicEdit);
+  const pin = ok.calls.findIndex(
+    (args) => args[0] === 'node' && args.includes('--recheck')
+  );
+  assert.ok(recheck !== -1 && recheck < pin && pin < publicEdit);
+  const moved = await runPublication(
+    {},
+    undefined,
+    'linux',
+    'deb-package-verified',
+    { moved: true }
+  );
+  assert.notEqual(moved.result.status, 0);
+  assert.ok(moved.calls.some((args) => args.includes('--draft')));
+  assert.ok(!moved.calls.some((args) => args.includes('--draft=false')));
+  assert.equal(moved.output, `draft_tag=${tag}\n`);
   const stale = await runPublication(
     {},
     undefined,
@@ -415,5 +609,8 @@ test('a stale ledger stops a draft from going public', async () => {
     }
   );
   assert.notEqual(stale.result.status, 0);
+  assert.ok(stale.calls.at(-1).includes('--assert-current'));
+  assert.equal(stale.state, 'draft');
+  assert.equal(stale.output, `draft_tag=${tag}\n`);
   assert.ok(!stale.calls.some((args) => args.includes('--draft=false')));
 });

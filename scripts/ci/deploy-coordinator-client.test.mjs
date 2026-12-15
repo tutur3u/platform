@@ -3,46 +3,12 @@ import { describe, test } from 'node:test';
 import {
   attach,
   begin,
-  createClient,
   finish,
   heartbeat,
   qualifiedAncestry,
   readConfig,
 } from './deploy-coordinator-client.mjs';
-
-const ENV = {
-  DEPLOY_COORDINATOR_MODE: 'enforce',
-  DEPLOY_COORDINATOR_ORIGIN: 'https://coordinator.test/',
-  DC_PROJECT: 'calendar',
-  DC_ENVIRONMENT: 'production',
-  DC_MAX_WAIT_MINUTES: '2',
-  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://tokens.test/request?api-version=2',
-  ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
-  GITHUB_RUN_ID: '42',
-  GITHUB_RUN_ATTEMPT: '1',
-  GITHUB_JOB: 'deploy',
-};
-
-function fakeServer(routes) {
-  const calls = [];
-  const fetch = async (url, init) => {
-    const { pathname, search } = new URL(url);
-    calls.push({ path: pathname + search, init });
-    if (url.startsWith('https://tokens.test/')) {
-      assert.match(url, /audience=tuturuuu-deploy-coordinator/);
-      return new Response(JSON.stringify({ value: 'oidc-token' }));
-    }
-    const key = pathname.replace(/[0-9a-f-]{36}/, ':id');
-    const queue = routes[`${init.method} ${key}`];
-    assert.ok(queue?.length, `unexpected ${init.method} ${key}`);
-    const next = queue.length > 1 ? queue.shift() : queue[0];
-    if (next instanceof Error) throw next;
-    return new Response(JSON.stringify(next.body), {
-      status: next.status ?? 200,
-    });
-  };
-  return { fetch, calls };
-}
+import { ENV, run } from './deploy-coordinator-client-fixture.mjs';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const PROD = '/v1/projects/calendar/environments/production';
@@ -77,36 +43,6 @@ const grant = {
   stopRevision: 0,
   leaseDeadline: '2026-11-20T12:05:00.000Z',
 };
-
-function run(env, routes, git) {
-  const server = fakeServer(routes);
-  const logs = [];
-  const slept = [];
-  let clock = 0;
-  const sleep = async (ms) => {
-    slept.push(ms);
-    clock += ms;
-  };
-  const client = createClient({
-    env: { ...ENV, ...env },
-    fetch: server.fetch,
-    git,
-    sleep,
-    log: (line) => logs.push(line),
-  });
-  const state = { value: null, heartbeats: 0 };
-  const deps = {
-    now: () => clock,
-    sleep,
-    writeState: (value) => {
-      state.value = value;
-    },
-    startHeartbeat: () => {
-      state.heartbeats += 1;
-    },
-  };
-  return { client, deps, server, logs, slept, state };
-}
 
 describe('deploy coordinator client', () => {
   test('defaults to off and never calls the network', async () => {
@@ -692,4 +628,67 @@ test('an unavailable coordinator refuses a Serving Worker grant in enforce mode'
     begin(outage.client, outage.deps),
     /registration failed/
   );
+});
+
+describe('protected desktop publication', () => {
+  const env = { DC_PROJECT: 'desktop-beta' };
+  const path = '/v1/projects/desktop-beta/environments/production/deployments';
+  const desktop = { ...grant, targetLockId: 'desktop-beta:production:default' };
+
+  test('rejects disabled enforcement and other environments', () => {
+    for (const mode of ['off', 'observe', '', 'invalid'])
+      assert.throws(() =>
+        readConfig({ ...ENV, ...env, DEPLOY_COORDINATOR_MODE: mode })
+      );
+    assert.throws(() =>
+      readConfig({ ...ENV, ...env, DC_ENVIRONMENT: 'staging' })
+    );
+  });
+
+  test('registration or claim failure cannot publish', async () => {
+    const refused = { status: 403, body: { error: 'FORBIDDEN' } };
+    for (const routes of [
+      { [`POST ${path}`]: [refused] },
+      { [`POST ${path}`]: [{ body: { deployment: { id: '' } } }] },
+      {
+        [`POST ${path}`]: [created()],
+        [`POST ${path}/:id/claim`]: [refused],
+      },
+    ]) {
+      const h = run(env, routes);
+      await assert.rejects(
+        begin(h.client, h.deps),
+        /registration failed|deployment ID|claim failed/
+      );
+      assert.equal(h.state.value, null);
+      assert.equal(h.state.heartbeats, 0);
+    }
+  });
+
+  test('binds the grant to the deployment, worker and lane', async () => {
+    const acquire = (value) =>
+      run(env, {
+        [`POST ${path}`]: [created()],
+        [`POST ${path}/:id/claim`]: [
+          { body: { decision: 'granted', grant: value } },
+        ],
+        [`POST ${path}/:id/complete`]: [{ body: {} }],
+      });
+    for (const mismatch of [
+      grant,
+      { ...desktop, jobId: 'other' },
+      { ...desktop, workerId: 'other' },
+    ]) {
+      const h = acquire(mismatch);
+      await assert.rejects(begin(h.client, h.deps), /LEASE_SETUP_FAILED/);
+      assert.equal(h.state.value, null);
+    }
+    const h = acquire(desktop);
+    assert.deepEqual(await begin(h.client, h.deps), {
+      publish: true,
+      deploymentId: ID,
+      grant: desktop,
+    });
+    assert.equal(h.state.heartbeats, 1);
+  });
 });
