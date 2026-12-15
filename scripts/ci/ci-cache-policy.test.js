@@ -360,7 +360,7 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
       .filter((line) => /\bTURBO_CACHE_GHA_TOKEN\b/iu.test(line));
     assert.equal(
       writerLines.length,
-      workflowName === 'turbo-unit-tests.yaml' ? 2 : 0,
+      workflowName === 'turbo-unit-tests.yaml' ? 3 : 0,
       workflowName
     );
     for (const line of writerLines) {

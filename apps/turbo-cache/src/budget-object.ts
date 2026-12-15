@@ -2,13 +2,18 @@ import { sha256Hex } from './auth';
 import {
   admit,
   type BudgetState,
+  emptyState,
   isAdmissionRequest,
+  isBudgetState,
   rollState,
   trip,
 } from './budget';
 import { type Env, readConfig } from './config';
 
 export const BUDGET_STORAGE_KEY = 'budget-v2';
+// The R2 record kept by the pre-Durable-Object budget. Read once on init.
+export const LEGACY_BUDGET_KEY = '_control/budget-v1';
+const LEGACY_MAX_BYTES = 4096;
 // Keep the existing budget record unchanged. Rotate the approval on reset so
 // even a same-millisecond re-trip with identical usage invalidates old approvals.
 const RESUMES_KEY = 'budget-v2-resumes';
@@ -63,6 +68,23 @@ async function snapshotFor(
   return { digest: await sha256Hex(JSON.stringify(fields)), resumes };
 }
 
+type LegacyRead = { ok: true; state: BudgetState | null } | { ok: false };
+
+// Exactly one legacy GET. Any error, oversize or invalid record fails closed.
+async function readLegacy(env: Env, now: Date): Promise<LegacyRead> {
+  try {
+    const object = await env.ARTIFACTS.get(LEGACY_BUDGET_KEY);
+    if (!object) return { ok: true, state: null };
+    if (object.size > LEGACY_MAX_BYTES) return { ok: false };
+    const parsed: unknown = JSON.parse(await new Response(object.body).text());
+    return isBudgetState(parsed, now)
+      ? { ok: true, state: rollState(parsed, now) }
+      : { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export class TurboCacheBudget {
   constructor(
     private readonly state: { storage: BudgetStorage },
@@ -89,6 +111,31 @@ export class TurboCacheBudget {
           );
           if (result.allowed) await txn.put(BUDGET_STORAGE_KEY, result.state);
           return json({ allowed: result.allowed, reason: result.reason });
+        });
+      }
+
+      // Create-if-absent. The new record keeps every legacy charge plus the
+      // legacy read itself and always starts stopped: a legacy stop is kept,
+      // otherwise an operator fence that only a snapshot-bound reset opens.
+      if (request.method === 'POST' && pathname === '/init') {
+        if (
+          (await this.state.storage.get<BudgetState>(BUDGET_STORAGE_KEY)) !==
+          undefined
+        )
+          return json({ error: 'budget_exists' }, 409);
+        const now = this.clock();
+        const legacy = await readLegacy(this.env, now);
+        return await this.state.storage.transaction(async (txn) => {
+          if ((await txn.get<BudgetState>(BUDGET_STORAGE_KEY)) !== undefined)
+            return json({ error: 'budget_exists' }, 409);
+          if (!legacy.ok) return json({ error: 'legacy_invalid' }, 409);
+          const base = legacy.state ?? emptyState(now);
+          const charged = { ...base, dailyClassB: base.dailyClassB + 1 };
+          const next = charged.fence.tripped
+            ? charged
+            : trip(charged, 'operator', now);
+          await txn.put(BUDGET_STORAGE_KEY, next);
+          return json(next, 201);
         });
       }
 

@@ -142,4 +142,4 @@ if (require.main === module) {
   process.exitCode = result.status ?? 1;
 }
 
-module.exports = { localRun };
+module.exports = { localBinary, localRun };

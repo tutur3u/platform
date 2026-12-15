@@ -93,6 +93,8 @@ async function handleAdmin(request: Request, env: Env, config: CacheConfig) {
   const { pathname } = new URL(request.url);
   if (request.method === 'GET' && pathname === '/admin/budget')
     return budgetStub(env).fetch('https://budget/state');
+  if (request.method === 'POST' && pathname === '/admin/budget/init')
+    return budgetStub(env).fetch('https://budget/init', { method: 'POST' });
   if (request.method === 'POST' && pathname === '/admin/fence') {
     return budgetStub(env).fetch('https://budget/fence', {
       method: 'POST',

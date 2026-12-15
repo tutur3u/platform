@@ -280,6 +280,21 @@ jobs:
           BUN_INSTALL_FLAGS: ${{ runner.environment == 'self-hosted' && '--ignore-scripts' || '' }}
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile $BUN_INSTALL_FLAGS
 
+      # Trusted main pushes and dispatches seed or restore the signed
+      # @tuturuuu/types build through the self-hosted cache. Every other event
+      # gets no API and stays local. A failed signed run falls back to a local
+      # build. Set the TURBO_REMOTE_CACHE_DISABLED repository variable to true
+      # to switch the remote cache off without a code change.
+      - name: Seed or restore signed types build
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: if [ -n "${TURBO_API:-}" ]; then node scripts/turbo-setup-cache.mjs --seed || { rm -rf packages/types/dist; node scripts/turbo-setup-cache.mjs; }; else node scripts/turbo-setup-cache.mjs; fi
+          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_REMOTE_CACHE_DISABLED != 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
+          require-signature: 'true'
+          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
+          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
+          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
+
       - name: Build workspace setup
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
