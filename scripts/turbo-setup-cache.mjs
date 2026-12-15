@@ -4,9 +4,12 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  closeSync,
+  constants,
   existsSync,
-  lstatSync,
+  fstatSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -130,17 +133,30 @@ function readJSON(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-function outputs(dist) {
-  check(lstatSync(dist).isDirectory());
-  const entries = readdirSync(dist, { recursive: true }).sort();
+// Open each path once without following a final symlink, then check and read
+// through that descriptor, so the checked object is the object read.
+function withNoFollow(path, flags, use) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | flags);
+  try {
+    return use(fd, fstatSync(fd));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function outputs(dist) {
+  const entries = withNoFollow(dist, constants.O_DIRECTORY, (_, stat) => {
+    check(stat.isDirectory());
+    return readdirSync(dist, { recursive: true }).sort();
+  });
   check(entries.includes('index.js') && entries.includes('index.d.ts'));
   const digest = createHash('sha256');
   for (const name of entries) {
-    const file = join(dist, name);
-    const stat = lstatSync(file);
-    if (stat.isDirectory()) continue;
-    check(stat.isFile());
-    digest.update(JSON.stringify([name, stat.size])).update(readFileSync(file));
+    withNoFollow(join(dist, name), 0, (fd, stat) => {
+      if (stat.isDirectory()) return;
+      check(stat.isFile());
+      digest.update(JSON.stringify([name, stat.size])).update(readFileSync(fd));
+    });
   }
   return digest.digest('hex');
 }
@@ -196,10 +212,14 @@ export async function runSetup(args, source, launch = promisify(execFile)) {
   const pkg = join(root, 'packages/types');
   const dist = join(pkg, 'dist');
   const runs = join(root, '.turbo/runs');
-  const summaries = () =>
-    existsSync(runs)
-      ? readdirSync(runs).filter((x) => x.endsWith('.json'))
-      : [];
+  const summaries = () => {
+    try {
+      return readdirSync(runs).filter((x) => x.endsWith('.json'));
+    } catch (error) {
+      if (error?.code === 'ENOENT') return [];
+      throw error;
+    }
+  };
   const before = new Set(summaries());
   check(
     readJSON(join(root, 'package.json')).name === 'tutur3u' &&

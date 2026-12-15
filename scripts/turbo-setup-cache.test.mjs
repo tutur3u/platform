@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { access, classify } from './turbo-setup-cache.mjs';
+import { access, classify, outputs } from './turbo-setup-cache.mjs';
 
 const enabled = { remoteCache: { enabled: true } };
 const env = {
@@ -174,4 +184,49 @@ test('the real CLI exits nonzero for an ineligible restore with no fallback', ()
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
   assert.deepEqual(JSON.parse(result.stderr), { result: 'restore-error' });
+});
+
+function withDist(build) {
+  const root = mkdtempSync(join(tmpdir(), 'setup-outputs-'));
+  try {
+    const dist = join(root, 'dist');
+    mkdirSync(join(dist, 'nested'), { recursive: true });
+    writeFileSync(join(dist, 'index.js'), 'js');
+    writeFileSync(join(dist, 'index.d.ts'), 'dts');
+    writeFileSync(join(dist, 'nested', 'a.js'), 'a');
+    writeFileSync(join(root, 'outside.js'), 'outside');
+    return build(root, dist);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('the output digest reads each regular file once by descriptor', () => {
+  withDist((_, dist) => {
+    const expected = createHash('sha256');
+    for (const [name, body] of [
+      ['index.d.ts', 'dts'],
+      ['index.js', 'js'],
+      [join('nested', 'a.js'), 'a'],
+    ]) {
+      expected.update(JSON.stringify([name, body.length])).update(body);
+    }
+    assert.equal(outputs(dist), expected.digest('hex'));
+  });
+});
+
+test('the output digest rejects symlinked files and a symlinked dist', () => {
+  withDist((root, dist) => {
+    symlinkSync(join(root, 'outside.js'), join(dist, 'nested', 'link.js'));
+    assert.throws(() => outputs(dist));
+  });
+  withDist((root, dist) => {
+    const linked = join(root, 'linked');
+    symlinkSync(dist, linked);
+    assert.throws(() => outputs(linked));
+  });
+  withDist((_, dist) => {
+    rmSync(join(dist, 'index.d.ts'));
+    assert.throws(() => outputs(dist));
+  });
 });
