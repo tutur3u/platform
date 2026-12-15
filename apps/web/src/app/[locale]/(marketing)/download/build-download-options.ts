@@ -4,6 +4,7 @@ import type {
   BetaReleaseStatus,
   BetaReleaseStatuses,
 } from '@/lib/app-release-status';
+import { isDesktopPlatformHeld } from '@/lib/desktop-download-holds';
 import { DESKTOP_PACKAGES, type DesktopRelease } from '@/lib/desktop-downloads';
 import {
   type DownloadPlatform,
@@ -132,6 +133,13 @@ export async function buildDownloadContent(
       : versionLabel(release);
   };
 
+  const openInBrowser: DownloadAction = {
+    href: '/login',
+    label: t('web.action'),
+    shortLabel: t('web.short_action'),
+    external: false,
+  };
+
   const desktopOption = (
     platform: 'macos' | 'windows' | 'linux'
   ): DownloadOption => {
@@ -139,6 +147,21 @@ export async function buildDownloadContent(
       (item) => item.platform === platform
     );
     const name = t(`${platform}.name`);
+    // A held platform without a verified package says so and points to the
+    // web app instead of implying a download is coming or available.
+    if (!download && isDesktopPlatformHeld(platform))
+      return {
+        platform,
+        name,
+        title: t('primary_title', { platform: name }),
+        beta: false,
+        requirements: t(`${platform}.requirements`, {
+          version: DESKTOP_PACKAGES[platform].minimumOs,
+        }),
+        meta: [t('download_paused')],
+        action: openInBrowser,
+        note: t('download_paused_note', { platform: name }),
+      };
     return {
       platform,
       name,
@@ -201,12 +224,7 @@ export async function buildDownloadContent(
       beta: false,
       meta: [...version(webRelease), t('web.meta')],
       requirements: t('web.requirements'),
-      action: {
-        href: '/login',
-        label: t('web.action'),
-        shortLabel: t('web.short_action'),
-        external: false,
-      },
+      action: openInBrowser,
     },
   };
   return { labels, options };

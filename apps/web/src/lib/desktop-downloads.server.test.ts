@@ -2,6 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
+// The catalog rules are tested with no platform held; the hold itself is
+// covered in desktop-download-holds.test.ts.
+vi.mock('./desktop-download-holds', () => ({
+  installedMacosMarker: () => null,
+  isDesktopPlatformHeld: () => false,
+  isWithheldDesktopDownload: () => false,
+  ledgerBuild: () => null,
+  withholdDesktopDownloads: <T>(release: T) => release,
+}));
 
 import { cacheLife } from 'next/cache';
 import { parseReleaseStatus } from './app-release-status';

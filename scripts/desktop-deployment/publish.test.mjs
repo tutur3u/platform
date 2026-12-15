@@ -415,6 +415,12 @@ test('Mac-only draft publishes only the verified universal disk image', async ()
   assert.match(notes, new RegExp(sha256));
   assert.doesNotMatch(notes, /Tuturuuu-(?:windows|linux)-/);
   assert.ok(calls.at(-1).includes('--draft=false'));
+  // The download page offers macOS only for the exact launched bytes.
+  const markers = [
+    ...notes.matchAll(/^<!-- tuturuuu-desktop-macos-installed (\{.*\}) -->$/gm),
+  ];
+  assert.equal(markers.length, 1);
+  assert.equal(JSON.parse(markers[0][1]).sha256, sha256);
 
   const other = await runPublication(
     {},

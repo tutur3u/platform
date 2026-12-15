@@ -1,4 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// The catalog rules are tested with no platform held; the hold itself is
+// covered in desktop-download-holds.test.ts.
+vi.mock('./desktop-download-holds', () => ({
+  installedMacosMarker: () => null,
+  isDesktopPlatformHeld: () => false,
+  isWithheldDesktopDownload: () => false,
+  ledgerBuild: () => null,
+  withholdDesktopDownloads: <T>(release: T) => release,
+}));
 import { parseDesktopReleaseAssets } from './desktop-release-assets';
 
 const tag = 'desktop-v0.27.29-1000002';

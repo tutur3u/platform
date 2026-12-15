@@ -1,6 +1,7 @@
 import 'server-only';
 import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import { cacheLife } from 'next/cache';
+import { withholdDesktopDownloads } from './desktop-download-holds';
 import {
   DESKTOP_PLATFORMS,
   DESKTOP_REPOSITORY,
@@ -244,7 +245,10 @@ export async function getDesktopRelease(
     manifest
   );
   // Next can cache the result of a failed lookup beyond the edge entry's TTL.
-  return expiresAt !== undefined && expiresAt <= Date.now()
-    ? (fresh ?? null)
-    : release;
+  // Withheld packages are removed last as well, covering every source.
+  return withholdDesktopDownloads(
+    expiresAt !== undefined && expiresAt <= Date.now()
+      ? (fresh ?? null)
+      : release
+  );
 }

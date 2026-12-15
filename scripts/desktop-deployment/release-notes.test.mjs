@@ -151,3 +151,37 @@ test('history rejects option-like and non-SHA revisions before invoking git', ()
     return '';
   });
 });
+
+test('only the installed and launched macOS bytes get the download marker', () => {
+  const marker = /^<!-- tuturuuu-desktop-macos-installed (\{.*\}) -->$/gm;
+  const render = (overrides, files_ = files) =>
+    renderDesktopReleaseNotes({
+      version: '0.27.59',
+      build: '1000041',
+      source,
+      run: '42',
+      files: files_,
+      changes: null,
+      ...overrides,
+    });
+  const notes = render({ macosInstalledSha256: '3'.repeat(64) });
+  const found = [...notes.matchAll(marker)];
+  assert.equal(found.length, 1);
+  assert.deepEqual(JSON.parse(found[0][1]), {
+    tag: 'desktop-v0.27.59-1000041',
+    sha256: '3'.repeat(64),
+  });
+  // Missing, malformed or different launch proof, a kept unverified package
+  // or no macOS package at all never produce a marker.
+  for (const notesWithout of [
+    render({}),
+    render({ macosInstalledSha256: 'x' }),
+    render({ macosInstalledSha256: '4'.repeat(64) }),
+    render({ macosInstalledSha256: '3'.repeat(64) }, [
+      files[0],
+      { ...files[2], verification: 'published-unverified' },
+    ]),
+    render({ macosInstalledSha256: '3'.repeat(64) }, files.slice(0, 2)),
+  ])
+    assert.equal([...notesWithout.matchAll(marker)].length, 0);
+});

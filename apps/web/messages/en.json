@@ -7653,6 +7653,8 @@
     "details": "Install details",
     "download_beta": "Download beta",
     "download_for": "Download beta for {platform}",
+    "download_paused": "Download paused",
+    "download_paused_note": "The {platform} app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.",
     "get_app": "Get the app",
     "invite_only": "Invitation only",
     "ios": {

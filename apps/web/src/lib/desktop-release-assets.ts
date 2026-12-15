@@ -1,4 +1,5 @@
 import { DomUtils, parseDocument } from 'htmlparser2';
+import { isDesktopPlatformHeld } from './desktop-download-holds';
 import {
   DESKTOP_PACKAGES,
   DESKTOP_PLATFORMS,
@@ -66,6 +67,9 @@ export function parseDesktopReleaseAssets(
   const downloads: DesktopDownload[] = [];
 
   for (const platform of DESKTOP_PLATFORMS) {
+    // The public listing carries no release notes, so a held platform's
+    // package is never offered from it.
+    if (isDesktopPlatformHeld(platform)) continue;
     const { name, architecture, minimumOs } = DESKTOP_PACKAGES[platform];
     const path = `/${DESKTOP_REPOSITORY}/releases/download/${tag}/${name}`;
     const matches = rows.flatMap((row) =>

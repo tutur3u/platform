@@ -84,6 +84,8 @@ const writeNotes = (names, published = {}) => {
             : { ...file, ...kept, verification: 'published-unverified' };
         }),
       changes,
+      // Equal to TESTED_SHA256: checked above before anything is published.
+      macosInstalledSha256: mac?.sha256,
       previous: previous && {
         ...previous,
         // Legacy tags carry a GitHub run ID, far above any ledger build.

@@ -66,18 +66,63 @@ describe('desktop beta platform cards', () => {
       sha256,
     });
     expect(options.windows.note).toContain('SmartScreen may warn you.');
-    for (const platform of ['macos', 'linux'] as const) {
-      expect(options[platform]).toMatchObject({
-        beta: false,
-        action: null,
-        meta: [],
-      });
-      expect(options[platform].note).toBeUndefined();
-      expect(options[platform].sha256).toBeUndefined();
-    }
+    expect(options.linux).toMatchObject({
+      beta: false,
+      action: null,
+      meta: [],
+    });
+    expect(options.linux.note).toBeUndefined();
+    expect(options.linux.sha256).toBeUndefined();
     expect(labels.unavailable).toBe('Coming soon');
     expect(options.web.action?.href).toBe('/login');
     expect(options.web.meta).toEqual(['Nothing to install']);
+  });
+
+  it('offers the web app while the macOS download is held', async () => {
+    const tag = 'desktop-v0.27.58-1000040';
+    const base = 'https://github.com/tutur3u/platform/releases';
+    // The DMG is published on the release, but no macOS build is verified.
+    const release = parseDesktopRelease({
+      tag_name: tag,
+      draft: false,
+      prerelease: true,
+      html_url: `${base}/tag/${tag}`,
+      assets: Object.values(DESKTOP_PACKAGES).map(({ name }) => ({
+        name,
+        state: 'uploaded',
+        size: 1024 * 1024,
+        digest: `sha256:${'a'.repeat(64)}`,
+        browser_download_url: `${base}/download/${tag}/${name}`,
+      })),
+    });
+
+    const { options } = await buildDownloadContent(release, mobile, status);
+
+    expect(options.macos).toEqual({
+      platform: 'macos',
+      name: 'macOS',
+      title: 'Tuturuuu for macOS',
+      beta: false,
+      requirements: 'macOS 13.5 or later · Apple silicon and Intel',
+      meta: ['Download paused'],
+      action: options.web.action,
+      note: 'The macOS app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.',
+    });
+    expect(options.macos.action).toEqual({
+      href: '/login',
+      label: 'Open in browser',
+      shortLabel: 'Open',
+      external: false,
+    });
+    expect(JSON.stringify(options)).not.toContain('.dmg');
+    for (const platform of ['windows', 'linux'] as const)
+      expect(options[platform]).toMatchObject({
+        beta: true,
+        action: {
+          href: `${base}/download/${tag}/${DESKTOP_PACKAGES[platform].name}`,
+        },
+        meta: ['Version 0.27.58 (build 1000040)', '1 MB'],
+      });
   });
 
   it('shows the deployed web version like the other platform cards', async () => {

@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { isWithheldDesktopDownload } from './desktop-download-holds';
 import {
   DESKTOP_PACKAGES,
   DESKTOP_PLATFORMS,
@@ -24,6 +25,10 @@ const entry = z.object({
           unsigned: z.boolean(),
           size: z.number().int().positive().nullable(),
           sha256: z.string().regex(/^[a-f0-9]{64}$/),
+          installVerified: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
         })
       )
       .min(1)
@@ -48,7 +53,9 @@ export async function readCachedDesktopRelease(): Promise<{
       expiresAt <= Date.now() ||
       new Set(release.downloads.map((download) => download.platform)).size !==
         release.downloads.length ||
-      !release.downloads.some((download) => download.tag === release.tag)
+      !release.downloads.some((download) => download.tag === release.tag) ||
+      // An entry saved before a package was withheld is never served.
+      release.downloads.some((download) => isWithheldDesktopDownload(download))
     )
       return null;
     return {

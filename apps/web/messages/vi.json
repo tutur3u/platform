@@ -7653,6 +7653,8 @@
     "details": "Chi tiết cài đặt",
     "download_beta": "Tải bản beta",
     "download_for": "Tải bản beta cho {platform}",
+    "download_paused": "Tạm dừng tải xuống",
+    "download_paused_note": "Ứng dụng {platform} đang gặp lỗi cài đặt nên tạm dừng tải xuống. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
     "get_app": "Tải ứng dụng",
     "invite_only": "Chỉ dành cho người được mời",
     "ios": {

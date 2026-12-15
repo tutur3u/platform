@@ -138,6 +138,9 @@ function trust({ name, verification }) {
  * files: [{ name, sha256, size, verification }]
  * changes: { highlights, fixes } or null when history is unavailable.
  * previous: { tag, source, legacy } of the last published desktop beta.
+ * macosInstalledSha256: the disk image SHA-256 this run's installed smoke
+ * test launched. The download page offers a macOS package only when this
+ * marker names its exact bytes.
  */
 export function renderDesktopReleaseNotes({
   version,
@@ -147,6 +150,7 @@ export function renderDesktopReleaseNotes({
   files,
   changes,
   previous,
+  macosInstalledSha256,
 }) {
   if (!/^[a-f0-9]{40}$/u.test(source ?? '') || !/^\d+$/u.test(run ?? ''))
     throw new Error('Invalid release identity');
@@ -168,6 +172,16 @@ export function renderDesktopReleaseNotes({
   const unavailable =
     'Changes since the previous desktop beta are listed in the build details below.';
   const metadata = JSON.stringify({ version, tag, source, run });
+  const mac = ordered.find(({ name }) => platformOf(name) === 'macos');
+  // Only bytes this run verified and launched after installation get the
+  // marker; a package kept from an earlier build never does.
+  const installed =
+    mac &&
+    /^[a-f0-9]{64}$/u.test(macosInstalledSha256 ?? '') &&
+    mac.sha256 === macosInstalledSha256 &&
+    mac.verification !== 'published-unverified'
+      ? `\n<!-- tuturuuu-desktop-macos-installed ${JSON.stringify({ tag, sha256: mac.sha256 })} -->`
+      : '';
 
   return `Tuturuuu ${version} is an early-access desktop beta for ${list}. Thanks for trying it! You can always get the latest build from [tuturuuu.com/download](https://tuturuuu.com/download).
 
@@ -225,6 +239,6 @@ gh attestation verify <downloaded-package> --repo ${repository} --signer-workflo
 
 </details>
 
-<!-- tuturuuu-desktop-release ${metadata} -->
+<!-- tuturuuu-desktop-release ${metadata} -->${installed}
 `;
 }
