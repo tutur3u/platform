@@ -22,7 +22,6 @@ export type WorkflowRule =
 export type ProjectEntry = {
   id: string;
   provider: Provider;
-  mainDispatchOnly?: boolean;
   externalRepository?: { name: string; id: string };
   // Workflows whose jobs publish each environment. An empty list means CI
   // cannot report for that environment.
@@ -278,23 +277,6 @@ export const PROJECTS: readonly ProjectEntry[] = [
   store('mobile-android'),
   store('mobile-ios'),
   store('mobile-macos'),
-  {
-    id: 'desktop-beta',
-    provider: 'store',
-    mainDispatchOnly: true,
-    workflows: {
-      production: [
-        {
-          reusable: 'desktop-beta.yaml',
-          caller: 'desktop-beta.yaml',
-          deploymentEnvironment: 'desktop-beta',
-          allowMainDispatch: true,
-        },
-      ],
-      staging: [],
-      preview: [],
-    },
-  },
 ];
 
 // The only workflow whose OIDC token may register a main push with the

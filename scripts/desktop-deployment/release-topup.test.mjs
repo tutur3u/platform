@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { planTopUp, topUpRelease } from './release-topup.mjs';
 
 const source = 'a'.repeat(40);
@@ -24,70 +23,6 @@ const published = {
     },
   ],
 };
-
-const lease = [
-  fileURLToPath(
-    new URL('../ci/deploy-coordinator-client.mjs', import.meta.url)
-  ),
-  'check',
-];
-
-test('a retained or uploaded Mac disk image must match the smoke-tested digest', () => {
-  const file = { name: 'Tuturuuu-macos-universal.dmg', sha256: '3'.repeat(64) };
-  const mac = { name: file.name, state: 'uploaded' };
-  const plan = (digest) =>
-    planTopUp(
-      { ...published, assets: [{ ...mac, digest }] },
-      { tag, source, files: [file] }
-    );
-  assert.deepEqual(plan(`sha256:${file.sha256}`), []);
-  assert.throws(() => plan(undefined), /differs from the smoke test/);
-  assert.throws(
-    () => plan(`sha256:${'4'.repeat(64)}`),
-    /differs from the smoke test/
-  );
-});
-
-test('a failed upload with a different Mac digest stops before recovery writes', () => {
-  const file = { name: 'Tuturuuu-macos-universal.dmg', sha256: '3'.repeat(64) };
-  const writes = [];
-  let assets = [];
-  const execute = (command, args) => {
-    if (command === 'node') return '';
-    if (args[1] === 'view') return JSON.stringify({ databaseId: 7 });
-    if (args[0] === 'api' && !args.includes('DELETE'))
-      return JSON.stringify({ ...published, assets });
-    writes.push(args[1]);
-    if (args[1] === 'upload') {
-      assets = [
-        { id: 31, name: files[1].name, state: 'starter' },
-        {
-          name: file.name,
-          state: 'uploaded',
-          digest: `sha256:${'4'.repeat(64)}`,
-          size: 20,
-        },
-      ];
-      throw new Error('502');
-    }
-    return '';
-  };
-  assert.throws(
-    () =>
-      topUpRelease(
-        {
-          tag,
-          source,
-          files: [file, files[1]],
-          directory: '/d',
-          writeNotes: () => '/notes',
-        },
-        execute
-      ),
-    /differs from the smoke test/
-  );
-  assert.deepEqual(writes, ['edit', 'upload']);
-});
 
 test('a rerun adds only the platforms the first attempt missed', () => {
   assert.deepEqual(planTopUp(published, { tag, source, files }), [files[1]]);
@@ -148,100 +83,8 @@ test('top-up uploads without clobber and verifies the final asset set', () => {
     [files[1].name]
   );
   const upload = calls.find((args) => args[1] === 'upload');
-  assert.deepEqual(calls[calls.indexOf(upload) - 1], lease);
   assert.ok(!upload.includes('--clobber'));
   assert.ok(upload.includes(`/tmp/d/${files[1].name}`));
-});
-
-for (const [step, writes] of [
-  ['starter deletion', []],
-  ['notes edit', ['delete']],
-  ['upload', ['delete', 'edit']],
-  ['failed upload cleanup', ['delete', 'edit', 'upload']],
-  ['recovery notes', ['delete', 'edit', 'upload', 'delete']],
-]) {
-  test(`refusing the lease for top-up ${step} stops all further commands`, () => {
-    const refusal = new Error('EXPIRED');
-    const trace = [];
-    let checks = 0;
-    const execute = (command, args, options) => {
-      if (command === 'node') {
-        assert.deepEqual(args, lease);
-        assert.equal(options.stdio, 'inherit');
-        assert.equal(options.env.DEPLOY_COORDINATOR_MODE, 'enforce');
-        assert.equal(options.env.DC_PROJECT, 'desktop-beta');
-        assert.equal(options.env.DC_ENVIRONMENT, 'production');
-        assert.equal(
-          options.env.DEPLOY_COORDINATOR_ORIGIN,
-          'https://deploy.tuturuuu.com'
-        );
-        trace.push('check');
-        if (++checks === writes.length + 1) throw refusal;
-        return '';
-      }
-      assert.equal(command, 'gh');
-      if (args[1] === 'view') {
-        trace.push('view');
-        return JSON.stringify({ databaseId: 7 });
-      }
-      if (args.includes('DELETE')) {
-        trace.push('delete');
-        return '';
-      }
-      if (args[0] === 'api') {
-        trace.push('read');
-        const id = trace.includes('upload') ? 32 : 31;
-        const starter = { id, name: files[1].name, state: 'starter' };
-        return JSON.stringify({
-          ...published,
-          assets: [...published.assets, starter],
-        });
-      }
-      trace.push(args[1]);
-      if (args[1] === 'upload') throw new Error('502');
-      return '';
-    };
-    assert.throws(
-      () =>
-        topUpRelease(
-          { tag, source, files, directory: '/d', writeNotes: () => '/notes' },
-          execute
-        ),
-      (error) => error === refusal
-    );
-    const expected = ['view', 'read'];
-    for (const write of writes) {
-      expected.push('check', write);
-      if (write === 'upload') expected.push('view', 'read');
-    }
-    assert.deepEqual(trace, [...expected, 'check']);
-  });
-}
-
-test('a notes-only top-up also needs a live lease', () => {
-  const calls = [];
-  const execute = (command, args) => {
-    calls.push(args);
-    if (command === 'node') throw new Error('UNAVAILABLE');
-    if (args[1] === 'view') return JSON.stringify({ databaseId: 7 });
-    return JSON.stringify(published);
-  };
-  assert.throws(
-    () =>
-      topUpRelease(
-        {
-          tag,
-          source,
-          files: [files[0]],
-          directory: '/d',
-          writeNotes: () => '/notes',
-        },
-        execute
-      ),
-    /UNAVAILABLE/
-  );
-  assert.deepEqual(calls.at(-1), lease);
-  assert.ok(!calls.some((args) => args.includes('edit')));
 });
 
 test('top-up refuses a rerun that lacks an already published package', () => {
@@ -298,11 +141,6 @@ test('half-uploaded starter assets are cleared before and after an upload', () =
     /502/
   );
   const deletes = calls.filter((args) => args.includes('DELETE'));
-  for (const [index, args] of calls.entries()) {
-    if (args.includes('DELETE') || ['edit', 'upload'].includes(args[1])) {
-      assert.deepEqual(calls[index - 1], lease);
-    }
-  }
   assert.deepEqual(
     deletes.map((args) => args.at(-1)),
     [

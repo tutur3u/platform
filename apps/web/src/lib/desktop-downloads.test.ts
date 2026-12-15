@@ -39,7 +39,7 @@ describe('public desktop downloads', () => {
       {
         platform: 'macos',
         architecture: 'universal',
-        minimumOs: '13.5',
+        minimumOs: '12',
         unsigned: false,
       },
       {

@@ -176,8 +176,7 @@ test('desktop, release and employee jobs restore through the wrapper even when s
       file
     );
   }
-  assert.equal(workflows['desktop-beta.yaml'].on.push, undefined);
-  for (const event of ['pull_request'])
+  for (const event of ['push', 'pull_request'])
     assert.ok(
       workflows['desktop-beta.yaml'].on[event].paths.includes(
         '.github/actions/setup-flutter-with-cache/**'

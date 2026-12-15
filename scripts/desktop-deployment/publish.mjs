@@ -2,9 +2,8 @@ import { writeFileSync } from 'node:fs';
 import { appendFile, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertDesktopLease, runCommand } from './command.mjs';
+import { runCommand } from './command.mjs';
 import { readDraftRelease, verifyDraftRelease } from './draft-release.mjs';
-import { DESKTOP_PLATFORMS } from './platforms.mjs';
 import { changesSince, renderDesktopReleaseNotes } from './release-notes.mjs';
 import {
   desktopBuildVersion,
@@ -15,14 +14,11 @@ import { topUpRelease } from './release-topup.mjs';
 import { verifyPublication } from './verify-publication.mjs';
 
 if (
-  process.env.EXPECTED_SHA !== process.env.GITHUB_SHA ||
-  !/^[a-f0-9]{64}$/u.test(process.env.BETA_EVIDENCE ?? '') ||
-  process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
-  process.env.GITHUB_REF !== 'refs/heads/main' ||
+  process.env.GITHUB_REF !== 'refs/heads/production' ||
   process.env.GITHUB_REPOSITORY !== 'tutur3u/platform'
 ) {
   throw new Error(
-    'Desktop releases must originate from main in tutur3u/platform'
+    'Desktop releases must originate from production in tutur3u/platform'
   );
 }
 const directory = join(process.env.RUNNER_TEMP, 'desktop-artifacts');
@@ -32,9 +28,6 @@ const files = await verifyPublication(
   process.env.GITHUB_RUN_ID,
   process.env.DESKTOP_BETA_PLATFORMS
 );
-const mac = files.find((file) => file.name === DESKTOP_PLATFORMS.macos.name);
-if (mac && mac.sha256 !== process.env.TESTED_SHA256)
-  throw new Error('Mac disk image does not match the installed smoke test');
 if (!process.env.DESKTOP_VERSION)
   throw new Error('Desktop release version must come from the build job');
 const pubspec = await readFile('apps/mobile/pubspec.yaml', 'utf8');
@@ -112,7 +105,7 @@ function assertNoNewerDesktopBuild() {
 assertNoNewerDesktopBuild();
 // Uploading a draft takes minutes; re-check source order right before the
 // release becomes public, through the same command stub tests use.
-const assertLedgerCurrent = () => {
+const assertLedgerCurrent = () =>
   runCommand(
     'node',
     [
@@ -127,15 +120,6 @@ const assertLedgerCurrent = () => {
       },
     }
   );
-  runCommand(
-    'node',
-    [
-      fileURLToPath(new URL('../ci/beta-release.mjs', import.meta.url)),
-      '--recheck',
-    ],
-    { stdio: 'inherit' }
-  );
-};
 if (existing) {
   assertNoNewerDesktopBuild();
   assertLedgerCurrent();
@@ -154,7 +138,6 @@ if (existing) {
   // Publish as a draft first. No partially uploaded release appears on /download.
   // No --clobber: immutable release tags cannot silently replace an installed build.
   const gh = (args) => runCommand('gh', args, { stdio: 'inherit' });
-  assertDesktopLease();
   gh([
     'release',
     'create',
@@ -172,22 +155,15 @@ if (existing) {
     notes,
     ...files.map(({ name }) => join(directory, name)),
   ]);
-  try {
-    verifyDraftRelease(readDraftRelease(tag), {
-      tag,
-      source: process.env.GITHUB_SHA,
-      files,
-    });
-    assertNoNewerDesktopBuild();
-    assertLedgerCurrent();
-  } catch (error) {
-    if (process.env.GITHUB_OUTPUT)
-      await appendFile(process.env.GITHUB_OUTPUT, `draft_tag=${tag}\n`);
-    throw error;
-  }
-  // On a refused lease or an uncertain edit, leave the draft for inspection.
-  // Only a failed pre-publication validation above can request cleanup.
-  assertDesktopLease();
+  if (process.env.GITHUB_OUTPUT)
+    await appendFile(process.env.GITHUB_OUTPUT, `draft_tag=${tag}\n`);
+  verifyDraftRelease(readDraftRelease(tag), {
+    tag,
+    source: process.env.GITHUB_SHA,
+    files,
+  });
+  assertNoNewerDesktopBuild();
+  assertLedgerCurrent();
   gh([
     'release',
     'edit',

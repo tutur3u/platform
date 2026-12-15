@@ -86,7 +86,7 @@ export async function linkEvidence(
     const start = text.indexOf(candidate.quote);
     if (start < 0 || text.indexOf(candidate.quote, start + 1) >= 0) continue;
     const factId = await sha256(JSON.stringify([run.id, 'fact', index]));
-    const resolvedEntities = await Promise.all(
+    const candidateEntities = await Promise.all(
       candidate.entities.map(async ({ name, kind }) => {
         const id = await sha256(
           JSON.stringify([
@@ -95,15 +95,10 @@ export async function linkEvidence(
             kind.toLowerCase(),
           ])
         );
-        return { id, projectId: run.projectId, name, kind };
+        entities.set(id, { id, projectId: run.projectId, name, kind });
+        return id;
       })
     );
-    // Promise.all preserves source order even when digests finish out of order.
-    const candidateEntities: string[] = [];
-    for (const entity of resolvedEntities) {
-      entities.set(entity.id, entity);
-      candidateEntities.push(entity.id);
-    }
     const spans = [
       {
         fileId: run.documentId,
