@@ -126,6 +126,19 @@ export function SubscriptionInvoice({
     defaultValue: getCurrentMonthValue(workspaceTimezone),
     shallow: true,
   });
+  // A pending invoice's month may have no session dates to navigate back to.
+  const [initialSelection] = useState(() => ({
+    wsId,
+    userId: selectedUserId,
+    groups: selectedGroupIds.join(','),
+    month: selectedMonth,
+  }));
+  const prefilledMonth =
+    initialSelection.wsId === wsId &&
+    initialSelection.userId === selectedUserId &&
+    initialSelection.groups === selectedGroupIds.join(',')
+      ? initialSelection.month
+      : null;
   const [prepaidMonthCount, setPrepaidMonthCount] = usePrepaidMonthCount();
   const [customerSearch, setCustomerSearch] = useState('');
   const [debouncedCustomerSearch] = useDebounce(customerSearch, 300);
@@ -653,7 +666,7 @@ export function SubscriptionInvoice({
         locale,
         effectiveSelectedMonth,
         PREPAID_MONTH_OPTION_HORIZON,
-        { workspaceTimezone }
+        { prefilledMonth, workspaceTimezone }
       ),
     [
       effectiveSelectedMonth,
@@ -661,6 +674,7 @@ export function SubscriptionInvoice({
       selectedGroupIds,
       latestSubscriptionInvoices,
       locale,
+      prefilledMonth,
       workspaceTimezone,
     ]
   );
@@ -726,30 +740,16 @@ export function SubscriptionInvoice({
     workspaceTimezone,
   ]);
 
+  const monthIndex = availableMonths.findIndex(
+    (month) => month.value === effectiveSelectedMonth
+  );
+  const adjacentMonth = (direction: 'prev' | 'next') =>
+    monthIndex < 0
+      ? undefined
+      : availableMonths[monthIndex + (direction === 'prev' ? -1 : 1)];
   const navigateMonth = (direction: 'prev' | 'next') => {
-    const currentIndex = availableMonths.findIndex(
-      (month) => month.value === effectiveSelectedMonth
-    );
-    if (currentIndex === -1) return;
-
-    const targetIndex =
-      direction === 'prev' ? currentIndex - 1 : currentIndex + 1;
-    const targetMonth = availableMonths[targetIndex]?.value;
-    if (targetMonth && targetMonth !== selectedMonth) {
-      updateSearchParam('month', targetMonth);
-    }
-  };
-
-  const canNavigateMonth = (direction: 'prev' | 'next') => {
-    const currentIndex = availableMonths.findIndex(
-      (month) => month.value === effectiveSelectedMonth
-    );
-
-    if (currentIndex === -1) return false;
-
-    return direction === 'prev'
-      ? currentIndex > 0
-      : currentIndex < availableMonths.length - 1;
+    const target = adjacentMonth(direction)?.value;
+    if (target && target !== selectedMonth) updateSearchParam('month', target);
   };
 
   const blockedReason = getSubscriptionBlockReason(
@@ -979,7 +979,7 @@ export function SubscriptionInvoice({
                 isSelectedMonthPaid={isSelectedRangePaid}
                 locale={locale}
                 navigateMonth={navigateMonth}
-                canNavigateMonth={canNavigateMonth}
+                canNavigateMonth={(direction) => !!adjacentMonth(direction)}
                 onMonthChange={(value) => updateSearchParam('month', value)}
                 availableMonths={availableMonths}
                 latestSubscriptionInvoices={latestSubscriptionInvoices}

@@ -146,6 +146,69 @@ describe('subscription invoice attendance display data', () => {
 });
 
 describe('subscription invoice coverage', () => {
+  it('keeps the selected, current and scheduled months for an undated class', () => {
+    const groups = [
+      {
+        workspace_user_groups: {
+          ...userGroups[0]!.workspace_user_groups,
+          starting_date: null,
+          ending_date: null,
+          sessions: ['2026-12-18', 'invalid', '2026-12-02', '2026-10-01'],
+        },
+      },
+      {
+        workspace_user_groups: {
+          ...userGroups[0]!.workspace_user_groups,
+          id: 'other',
+          sessions: ['2025-04-01'],
+        },
+      },
+    ];
+    const options = {
+      now: new Date('2026-12-31T18:00:00Z'),
+      workspaceTimezone: 'Asia/Ho_Chi_Minh',
+    };
+    const months = getAvailableMonths(
+      groups,
+      [groupId],
+      [{ group_id: groupId, covered_months: ['2026-12-01'] }],
+      'en-US',
+      '2026-11',
+      12,
+      options
+    );
+    expect(months.map(({ value, isPaid }) => [value, isPaid])).toEqual([
+      ['2026-10', false],
+      ['2026-11', false],
+      ['2026-12', true],
+      ['2027-01', false],
+    ]);
+    expect(getAvailableMonths(groups, ['missing'], [], 'en-US')).toEqual([]);
+    for (const invalid of ['2026-13', 'NaN-NaN', '2026-12-01']) {
+      expect(
+        getAvailableMonths(groups, [groupId], [], 'en-US', invalid)
+      ).toEqual([]);
+    }
+    const linked = getAvailableMonths(
+      groups,
+      [groupId],
+      [],
+      'en-US',
+      '2027-01',
+      12,
+      {
+        ...options,
+        prefilledMonth: '2026-11',
+      }
+    );
+    expect(linked.map(({ value }) => value)).toEqual([
+      '2026-10',
+      '2026-11',
+      '2026-12',
+      '2027-01',
+    ]);
+  });
+
   it('builds coverage months and labels multi-month ranges', () => {
     expect(getCoverageMonths('2026-06', 3)).toEqual([
       '2026-06',

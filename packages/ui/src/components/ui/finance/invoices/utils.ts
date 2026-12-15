@@ -418,6 +418,11 @@ export type AvailableMonthOption = {
   isPaid: boolean;
 };
 
+function isValidMonthOption(value: string) {
+  const start = getMonthStartDate(value);
+  return !Number.isNaN(start.getTime()) && formatMonthValue(start) === value;
+}
+
 export const getAvailableMonths = (
   userGroups: UserGroup[],
   groupIds: string[],
@@ -427,17 +432,52 @@ export const getAvailableMonths = (
   futureMonthHorizon = 0,
   options: {
     now?: Date;
+    prefilledMonth?: string | null;
     workspaceTimezone?: string | null;
   } = {}
 ): AvailableMonthOption[] => {
   if (groupIds.length === 0) return [];
   const { earliestStart, latestEnd } = getGroupsDateRange(userGroups, groupIds);
-  if (!earliestStart) return [];
-
   const currentMonthStart = getCurrentMonthStartDate(
     options.workspaceTimezone,
     options.now
   );
+  const monthOption = (value: string): AvailableMonthOption => ({
+    value,
+    label: formatMonthLabel(value, locale),
+    isPaid: groupIds.every((groupId) =>
+      isSubscriptionMonthPaidForGroup(groupId, value, latestInvoices)
+    ),
+  });
+
+  if (!earliestStart) {
+    if (
+      selectedMonthFallback !== null &&
+      !isValidMonthOption(selectedMonthFallback)
+    ) {
+      return [];
+    }
+    const months = new Set<string>();
+    for (const { workspace_user_groups: group } of userGroups) {
+      if (!group || !groupIds.includes(group.id)) continue;
+      months.add(formatMonthValue(currentMonthStart));
+      if (selectedMonthFallback) months.add(selectedMonthFallback);
+      if (
+        options.prefilledMonth &&
+        isValidMonthOption(options.prefilledMonth)
+      ) {
+        months.add(options.prefilledMonth);
+      }
+      if (!Array.isArray(group.sessions)) continue;
+      for (const date of group.sessions) {
+        if (typeof date !== 'string') continue;
+        const start = getMonthStartDate(date);
+        if (!Number.isNaN(start.getTime())) months.add(formatMonthValue(start));
+      }
+    }
+    return [...months].sort().map(monthOption);
+  }
+
   const futureHorizonEnd = new Date(currentMonthStart);
   futureHorizonEnd.setMonth(
     futureHorizonEnd.getMonth() + Math.max(0, futureMonthHorizon)
@@ -460,14 +500,7 @@ export const getAvailableMonths = (
   normalizedLatestEnd.setDate(1);
 
   while (currentDate <= normalizedLatestEnd) {
-    const value = formatMonthValue(currentDate);
-    const label = formatMonthLabel(value, locale);
-
-    const isPaid = groupIds.every((groupId) =>
-      isSubscriptionMonthPaidForGroup(groupId, value, latestInvoices)
-    );
-
-    months.push({ value, label, isPaid });
+    months.push(monthOption(formatMonthValue(currentDate)));
     currentDate.setMonth(currentDate.getMonth() + 1);
   }
 
