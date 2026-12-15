@@ -47,6 +47,10 @@ describe('Infrastructure next config rewrites', () => {
           source: '/api/v1/workspaces/:wsId/users/feedbacks',
         },
         {
+          destination: 'https://web.example.com/api/v1/rate-limit-appeals',
+          source: '/api/v1/rate-limit-appeals',
+        },
+        {
           destination: 'https://web.example.com/api/v1/workspaces',
           source: '/api/v1/workspaces',
         },

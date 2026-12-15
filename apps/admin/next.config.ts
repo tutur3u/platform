@@ -28,6 +28,10 @@ const nextConfig = createTuturuuuNextConfig({
         },
         ...createTuturuuuWebWorkspaceApiRewrites(WEB_APP_URL),
         {
+          destination: `${WEB_APP_URL}/api/v1/rate-limit-appeals`,
+          source: '/api/v1/rate-limit-appeals',
+        },
+        {
           destination: `${WEB_APP_URL}/api/v1/workspaces`,
           source: '/api/v1/workspaces',
         },
