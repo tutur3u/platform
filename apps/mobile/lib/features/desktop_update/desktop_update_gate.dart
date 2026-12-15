@@ -13,7 +13,6 @@ import 'package:mobile/core/widgets/shadcn_flutter_compat.dart' as shad;
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/desktop_update/desktop_installer.dart';
-import 'package:mobile/features/desktop_update/desktop_macos_recovery.dart';
 import 'package:mobile/features/desktop_update/desktop_update_controller.dart';
 import 'package:mobile/features/desktop_update/desktop_update_repository.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -63,19 +62,8 @@ class DesktopUpdateGate extends StatelessWidget {
       signedIn: signedIn,
       startup: startup,
       create: _create,
-      onFirstFrame: Platform.isMacOS ? _confirmLaunch : null,
       child: child,
     );
-  }
-
-  static Future<void> _confirmLaunch() async {
-    try {
-      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-      final installed = await PackageInfo.fromPlatform();
-      MacosRecovery.current().acknowledge(installed.version, _releaseRun);
-    } on Object {
-      // An unreadable receipt must never block startup or imply health.
-    }
   }
 
   static Future<DesktopUpdateController> _create({
@@ -89,9 +77,6 @@ class DesktopUpdateGate extends StatelessWidget {
         directory: Directory('${support.path}/desktop-updates'),
       ),
       installer: DesktopInstaller(),
-      takeInstallFailure: Platform.isMacOS
-          ? MacosRecovery.current().takeFailure
-          : null,
       replayGuard: OfflineMutationQueue.instance.replayGuard,
       platform: Platform.operatingSystem,
       version: installed.version,
@@ -119,13 +104,11 @@ class DesktopUpdateHost extends StatefulWidget {
     required this.signedIn,
     required this.startup,
     required this.create,
-    this.onFirstFrame,
     super.key,
   });
 
   final Widget child;
   final bool signedIn;
-  final Future<void> Function()? onFirstFrame;
   final bool startup;
   final Future<DesktopUpdateController> Function({required bool startup})
   create;
@@ -140,7 +123,6 @@ class _DesktopUpdateHostState extends State<DesktopUpdateHost> {
   Timer? _deadline;
   int _generation = 0;
   bool _waiting = false;
-  bool _frameScheduled = false;
 
   @override
   void initState() {
@@ -251,15 +233,6 @@ class _DesktopUpdateHostState extends State<DesktopUpdateHost> {
           ),
         ),
       );
-    }
-    final confirm = widget.onFirstFrame;
-    if (confirm != null && !_frameScheduled) {
-      // Confirm the content frame, including signed-out launches. The
-      // startup progress indicator alone does not establish a usable app.
-      _frameScheduled = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(confirm());
-      });
     }
     return DesktopUpdateScope(
       notifier: controller,

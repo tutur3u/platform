@@ -323,26 +323,33 @@ test('invalid bundle never creates private directory or launches signing', async
   );
   assert.equal(touched, false);
 });
-test('only the Windows step can reference Infrastructure vault signing', () => {
+test('vault workflow only fetches after compilation with explicit opt-in and separate OS tokens', () => {
   const workflow = readFileSync('.github/workflows/desktop-beta.yaml', 'utf8');
   const windows = workflow.indexOf(
     'Sign Windows beta with Infrastructure vault'
   );
-  const end = workflow.indexOf('Package Windows beta', windows);
+  const mac = workflow.indexOf('Sign macOS beta with Infrastructure vault');
   assert(windows > workflow.indexOf('Build Windows beta'));
-  assert(end > windows);
-  const step = workflow.slice(windows, end);
+  assert(mac > workflow.indexOf('Build macOS beta'));
   assert.match(
-    step,
+    workflow.slice(windows, mac),
     /matrix.platform == 'windows' && vars.DESKTOP_SIGNING_SOURCE == 'vault'/
   );
-  assert.match(step, /secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN/);
-  assert.match(step, /package-vault-ci\.mjs/);
-  assert.doesNotMatch(workflow.replace(step, ''), /package-vault-ci\.mjs/);
-  assert.doesNotMatch(workflow, /DESKTOP_MACOS_VAULT_CI_TOKEN/);
+  assert.match(
+    workflow.slice(windows, mac),
+    /secrets.DESKTOP_WINDOWS_VAULT_CI_TOKEN/
+  );
+  assert.match(
+    workflow.slice(mac, workflow.indexOf('Package Windows beta')),
+    /secrets.DESKTOP_MACOS_VAULT_CI_TOKEN/
+  );
   assert.match(
     workflow,
     /matrix.platform == 'windows' && vars.DESKTOP_SIGNING_SOURCE != 'vault'/
+  );
+  assert.match(
+    workflow,
+    /matrix.platform == 'macos' && vars.DESKTOP_SIGNING_SOURCE != 'vault'/
   );
   const linux = workflow.slice(
     workflow.indexOf('Audit and package beta'),
@@ -352,7 +359,7 @@ test('only the Windows step can reference Infrastructure vault signing', () => {
   assert(!linux.includes('VAULT_CI_TOKEN'));
   assert.match(
     workflow,
-    /permissions:\n {6}actions: read\n {6}contents: read\n {6}deployments: read\n {6}id-token: write/
+    /permissions:\n {6}contents: read\n {6}deployments: read\n {6}id-token: write/
   );
 });
 

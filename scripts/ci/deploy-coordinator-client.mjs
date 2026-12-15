@@ -18,13 +18,7 @@ import {
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
-import {
-  isClaimDecision,
-  matchesDesktopGrant,
-  requiresGrant,
-  validGrant,
-  validGrantRef,
-} from './deploy-coordinator-grant-policy.mjs';
+import { requiresGrant } from './deploy-coordinator-grant-policy.mjs';
 
 export const AUDIENCE = 'tuturuuu-deploy-coordinator';
 export const LIMITS = {
@@ -42,6 +36,28 @@ export const LIMITS = {
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 class AdmissionBlocked extends Error {}
+
+const claimDecisions = new Set([
+  'granted',
+  'superseded',
+  'terminal',
+  'held',
+  'stopped',
+  'wait',
+]);
+
+function validGrantRef(grant) {
+  return (
+    typeof grant?.attemptId === 'string' &&
+    grant.attemptId.length > 0 &&
+    Number.isSafeInteger(grant.epoch) &&
+    grant.epoch >= 1
+  );
+}
+
+function validGrant(grant, now) {
+  return validGrantRef(grant) && Date.parse(grant.leaseDeadline) > now;
+}
 
 function warnBypass(log, reason) {
   const escaped = String(reason)
@@ -109,11 +125,6 @@ export function readConfig(env) {
   const mode = ['observe', 'enforce'].includes(env.DEPLOY_COORDINATOR_MODE)
     ? env.DEPLOY_COORDINATOR_MODE
     : 'off';
-  if (
-    env.DC_PROJECT === 'desktop-beta' &&
-    (mode !== 'enforce' || env.DC_ENVIRONMENT !== 'production')
-  )
-    throw new AdmissionBlocked('Desktop requires production enforcement');
   const defaultWait = env.DC_ENVIRONMENT === 'production' ? 60 : 30;
   const maxWait = Number.parseInt(env.DC_MAX_WAIT_MINUTES, 10);
   const workerId = `${env.GITHUB_RUN_ID || 'local'}:${env.GITHUB_RUN_ATTEMPT || '1'}:${env.GITHUB_JOB || 'job'}`;
@@ -271,8 +282,6 @@ export async function begin(
     return proceed(`registration failed (${describe(created)})`);
   const deployment = created.body.deployment;
   const id = deployment.id;
-  if (config.project === 'desktop-beta' && !/^[a-f0-9-]{36}$/u.test(id))
-    throw new AdmissionBlocked('Missing desktop deployment ID');
   log(`Deploy coordinator: registered ${id} (${deployment.status}).`);
   const skip = (decision) => {
     log(
@@ -317,7 +326,7 @@ export async function begin(
       workerId: config.workerId,
       ...(proof && { proof }),
     });
-    if (!claimed.ok || !isClaimDecision(claimed.body?.decision)) {
+    if (!claimed.ok || !claimDecisions.has(claimed.body?.decision)) {
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
       return uncoordinated(`claim failed (${describe(claimed)})`);
     }
@@ -327,7 +336,6 @@ export async function begin(
       try {
         if (
           !validGrant(answer.grant, now()) ||
-          !matchesDesktopGrant(config, answer.grant, id) ||
           (qualified &&
             (answer.grant.jobId !== id ||
               answer.grant.targetLockId !== 'upskii:production:default' ||
@@ -630,7 +638,6 @@ async function main(phase) {
         if (
           !response.ok ||
           !validGrant(confirmed, Date.now()) ||
-          !matchesDesktopGrant(client.config, confirmed, state.deploymentId) ||
           confirmed.attemptId !== attemptId ||
           confirmed.epoch !== epoch ||
           (intent && confirmed.pendingWriteId !== intent.requestId)
