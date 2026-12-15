@@ -23,7 +23,8 @@ const nextConfig = createTuturuuuNextConfig({
       afterFiles: [],
       fallback: [
         {
-          source: '/api/:path*',
+          // Meet denies legacy Web AI routes before proxying any API.
+          source: '/api/:path((?!ai/meetings(?:/|$)).+)?',
           destination: `${WEB_APP_URL}/api/:path*`,
         },
       ],

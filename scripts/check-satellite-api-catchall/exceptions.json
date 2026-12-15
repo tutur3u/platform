@@ -3,10 +3,6 @@
   "task": "VHP-374",
   "expires": "2026-12-15T12:00:00+07:00",
   "routes": {
-    "apps/meet/src/app/[locale]/[wsId]/meetings/[meetingId]/page.tsx": [
-      "/api/ai/meetings/summary",
-      "/api/ai/meetings/transcription"
-    ],
     "apps/whiteboards/src/app/[locale]/(dashboard)/[wsId]/[boardId]/page.tsx": [
       "/api/ai/chat",
       "/api/ai/chatgpt",
