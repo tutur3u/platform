@@ -13,6 +13,8 @@ on:
       - "package.json"
       - "packages/**"
       - "scripts/ci/run-with-backoff.sh"
+      - "scripts/turbo-local.js"
+      - "scripts/turbo-platform.js"
       - "turbo.json"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
@@ -26,6 +28,8 @@ on:
       - "package.json"
       - "packages/**"
       - "scripts/ci/run-with-backoff.sh"
+      - "scripts/turbo-local.js"
+      - "scripts/turbo-platform.js"
       - "turbo.json"
 
 concurrency:
@@ -53,15 +57,36 @@ jobs:
         with:
           bun-version: 1.4.4
 
-      - name: Restore Turbo fallback cache
-        uses: ./.github/actions/setup-turbo-fallback-cache
-        with:
-          family: external-build
-
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+
+      - name: Identify the External build toolchain
+        id: toolchain
+        timeout-minutes: 1
+        continue-on-error: true
+        if: env.IS_FORK_PULL_REQUEST == 'false' && github.actor != 'dependabot[bot]'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The archive can both restore and save. Leave explicit modes to the launcher.
+          if [[ -n "${TURBO_CACHE+x}${TURBO_CACHE_DIR+x}${TURBO_REMOTE_ONLY+x}" ||
+                -n "${TURBO_FORCE+x}${TURBO_NO_CACHE+x}" ]]; then
+            exit 0
+          fi
+          if key=$(env -i PATH="$PATH" node scripts/turbo-platform.js) &&
+             [[ "$key" =~ ^[0-9a-f]{64}$ ]]; then
+            printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore Turbo fallback cache
+        if: steps.toolchain.outcome == 'success' && steps.toolchain.outputs.key != ''
+        timeout-minutes: 3
+        continue-on-error: true
+        uses: ./.github/actions/setup-turbo-fallback-cache
+        with:
+          family: external-build-${{ steps.toolchain.outputs.key }}
 
       - name: Install dependencies
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
@@ -87,5 +112,3 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=2 --filter=@tuturuuu/external
-          token: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}

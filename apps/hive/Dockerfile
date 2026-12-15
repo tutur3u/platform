@@ -212,6 +212,7 @@ COPY --from=deps /workspace ./
 COPY apps/hive ./apps/hive
 COPY packages ./packages
 
+COPY scripts/turbo-local.js scripts/turbo-platform.js ./scripts/
 RUN --mount=type=cache,id=platform-hive-turbo,target=/workspace/.turbo \
   --mount=type=cache,id=platform-hive-next-cache,target=/workspace/apps/hive/.next/cache \
   --mount=type=secret,id=turbo_api,target=/run/secrets/turbo_api,required=false \

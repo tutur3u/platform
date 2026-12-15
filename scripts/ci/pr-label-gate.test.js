@@ -161,6 +161,10 @@ const EXTRA_PROTECTED_INPUTS = {
   'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
   'deploy-coordinator-cloudflare.yaml': PUBLICATION_INPUTS,
   'devbox-control-cloudflare.yaml': PUBLICATION_INPUTS,
+  'external-internal-packages.yaml': [
+    'scripts/turbo-local.js',
+    'scripts/turbo-platform.js',
+  ],
   'finance-cloudflare.yaml': ['scripts/ci/finance-cutover-*'],
   'mastermind-cloudflare.yaml': [
     'apps/web/src/lib/mastermind/fleet/**',

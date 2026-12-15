@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startCfViteWorker } from '../../../scripts/ci/cf-vite-worker.mjs';
@@ -8,8 +12,71 @@ import { readBuildOutputConfig } from '../../../scripts/ci/cf-worker-parity.mjs'
 const root = fileURLToPath(new URL('..', import.meta.url));
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
+// Only this disposable, module-local predecessor seeds KV. Neither Worker
+// build has an initialization route. Use the plugin's own Miniflare version
+// and persistence layout so that the real Worker can reopen the same object.
+async function seedPredecessor() {
+  const parent = process.env.CF_VITE_TEST_PERSIST_PATH;
+  assert.ok(parent);
+  assert.equal(dirname(parent), resolve(tmpdir()));
+  assert.match(basename(parent), /^cf-vite-worker-[a-zA-Z0-9]{6}$/);
+  const fixture = mkdtempSync(join(parent, 'seeded-'));
+  const day = new Date().toISOString().slice(0, 10);
+  const prior = {
+    day,
+    month: day.slice(0, 7),
+    dailyClassA: 2,
+    dailyClassB: 3,
+    dailyWriteBytes: 4,
+    monthlyClassA: 5,
+    fence: { tripped: false },
+  };
+  const { Miniflare, convertV4MiniflareOptions } = createRequire(
+    import.meta.resolve('@cloudflare/vite-plugin')
+  )('miniflare');
+  const predecessor = new Miniflare(
+    convertV4MiniflareOptions({
+      host: '127.0.0.1',
+      port: 0,
+      cf: false,
+      enableDevRegistry: false,
+      telemetry: { enabled: false },
+      resourcePersistencePath: join(fixture, 'v3'),
+      name: 'tuturuuu-turbo-cache',
+      compatibilityDate: '2026-09-28',
+      modules: true,
+      durableObjects: {
+        BUDGET: { className: 'TurboCacheBudget', useSQLite: true },
+      },
+      script: `
+        export class TurboCacheBudget {
+          constructor(ctx) { this.storage = ctx.storage }
+          async fetch() {
+            if (await this.storage.get('budget-v2') !== undefined)
+              throw new Error('fixture already exists')
+            await this.storage.put('budget-v2', ${JSON.stringify(prior)})
+            return new Response(null, { status: 204 })
+          }
+        }
+        export default { fetch() { return new Response(null, { status: 404 }) } }
+        `,
+    })
+  );
+  try {
+    const budget = await predecessor.getDurableObjectNamespace('BUDGET');
+    const object = budget.get(budget.idFromName('global'));
+    assert.equal((await object.fetch('https://fixture.invalid/')).status, 204);
+  } finally {
+    await predecessor.dispose();
+  }
+  // restart() re-reads this environment. close() restores it and removes
+  // the parent tree, including the fixture. No concurrent access to KV.
+  process.env.CF_VITE_TEST_PERSIST_PATH = fixture;
+  return prior;
+}
+
 test(
-  'real Worker initializes transactional DO storage and retains its fence after restart',
+  'real Worker refuses initialization and retains an established budget and fence after restart',
   {
     timeout: 120_000,
   },
@@ -50,10 +117,10 @@ test(
         },
         signal: AbortSignal.timeout(10_000),
       });
-    const fence = (action) =>
+    const fence = (action, expectedSha256) =>
       call('/admin/fence', {
         method: 'POST',
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, expectedSha256 }),
       });
     const checkStatus = async (status) => {
       const response = await call('/v8/artifacts/status', { auth: token });
@@ -109,10 +176,16 @@ test(
       assert.equal(missing.status, 503);
       assert.deepEqual(await missing.json(), { error: 'budget_unavailable' });
 
-      const initialized = await fence('reset');
-      assert.equal(initialized.status, 200);
-      const initial = await initialized.json();
-      assert.equal(initial.fence.tripped, false);
+      for (const action of ['trip', 'reset']) {
+        const refused = await fence(action);
+        assert.equal(refused.status, 503);
+        assert.deepEqual(await refused.json(), { error: 'budget_unavailable' });
+      }
+      const prior = await seedPredecessor();
+      await worker.restart();
+      const initial = await call('/admin/budget');
+      assert.equal(initial.status, 200);
+      assert.deepEqual(await initial.json(), prior);
       await checkStatus(writable ? 'enabled' : 'disabled');
       if (writable) {
         const unsigned = await call('/v8/artifacts/' + hash, {
@@ -130,9 +203,22 @@ test(
         assert.equal(get.headers.get('x-artifact-tag'), tag);
         assert.equal(await get.text(), body);
       }
+      const charged = writable
+        ? {
+            ...prior,
+            dailyClassA: prior.dailyClassA + 1,
+            monthlyClassA: prior.monthlyClassA + 1,
+            dailyClassB: prior.dailyClassB + 1,
+            dailyWriteBytes: prior.dailyWriteBytes + Buffer.byteLength(body),
+          }
+        : prior;
+      const afterTraffic = await call('/admin/budget');
+      assert.equal(afterTraffic.status, 200);
+      assert.deepEqual(await afterTraffic.json(), charged);
       const tripped = await fence('trip');
       assert.equal(tripped.status, 200);
       const stopped = await tripped.json();
+      assert.deepEqual(stopped, { ...charged, fence: stopped.fence });
       assert.equal(stopped.fence.tripped, true);
       assert.equal(stopped.fence.reason, 'operator');
       const duplicate = await fence('trip');
@@ -146,14 +232,31 @@ test(
       const restored = await call('/admin/budget');
       assert.equal(restored.status, 200);
       assert.equal(restored.headers.get('cache-control'), 'no-store');
-      assert.deepEqual(await restored.json(), stopped);
+      assert.deepEqual(await restored.json(), {
+        ...charged,
+        fence: stopped.fence,
+      });
       await checkStopped();
       const afterDenied = await call('/admin/budget');
       assert.equal(afterDenied.status, 200);
       assert.deepEqual(await afterDenied.json(), stopped);
-      const reset = await fence('reset');
+      const expectedSha256 = afterDenied.headers.get(
+        'x-budget-snapshot-sha256'
+      );
+      assert.match(expectedSha256, /^[a-f0-9]{64}$/);
+      const bare = await fence('reset');
+      assert.equal(bare.status, 400);
+      await bare.arrayBuffer();
+      const reset = await fence('reset', expectedSha256);
       assert.equal(reset.status, 200);
-      assert.equal((await reset.json()).fence.tripped, false);
+      assert.deepEqual(await reset.json(), {
+        ...stopped,
+        fence: { tripped: false },
+      });
+      const replay = await fence('reset', expectedSha256);
+      assert.equal(replay.status, 409);
+      await replay.arrayBuffer();
+      await checkStatus(writable ? 'enabled' : 'disabled');
     } finally {
       await worker.close();
     }
