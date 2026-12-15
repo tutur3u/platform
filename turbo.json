@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "remoteCache": { "enabled": false },
   "cacheMaxAge": "7d",
   "cacheMaxSize": "4GB",
   "globalPassThroughEnv": [
@@ -155,6 +156,7 @@
         "PLATFORM_BUILD_COMMIT_SHORT_HASH",
         "PLATFORM_BUILD_ENVIRONMENT",
         "PLATFORM_BUILD_REF_NAME",
+        "TUTURUUU_NATIVE_TOOLCHAIN",
         "SOURCE_DATE_EPOCH",
         "VERCEL",
         "VERCEL_ENV",
@@ -193,6 +195,7 @@
         "PLATFORM_BUILD_COMMIT_SHORT_HASH",
         "PLATFORM_BUILD_ENVIRONMENT",
         "PLATFORM_BUILD_REF_NAME",
+        "TUTURUUU_NATIVE_TOOLCHAIN",
         "VERCEL",
         "VERCEL_ENV",
         "VERCEL_URL"
@@ -246,7 +249,12 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "env": ["CHECK_DETAILS", "CI", "LIVE_MINT_TEST_REDIS_DISPOSABLE"],
+      "env": [
+        "CHECK_DETAILS",
+        "CI",
+        "LIVE_MINT_TEST_REDIS_DISPOSABLE",
+        "TUTURUUU_NATIVE_TOOLCHAIN"
+      ],
       "passThroughEnv": [
         "LIVE_MINT_TEST_REDIS_PORT",
         "LIVE_MINT_TEST_REDIS_SOCKET"
@@ -261,6 +269,7 @@
       "cache": false
     },
     "type-check": {
+      "env": ["TUTURUUU_NATIVE_TOOLCHAIN"],
       "dependsOn": ["^build", "^type-check"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -277,6 +286,7 @@
       ]
     },
     "type-check:slice": {
+      "env": ["TUTURUUU_NATIVE_TOOLCHAIN"],
       "dependsOn": [],
       "outputs": ["*.tsbuildinfo"]
     },

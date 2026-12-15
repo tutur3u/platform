@@ -40,7 +40,6 @@ export interface AdmissionResult {
 }
 
 const MAX_COUNT = 200;
-export const BUDGET_SNAPSHOT_BYTES = 4096;
 
 function utcDay(now: Date) {
   return now.toISOString().slice(0, 10);
@@ -59,6 +58,7 @@ export function emptyState(now: Date): BudgetState {
 }
 
 export function rollState(state: BudgetState, now: Date): BudgetState {
+  if (!isBudgetState(state, now)) throw new Error('invalid_budget');
   const day = utcDay(now);
   const month = day.slice(0, 7);
   if (state.day === day) return state;
@@ -100,7 +100,10 @@ export function admit(
   const classA = request.operation === 'class-a' ? request.count : 0;
   const classB = request.operation === 'class-b' ? request.count : 0;
   const writeBytes = request.bytes;
-  if (state.monthlyClassA + classA > limits.monthlyClassAFence)
+  if (
+    state.monthlyClassA >= limits.monthlyClassAFence ||
+    state.monthlyClassA + classA > limits.monthlyClassAFence
+  )
     return { allowed: false, reason: 'monthly-class-a', state };
   if (state.dailyClassA + classA > limits.dailyClassA)
     return { allowed: false, reason: 'daily-class-a', state };
@@ -131,41 +134,62 @@ export function trip(state: BudgetState, reason: string, now: Date) {
   };
 }
 
-export function reset(state: BudgetState, now: Date): BudgetState {
-  return { ...rollState(state, now), fence: { tripped: false } };
+function validInstant(iso: string) {
+  const stamp = Date.parse(iso);
+  return Number.isFinite(stamp) && new Date(stamp).toISOString() === iso;
 }
 
-export function isBudgetState(value: unknown): value is BudgetState {
-  if (!value || typeof value !== 'object') return false;
+export function isBudgetState(value: unknown, now: Date): value is BudgetState {
   if (
-    !('day' in value) ||
-    typeof value.day !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(value.day)
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== 7
   )
     return false;
-  if (!('month' in value) || value.month !== value.day.slice(0, 7))
+  const {
+    day,
+    month,
+    dailyClassA,
+    dailyClassB,
+    dailyWriteBytes,
+    monthlyClassA,
+    fence,
+  } = value as BudgetState;
+  if (
+    typeof day !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    !validInstant(day + 'T00:00:00.000Z') ||
+    day > utcDay(now) ||
+    month !== day.slice(0, 7)
+  )
     return false;
-  for (const key of [
-    'dailyClassA',
-    'dailyClassB',
-    'dailyWriteBytes',
-    'monthlyClassA',
+  for (const counter of [
+    dailyClassA,
+    dailyClassB,
+    dailyWriteBytes,
+    monthlyClassA,
   ]) {
-    const counter = Reflect.get(value, key);
-    if (
-      typeof counter !== 'number' ||
-      !Number.isSafeInteger(counter) ||
-      counter < 0
-    )
-      return false;
+    if (!Number.isSafeInteger(counter) || counter < 0) return false;
   }
-  if (!('fence' in value) || !value.fence || typeof value.fence !== 'object')
+  if (
+    dailyClassA > monthlyClassA ||
+    !fence ||
+    typeof fence !== 'object' ||
+    Array.isArray(fence)
+  )
     return false;
-  const fence = value.fence;
+  if (fence.tripped === false) return Object.keys(fence).length === 1;
   return (
-    'tripped' in fence &&
-    typeof fence.tripped === 'boolean' &&
-    (!('reason' in fence) || typeof fence.reason === 'string') &&
-    (!('at' in fence) || typeof fence.at === 'string')
+    fence.tripped === true &&
+    Object.keys(fence).length === 3 &&
+    typeof fence.reason === 'string' &&
+    fence.reason.length <= 256 &&
+    !!fence.reason.trim() &&
+    typeof fence.at === 'string' &&
+    fence.at.length === 24 &&
+    validInstant(fence.at) &&
+    fence.at.slice(0, 10) <= day &&
+    fence.at <= now.toISOString()
   );
 }
