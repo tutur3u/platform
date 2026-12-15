@@ -17,7 +17,13 @@ const nextConfig = createNextIntlPlugin()(
       return {
         beforeFiles: [],
         afterFiles: createTuturuuuWebWorkspaceApiRewrites(web),
-        fallback: [{ source: '/api/:path*', destination: `${web}/api/:path*` }],
+        fallback: [
+          {
+            // Public wiki share exchange is scoped to Web's canonical origin.
+            source: '/api/:path((?!v1/wiki/share/exchange/?$).+)?',
+            destination: `${web}/api/:path*`,
+          },
+        ],
       };
     },
   })
