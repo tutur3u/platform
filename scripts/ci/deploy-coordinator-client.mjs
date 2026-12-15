@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
   isClaimDecision,
-  matchesDesktopGrant,
+  matchesProductionGrant,
   requiresGrant,
   validGrant,
   validGrantRef,
@@ -243,7 +243,7 @@ export async function begin(
   const strictQueue = enforce && config.environment === 'production';
   const proceed = (reason, deploymentId = '') => {
     if (requiresGrant(config)) throw new AdmissionBlocked(reason);
-    if (reason && strictQueue) warnBypass(log, reason);
+    if (reason && config.environment === 'production') warnBypass(log, reason);
     else if (reason)
       log(`Deploy coordinator: ${reason}; publishing without it.`);
     return { publish: true, deploymentId, grant: null };
@@ -271,10 +271,12 @@ export async function begin(
     return proceed(`registration failed (${describe(created)})`);
   const deployment = created.body.deployment;
   const id = deployment.id;
-  if (config.project === 'desktop-beta' && !/^[a-f0-9-]{36}$/u.test(id))
-    throw new AdmissionBlocked('Missing desktop deployment ID');
+  if (requiresGrant(config) && !/^[a-f0-9-]{36}$/u.test(id))
+    throw new AdmissionBlocked('Missing production deployment ID');
   log(`Deploy coordinator: registered ${id} (${deployment.status}).`);
   const skip = (decision) => {
+    if (!enforce && config.environment === 'production')
+      return proceed(decision, id);
     log(
       `Deploy coordinator: ${decision}; ${enforce ? 'skipping publication' : 'observe mode publishes anyway'}.`
     );
@@ -327,11 +329,7 @@ export async function begin(
       try {
         if (
           !validGrant(answer.grant, now()) ||
-          !matchesDesktopGrant(config, answer.grant, id) ||
-          (qualified &&
-            (answer.grant.jobId !== id ||
-              answer.grant.targetLockId !== 'upskii:production:default' ||
-              answer.grant.workerId !== config.workerId))
+          !matchesProductionGrant(config, answer.grant, id)
         )
           throw new Error('Invalid grant');
         writeState({
@@ -585,10 +583,13 @@ async function main(phase) {
     }
   } else if (phase === 'begin') {
     const result = await begin(client, lease);
-    if (client.config.mode === 'enforce' && result.publish && !result.grant)
+    if (client.config.mode === 'enforce' && result.publish && !result.grant) {
+      if (requiresGrant(client.config))
+        throw new AdmissionBlocked('Missing production grant');
       writeFileSync(stateFile, JSON.stringify({ bypass: true }), {
         mode: 0o600,
       });
+    }
     output('publish', String(result.publish));
     output('deployment-id', result.deploymentId);
   } else if (phase === 'heartbeat') {
@@ -630,7 +631,11 @@ async function main(phase) {
         if (
           !response.ok ||
           !validGrant(confirmed, Date.now()) ||
-          !matchesDesktopGrant(client.config, confirmed, state.deploymentId) ||
+          !matchesProductionGrant(
+            client.config,
+            confirmed,
+            state.deploymentId
+          ) ||
           confirmed.attemptId !== attemptId ||
           confirmed.epoch !== epoch ||
           (intent && confirmed.pendingWriteId !== intent.requestId)

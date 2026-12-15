@@ -126,6 +126,64 @@ describe('environment authorization', () => {
     actor: 'bot',
   };
 
+  it('refuses main workflow runs and dispatches for the database', () => {
+    const workflow =
+      'tutur3u/platform/.github/workflows/supabase-production.yaml@refs/heads/main';
+    for (const event_name of ['workflow_run', 'workflow_dispatch']) {
+      expect(
+        authorizeForEnvironment(
+          {
+            ...base,
+            ref: 'refs/heads/main',
+            event_name,
+            environment: 'supabase-production-migrations',
+            workflow_ref: workflow,
+            job_workflow_ref: workflow,
+          },
+          findProject('database')!,
+          'production'
+        )
+      ).not.toBeNull();
+    }
+  });
+
+  it('binds Discord Modal to its protected main producer', () => {
+    const workflow =
+      'tutur3u/platform/.github/workflows/discord-modal-deploy.yml@refs/heads/main';
+    const claims = {
+      ...base,
+      ref: 'refs/heads/main',
+      event_name: 'workflow_run',
+      environment: 'discord-production',
+      workflow_ref: workflow,
+      job_workflow_ref: workflow,
+    };
+    const authorize = (changes: Partial<GithubClaims>) =>
+      authorizeForEnvironment(
+        { ...claims, ...changes },
+        findProject('discord-modal')!,
+        'production'
+      );
+    expect(authorize({})).toBeNull();
+    expect(authorize({ event_name: 'workflow_dispatch' })).toBeNull();
+    for (const change of [
+      { environment: '' },
+      { workflow_ref: '' },
+      { job_workflow_ref: '' },
+      { ref: 'refs/heads/production' },
+      { event_name: 'push' },
+      { repository: 'other/platform' },
+    ])
+      expect(authorize(change)).not.toBeNull();
+    expect(
+      authorizeForEnvironment(
+        claims,
+        findProject('desktop-beta')!,
+        'production'
+      )
+    ).not.toBeNull();
+  });
+
   it('requires both desktop refs on a protected main dispatch', () => {
     const desktop = findProject('desktop-beta')!;
     const workflow =

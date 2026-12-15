@@ -145,6 +145,9 @@ jobs:
     needs: trigger
     # Manual deploys run from main only; the environment lets admins add a
     # main-only branch policy and environment-scoped Modal secrets.
+    permissions:
+      contents: read
+      id-token: write
     environment: discord-production
     if: needs.trigger.outputs.trusted == 'true'
     concurrency:
@@ -271,6 +274,22 @@ jobs:
           ref: ${{ steps.trigger.outputs.head_sha }}
           persist-credentials: false
 
+      - name: Require coordinated main source
+        if: steps.trigger.outputs.trusted == 'true'
+        working-directory: ${{ github.workspace }}
+        env:
+          TARGET: ${{ steps.trigger.outputs.head_sha }}
+          MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$TARGET" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$MODE" = enforce
+          test "$ORIGIN" = https://deploy.tuturuuu.com
+
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -298,8 +317,29 @@ jobs:
             exit 1
           fi
 
-      - name: Deploy app
+      - name: Begin production coordination
+        id: coordinator
         if: steps.trigger.outputs.trusted == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: discord-modal
+          environment: production
+
+      - name: Check production coordination
+        if: steps.trigger.outputs.trusted == 'true' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: discord-modal
+          environment: production
+
+      - name: Deploy app
+        if: steps.trigger.outputs.trusted == 'true' && steps.coordinator.outputs.publish == 'true'
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
@@ -309,3 +349,14 @@ jobs:
           else
             uv run modal deploy app.py
           fi
+
+      - name: Finish production coordination
+        if: always() && steps.coordinator.outcome == 'success'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: discord-modal
+          environment: production
+          job-status: ${{ job.status }}

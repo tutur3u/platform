@@ -298,6 +298,9 @@ async function ci(request: Request, env: RouterEnv, target: Target) {
   const verified = await verifyGithubToken(header.slice(7), {
     audience: env.audience,
     repositoryId: repository?.id ?? env.repositoryId,
+    allowWorkflowRun:
+      target.project.mainWorkflowRun === true &&
+      target.environment === 'production',
     keys: env.keys,
     nowSeconds: Math.floor(env.now() / 1000),
   });

@@ -105,6 +105,7 @@ export async function verifyGithubToken(
   token: string,
   options: {
     audience: string;
+    allowWorkflowRun?: boolean;
     repositoryId: string;
     keys: KeySource;
     nowSeconds: number;
@@ -188,7 +189,10 @@ export async function verifyGithubToken(
     (claims.environment !== undefined && !isString(claims.environment))
   )
     return { ok: false, reason: 'MALFORMED' };
-  if (!ALLOWED_EVENTS.has(claims.event_name))
+  if (
+    !ALLOWED_EVENTS.has(claims.event_name) &&
+    !(options.allowWorkflowRun && claims.event_name === 'workflow_run')
+  )
     return { ok: false, reason: 'BAD_EVENT' };
   return { ok: true, claims: claims as GithubClaims };
 }
@@ -224,14 +228,26 @@ export function authorizeForEnvironment(
   if (project.mainDispatchOnly && !mainDispatch) return 'BAD_REF';
   if (project.mainDispatchOnly && claims.repository !== 'tutur3u/platform')
     return 'BAD_REPOSITORY';
-  const mainRules = mainDispatch
-    ? rules.filter(
-        (rule) =>
-          typeof rule !== 'string' &&
-          rule.allowMainDispatch &&
-          rule.deploymentEnvironment
-      )
-    : [];
+  const mainRun =
+    project.mainWorkflowRun &&
+    !repository &&
+    environment === 'production' &&
+    claims.ref === 'refs/heads/main' &&
+    claims.event_name === 'workflow_run';
+  if (claims.event_name === 'workflow_run' && !mainRun) return 'BAD_EVENT';
+  if (project.mainWorkflowRun) {
+    if (claims.repository !== 'tutur3u/platform') return 'BAD_REPOSITORY';
+    if (!mainRun && !mainDispatch) return 'BAD_REF';
+  }
+  const mainRules =
+    mainDispatch || mainRun
+      ? rules.filter(
+          (rule) =>
+            typeof rule !== 'string' &&
+            (mainRun || rule.allowMainDispatch) &&
+            rule.deploymentEnvironment
+        )
+      : [];
   if (claims.ref !== ref && mainRules.length === 0) return 'BAD_REF';
   const matchedRules = claims.ref === ref ? rules : mainRules;
   const at = (file: string) =>
@@ -243,7 +259,7 @@ export function authorizeForEnvironment(
       : claims.job_workflow_ref === at(rule.reusable) &&
         claims.workflow_ref === at(rule.caller) &&
         (!rule.deploymentEnvironment ||
-          (claims.event_name === 'workflow_dispatch' &&
+          ((mainRun || claims.event_name === 'workflow_dispatch') &&
             claims.environment === rule.deploymentEnvironment))
   );
   if (!allowed) return 'BAD_WORKFLOW';

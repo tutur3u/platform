@@ -4,7 +4,7 @@
 export const ENVIRONMENTS = ['preview', 'staging', 'production'] as const;
 export type EnvironmentName = (typeof ENVIRONMENTS)[number];
 
-export type Provider = 'cloudflare' | 'store' | 'supabase' | 'vercel';
+export type Provider = 'cloudflare' | 'modal' | 'store' | 'supabase' | 'vercel';
 
 // A workflow allowed to report for an environment. A job inside a reusable
 // workflow reports that reusable file as its `job_workflow_ref` and the
@@ -23,6 +23,7 @@ export type ProjectEntry = {
   id: string;
   provider: Provider;
   mainDispatchOnly?: boolean;
+  mainWorkflowRun?: boolean;
   externalRepository?: { name: string; id: string };
   // Workflows whose jobs publish each environment. An empty list means CI
   // cannot report for that environment.
@@ -254,8 +255,23 @@ export const PROJECTS: readonly ProjectEntry[] = [
   // The tuturuuu.com gateway Worker, published by the Web OpenNext workflow.
   worker('gateway', 'web-opennext.yaml'),
   ...WEB_FAMILIES.map((family) => worker(`web-${family}`, 'web-opennext.yaml')),
-  // Production schema migrations: supabase-production.yaml's manual,
-  // USER-OK-gated dispatch on the production branch.
+  {
+    id: 'discord-modal',
+    provider: 'modal',
+    mainWorkflowRun: true,
+    workflows: {
+      production: [
+        {
+          reusable: 'discord-modal-deploy.yml',
+          caller: 'discord-modal-deploy.yml',
+          deploymentEnvironment: 'discord-production',
+          allowMainDispatch: true,
+        },
+      ],
+      staging: [],
+      preview: [],
+    },
+  },
   {
     id: 'database',
     provider: 'supabase',

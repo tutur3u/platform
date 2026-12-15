@@ -9,6 +9,7 @@ import {
   readConfig,
 } from './deploy-coordinator-client.mjs';
 import { ENV, run } from './deploy-coordinator-client-fixture.mjs';
+import { matchesProductionGrant } from './deploy-coordinator-grant-policy.mjs';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const PROD = '/v1/projects/calendar/environments/production';
@@ -143,6 +144,10 @@ describe('deploy coordinator client', () => {
       }
     );
     assert.equal((await begin(h.client, h.deps)).publish, true);
+    assert.match(
+      h.logs.join('\n'),
+      /::warning title=Deployment coordinator bypass::/
+    );
     const busy = run(
       { DEPLOY_COORDINATOR_MODE: 'observe' },
       {
@@ -186,7 +191,47 @@ describe('deploy coordinator client', () => {
     });
   });
 
+  test('annotates observe-only production bypasses and escapes the reason', async () => {
+    const outage = {
+      status: 429,
+      body: { error: 'BUDGET_EXHAUSTED', message: '100%\r\nnext line' },
+    };
+    const routes = { [`POST ${PROD}/deployments`]: [outage] };
+    const observe = run({ DEPLOY_COORDINATOR_MODE: 'observe' }, routes);
+    assert.equal((await begin(observe.client, observe.deps)).publish, true);
+    assert.equal(observe.logs.length, 1);
+    assert.match(
+      observe.logs[0],
+      /^::warning title=Deployment coordinator bypass::.*100%25%0D%0Anext line/
+    );
+    assert.doesNotMatch(observe.logs[0], /[\r\n]/);
+    const enforce = run({}, routes);
+    await assert.rejects(
+      begin(enforce.client, enforce.deps),
+      /registration failed/
+    );
+    assert.deepEqual(enforce.logs, []);
+  });
+
+  test('retains the staging fallback when production grants are mandatory', async () => {
+    const h = run(
+      { DC_ENVIRONMENT: 'staging', ACTIONS_ID_TOKEN_REQUEST_URL: '' },
+      {}
+    );
+    assert.deepEqual(await begin(h.client, h.deps), {
+      publish: true,
+      deploymentId: '',
+      grant: null,
+    });
+    assert.doesNotMatch(
+      h.logs.join('\n'),
+      /::warning title=Deployment coordinator bypass::/
+    );
+  });
+
   for (const project of [
+    'database',
+    'discord-modal',
     'worlds',
     'chat',
     'cms',
@@ -252,6 +297,42 @@ describe('deploy coordinator client', () => {
       assert.equal(h.state.heartbeats, 0);
       assert.ok(h.server.calls.length <= 8);
       assert.ok(!h.server.calls.some((call) => call.path.endsWith('/skip')));
+    }
+  });
+
+  test('Upskii observe rejects a mismatched grant before starting a heartbeat', async () => {
+    const upskii = PROD.replace('/calendar/', '/upskii/');
+    const valid = { ...grant, targetLockId: 'upskii:production:default' };
+    for (const candidate of [
+      grant,
+      { ...valid, jobId: 'other' },
+      { ...valid, workerId: 'other' },
+      valid,
+    ]) {
+      const h = run(
+        { ...upskiiEnv, DEPLOY_COORDINATOR_MODE: 'observe' },
+        {
+          [`POST ${upskii}/deployments`]: [created()],
+          [`GET ${upskii}/ready`]: [readyQueue],
+          [`POST ${upskii}/deployments/:id/claim`]: [
+            { body: { decision: 'granted', grant: candidate } },
+          ],
+        },
+        upskiiGit
+      );
+      const result = await begin(h.client, h.deps);
+      assert.equal(result.publish, true);
+      assert.equal(h.state.heartbeats, candidate === valid ? 1 : 0);
+      if (candidate === valid) {
+        assert.deepEqual(result.grant, valid);
+      } else {
+        assert.equal(result.grant, null);
+        assert.equal(h.state.value, null);
+        assert.match(
+          h.logs.join('\n'),
+          /::warning title=Deployment coordinator bypass::lease setup failed/
+        );
+      }
     }
   });
 
@@ -355,16 +436,15 @@ describe('deploy coordinator client', () => {
     );
   });
 
-  test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {
+  test('fails closed on production outages and budgets, and blocks a durable stop', async () => {
     const legacy = { DC_PROJECT: 'legacy-fixture' };
     const legacyProd = '/v1/projects/legacy-fixture/environments/production';
     const outage = run(legacy, {
       [`POST ${legacyProd}/deployments`]: [new Error('ECONNRESET')],
     });
-    assert.equal((await begin(outage.client, outage.deps)).publish, true);
-    assert.match(
-      outage.logs.join('\n'),
-      /::warning title=Deployment coordinator bypass::/
+    await assert.rejects(
+      begin(outage.client, outage.deps),
+      /registration failed/
     );
     assert.equal(
       outage.server.calls.filter((call) => call.path.endsWith('/deployments'))
@@ -378,7 +458,10 @@ describe('deploy coordinator client', () => {
         { status: 429, body: { error: 'BUDGET_EXHAUSTED' } },
       ],
     });
-    assert.equal((await begin(budget.client, budget.deps)).publish, true);
+    await assert.rejects(
+      begin(budget.client, budget.deps),
+      /registration failed/
+    );
     assert.equal(
       budget.server.calls.filter((c) => !c.path.startsWith('/request')).length,
       1
@@ -634,6 +717,22 @@ describe('protected desktop publication', () => {
   const env = { DC_PROJECT: 'desktop-beta' };
   const path = '/v1/projects/desktop-beta/environments/production/deployments';
   const desktop = { ...grant, targetLockId: 'desktop-beta:production:default' };
+
+  test('desktop grant binding cannot be weakened by observe mode', () => {
+    const config = { ...readConfig({ ...ENV, ...env }), mode: 'observe' };
+    assert.equal(matchesProductionGrant(config, desktop, ID), true);
+    for (const mismatch of [
+      grant,
+      { ...desktop, jobId: 'other' },
+      { ...desktop, workerId: 'other' },
+    ]) {
+      assert.equal(matchesProductionGrant(config, mismatch, ID), false);
+    }
+    assert.throws(
+      () => readConfig({ ...ENV, ...env, DEPLOY_COORDINATOR_MODE: 'observe' }),
+      /Desktop requires production enforcement/
+    );
+  });
 
   test('rejects disabled enforcement and other environments', () => {
     for (const mode of ['off', 'observe', '', 'invalid'])

@@ -435,9 +435,8 @@ jobs:
     name: Migrate production database
     timeout-minutes: 85
     runs-on: [self-hosted, tuturuuu-protected]
-    # Runs automatically after verified Production Deployment Planner or
-    # Supabase Staging Migration completions and on production dispatch once
-    # every prerequisite and deployment marker passes.
+    # The target and its marker still derive from the production branch.
+    # Keep publication blocked until the producer and marker both attest main.
     environment: supabase-production-migrations
     needs: [evaluate-prerequisites]
     if: github.repository == 'tutur3u/platform' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.list_only != true) || (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main')) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'
@@ -499,36 +498,56 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      # Lane lock and stop fence for production schema changes: enforce mode
-      # skips db push when the database lane is held or superseded and waits
-      # out a stop for at most 5 minutes. OIDC requires refs/heads/production.
+      - name: Require coordinated main source
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true')
+        working-directory: ${{ github.workspace }}
+        env:
+          TARGET: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
+          MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$TARGET" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$MODE" = enforce
+          test "$ORIGIN" = https://deploy.tuturuuu.com
+
+      - name: Hold production database publication
+        if: steps.migration_diff.outputs.has_migrations != 'false' || steps.migration_diff.outputs.sync_requested == 'true'
+        shell: bash
+        run: |
+          echo "::error::Database production publish has no main producer contract. Do not replay."
+          exit 1
+
       - name: Register with the deployment coordinator
         id: coordinator
-        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
           project: database
           environment: production
 
       - name: Setup Supabase CLI
-        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false'
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/setup-supabase-cli-with-retry
 
       - name: Check the deployment coordinator lease
-        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false' && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
           project: database
           environment: production
 
       - name: Deploy migrations to production
-        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false'
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
         env:
           PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
           ALLOW_CLOUDFLARE_VERIFICATION_FAILURES: ${{ inputs.allow_cloudflare_verification_failures }}
@@ -573,9 +592,19 @@ jobs:
             supabase db push --remote --include-all --yes
           fi
 
+      - name: Check production coordination
+        if: success() && steps.migration_diff.outputs.sync_requested == 'true' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: database
+          environment: production
+
       - name: Sync AI provider login role passwords
         id: sync_ai_provider_passwords
-        if: success() && steps.migration_diff.outputs.sync_requested == 'true' && steps.coordinator.outputs.publish != 'false'
+        if: success() && steps.migration_diff.outputs.sync_requested == 'true' && steps.coordinator.outputs.publish == 'true'
         env:
           PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
           ALLOW_CLOUDFLARE_VERIFICATION_FAILURES: ${{ inputs.allow_cloudflare_verification_failures }}
@@ -592,8 +621,18 @@ jobs:
           echo "::error::The requested AI provider password sync did not succeed."
           exit 1
 
+      - name: Check production coordination
+        if: steps.migration_diff.outputs.has_migrations == 'true' && steps.coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: check
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
+          project: database
+          environment: production
+
       - name: Record successful production migration marker
-        if: steps.migration_diff.outputs.has_migrations == 'true' && steps.coordinator.outputs.publish != 'false'
+        if: steps.migration_diff.outputs.has_migrations == 'true' && steps.coordinator.outputs.publish == 'true'
         env:
           DEPLOYMENT_MARKER_REF_NAME: production
           DEPLOYMENT_MARKER_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
@@ -612,13 +651,13 @@ jobs:
           echo "Deployment coordinator refused this $PROJECT production publish; nothing was published." >> "$GITHUB_STEP_SUMMARY"
           # A USER-OK migration dispatch that applied nothing must not look green.
           exit 1
-      - name: Report to the deployment coordinator
-        if: always() && (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+      - name: Finish production coordination
+        if: always() && steps.coordinator.outcome == 'success'
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          mode: enforce
+          origin: https://deploy.tuturuuu.com
           project: database
           environment: production
           job-status: ${{ job.status }}

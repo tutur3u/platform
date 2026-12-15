@@ -37,6 +37,11 @@ jobs:
       EXPECTED_PENDING_VERSIONS: ${{ inputs.expected_pending_versions }}
       BACKUP_RECEIPT_SHA256: ${{ inputs.backup_receipt_sha256 }}
     steps:
+      - name: Hold the legacy one-off operation
+        shell: bash
+        run: |
+          echo "::error::This historical operation has no coordinated release path. Do not replay."
+          exit 1
       - name: Check out reviewed workflow control
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

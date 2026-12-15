@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(55);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(55);
+    expect(PROJECTS).toHaveLength(56);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(56);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -71,7 +71,12 @@ describe('project catalog', () => {
       for (const rule of project.workflows.production) {
         const file = typeof rule === 'string' ? rule : rule.reusable;
         const source = read(file);
-        if (project.mainDispatchOnly) {
+        if (project.mainWorkflowRun) {
+          expect(project.id).toBe('discord-modal');
+          expect(source).toContain('workflow_run:');
+          expect(source).toContain("github.ref == 'refs/heads/main'");
+          expect(source).toContain('mode: enforce');
+        } else if (project.mainDispatchOnly) {
           expect(project.id).toBe('desktop-beta');
           expect(source, file).toMatch(
             /^\s+if:.*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/m

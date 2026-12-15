@@ -80,9 +80,9 @@ inputs:
 outputs:
   publish:
     description: >-
-      "false" only when enforce mode durably decided the job must not publish
-      (superseded, held or already terminal). Desktop also requires an explicit decision.
-    value: ${{ steps.begin.outputs.publish || (inputs.project == 'desktop-beta' && 'false' || 'true') }}
+      Enforced production and desktop require explicit publish permission.
+      Missing or unexpected decisions block publication.
+    value: ${{ (inputs.project == 'desktop-beta' || (inputs.mode == 'enforce' && inputs.environment == 'production')) && (steps.begin.outputs.publish == 'true' && 'true' || 'false') || steps.begin.outputs.publish || 'true' }}
   deployment-id:
     description: Coordinator deployment id, when registered
     value: ${{ steps.begin.outputs.deployment-id }}

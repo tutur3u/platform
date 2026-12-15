@@ -1,33 +1,5 @@
-import { SERVING_WORKERS } from './serving-workers-apps.mjs';
-
-const protectedProduction = new Set([
-  'desktop-beta',
-  'upskii',
-  'worlds',
-  'chat',
-  'cms',
-  'forms',
-  'pay',
-  'inventory',
-  'coordination',
-  'cron-control',
-  'devbox-control',
-  'meet-realtime',
-  'calendar',
-  'mail',
-  'apps',
-  'finance',
-  'drive',
-  'tasks',
-  ...Object.keys(SERVING_WORKERS),
-]);
-
-export function requiresGrant({ mode, environment, project }) {
-  return (
-    mode === 'enforce' &&
-    environment === 'production' &&
-    protectedProduction.has(project)
-  );
+export function requiresGrant({ mode, environment }) {
+  return mode === 'enforce' && environment === 'production';
 }
 
 const claimDecisions = new Set([
@@ -56,11 +28,11 @@ export function validGrant(grant, now) {
   return validGrantRef(grant) && Date.parse(grant.leaseDeadline) > now;
 }
 
-export function matchesDesktopGrant(config, grant, id) {
+export function matchesProductionGrant(config, grant, id) {
   return (
-    config.project !== 'desktop-beta' ||
+    config.environment !== 'production' ||
     (grant.jobId === id &&
-      grant.targetLockId === 'desktop-beta:production:default' &&
+      grant.targetLockId === `${config.project}:production:default` &&
       grant.workerId === config.workerId)
   );
 }
