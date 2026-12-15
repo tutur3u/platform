@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { evaluateExpression } from '../ci/github-expression-test-helper.js';
+import { directMacosPlatforms } from './platforms.mjs';
 
 const workflow = await readFile(
   new URL('../../.github/workflows/desktop-beta.yaml', import.meta.url),
@@ -107,7 +108,7 @@ test('dry run is manual, Windows-only, unsigned, read-only and cannot enter publ
     /github.event_name == 'workflow_dispatch' && inputs.dry_run/
   );
   assert.match(dryRun, /runs-on: windows-latest/);
-  assert.match(dryRun, /permissions:\n {6}contents: read/);
+  assert.match(dryRun, /permissions:\n {6}actions: read\n {6}contents: read/);
   assert.doesNotMatch(
     dryRun,
     /environment:|secrets\.|id-token:|contents: write|publish\.mjs|package-vault/
@@ -121,10 +122,10 @@ test('dry run is manual, Windows-only, unsigned, read-only and cannot enter publ
     .split('\n  build:\n')[0];
   assert.match(
     availability,
-    /github.ref == 'refs\/heads\/production' && !inputs.dry_run/
+    /github.ref == 'refs\/heads\/main' && !inputs.dry_run/
   );
-  assert.match(build, /needs: \[check-ci, validate, release-status\]/);
-  assert.match(publish, /github.ref == 'refs\/heads\/production'/);
+  assert.match(build, /needs: \[check-ci, validate, release-status, qualify\]/);
+  assert.match(publish, /github.ref == 'refs\/heads\/main'/);
 });
 
 test('public releases keep selected-platform matrix, checked receipts and provenance gates', () => {
@@ -145,32 +146,38 @@ test('public releases keep selected-platform matrix, checked receipts and proven
   assert.match(publish, /actions\/attest-build-provenance@/);
 });
 
-test('failed matrix still permits only an existing verified subset, never empty publication', () => {
-  assert.match(publish, /needs: \[build, release-status\]/);
+test('macOS must build successfully before verified publication', () => {
+  assert.match(publish, /needs: \[build, release-status, qualify\]/);
   const expression = publish.match(/^ {4}if: (.+)$/m)[1];
   const events = [
-    { eventName: 'push', labels: [], admitted: true },
+    { eventName: 'push', labels: [], admitted: false },
     { eventName: 'workflow_dispatch', labels: [], admitted: true },
     { eventName: 'pull_request', labels: [], admitted: false },
     { eventName: 'pull_request', labels: ['unrelated'], admitted: false },
-    { eventName: 'pull_request', labels: ['ready-for-ci'], admitted: true },
+    { eventName: 'pull_request', labels: ['ready-for-ci'], admitted: false },
     {
       eventName: 'pull_request',
       labels: ['unrelated', 'ready-for-ci'],
-      admitted: true,
+      admitted: false,
     },
   ];
   for (const result of ['success', 'failure', 'skipped', 'cancelled']) {
     for (const { eventName, labels, admitted } of events) {
       const allowed = evaluateExpression(expression, {
+        inputs: { dry_run: false },
         needs: {
+          qualify: { result: 'success' },
           build: { result },
           'release-status': {
-            outputs: { enabled: 'true', superseded: 'false' },
+            outputs: {
+              enabled: 'true',
+              superseded: 'false',
+              platforms: 'macos',
+            },
           },
         },
         github: {
-          ref: 'refs/heads/production',
+          ref: 'refs/heads/main',
           event_name: eventName,
           event:
             eventName === 'pull_request'
@@ -180,7 +187,7 @@ test('failed matrix still permits only an existing verified subset, never empty 
       });
       assert.equal(
         allowed,
-        admitted && (result === 'success' || result === 'failure'),
+        admitted && result === 'success',
         `${eventName}, labels=${labels.join(',')}, build=${result}`
       );
     }
@@ -210,13 +217,13 @@ test('version derivation sees drafts and concurrency queues racing publishers', 
     .split('\n  build:\n')[0];
   assert.match(
     status,
-    /permissions:\n(?: {6}#[^\n]*\n)? {6}actions: write\n {6}contents: write/
+    /permissions:\n(?: {6}#[^\n]*\n)? {6}actions: read\n {6}contents: write/
   );
-  // A superseded commit releases the production head instead of publishing.
   assert.match(
     status,
-    /if: steps\.version\.outputs\.superseded == 'true'[\s\S]*desktop-beta\.yaml\/dispatches -f ref=production -f 'inputs\[dry_run\]=false'/
+    /if: steps\.version\.outputs\.superseded == 'true'\n +run: exit 1/
   );
+  assert.doesNotMatch(workflow, /\/dispatches|actions: write/);
   assert.match(status, /version: \$\{\{ steps.version.outputs.version \}\}/);
   assert.match(status, /build: \$\{\{ steps.version.outputs.build \}\}/);
   assert.match(status, /fetch-depth: 0/);
@@ -266,4 +273,185 @@ test('derived DESKTOP_VERSION reaches all three platform builds and publication'
       `${name} must embed the derived version`
     );
   assert.match(publish, /run: node scripts\/desktop-deployment\/publish\.mjs/);
+});
+
+test('a main dispatch can only narrow the desktop allowlist to macOS', () => {
+  for (const value of [undefined, 'macos', 'linux,macos,windows'])
+    assert.deepEqual(directMacosPlatforms(value), ['macos']);
+  for (const value of [
+    'windows',
+    'linux,windows',
+    'macos,macos',
+    'macos,other',
+  ])
+    assert.throws(() => directMacosPlatforms(value));
+  assert.match(workflow, /platforms\.mjs --macos-only/);
+  assert.doesNotMatch(workflow, /^  push:/m);
+  assert.equal(workflow.includes('refs/heads/production'), false);
+});
+
+test('direct profile admission precedes allocation and signing with no vault fallback', () => {
+  const status = workflow
+    .split('\n  release-status:\n')[1]
+    .split('\n  build:\n')[0];
+  assert.match(status, /environment: desktop-beta/);
+  assert.ok(status.indexOf('PROFILE_READY:') < status.indexOf('allocate.mjs'));
+  const profile = 'MACOS_DEVELOPER_ID_PROFILE_B64';
+  const secrets = {
+    [profile]: 'fixture',
+    MACOS_CERTIFICATE_P12_B64: 'fixture',
+    MACOS_CERTIFICATE_PASSWORD: 'fixture',
+    APP_STORE_CONNECT_API_KEY_ID: 'fixture',
+    APP_STORE_CONNECT_ISSUER_ID: 'fixture',
+    APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: 'fixture',
+    DESKTOP_MACOS_VAULT_CI_TOKEN: 'fixture',
+  };
+  const vars = { APPLE_TEAM_ID: 'fixture', MACOS_SIGNING_IDENTITY: 'fixture' };
+  const context = { vars, secrets, matrix: { platform: 'macos' } };
+  for (const block of [status, step('Require desktop signing configuration')]) {
+    const expression = block.match(
+      /(?:PROFILE|SIGNING)_READY: \$\{\{ (.+) \}\}/
+    )[1];
+    assert.equal(evaluateExpression(expression, context), true);
+    assert.equal(
+      evaluateExpression(expression, {
+        ...context,
+        vars: { ...vars, DESKTOP_SIGNING_SOURCE: 'environment' },
+      }),
+      true
+    );
+    assert.equal(
+      evaluateExpression(expression, {
+        ...context,
+        secrets: { ...secrets, [profile]: '' },
+      }),
+      false
+    );
+    for (const name of Object.keys(secrets)) {
+      if (name === 'DESKTOP_MACOS_VAULT_CI_TOKEN') continue;
+      assert.equal(
+        evaluateExpression(expression, {
+          ...context,
+          secrets: { ...secrets, [name]: '' },
+        }),
+        false,
+        name
+      );
+    }
+    for (const mode of ['vault', 'unknown'])
+      assert.equal(
+        evaluateExpression(expression, {
+          ...context,
+          vars: { ...vars, DESKTOP_SIGNING_SOURCE: mode },
+        }),
+        false
+      );
+  }
+  const signer = step('Sign and notarize macOS beta');
+  assert.match(
+    signer,
+    /MACOS_DEVELOPER_ID_PROFILE_B64: \$\{\{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 \}\}/
+  );
+  assert.doesNotMatch(
+    workflow.replace(signer, ''),
+    /MACOS_DEVELOPER_ID_PROFILE_B64:/
+  );
+  assert.doesNotMatch(workflow, /APPLE_MAC_APPSTORE_PROVISIONING_PROFILE/);
+});
+
+test('protected jobs recheck exact evidence and only a successful publication updates the ledger', () => {
+  for (const job of [build, publish]) {
+    assert.match(job, /environment: desktop-beta/);
+    assert.match(job, /ref: \$\{\{ github.sha \}\}/);
+    assert.equal(
+      job.match(/uses: \.\/.github\/actions\/recheck-beta-release/g)?.length,
+      2
+    );
+  }
+  assert.ok(
+    build.lastIndexOf('recheck-beta-release') <
+      build.indexOf('Sign and notarize macOS beta')
+  );
+  assert.ok(
+    build.lastIndexOf('recheck-beta-release') >
+      build.indexOf('flutter build macos')
+  );
+  const publication = publish
+    .split('id: publication\n')[1]
+    .split('\n      - ')[0];
+  assert.match(publication, /if: steps.coordinator.outputs.publish == 'true'/);
+  assert.match(publication, /EXPECTED_SHA: \$\{\{ inputs.expected_sha \}\}/);
+  assert.match(
+    publication,
+    /BETA_EVIDENCE: \$\{\{ needs.qualify.outputs.evidence \}\}/
+  );
+  assert.match(
+    publish,
+    /published: \$\{\{ steps.publication.outcome == 'success' \}\}/
+  );
+  assert.match(publish, /needs.publish.outputs.published == 'true'/);
+  const gates = [
+    'phase: begin',
+    'phase: check',
+    'Attest beta packages',
+    'Verify signed beta provenance',
+    'phase: check',
+    '--assert-current',
+    'id: publication',
+    'phase: finish',
+  ];
+  let position = -1;
+  for (const marker of gates) {
+    const index = publish.indexOf(marker, position + 1);
+    assert.ok(index > position, marker);
+    position = index;
+  }
+});
+
+test('desktop registration and lease checks require production enforcement', () => {
+  const phases = publish
+    .split('uses: ./.github/actions/deploy-coordinator')
+    .slice(1);
+  assert.equal(phases.length, 4);
+  for (const [i, phase] of ['begin', 'check', 'check', 'finish'].entries()) {
+    const block = phases[i].split('\n      - ')[0];
+    assert.match(block, new RegExp('phase: ' + phase + '\\n'));
+    assert.match(block, /project: desktop-beta\n/);
+    assert.match(block, /^          environment: production$/m);
+    assert.match(block, /^          mode: \$\{\{ .+ \}\}$/m);
+    assert.doesNotMatch(block, /break-glass/);
+  }
+  const guard = publish.indexOf('test -n "$DEPLOYMENT_ID"');
+  assert.ok(guard > publish.indexOf('phase: begin'));
+  assert.ok(guard < publish.indexOf('phase: check'));
+  assert.match(
+    publish,
+    /DEPLOYMENT_ID: \$\{\{ steps.coordinator.outputs.deployment-id \}\}/
+  );
+  assert.doesNotMatch(publish, /outputs.publish != 'false'/);
+});
+
+test('only desktop can opt into stronger coordination while the fleet observes', () => {
+  const modes = [
+    ...workflow.matchAll(/^          (?:mode|MODE): (\$\{\{ .+ \}\})$/gm),
+  ];
+  assert.equal(modes.length, 6);
+  for (const [, expression] of modes) {
+    const modesToCheck = [undefined, '', 'other', 'off', 'observe', 'enforce'];
+    for (const globalMode of modesToCheck) {
+      for (const desktop of [undefined, 'off', 'observe', 'enforce']) {
+        const actual = evaluateExpression(expression, {
+          vars: {
+            DEPLOY_COORDINATOR_MODE: globalMode,
+            DESKTOP_BETA_COORDINATOR_MODE: desktop,
+          },
+        });
+        const expected =
+          globalMode === 'enforce' ||
+          (globalMode === 'observe' && desktop === 'enforce');
+        assert.equal(actual === 'enforce', expected);
+      }
+    }
+  }
+  assert.equal(workflow.match(/test "\$MODE" = enforce/g)?.length, 2);
 });

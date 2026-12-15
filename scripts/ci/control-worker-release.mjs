@@ -12,6 +12,7 @@ const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const CONTROL_WORKERS = new Set([
   'coordination',
   'cron-control',
+  'deploy-coordinator',
   'devbox-control',
 ]);
 const SHA = /^[0-9a-f]{40}$/u;

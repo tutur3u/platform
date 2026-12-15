@@ -126,6 +126,44 @@ describe('environment authorization', () => {
     actor: 'bot',
   };
 
+  it('requires both desktop refs on a protected main dispatch', () => {
+    const desktop = findProject('desktop-beta')!;
+    const workflow =
+      'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/main';
+    const claims = {
+      ...base,
+      ref: 'refs/heads/main',
+      event_name: 'workflow_dispatch',
+      environment: 'desktop-beta',
+      workflow_ref: workflow,
+      job_workflow_ref: workflow,
+    };
+    const authorize = (changes: Partial<GithubClaims>) =>
+      authorizeForEnvironment({ ...claims, ...changes }, desktop, 'production');
+    expect(authorize({})).toBeNull();
+    expect(authorize({ repository: 'other/platform' })).toBe('BAD_REPOSITORY');
+    const production = workflow.replace('heads/main', 'heads/production');
+    expect(
+      authorize({
+        ref: 'refs/heads/production',
+        workflow_ref: production,
+        job_workflow_ref: production,
+      })
+    ).toBe('BAD_REF');
+    for (const event_name of ['push', 'schedule'])
+      expect(authorize({ event_name })).toBe('BAD_REF');
+    for (const change of [
+      { environment: 'mobile-store-beta' },
+      { environment: undefined },
+      { workflow_ref: base.workflow_ref },
+      { job_workflow_ref: base.job_workflow_ref },
+      { job_workflow_ref: '' },
+    ])
+      expect(authorize(change)).toBe('BAD_WORKFLOW');
+    for (const other of ['preview', 'staging'] as const)
+      expect(authorizeForEnvironment(claims, desktop, other)).toBe('BAD_REF');
+  });
+
   it('requires the catalog workflow at the protected ref', () => {
     expect(authorizeForEnvironment(base, meet, 'production')).toBeNull();
     expect(authorizeForEnvironment(base, meet, 'staging')).toBe('BAD_REF');

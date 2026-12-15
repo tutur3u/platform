@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  absoluteKeychainPath,
-  withMacosSigning as signing,
-} from './sign-macos.mjs';
+  details,
+  fingerprint,
+  fixture,
+  identityRow,
+  inspectSigned,
+  prepareFixture,
+  profileInput,
+  validIdentities,
+  withMacosSigning,
+} from './developer-id-fixture.mjs';
+import { absoluteKeychainPath } from './sign-macos.mjs';
 
 test('keychain paths stay absolute for the host that runs the signer', () => {
   assert.equal(absoluteKeychainPath('/tmp/login.keychain-db', 'darwin'), true);
@@ -28,78 +36,20 @@ test('keychain paths stay absolute for the host that runs the signer', () => {
   assert.equal(absoluteKeychainPath('../login.keychain-db', 'win32'), false);
 });
 
-// Existing identity/notary controls use an isolated in-memory search list.
-function withMacosSigning(callback, options = {}) {
-  let list = [];
-  return signing(callback, {
-    ...options,
-    execute(command, args, settings) {
-      const result = options.execute(command, args, settings);
-      if (command !== 'security' || args[0] !== 'list-keychains') return result;
-      if (args.includes('-s')) {
-        list = args.slice(args.indexOf('-s') + 1);
-        return '';
-      }
-      return list.map((name) => JSON.stringify(name)).join('\n');
-    },
-  });
-}
-
-const inputs = {
-  MACOS_CERTIFICATE_P12_B64: Buffer.from('fixture-certificate').toString(
-    'base64'
-  ),
-  MACOS_CERTIFICATE_PASSWORD: 'fixture-password',
-  MACOS_SIGNING_IDENTITY: 'Developer ID Application: Fixture (TEAM123456)',
-  APPLE_TEAM_ID: 'TEAM123456',
-  APP_STORE_CONNECT_API_KEY_ID: 'fixture-key',
-  APP_STORE_CONNECT_ISSUER_ID: 'fixture-issuer',
-  APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: Buffer.from(
-    'fixture-private-key'
-  ).toString('base64'),
-};
-const fingerprint = 'A'.repeat(40);
-const identityRow = (
-  hash = fingerprint,
-  name = inputs.MACOS_SIGNING_IDENTITY
-) => `1) ${hash} "${name}"`;
-const validIdentities = `${identityRow()}\n1 valid identities found\n`;
 const preflightFailure =
   'macOS signing failed at signing-identity-preflight; no public release was created';
-async function fixture(callback) {
-  const directory = await mkdtemp(join(tmpdir(), 'desktop-signer-'));
-  const previous = Object.fromEntries(
-    Object.keys({
-      ...inputs,
-      RUNNER_TEMP: directory,
-      DESKTOP_SIGNING_TEMP: directory,
-    }).map((key) => [key, process.env[key]])
-  );
-  Object.assign(process.env, inputs, {
-    RUNNER_TEMP: directory,
-    DESKTOP_SIGNING_TEMP: directory,
-  });
-  try {
-    await callback(directory);
-  } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-    await rm(directory, { recursive: true, force: true });
-  }
-}
 
 for (const duplicate of [false, true]) {
   test(`valid imported identity signs with its fingerprint${duplicate ? ' after deterministic deduplication' : ''}`, async () =>
     fixture(async (directory) => {
       const app = join(directory, 'Fixture.app');
-      await mkdir(app);
+      await prepareFixture(app);
       await writeFile(
         join(app, 'binary'),
         Buffer.from([0xfe, 0xed, 0xfa, 0xcf])
       );
       const commands = [];
+      let rendered;
       await withMacosSigning(
         async (signer) => {
           commands.push(['callback']);
@@ -109,6 +59,26 @@ for (const duplicate of [false, true]) {
         {
           execute(command, args, options) {
             commands.push([command, ...args]);
+            if (
+              command === 'codesign' &&
+              args.at(-1) === app &&
+              args.includes('--sign')
+            ) {
+              const path = args[args.indexOf('--entitlements') + 1];
+              assert.equal(
+                path,
+                join(directory, 'desktop-direct.entitlements')
+              );
+              rendered = readFileSync(path, 'utf8');
+              assert.doesNotMatch(rendered, /\$[({]/u);
+              assert.equal(
+                readFileSync(
+                  join(app, 'Contents', 'embedded.provisionprofile'),
+                  'base64'
+                ),
+                profileInput
+              );
+            }
             assert.deepEqual(options.stdio, ['ignore', 'pipe', 'pipe']);
             if (command === 'security' && args[0] === 'find-identity') {
               assert.deepEqual(args, [
@@ -130,11 +100,29 @@ for (const duplicate of [false, true]) {
           },
           inspect(command, args) {
             assert.equal(command, 'codesign');
+            commands.push(['inspect', ...args]);
+            if (args.includes('--entitlements')) {
+              assert.deepEqual(args, [
+                '-d',
+                '--entitlements',
+                '-',
+                '--xml',
+                app,
+              ]);
+              return { status: 0, stdout: rendered, stderr: '' };
+            }
             assert.deepEqual(args, ['-d', '--verbose=4', app]);
-            return { status: 0, stderr: 'TeamIdentifier=TEAM123456\n' };
+            return { status: 0, stderr: details };
           },
         }
       );
+      for (const name of [
+        'desktop-developer-id.provisionprofile',
+        'desktop-direct.entitlements',
+      ])
+        await assert.rejects(readFile(join(directory, name)), {
+          code: 'ENOENT',
+        });
       const at = (action) => commands.findIndex(([, name]) => name === action);
       assert.ok(at('import') < at('set-key-partition-list'));
       assert.ok(at('set-key-partition-list') < at('find-identity'));
@@ -175,6 +163,14 @@ for (const duplicate of [false, true]) {
         ['staple', 'validate']
       );
       assert.ok(commands.some(([command]) => command === 'spctl'));
+      const inspection = commands.findIndex(
+        ([name, , flag]) => name === 'inspect' && flag === '--entitlements'
+      );
+      const notarization = commands.findIndex(
+        ([command, action]) => command === 'xcrun' && action === 'notarytool'
+      );
+      assert.ok(inspection >= 0, 'missing signed entitlement inspection');
+      assert.ok(notarization > inspection);
       assert.ok(commands.some(([, action]) => action === 'delete-keychain'));
     }));
 }
@@ -294,6 +290,7 @@ test('identity lookup child errors stay private and clean owned inputs', async (
   }));
 
 for (const [name, value] of [
+  ['MACOS_DEVELOPER_ID_PROFILE_B64', ''],
   ['MACOS_SIGNING_IDENTITY', '-'],
   ['MACOS_SIGNING_IDENTITY', 'Developer ID Installer: Fixture (TEAM123456)'],
   ['MACOS_SIGNING_IDENTITY', 'Developer ID Application: Fixture (OTHER12345)'],
@@ -349,7 +346,7 @@ test('import failure exposes only a fixed stage and cleans private files', async
 test('notary rejection retains strict signing and never staples', async () =>
   fixture(async (directory) => {
     const app = join(directory, 'Fixture.app');
-    await mkdir(app);
+    await prepareFixture(app);
     await writeFile(join(app, 'binary'), Buffer.from([0xfe, 0xed, 0xfa, 0xcf]));
     const commands = [];
     await assert.rejects(
@@ -367,9 +364,7 @@ test('notary rejection retains strict signing and never staples', async () =>
               ? JSON.stringify({ status: 'Invalid' })
               : '';
           },
-          inspect() {
-            return { status: 0, stderr: 'TeamIdentifier=TEAM123456\n' };
-          },
+          inspect: inspectSigned(),
         }
       ),
       /failed at notarization;/
@@ -391,7 +386,7 @@ for (const verification of [false, true]) {
   test(`real codesign child failure stays private during ${verification ? 'verification' : 'signing'}`, async () =>
     fixture(async (directory) => {
       const app = join(directory, 'Fixture.app');
-      await mkdir(app);
+      await prepareFixture(app);
       const commands = [];
       await assert.rejects(
         withMacosSigning((signer) => signer.signApp(app), {

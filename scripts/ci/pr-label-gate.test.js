@@ -59,8 +59,8 @@ const PROTECTED_TRIGGERS = {
   'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
-  'deploy-coordinator-cloudflare.yaml': '1940c4736adb5d8a',
-  'desktop-beta.yaml': '3d1e23b37a961485',
+  'deploy-coordinator-cloudflare.yaml': '74b9141acabec63e',
+  'desktop-beta.yaml': '895c7f304c8900a7',
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
   'docs-seo-check.yaml': '3a4d66edbee91618',
