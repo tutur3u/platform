@@ -85,11 +85,7 @@ describe('durable admission cost regressions', () => {
     const f = await fixture();
     const state = {
       ...emptyState(new Date('2026-10-23T00:00:00Z')),
-      fence: {
-        tripped: true,
-        reason: 'operator',
-        at: '2026-10-23T00:00:00.000Z',
-      },
+      fence: { tripped: true, reason: 'operator' },
     };
     await f.storage.put(BUDGET_STORAGE_KEY, state);
     const storageWrites = vi.spyOn(f.storage, 'put');
@@ -100,11 +96,7 @@ describe('durable admission cost regressions', () => {
         method: 'POST',
         body: JSON.stringify({ operation: 'class-a', count: 1, bytes: 1 }),
       });
-      expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({
-        allowed: false,
-        reason: 'fenced',
-      });
+      expect(await response.json()).toMatchObject({ allowed: false });
     }
     expect(storageWrites).not.toHaveBeenCalled();
     expect(f.bucket.ops.put).toBe(puts);
@@ -171,7 +163,7 @@ describe('durable admission cost regressions', () => {
     );
     expect(results.filter((result) => result.allowed)).toHaveLength(1);
     expect(writes).toHaveBeenCalledTimes(1);
-    for (const action of ['trip', 'trip', 'trip']) {
+    for (const action of ['trip', 'trip', 'trip', 'reset', 'reset', 'reset']) {
       expect(
         (
           await f.call(
@@ -183,25 +175,7 @@ describe('durable admission cost regressions', () => {
         ).status
       ).toBe(200);
     }
-    const snapshot = await f.call('GET', '/admin/budget', TOKENS.admin);
-    const expectedSha256 = snapshot.headers.get('x-budget-snapshot-sha256');
-    for (const status of [200, 409, 409]) {
-      expect(
-        (
-          await f.call(
-            'POST',
-            '/admin/fence',
-            TOKENS.admin,
-            JSON.stringify({ action: 'reset', expectedSha256 })
-          )
-        ).status
-      ).toBe(status);
-    }
-    expect(
-      writes.mock.calls.filter(([key]) => key === BUDGET_STORAGE_KEY)
-    ).toHaveLength(3);
-    // Exactly one additional write rotates the successful resume approval.
-    expect(writes).toHaveBeenCalledTimes(4);
+    expect(writes).toHaveBeenCalledTimes(3);
   });
 
   it('fits the largest permitted batch into the configured subrequest envelope', async () => {

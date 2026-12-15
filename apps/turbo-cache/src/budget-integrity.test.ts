@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { emptyState } from './budget';
-import { BUDGET_STORAGE_KEY, TurboCacheBudget } from './budget-object';
+import { TurboCacheBudget } from './budget-object';
+import { BUDGET_KEY } from './budget-store';
 import type { Env } from './config';
 import {
   createBudgetNamespace,
@@ -11,7 +12,6 @@ import {
 } from './test-fakes';
 import { createHandler } from './worker';
 
-const BUDGET_KEY = '_control/budget-v1';
 const now = () => new Date('2026-10-23T00:00:00Z');
 
 function fixture() {
@@ -51,7 +51,7 @@ describe('transactional budget authority', () => {
     const f = fixture();
     const older = emptyState(now());
     await f.bucket.put(BUDGET_KEY, JSON.stringify(older));
-    await f.storage.put(BUDGET_STORAGE_KEY, older);
+    expect((await f.call('/fence', { action: 'reset' })).status).toBe(200);
     expect(await (await f.call('/admit', reservation)).json()).toMatchObject({
       allowed: true,
     });
@@ -84,7 +84,7 @@ describe('transactional budget authority', () => {
 
   it('admits a 600-request Turbo burst without any R2 control writes even when they would return 429', async () => {
     const f = fixture();
-    await f.storage.put(BUDGET_STORAGE_KEY, emptyState(now()));
+    await f.call('/fence', { action: 'reset' });
     const puts = vi
       .spyOn(f.bucket, 'put')
       .mockRejectedValue(new Error('429 Too Many Requests'));
@@ -94,7 +94,7 @@ describe('transactional budget authority', () => {
     for (const response of responses)
       expect(await response.json()).toMatchObject({ allowed: true });
     expect(puts).not.toHaveBeenCalled();
-    expect(f.bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
+    expect(f.bucket.controlOps).toEqual({ get: 1, head: 0, put: 0 });
     f.restart();
     expect(await (await f.call('/state')).json()).toMatchObject({
       dailyClassA: 600,
@@ -109,7 +109,7 @@ describe('transactional budget authority', () => {
 
   it('keeps cache access available during a burst when control PUTs would be rate limited', async () => {
     const f = fixture();
-    await f.storage.put(BUDGET_STORAGE_KEY, emptyState(now()));
+    await f.call('/fence', { action: 'reset' });
     f.env.BUDGET = createBudgetNamespace(f.storage, () => f.env, now).namespace;
     f.env.TURBO_CACHE_MODE = 'read-write';
     f.env.TURBO_CACHE_TOKENS = await tokenRegistry();
@@ -148,24 +148,19 @@ describe('transactional budget authority', () => {
     expect(f.bucket.controlOps.put).toBe(0);
   });
 
-  it('preserves established charges without ever reading legacy state', async () => {
+  it('preserves migrated charges on initialization and never rereads legacy state', async () => {
     const f = fixture();
-    await f.bucket.put(BUDGET_KEY, JSON.stringify(emptyState(now())));
-    await f.storage.put(BUDGET_STORAGE_KEY, {
-      ...emptyState(now()),
-      dailyClassA: 99,
-      monthlyClassA: 99,
-    });
+    await f.bucket.put(
+      BUDGET_KEY,
+      JSON.stringify({
+        ...emptyState(now()),
+        dailyClassA: 99,
+        monthlyClassA: 99,
+      })
+    );
     expect((await f.call('/fence', { action: 'trip' })).status).toBe(200);
     vi.spyOn(f.bucket, 'get').mockRejectedValue(new Error('R2 unavailable'));
-    const expectedSha256 = (await f.call('/state')).headers.get(
-      'x-budget-snapshot-sha256'
-    );
-    expect(
-      (await f.call('/fence', { action: 'reset', expectedSha256 })).status
-    ).toBe(200);
-    expect(f.bucket.controlOps.get).toBe(0);
-    expect(f.bucket.get).not.toHaveBeenCalled();
+    expect((await f.call('/fence', { action: 'reset' })).status).toBe(200);
     expect(await (await f.call('/state')).json()).toMatchObject({
       dailyClassA: 99,
       monthlyClassA: 99,
@@ -178,6 +173,5 @@ describe('transactional budget authority', () => {
     expect((await f.call('/fence', { action: 'reset' })).status).toBe(503);
     expect((await f.call('/admit', reservation)).status).toBe(503);
     expect(f.storage.values.size).toBe(0);
-    expect(f.bucket.get).not.toHaveBeenCalled();
   });
 });

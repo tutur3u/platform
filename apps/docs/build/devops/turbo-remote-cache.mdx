@@ -1,16 +1,15 @@
 ---
 title: "Turbo Remote Cache"
 description: "Self-hosted Turborepo remote cache on Cloudflare R2: trust model, configuration, cost bounds, cutover, and rollback."
-updatedAt: "2026-12-15"
+updatedAt: "2026-10-26"
 audience: developers
 ---
 
 `apps/turbo-cache` is a Cloudflare Worker that implements the Turborepo remote
-cache API (`/v8/artifacts`) on an R2 bucket. The service ships **disabled**.
-The ordinary local build works independently of remote provisioning.
-With `TURBO_CACHE_MODE=off`, artifact requests perform no R2 or Durable Object
-operations. Authenticated admin requests can still access budget storage.
-For cache layers and miss debugging, see
+cache API (`/v8/artifacts`) on an R2 bucket. It replaces the Vercel-hosted
+remote cache, which stays the fallback until cutover. It ships **disabled**:
+`TURBO_CACHE_MODE` defaults to `off`, which serves nothing and performs no
+billable storage operations. For cache layers and miss debugging, see
 the Caching page (`apps/docs/build/devops/caching.mdx`).
 
 ## Design
@@ -36,33 +35,29 @@ the Caching page (`apps/docs/build/devops/caching.mdx`).
   Durable Object is the authoritative budget and fence. Every reservation and
   admin mutation reads and writes it in one storage transaction. DO output
   gates keep responses behind durable commits. Missing, malformed or unreadable
-  state blocks admission. No positive allowance is cached in memory.
+  state fails closed; no positive allowance is cached in memory.
   - Daily class A, class B and write-byte caps cover artifact R2 operations
     and deny reservations until the next UTC day. Exhausting daily class A
-    or write bytes blocks uploads while reads remain available within class B.
-    Status stays `enabled` while reads can proceed. The monthly fence stops both.
-  - The last monthly class A reservation sets a fence that survives month
-    rollover and DO/Worker restarts. The reset endpoint cannot clear it.
+    or write bytes blocks uploads while reads remain available within class B;
+    status stays `enabled` while reads can proceed. The monthly fence stops both.
+  - Exhausting the monthly class A allowance persists a fence that survives
+    month rollover and DO/Worker restarts until an authenticated operator reset.
   - Charges commit before artifact access. There are no application admission
     retries, refunds, alarms or checkpoint jobs. An ambiguous response denies
     access and retains any committed charge.
-  - Ordinary denials and unchanged admin actions do not write. A 60-second
-    negative memo saves repeated DO calls within an isolate; fresh isolates consult the
-    same transactional authority. Denied reads return a miss. Denied writes
+  - Denials and unchanged admin actions do not write. A 60-second negative
+    memo saves repeated DO calls within an isolate; fresh isolates consult the
+    same transactional authority. Denied reads return a miss; denied writes
     return `503`.
-  - Ordinary Worker paths never access the legacy key `_control/budget-v1`.
-    Preserve it as evidence. Delayed legacy writes cannot replace DO counters.
-- **Admin.** Both endpoints require an admin token matching
-  `TURBO_CACHE_ADMIN_TOKEN_SHA256`. Neither endpoint initializes a budget.
-  - `GET /admin/budget` returns the current view. Its
-    `X-Budget-Snapshot-SHA256` header binds the persisted counters, fence,
-    UTC day and reset revision. The response body alone cannot reproduce it.
-  - `POST /admin/fence` with `{"action":"trip"}` stops new reservations without
-    replacing an existing fence. A reset requires separate approval and the
-    reviewed header value in `expectedSha256` alongside `"action":"reset"`.
-    Only an operator stop below the monthly limit can resume. A stale snapshot,
-    a replay or a different stop returns `409`. Keep the cache off and review
-    again if the state changes or the UTC day rolls over.
+  - R2 `_control/budget-v1` is a read-only migration source, never a live
+    checkpoint or admission source. No control-key PUTs occur, so Turbo bursts
+    cannot hit R2's same-key write limit. Delayed legacy PUTs cannot overwrite
+    the DO fence or counters after migration.
+- **Admin:** `GET /admin/budget` and `POST /admin/fence`
+  (`{"action":"trip"}` or `{"action":"reset"}`) require the admin token, whose
+  SHA-256 is `TURBO_CACHE_ADMIN_TOKEN_SHA256`. The first fence action imports
+  legacy R2 counters if present; a failed/invalid import fails closed. Status
+  reads DO state without reserving; events are discarded without storage work.
 
 The authority boundary follows Cloudflare's
 [storage transaction guarantees](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#transaction).
@@ -72,24 +67,24 @@ are why live control writes are removed.
 
 ## Trust model
 
-The scope table describes possible grants. It does not provision access.
+| Client | Token | Reads | Writes |
+| --- | --- | --- | --- |
+| Trusted `main` and `production` CI jobs | `gha-main` | `main` | `main` |
+| Same-repository branch CI (optional, needs CI security owner sign-off) | `gha-branches` | `branches`, `main` | `branches` |
+| Fork pull requests and Dependabot | none (GitHub withholds secrets) | — | — |
+| Trusted local machines and devboxes | one token per machine | `local-<id>`, `main` | `local-<id>` |
+| Untrusted agent sandboxes | read-only token | `main` | — |
 
-| Client | Possible reads | Possible writes |
-| --- | --- | --- |
-| Trusted main or production CI | `main` | `main` |
-| Separately approved branch CI | `branches`, `main` | `branches` |
-| Forks, Dependabot and untrusted jobs | None | None |
-| Approved trusted workstation | Its own scope, `main` | Its own scope |
-
-Only trusted main or production CI may write `main`. A read-only client needs
-a server-side identity without write permission. Client cache flags can
-further restrict that permission. No ordinary local run exercises these grants.
+`main` artifacts are written only by trusted `main` CI, so branch, machine and
+sandbox clients can reuse them but never poison them. Clients can additionally
+enforce read-only at the client with `TURBO_REMOTE_CACHE_READ_ONLY=1` (or
+`TURBO_CACHE=local:rw,remote:r`).
 
 ## Configuration names
 
 Set these values by name only. Never commit them.
 
-Worker secret bindings require separate, approved provisioning.
+Worker secrets (owner creates them with the cf CLI or the dashboard):
 
 - `TURBO_CACHE_TOKENS`: JSON token registry, digests only.
 - `TURBO_CACHE_ADMIN_TOKEN_SHA256`: digest of the admin token.
@@ -103,7 +98,7 @@ Worker variables (in `apps/turbo-cache/cloudflare.config.ts`):
   `TURBO_CACHE_MONTHLY_CLASS_A_FENCE`. Missing or malformed values fall back
   to defaults, and overrides are clamped to hard ceilings.
 
-Existing Cloudflare resources to verify before cutover
+Cloudflare resources (owner creates):
 
 - R2 bucket `tuturuuu-turbo-cache` with a lifecycle rule that deletes objects
   under `v1/` after 7 days. Exclude `_control/` from expiry and cleanup. Never
@@ -111,23 +106,27 @@ Existing Cloudflare resources to verify before cutover
   recover an outage.
 - Custom domain `turbo-cache.tuturuuu.com` on the Worker.
 
-The trusted steps in `turbo-unit-tests.yaml` specify the endpoint
-`https://turbo-cache.tuturuuu.com` and team `tuturuuu` directly. They use
-`TURBO_CACHE_GHA_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` only for
-eligible trusted pushes and manual dispatches, with Dependabot excluded.
-The unit wrapper requires a usable signing key. Missing inputs leave it local.
-The two trusted Type Check steps use the separate API variable instead.
-The local launcher discards inherited remote options in either case, including
-the temporary signed configuration. Changing settings cannot make this
-launcher perform a remote lookup.
-The owner must separately verify server scope, restricted delivery and
-signing before provisioning. A workflow reference alone proves no access.
+GitHub repository settings (owner sets at cutover):
 
-Keep ordinary `bun turbo:local` builds local. Use a dedicated approved
-process for any signed fixture. Keep credentials out of project files,
-persistent shell profiles, commands and job logs.
+- Variable `TURBO_API`: `https://turbo-cache.tuturuuu.com`.
+- Variable `TURBO_TEAM`: any stable slug. The Worker ignores it for scoping.
+- Secret `TURBO_TOKEN`: the `gha-main` token, replacing the Vercel token.
+- Secret `TURBO_REMOTE_CACHE_SIGNATURE_KEY`: at least 32 random bytes, shared
+  by every trusted client.
 
-## Usage and cost limits
+Local trusted machines (shell profile or secret store, never `.env`):
+`TURBO_API`, `TURBO_TEAM`, `TURBO_TOKEN`, and
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY`.
+
+## Cost estimate
+
+From the 2026-10-16 to 2026-10-23 CI inventory:
+
+- Test, Type Check, Coverage, Mail Calendar Tasks, Meet and Parley run about
+  303,000 Turbo task lookups per week. Vercel and release builds add about
+  20,000.
+- Runs on `main` produce about 40,000 of those lookups. Those are the only
+  writes under the default trust model.
 
 A successful lookup costs one Worker request, one Durable Object request,
 one transactional budget update and up to one R2 artifact GET/HEAD per readable
@@ -142,86 +141,97 @@ rate-limit call, a conservative 202-operation envelope under the configured
 The default monthly 2M class A allowance covers artifact PUTs. The daily
 100,000 class A, 1M class B and 20 GiB write-byte allowances cover artifact
 operations/bytes. DO requests, duration and transactional storage have separate
-pricing and are outside these R2 counters. Denied fresh isolates and status
-requests can still incur Worker or DO usage. Bound all ingress, retries,
-duration, retained storage and logs before assigning capacity. Check current
-provider pricing and rounded billing units. Rate limits, CPU caps and alerts
-do not cap total spend. Keep artifact traffic off without a verified budget.
-Disable the ingress route separately when all invocation costs must stop.
+pricing and are outside these R2 counters. Validate current account pricing
+and measured traffic before enablement; the historical lookup inventory above
+is an input to that review, not a current bill prediction.
+
+These are bounds on successful artifact reservations, not a total bill cap.
+Denied fresh isolates and status requests still cost Worker/DO requests and
+storage reads. Denials and unchanged admin actions do not write. Failed attempts
+can consume resources; each request attempts admission once, while ingress is
+unbounded. Use `TURBO_CACHE_MODE=off` to stop artifact-path storage/admission
+activity and disable the Worker route to stop invocations. Rate limits, CPU
+caps and alerts do not cap total spend.
 
 `src/stop-regression.test.ts` and `src/budget-integrity.test.ts` cover concurrent
 reservations, zero denial writes, failed/unknown transactions, stop/restart,
 legacy PUT completion after a successful stop, a 600-request burst with simulated
-R2 control-write 429s and the maximum batch cost. `src/budget-protection.test.ts`
-and `src/budget-continuity.test.ts` cover missing or invalid state, concurrent
-resets, UTC rollover and continuity across upgrades. These use in-memory fixtures.
+R2 control-write 429s, migration and the maximum batch cost. These use in-memory
+R2/DO fixtures. The real workerd check below covers native transactional
+initialization, fence writes, duplicate actions and persistence across restart.
 
 ## CI qualification
 
 `.github/workflows/turbo-cache-cloudflare.yaml` runs automatically for cache,
 lockfile, toolchain and runtime-harness changes. Its `build-acceptance` job
-checks out the exact source revision, runs types, lint, format and unit checks,
+checks out the immutable PR head, runs types, lint, format and unit checks,
 then builds with `bun run build` without restoring compiled artifacts. It runs
 `node --test apps/turbo-cache/scripts/verify-worker-runtime.mjs` against both
 the source Worker and the emitted cf Build Output (the latter with
 `TURBO_CACHE_TEST_BUILD_OUTPUT=1`), retaining the accepted output under the head
-SHA. Only a manual main dispatch with an explicit read-write selection can
-also qualify a writable bundle after preserving the off output. This workflow
-has no publication job.
+SHA. This workflow qualifies artifacts only and has no publication job.
 
-The local workerd checks exercise the default-disabled API, unauthorized admin
-rejection and refusal to initialize missing state. A disposable predecessor
-fixture supplies an existing budget for repeated trips, persistence across
-restart, a snapshot-bound reset and replay rejection. The checks use random
-disposable credentials, loopback HTTP and an isolated temporary persistence
-directory cleaned on close or failure. Run the source check under resource
-admission. Exact-commit CI builds and checks emitted output. Enabled artifact traffic, denial operation counts and maximum
+The real local workerd checks exercise the default-disabled API, unauthorized
+admin rejection, missing-state refusal, authenticated transactional initialization through
+the Durable Object, repeated trip, fence persistence across workerd restart and
+operator reset. They use random disposable credentials, loopback HTTP and an
+isolated temporary persistence directory cleaned on close or failure. Run the
+source check under resource admission; builds and emitted-output checks run in
+exact-commit CI. Enabled artifact traffic, denial operation counts and maximum
 batch bounds have fixture coverage above. Hosted routing, rate-limit behavior,
 account pricing and live storage/stop acceptance remain release-owner gates.
 
 ## Cutover checklist
 
-1. Keep `TURBO_CACHE_MODE=off`. Verify serving identity, traffic split, route,
-   SQLite Durable Object namespace, bucket binding and retention. Drain old
-   writers. Preserve the same store, budget, reset history and spent markers
-   on upgrade and rollback. Confirm disabled status and zero ordinary artifact
-   storage access. A disabled response alone cannot establish capacity.
-2. A missing or malformed budget blocks ordinary reservations and both admin
-   operations. This build has **no initialization path**. Keep it off until
-   independent recovery and release review. Never create zero state, clear
-   counters or use test fixtures to recover the service. A prior operator
-   stop needs its own snapshot-bound reset approval.
-3. Require separate release, cost, activation and rollback decisions. An
-   enabled trial needs a separately reviewed build and controls bound to an
-   exact operator, interval, artifact and request budget. Verify the ingress
-   guard before issuing any client request. Count failed attempts, status,
-   events and control traffic. Keep each write and lookup within allowance.
-4. Test only an approved fixture with pinned tools, matching signing context,
-   independent clean workspaces and separate writer and read-only identities.
-   Require an independently confirmed genuine miss, one task execution and
-   one signed upload, followed by the same hash, byte-identical output and a
-   native remote-only hit with zero executions. Exclude local and archive
-   restores. Keep changed-input and wrong-key tests offline. Stop on error,
-   uncertainty, expiry or success and confirm release-owner rollback.
-5. Keep CI rollout separate. A successful fixture grants no client scope.
-   Require confirmed capacity, a verified signed client path and separate
-   owner approval before provisioning any trusted CI job. Check that the
-   actual job consumes the signed configuration with the intended cache mode.
-   Keep fork and untrusted jobs free of those inputs.
-6. Monitor actual use against the approved budget before considering more
-   clients. Each new scope requires a separate grant.
+1. Owner creates the R2 bucket, its 7-day `v1/` lifecycle rule, the custom
+   domain, and the two Worker secrets. Generate tokens locally, store only
+   their SHA-256 digests in `TURBO_CACHE_TOKENS`, and hand the raw tokens to
+   their holders through the secret store.
+2. Deploy with `TURBO_CACHE_MODE=off`. For an existing service, disable and
+   drain the previous deployment first. Reconcile every unknown legacy R2 PUT
+   before importing usage; a missing/readable old snapshot does not prove an
+   in-flight operation failed. Preserve the previous counters and fence as
+   migration evidence. First initialization uses authenticated
+   `POST /admin/fence` with `{"action":"trip"}` to import the legacy snapshot
+   into DO storage while remaining fenced. If there is no prior usage, it seeds
+   empty counters and trips. Verify `GET /admin/budget` against the reviewed
+   usage, then explicitly reset the fence when enabling is authorized. An older
+   DO-local budget needs reviewed migration into this state; do not erase it.
+   Never initialize empty counters as outage recovery. Confirm status is
+   `disabled` and disabled artifact requests add no R2/DO operations. The first
+   admin initialization reads legacy R2 once and commits one DO transaction;
+   subsequent actions do no R2 control work. Keep the same DO identity/binding
+   and `budget-v2` storage across upgrades and rollback. Rolling back to an
+   R2-authoritative version requires a separate reviewed counter migration,
+   with service disabled and requests drained.
+
+3. Set `TURBO_CACHE_MODE=read-write`. From one trusted machine, run a small
+   task twice with the new `TURBO_API` and token, then confirm a `remote` hit
+   and the budget counters (`GET /admin/budget`).
+4. Pass `api: ${{ vars.TURBO_API }}` and
+   `signature-key: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}` to
+   `.github/actions/run-with-turbo-remote-cache` under the existing trusted
+   conditions. Set the repository variable and secrets. Replace
+   `TURBO_TOKEN` with the `gha-main` token.
+5. Enable `remoteCache.signature: true` and
+   `futureFlags.longerSignatureKey: true` in `turbo.json`. Existing unsigned
+   artifacts then miss once and are rewritten signed.
+6. Watch one week of budget counters against this estimate before adding
+   branch or machine writers.
 
 ## Rollback
 
-- Stop new requests, withdraw the probe path and return 100% of traffic to
-  the approved `TURBO_CACHE_MODE=off` version. Drain prior revisions and
-  confirm the serving version, disabled status and no new storage admissions.
-  Keep the same DO identity, bindings, fences, counters and reset history.
-  Disable ingress separately when requests themselves must stop.
-- For an existing healthy budget a separately authorized
-  `POST /admin/fence` with `{"action":"trip"}` blocks new reservations.
-  Reserved operations may finish. Administrative calls can still touch
-  storage while the service is off. A trip cannot initialize storage.
-- Stop affected clients and use local execution. Changing a repository
-  variable cannot disable a hardcoded endpoint. Preserve signing controls
-  and reconcile all unknown outcomes before considering another attempt.
+- **Durable pause:** `POST /admin/fence` with `{"action":"trip"}`. New
+  artifact requests consult the DO and skip artifact I/O; Worker/DO reads
+  continue. Already reserved work may
+  finish.
+- **Independent storage/admission stop:** set `TURBO_CACHE_MODE=off`, including
+  when the DO is unavailable. Drain the prior revision. Ordinary disabled
+  artifact requests perform no R2 or DO calls. Disable the Worker route as
+  well when ingress itself must stop. Clients fall back to running tasks.
+- **Return to Vercel:** delete the `TURBO_API` variable, which makes the
+  wrapper unset `TURBO_API`, and restore the Vercel token to `TURBO_TOKEN`.
+  Keep the Vercel token in the owner's secret store until the self-hosted
+  cache has run a full week within budget.
+- Signed artifacts are not required for the Vercel fallback. Revert step 5 if
+  Vercel clients lack the signature key.

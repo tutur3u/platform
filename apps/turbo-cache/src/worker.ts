@@ -114,12 +114,11 @@ async function handleArtifacts(
 
   if (pathname === '/v8/artifacts/status' && method === 'GET') {
     const snapshot: unknown = await budgetStub(env)
-      .fetch('https://budget/state?status')
+      .fetch('https://budget/state')
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
-    const now = state.now();
     const paused =
-      !isBudgetState(snapshot, now) ||
+      !isBudgetState(snapshot) ||
       !reserve(
         snapshot,
         {
@@ -128,7 +127,7 @@ async function handleArtifacts(
           bytes: 0,
         },
         config.budget,
-        now
+        state.now()
       ).allowed;
     return json({ status: paused ? 'paused' : 'enabled' });
   }

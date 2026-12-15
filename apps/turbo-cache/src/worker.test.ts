@@ -281,7 +281,7 @@ describe('durable stop fence', () => {
     expect((await put(TOKENS.main)).status).toBe(202);
   });
 
-  it('trips a fence at the monthly cap that survives restarts, month rollover and operator reset attempts', async () => {
+  it('trips a fence at the monthly cap that survives restarts until an operator reset', async () => {
     await setup({ TURBO_CACHE_MONTHLY_CLASS_A_FENCE: '1' });
     clock = new Date('2026-10-31T23:59:00Z');
     expect((await put(TOKENS.main)).status).toBe(202);
@@ -302,20 +302,14 @@ describe('durable stop fence', () => {
         })
       ).status
     ).toBe(401);
-    const snapshot = await call('GET', '/admin/budget', TOKENS.admin);
-    const expectedSha256 = snapshot.headers.get('x-budget-snapshot-sha256');
     const reset = await call('POST', '/admin/fence', TOKENS.admin, {
-      body: JSON.stringify({ action: 'reset', expectedSha256 }),
+      body: '{"action":"reset"}',
     });
-    expect(reset.status).toBe(409);
-    expect(await reset.json()).toEqual({ error: 'not_resumable' });
+    expect((await reset.json()).fence).toEqual({ tripped: false });
     handle = createHandler({ deniedUntil: {}, now: () => clock });
     expect(
-      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).headers.get(
-        'x-turbo-cache-denied'
-      )
-    ).toBe('fenced');
-    expect(bucket.ops.get).toBe(0);
+      (await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main)).status
+    ).toBe(200);
   });
 
   it('lets an operator trip the fence immediately', async () => {
@@ -338,19 +332,4 @@ describe('durable stop fence', () => {
     ).toBe(404);
     expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
   });
-});
-
-it('pauses status and denies all storage access on future durable state', async () => {
-  const future = emptyState(new Date('2026-10-24T00:00:00.000Z'));
-  await storage.put(BUDGET_STORAGE_KEY, future);
-  expect(
-    await (await call('GET', '/v8/artifacts/status', TOKENS.main)).json()
-  ).toEqual({ status: 'paused' });
-  expect((await call('GET', '/admin/budget', TOKENS.admin)).status).toBe(503);
-  expect((await put(TOKENS.main)).status).toBe(503);
-  const read = await call('GET', `/v8/artifacts/${HASH}`, TOKENS.main);
-  expect(read.headers.get('x-turbo-cache-denied')).toBe('budget_unavailable');
-  expect(await storage.get(BUDGET_STORAGE_KEY)).toEqual(future);
-  expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
-  expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
 });

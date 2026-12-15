@@ -1,17 +1,16 @@
-import { sha256Hex } from './auth';
 import {
   admit,
-  type BudgetState,
+  emptyState,
   isAdmissionRequest,
+  isBudgetState,
+  reset,
   rollState,
   trip,
 } from './budget';
+import { readBudget } from './budget-store';
 import { type Env, readConfig } from './config';
 
 export const BUDGET_STORAGE_KEY = 'budget-v2';
-// Keep the existing budget record unchanged. Rotate the approval on reset so
-// even a same-millisecond re-trip with identical usage invalidates old approvals.
-const RESUMES_KEY = 'budget-v2-resumes';
 
 export interface BudgetTransaction {
   get<T>(key: string): Promise<T | undefined>;
@@ -22,45 +21,17 @@ export interface BudgetStorage extends BudgetTransaction {
   transaction<T>(callback: (txn: BudgetTransaction) => Promise<T>): Promise<T>;
 }
 
-function json(body: unknown, status = 200, snapshot?: string) {
+function json(body: unknown, status = 200) {
   return Response.json(body, {
     status,
-    headers: {
-      'Cache-Control': 'no-store',
-      ...(snapshot && { 'X-Budget-Snapshot-SHA256': snapshot }),
-    },
+    headers: { 'Cache-Control': 'no-store' },
   });
 }
 
-// Bind to the raw persisted counters, including those hidden by a forward
-// rollover in the public view. Approvals expire on UTC day change.
-async function snapshotFor(
-  txn: BudgetTransaction,
-  s: BudgetState,
-  day: string
-) {
-  const prior = await txn.get<number>(RESUMES_KEY);
-  const resumes = prior === undefined ? 0 : prior;
-  if (
-    !Number.isSafeInteger(resumes) ||
-    resumes < 0 ||
-    resumes === Number.MAX_SAFE_INTEGER
-  )
-    throw new Error('invalid_revision');
-  const fields: (string | number | boolean | null)[] = [
-    day,
-    s.day,
-    s.month,
-    s.dailyClassA,
-    s.dailyClassB,
-    s.dailyWriteBytes,
-    s.monthlyClassA,
-    s.fence.tripped,
-    s.fence.reason ?? null,
-    s.fence.at ?? null,
-  ];
-  if (resumes) fields.push(resumes);
-  return { digest: await sha256Hex(JSON.stringify(fields)), resumes };
+function parseStored(value: unknown) {
+  if (value === undefined) return null;
+  if (!isBudgetState(value)) throw new Error('invalid_budget');
+  return value;
 }
 
 export class TurboCacheBudget {
@@ -72,21 +43,17 @@ export class TurboCacheBudget {
 
   async fetch(request: Request): Promise<Response> {
     try {
-      const { pathname, searchParams } = new URL(request.url);
+      const { pathname } = new URL(request.url);
+      const now = this.clock();
 
       if (request.method === 'POST' && pathname === '/admit') {
         const body: unknown = await request.json().catch(() => null);
         if (!isAdmissionRequest(body)) return json({ error: 'invalid' }, 400);
         return await this.state.storage.transaction(async (txn) => {
-          const current = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
-          if (current === undefined)
+          const current = parseStored(await txn.get(BUDGET_STORAGE_KEY));
+          if (!current)
             return json({ allowed: false, reason: 'budget_unavailable' }, 503);
-          const result = admit(
-            current,
-            body,
-            readConfig(this.env).budget,
-            this.clock()
-          );
+          const result = admit(current, body, readConfig(this.env).budget, now);
           if (result.allowed) await txn.put(BUDGET_STORAGE_KEY, result.state);
           return json({ allowed: result.allowed, reason: result.reason });
         });
@@ -98,64 +65,38 @@ export class TurboCacheBudget {
           !body ||
           typeof body !== 'object' ||
           !('action' in body) ||
-          (body.action !== 'trip' && body.action !== 'reset') ||
-          Object.keys(body).some(
-            (k) => k !== 'action' && k !== 'expectedSha256'
-          )
+          (body.action !== 'trip' && body.action !== 'reset')
         )
           return json({ error: 'invalid' }, 400);
-        const expected =
-          'expectedSha256' in body ? body.expectedSha256 : undefined;
+        // Migration is explicit, read-only, and outside the retriable transaction.
+        // Retire/drain the previous deployment before importing its usage.
+        const stored = await this.state.storage.get(BUDGET_STORAGE_KEY);
+        const legacy =
+          stored === undefined ? await readBudget(this.env.ARTIFACTS) : null;
         return await this.state.storage.transaction(async (txn) => {
-          // Neither action initializes storage or consults legacy R2 state.
-          const stored = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
-          if (stored === undefined)
-            return json({ error: 'budget_unavailable' }, 503);
-          const now = this.clock();
-          const current = rollState(stored, now);
-          const resume = body.action === 'reset';
-          if (resume) {
-            if (
-              typeof expected !== 'string' ||
-              !/^[a-f0-9]{64}$/.test(expected)
-            )
-              return json({ error: 'invalid' }, 400);
-            const { digest, resumes } = await snapshotFor(
-              txn,
-              stored,
-              current.day
-            );
-            if (expected !== digest)
-              return json({ error: 'snapshot_mismatch' }, 409);
-            if (
-              !current.fence.tripped ||
-              current.fence.reason !== 'operator' ||
-              current.monthlyClassA >=
-                readConfig(this.env).budget.monthlyClassAFence
-            )
-              return json({ error: 'not_resumable' }, 409);
-            await txn.put(RESUMES_KEY, resumes + 1);
-          }
-          // An emergency trip needs no approval and never replaces another stop.
-          if (!resume && current.fence.tripped) return json(current);
-          const next = resume
-            ? { ...current, fence: { tripped: false } }
-            : trip(current, 'operator', now);
+          const persisted = parseStored(await txn.get(BUDGET_STORAGE_KEY));
+          const current = rollState(
+            persisted ?? legacy ?? emptyState(now),
+            now
+          );
+          const tripped = body.action === 'trip';
+          if (persisted && current.fence.tripped === tripped)
+            return json(current);
+          const next = tripped
+            ? trip(current, 'operator', now)
+            : reset(current, now);
           await txn.put(BUDGET_STORAGE_KEY, next);
           return json(next);
         });
       }
 
       if (request.method === 'GET' && pathname === '/state') {
-        return await this.state.storage.transaction(async (txn) => {
-          const stored = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
-          if (stored === undefined)
-            return json({ error: 'budget_unavailable' }, 503);
-          const current = rollState(stored, this.clock());
-          if (searchParams.has('status')) return json(current);
-          const snapshot = await snapshotFor(txn, stored, current.day);
-          return json(current, 200, snapshot.digest);
-        });
+        const stored = parseStored(
+          await this.state.storage.get(BUDGET_STORAGE_KEY)
+        );
+        return stored
+          ? json(rollState(stored, now))
+          : json({ error: 'budget_unavailable' }, 503);
       }
 
       return json({ error: 'not_found' }, 404);

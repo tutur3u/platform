@@ -1,7 +1,7 @@
 ---
 title: "Caching"
 description: "Cache layers, keys, trust model, miss debugging, and cost bounds for builds, tests, type checks, and CI."
-updatedAt: "2026-12-15"
+updatedAt: "2026-10-23"
 audience: developers
 ---
 
@@ -15,7 +15,7 @@ its own and is out of scope here.
 | Layer | Where it lives | Key | Who may write |
 | --- | --- | --- | --- |
 | Turbo local cache | `.turbo/cache` per checkout, or `TURBO_CACHE_DIR` | Turbo task hash | Any local run |
-| Turbo remote cache | Disabled in `turbo.json` and the local launcher | No remote reads | No remote writes |
+| Turbo remote cache | Vercel today; self-hosted Cloudflare R2 Worker planned | Turbo task hash, team-scoped | Trusted `main`/`production` jobs and trusted machines |
 | Turbo fallback archive | GitHub Actions cache (`setup-turbo-fallback-cache`) | OS + arch + family + `turbo.json` + `bun.lock` + SHA | Default-branch jobs only |
 | Bun runtime and packages | GitHub Actions cache (`setup-bun-with-retry`) | Bun version + `bun.lock` | Trusted `main` only |
 | Supabase images and baseline | GitHub Actions cache (`cache-supabase-images`, `setup-supabase-baseline`) | Image pins / migration fingerprint | Trusted `main` only |
@@ -115,27 +115,14 @@ and Supabase caches already do.
 - Pull requests, forks and Dependabot get no Turbo remote-cache credentials.
   They restore only default-branch Actions caches and never save them, which
   prevents cache poisoning.
-- `bun turbo:local run` uses the installed Turbo binary and strict task
-  environment. It removes Turbo credentials and overrides, including the
-  inherited native key. Existing task inputs and CI access rules still apply.
-  This command does not grant access to remote storage.
-- Keep local caches private to a trusted checkout. Use `TURBO_CACHE_DIR`
-  only with a directory whose writers you trust.
-
-## Use the local cache
-
-Run `bun turbo:local run build --filter=@tuturuuu/types` twice. The second
-run can restore missing files from `.turbo/cache` when the inputs match.
-The normal build, test and type-check scripts use the same launcher. For
-`build`, `build:docker`, `test`, `type-check` and `type-check:slice`, it hashes
-the host OS and architecture, Node version and ABI, and Bun revision into
-`TUTURUUU_NATIVE_TOOLCHAIN`. A toolchain change gives these tasks new keys.
-
-The default is `local:rw`. Use `--cache=local:r` to read only, `local:w` to
-write only or `local:` to skip both. `--force` and `TURBO_FORCE=true`
-disable reads. `--no-cache` disables writes. Restrictions from `TURBO_CACHE`
-and the command line combine, so a forced read-only run skips both.
-Pass arguments to a task after `--`.
+- Trusted `main` and `production` jobs read and write the remote cache.
+- The planned self-hosted cache adds signed artifacts
+  (`TURBO_REMOTE_CACHE_SIGNATURE_KEY`) and read-only tokens for untrusted
+  contexts. Its runbook covers cutover, rollback and cost. Until cutover, the
+  Vercel-backed cache stays the fallback.
+- Local machines use remote credentials only from the user's shell profile or
+  secret store. Never commit them or write them to `.env` files that Turbo
+  hashes.
 
 ## Debug a miss
 
