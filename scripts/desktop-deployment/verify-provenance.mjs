@@ -16,7 +16,7 @@ export function provenanceVerificationArgs(path, source) {
     '--signer-workflow',
     'tutur3u/platform/.github/workflows/desktop-beta.yaml',
     '--source-ref',
-    'refs/heads/main',
+    'refs/heads/production',
     '--source-digest',
     source,
     '--deny-self-hosted-runners',

@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { assertDesktopLease } from './command.mjs';
 import { readDraftRelease } from './draft-release.mjs';
 import { desktopReleaseTag } from './release-version.mjs';
 
@@ -24,7 +23,6 @@ export function cleanupDraft(
     !release.body?.includes(marker)
   )
     throw new Error('Refusing to delete a published or unowned release');
-  assertDesktopLease(execute);
   execute(
     'gh',
     [
@@ -42,11 +40,10 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (
-    process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
-    process.env.GITHUB_REF !== 'refs/heads/main' ||
+    process.env.GITHUB_REF !== 'refs/heads/production' ||
     process.env.GITHUB_REPOSITORY !== 'tutur3u/platform'
   )
-    throw new Error('Draft cleanup requires a main dispatch');
+    throw new Error('Draft cleanup requires the production repository');
   cleanupDraft({
     tag: process.env.DESKTOP_DRAFT_TAG,
     version: process.env.DESKTOP_VERSION,

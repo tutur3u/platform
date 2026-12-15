@@ -191,7 +191,7 @@ const succeeded = (entry) =>
  * scope selected nothing skips every analysis and concludes green without
  * scanning, so it proves nothing about the source.
  */
-export function codeqlExecuted(run, payload) {
+function codeqlExecuted(run, payload) {
   const jobs = payload?.jobs;
   if (!Array.isArray(jobs)) stop('MEET_RELEASE_CI_RESPONSE');
   if (payload.total_count !== jobs.length) return false;
