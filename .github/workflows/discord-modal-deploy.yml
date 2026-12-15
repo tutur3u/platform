@@ -290,6 +290,16 @@ jobs:
           test "$MODE" = enforce
           test "$ORIGIN" = https://deploy.tuturuuu.com
 
+      # Discord stays held under coordinator-observe-stop, whatever the
+      # repository coordinator mode. Remove only with an incident-specific
+      # resume clearance from the authorized operator.
+      - name: Hold Discord production publication
+        if: steps.trigger.outputs.trusted == 'true'
+        shell: bash
+        run: |
+          echo "::error::Discord Modal production publish is held (coordinator-observe-stop). Do not replay."
+          exit 1
+
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
