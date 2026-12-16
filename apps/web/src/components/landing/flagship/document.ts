@@ -39,7 +39,7 @@ function chapters(t: Copy) {
       path: '/products/documents',
       link: t.docs,
       preview: `<strong>${t.samples}</strong>
-        <div class="chart"><span>24 °C<br>${t.shore}</span><span>22 °C<br>${t.island}</span><span>20 °C<br>${t.inlet}</span></div>
+        <div class="chart"><span>${t.shore}</span><span>${t.island}</span><span>${t.inlet}</span></div>
         <div>${t.observations}</div>`,
     },
     {
@@ -80,13 +80,15 @@ function render(locale: Locale, messages: Copy) {
     Object.entries(messages).map(([key, text]) => [key, escapeText(text)])
   ) as Copy;
   const other = locale === 'en' ? 'vi' : 'en';
-  const brand = `<a class="brand" href="/home"><img src="${TUTURUUU_LOCAL_LOGO_URL}" width="36" height="36" alt="">Tuturuuu</a>`;
+  const brand = (loading: 'eager' | 'lazy') =>
+    `<a class="brand" href="/home"><img src="${TUTURUUU_LOCAL_LOGO_URL}" width="36" height="36" alt="" loading="${loading}">Tuturuuu</a>`;
   const preload = (url: string) =>
     `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`;
   return `<!doctype html>
 <html lang="${locale}">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t.title}</title>
 <meta name="description" content="${t.summary}">
@@ -105,7 +107,7 @@ ${preload(latin)}${locale === 'vi' ? preload(vietnamese) : ''}
 <body>
 <a class="skip" href="#main">${t.skip}</a>
 <header>
-    ${brand}
+    ${brand('eager')}
     <nav aria-label="${t.nav}">
       <a href="#tour">${t.products}</a>
       <a href="/pricing">${t.price}</a>
@@ -137,7 +139,7 @@ ${preload(latin)}${locale === 'vi' ? preload(vietnamese) : ''}
   </section>
 </main>
 <footer>
-  ${brand}
+  ${brand('lazy')}
   <nav aria-label="${t.footer}">
     <a href="/products">${t.products}</a><a href="/pricing">${t.price}</a><a href="/about">${t.about}</a>
     <a href="/contact">${t.contact}</a><a href="/privacy">${t.privacy}</a><a href="/terms">${t.terms}</a>

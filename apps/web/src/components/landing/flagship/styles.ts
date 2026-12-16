@@ -5,29 +5,19 @@ export const vietnamese = '/media/field-guide/vietnamese.58a2faf88435.woff2';
 
 // Standalone documents do not load the dashboard stylesheet.
 function theme(mode: 'light' | 'dark') {
-  const variables = { ...sorbet.color[mode] } as Record<string, string>;
+  const variables: Record<string, string> = { ...sorbet.color[mode] };
   for (const [name, colors] of Object.entries(sorbet.hues)) {
     for (const [tone, value] of Object.entries(colors[mode])) {
       variables[`${name}-${tone}`] = value;
     }
   }
   return Object.entries(variables)
+    .filter(([name]) => rules.includes(`var(--${name})`))
     .map(([name, value]) => `--${name}:${value}`)
     .join(';');
 }
 
-export const styles = `
-@font-face {
-  font-family:Display; font-weight:800; font-display:optional;
-  src:url(${latin}) format("woff2");
-}
-@font-face {
-  font-family:Display; font-weight:800; font-display:optional;
-  src:url(${vietnamese}) format("woff2");
-  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
-}
-:root { color-scheme: light dark; ${theme('light')}; --md:${sorbet.radius.md}px; --xl:${sorbet.radius.xl}px; --full:${sorbet.radius.full}px }
-@media(prefers-color-scheme:dark) { :root { ${theme('dark')} } }
+const rules = `
 :root{--emphasis:var(--purple-ink);
   --sky:var(--ground);
   --haze:var(--orange-fill);
@@ -149,7 +139,6 @@ footer nav {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 }
 @media(prefers-color-scheme:dark){
   .tour {color:var(--foreground)}
-
 }
 @media(prefers-reduced-motion:no-preference){
   @view-transition {navigation:auto}
@@ -162,4 +151,19 @@ footer nav {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 }
 @keyframes drift {50% {transform:translateY(-12px)}}
 @keyframes unfold {from {transform:translateY(10%) rotate(-3deg)}to {transform:none}}
+`;
+
+export const styles = `
+@font-face {
+  font-family:Display; font-weight:800; font-display:optional;
+  src:url(${latin}) format("woff2");
+}
+@font-face {
+  font-family:Display; font-weight:800; font-display:optional;
+  src:url(${vietnamese}) format("woff2");
+  unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+:root { color-scheme: light dark; ${theme('light')}; --md:${sorbet.radius.md}px; --xl:${sorbet.radius.xl}px; --full:${sorbet.radius.full}px }
+@media(prefers-color-scheme:dark) { :root { ${theme('dark')} } }
+${rules}
 `;

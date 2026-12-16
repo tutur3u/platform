@@ -49,6 +49,39 @@ async function finalConfigHeaders(pathname: string, cookie?: string) {
 }
 
 describe('web next config headers', () => {
+  it.each(['/home/new', '/en/home/new', '/vi/home/new'])(
+    'keeps %s on the shared home document policy',
+    async (path) => {
+      const home = await finalConfigHeaders('/home');
+      const page = await finalConfigHeaders(path);
+      expect(page.get('content-security-policy')).toBe(
+        "frame-ancestors 'none'"
+      );
+      expect(page.get('x-frame-options')).toBe('DENY');
+      for (const name of [
+        'strict-transport-security',
+        'content-security-policy',
+        'x-frame-options',
+        'referrer-policy',
+        'permissions-policy',
+        'x-content-type-options',
+      ])
+        expect(page.get(name), name).toBe(home.get(name));
+      expect(page.get('x-robots-tag')).toBeUndefined();
+    }
+  );
+
+  it('caches only fingerprinted field guide fonts immutably', async () => {
+    const cache = async (file: string) =>
+      (await finalConfigHeaders('/media/field-guide/' + file)).get(
+        'cache-control'
+      );
+    expect(await cache('latin.8a5b5841729c.woff2')).toBe(
+      'public, max-age=31536000, immutable'
+    );
+    expect(await cache('latin.woff2')).toBeUndefined();
+  });
+
   it('keeps Office API responses private, including framework responses', async () => {
     const office = await finalConfigHeaders(
       '/api/v1/workspaces/internal/office/items',

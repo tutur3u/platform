@@ -124,6 +124,8 @@ export function createWebNextConfig({
         pathname.slice(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       ),
       'changelog/[^/]+',
+      // Standalone HTML route handlers are outside the page metadata scan.
+      'home/new',
     ],
     ...offlineConfig,
     // Empty unless WEB_OPENNEXT_FAMILY selects a Cloudflare family build.
@@ -188,6 +190,15 @@ export function createWebNextConfig({
     },
     async headers() {
       return [
+        {
+          source: '/media/field-guide/:font([a-z]+\\.[a-f0-9]{12}\\.woff2)',
+          headers: [
+            {
+              key: 'Cache-Control',
+              value: 'public, max-age=31536000, immutable',
+            },
+          ],
+        },
         {
           source: '/api/v1/workspaces/:wsId/office/:path*',
           headers: privateResponseHeaders,
