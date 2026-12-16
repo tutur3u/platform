@@ -4187,6 +4187,11 @@
     {
       "family": "public-auth",
       "localized": true,
+      "pattern": "/legal/ai-notice"
+    },
+    {
+      "family": "public-auth",
+      "localized": true,
       "pattern": "/legal/changes/full"
     },
     {
@@ -4197,7 +4202,17 @@
     {
       "family": "public-auth",
       "localized": true,
+      "pattern": "/legal/children"
+    },
+    {
+      "family": "public-auth",
+      "localized": true,
       "pattern": "/legal/dpa"
+    },
+    {
+      "family": "public-auth",
+      "localized": true,
+      "pattern": "/legal/personal-data-consent"
     },
     {
       "family": "public-auth",

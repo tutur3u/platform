@@ -440,6 +440,7 @@
                 "pages": [
                   "platform/data-protection-standard",
                   "platform/chat-safety-and-ai-consent",
+                  "platform/legal-consent-gate",
                   "platform/features/product-feedback",
                   "platform/data-protection/inventory",
                   "platform/data-protection/account-deletion",

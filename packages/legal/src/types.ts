@@ -7,7 +7,27 @@ export type LegalDocumentKind =
   | 'sla'
   | 'subprocessors';
 
+const CORE_LEGAL_DOCUMENT_KINDS: readonly string[] = [
+  'privacy',
+  'terms',
+  'dpa',
+  'sla',
+  'subprocessors',
+] satisfies readonly LegalDocumentKind[];
+
+export function isCoreLegalDocumentKind(
+  kind: string
+): kind is LegalDocumentKind {
+  return CORE_LEGAL_DOCUMENT_KINDS.includes(kind);
+}
+
 export type CommunityPolicyKind = 'acceptable-use' | 'community-guidelines';
+
+/** Consent-gate documents; defined with the consent bundle. */
+export type ConsentNoticeKind =
+  | 'personal-data-consent'
+  | 'ai-notice'
+  | 'children-notice';
 
 export type LegalSectionTone =
   | 'purple'
@@ -50,7 +70,7 @@ export interface LegalDocument {
   effectiveDate: string;
   footer: string;
   highlightedWord: string;
-  kind: LegalDocumentKind | CommunityPolicyKind;
+  kind: LegalDocumentKind | CommunityPolicyKind | ConsentNoticeKind;
   locale: LegalLocale;
   publishedDate: string;
   reviewRequired: boolean;

@@ -34,7 +34,9 @@ describe('mobile privacy release separate from the commercial proposal', () => {
         ...upcomingMobilePrivacyRevision,
         sections: current.sections,
       });
-      expect(a.sections.at(-1)).toEqual(liveSection);
+      expect(a.sections.find((item) => item.id === 'privacy-mobile')).toEqual(
+        liveSection
+      );
       expect(a).toMatchSnapshot();
       expect(a.effectiveDate).toBe('2026-11-26');
       expect(a.published).toBe(true);

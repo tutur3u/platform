@@ -333,10 +333,10 @@ describe('upcoming legal changes', () => {
         const effectiveDate =
           kind === 'acceptable-use' || kind === 'community-guidelines'
             ? '2026-02-06'
-            : kind === 'privacy' || kind === 'subprocessors'
-              ? '2026-11-26'
-              : kind === 'terms'
-                ? '2026-11-12'
+            : kind === 'privacy' || kind === 'terms'
+              ? '2026-12-17'
+              : kind === 'subprocessors'
+                ? '2026-11-26'
                 : '2026-08-15';
         expect(page.querySelector('time')?.dateTime).toBe(effectiveDate);
       }

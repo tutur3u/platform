@@ -2,7 +2,13 @@ import { reviseLegalDocument } from './commercial-revisions';
 import { getCommunityPolicy } from './community-policies';
 import { getLegalDocument, LEGAL_DOCUMENTS } from './documents';
 import { mobileRevisionCopy } from './mobile-revision-copy';
-import type { LegalDocument, LegalSection } from './types';
+import type { ConsentNoticeKind, LegalDocument, LegalSection } from './types';
+
+/** Kinds with commercial or mobile revisions; consent notices are versioned separately. */
+export type RevisableLegalKind = Exclude<
+  LegalDocument['kind'],
+  ConsentNoticeKind
+>;
 
 export const upcomingLegalRevision = {
   version: '2026-11-02',
@@ -56,7 +62,7 @@ export type ProposedLegalVersion =
   | typeof upcomingMobilePrivacyRevision.version;
 
 export function getLegalRevision(
-  kind: LegalDocument['kind'],
+  kind: RevisableLegalKind,
   locale: string,
   version?: CommercialProposedVersion
 ): LegalDocument;
@@ -66,12 +72,12 @@ export function getLegalRevision(
   version: typeof upcomingMobilePrivacyRevision.version
 ): MobilePrivacyDocument;
 export function getLegalRevision(
-  kind: LegalDocument['kind'],
+  kind: RevisableLegalKind,
   locale: string,
   version?: ProposedLegalVersion
 ): LegalDocument | MobilePrivacyDocument;
 export function getLegalRevision(
-  kind: LegalDocument['kind'],
+  kind: RevisableLegalKind,
   locale: string,
   version: ProposedLegalVersion = upcomingLegalRevision.version
 ): LegalDocument | MobilePrivacyDocument {

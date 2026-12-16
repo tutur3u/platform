@@ -49,14 +49,14 @@ const hashes = {
 } as const;
 const meetPublicationHashes = {
   en: {
-    privacy: '087b7cf68e837692dfd4ee3ec5bea65b6faff9edd976d91faad7df113a2ab23d',
-    terms: 'ea66220bcf79da35a338f9b2f01deffee031e7dcb82d62042423e73d8d54b038',
+    privacy: 'a17664d3f851069f8036b0997d8f3d7f4c84267e0adb04a3fb5ec5ce2c9f0cae',
+    terms: '0c615b7bda4d616615a75c3860257293d671917c6e717d6031a2176d0cfbead7',
     subprocessors:
       '2d0e2b2edc81b146e2f936094cb4b736d8eec24cbcaf8695d17ed64387ab7277',
   },
   vi: {
-    privacy: 'cf48c4eb8d12f71fc2e5b1cc6cf01f73211564b05e6fac1ca1dfbbbb1a95a24c',
-    terms: '4a854bc70815c268a0b3bfdc7dd1cdf44a3a31debe682776f72fea604283f837',
+    privacy: '92866b504f6b0a16379a8807889080f060b31024e75a54fe2332e5bc4802a4d1',
+    terms: '3c0bbb9bee209e2cac613a689a5df999c9d2b7bb10f743d90b9f44638739a601',
     subprocessors:
       'b8ace31386edeb5bc6a41d3dcdcfc77f8ef65f27595bf32df2e51925f7320073',
   },
@@ -92,10 +92,7 @@ describe('effective legal publications', () => {
       it(`${locale}/${kind} consumes the proposed dated canonical publications`, () => {
         const baseline = LEGAL_DOCUMENTS[locale][kind];
         const document = getLegalDocument(kind, locale);
-        const date =
-          kind === 'privacy' || kind === 'subprocessors'
-            ? '2026-11-26'
-            : '2026-11-12';
+        const date = kind === 'subprocessors' ? '2026-11-26' : '2026-12-17';
         expect(document.effectiveDate).toBe(date);
         expect(document.publishedDate).toBe(date);
         expect(document.version).toBe(date);
@@ -120,7 +117,9 @@ describe('effective legal publications', () => {
               section.id?.startsWith('meet-ai-') ||
               (kind === 'privacy' &&
                 (section.id === 'mail-google-user-data' ||
-                  section.id === 'privacy-mobile')) ||
+                  section.id === 'privacy-mobile' ||
+                  section.id === 'privacy-vietnam-consent')) ||
+              (kind === 'terms' && section.id === 'terms-eligibility') ||
               (kind === 'subprocessors' &&
                 section.id?.startsWith('subprocessors-mobile-'))
           )

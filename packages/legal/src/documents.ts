@@ -1,6 +1,7 @@
 import { proposeCanonicalLegalPublication } from './canonical-publication';
 import { getEffectiveCommunityPolicy } from './effective-community';
 import type { LegalDocument, LegalDocumentKind, LegalLocale } from './types';
+import { isCoreLegalDocumentKind } from './types';
 const EFFECTIVE_DATE = '2026-08-15';
 const PUBLISHED_DATE = '2026-07-27';
 const VERSION = '2026-08-15';
@@ -363,8 +364,7 @@ For each provider, Tuturuuu maintains its purpose, data categories, operating re
 
 function translateDocument(document: LegalDocument): LegalDocument {
   const kind = document.kind;
-  if (kind === 'acceptable-use' || kind === 'community-guidelines')
-    return document;
+  if (!isCoreLegalDocumentKind(kind)) return document;
   const translations: Record<
     LegalDocumentKind,
     Pick<

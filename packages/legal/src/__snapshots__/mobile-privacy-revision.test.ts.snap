@@ -60,7 +60,7 @@ We do not sell personal information or share it for cross-context behavioral adv
     {
       "content": "Depending on location and applicable thresholds or exemptions, individuals may request access, correction, deletion, portability, restriction, objection, withdrawal of consent, or appeal. Rights under Vietnam's Law on Personal Data Protection No. 91/2025/QH15 (effective 1 January 2026) and its implementing rules, the GDPR and UK GDPR, and applicable United States state laws—including California access, correction, deletion, portability, opt-out and non-discrimination rights—apply only to the extent the relevant law governs the processing.
 
-Users should normally contact their workspace administrator first for customer-controlled content. Tuturuuu will assist controllers under the DPA. The Services are not directed to children below the minimum lawful age; administrators and guardians must obtain required consent, and AI features may have higher age restrictions.",
+Users should normally contact their workspace administrator first for customer-controlled content. Tuturuuu will assist controllers under the DPA. You must be 16 or over to create an account yourself. People aged 13 to 15 need the consent of a parent or guardian as well as their own, and people under 13 may only use accounts managed by a school or organisation that has obtained that consent. See the [Children and Guardian Notice](/legal/children).",
       "icon": "scale",
       "id": "privacy-rights",
       "title": "Regional rights, children, and requests",
@@ -104,6 +104,17 @@ Users should normally contact their workspace administrator first for customer-c
       "id": "privacy-mobile",
       "title": "Mobile app",
       "tone": "blue",
+    },
+    {
+      "content": "For people in Vietnam and Vietnamese citizens, Tuturuuu processes personal data under the Law on Personal Data Protection No. 91/2025/QH15 and Decree 356/2025/ND-CP. Tuturuuu relies on your consent, given purpose by purpose in the [Personal Data Processing Consent](/legal/personal-data-consent), and on the other grounds the law allows, such as performing your agreement with Tuturuuu or meeting a legal obligation.
+
+Optional purposes (AI features, product email, usage analytics and improving AI) start unticked and never limit the rest of the service. You can withdraw any consent under **Settings › Privacy › Consents**, and Tuturuuu keeps a record of each choice (document versions, purposes, time and app) without storing your date of birth or raw network identifiers in it.
+
+Using processors outside Vietnam is a cross-border transfer of personal data. Tuturuuu prepares the transfer and processing impact assessments the law requires and notifies the competent authority of a breach within 72 hours where required. See the [AI Use Notice](/legal/ai-notice) for AI providers.",
+      "icon": "scale",
+      "id": "privacy-vietnam-consent",
+      "title": "Vietnam: consent, legal bases and transfers",
+      "tone": "rose",
     },
   ],
   "summaryDescription": "A concise overview of how Tuturuuu handles account, workspace, commerce, integration, and AI data.",
@@ -191,7 +202,7 @@ Chúng tôi không bán thông tin cá nhân hoặc chia sẻ cho quảng cáo h
     {
       "content": "Tùy nơi cư trú, ngưỡng áp dụng và ngoại lệ, cá nhân có thể yêu cầu truy cập, sửa, xóa, chuyển, hạn chế, phản đối, rút đồng ý hoặc khiếu nại. Quyền theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 của Việt Nam (có hiệu lực từ ngày 01/01/2026) và các văn bản hướng dẫn thi hành, GDPR/UK GDPR và luật tiểu bang Hoa Kỳ áp dụng—bao gồm California—chỉ trong phạm vi luật tương ứng điều chỉnh hoạt động xử lý.
 
-Với nội dung do khách hàng kiểm soát, người dùng thường nên liên hệ quản trị viên trước. Tuturuuu hỗ trợ bên kiểm soát theo DPA. Dịch vụ không hướng tới trẻ dưới độ tuổi hợp pháp tối thiểu; quản trị viên và người giám hộ phải có đồng ý cần thiết, và tính năng AI có thể yêu cầu độ tuổi cao hơn.",
+Với nội dung do khách hàng kiểm soát, người dùng thường nên liên hệ quản trị viên trước. Tuturuuu hỗ trợ bên kiểm soát theo DPA. Bạn phải từ đủ 16 tuổi để tự tạo tài khoản. Người từ 13 đến dưới 16 tuổi cần sự đồng ý của cha mẹ hoặc người giám hộ cùng với sự đồng ý của chính mình; người dưới 13 tuổi chỉ được dùng tài khoản do nhà trường hoặc tổ chức quản lý khi tổ chức đó đã có sự đồng ý này. Xem [Thông báo dành cho trẻ em và cha mẹ, người giám hộ](/vi/legal/children).",
       "icon": "scale",
       "id": "privacy-rights",
       "title": "Quyền theo khu vực, trẻ em và yêu cầu",
@@ -235,6 +246,17 @@ Với nội dung do khách hàng kiểm soát, người dùng thường nên li�
       "id": "privacy-mobile",
       "title": "Ứng dụng di động",
       "tone": "blue",
+    },
+    {
+      "content": "Với người ở Việt Nam và công dân Việt Nam, Tuturuuu xử lý dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP. Tuturuuu dựa trên sự đồng ý của bạn, được đưa ra theo từng mục đích tại [Văn bản đồng ý xử lý dữ liệu cá nhân](/vi/legal/personal-data-consent), và các căn cứ khác pháp luật cho phép như thực hiện thỏa thuận giữa bạn và Tuturuuu hoặc thực hiện nghĩa vụ pháp lý.
+
+Các mục đích không bắt buộc (tính năng AI, email sản phẩm, phân tích sử dụng và cải thiện AI) không được đánh dấu sẵn và không bao giờ hạn chế phần còn lại của dịch vụ. Bạn có thể rút lại bất kỳ sự đồng ý nào tại **Cài đặt › Quyền riêng tư › Đồng ý**, và Tuturuuu lưu bản ghi cho từng lựa chọn (phiên bản văn bản, mục đích, thời điểm và ứng dụng) mà không lưu ngày sinh hay mã định danh mạng gốc của bạn trong đó.
+
+Việc sử dụng bên xử lý ngoài Việt Nam là chuyển dữ liệu cá nhân ra nước ngoài. Tuturuuu lập hồ sơ đánh giá tác động chuyển dữ liệu và xử lý dữ liệu theo quy định, và thông báo vi phạm cho cơ quan có thẩm quyền trong vòng 72 giờ khi pháp luật yêu cầu. Xem [Thông báo về sử dụng AI](/vi/legal/ai-notice) đối với nhà cung cấp AI.",
+      "icon": "scale",
+      "id": "privacy-vietnam-consent",
+      "title": "Việt Nam: sự đồng ý, căn cứ pháp lý và chuyển dữ liệu",
+      "tone": "rose",
     },
   ],
   "summaryDescription": "Tổng quan về cách Tuturuuu xử lý dữ liệu tài khoản, không gian làm việc, thương mại, tích hợp và AI.",

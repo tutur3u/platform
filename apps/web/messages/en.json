@@ -11833,13 +11833,25 @@
       "description": "Bring team tasks, calendars, documents, and business tools together in one open-source workspace. Plan and collaborate with AI assistance from Mira.",
       "title": "All-in-One Workspace for Teams"
     },
+    "legal_ai_notice": {
+      "description": "How Tuturuuu uses artificial intelligence, which providers process AI requests, and your choices.",
+      "title": "AI Use Notice"
+    },
     "legal_changes": {
       "description": "Proposed — not yet in effect",
       "title": "Upcoming changes"
     },
+    "legal_children_notice": {
+      "description": "Age rules, guardian consent and protections for young people on Tuturuuu.",
+      "title": "Children and Guardian Notice"
+    },
     "legal_dpa": {
       "description": "Read the Tuturuuu data processing addendum and the responsibilities that apply when processing personal data.",
       "title": "Data Processing Addendum"
+    },
+    "legal_personal_data_consent": {
+      "description": "What you agree to when you create a Tuturuuu account, purpose by purpose, and how to withdraw.",
+      "title": "Personal Data Processing Consent"
     },
     "legal_sla": {
       "description": "Review the Tuturuuu service level agreement for service availability, support, and applicable commitments.",

@@ -1,8 +1,12 @@
-import { getLegalRevision, type ProposedLegalVersion } from './revisions';
+import {
+  getLegalRevision,
+  type ProposedLegalVersion,
+  type RevisableLegalKind,
+} from './revisions';
 import type { LegalDocument } from './types';
 
 export function getProposedLegalDocument(
-  kind: LegalDocument['kind'],
+  kind: RevisableLegalKind,
   locale: string,
   version?: ProposedLegalVersion
 ): Omit<LegalDocument, 'effectiveDate'> {

@@ -1,8 +1,9 @@
-import type {
-  LegalDocument,
-  LegalDocumentKind,
-  LegalLocale,
-  LegalSection,
+import {
+  isCoreLegalDocumentKind,
+  type LegalDocument,
+  type LegalDocumentKind,
+  type LegalLocale,
+  type LegalSection,
 } from './types';
 
 const content: Record<
@@ -145,8 +146,7 @@ Cloudflare có thể hỗ trợ chạy ứng dụng, trạng thái cộng tác b
 
 export function reviseLegalDocument(document: LegalDocument): LegalDocument {
   const kind = document.kind;
-  if (kind === 'acceptable-use' || kind === 'community-guidelines')
-    return document;
+  if (!isCoreLegalDocumentKind(kind)) return document;
   const additions = content[document.locale][kind];
   const sections = document.sections
     .filter(

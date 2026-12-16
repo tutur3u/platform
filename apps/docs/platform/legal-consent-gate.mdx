@@ -1,0 +1,116 @@
+---
+title: "Account legal consent and minimum age"
+description: "Minimum age, per-purpose consent, the published consent documents, the legal basis for each processing purpose, and what counsel must confirm."
+updatedAt: "2026-12-17"
+audience: developers
+---
+
+## Decision
+
+Decision (2026-12-17). Every Tuturuuu account accepts the current legal documents and records its choices purpose by purpose, Vietnam law first. This page records the rule, the legal basis behind each purpose and the items that need confirmation by a licensed Vietnamese lawyer. It is not legal advice, and the documents stay marked `reviewRequired` until counsel signs off.
+
+**Scope:** account creation and the next sign-in after a material document change, across Web, every satellite behind Tuturuuu Auth (including the `tuturuuu.com/<app>` apex mounts) and the mobile app.
+
+**Intentional exceptions:**
+
+- EduFest booth flows and Worlds guest sessions are out of scope; their URLs and flows are frozen. The minor-guest gap is listed for counsel below.
+- QA and fleet synthetic accounts are not data subjects; their provisioner records a synthetic consent instead of facing the gate.
+
+## Minimum age
+
+| Age | Rule |
+|---|---|
+| 16 and over | Self sign-up. |
+| 13 to 15 | Needs a parent or guardian's consent as well as the child's own (guardian confirms by an emailed link). Until that flow ships, self sign-up is refused and nothing is stored beyond the refusal. |
+| Under 13 | Only accounts managed by a school or organisation that attests guardian consent. |
+
+- The gate asks for a date of birth with no suggested value, derives the band, and stores **only the band and the check time**, never the date. `user_private_details.birthday` is not used for this.
+- 16 and 17-year-olds get protective defaults: optional purposes start off and "Improving AI" is never offered.
+- No identity documents or biometrics are used; that would be disproportionate and would itself create sensitive data.
+
+Why 16: Vietnam treats under-16s as children (Law on Children 2016 Art. 1). Decree 330/2026/ND-CP Art. 60.1 fines failure to verify age and processing a child's data (from age 7) without consent from both the child and a parent or guardian. Sixteen also meets the strictest GDPR Art. 8 states, while COPPA (13), Australia's Children's Online Privacy Code (15) and Singapore PDPC guidance (13) are lower.
+
+## Purposes
+
+Defined in `packages/legal/src/consent/purposes.ts`. Ids are stored in consent records and are never renamed or reused.
+
+| Id | Required | Linked document |
+|---|---|---|
+| `terms_and_legal_obligations` | Yes | Terms of Service, Privacy Policy |
+| `core_service` | Yes | Personal Data Processing Consent (includes transfer to infrastructure processors) |
+| `ai_processing` | No | AI Use Notice |
+| `product_email` | No | Personal Data Processing Consent |
+| `product_analytics` | No | Personal Data Processing Consent |
+| `ai_improvement` | No, 18+ only | AI Use Notice |
+
+- Optional purposes start unticked and never block sign-up. Law 91/2025/QH15 Art. 9 requires consent per purpose, and Consumer Protection Law 2023 Art. 25 forbids making unrelated data collection a condition of the contract.
+- AI is deliberately not part of `core_service`, so AI features stay gated on their own consent.
+
+## Published documents
+
+All five documents are bilingual (EN/VI), carry a version and effective date, and are served from stable URLs (`/vi/...` for Vietnamese).
+
+| Document | Path | Source |
+|---|---|---|
+| Terms of Service | `/terms` | `packages/legal/src/documents.ts` + dated revisions |
+| Privacy Policy | `/privacy` | same |
+| Personal Data Processing Consent (Văn bản đồng ý xử lý dữ liệu cá nhân) | `/legal/personal-data-consent` | `packages/legal/src/consent/document-personal-data-consent.ts` |
+| AI Use Notice | `/legal/ai-notice` | `packages/legal/src/consent/document-ai-notice.ts` |
+| Children and Guardian Notice | `/legal/children` | `packages/legal/src/consent/document-children-notice.ts` |
+
+- The 2026-12-17 revision (`packages/legal/src/consent/revision-2026-12-17.ts`) adds the minimum age, electronic acceptance and the Vietnam legal-basis and transfer section to the Terms and Privacy Policy.
+- `LEGAL_CONSENT_BUNDLE_VERSION` names the whole set. `LEGAL_CONSENT_MATERIAL_VERSION` changes only for a material change, and only a material change asks existing users to consent again.
+
+## Legal basis by processing purpose
+
+Vietnam's Law 91/2025 Art. 19.1 allows processing without consent only for emergencies, security, state functions, performing an agreement with the data subject, or another law; there is no legitimate-interest basis.
+
+| Processing | Basis | Open gap |
+|---|---|---|
+| Account, sign-in, MFA, sessions | Agreement (Terms) | Acceptance and age are recorded only once the gate ships. |
+| Security and abuse logs (raw IP and user agent) | Legal obligation (Cybersecurity Law 116/2025, Decree 333/2026) and agreement | The retention job in the [data protection standard](/platform/data-protection-standard) is not built. |
+| Workspace content | Agreement; Tuturuuu processes for the workspace administrator | None |
+| Meet recording and transcription (Google Gemini) | Each participant's consent (`meet_ai_consents`) and agreement | Cross-border transfer; a voiceprint used to identify someone would be biometric (sensitive). |
+| Mira and other AI features | `ai_processing` consent | Browser sessions are exempt from the AI consent gate until the gate rollout covers them. |
+| Improving AI with user content | `ai_improvement` consent, 18+ | None |
+| Payments (Polar, SePay, Apple and Google in-app purchase) | Agreement and legal obligation (tax and accounting) | Cross-border transfer. |
+| Product analytics | `product_analytics` consent | Decree 356 Art. 4.1(l) may class online-behaviour tracking as sensitive data. |
+| Product and marketing email | `product_email` consent (Decree 91/2020 Art. 11 requires opt-in) | None |
+| Push notifications | Agreement plus the operating-system permission | None |
+| EduFest and Worlds guests | Not covered by the gate | Likely minors with no age check or guardian consent. |
+
+Using any processor outside Vietnam is a cross-border transfer (Law 91/2025 Art. 20.1(c)), so every processor in the registry needs the transfer impact assessment.
+
+## Legal review handover
+
+A licensed Vietnamese lawyer should confirm these items before final publication. The documents are live as the best compliant version meanwhile.
+
+1. The wording of all five documents in Vietnamese, including the consumer-favourable language clause and the "material change" re-acceptance promise.
+2. Whether marking `core_service` as consent is right, or whether it should rest on performing the agreement (Law 91/2025 Art. 19.1) with notice only.
+3. The age policy, including whether the Cybersecurity Law 116/2025 Art. 16.2 rule (a parent registers an under-16's account for value-added cyberspace services) applies to Tuturuuu.
+4. Transfer and processing impact assessments (Law 91/2025 Arts. 20–21, Decree 356). Nothing in the repo shows a filing. Confirm whether the small-enterprise relief (Law Art. 38, Decree 356 Art. 41) also covers the transfer assessment; read literally, it does not.
+5. Whether Decree 356 Arts. 21–27 (licensing of personal-data processing services, including AI processing for others) apply.
+6. Whether Decree 333/2026 Art. 19 requires storing users' personal information, account and login-IP records in Vietnam, and whether a copy may stay abroad.
+7. Whether usage analytics counts as sensitive data under Decree 356 Art. 4.1(l).
+8. Whether consent evidence must outlive account erasure; it currently cascades with the account.
+9. Product claims in the AI Use Notice that need engineering confirmation: machine-readable marking of AI images, audio and video (AI Law 134/2025 Art. 11), workspace-level AI switch-off, and that no consequential decision is made by AI alone. Also whether any education feature is high-risk AI under Decision 33/2026 (auto-grading, ranking or monitoring learners).
+10. EU and UK representatives (GDPR and UK GDPR Art. 27) and transfer clauses for US processors while the EU-US Data Privacy Framework appeal (C-703/25 P) is pending.
+11. EduFest and Worlds guest flows for minors.
+
+## Sources
+
+- Law 91/2025/QH15, unofficial English text: https://static3.luatvietnam.vn/uploaded/vietlawfile/2025/7/91_2025_qh15_incom_110725173542.pdf
+- Decree 356/2025/ND-CP: https://luatvietnam.vn/dan-su/nghi-dinh-356-2025-nd-cp-quy-dinh-chi-tiet-luat-bao-ve-du-lieu-ca-nhan-422896-d1.html
+- Decree 330/2026/ND-CP summaries: https://www.tilleke.com/insights/vietnam-issues-cybersecurity-and-personal-data-protection-sanctions-decree/13/ and https://gvlawyers.com.vn/wp-content/uploads/2026/08/VN_Legal-alert_-PDP-under-Decree-No.-330.2026-1.pdf
+- FPF brief on Vietnam's 2026 regime: https://fpf.org/wp-content/uploads/2026/01/January-2026-FPF-Issue-Brief-Making-Sense-of-Vietnams-Latest-Data-Protection-and-Governance-Regime-1.pdf
+- Decree 333/2026/ND-CP (Cybersecurity Law 116/2025): https://congbaocdn.chinhphu.vn/180507251028987904/2026/9/4/470335-1787890927_v1_1788486330_signed.pdf
+- Law on Children 2016 Art. 1: https://hethongphapluat.com/luat-tre-em-2016/dieu-1
+- Consumer Protection registration list (Circular 42/2025): https://moit.gov.vn/tin-tuc/bo-cong-thuong-ban-hanh-thong-tu-ban-hanh-danh-muc-san-pham-hang-hoa-dich-vu-phai-dang-ky-hop-dong-theo-mau-dieu-kien-gi.html
+- EDPB consent guidelines 05/2020: https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_202005_consent_en.pdf
+- COPPA amended rule: https://www.federalregister.gov/documents/2025/04/22/2025-05904/childrens-online-privacy-protection-rule
+- Singapore PDPC children's guidelines: https://www.pdpc.gov.sg/-/media/files/pdpc/pdf-files/advisory-guidelines/advisory-guidelines-on-the-pdpa-for-children's-personal-data-in-the-digital-environment_mar24.pdf
+
+## Regression coverage
+
+- `packages/legal/src/consent/consent.test.ts`: age thresholds (including 29 February and the Vietnam calendar date), required and optional purposes, the under-18 limit on "Improving AI", that the date of birth never appears in a result, both locales for every bundle document, and that the live Terms and Privacy Policy no longer cite Decree 13/2023.
+- `packages/legal/src/legal-revisions.test.ts` pins the published Terms and Privacy content hashes.
