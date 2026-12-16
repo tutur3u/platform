@@ -3517,26 +3517,6 @@
       },
       "digest": "aba608d10a2c0b039da23ae11403319a8b3a87683a73ff47a572db78dd6de8fe"
     },
-    "scripts/ci/satellite-upload-gate-ack-mutations.mjs": {
-      "gap": "deployment-source-compatibility",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/559609f5fe3dee2c818064a81917365ef2de0879",
-        "reason": "ADMITTED GAP: mutation fixture for the upload-gate acknowledgement sets the Cloudflare API value last_deployed_from=wrangler to prove the acknowledgement refuses non-API provenance. Fixture data, not a CLI invocation."
-      },
-      "lines": 1,
-      "uses": 1,
-      "digest": "e11fe68d5ade794e124f04f221c9eefd6fa37ffc92354a8d10fe930f94ee2956"
-    },
-    "scripts/ci/satellite-upload-gate-ack.test.mjs": {
-      "gap": "deployment-source-compatibility",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/fe0432a9ec6e7a247a00d176c166c0b34804f2d9",
-        "reason": "ADMITTED GAP: the acknowledgement test enumerates the Cloudflare API last_deployed_from values (dash, wrangler, cf_cli, API) to prove only the pre-fix API upload is acknowledged. Fixture data, not a CLI invocation."
-      },
-      "lines": 1,
-      "uses": 1,
-      "digest": "2e04c6f9416534a8360a00889d5e1658f89ca52151958fea2123b6b6d4b41063"
-    },
     "scripts/ci/satellite-upload-gate.test.mjs": {
       "gap": "deployment-source-compatibility",
       "admitted": {
