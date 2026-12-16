@@ -3517,6 +3517,16 @@
       },
       "digest": "aba608d10a2c0b039da23ae11403319a8b3a87683a73ff47a572db78dd6de8fe"
     },
+    "scripts/ci/satellite-upload-gate-assets.mjs": {
+      "gap": "deployment-source-compatibility",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/d15ce12dbb19aabf3862a94465abbfbb11eea911",
+        "reason": "ADMITTED GAP (IRI-804 D): the upload-gate asset module (added in the cited commit) reads the single-asset-uploads claim that the pinned cf 1.0.0 CLI sets in its asset-session JWT, to size the asset POST budget the way cf uploads. A JWT claim name, not a CLI invocation."
+      },
+      "lines": 1,
+      "uses": 1,
+      "digest": "e07ecb43131a57962f49118c83b4df2161ff5bcd5ca84adb8676596c912bf605"
+    },
     "scripts/ci/satellite-upload-gate.test.mjs": {
       "gap": "deployment-source-compatibility",
       "admitted": {
