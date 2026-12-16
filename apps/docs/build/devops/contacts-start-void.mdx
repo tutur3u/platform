@@ -30,8 +30,11 @@ process.
 The apex mount consumes the central session with request-local authorization.
 The bridge limits mounted cookies to the locale and shared access identity,
 strips provider refresh tokens, and scopes locale writes to `/contacts`. App
-session mint and refresh endpoints return 409 on the mount. The native runtime
-keeps build identity behind the existing Contacts API guard.
+session mint and refresh endpoints return 409 on the mount. `GET` and `HEAD`
+`/api/build-info` are public: the proxy strips cookies and `Authorization`,
+skips the session refresh and keeps the API abuse guard. The response carries
+only `appName`, `commitHash`, `shortCommitHash` and `builtAt`; the roadmap and
+the publisher readback use it to confirm the serving commit.
 
 ## Build and artifact
 
@@ -97,7 +100,7 @@ workspace permissions as a negative control. Capture the source SHA and
 
 | Surface | Check |
 | --- | --- |
-| Session | Sign in through Web, reload a deep link, check session refresh and the required MFA path. On the apex, reuse the Web session and inspect responses for app-session or Supabase cookie writes. Read the exact SHA from the guarded `/api/build-info`. |
+| Session | Sign in through Web, reload a deep link, check session refresh and the required MFA path. On the apex, reuse the Web session and inspect responses for app-session or Supabase cookie writes. Read the exact SHA from the public `/api/build-info`. |
 | Locale | Open each primary page in EN and VI, reload it, and verify titles, navigation and browser hydration. Explicit locale paths retain the query on the canonical redirect. |
 | Tutoring | Open `/[wsId]/users/tutoring`, load the seeded sessions, open the fixture session and verify permission-gated controls. Confirm a member without tutoring access cannot read the same workspace data. |
 | Billing | Open the fixture contact's Billing & Growth tab in `/[wsId]/users/database/[userId]`. Check the Web-owned read through both ingress paths and the redirect from `/[wsId]/billing` to the Web billing page. |

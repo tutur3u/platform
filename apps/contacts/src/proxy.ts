@@ -20,6 +20,7 @@ import {
   OUTSIDE_APP_LOCATION_HEADER,
   prefixBase,
 } from '@tuturuuu/start-bridge/base-path';
+import { isPublicBuildInfoRequest } from '@tuturuuu/utils/build-info-route';
 import {
   guardApiProxyRequest,
   hasAuthenticatedBearerToken,
@@ -234,9 +235,17 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     const isLocalAuthApi = request.nextUrl.pathname.startsWith(
       LOCAL_AUTH_API_PREFIX
     );
+    // The public build stamp carries no ambient identity and skips refresh.
+    const isBuildInfoRead = isPublicBuildInfoRequest(request);
+    if (isBuildInfoRead) {
+      for (const cookie of request.cookies.getAll())
+        request.cookies.delete(cookie.name);
+      request.headers.delete('cookie');
+      request.headers.delete('authorization');
+    }
     const hasBearerApiSession = hasAuthenticatedBearerToken(request.headers);
     const appSessionRefresh =
-      isLocalAuthApi || hasBearerApiSession
+      isLocalAuthApi || isBuildInfoRead || hasBearerApiSession
         ? null
         : await refreshAppSessionForRequest(request, {
             sessionMode: 'supabase-first',
@@ -313,6 +322,10 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
         clearSupabaseAuthCookies(request, response)
       );
     }
+
+    // Forward the stripped headers: Next ignores in-place request edits.
+    if (isBuildInfoRead)
+      return NextResponse.next({ request: { headers: request.headers } });
 
     return (
       appSessionRefresh?.response ??

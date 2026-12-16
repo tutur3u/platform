@@ -154,7 +154,7 @@ test(
         ).on('error', reject);
       });
       response.resume();
-      assert.equal(response.statusCode, 401, host);
+      assert.equal(response.statusCode, 200, host);
       assert.equal(
         response.rawHeaders.filter(
           (name, index) =>
@@ -190,16 +190,34 @@ test(
 
     for (const { host, base } of profiles) {
       const path = `${base}/api/build-info`;
-      assert.equal((await call(path, host)).status, 401);
-      const build = await call(path, host, { headers: signedHeaders() });
-      assert.equal(
-        build.status,
-        200,
-        JSON.stringify({ host, body: build.body, egress })
-      );
-      const info = JSON.parse(build.body);
-      assert.equal(info.appName, 'contacts', host);
-      assert.equal(info.commitHash, source, host);
+      for (const init of [undefined, { headers: signedHeaders() }]) {
+        const build = await call(path, host, init);
+        assert.equal(
+          build.status,
+          200,
+          JSON.stringify({ host, body: build.body, egress })
+        );
+        assert.equal(build.headers['set-cookie'], undefined, host);
+        const info = JSON.parse(build.body);
+        assert.deepEqual(
+          Object.keys(info).sort(),
+          ['appName', 'builtAt', 'commitHash', 'shortCommitHash'],
+          host
+        );
+        assert.equal(info.appName, 'contacts', host);
+        assert.equal(info.commitHash, source, host);
+      }
+      const head = await call(path, host, { method: 'HEAD' });
+      assert.equal(head.status, 200, host);
+      assert.equal(head.body, '', host);
+      for (const [suffix, method] of [
+        ['/api/build-info', 'POST'],
+        ['/api/build-info/extra', 'GET'],
+        ['/api/build-information', 'GET'],
+      ]) {
+        const denied = await call(`${base}${suffix}`, host, { method });
+        assert.equal(denied.status, 401, `${host} ${method} ${suffix}`);
+      }
 
       const ambiguous = await call(
         `${base}//foreign-host/${workspace}/billing`,

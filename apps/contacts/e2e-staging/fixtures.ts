@@ -78,13 +78,11 @@ export async function identity(page: Page) {
     .object({
       commitHash: z.string(),
       appName: z.string(),
-      environment: z.string(),
     })
     .parse(await readJson(page, '/api/build-info'));
   expect(info).toMatchObject({
     commitHash: config.sha,
     appName: 'contacts',
-    environment: 'staging',
   });
 }
 export async function visit(page: Page, path: string) {

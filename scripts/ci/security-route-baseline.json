@@ -1076,10 +1076,6 @@
     "digest": "2afa02e60f4457110c7310dd358d19e8d6abd9a53c1a428c78db21f5316a55da"
   },
   {
-    "file": "apps/contacts/src/app/api/build-info/route.ts",
-    "digest": "44653e08cec2b6019a73dd4a4c26f27dc2ff4f37a80dc1a5f3df21f6723dcde8"
-  },
-  {
     "file": "apps/contacts/src/app/api/v1/notifications/[id]/metadata/route.ts",
     "digest": "3580def120d8f45daeaf1f138d60c29dad5f8803132bd50eb9d276f457ed8e35"
   },

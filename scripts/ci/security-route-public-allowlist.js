@@ -13,6 +13,15 @@ const REVIEWED_PUBLIC_ROUTES = {
       'Public deploy probe via createPublicBuildInfoHandler; reads no session.',
     returns: 'App name, commit hash and build time only.',
   },
+  'apps/contacts/src/app/api/build-info/route.ts': {
+    digest: '863f559e071d311ddeb889f60160dffcac1ef85c833782b7f80b16b74da9ea96',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason: 'Public build stamp via createPublicBuildInfoHandler.',
+    returns: 'App name, commit hash, short commit hash and build time.',
+  },
   'apps/docs-app/src/app/api/auth/refresh-app-session/route.ts': {
     digest: 'ba5102fd875bae15c290d3b2a756063940ca14f81e102b33e1fada8fc05a0d43',
     also: {
