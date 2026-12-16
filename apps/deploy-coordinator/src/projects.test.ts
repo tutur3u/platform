@@ -130,7 +130,10 @@ describe('project catalog', () => {
         ) {
           if (project.mainDispatchOnly)
             expect([
+              'coordination',
+              'cron-control',
               'desktop-beta',
+              'devbox-control',
               'drive',
               'finance',
               'mobile-android',

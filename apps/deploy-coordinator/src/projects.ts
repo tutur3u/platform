@@ -181,8 +181,25 @@ const mainDispatchWorker = (
   };
 };
 
-const controlWorker = (id: string): ProjectEntry =>
-  mainDispatchWorker(id, `${id}-cloudflare.yaml`, `${id}-production`);
+// Control Workers publish only from an exact main or release-tag release
+// dispatch of their own workflow, in their own production environment.
+const controlWorker = (id: string): ProjectEntry => ({
+  id,
+  provider: 'cloudflare',
+  mainDispatchOnly: true,
+  workflows: {
+    production: [
+      {
+        reusable: `${id}-cloudflare.yaml`,
+        caller: `${id}-cloudflare.yaml`,
+        deploymentEnvironment: `${id}-production`,
+        allowMainDispatch: true,
+      },
+    ],
+    staging: [],
+    preview: [],
+  },
+});
 
 // Staging is listed only where a workflow publishes it and the token's `sha`
 // is the published commit. `wave1-web-staging.yaml` publishes a dispatched

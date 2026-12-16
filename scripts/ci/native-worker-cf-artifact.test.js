@@ -43,19 +43,75 @@ for (const { app, runtimeEnv } of WORKERS) {
       'qualification must not prepare a legacy publication profile'
     );
 
-    const deploys = (ref, release, mode, event_name = 'workflow_dispatch') =>
+    const deploys = (
+      ref,
+      release,
+      mode,
+      event_name = 'workflow_dispatch',
+      reachability = 'success'
+    ) =>
       evaluateExpression(workflow.jobs.deploy.if, {
-        github: { ref: `refs/heads/${ref}`, event_name },
+        github: { ref, event_name },
         inputs: { release },
-        needs: { validate: { result: 'success' } },
+        needs: {
+          validate: { result: 'success' },
+          'verify-main-reachability': { result: reachability },
+        },
         vars: { DEPLOY_COORDINATOR_MODE: mode },
       });
-    assert.equal(deploys('production', false, 'observe'), true);
-    assert.equal(deploys('production', true, 'enforce'), false);
-    assert.equal(deploys('main', true, 'enforce'), true);
-    assert.equal(deploys('main', true, 'observe'), false);
-    assert.equal(deploys('main', false, 'enforce'), false);
-    assert.equal(deploys('main', true, 'enforce', 'push'), false);
+    assert.equal(deploys('refs/heads/main', true, 'enforce'), true);
+    assert.equal(deploys('refs/heads/main', true, 'observe'), false);
+    assert.equal(deploys('refs/heads/main', false, 'enforce'), false);
+    assert.equal(deploys('refs/heads/main', true, 'enforce', 'push'), false);
+    // The production planner's calls never publish, and the reachability gate
+    // must pass before a main or release-tag dispatch deploys.
+    assert.equal(deploys('refs/heads/production', false, 'observe'), false);
+    assert.equal(deploys('refs/heads/production', true, 'enforce'), false);
+    assert.equal(
+      deploys(
+        'refs/heads/main',
+        true,
+        'enforce',
+        'workflow_dispatch',
+        'failure'
+      ),
+      false
+    );
+    assert.equal(
+      deploys('refs/tags/release/x/0123456789ab', true, 'enforce'),
+      true
+    );
+    assert.equal(
+      deploys(
+        'refs/heads/main',
+        true,
+        'enforce',
+        'workflow_dispatch',
+        'skipped'
+      ),
+      false
+    );
+    assert.equal(deploys('refs/tags/v1.0.0', true, 'enforce'), false);
+    // The gate checks this app's own release tags, and runs only for a
+    // release dispatch.
+    const gate = workflow.jobs['verify-main-reachability'];
+    assert.equal(gate.env.EXPECTED_SCOPE, app);
+    const gates = (event_name, release) =>
+      evaluateExpression(gate.if, {
+        github: {
+          event_name,
+          event: { pull_request: { labels: [{ name: 'ready-for-ci' }] } },
+        },
+        inputs: { release },
+        needs: { 'affected-gate': { result: 'skipped' } },
+      });
+    assert.equal(gates('workflow_dispatch', true), true);
+    for (const [event, release] of [
+      ['workflow_dispatch', false],
+      ['push', undefined],
+      ['pull_request', undefined],
+    ])
+      assert.equal(gates(event, release), false, event);
     const deployment = workflow.jobs.deploy.steps;
     const download = deployment.findIndex((step) =>
       step.uses?.startsWith('actions/download-artifact@')

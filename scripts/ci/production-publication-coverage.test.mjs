@@ -25,8 +25,9 @@ import {
   mainFollowEnabled,
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
-import { productionPublicationHold } from './production-publication-policy.ts';
+import { findMainFollowTarget } from '../../apps/deploy-coordinator/src/main-follow-targets.ts';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
+import { productionPublicationHold } from './production-publication-policy.ts';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -392,12 +393,26 @@ test('only the main-follow driver and the serving Workers give an app a route', 
       !Object.hasOwn(CATALOG_BY_APP, app) &&
       !Object.hasOwn(SERVING_WORKERS, app)
   );
-  for (const app of ['meet', 'coordination', 'cron-control', 'devbox-control'])
-    assert.ok(
-      unreleased.some((entry) => entry.app === app),
-      app
-    );
+  assert.ok(unreleased.some((entry) => entry.app === 'meet'));
   for (const { app, route } of unreleased) assert.equal(route, null, app);
+});
+
+test('a catalog app the main-follow driver never enqueues has no route', (t) => {
+  // The control Workers are catalog targets, but only the enqueue list
+  // decides which apps the driver dispatches.
+  const coverage = productionPublicationCoverage(
+    fixtureRoot(t, { driver: true }),
+    ['coordination', 'cron-control', 'devbox-control'],
+    {}
+  );
+  for (const { app, route, gaps } of coverage) {
+    assert.ok(Object.hasOwn(CATALOG_BY_APP, app), app);
+    assert.equal(route, null, app);
+    assert.ok(
+      gaps.includes('the main-follow driver never enqueues it'),
+      `${app}: ${gaps.join('; ')}`
+    );
+  }
 });
 
 test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {
@@ -424,4 +439,29 @@ test('the main-follow driver stays disabled while it would publish an exempt app
     false,
     `the driver would publish exempt apps: ${exposed.join(', ')}`
   );
+});
+
+test('the deploy coordinator is held from main-follow because it publishes itself', (t) => {
+  // Self-publication names the deployment and version it replaces, which no
+  // automatic dispatch can supply, so it carries a permanent exemption.
+  const target = findMainFollowTarget('deploy-coordinator');
+  assert.equal(target?.autoDispatch, false);
+  assert.match(
+    target.holdReason,
+    /previous_deployment_id and previous_version_id/
+  );
+  assert.equal(Object.hasOwn(CATALOG_BY_APP, 'deploy-coordinator'), false);
+  const workflow = readFileSync(
+    join(rootDir, '.github/workflows/deploy-coordinator-cloudflare.yaml'),
+    'utf8'
+  );
+  for (const name of ['previous_deployment_id', 'previous_version_id'])
+    assert.match(workflow, new RegExp(`^      ${name}:$`, 'm'), name);
+  assert.ok(productionPublicationExemptions['deploy-coordinator']);
+  const [coverage] = productionPublicationCoverage(
+    fixtureRoot(t, { driver: true }),
+    ['deploy-coordinator'],
+    {}
+  );
+  assert.equal(coverage.route, null);
 });

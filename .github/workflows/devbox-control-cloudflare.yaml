@@ -177,9 +177,88 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           include-hidden-files: true
+  verify-main-reachability:
+    name: Verify main reachability
+    runs-on: ubuntu-latest
+    # Release dispatches only: it refuses every ref except main and a
+    # release tag scoped to this app, before deploy enters the environment.
+    needs: affected-gate
+    if: (!cancelled() && github.event_name == 'workflow_dispatch' && inputs.release == true && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SCOPE: devbox-control
+      EXPECTED_SOURCE: ${{ inputs.source_sha || '' }}
+    steps:
+      - name: Verify commit is reachable from protected ref
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const repo = process.env.GITHUB_REPOSITORY;
+          const ref = process.env.GITHUB_REF || '';
+          const targetSha = process.env.GITHUB_SHA || '';
+          const eventName = process.env.GITHUB_EVENT_NAME || '';
+          const expectedScope = process.env.EXPECTED_SCOPE || '';
+          const expectedSource = process.env.EXPECTED_SOURCE || '';
+          const token = process.env.GH_TOKEN || '';
+          const SHA = /^[a-f0-9]{40}$/u;
+          const TAG_PREFIX = 'refs/tags/release/';
+          const TAG = /^refs\/tags\/release\/([a-z0-9][a-z0-9-]{0,63})\/([a-f0-9]{12})$/u;
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
+          if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
+          if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
+          if (expectedSource && expectedSource !== targetSha) fail('Requested source SHA differs from GITHUB_SHA');
+          if (!token) fail('Missing GITHUB_TOKEN');
+          const api = async (path) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+              headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'tuturuuu-release-gate' },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) fail(`GitHub API ${path} returned ${res.status}`);
+            return res.json();
+          };
+          const requireAncestor = async (TARGET_SHA) => {
+            const refData = await api('git/ref/heads/main');
+            const main_sha = refData?.object?.sha || '';
+            if (refData?.ref !== 'refs/heads/main' || !SHA.test(main_sha)) fail('Cannot read refs/heads/main');
+            if (TARGET_SHA === main_sha) return;
+            const cmp = await api(`compare/${TARGET_SHA}...${main_sha}?per_page=1&page=2`);
+            if (cmp?.status !== 'ahead' || cmp?.behind_by !== 0 || cmp?.base_commit?.sha !== TARGET_SHA || cmp?.merge_base_commit?.sha !== TARGET_SHA) {
+              fail(`${TARGET_SHA} is not reachable from refs/heads/main (status=${cmp?.status}, behind=${cmp?.behind_by})`);
+            }
+          };
+          if (ref === 'refs/heads/main') {
+            await requireAncestor(targetSha);
+          } else if (ref.startsWith(TAG_PREFIX)) {
+            const m = TAG.exec(ref);
+            if (!m || eventName !== 'workflow_dispatch') fail(`Disallowed release ref: ${ref} (${eventName})`);
+            const [, scope, sha12] = m;
+            if (!targetSha.startsWith(sha12)) fail(`Tag SHA prefix ${sha12} does not match ${targetSha}`);
+            if (!expectedScope || expectedScope === 'all') fail('Release tag dispatch requires a concrete app');
+            if (scope !== expectedScope) fail(`Tag scope ${scope} does not match ${expectedScope}`);
+            const tagRef = await api(`git/ref/tags/release/${scope}/${sha12}`);
+            if (tagRef?.ref !== ref) fail('Tag ref mismatch');
+            let obj = tagRef?.object;
+            let resolved = '';
+            for (let hop = 0; hop < 3; hop++) {
+              if (obj?.type === 'commit' && SHA.test(obj?.sha || '')) { resolved = obj.sha; break; }
+              if (obj?.type !== 'tag' || !SHA.test(obj?.sha || '')) fail('Invalid tag object');
+              obj = (await api(`git/tags/${obj.sha}`))?.object;
+            }
+            if (resolved !== targetSha) fail(`Tag commit ${resolved} differs from ${targetSha}`);
+            await requireAncestor(targetSha);
+          } else {
+            fail(`Disallowed release ref: ${ref} (${eventName})`);
+          }
+          console.log(`Verified ${targetSha} reachable (${ref}).`);
+          NODE
+
   deploy:
-    needs: validate
-    if: (!cancelled() && needs.validate.result == 'success' && ((github.ref == 'refs/heads/production' && !inputs.release) || (github.ref == 'refs/heads/main' && inputs.release && github.event_name == 'workflow_dispatch' && vars.DEPLOY_COORDINATOR_MODE == 'enforce'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [validate, verify-main-reachability]
+    if: (!cancelled() && needs.validate.result == 'success' && needs.verify-main-reachability.result == 'success' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && inputs.release && github.event_name == 'workflow_dispatch' && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write

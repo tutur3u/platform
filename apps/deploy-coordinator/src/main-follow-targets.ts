@@ -74,10 +74,26 @@ const satelliteTarget = (app: string): MainFollowTarget => ({
   }),
 });
 
+// Control Workers publish from a release dispatch of their own workflow,
+// which admits the exact source through control-worker-release.mjs.
+const controlTarget = (app: string): MainFollowTarget => ({
+  app,
+  priority: 'P2',
+  priorityRank: 2,
+  appDir: `apps/${app}`,
+  coordinatorProject: app,
+  workflow: `${app}-cloudflare.yaml`,
+  autoDispatch: true,
+  buildInputs: (sha) => ({
+    release: true,
+    source_sha: sha,
+  }),
+});
+
 // Single canonical priority data table:
 // P0: roadmap, web, and auth-critical (apps launcher/SSO hub)
 // P1: satellites (serving, wave-1, tasks, satellite-workers)
-// P2: the rest (mastermind, deploy-coordinator)
+// P2: the rest (mastermind, control Workers, deploy-coordinator)
 export const MAIN_FOLLOW_TARGETS: readonly MainFollowTarget[] = [
   // P0
   servingTarget('roadmap', 'P0'),
@@ -158,6 +174,9 @@ export const MAIN_FOLLOW_TARGETS: readonly MainFollowTarget[] = [
       source_sha: sha,
     }),
   },
+  controlTarget('coordination'),
+  controlTarget('cron-control'),
+  controlTarget('devbox-control'),
   {
     app: 'deploy-coordinator',
     priority: 'P2',

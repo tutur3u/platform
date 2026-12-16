@@ -1,7 +1,7 @@
 ---
 title: "Worker services configuration reconciliation"
 description: "Reconciled inventory of the 14 Worker services: Cloudflare Worker configs, routes, bindings, DO/queue/cron, build commands, deploy workflows, and owner verification."
-updatedAt: '2026-11-09'
+updatedAt: '2026-12-16'
 audience: developers
 ---
 
@@ -100,6 +100,7 @@ Per D74 security and operational policies:
 - **Durable Objects**: `CoordinationObject` (SQLite storage, tag `v1`).
 - **Build & Test**: `vp build`, `node --test src/worker.test.mjs`.
 - **Workflow**: `.github/workflows/coordination-cloudflare.yaml` (includes dry-run checks and Turbo remote cache).
+- **Release**: an exact `main` release dispatch (`release: true`, `source_sha`) of that workflow under coordinator enforcement, in the `coordination-production` environment, after its `verify-main-reachability` gate passes; `scripts/ci/control-worker-release.mjs` admits the exact source. The workflow also admits a `release/coordination/<sha12>` tag dispatch, which the environment refuses until its deployment policy lists that tag. The main-follow driver dispatches it only once `scripts/ci/main-follow-affected.mjs` admits the app and its `productionPublicationExemptions` record is removed.
 - **Owner**: `@vhpx` (`/apps/coordination/src/worker.ts`).
 
 ### 4. `cron-control`
@@ -125,6 +126,7 @@ Per D74 security and operational policies:
 - **Durable Objects**: `CronLedger` (SQLite storage).
 - **Build & Test**: `vp build`, `vp test`, runtime boundary verification.
 - **Workflow**: `.github/workflows/cron-control-cloudflare.yaml`.
+- **Release**: an exact `main` release dispatch (`release: true`, `source_sha`) of that workflow under coordinator enforcement, in the `cron-control-production` environment, after its `verify-main-reachability` gate passes; `scripts/ci/control-worker-release.mjs` admits the exact source. The workflow also admits a `release/cron-control/<sha12>` tag dispatch, which the environment refuses until its deployment policy lists that tag. The main-follow driver dispatches it only once `scripts/ci/main-follow-affected.mjs` admits the app and its `productionPublicationExemptions` record is removed.
 - **Owner**: `@vhpx` (`/apps/cron-control/`).
 
 ### 5. `devbox-control`
@@ -140,6 +142,7 @@ Per D74 security and operational policies:
 - **Durable Objects**: `RunnerWake` (SQLite storage, tag `v1`).
 - **Build & Test**: `vp build`, `vp test`.
 - **Workflow**: `.github/workflows/devbox-control-cloudflare.yaml`.
+- **Release**: an exact `main` release dispatch (`release: true`, `source_sha`) of that workflow under coordinator enforcement, in the `devbox-control-production` environment, after its `verify-main-reachability` gate passes; `scripts/ci/control-worker-release.mjs` admits the exact source. The workflow also admits a `release/devbox-control/<sha12>` tag dispatch, which the environment refuses until its deployment policy lists that tag. The main-follow driver dispatches it only once `scripts/ci/main-follow-affected.mjs` admits the app and its `productionPublicationExemptions` record is removed.
 - **Owner**: `@vhpx` (`/apps/devbox-control/`).
 
 ### 6. `meet-realtime`

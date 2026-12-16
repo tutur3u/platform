@@ -448,11 +448,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (phase === 'check' && !secret) {
       writeFileSync(process.env.GITHUB_OUTPUT, 'reuse=false\n', { flag: 'a' });
     } else {
+      // A main-follow release tag names this app and the dispatched SHA's
+      // prefix; the workflow's reachability gate has already bound the tag
+      // commit to that SHA on main.
+      const releaseTag =
+        /^refs\/tags\/release\/cron-control\/([a-f0-9]{12})$/.exec(
+          process.env.GITHUB_REF ?? ''
+        );
       assert.ok(
         process.env.GITHUB_REPOSITORY === REPOSITORY &&
-          process.env.GITHUB_REF === 'refs/heads/main' &&
+          (process.env.GITHUB_REF === 'refs/heads/main' ||
+            (releaseTag !== null &&
+              (process.env.GITHUB_SHA ?? '').startsWith(releaseTag[1]))) &&
           process.env.GITHUB_EVENT_NAME === 'workflow_dispatch',
-        'Cron Control serving approval requires a platform release dispatch on main'
+        'Cron Control serving approval requires a platform release dispatch on main or its release tag'
       );
       assert.ok(
         process.env.CRON_COORDINATOR_PUBLISH !== 'false',

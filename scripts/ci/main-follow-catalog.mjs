@@ -36,6 +36,11 @@ const satelliteEntry = (app) => ({
   inputs: (sha) => ({ release: true, source_sha: sha, app }),
 });
 
+const controlEntry = (app) => ({
+  workflow: `${app}-cloudflare.yaml`,
+  inputs: (sha) => ({ release: true, source_sha: sha }),
+});
+
 export const CATALOG_BY_APP = Object.freeze({
   roadmap: servingEntry('roadmap'),
   learn: servingEntry('learn'),
@@ -69,6 +74,9 @@ export const CATALOG_BY_APP = Object.freeze({
     workflow: 'mastermind-cloudflare.yaml',
     inputs: (sha) => ({ release: true, source_sha: sha }),
   },
+  coordination: controlEntry('coordination'),
+  'cron-control': controlEntry('cron-control'),
+  'devbox-control': controlEntry('devbox-control'),
 });
 
 /**

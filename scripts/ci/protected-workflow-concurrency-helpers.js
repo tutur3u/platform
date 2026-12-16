@@ -319,11 +319,17 @@ function assertPrSupersedes(workflow, eventName) {
 // production deploy lock.
 const cloudflareDeployLocks = [
   'colab-cloudflare.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'meet-cloudflare.yaml',
+];
+
+// Control Worker workflows that deploy only from an exact main or
+// release-tag release dispatch; workflow-control-worker-release-locks.test.js
+// checks their locks.
+const controlWorkerReleaseLocks = [
   'coordination-cloudflare.yaml',
   'cron-control-cloudflare.yaml',
-  'deploy-coordinator-cloudflare.yaml',
   'devbox-control-cloudflare.yaml',
-  'meet-cloudflare.yaml',
 ];
 
 module.exports = {
@@ -335,6 +341,7 @@ module.exports = {
   mainBoundedQueue,
   mainSupersedeAllowed,
   cloudflareDeployLocks,
+  controlWorkerReleaseLocks,
   serialized,
   prExceptions,
   mainExceptions,

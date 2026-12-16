@@ -13,6 +13,7 @@ import {
   productionPublicationHold,
   switchboardHold,
 } from './production-publication-policy.ts';
+import { MAIN_FOLLOW_ADMITTED_APPS } from './main-follow-affected.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 // Every active production app reports one automatic production route or
@@ -155,6 +156,8 @@ function mainDispatchGap(rootDir: string, app: string): string | undefined {
   const entry = (CATALOG_BY_APP as Record<string, { workflow: string }>)[app];
   if (!entry) return 'the main-follow driver does not release it';
   if (!mainFollowEnabled(rootDir)) return 'the main-follow driver is disabled';
+  if (!MAIN_FOLLOW_ADMITTED_APPS.includes(app))
+    return 'the main-follow driver never enqueues it';
   const target = findMainFollowTarget(app);
   if (!target?.autoDispatch || target.workflow !== entry.workflow)
     return 'the coordinator main-follow targets do not auto-dispatch its catalog workflow';

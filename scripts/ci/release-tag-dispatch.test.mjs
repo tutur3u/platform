@@ -24,7 +24,10 @@ const SHA1_12 = SHA1.slice(0, 12);
 
 const RELEASE_ENVIRONMENTS = [
   'cloudflare-release-production',
+  'coordination-production',
+  'cron-control-production',
   'deploy-coordinator-production',
+  'devbox-control-production',
   'mastermind-production',
   'satellite-chat-production',
   'satellite-cms-production',
@@ -73,8 +76,8 @@ function transitiveNeeds(jobs, jobId, seen = new Set()) {
   return seen;
 }
 
-test('every workflow targeting any of the 22 release environments enforces an environmentless inline main-reachability gate', () => {
-  assert.equal(RELEASE_ENVIRONMENTS.length, 22);
+test('every workflow targeting any of the 25 release environments enforces an environmentless inline main-reachability gate', () => {
+  assert.equal(RELEASE_ENVIRONMENTS.length, 25);
   const workflowsDir = new URL('../../.github/workflows', import.meta.url);
   const files = readdirSync(workflowsDir).filter((f) => /\.ya?ml$/u.test(f));
   const matchedWorkflows = [];
@@ -171,7 +174,10 @@ test('every workflow targeting any of the 22 release environments enforces an en
   }
 
   for (const required of [
+    'coordination-cloudflare.yaml',
+    'cron-control-cloudflare.yaml',
     'deploy-coordinator-cloudflare.yaml',
+    'devbox-control-cloudflare.yaml',
     'mastermind-cloudflare.yaml',
     'release-cloudflare-package.yaml',
     'satellite-workers-production.yaml',
@@ -181,7 +187,7 @@ test('every workflow targeting any of the 22 release environments enforces an en
   ]) {
     assert.ok(
       matchedWorkflows.includes(required),
-      `Expected ${required} to be covered by the 22-environment guard`
+      `Expected ${required} to be covered by the 25-environment guard`
     );
   }
 });
