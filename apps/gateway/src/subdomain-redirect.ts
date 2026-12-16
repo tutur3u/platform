@@ -125,6 +125,23 @@ function legacyRedirectStatus(app: string, env: SubdomainRedirectEnv) {
   return 301;
 }
 
+/**
+ * Navigation status for a listed host without its `APP_<APP>` binding. A
+ * Worlds-consolidated host (Mind, Hive) has no Worker to fall back to, so its
+ * configured `307` canary or `301` applies, and an unset or blank status
+ * answers `302`, so `301` is always an explicit choice. Every other unbound
+ * host answers `302` until its binding is restored.
+ */
+function unboundRedirectStatus(app: string, env: SubdomainRedirectEnv) {
+  const configured =
+    env[`${app.replace(/-/gu, '_').toUpperCase()}_LEGACY_REDIRECT_STATUS`];
+  return CONSOLIDATED_WORLDS_BASE_PATHS.has(app) &&
+    typeof configured === 'string' &&
+    configured.trim()
+    ? parseOneOriginRedirectStatus(configured)
+    : 302;
+}
+
 /** The app binding for a `<app>.<SHARED_HOST>` request, by host label. */
 export function subdomainApp(url: URL, env: SubdomainRedirectEnv) {
   const shared = (env.SHARED_HOST ?? 'tuturuuu.com').toLowerCase();
@@ -179,8 +196,19 @@ export async function handleSubdomainRedirect(
     !APP_OWNED_SEO_CUTOVERS.has(target.app)
   ) {
     const isTasks = target.app === 'tasks';
-    const strict = STRICT_REDIRECT_APPS.has(target.app) || !target.binding;
-    const path = isTasks ? url.pathname.replace(/^\/{2,}/u, '/') : url.pathname;
+    // Mind and Hive keep no Worker after the Worlds consolidation, so their
+    // hosts run unbound on purpose: they keep the ordinary navigation rules
+    // instead of the strict missing-binding fallback, and every repeated
+    // slash collapses before the machine-path check.
+    const consolidated = CONSOLIDATED_WORLDS_BASE_PATHS.has(target.app);
+    const strict =
+      STRICT_REDIRECT_APPS.has(target.app) ||
+      (!target.binding && !consolidated);
+    const path = consolidated
+      ? url.pathname.replace(/\/{2,}/gu, '/')
+      : isTasks
+        ? url.pathname.replace(/^\/{2,}/u, '/')
+        : url.pathname;
     const decisionRequest =
       path === url.pathname
         ? request
@@ -201,9 +229,9 @@ export async function handleSubdomainRedirect(
       mode: 'on',
       redirectStatus: target.binding
         ? legacyRedirectStatus(target.app, env)
-        : 302,
+        : unboundRedirectStatus(target.app, env),
       basePathReady: true,
-      requireDocumentNavigation: strict ? 'strict' : isTasks,
+      requireDocumentNavigation: strict ? 'strict' : isTasks || consolidated,
       preserveTrailingSlash: isTasks,
       preserveRequestPath: strict,
       machinePaths: APP_PUBLIC_ASSETS.get(target.app),
@@ -218,10 +246,10 @@ export async function handleSubdomainRedirect(
     });
     if (decision.action === 'redirect') {
       const { response } = decision;
-      if (!strict && !isTasks && /^\/en(?:\/|$)/u.test(url.pathname)) {
+      if (!strict && !isTasks && /^\/en(?:\/|$)/u.test(path)) {
         const mount = `${new URL(sharedOrigin).origin}${basePath}`;
-        const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
-        response.headers.set('Location', `${mount}${path}${url.search}`);
+        const appPath = path.slice('/en'.length).replace(/\/+$/u, '');
+        response.headers.set('Location', `${mount}${appPath}${url.search}`);
       }
       response.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
       return response;
