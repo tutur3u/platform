@@ -28,7 +28,9 @@ function schedulingMetadata(event: CalendarEventRow) {
  * Create a Tuturuuu Meet room for an event (or link an existing room of the
  * same workspace) and record it as the event's conferencing link. Events
  * without other scheduling metadata also carry the `tuturuuu_meeting`
- * marker, which Meet uses to show the scheduled event.
+ * marker, which Meet uses to show the scheduled event. Only a creation asks
+ * `canHostMeeting`, the Meet hosting gate; linking an existing room does not
+ * create one.
  */
 export async function linkEventMeeting(
   sbAdmin: TypedSupabaseClient,
@@ -38,6 +40,7 @@ export async function linkEventMeeting(
     actorUserId: string;
     meetingId?: string;
     decrypt: (event: CalendarEventRow) => Promise<CalendarEventRow>;
+    canHostMeeting: () => Promise<boolean>;
   }
 ) {
   const stored = await loadInvitationEvent(sbAdmin, input.wsId, input.eventId);
@@ -68,6 +71,19 @@ export async function linkEventMeeting(
     if (!meeting)
       throw new InvitationError('Meeting not found', 404, 'meeting_not_found');
   } else {
+    const canHost = await input.canHostMeeting().catch(() => null);
+    if (canHost === null)
+      throw new InvitationError(
+        'Failed to verify hosting entitlement',
+        503,
+        'MEET_HOSTING_UNVERIFIED'
+      );
+    if (!canHost)
+      throw new InvitationError(
+        'Hosting requires a verified Plus, Pro, Enterprise or Tuturuuu account',
+        403,
+        'MEET_CREATION_RESTRICTED'
+      );
     const event = await input.decrypt(stored);
     const { data: meeting, error } = await sbAdmin
       .from('workspace_meetings')

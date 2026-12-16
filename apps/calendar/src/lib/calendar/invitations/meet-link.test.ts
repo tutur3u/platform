@@ -105,6 +105,7 @@ describe('one Meet link per meeting event', () => {
       eventId: EVENT,
       actorUserId: '00000000-0000-4000-8000-0000000000cc',
       decrypt: async (event) => event,
+      canHostMeeting: async () => true,
     });
     expectRoomUrl(result.url);
     const settings = writes.find(

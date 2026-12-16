@@ -1,3 +1,4 @@
+import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -43,6 +44,15 @@ export async function POST(request: Request, { params }: Params) {
       actorUserId: access.userId,
       meetingId: body.data.meetingId,
       decrypt: eventDecryptor(access.wsId),
+      // The Meet hosting gate, on the current account rather than session claims.
+      canHostMeeting: async () => {
+        const { data, error } = await access.sbAdmin.auth.admin.getUserById(
+          access.userId
+        );
+        if (error || !data?.user)
+          throw error ?? new Error('Account identity unavailable');
+        return canVerifiedAccountHostMeeting(access.userId, data.user);
+      },
     });
     return NextResponse.json(result, {
       status: result.created ? 201 : 200,
