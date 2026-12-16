@@ -36,7 +36,8 @@ for (const sql of [
 
 const pendingRefusals = (deletion) => {
   const files = {
-    '20990101000000_e.sql': 'CREATE TABLE public.e (u int);',
+    '20990101000000_e.sql':
+      'CREATE TABLE public.e (u int);\nCREATE TABLE private.users (u int);',
     '20990101000001_del.sql': deletion,
   };
   return classifyPending(
@@ -54,6 +55,11 @@ for (const sql of [
   'DELETE FROM public.users WHERE ARRAY[id] @> ARRAY(SELECT u FROM public.e WHERE e.u = users.id);',
   'DELETE FROM public.users WHERE jsonb_build_array(id) @> JSON_ARRAY(SELECT u FROM public.e WHERE e.u = users.id RETURNING jsonb);',
   'DELETE FROM public.users WHERE coalesce(id, (SELECT u FROM public.e LIMIT 1)) > 0;',
+  'DELETE FROM public.users WHERE ARRAY[id] @> ANY (SELECT ARRAY(SELECT u FROM public.e));',
+  'DELETE FROM public.users WHERE jsonb_build_array(id) @> ANY (ARRAY(SELECT JSON_ARRAY(SELECT u FROM public.e RETURNING jsonb)));',
+  'DELETE FROM public.users WHERE (id IN (SELECT max(u) FROM public.e)) IS NOT FALSE;',
+  'DELETE FROM public.users WHERE ARRAY[id] @> ALL (VALUES (ARRAY(SELECT u FROM public.e)));',
+  'DELETE FROM public.users WHERE ARRAY[id] @> ANY (SELECT ARRAY(SELECT u FROM private.users));',
 ]) {
   test(`an operand over a relation a pending migration makes refuses: ${sql}`, () => {
     const refusals = pendingRefusals(sql);
@@ -66,11 +72,32 @@ for (const sql of [
   });
 }
 
-test('a relation no pending migration makes admits', () => {
+// Where the condition holds only when the query returns rows, rows of
+// relations it filters can only narrow the DELETE.
+for (const sql of [
+  'DELETE FROM public.users WHERE ARRAY[id] @> ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id);',
+  'DELETE FROM public.users WHERE id IN (SELECT u FROM public.e);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT (SELECT u FROM public.e LIMIT 1) FROM public.orders o WHERE o.user_id = users.id);',
+]) {
+  test(`a relation that cannot widen the DELETE admits: ${sql}`, () => {
+    assert.deepEqual(pendingRefusals(sql), []);
+  });
+}
+
+test('a query over the table a DELETE deletes from, named alike, admits', () => {
   assert.deepEqual(
-    pendingRefusals(
-      'DELETE FROM public.users WHERE ARRAY[id] @> ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id);'
+    kinds(
+      'CREATE TABLE public.n (k int);\nDELETE FROM public.n WHERE k IN (SELECT s.k FROM public.n AS s ORDER BY s.k LIMIT 10);'
     ),
     []
+  );
+});
+
+test('a CTE named as the table a DELETE deletes from refuses', () => {
+  const sql =
+    'WITH users AS (SELECT 1 AS u WHERE false) DELETE FROM users WHERE ARRAY[id] @> ANY (SELECT ARRAY(SELECT u FROM users));';
+  assert.ok(
+    kinds(sql).some((kind) => kind.includes('relation a pending migration')),
+    kinds(sql).join(' | ')
   );
 });

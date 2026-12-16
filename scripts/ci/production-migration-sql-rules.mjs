@@ -243,10 +243,17 @@ function anyOf(scope, checks) {
   return best !== undefined;
 }
 
-// Adds every relation `node` reads to the unseen relations.
+// Adds every relation `node` reads to the unseen relations, except the
+// table the DELETE deletes from named with the same schema: with no rows
+// there, it deletes none.
 function relationsUnder(node, scope) {
+  const { schemaname, relname } = scope.target ?? {};
   JSON.stringify(node ?? null, (key, value) => {
-    if (key === 'RangeVar') scope.unseen.push(value.relname);
+    const target =
+      schemaname &&
+      value?.schemaname === schemaname &&
+      value?.relname === relname;
+    if (key === 'RangeVar' && !target) scope.unseen.push(value.relname);
     return value;
   });
 }
@@ -293,8 +300,12 @@ function readsQuery(select, scope, polarity, extra = []) {
   // return a grand total row decides it whatever its conditions read.
   if (polarity === UNKNOWN && totals(select)) return false;
   const joins = joinConditions(select.fromClause, strict);
-  // Relations whose rows such a condition depends on as they are.
-  if (strict) relationsUnder(select.fromClause, scope);
+  // Relations whose rows decide the condition as they are, such as none:
+  // those of the values the query compares, and those of its FROM list
+  // where the condition holds when it returns no rows or a grand total row.
+  if (extra.length > 0)
+    relationsUnder([valueClauses(select), select.valuesLists], scope);
+  if (strict || totals(select)) relationsUnder(select.fromClause, scope);
   const own =
     !strict && totals(select)
       ? []
@@ -419,8 +430,11 @@ export const deleteName = (body) =>
   body.relation?.alias?.aliasname ?? body.relation?.relname;
 
 //
-// `unseen` lists the relations a query reads where the condition holds when
-// that query returns no rows: an empty one there matches every row. `calls`
+// `unseen` lists the relations whose rows can widen the condition: those a
+// query reads where the condition holds when it returns no rows or a grand
+// total row, those that compute values the condition compares, and those of
+// operands whose part in it is unknown. An empty one there can match every
+// row. `calls`
 // lists the names such a query may call as functions of a row.
 export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
@@ -437,7 +451,8 @@ export function deleteFilter(body, variables = new Set()) {
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  return { filters: reads(where, { own, unseen, calls }), unseen, calls };
+  const scope = { own, unseen, calls, target: body.relation };
+  return { filters: reads(where, scope), unseen, calls };
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
