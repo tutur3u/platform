@@ -1,6 +1,7 @@
 import type { Product } from '@tuturuuu/payment/polar';
 import legacyCatalog from './approved-workspace-prices.json';
 import {
+  type SelectedWorkspaceCatalog,
   getVersionedWorkspaceProductPrices,
   WORKSPACE_CATALOG_VERSION,
   workspaceCatalogOffers,
@@ -48,7 +49,14 @@ export type CatalogV2Action =
       key: string;
       payload: ReturnType<typeof catalogV2CreatePayload>;
     }
-  | { kind: 'retain'; key: string; productId: string }
+  | {
+      kind: 'retain';
+      key: string;
+      productId: string;
+      priceId: string;
+      vndPriceId: string;
+      visibility: string;
+    }
   | { kind: 'hold'; key: string; reason: string };
 
 /**
@@ -81,12 +89,22 @@ export function planCatalogV2Provision(
       return { kind: 'hold', key: offer.key, reason: 'ambiguous_claim' };
     if (legacyIds.has(product.id) || product.isArchived)
       return { kind: 'hold', key: offer.key, reason: 'invalid_claim' };
+    let versioned: ReturnType<typeof getVersionedWorkspaceProductPrices>;
     try {
-      getVersionedWorkspaceProductPrices(product);
+      versioned = getVersionedWorkspaceProductPrices(product);
     } catch {
       return { kind: 'hold', key: offer.key, reason: 'claim_drift' };
     }
-    return { kind: 'retain', key: offer.key, productId: product.id };
+    if (!versioned)
+      return { kind: 'hold', key: offer.key, reason: 'claim_drift' };
+    return {
+      kind: 'retain',
+      key: offer.key,
+      productId: product.id,
+      priceId: versioned.usd.price.id,
+      vndPriceId: versioned.vnd.price.id,
+      visibility: product.visibility,
+    };
   });
 }
 
@@ -107,4 +125,29 @@ export function catalogV2Binding(product: Product) {
     minSeats: 1,
     maxSeats: null,
   };
+}
+
+/**
+ * Publishing is allowed only when every slot is a retained product whose
+ * product and price ids equal the active bound catalog. Publishing before the
+ * bound catalog serves would project the products as archived at that
+ * provider version and strand them.
+ */
+export function assertPublishMatchesBoundCatalog(
+  actions: readonly CatalogV2Action[],
+  catalog: SelectedWorkspaceCatalog | null
+) {
+  if (!catalog) throw new Error('Bound catalog is not active in this checkout');
+  if (actions.length !== catalog.length)
+    throw new Error('Publish plan does not cover the bound catalog');
+  for (const offer of catalog) {
+    const action = actions.find((item) => item.key === offer.key);
+    if (
+      action?.kind !== 'retain' ||
+      action.productId !== offer.productId ||
+      action.priceId !== offer.priceId ||
+      action.vndPriceId !== offer.vndPriceId
+    )
+      throw new Error(`Publish slot ${offer.key} does not match its binding`);
+  }
 }

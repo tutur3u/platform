@@ -32,6 +32,7 @@ export type LegacySubscriptionSnapshot = Readonly<{
   status: string;
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
+  pauseAtPeriodEnd: boolean;
   pendingUpdate: Readonly<{ productId: string | null; appliesAt: Date }> | null;
 }>;
 
@@ -65,6 +66,7 @@ export type LegacyMigrationAction =
         | 'not_legacy'
         | 'not_active'
         | 'canceling'
+        | 'pausing'
         | 'no_notice_receipt'
         | 'pending_update_exists'
         | 'renewal_already_due';
@@ -118,6 +120,7 @@ export function planLegacyRenewalMigration(args: {
     if (policy === 'grandfather') return skip('policy_grandfather');
     if (subscription.status !== 'active') return skip('not_active');
     if (subscription.cancelAtPeriodEnd) return skip('canceling');
+    if (subscription.pauseAtPeriodEnd) return skip('pausing');
     if (subscription.pendingUpdate) return skip('pending_update_exists');
 
     const notice = notices.get(subscriptionId);

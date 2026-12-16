@@ -2,6 +2,7 @@ import type { Product } from '@tuturuuu/payment/polar';
 import { describe, expect, it } from 'vitest';
 import legacyCatalog from './approved-workspace-prices.json';
 import {
+  assertPublishMatchesBoundCatalog,
   catalogV2Binding,
   planCatalogV2Provision,
 } from './catalog-v2-provision';
@@ -149,6 +150,46 @@ describe('catalog v2 provisioning plan', () => {
     ).toMatchObject({ kind: 'hold', reason: 'claim_drift' });
     expect(() =>
       planCatalogV2Provision([created(offer, { organizationId: 'other' })], org)
+    ).toThrow();
+  });
+});
+
+describe('catalog v2 publish guard', () => {
+  const retained = planCatalogV2Provision(
+    [...legacy, ...offers.map((offer) => created(offer))],
+    org
+  );
+  const bound = offers.map((offer) => ({
+    ...offer,
+    productId: `v2-${offer.key}`,
+    priceId: `usd-${offer.key}`,
+    vndPriceId: `vnd-${offer.key}`,
+  }));
+
+  it('allows publishing only the exact active bound catalog', () => {
+    expect(() =>
+      assertPublishMatchesBoundCatalog(retained, bound)
+    ).not.toThrow();
+    expect(() => assertPublishMatchesBoundCatalog(retained, null)).toThrow();
+    expect(() =>
+      assertPublishMatchesBoundCatalog(retained.slice(1), bound)
+    ).toThrow();
+    for (const drift of [
+      { productId: 'other' },
+      { priceId: 'other' },
+      { vndPriceId: 'other' },
+    ])
+      expect(() =>
+        assertPublishMatchesBoundCatalog(
+          retained,
+          bound.map((offer, i) => (i === 3 ? { ...offer, ...drift } : offer))
+        )
+      ).toThrow();
+    expect(() =>
+      assertPublishMatchesBoundCatalog(
+        planCatalogV2Provision(legacy, org),
+        bound
+      )
     ).toThrow();
   });
 });

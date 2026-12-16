@@ -33,6 +33,7 @@ function sub(
     status: 'active',
     currentPeriodEnd: new Date(now.getTime() + 40 * DAY),
     cancelAtPeriodEnd: false,
+    pauseAtPeriodEnd: false,
     pendingUpdate: null,
     ...patch,
   };
@@ -102,11 +103,12 @@ describe('legacy renewal migration planner', () => {
     ]);
   });
 
-  it('never acts without a notice receipt, on non-legacy, canceling, inactive or already-pending subscriptions, or under grandfathering', () => {
+  it('never acts without a notice receipt, on non-legacy, canceling, pausing, inactive or already-pending subscriptions, or under grandfathering', () => {
     const cases: [Partial<LegacySubscriptionSnapshot>, string][] = [
       [{ productId: 'v2-plus-month' }, 'not_legacy'],
       [{ status: 'past_due' }, 'not_active'],
       [{ cancelAtPeriodEnd: true }, 'canceling'],
+      [{ pauseAtPeriodEnd: true }, 'pausing'],
       [
         { pendingUpdate: { productId: 'x', appliesAt: new Date() } },
         'pending_update_exists',
@@ -197,6 +199,7 @@ describe('legacy renewal migration planner', () => {
             productId,
             status: random() < 0.9 ? 'active' : 'canceled',
             cancelAtPeriodEnd: random() < 0.1,
+            pauseAtPeriodEnd: random() < 0.05,
             currentPeriodEnd: new Date(
               now.getTime() + Math.floor((random() * 400 - 20) * DAY)
             ),

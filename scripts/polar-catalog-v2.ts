@@ -1,29 +1,78 @@
 /**
  * Provision the versioned workspace catalog (20261126-v2) in Polar.
  *
- *   bun scripts/polar-catalog-v2.ts --organization <id> --out <dir>
- *     Read-only pre-read: products, legacy subscription counts, webhook shape.
- *     Prints the plan and its sha256; writes preread.json (mode 0600).
+ *   bun scripts/polar-catalog-v2.ts --organization <id> --out <dir> [--apply|--publish]
+ *     Without --approve-plan this is read-only for every mode: it reads
+ *     products, legacy subscription counts and webhook shape, prints the mode-specific plan
+ *     and its sha256, writes preread-<mode>.json (0600) and stops.
  *   ... --apply --approve-plan <sha256>
  *     Creates only the planned missing products (private), reads each back and
  *     writes bindings.json. Refuses if the recomputed plan hash differs.
  *   ... --publish --approve-plan <sha256>
- *     After the bound catalog is live: sets exactly the bound products public.
+ *     Sets exactly the bound products public, only when this checkout's active
+ *     bound catalog matches every product and price id and the production pay
+ *     and web builds already contain this checkout's HEAD.
  *
  * Never edits, archives or deletes legacy products, subscriptions or customers.
  * POLAR_ACCESS_TOKEN is read from the environment and never printed.
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Product } from '@tuturuuu/payment/polar';
 import { createPolarClient } from '../packages/payment/src/polar/server';
 import legacyCatalog from '../packages/payment-core/src/approved-workspace-prices.json';
 import {
+  assertPublishMatchesBoundCatalog,
   catalogV2Binding,
   planCatalogV2Provision,
 } from '../packages/payment-core/src/catalog-v2-provision';
-import { WORKSPACE_CATALOG_VERSION } from '../packages/payment-core/src/workspace-catalog';
+import { PRODUCTION_CATALOG_WEBHOOK_URL } from '../packages/payment-core/src/catalog-webhook';
+import {
+  activeWorkspaceCatalog,
+  WORKSPACE_CATALOG_VERSION,
+} from '../packages/payment-core/src/workspace-catalog';
+
+// Apps whose production build must contain this checkout's bound catalog
+// before publishing: pay projects product webhooks, web serves public prices.
+const DEPLOYED_BUILD_INFO = [
+  'https://pay.tuturuuu.com/api/build-info',
+  'https://tuturuuu.com/api/build-info',
+];
+
+async function assertDeployedContainsHead() {
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).trim();
+  for (const url of DEPLOYED_BUILD_INFO) {
+    const response = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    const commit =
+      body && typeof body === 'object' && 'commitHash' in body
+        ? body.commitHash
+        : null;
+    if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit))
+      throw new Error(`No deployed commit at ${url}; nothing published`);
+    try {
+      execFileSync('git', ['merge-base', '--is-ancestor', head, commit], {
+        stdio: 'ignore',
+      });
+    } catch {
+      throw new Error(
+        `${url} serves ${commit.slice(0, 12)}, which does not contain this checkout; nothing published`
+      );
+    }
+  }
+}
+
+async function writePrivate(path: string, value: unknown) {
+  await writeFile(path, JSON.stringify(value, null, 2), { mode: 0o600 });
+  await chmod(path, 0o600);
+}
 
 const option = (name: string) => {
   const index = process.argv.indexOf(name);
@@ -46,18 +95,15 @@ async function main() {
   if (apply && publish) throw new Error('Choose one of --apply or --publish');
 
   const polar = createPolarClient({ environment: 'production' });
-  const products: Product[] = [];
-  for await (const page of await polar.products.list({
-    organizationId,
-    limit: 100,
-  }))
-    products.push(...page.result.items);
-  for await (const page of await polar.products.list({
-    organizationId,
-    isArchived: true,
-    limit: 100,
-  }))
-    products.push(...page.result.items);
+  const byId = new Map<string, Product>();
+  for (const isArchived of [false, true])
+    for await (const page of await polar.products.list({
+      organizationId,
+      isArchived,
+      limit: 100,
+    }))
+      for (const product of page.result.items) byId.set(product.id, product);
+  const products = [...byId.values()];
 
   // Counts only: no customer identifiers leave this process.
   const legacySubscriptions: Record<string, Record<string, number>> = {};
@@ -77,6 +123,28 @@ async function main() {
       activeCancelingAtPeriodEnd: await count({ cancelAtPeriodEnd: true }),
     };
   }
+  // Webhook shape only; endpoint secrets are never read into the output.
+  const endpoints = [];
+  for await (const page of await polar.webhooks.listWebhookEndpoints({
+    organizationId,
+    limit: 100,
+  }))
+    endpoints.push(...page.result.items);
+  const catalogEndpoints = endpoints.filter(
+    (endpoint) => endpoint.url === PRODUCTION_CATALOG_WEBHOOK_URL
+  );
+  const webhook = {
+    endpointsInOrganization: endpoints.length,
+    catalogEndpoints: catalogEndpoints.map((endpoint) => ({
+      enabled: endpoint.enabled,
+      format: endpoint.format,
+      events: [
+        'product.created',
+        'product.updated',
+        'subscription.updated',
+      ].filter((event) => (endpoint.events as string[]).includes(event)),
+    })),
+  };
   const legacyProducts = Object.entries(legacyCatalog.productIds).map(
     ([key, id]) => {
       const product = products.find((item) => item.id === id);
@@ -91,26 +159,27 @@ async function main() {
     }
   );
 
+  const mode = apply ? 'apply' : publish ? 'publish' : 'preview';
   const plan = {
+    mode,
     catalogVersion: WORKSPACE_CATALOG_VERSION,
     organizationId,
     actions: planCatalogV2Provision(products, organizationId),
   };
   const planHash = sha256(plan);
   await mkdir(out, { recursive: true, mode: 0o700 });
-  await writeFile(
-    join(out, 'preread.json'),
-    JSON.stringify(
-      { planHash, plan, legacyProducts, legacySubscriptions },
-      null,
-      2
-    ),
-    { mode: 0o600 }
-  );
+  await chmod(out, 0o700);
+  await writePrivate(join(out, `preread-${mode}.json`), {
+    planHash,
+    plan,
+    legacyProducts,
+    legacySubscriptions,
+    webhook,
+  });
   console.log(
     JSON.stringify(
       {
-        mode: apply ? 'apply' : publish ? 'publish' : 'preview',
+        mode,
         planHash,
         productsInOrganization: products.length,
         actions: plan.actions.map((action) => ({
@@ -126,11 +195,17 @@ async function main() {
                 })),
               }
             : action.kind === 'retain'
-              ? { productId: action.productId }
+              ? {
+                  productId: action.productId,
+                  priceId: action.priceId,
+                  vndPriceId: action.vndPriceId,
+                  visibility: action.visibility,
+                }
               : { reason: action.reason }),
         })),
         legacyProducts,
         legacySubscriptions,
+        webhook,
       },
       null,
       2
@@ -156,22 +231,19 @@ async function main() {
         catalogV2Binding(await polar.products.get({ id: productId }))
       );
     }
-    await writeFile(
-      join(out, 'bindings.json'),
-      JSON.stringify(
-        { version: WORKSPACE_CATALOG_VERSION, planHash, bindings },
-        null,
-        2
-      ),
-      { mode: 0o600 }
-    );
+    await writePrivate(join(out, 'bindings.json'), {
+      version: WORKSPACE_CATALOG_VERSION,
+      planHash,
+      bindings,
+    });
     console.log(JSON.stringify({ applied: true, bindings }, null, 2));
     return;
   }
 
-  // --publish: every slot must already be retained (created and bound).
-  if (plan.actions.some((action) => action.kind !== 'retain'))
-    throw new Error('Publish requires all slots retained; no changes applied');
+  // --publish: every slot is retained, equals the active bound catalog in this
+  // checkout, and that checkout is already deployed to pay and web.
+  assertPublishMatchesBoundCatalog(plan.actions, activeWorkspaceCatalog());
+  await assertDeployedContainsHead();
   const published = [];
   for (const action of plan.actions) {
     if (action.kind !== 'retain') continue;
@@ -187,6 +259,11 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : 'Provisioning failed');
+  // Provider errors can embed response bodies; print only local messages.
+  console.error(
+    error instanceof Error && error.constructor === Error
+      ? error.message
+      : `Provisioning failed (${error instanceof Error ? error.name : 'unknown'})`
+  );
   process.exitCode = 1;
 });

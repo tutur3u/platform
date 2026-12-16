@@ -122,10 +122,14 @@ Scope and default:
   sent and the Terms price-change clause is approved.
 
 Provision the v2 products with `scripts/polar-catalog-v2.ts`: the default run is
-a read-only pre-read (products, legacy subscription counts only) that prints a
-plan hash; `--apply --approve-plan HASH` creates only missing products as
-private and writes the read-back bindings; `--publish --approve-plan HASH` sets
-the bound products public after the bound catalog is live. It never edits,
+read-only in every mode until `--approve-plan` is given. It reads products and
+legacy subscription counts only, and prints a mode-specific plan hash.
+`--apply --approve-plan HASH` creates only missing products as private and
+writes the read-back bindings. `--publish --approve-plan HASH` sets the bound
+products public only when this checkout's enabled catalog matches every product
+and price id and the production pay and web builds contain this checkout.
+Publishing earlier would project the products as archived at that provider
+version and strand them until each product is modified again in Polar. It never edits,
 archives or deletes legacy products. Regression coverage:
 `legacy-price-migration.test.ts`, `catalog-v2-provision.test.ts`,
 `public-prices.test.ts` and the public pricing route test.
