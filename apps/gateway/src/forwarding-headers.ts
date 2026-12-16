@@ -79,6 +79,17 @@ export function isMountedClientForwardingHeader(
 }
 
 /**
+ * Sessionless mounts that never receive the visitor's credentials. External
+ * strips them at its own boundary as well; stripping them here keeps every
+ * External version, including one served before that boundary, from
+ * receiving the apex session or an `Authorization` header.
+ */
+export const CREDENTIAL_FREE_MOUNTS: ReadonlySet<string> = new Set([
+  '/external',
+]);
+const CREDENTIAL_HEADERS = ['cookie', 'authorization'] as const;
+
+/**
  * Client-supplied forwarding, rewrite and framework-internal headers never
  * reach a mounted app, and the gateway synthesizes none: a mounted app takes
  * its public origin from trusted configuration. A clean request keeps its
@@ -93,6 +104,14 @@ export function mountedRequest(request: Request, pathname: string): Request {
     if (isMountedClientForwardingHeader(name, pathname)) {
       headers.delete(name);
       changed = true;
+    }
+  }
+  if (CREDENTIAL_FREE_MOUNTS.has(`/${pathname.split('/')[1] ?? ''}`)) {
+    for (const name of CREDENTIAL_HEADERS) {
+      if (headers.has(name)) {
+        headers.delete(name);
+        changed = true;
+      }
     }
   }
   return changed ? new Request(request, { headers }) : request;

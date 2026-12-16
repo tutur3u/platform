@@ -33,6 +33,8 @@ cite them in review notes and release receipts.
     (`isMountedClientForwardingHeader` in `forwarding-headers.ts`).
 
   None of them asserts identity, and the destination verifies each one.
+  A mount in `CREDENTIAL_FREE_MOUNTS` (`/external`) also receives no `Cookie`
+  or `Authorization` header.
 - **G5, no shared caching.** The gateway never caches mounted responses.
   Every mounted response except a `101` WebSocket upgrade carries
   `x-gateway-cache: MOUNT`. The upgrade is returned unwrapped so its socket
@@ -139,7 +141,8 @@ cite them in review notes and release receipts.
 
 - Mount routing: `apps/gateway/src/worker-mount.test.ts`, the per-app mount
   tests in `apps/gateway/src/*-mount.test.ts`, and `mount-web-paths.test.ts`.
-- Header forwarding: `client-action-headers.test.ts`.
+- Header forwarding: `client-action-headers.test.ts` and
+  `external-mount.test.ts`.
 - Exact build-info routes: `worlds-build-info.test.ts`, with the binding
   guards in `scripts/ci/gateway-service-bindings.test.mjs` and
   `scripts/ci/gateway-service-binding-admission.test.js`.

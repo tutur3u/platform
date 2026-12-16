@@ -130,3 +130,12 @@ them), then publish the gateway: deploys keep live service bindings, so the unus
 binding stays until a reviewed removal, and removing the live binding itself
 takes a version-only upload of a config without it. A full `/worlds` mount
 serves its own build-info and needs no route.
+
+## External
+
+Capture the prior version at the External publish. Set `app=external` for the
+selective rollback. Remove `/external` and `/external/*` with `MOUNT_EXTERNAL`.
+Remove the mount before any `tuturuuu-external` Worker rollback. External is
+sessionless: it has no Web activation record and no legacy-host redirect, so
+skip the passthrough and `pending` steps above; `gateway-web-removal.mjs`
+accepts it through `SESSIONLESS_MOUNTS`.

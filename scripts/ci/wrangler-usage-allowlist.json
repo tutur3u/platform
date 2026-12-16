@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/7b609ce7b91cca3b53c0fb111496e041f84b9632",
-        "reason": "Route only GET and HEAD of tuturuuu.com/worlds/api/build-info to the published tuturuuu-worlds Worker through BUILD_INFO_WORLDS, with no /worlds mount."
+        "decision": "https://github.com/tutur3u/platform/commit/eeddb99e08bbd33829a008c65563a18d4952a4f6",
+        "reason": "Mount /external and its subtree on tuturuuu-gateway through MOUNT_EXTERNAL."
       },
-      "digest": "fab0af9f70829776885b712ec591d908445bd566d823efb658cccbe39bfd92bc"
+      "digest": "cba038d77a39da5232942489d90a907351054315da8c6a222ad0245c374384cc"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,
