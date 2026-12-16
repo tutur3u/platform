@@ -82,6 +82,20 @@ export const meetRoomSettingsPatchSchema = z.object({
   allowParticipantRecording: z.boolean().optional(),
   shareNotesAfterMeeting: z.boolean().optional(),
 });
+/**
+ * The settings a host may change without being in the room. Event mode needs a
+ * person in the room, and media overrides name people who are in it.
+ */
+export const meetHostSettingsPatchSchema = meetRoomSettingsPatchSchema
+  .omit({ eventMode: true, mediaOverrides: true })
+  .strict();
+export type MeetHostSettingsPatch = z.infer<typeof meetHostSettingsPatchSchema>;
+/** What the host may set in this room, read together with the settings. */
+export type MeetRoomSettingLimits = {
+  /** Absent when no limit is known; then the size cannot be changed. */
+  maxParticipants?: number;
+  viewersByDefault: boolean;
+};
 export const meetRoomSettingsSchema = z.object({
   assistantLanguage: meetAssistantLanguageSchema.optional(),
   programming: meetingProgrammingSchema.nullable().optional(),

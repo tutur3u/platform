@@ -9,6 +9,7 @@ import type { MeetRealtimeClientMessage } from './messages';
 import { canEnableMeetClassViewers } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomCommand } from './room';
+import { roomParticipantMaximum, type RoomBudget } from './room-budget';
 import { enablesNoteSharing } from './room-controls';
 import { stampMeetJoinQr } from './room-join-qr';
 import {
@@ -25,7 +26,9 @@ export function resolveRoomSettingsPatch(
   body: unknown,
   current: MeetRoomSettings | undefined,
   token: MeetRealtimeTokenPayload,
-  env: MeetAiGateEnv
+  env: MeetAiGateEnv,
+  /** The running room's limits, which a newer token never raises. */
+  budget?: RoomBudget
 ): MeetRoomSettings | Response {
   if (token.role !== 'host') return new Response('Forbidden', { status: 403 });
   if (body && typeof body === 'object' && changesEventRoomPolicy(token, body))
@@ -39,12 +42,16 @@ export function resolveRoomSettingsPatch(
     !canEnableMeetClassViewers(token)
   )
     return new Response('Class viewer mode exceeds plan', { status: 403 });
+  // Only the changed settings are checked: a size the room already holds may
+  // exceed a plan that has since changed.
+  const changed = body as Partial<MeetRoomSettings>;
+  const maximum = roomParticipantMaximum(budget, token);
   if (
-    (patch.data.maxParticipants !== undefined ||
-      patch.data.admissionClosed !== undefined) &&
-    (token.limits.maxParticipants === undefined ||
-      (patch.data.maxParticipants !== undefined &&
-        patch.data.maxParticipants > token.limits.maxParticipants))
+    (changed.maxParticipants !== undefined ||
+      changed.admissionClosed !== undefined) &&
+    (!maximum ||
+      (changed.maxParticipants !== undefined &&
+        changed.maxParticipants > maximum))
   )
     return new Response('Room capacity exceeds plan', { status: 403 });
   if (

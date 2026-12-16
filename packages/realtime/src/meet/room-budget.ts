@@ -193,6 +193,19 @@ export function accountRoomTime(
     },
   };
 }
+/**
+ * The largest size a host may set: the running room's limit and the plan in the
+ * token, whichever is lower. 0 when neither is known, so no size may be set.
+ */
+export function roomParticipantMaximum(
+  budget: RoomBudget | undefined,
+  token: MeetRealtimeTokenPayload
+) {
+  return Math.min(
+    budget?.maxParticipants ?? 100,
+    token.limits.maxParticipants ?? budget?.maxParticipants ?? 0
+  );
+}
 export function roomCapacityError(
   state: MeetRoomSnapshot,
   token: MeetRealtimeTokenPayload,

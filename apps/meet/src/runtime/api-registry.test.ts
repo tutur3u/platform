@@ -420,3 +420,14 @@ it('dispatches Parley scenario snapshot, scenario card, and facilitator notes en
     meetingId: id,
   });
 });
+
+it('routes one meeting’s settings for reads and writes only', async () => {
+  const options = await dispatchMeetEndpoint(
+    new NextRequest(
+      'https://meet.test/api/meet-call/7f2a528e-3bff-40ee-bfda-5b944ad03ed8/settings',
+      { method: 'OPTIONS' }
+    )
+  );
+  expect(options?.status).toBe(204);
+  expect(options?.headers.get('Allow')).toBe('GET, PATCH, HEAD, OPTIONS');
+});

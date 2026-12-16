@@ -115,6 +115,8 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-call/[meetingId]/workspace-tier/route.ts',
   // Host-only public projection policy is persisted in the Meet room Durable Object.
   'apps/meet/src/app/api/meet-call/[meetingId]/public-info/route.ts',
+  // Host-only room settings, decided and stored by the Meet room Durable Object.
+  'apps/meet/src/app/api/meet-call/[meetingId]/settings/route.ts',
   // Account-free guest join: host opt-in, plan check and per-room rate limit in
   // meet-core guest-access, admitted through the room lobby.
   'apps/meet/src/app/api/meet-call/[meetingId]/guest/route.ts',

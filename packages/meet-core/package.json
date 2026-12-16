@@ -615,6 +615,8 @@
     "./routes/api/meet-call/[meetingId]/state/route.ts": "./src/routes/api/meet-call/[meetingId]/state/route.ts",
     "./routes/api/meet-call/[meetingId]/public-info/route": "./src/routes/api/meet-call/[meetingId]/public-info/route.ts",
     "./routes/api/meet-call/[meetingId]/public-info/route.ts": "./src/routes/api/meet-call/[meetingId]/public-info/route.ts",
+    "./routes/api/meet-call/[meetingId]/settings/route": "./src/routes/api/meet-call/[meetingId]/settings/route.ts",
+    "./routes/api/meet-call/[meetingId]/settings/route.ts": "./src/routes/api/meet-call/[meetingId]/settings/route.ts",
     "./routes/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route": "./src/routes/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route.ts",
     "./routes/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route.ts": "./src/routes/api/meet-call/[meetingId]/forms/[launchId]/extended/responses/[responseId]/files/[uploadId]/route.ts",
     "./routes/api/meet-call/[meetingId]/forms/[launchId]/extended/route": "./src/routes/api/meet-call/[meetingId]/forms/[launchId]/extended/route.ts",

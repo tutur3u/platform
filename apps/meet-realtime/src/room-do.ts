@@ -56,7 +56,7 @@ import {
   wakeAttendanceCopies,
 } from './room-maintenance';
 import { roomDefaults } from './room-defaults';
-import { handleMeetRoomState } from './room-state-request';
+import { deliverRoomOutcome, handleMeetRoomState } from './room-state-request';
 import { handleMeetRoomDevice } from './room-device-request';
 import { MiraShareStorage } from './mira-share-storage';
 import { privateRoomStorage } from './private-room-storage';
@@ -353,6 +353,10 @@ export class MeetRoomDurableObject implements DurableObject {
           await this.scheduleMediaCleanup();
           this.broadcast(updated.broadcast);
         },
+        admit: async (admitted) => {
+          await this.flush(undefined, admitted);
+          await this.scheduleSweep(this.snapshot.budget?.expiresAt);
+        },
       });
     const previous = this.snapshot.presence[token.userId];
     if (
@@ -514,19 +518,15 @@ export class MeetRoomDurableObject implements DurableObject {
     );
   }
 
-  private async flush(socket: WebSocket, result: MeetRoomOutcome) {
+  private async flush(socket: WebSocket | undefined, result: MeetRoomOutcome) {
     const deferred = this.deferWrite(this.snapshot, result);
     this.snapshot = result.state;
     this.snapshot = this.roomTranscript.observeConnections();
     if (!deferred || this.snapshot !== result.state) await this.persist();
     await this.scheduleEmptyRoom();
     await this.scheduleMediaCleanup();
-    this.delivery.sendToSocket(socket, result.reply);
-    this.broadcast(result.broadcast);
-    this.delivery.sendToManagers(result.toManagers);
-    for (const entry of result.direct)
-      this.delivery.sendToUser(entry.userId, [entry.message]);
-    this.delivery.disconnect(result.disconnect);
+    if (socket) this.delivery.sendToSocket(socket, result.reply);
+    deliverRoomOutcome(this.delivery, result);
   }
 
   async webSocketClose(socket: WebSocket, code: number) {

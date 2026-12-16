@@ -47,6 +47,7 @@ import {
 import { guestAdmissionProxyPolicies } from './lib/guest-admission-proxy-policies';
 import { getLocale, LOCALE_ROUTING } from './lib/locale-proxy';
 import { meetingLinkRedirect } from './lib/meeting-link-redirect';
+import { meetingSettingsProxyPolicy } from './lib/meeting-settings-proxy-policy';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 import {
   isLegacyMeetAiApi,
@@ -351,7 +352,7 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       prefixBase: 'proxy:meet:api',
       additionalRoutePolicies: verifyQaCliOnWeb
         ? [qaCliProxyPolicy]
-        : guestAdmissionProxyPolicies,
+        : [...guestAdmissionProxyPolicies, meetingSettingsProxyPolicy],
       maxPayloadBytes,
       rateLimitBeforeBody:
         isMeetAiChunksUpload ||

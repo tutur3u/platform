@@ -145,3 +145,39 @@ it('carries event policy when the host updates shared-note settings', async () =
   );
   expect(mocks.fetch.mock.calls[0]?.[1].method).toBe('PATCH');
 });
+
+describe('host settings reads and writes', () => {
+  const host = { meetingId: MEETING, wsId: WS, userId: 'host', isHost: true };
+
+  it('reads settings with a token that carries the workspace defaults', async () => {
+    await readMeetingRoomPolicy({ ...host, withDefaults: true });
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        readRoomState: false,
+        requireRoomDefaults: true,
+      })
+    );
+    expect(mocks.session.mock.calls[0]?.[0]).not.toHaveProperty('withDefaults');
+    expect(mocks.fetch.mock.calls[0]?.[1].method).toBe('GET');
+  });
+
+  it('keeps every other read on the short policy token', async () => {
+    await readMeetingRoomPolicy(host);
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        readRoomState: true,
+        requireRoomDefaults: false,
+      })
+    );
+  });
+
+  it.each([400, 403, 502])('reports the room status %i', async (status) => {
+    mocks.fetch.mockResolvedValue(new Response('no', { status }));
+    await expect(
+      readMeetingRoomPolicy(host, { saveChat: false })
+    ).rejects.toMatchObject({
+      message: 'meet_room_policy_unavailable',
+      status,
+    });
+  });
+});

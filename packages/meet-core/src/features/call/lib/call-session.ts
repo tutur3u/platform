@@ -46,9 +46,14 @@ function sanitizeScenarioRoomDefaults(
 }
 
 /**
- * If the lookup fails, joining proceeds with the presets the room holds.
+ * If the lookup fails, joining proceeds with the presets the room holds. A
+ * caller that shows or changes settings sets `required` and fails instead.
  */
-async function workspaceRoomDefaults(wsId: string, parley = false) {
+async function workspaceRoomDefaults(
+  wsId: string,
+  parley = false,
+  required = false
+) {
   try {
     const { readWorkspaceMeetSettings } =
       await import('../../workspace-settings/server');
@@ -72,6 +77,7 @@ async function workspaceRoomDefaults(wsId: string, parley = false) {
       notesSharingUntil: Math.floor((Date.now() + NOTES_SHARING_TTL_MS) / 1000),
     };
   } catch (error) {
+    if (required) throw error;
     console.warn('Meet workspace defaults unavailable', {
       name: error instanceof Error ? error.name : 'unknown',
     });
@@ -97,6 +103,7 @@ export async function getMeetCallSession({
   deviceId,
   service = false,
   readRoomState = false,
+  requireRoomDefaults = false,
   authorizeNotesSharing = false,
   classroomTools = false,
   maxRoomDurationSeconds = 7200,
@@ -130,6 +137,8 @@ export async function getMeetCallSession({
   service?: boolean;
   /** Internal GET /room-state only. Admission and settings writes resolve capacity. */
   readRoomState?: boolean;
+  /** Fail when the workspace defaults cannot be read, instead of omitting them. */
+  requireRoomDefaults?: boolean;
   /** Internal room-state PATCH with current workspace acceptance. */
   authorizeNotesSharing?: boolean;
   classroomTools?: boolean;
@@ -169,21 +178,22 @@ export async function getMeetCallSession({
   const parley = MEETING_APP === 'parley' || scenarioRoom === true;
   // Writable tokens carry defaults so the room can apply them on a join or
   // service call. Room-state reads only need the current policy.
-  const defaultsPromise = readRoomState
-    ? undefined
-    : workspaceRoomDefaults(wsId, parley);
-  const capacity = eventRoom
-    ? {
-        maxParticipants: eventRoom.capacity,
-        maxViewers: eventRoom.capacity,
-        maxPublishers: eventRoom.capacity,
-      }
-    : service || readRoomState
-      ? {}
-      : await (
-          await import('./classroom-policy')
-        ).getMeetRoomCapacityLimits(meetingId, wsId, parley);
-  const roomDefaults = await defaultsPromise;
+  const [roomDefaults, capacity] = await Promise.all([
+    readRoomState
+      ? undefined
+      : workspaceRoomDefaults(wsId, parley, requireRoomDefaults),
+    eventRoom
+      ? {
+          maxParticipants: eventRoom.capacity,
+          maxViewers: eventRoom.capacity,
+          maxPublishers: eventRoom.capacity,
+        }
+      : service || readRoomState
+        ? {}
+        : import('./classroom-policy').then((policy) =>
+            policy.getMeetRoomCapacityLimits(meetingId, wsId, parley)
+          ),
+  ]);
   // A member's connection id never equals the account id, which the call
   // socket would show to guests. Without a device id it is the account's keyed
   // room id, so reconnects and service calls keep one identity. A guest id is

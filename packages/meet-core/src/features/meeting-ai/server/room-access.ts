@@ -1,4 +1,5 @@
 import 'server-only';
+import type { MeetRoomSettingLimits } from '@tuturuuu/realtime/meet';
 import { meetRealtimeServiceHeaders } from '../../call/lib/realtime-service-headers';
 import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
@@ -18,6 +19,13 @@ import {
 import { isMeetingNotesAdmin } from './notes-admin';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
 
+/** The room answered a policy request with a refusal or a failure. */
+export class MeetingRoomPolicyError extends Error {
+  constructor(readonly status: number) {
+    super('meet_room_policy_unavailable');
+  }
+}
+
 /**
  * Read-only, signed room policy lookup. No room is joined and no media is opened.
  * This is the only server reader of the room's sharing and preview flags.
@@ -26,10 +34,14 @@ import { readMeetTranscriptionAvailability } from './transcription-availability'
  * when the caller already read it; otherwise it is read here. A failed lookup
  * reads the flags as off, gives notes to the host only, and refuses turning
  * sharing on.
+ * `withDefaults` reads the settings with the workspace defaults and plan limits
+ * a join would apply, which costs the lookups a join makes. Only then are
+ * `limits` complete, and an unreadable default fails the read.
  */
 export async function readMeetingRoomPolicy(
   {
     scenarioSessionMode,
+    withDefaults = false,
     ...input
   }: {
     meetingId: string;
@@ -38,6 +50,9 @@ export async function readMeetingRoomPolicy(
     isHost?: boolean;
     eventRoom?: EventRoomRow | null;
     scenarioSessionMode?: ScenarioSessionMode | null;
+    withDefaults?: boolean;
+    /** The host's meeting length, for a write that may admit the first person. */
+    maxRoomDurationSeconds?: number;
   },
   settings?: ScenarioSharingSettings
 ) {
@@ -60,7 +75,8 @@ export async function readMeetingRoomPolicy(
   const session = await getMeetCallSession({
     ...input,
     eventRoom,
-    readRoomState: !settings,
+    readRoomState: !settings && !withDefaults,
+    requireRoomDefaults: withDefaults,
     authorizeNotesSharing:
       enablesSharing &&
       (await readMeetTranscriptionAvailability(input.wsId)).available,
@@ -79,7 +95,7 @@ export async function readMeetingRoomPolicy(
     headers: meetRealtimeServiceHeaders(session.token),
     signal: AbortSignal.timeout(5000),
   });
-  if (!response.ok) throw new Error('meet_room_policy_unavailable');
+  if (!response.ok) throw new MeetingRoomPolicyError(response.status);
   const stored = (await response.json()) as {
     canReadNotes: boolean;
     /** Host, or an approved account while the host shares recordings. */
@@ -88,6 +104,7 @@ export async function readMeetingRoomPolicy(
     memberCanReadRecordings?: boolean;
     ended: boolean;
     lifecycleVersion?: number;
+    limits?: MeetRoomSettingLimits;
     settings?: ScenarioSharingSettings;
   };
   const isHost = input.isHost ?? false;

@@ -141,6 +141,10 @@ it('signs the workspace Meet defaults into join and writable service tokens', as
   expect(warn).toHaveBeenCalledWith('Meet workspace defaults unavailable', {
     name: 'Error',
   });
+  // A settings read must not show platform values as the workspace's own.
+  await expect(
+    getMeetCallSession({ ...person, requireRoomDefaults: true })
+  ).rejects.toThrow('down');
   warn.mockRestore();
 });
 
@@ -300,4 +304,33 @@ it('INV-10: dedicated scenario tokens set meetingApp=parley, omit eventHost, and
     revision: '7',
     settings: { micsLocked: true },
   });
+});
+
+it('leaves no rejection unhandled when both the defaults and the capacity fail', async () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const unhandled = vi.fn();
+  process.on('unhandledRejection', unhandled);
+  workspaceSettings.mockRejectedValueOnce(new Error('defaults'));
+  limits.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) =>
+        setTimeout(() => reject(new Error('capacity')), 20)
+      )
+  );
+  try {
+    await expect(
+      getMeetCallSession({
+        displayName: 'Minh',
+        isHost: true,
+        meetingId: id,
+        requireRoomDefaults: true,
+        userId: id,
+        wsId: id,
+      })
+    ).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(unhandled).not.toHaveBeenCalled();
+  } finally {
+    process.off('unhandledRejection', unhandled);
+  }
 });

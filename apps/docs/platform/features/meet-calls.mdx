@@ -3421,6 +3421,35 @@ state echo for every registered tool id, plus each failure), `room-do-settings.t
 under `apps/meet-realtime/src` (the real room object), and
 `default-activity-setting.test.tsx` (the control, by pointer and keyboard).
 
+### Changing settings without joining
+
+`GET` and `PATCH /api/meet-call/[meetingId]/settings` let the host read and
+change one meeting's settings before joining it or after leaving it.
+
+- **Who.** Only the meeting host, checked the same way as when joining. Event
+  rooms use their own host list. Other signed-in people get `403`, including
+  workspace admins and co-hosts, and everyone without an account gets `401`.
+  Co-hosts change the settings they may change in the call.
+- **What.** Every room setting except event mode, which needs a person in the
+  room, and overrides for one person. A request with an unknown setting is
+  refused as a whole.
+- **Who decides.** The room service applies the same plan, event-room and
+  note-sharing rules as every other settings write. People in the call get the
+  change at once, and turning on automatic admission also admits the signed-in
+  people who are waiting.
+- **Defaults.** The read includes the workspace defaults a join would apply, so
+  a meeting nobody has entered shows its real settings. Reading stores none of
+  them. When the defaults cannot be read, the request fails with `503` instead
+  of showing platform values.
+- **Exceptions.** Dedicated scenario rooms answer `404`, because the scenario
+  owns their settings. Event rooms add `eventRoom: true`, so settings can lock
+  what the event decides.
+- **Limits.** Each account has its own budget for this route: 30 changes and 60
+  reads per minute.
+
+Coverage: `settings/route.test.ts`, `room-do-workspace-defaults.test.ts` and
+`meeting-settings-proxy-policy.test.ts`.
+
 ### Workspace meeting defaults
 
 Scope: every meeting in a workspace, in Meet. Managed in Meet's canonical

@@ -102,6 +102,7 @@
     "src/app/api/meet-call/[meetingId]/programming/preview/[port]/[[...path]]/route.ts",
     "src/app/api/meet-call/[meetingId]/programming/route.ts",
     "src/app/api/meet-call/[meetingId]/public-info/route.ts",
+    "src/app/api/meet-call/[meetingId]/settings/route.ts",
     "src/app/api/meet-call/[meetingId]/quiz-arena/route.ts",
     "src/app/api/meet-call/[meetingId]/recording/route.ts",
     "src/app/api/meet-call/[meetingId]/rating/route.ts",

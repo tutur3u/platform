@@ -7,6 +7,7 @@ import {
   type MeetWorkspaceRoomDefaultKey,
   type MeetWorkspaceRoomDefaults,
 } from './room-defaults-schema';
+import { roomParticipantMaximum } from './room-budget';
 import { applyMeetRoomSettings } from './room-controls';
 import type { MeetRoomSettings } from './room-options';
 
@@ -75,10 +76,7 @@ function admittedDefaults(
   settings: MeetWorkspaceRoomDefaults,
   notesEligible: boolean
 ): Partial<MeetRoomSettings> {
-  const maximum = Math.min(
-    state.budget?.maxParticipants ?? 100,
-    token.limits.maxParticipants ?? state.budget?.maxParticipants ?? 0
-  );
+  const maximum = roomParticipantMaximum(state.budget, token);
   const admitted: Partial<MeetRoomSettings> = {};
   for (const key of MEET_WORKSPACE_ROOM_DEFAULT_KEYS) {
     const value = settings[key];

@@ -26,7 +26,7 @@ import {
 } from './room';
 import { isSingleEmoji } from './reaction-emoji';
 import { MEET_REACTION_COOLDOWN_MS, reactionActor } from './room-reactions';
-import { startRoomBudget } from './room-budget';
+import { roomParticipantMaximum, startRoomBudget } from './room-budget';
 import {
   MEET_JOIN_QR_SETTING_KEYS,
   meetRoomSettingsFeatures,
@@ -348,10 +348,7 @@ export function applyRoomControl(
       (!state.presence[token.userId] || !canEnableMeetClassViewers(token))
     )
       return denied(state, 'permission_denied', message.requestId);
-    const maximum = Math.min(
-      state.budget?.maxParticipants ?? 100,
-      token.limits.maxParticipants ?? state.budget?.maxParticipants ?? 0
-    );
+    const maximum = roomParticipantMaximum(state.budget, token);
     if (
       (message.settings.maxParticipants !== undefined ||
         message.settings.admissionClosed !== undefined) &&

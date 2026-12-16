@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'bun:test';
+import { setSystemTime, test } from 'bun:test';
 import {
   getMeetRealtimeScopesForRole,
   meetRealtimeTokenPayloadSchema,
@@ -50,6 +50,7 @@ function fixture(
   const values = new Map<string, unknown>();
   if (stored) values.set('snapshot', stored);
   const sockets: WebSocket[] = [];
+  const alarms: number[] = [];
   let joining: WebSocket | undefined;
   Object.assign(globalThis, {
     WebSocketPair: class {
@@ -73,7 +74,9 @@ function fixture(
         values.set(key, structuredClone(value));
       },
       getAlarm: async () => null,
-      setAlarm: async () => undefined,
+      setAlarm: async (at: number) => {
+        alarms.push(at);
+      },
     },
   } as unknown as DurableObjectState;
   const room = new MeetRoomDurableObject(state, env);
@@ -122,7 +125,13 @@ function fixture(
         body: JSON.stringify(body),
       })
     );
-  return { join, send, snapshot, readEventAudit, service, patch };
+  const read = (token: ReturnType<typeof tokenFor>) =>
+    room.fetch(
+      new Request('https://meet.test/room-state', {
+        headers: { 'x-meet-token': JSON.stringify(token) },
+      })
+    );
+  return { join, send, snapshot, readEventAudit, service, patch, read, alarms };
 }
 
 const defaults = (revision: string, settings: Record<string, unknown>) => ({
@@ -411,4 +420,146 @@ test('the Meet server announces a stored title to everyone in the room', async (
     ).status,
     403
   );
+});
+
+test('a host reads the workspace defaults of a room nobody joined, without storing them', async () => {
+  const { read, snapshot } = fixture();
+  const host = tokenFor(1, defaults('1', { skipLobby: true, saveChat: false }));
+  const body = (await (await read(host)).json()) as Record<string, unknown>;
+  assert.deepEqual(body.settings, {
+    shareNotes: false,
+    skipLobby: true,
+    saveChat: false,
+  });
+  assert.deepEqual(body.limits, {
+    maxParticipants: 50,
+    viewersByDefault: false,
+  });
+  assert.equal(snapshot(), undefined);
+});
+
+test('a setting changed before anyone joins reads back with the defaults and holds at the join', async () => {
+  const { join, patch, snapshot } = fixture();
+  const host = tokenFor(1, defaults('1', { skipLobby: true, saveChat: false }));
+  const response = await patch(host, { skipLobby: false });
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    ((await response.json()) as Record<string, unknown>).settings,
+    { shareNotes: false, skipLobby: false, saveChat: false }
+  );
+  assert.deepEqual(snapshot().settingsOverrides, ['skipLobby']);
+  await join(host);
+  assert.equal(snapshot().settings?.skipLobby, false);
+  assert.equal(snapshot().settings?.saveChat, false);
+});
+
+test('a setting changed from outside the call reaches the people in it at once', async () => {
+  const { join, patch } = fixture();
+  await join(tokenFor(1));
+  const other = await join(tokenFor(2, { admission: 'open' }));
+  other.messages.length = 0;
+  await patch(tokenFor(1), { saveChat: false });
+  assert.ok(
+    other.messages.some(
+      (message) =>
+        message.type === 'room.settings' && message.settings.saveChat === false
+    )
+  );
+});
+
+test('only a host reads settings and limits from the room state', async () => {
+  const { patch, read } = fixture();
+  const member = tokenFor(2, defaults('1', { skipLobby: true }));
+  const body = (await (await read(member)).json()) as Record<string, unknown>;
+  assert.equal(body.settings, undefined);
+  assert.equal(body.limits, undefined);
+  assert.equal((await patch(member, { skipLobby: true })).status, 403);
+});
+
+test('a setting without a workspace default leaves the note-sharing default to the join', async () => {
+  const room = fixture(undefined, {
+    MEET_AI_DISABLED: 'false',
+    MEET_AI_PROTECTED_WORKSPACE_IDS: id(900),
+  } as MeetRoomEnv);
+  const preset = defaults('1', { shareNotes: true, skipLobby: true });
+  const host = tokenFor(1, {
+    ...preset,
+    roomDefaults: {
+      ...preset.roomDefaults,
+      notesSharingUntil: Math.floor(Date.now() / 1000) + 30,
+    },
+  });
+  const response = await room.patch(host, { hideEarlierChat: false });
+  const expected = {
+    shareNotes: true,
+    skipLobby: true,
+    hideEarlierChat: false,
+  };
+  assert.deepEqual(
+    ((await response.json()) as Record<string, unknown>).settings,
+    expected
+  );
+  await room.join(host);
+  assert.deepEqual(room.snapshot().settings, expected);
+});
+
+test('turning on automatic admission from outside the call admits the signed-in people who wait', async () => {
+  const { join, patch, snapshot } = fixture();
+  await join(tokenFor(1));
+  const waiting = await join(tokenFor(2));
+  const guest = await join(tokenFor(3, { guest: true }));
+  assert.deepEqual(Object.keys(snapshot().waiting).sort(), [id(2), id(3)]);
+  waiting.messages.length = guest.messages.length = 0;
+  assert.equal((await patch(tokenFor(1), { skipLobby: true })).status, 200);
+  assert.ok(snapshot().presence[id(2)]);
+  assert.deepEqual(Object.keys(snapshot().waiting), [id(3)]);
+  assert.ok(
+    waiting.messages.some(
+      (message) => message.type === 'admission.result' && message.admitted
+    )
+  );
+  assert.ok(
+    !guest.messages.some((message) => message.type === 'admission.result')
+  );
+});
+
+test('a running room keeps its size limit for changes from outside the call', async () => {
+  const { join, patch, read } = fixture();
+  await join(tokenFor(1, { limits: { maxParticipants: 50 } }));
+  const upgraded = tokenFor(1, { limits: { maxParticipants: 100 } });
+  assert.equal((await patch(upgraded, { maxParticipants: 80 })).status, 403);
+  assert.equal((await patch(upgraded, { maxParticipants: 40 })).status, 200);
+  const body = (await (await read(upgraded)).json()) as {
+    limits: { maxParticipants: number };
+  };
+  assert.equal(body.limits.maxParticipants, 50);
+});
+
+test('people admitted before the host joins start the meeting with the host’s own duration', async () => {
+  const { join, patch, snapshot, alarms } = fixture();
+  await join(tokenFor(2));
+  assert.equal(snapshot().budget, undefined);
+  alarms.length = 0;
+  const before = Date.now();
+  const host = { limits: { maxRoomDurationSeconds: 36_000 } };
+  await patch(tokenFor(1, host), { skipLobby: true });
+  const expiresAt = snapshot().budget?.expiresAt ?? 0;
+  assert.ok(expiresAt >= before + 36_000_000);
+  assert.ok(expiresAt <= Date.now() + 36_000_000);
+  // The room wakes to end on time, and counts as one that was used.
+  assert.ok(alarms.includes(expiresAt));
+  assert.equal(snapshot().lifecycle?.hadConnection, true);
+});
+
+test('a meeting past its time admits nobody from outside the call', async () => {
+  const { join, patch, snapshot } = fixture();
+  await join(tokenFor(1));
+  await join(tokenFor(2));
+  try {
+    setSystemTime(Date.now() + 8 * 24 * 60 * 60_000);
+    await patch(tokenFor(1), { skipLobby: true });
+    assert.equal(snapshot().presence[id(2)], undefined);
+  } finally {
+    setSystemTime();
+  }
 });

@@ -424,7 +424,9 @@ export {
 } from './room-join-qr';
 export type {
   MeetApprovedParticipant,
+  MeetHostSettingsPatch,
   MeetReaction,
+  MeetRoomSettingLimits,
   MeetRoomSettings,
 } from './room-options';
 export {
@@ -434,7 +436,11 @@ export {
   isMeetHostAdmissionOnlyGuest,
   MEET_EVENT_GUEST_LIMIT,
 } from './event-admission';
-export { meetReactionSchema, meetRoomSettingsSchema } from './room-options';
+export {
+  meetHostSettingsPatchSchema,
+  meetReactionSchema,
+  meetRoomSettingsSchema,
+} from './room-options';
 export {
   isSingleEmoji,
   MEET_REACTION_EMOJI_MAX_LENGTH,

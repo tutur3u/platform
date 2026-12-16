@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
+import type { RoomBudget } from './room-budget';
 import { resolveRoomSettingsPatch, roomCommand } from './room-settings-gate';
 
 const wsId = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
@@ -126,5 +127,53 @@ describe('room-state settings write (authoritative note-sharing gate)', () => {
     expect(
       roomCommand({ type: 'presence.join' }, accepted, active).notesEligible
     ).toBeUndefined();
+  });
+});
+
+describe('room size limits', () => {
+  const planned = (maxParticipants: number) =>
+    meetRealtimeTokenPayloadSchema.parse({
+      ...base,
+      role: 'host',
+      limits: { maxParticipants },
+    });
+
+  it('checks the changed settings, not the ones the room already holds', () => {
+    const current = {
+      shareNotes: false,
+      maxParticipants: 50,
+      admissionClosed: true,
+    };
+    for (const token of [planned(20), host])
+      expect(
+        resolveRoomSettingsPatch({ saveChat: false }, current, token, active)
+      ).toMatchObject({ saveChat: false, maxParticipants: 50 });
+  });
+
+  it('refuses a size above the plan or the running room, and any size without a limit', () => {
+    const budget = { maxParticipants: 50 } as RoomBudget;
+    const result = (size: number, token = planned(100), room = budget) =>
+      status(
+        resolveRoomSettingsPatch(
+          { maxParticipants: size },
+          undefined,
+          token,
+          active,
+          room
+        )
+      );
+    expect(result(50)).toBe('settings');
+    expect(result(51)).toBe(403);
+    expect(result(21, planned(20))).toBe(403);
+    expect(
+      status(
+        resolveRoomSettingsPatch(
+          { admissionClosed: true },
+          undefined,
+          host,
+          active
+        )
+      )
+    ).toBe(403);
   });
 });

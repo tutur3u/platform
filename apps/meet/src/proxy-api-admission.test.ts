@@ -298,6 +298,27 @@ describe('Meet AI default-off: legacy web Meet AI routes', () => {
       expect(mocks.guardApiProxyRequest).toHaveBeenCalledOnce();
     }
   );
+  it('gives meeting settings their own rate limit', async () => {
+    await proxy(
+      new NextRequest(
+        'https://meet.tuturuuu.com/api/meet-call/5e5217de-9bb3-4e20-8d99-526ad3e7e34f/settings',
+        { method: 'PATCH' }
+      )
+    );
+    const [request, options] = mocks.guardApiProxyRequest.mock.calls[0] as [
+      NextRequest,
+      {
+        additionalRoutePolicies: {
+          key: string;
+          matches: (request: NextRequest) => boolean;
+        }[];
+      },
+    ];
+    expect(
+      options.additionalRoutePolicies.find((policy) => policy.matches(request))
+        ?.key
+    ).toBe('meet-meeting-settings');
+  });
 });
 
 describe('per-speaker outbox delivery admission', () => {
