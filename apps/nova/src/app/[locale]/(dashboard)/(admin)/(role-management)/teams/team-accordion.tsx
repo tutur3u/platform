@@ -174,7 +174,7 @@ export function TeamAccordion({ teamId }: { teamId: string }) {
             </div>
 
             <Button size="sm" variant="secondary" asChild className="w-full">
-              <a href={`/teams/${teamId}`}>{t('teams.manage')}</a>
+              <Link href={`/teams/${teamId}`}>{t('teams.manage')}</Link>
             </Button>
           </div>
         </AccordionContent>
