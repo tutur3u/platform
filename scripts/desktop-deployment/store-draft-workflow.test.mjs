@@ -10,7 +10,7 @@ const workflow = await readFile(
 const packageSection = workflow.split('  package:\n')[1];
 const jobCondition = packageSection.match(/^ {4}if: (.+)$/m)[1];
 const submissionSection = packageSection
-  .split('- name: Upload production submission package')[1]
+  .split('- name: Upload Store submission package')[1]
   .split('- name: Remove public build input')[0];
 const submissionCondition = submissionSection.match(/^ {8}if: (.+)$/m)[1];
 function allowed(ref, diagnosticsOnly, shouldRun = 'true') {
@@ -24,20 +24,35 @@ function allowed(ref, diagnosticsOnly, shouldRun = 'true') {
   );
 }
 
-test('manual diagnostics require trusted main or production and enabled CI', () => {
+test('Store packages build only from main with enabled CI', () => {
   assert.equal(allowed('refs/heads/main', true), true);
-  assert.equal(allowed('refs/heads/main', false), false);
-  assert.equal(allowed('refs/heads/production', false), true);
-  assert.equal(allowed('refs/heads/production', true), true);
+  assert.equal(allowed('refs/heads/main', false), true);
   for (const ref of [
+    'refs/heads/production',
     'refs/heads/feat/test',
     'refs/pull/42/merge',
     'refs/tags/v1',
   ]) {
     assert.equal(allowed(ref, true), false);
+    assert.equal(allowed(ref, false), false);
   }
   assert.equal(allowed('refs/heads/main', true, 'false'), false);
   assert.equal(allowed('refs/heads/main', true, ''), false);
+});
+
+test('only a release run reads the shared app version', () => {
+  const ledgerStep = packageSection
+    .split('- name: Read the shared app version')[1]
+    .split('- name: ')[0];
+  const condition = ledgerStep.match(/^ {8}if: \$\{\{ (.+) \}\}$/m)[1];
+  for (const diagnosticsOnly of [true, false]) {
+    assert.equal(
+      runInNewContext(condition, {
+        inputs: { diagnostics_only: diagnosticsOnly },
+      }),
+      !diagnosticsOnly
+    );
+  }
 });
 
 test('diagnostic or failed runs cannot upload a submission MSIX', () => {
@@ -74,7 +89,7 @@ test('diagnostics retain strict certification and failure evidence without publi
   assert.doesNotMatch(verifySection, /continue-on-error/);
   const evidenceSection = packageSection
     .split('- name: Upload Windows validation evidence')[1]
-    .split('- name: Upload production submission package')[0];
+    .split('- name: Upload Store submission package')[0];
   assert.match(evidenceSection, /if: always\(\)/);
   assert.match(evidenceSection, /path:.*store-validation\/\*/);
   assert.match(evidenceSection, /retention-days: 7/);
@@ -88,17 +103,12 @@ test('diagnostics use a separate environment without broadening release access',
   const expression = packageSection.match(
     /^ {4}environment: \$\{\{ (.+) \}\}$/m
   )[1];
-  for (const ref of ['refs/heads/main', 'refs/heads/production']) {
-    for (const diagnosticsOnly of [true, false]) {
-      assert.equal(
-        runInNewContext(expression, {
-          github: { ref },
-          inputs: { diagnostics_only: diagnosticsOnly },
-        }),
-        ref === 'refs/heads/main' && diagnosticsOnly
-          ? 'desktop-diagnostics'
-          : 'desktop-beta'
-      );
-    }
+  for (const diagnosticsOnly of [true, false]) {
+    assert.equal(
+      runInNewContext(expression, {
+        inputs: { diagnostics_only: diagnosticsOnly },
+      }),
+      diagnosticsOnly ? 'desktop-diagnostics' : 'desktop-beta'
+    );
   }
 });

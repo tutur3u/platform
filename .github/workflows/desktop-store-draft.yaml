@@ -29,9 +29,9 @@ jobs:
       workflow_name: desktop-store-draft.yaml
   package:
     needs: check-ci
-    if: needs.check-ci.outputs.should_run == 'true' && (github.ref == 'refs/heads/production' || (github.ref == 'refs/heads/main' && inputs.diagnostics_only))
+    if: needs.check-ci.outputs.should_run == 'true' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    environment: ${{ github.ref == 'refs/heads/main' && inputs.diagnostics_only && 'desktop-diagnostics' || 'desktop-beta' }}
+    environment: ${{ inputs.diagnostics_only && 'desktop-diagnostics' || 'desktop-beta' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,7 +61,7 @@ jobs:
       # the desktop or mobile release run allocates it, this job only reads it.
       - name: Read the shared app version
         id: ledger
-        if: github.ref == 'refs/heads/production'
+        if: ${{ !inputs.diagnostics_only }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs --reuse-only
@@ -90,8 +90,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $versionText = Get-Content apps/mobile/pubspec.yaml -Raw
           if ($versionText -notmatch '(?m)^version: (\d+)\.(\d+)\.\d+\+') { throw 'Invalid app version' }
-          # Production maps the ledger X.Y.Z to (X+1).Y.Z.0; main diagnostics never
-          # upload and keep a run-numbered version.
+          # A release maps the ledger X.Y.Z to (X+1).Y.Z.0; diagnostics never upload
+          # and keep a run-numbered version.
           if ($env:LEDGER_VERSION) {
             $version = node scripts/app-version/windows-version.mjs $env:LEDGER_VERSION
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -111,7 +111,7 @@ jobs:
           path: ${{ runner.temp }}/store-validation/*
           if-no-files-found: warn
           retention-days: 7
-      - name: Upload production submission package
+      - name: Upload Store submission package
         if: success() && !inputs.diagnostics_only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

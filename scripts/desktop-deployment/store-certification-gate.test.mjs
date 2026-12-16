@@ -51,7 +51,7 @@ test('workflow carries explicit diagnostic input and never uploads diagnostic MS
   );
   assert.match(
     workflow,
-    /name: Upload production submission package\n\s+if: success\(\) && !inputs\.diagnostics_only/
+    /name: Upload Store submission package\n\s+if: success\(\) && !inputs\.diagnostics_only/
   );
   assert.match(
     workflow,

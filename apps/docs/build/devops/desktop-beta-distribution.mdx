@@ -362,7 +362,7 @@ See [current provisioning prerequisites](/build/devops/desktop-release-versionin
 
 ## Windows Store draft channel
 
-`desktop-store-draft.yaml` is a manual build. Its default production-only mode produces an
+`desktop-store-draft.yaml` is a manual build dispatched on `main`. Its default release mode produces an
 unsigned MSIX artifact for the reserved **Tuturuuu** product (`9N7B6VC7RR7W`),
 using the exact Partner Center package name and publisher from
 `windows-store-manifest.xml`. Microsoft signs packages distributed through the
@@ -380,7 +380,7 @@ validation reports before submission. The prerequisite policy is covered by
 `store-certification-gate.test.mjs`; actual PowerShell execution and WACK remain
 Windows CI gates, not evidence established by source-policy tests on another OS.
 
-For pre-promotion diagnostics, dispatch this workflow on `main` with
+For diagnostics, dispatch this workflow on `main` with
 `diagnostics_only=true`. The job uses the separate `desktop-diagnostics` environment,
 restricted to the `main` branch and containing only `DESKTOP_PUBLIC_CONFIG`. Keep
 `desktop-beta` restricted to `main`. Never copy signing secrets into the
@@ -388,9 +388,9 @@ diagnostics environment. A branch-policy rejection happens before runner allocat
 and produces no build or certification logs. It runs the same production-channel build, installed-app
 smoke, and strict certification checks, but uploads only validation evidence.
 It never uploads the submission MSIX, submits to Partner Center, or publishes a
-beta. Main without this explicit input and all other branches are skipped.
-This permits investigation of certification blockers before production sync;
-a diagnostics run is not evidence that production or Store distribution changed.
+beta. Every branch other than `main` is skipped. Diagnostics investigate
+certification blockers before a release; a diagnostics run is not evidence that
+Store distribution changed.
 
 Store builds omit `DESKTOP_RELEASE_RUN_ID`: the Store manages their updates,
 while the direct EXE installer remains a separate beta channel with optional
@@ -462,7 +462,7 @@ posting credentials or weakening the signing gates.
 ## Infrastructure desktop status
 
 The root workspace's Infrastructure **Desktop deployment** page shows public
-production-branch beta jobs and the latest published artifact for each platform.
+`main` release-dispatch beta jobs and the latest published artifact for each platform.
 Use the exact Actions run and channel record to verify a main dispatch.
 A checksum or release entry is metadata, not independent signature verification.
 The explicit provenance step is reported only when that step passed in the shown
@@ -533,11 +533,11 @@ into a `PASS` result.
 
 The separate Infrastructure desktop vault is ineligible for this release.
 Its contract admits only the direct
-`desktop-beta.yaml` workflow on `production`, in the protected `desktop-beta`
+`desktop-beta.yaml` workflow dispatched on `main`, in the protected `desktop-beta`
 environment, with audience `tuturuuu-desktop-deployment`. Signature, issuer,
-subject, source SHA, numeric run/attempt, event and GitHub-hosted runner claims
-are checked before credentials can be considered. Mobile store jobs, main-based
-diagnostics, pull requests and unexpected reusable workflows are excluded.
+subject, source SHA, numeric run/attempt, `workflow_dispatch` event and GitHub-hosted
+runner claims are checked before credentials can be considered. Mobile store jobs,
+pushes, diagnostics, pull requests and unexpected reusable workflows are excluded.
 
 Windows admits an Authenticode PFX and its password. macOS admits a **Developer
 ID Application** P12, its password and signing identity, Apple team, and a separate
@@ -696,7 +696,7 @@ Desktop beta signing uses the existing environment secrets by default. An operat
 can explicitly select `DESKTOP_SIGNING_SOURCE=vault` as a repository variable and
 configure separate `DESKTOP_WINDOWS_VAULT_CI_TOKEN` and
 `DESKTOP_MACOS_VAULT_CI_TOKEN` environment secrets. This selects the protected
-Infrastructure bundle endpoint only for the matching production desktop-beta job
+Infrastructure bundle endpoint only for the matching `main` desktop-beta release job
 after Flutter compilation. It does not enable the server vault or either platform;
 all existing server admission gates still apply. A rejected or unavailable bundle
 blocks that platform without falling back to legacy credentials. Linux packaging
