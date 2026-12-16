@@ -88,12 +88,20 @@ test('spoof check catches each missing workflow_run guard', () => {
       / && \(github\.event\.workflow_run\.event == 'push' \|\| github\.event\.workflow_run\.event == 'workflow_run' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'\)/u,
       'same-repository pull request completion of "Supabase Staging Migration"',
     ],
+    [
+      /(name == 'Cloudflare Web Production Marker' && github\.event\.workflow_run\.head_branch == 'main') && github\.event\.workflow_run\.event == 'workflow_dispatch'/u,
+      'same-repository pull request completion of "Cloudflare Web Production Marker"',
+    ],
   ]) {
     const weakened = production.map((consumer) => {
       const copy = structuredClone(consumer);
       const job = copy.workflow.jobs['evaluate-prerequisites'];
       const original = job.if;
-      job.if = original.replace(guard, '');
+      // A capture group keeps the clause's own name check; only the event
+      // guard after it is removed.
+      job.if = original.replace(guard, (_match, kept) =>
+        typeof kept === 'string' ? kept : ''
+      );
       assert.notEqual(job.if, original);
       return copy;
     });
@@ -114,6 +122,7 @@ test('Supabase Production evaluates only same-repository trusted completions', (
   }
   assert.deepEqual(workflow.on.workflow_run.workflows, [
     'Supabase Staging Migration',
+    'Cloudflare Web Production Marker',
   ]);
   assert.deepEqual(workflow.on.workflow_run.branches, ['main']);
   for (const [upstream, branch, events] of [
@@ -122,6 +131,7 @@ test('Supabase Production evaluates only same-repository trusted completions', (
       'main',
       ['workflow_run', 'workflow_dispatch'],
     ],
+    ['Cloudflare Web Production Marker', 'main', ['workflow_dispatch']],
   ]) {
     for (const event of events) {
       const github = completion(upstream, branch, {
@@ -136,6 +146,15 @@ test('Supabase Production evaluates only same-repository trusted completions', (
     for (const overrides of [
       { event: 'pull_request', head_repository: { full_name: repository } },
       { event: events[0] },
+      ...(upstream === 'Cloudflare Web Production Marker'
+        ? [
+            { event: 'push', head_repository: { full_name: repository } },
+            {
+              event: 'workflow_run',
+              head_repository: { full_name: repository },
+            },
+          ]
+        : []),
     ]) {
       assert.deepEqual(
         runningJobs(workflow, completion(upstream, branch, overrides)),

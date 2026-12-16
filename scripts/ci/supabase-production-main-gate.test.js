@@ -24,7 +24,7 @@ test('Supabase production migration follows a staging-verified main commit', () 
 
   assert.match(
     workflow,
-    /workflows:\n {6}- "Supabase Staging Migration"\n {4}types:\n {6}- completed\n {4}branches:\n {6}- main\n {2}workflow_dispatch:/
+    /workflows:\n {6}- "Supabase Staging Migration"\n {6}- "Cloudflare Web Production Marker"\n {4}types:\n {6}- completed\n {4}branches:\n {6}- main\n {2}workflow_dispatch:/
   );
   assert.doesNotMatch(workflow, /"Production Deployment Planner"/);
   assert.doesNotMatch(workflow, /^ {2}check-ci:/m);

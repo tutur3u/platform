@@ -316,9 +316,14 @@ goes to the USER.
 
 `supabase-production.yaml` is stricter than staging:
 
-1. It re-evaluates automatically after either `Production Deployment
-   Planner` completes its selected production deploys on `production` or
-   `Supabase Staging Migration` completes on `main`.
+1. It evaluates automatically when `Supabase Staging Migration` or the
+   `Cloudflare Web Production Marker` dispatch (`web-cloudflare-production.yaml`,
+   pinned by workflow ID) completes successfully on `main`. Both completions
+   start the same evaluation: the staging marker, the main tip/tree rule and
+   the SQL guard, and nothing more. The Web marker adds an evaluation point,
+   not a requirement. Both triggers share the one non-cancelling queue, and
+   the deploy job's base fence refuses a second apply of a range another run
+   already applied. Regression coverage: `scripts/ci/supabase-production-web-trigger.test.js`.
 2. The production planner for the target commit must have concluded
    successfully on `production` or qualify under the existing exact-SHA
    manual recovery. The planner's Web verification job must have produced a

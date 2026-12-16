@@ -1,8 +1,11 @@
 name: Supabase Production Migration
 on:
   workflow_run:
+    # Either prerequisite finishing re-evaluates the same gates, so the one
+    # that completes last starts the migration.
     workflows:
       - "Supabase Staging Migration"
+      - "Cloudflare Web Production Marker"
     types:
       - completed
     branches:
@@ -40,7 +43,7 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'))))) && 'supabase-production-migration' || format('supabase-production-migration-ignored-{0}', github.run_id) }}
+  group: ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Cloudflare Web Production Marker' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch')))) && 'supabase-production-migration' || format('supabase-production-migration-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 permissions:
@@ -48,7 +51,7 @@ permissions:
 jobs:
   evaluate-prerequisites:
     name: Evaluate production prerequisites
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')))) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Cloudflare Web Production Marker' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch'))) }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
@@ -69,6 +72,7 @@ jobs:
           # One producer per line: <workflow file> <workflow ID> <exact branch> <events> <conclusions>
           TRUSTED_PRODUCERS: |
             supabase-staging.yaml 47180097 main push,workflow_run,workflow_dispatch success
+            web-cloudflare-production.yaml 425950365 main workflow_dispatch success
         run: |
           set -euo pipefail
           # Expression `==` ignores case and workflow_run matches producers by name, so
@@ -192,9 +196,11 @@ jobs:
               TARGET_SHA="$CURRENT_SHA"
               echo "Manual dispatch detected on production. Checking production migration prerequisites for $TARGET_SHA."
             fi
-          elif [ "$TRIGGER_WORKFLOW" = "Supabase Staging Migration" ]; then
+          elif [ "$TRIGGER_WORKFLOW" = "Supabase Staging Migration" ] || \
+               [ "$TRIGGER_WORKFLOW" = "Cloudflare Web Production Marker" ]; then
             # Main-only release: production migrates the exact main commit whose
-            # staging migration just succeeded, while it is still current on main:
+            # staging migration or Web production marker just succeeded (the
+            # staging marker is still verified below), while it is still current on main:
             # the main tip, or an ancestor of the tip whose migrations directory
             # is unchanged at the tip. Main moves faster than staging completes,
             # so requiring the exact tip would starve production.
