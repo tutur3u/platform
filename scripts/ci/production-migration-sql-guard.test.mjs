@@ -3,12 +3,16 @@ import test from 'node:test';
 import {
   classifyPending,
   findDestructive,
-  parseNameStatus,
+  parseRaw,
   stripSqlComments,
 } from './production-migration-sql-guard.mjs';
 
 const dir = 'apps/database/supabase/migrations';
-const added = (name) => ({ status: 'A', path: `${dir}/${name}` });
+const added = (name) => ({
+  status: 'A',
+  mode: '100644',
+  path: `${dir}/${name}`,
+});
 
 test('additive migrations are admitted and listed in order', () => {
   const files = {
@@ -60,7 +64,7 @@ for (const sql of [
 for (const status of ['M', 'D', 'T']) {
   test(`changed applied migration refuses with status ${status}`, () => {
     const result = classifyPending(
-      [{ status, path: `${dir}/20261101000000_old.sql` }],
+      [{ status, mode: '100644', path: `${dir}/20261101000000_old.sql` }],
       () => assert.fail('must not read a non-added file')
     );
     assert.equal(result.refusals.length, 1);
@@ -75,7 +79,10 @@ for (const path of [
   `${dir}/20261216000000_Upper.sql`,
 ]) {
   test(`unexpected file refuses: ${path}`, () => {
-    const result = classifyPending([{ status: 'A', path }], () => '');
+    const result = classifyPending(
+      [{ status: 'A', mode: '100644', path }],
+      () => ''
+    );
     assert.equal(result.refusals.length, 1);
     assert.match(result.refusals[0], /not a timestamped migration SQL file/);
   });
@@ -93,10 +100,90 @@ test('line comments keep the following statement on its own line', () => {
   ]);
 });
 
-test('name-status parsing rejects malformed input', () => {
-  assert.deepEqual(parseNameStatus(`A\0${dir}/x.sql\0`), [
-    { status: 'A', path: `${dir}/x.sql` },
-  ]);
-  assert.deepEqual(parseNameStatus(''), []);
-  assert.throws(() => parseNameStatus('A\0'), /malformed-name-status/);
+test('raw diff parsing keeps status and mode and rejects malformed input', () => {
+  const zero = '0'.repeat(40);
+  const blob = 'a'.repeat(40);
+  assert.deepEqual(
+    parseRaw(
+      `:000000 100644 ${zero} ${blob} A\0${dir}/x.sql\0:000000 120000 ${zero} ${blob} A\0${dir}/y.sql\0`
+    ),
+    [
+      { status: 'A', mode: '100644', path: `${dir}/x.sql` },
+      { status: 'A', mode: '120000', path: `${dir}/y.sql` },
+    ]
+  );
+  assert.deepEqual(parseRaw(''), []);
+  for (const raw of [
+    `A\0${dir}/x.sql\0`,
+    `:000000 100644 ${zero} ${blob} A\0`,
+    `:000000 100644 ${zero} ${blob} AB\0${dir}/x.sql\0`,
+  ])
+    assert.throws(() => parseRaw(raw), /malformed-raw-diff/);
 });
+
+for (const mode of ['120000', '160000', '100755']) {
+  test(`non-regular added file refuses: mode ${mode}`, () => {
+    const result = classifyPending(
+      [{ status: 'A', mode, path: `${dir}/20261216000000_link.sql` }],
+      () => assert.fail('must not read a non-regular file')
+    );
+    assert.equal(result.refusals.length, 1);
+    assert.match(result.refusals[0], new RegExp(`mode ${mode}`));
+  });
+}
+
+for (const [sql, kind] of [
+  [
+    "update storage.buckets set allowed_mime_types = array['image/*'];\ndrop table public.users;",
+    'drop-table',
+  ],
+  ["select '--'; drop table public.users;", 'drop-table'],
+  ['/* outer /* inner */ still */ drop table public.users;', 'drop-table'],
+  ['drop\ntable public.users;', 'drop-table'],
+  ['drop /* note\n */ table public.users;', 'drop-table'],
+  ['drop\nschema s cascade;', 'drop-schema'],
+  ['alter table public.users\n  drop\n  column email;', 'drop-column'],
+  ['alter table public.users drop email;', 'drop-column'],
+  ['alter table public.users drop if exists email;', 'drop-column'],
+  ['alter table t drop constraint c, drop column x;', 'drop-column'],
+  ['do $$ begin drop table public.users; end $$;', 'drop-table'],
+  ['do $$ begin truncate public.audit; end $$;', 'truncate'],
+  ['do $$ begin if x then truncate t; end if; end $$;', 'truncate'],
+  [
+    'create function f() returns void language sql as $fn$ truncate t; $fn$;',
+    'truncate',
+  ],
+]) {
+  test(`scanner sees through layout, literals and bodies: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(
+      findDestructive(sql).map((finding) => finding.kind),
+      [kind]
+    );
+  });
+}
+
+for (const sql of [
+  'alter table t drop constraint c;',
+  'alter table t alter column c drop default;',
+  'alter table t alter column c drop not null;',
+  'alter table t alter column c drop identity if exists;',
+  "comment on table t is 'drop table t; truncate t';",
+  'select "drop table" from t;',
+  "select E'it\\'s drop table';",
+]) {
+  test(`data-preserving or quoted form is admitted: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(findDestructive(sql), []);
+  });
+}
+
+for (const [sql, message] of [
+  ["select 'open;", /unterminated string literal/],
+  ['select "open;', /unterminated identifier/],
+  ['/* open /* nested */ select 1;', /unterminated block comment/],
+]) {
+  test(`unreadable SQL refuses: ${JSON.stringify(sql)}`, () => {
+    const result = classifyPending([added('20261216000000_x.sql')], () => sql);
+    assert.equal(result.refusals.length, 1);
+    assert.match(result.refusals[0], message);
+  });
+}

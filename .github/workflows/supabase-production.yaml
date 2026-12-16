@@ -520,6 +520,7 @@ jobs:
         if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true')
         working-directory: ${{ github.workspace }}
         env:
+          GH_TOKEN: ${{ github.token }}
           TARGET: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
           MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
@@ -531,6 +532,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET"
           test "$MODE" = enforce
           test "$ORIGIN" = https://deploy.tuturuuu.com
+          # The reviewer may approve long after evaluation: re-prove main.
+          TARGET_SHA="$TARGET" bash scripts/ci/production-migration-target-current.sh
 
       - name: Refuse destructive or edited migration SQL
         if: steps.migration_diff.outputs.has_migrations != 'false' || steps.migration_diff.outputs.sync_requested == 'true'
@@ -565,6 +568,14 @@ jobs:
       - name: Setup Supabase CLI
         if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/setup-supabase-cli-with-retry
+
+      - name: Require the target to stay current on main
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
+        run: bash scripts/ci/production-migration-target-current.sh
 
       - name: Check the deployment coordinator lease
         if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'
