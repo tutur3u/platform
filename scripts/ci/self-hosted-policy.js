@@ -37,7 +37,6 @@ const protectedProductionJobs = new Map([
     'supabase-production.yaml:list-versions',
     `${repository} && ${dispatch} && ${mainRef} && inputs.list_only == true`,
   ],
-  ['whiteboards-worker-secrets.yaml:write', `${repository} && ${mainRef}`],
   [
     'workspace-review-plan-grant-production.yaml:grant',
     `${repository} && ${dispatch} && github.ref_protected && ${mainRef}`,

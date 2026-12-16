@@ -60,33 +60,20 @@ separate reviewed change.
 
 ## Worker secrets
 
-`whiteboards-worker-secrets.yaml` is a dispatch-only job in the protected
-environment `wave1-whiteboards-production` (restricted to `main`). It writes the
-Worker secrets from GitHub secrets and two public repository variables, by name,
-and reads the names and types back; no person or agent handles a secret value,
-GitHub masks the secrets, and a value that is missing, shaped wrong or a
-placeholder stops the job before any write.
+`tuturuuu-whiteboards` receives its production Worker secrets through the
+credential-custody `cf` handoff (`cf deploy --prebuilt --no-provision --secrets-file`),
+with an independent packet check and a name-only readback. No GitHub workflow
+copies the shared repository `PRODUCTION_SUPABASE_SECRET_KEY` onto this Worker.
 
-| Worker secret | GitHub source | Needed |
+| Worker secret | Source | Needed |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | `PRODUCTION_SUPABASE_URL` (repository variable) | required |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` (repository variable) | required |
-| `SUPABASE_SECRET_KEY` | `PRODUCTION_SUPABASE_SECRET_KEY` (repository secret, inherited) | required |
-| `TUTURUUU_APP_COORDINATION_SECRET` | `TUTURUUU_APP_COORDINATION_SECRET` | optional |
-| `APP_COORDINATION_TOKEN_SECRET` | `APP_COORDINATION_TOKEN_SECRET` | optional |
+| `NEXT_PUBLIC_SUPABASE_URL` | Production Supabase URL (`vars.PRODUCTION_SUPABASE_URL`) | required |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production Supabase publishable key (`vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY`) | required |
+| `SUPABASE_SECRET_KEY` | Dedicated `cf_whiteboards` Supabase secret key | required |
+| `TUTURUUU_APP_COORDINATION_SECRET` | Per-app coordination secret (rotated through `shared-secret-write` `APP_COORDINATION_TOKEN_NEXT_SECRET` / `APP_COORDINATION_TOKEN_SIGNER`) | required |
 
-The two coordination secrets are one value shared by every app, which no agent can
-copy, so the job treats them as optional exactly as Lettin's deploy does: the
-signer chain falls back to `SUPABASE_SECRET_KEY` (see
-[app coordination secret rollout](/build/devops/app-coordination-secret-rollout)).
-Check cross-app sign-in into Whiteboards on that fallback during the smoke, and
-set the shared value later through the owner's secret process.
-
-The Cloudflare credential is `WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN` in the same
-environment: Workers Scripts write. `node scripts/ci/whiteboards-worker-secrets.mjs plan`
-prints the mapping; `scripts/ci/whiteboards-worker-secrets.test.mjs` pins it.
-Create the environment first, restricted to `main`; GitHub creates an
-unprotected one on first use, which would fall back to repository secrets.
+See [app coordination secret rollout](/build/devops/app-coordination-secret-rollout)
+for coordination-key rotation across satellites and Web.
 
 ## Build and qualification
 
@@ -121,11 +108,10 @@ so the product keeps working until the app is live. Each step is verified before
    no gateway route exists. The launcher and the Apps catalog list Whiteboards at
    `whiteboards.tuturuuu.com`, so do step 2 straight after this lands.
 2. **Publish the sealed production artifact** from the exact release SHA:
-   upload the route-free `tuturuuu-whiteboards` build (a new Worker cannot take
-   secrets before it exists, and it answers 503 until it has them), dispatch
-   [Whiteboards Worker Secrets](#worker-secrets) on `main`, then attach
-   `whiteboards.tuturuuu.com` to it so the launcher link works. Record the
-   Worker version.
+   upload the route-free `tuturuuu-whiteboards` build atomically with its
+   custody-provisioned [Worker secrets](#worker-secrets) (`cf deploy --prebuilt --no-provision --secrets-file`),
+   read the secret names back, and record the resulting Worker version as the
+   baseline before mounting `/whiteboards`.
 3. **Signed-in crawl** of the board list and one editor session through a
    `Cloudflare-Workers-Version-Overrides` staged version; check realtime
    (two members on one board), image upload and the Trusted Types report log.
