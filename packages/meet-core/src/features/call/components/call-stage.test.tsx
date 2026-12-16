@@ -3,9 +3,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { createCallAudio } from '../lib/call-audio';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallStage } from './call-stage';
+import { CallAudio } from './stage-audio';
+
+const audioTrack = () =>
+  Object.assign(new EventTarget(), { kind: 'audio' }) as MediaStreamTrack;
 
 vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
@@ -23,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('puts pinned, sharing and speaking tiles first and keeps off-page audio mounted', () => {
+it('puts pinned, sharing and speaking tiles first while every feed keeps its call audio', () => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   vi.stubGlobal('matchMedia', () => ({
     matches: true,
@@ -58,8 +63,8 @@ it('puts pinned, sharing and speaking tiles first and keeps off-page audio mount
     names.map((userId) => [
       userId,
       {
-        audio: { kind: 'audio' },
-        ...(userId === 'p49' ? { screen_audio: { kind: 'audio' } } : {}),
+        audio: audioTrack(),
+        ...(userId === 'p49' ? { screen_audio: audioTrack() } : {}),
       },
     ])
   );
@@ -69,10 +74,13 @@ it('puts pinned, sharing and speaking tiles first and keeps off-page audio mount
     remoteMedia,
     state: { ...INITIAL_CALL_STATE, participants, recentSpeakerIds: ['p48'] },
   } as unknown as MeetRoomController;
+  const callAudio = { store: createCallAudio(), suppressed: false };
   const { container } = render(
     <NextIntlClientProvider locale="en" messages={messages}>
+      <CallAudio remoteMedia={remoteMedia as never} audio={callAudio} />
       <CallStage
         room={room}
+        audio={callAudio}
         layout="grid"
         focus="p50:camera"
         onFocus={vi.fn()}

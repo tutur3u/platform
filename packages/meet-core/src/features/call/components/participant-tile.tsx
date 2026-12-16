@@ -7,7 +7,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { getInitials } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useIdleControls } from '../hooks/use-idle-controls';
 import { useRenderedHeight } from '../hooks/use-rendered-height';
 import { attachMediaPlayback } from '../lib/media-playback';
@@ -20,17 +20,15 @@ import { useStreamReadiness } from './media-receiving-status';
 import { ParticipantActivityChip } from './participant-activity-chip';
 import { ParticipantTileActions } from './participant-tile-actions';
 import { ParticipantTileBar } from './participant-tile-bar';
-import { usePlaybackVolume } from './playback-volume';
 
 function ParticipantTileImpl({
   className,
   miraActive = false,
-  outputDeviceId,
-  audioSuppressed = false,
   silenced: controlledSilence,
   onSilence,
   resumePlaybackLabel,
-  onPlaybackBlocked,
+  playbackBlocked = false,
+  onResumePlayback,
   handRaised,
   floating = false,
   condensed = false,
@@ -50,16 +48,13 @@ function ParticipantTileImpl({
 }: {
   className?: string;
   miraActive?: boolean;
-  outputDeviceId?: string;
-  audioSuppressed?: boolean;
   silenced?: boolean;
   onSilence?: (key: string) => void;
   resumePlaybackLabel: string;
-  /**
-   * Phone stage: reports this tile's blocked playback with a retry (or null once
-   * it clears), so the stage can offer one Play meeting audio press for all tiles.
-   */
-  onPlaybackBlocked?: (key: string, retry: (() => void) | null) => void;
+  /** The call's audio pipeline could not start this feed without a press. */
+  playbackBlocked?: boolean;
+  /** Retries blocked call audio; runs inside the press. */
+  onResumePlayback?: () => void;
   handRaised?: boolean;
   /** Compact chrome for the floating self-preview: no per-tile controls. */
   floating?: boolean;
@@ -90,7 +85,6 @@ function ParticipantTileImpl({
   const { scenarioActive } = useScenarioRoom();
   const displayName = meetParticipantName(participant.displayName, participant);
   const [expanded, setExpanded] = useState(false);
-  const [localSilence, setLocalSilence] = useState(false);
   const touch = useTileTouchActions();
   // Touch screens show the tile's actions after a tap and hide them again.
   const [tapped, setTapped] = useState(false);
@@ -100,35 +94,13 @@ function ParticipantTileImpl({
     const timer = window.setTimeout(() => setTapped(false), 5000);
     return () => window.clearTimeout(timer);
   }, [actionsShown]);
-  const silenced = controlledSilence ?? localSilence;
+  const silenced = controlledSilence ?? false;
   const [fullscreen, setFullscreen] = useState(false);
-  const [playbackBlocked, setPlaybackBlocked] = useState(false);
-  const volume = usePlaybackVolume(participant.userId);
-  const tileKey = focusKey ?? `${participant.userId}:${kind}`;
-  const audioRef = useRef<HTMLAudioElement>(null);
-  // One retry for this tile's blocked audio; run inside a press so the browser allows it.
-  const resumePlayback = useCallback(() => {
-    const playing = audioRef.current?.play();
-    if (playing)
-      void playing.then(() => setPlaybackBlocked(false)).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    if (!onPlaybackBlocked || !playbackBlocked || isSelf) return;
-    onPlaybackBlocked(tileKey, resumePlayback);
-    return () => onPlaybackBlocked(tileKey, null);
-  }, [isSelf, onPlaybackBlocked, playbackBlocked, resumePlayback, tileKey]);
   const videoTrack = stream?.getVideoTracks()[0];
-  useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume;
-  }, [volume]);
   const audioTrack = !isSelf ? stream?.getAudioTracks()[0] : undefined;
   const videoStream = useMemo(
     () => (videoTrack ? new MediaStream([videoTrack]) : null),
     [videoTrack]
-  );
-  const audioStream = useMemo(
-    () => (audioTrack ? new MediaStream([audioTrack]) : null),
-    [audioTrack]
   );
   const videoRef = useRef<HTMLVideoElement>(null);
   const tileRef = useRef<HTMLDivElement>(null);
@@ -225,21 +197,6 @@ function ParticipantTileImpl({
     if (element)
       return attachMediaPlayback(element, videoStream, () => undefined);
   }, [videoStream]);
-  useEffect(() => {
-    if (audioRef.current)
-      return attachMediaPlayback(
-        audioRef.current,
-        audioStream,
-        setPlaybackBlocked
-      );
-  }, [audioStream]);
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (audio && outputDeviceId !== undefined && 'setSinkId' in audio)
-      void audio
-        .setSinkId(outputDeviceId)
-        .catch(() => setPlaybackBlocked(true));
-  }, [outputDeviceId]);
   return (
     <div
       ref={tileRef}
@@ -260,11 +217,6 @@ function ParticipantTileImpl({
         expanded && 'fixed inset-0 z-50 size-full rounded-none bg-background'
       )}
     >
-      <audio
-        ref={audioRef}
-        autoPlay
-        muted={silenced || isSelf || audioSuppressed}
-      />
       <video
         autoPlay
         playsInline
@@ -339,7 +291,7 @@ function ParticipantTileImpl({
           data-testid="tile-resume-audio"
           variant="secondary"
           className="absolute top-1/2 left-1/2 z-20 max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-1/2 @max-[12rem]:size-9 @max-[12rem]:px-0"
-          onClick={resumePlayback}
+          onClick={onResumePlayback}
         >
           <Volume2 aria-hidden="true" className="size-4 shrink-0" />
           <span className="min-w-0 truncate @max-[12rem]:sr-only">
@@ -373,7 +325,8 @@ function ParticipantTileImpl({
       />
       {!floating && (
         <ParticipantTileActions
-          audio={!isSelf && !!audioTrack}
+          // Silencing goes through the call's audio pipeline.
+          audio={!isSelf && !!audioTrack && !!onSilence}
           controlsHidden={controlsHidden}
           displayName={displayName}
           exitFocusRef={exitFocusRef}
@@ -385,9 +338,7 @@ function ParticipantTileImpl({
           onExpandedChange={setExpanded}
           onFocus={onFocus}
           onSilence={() =>
-            onSilence
-              ? onSilence(focusKey ?? `${participant.userId}:${kind}`)
-              : setLocalSilence((value) => !value)
+            onSilence?.(focusKey ?? `${participant.userId}:${kind}`)
           }
           shown={actionsShown}
           silenced={silenced}
@@ -421,12 +372,11 @@ export const ParticipantTile = memo(
     a.isSpeaking === b.isSpeaking &&
     a.stream === b.stream &&
     a.className === b.className &&
-    a.outputDeviceId === b.outputDeviceId &&
-    a.audioSuppressed === b.audioSuppressed &&
     a.silenced === b.silenced &&
     a.onSilence === b.onSilence &&
     a.resumePlaybackLabel === b.resumePlaybackLabel &&
-    a.onPlaybackBlocked === b.onPlaybackBlocked &&
+    a.playbackBlocked === b.playbackBlocked &&
+    a.onResumePlayback === b.onResumePlayback &&
     a.kind === b.kind &&
     a.focused === b.focused &&
     a.focusKey === b.focusKey &&

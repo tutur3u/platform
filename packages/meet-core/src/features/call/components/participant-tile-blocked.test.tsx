@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 
 vi.mock('../lib/media-playback', () => ({
-  // The browser blocks the audio element on attach.
+  // The browser blocks every media element on attach.
   attachMediaPlayback: (
     _element: unknown,
     _stream: unknown,
@@ -17,7 +17,9 @@ vi.mock('../lib/media-playback', () => ({
   },
 }));
 
+import { createCallAudio } from '../lib/call-audio';
 import { ParticipantTile } from './participant-tile';
+import { CallAudio } from './stage-audio';
 
 afterEach(cleanup);
 
@@ -44,68 +46,68 @@ const participant = {
   media: { audioEnabled: true, videoEnabled: false, screenEnabled: false },
 } as MeetRealtimePresence;
 
-function show(
-  onPlaybackBlocked: (key: string, retry: (() => void) | null) => void
-) {
-  const track = {
-    kind: 'audio',
-    addEventListener() {},
-    removeEventListener() {},
-    stop() {},
-  };
-  return render(
+const track = {
+  kind: 'audio',
+  addEventListener() {},
+  removeEventListener() {},
+  stop() {},
+} as unknown as MediaStreamTrack;
+
+it('reports blocked call audio and clears it once a press plays the feed', async () => {
+  const store = createCallAudio();
+  const { unmount } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallAudio
+        remoteMedia={{ peer: { audio: track } }}
+        audio={{ store, suppressed: false }}
+      />
+    </NextIntlClientProvider>
+  );
+  expect([...store.getSnapshot().blocked]).toEqual(['peer:camera']);
+  await act(async () => {
+    store.resume();
+  });
+  expect(play).toHaveBeenCalled();
+  expect(store.getSnapshot().blocked.size).toBe(0);
+  unmount();
+});
+
+it('retries through the call pipeline from the tile chip', () => {
+  const resume = vi.fn();
+  const view = render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ParticipantTile
-        condensed
-        onPlaybackBlocked={onPlaybackBlocked}
+        participant={participant}
+        playbackBlocked
+        onResumePlayback={resume}
+        resumePlaybackLabel="Play meeting audio"
+        stream={new FakeStream([track]) as unknown as MediaStream}
+      />
+    </NextIntlClientProvider>
+  );
+  fireEvent.click(view.getByRole('button', { name: 'Play meeting audio' }));
+  expect(resume).toHaveBeenCalledTimes(1);
+});
+
+it('shows no retry while the call pipeline plays the feed', () => {
+  const view = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ParticipantTile
         participant={participant}
         resumePlaybackLabel="Play meeting audio"
         stream={new FakeStream([track]) as unknown as MediaStream}
       />
     </NextIntlClientProvider>
   );
-}
-
-it('reports blocked audio with a retry that plays the tile audio, then clears', async () => {
-  const report = vi.fn();
-  const { unmount } = show(report);
-  const registered = report.mock.calls.find(([, retry]) => retry);
-  expect(registered).toBeTruthy();
-  const [key, retry] = registered as [string, () => void];
-  expect(key).toBe('peer:camera');
-  await act(async () => {
-    retry();
-  });
-  expect(play).toHaveBeenCalled();
-  // Playing clears the block; the registration is withdrawn.
-  expect(report).toHaveBeenLastCalledWith('peer:camera', null);
-  unmount();
-});
-
-it('reports nothing when no phone stage is listening', () => {
-  const view = render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <ParticipantTile
-        participant={participant}
-        resumePlaybackLabel="Play meeting audio"
-        stream={new FakeStream([]) as unknown as MediaStream}
-      />
-    </NextIntlClientProvider>
-  );
-  expect(view.container).toBeTruthy();
+  expect(view.queryByRole('button', { name: 'Play meeting audio' })).toBeNull();
 });
 
 it('centres the resume-audio action clear of the tile corners', () => {
-  const track = {
-    kind: 'audio',
-    addEventListener() {},
-    removeEventListener() {},
-    stop() {},
-  };
   const view = render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ParticipantTile
         participant={participant}
+        playbackBlocked
         resumePlaybackLabel="Play meeting audio"
         stream={new FakeStream([track]) as unknown as MediaStream}
       />
@@ -119,16 +121,11 @@ it('centres the resume-audio action clear of the tile corners', () => {
 });
 
 it('keeps the resume-audio name when a narrow tile shows only its icon', () => {
-  const track = {
-    kind: 'audio',
-    addEventListener() {},
-    removeEventListener() {},
-    stop() {},
-  };
   const view = render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ParticipantTile
         participant={participant}
+        playbackBlocked
         resumePlaybackLabel="Play meeting audio"
         stream={new FakeStream([track]) as unknown as MediaStream}
       />

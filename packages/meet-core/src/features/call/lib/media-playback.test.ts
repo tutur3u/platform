@@ -20,6 +20,20 @@ function fixture() {
 }
 
 describe('media playback recovery', () => {
+  it('retries when a remote track starts delivering media', async () => {
+    const { element, play } = fixture();
+    const track = new EventTarget();
+    const stream = { getTracks: () => [track] } as unknown as MediaStream;
+    play.mockRejectedValueOnce(new DOMException('Not ready', 'AbortError'));
+    const cleanup = attachMediaPlayback(element, stream, vi.fn());
+    await Promise.resolve();
+    track.dispatchEvent(new Event('unmute'));
+    expect(play).toHaveBeenCalledTimes(2);
+    cleanup();
+    track.dispatchEvent(new Event('unmute'));
+    expect(play).toHaveBeenCalledTimes(2);
+  });
+
   it('exposes blocked audio and retries after user interaction', async () => {
     const { document, element, play, stream } = fixture();
     play.mockRejectedValueOnce(

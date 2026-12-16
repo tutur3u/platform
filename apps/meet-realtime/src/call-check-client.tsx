@@ -7,6 +7,8 @@ import messages from '../../meet/messages/en.json';
 import { CallSettings } from '../../meet/src/features/call/components/call-settings';
 import { ParticipantTile } from '../../meet/src/features/call/components/participant-tile';
 import { ParticipantsPanel } from '../../meet/src/features/call/components/participants-panel';
+import { CallAudio } from '../../../packages/meet-core/src/features/call/components/stage-audio';
+import { createCallAudio } from '../../../packages/meet-core/src/features/call/lib/call-audio';
 import { useMeetRoom } from '../../meet/src/features/call/hooks/use-meet-room';
 import type { useMeetingAi } from '../../meet/src/features/meeting-ai/use-meeting-ai';
 
@@ -139,11 +141,9 @@ const config = await fetch(`/token?peer=${peer}`).then((response) =>
   response.json()
 );
 function RemotePeer({
-  outputDeviceId,
   entry,
   tracks,
 }: {
-  outputDeviceId: string;
   entry: import('@tuturuuu/realtime/meet').MeetRealtimePresence;
   tracks: import('../../meet/src/features/call/lib/remote-streams').RemoteMedia[string];
 }) {
@@ -168,14 +168,12 @@ function RemotePeer({
   return (
     <>
       <ParticipantTile
-        outputDeviceId={outputDeviceId}
         resumePlaybackLabel="Play meeting audio"
         participant={entry}
         stream={camera}
       />
       {entry.media.screenEnabled && (
         <ParticipantTile
-          outputDeviceId={outputDeviceId}
           resumePlaybackLabel="Play screen audio"
           participant={entry}
           kind="screen"
@@ -225,6 +223,11 @@ function CallCheck() {
     return () => clearInterval(timer);
   }, []);
   const [outputDeviceId, setOutputDeviceId] = useState('');
+  const [audioStore] = useState(createCallAudio);
+  const audio = useMemo(
+    () => ({ store: audioStore, suppressed: false, outputDeviceId }),
+    [audioStore, outputDeviceId]
+  );
   const [showRequest, setShowRequest] = useState(true);
   const [diagnostics, setDiagnostics] = useState('');
   const [error, setError] = useState('');
@@ -270,6 +273,7 @@ function CallCheck() {
   };
   return (
     <main>
+      <CallAudio remoteMedia={room.remoteMedia} audio={audio} />
       {new URL(location.href).searchParams.has('ui') && (
         <div className="flex items-start gap-4 rounded-xl border p-4">
           <CallSettings
@@ -501,7 +505,6 @@ function CallCheck() {
               {energy[`${entry.userId}:screen_audio`]?.toFixed(2) ?? 'pending'}
             </p>
             <RemotePeer
-              outputDeviceId={outputDeviceId}
               entry={entry}
               tracks={room.remoteMedia[entry.userId] ?? {}}
             />

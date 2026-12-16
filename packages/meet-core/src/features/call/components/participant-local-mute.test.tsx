@@ -4,9 +4,11 @@ import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { type CallAudioSettings, createCallAudio } from '../lib/call-audio';
 import type { MeetRoomController } from '../lib/room-controller';
 import { type CallLayout, CallStage } from './call-stage';
 import { ParticipantTile } from './participant-tile';
+import { CallAudio } from './stage-audio';
 import {
   PlaybackVolumeSection,
   PlaybackVolumeProvider,
@@ -17,7 +19,7 @@ vi.mock('./media-receiving-status', () => ({
   MediaReceivingStatus: () => null,
 }));
 vi.mock('../lib/media-playback', () => ({
-  attachMediaPlayback: () => undefined,
+  attachMediaPlayback: () => () => undefined,
 }));
 vi.mock('../lib/video-presentation', () => ({
   observeVideoPresentation: () => undefined,
@@ -96,10 +98,16 @@ it.each(['camera', 'screen'] as const)(
       localStream: null,
       screenStream: null,
     } as unknown as MeetRoomController;
+    const audio: CallAudioSettings = {
+      store: createCallAudio(),
+      suppressed: false,
+    };
     const view = (layout: CallLayout) => (
       <NextIntlClientProvider locale="en" messages={messages}>
+        <CallAudio remoteMedia={room.remoteMedia} audio={audio} />
         <CallStage
           room={room}
+          audio={audio}
           layout={layout}
           focus={null}
           onFocus={vi.fn()}
@@ -107,13 +115,19 @@ it.each(['camera', 'screen'] as const)(
         />
       </NextIntlClientProvider>
     );
-    const { rerender } = render(view('grid'));
+    const { container, rerender } = render(view('grid'));
+    // Playback belongs to the call's pipeline, never to the tile.
+    expect(
+      screen.getByTestId(`participant-peer-${kind}`).querySelector('audio')
+    ).toBeNull();
     const audioFor = (_label: string) =>
-      screen.getByTestId(`participant-peer-${kind}`).querySelector('audio')!;
-    const audio = audioFor('Mute Peer for me');
-    expect(audio.muted).toBe(false);
+      container.querySelector<HTMLAudioElement>(
+        `audio[data-stage-audio="peer:${kind}"]`
+      )!;
+    const element = audioFor('Mute Peer for me');
+    expect(element.muted).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Mute Peer for me' }));
-    expect(audio.muted).toBe(true);
+    expect(element.muted).toBe(true);
     expect(track.enabled).toBe(true);
     rerender(view('spotlight'));
     expect(audioFor('Unmute Peer for me').muted).toBe(true);
@@ -124,7 +138,7 @@ it.each(['camera', 'screen'] as const)(
   }
 );
 
-it('supports local mute in direct tile consumers without a stage handler', () => {
+it('offers Mute for me only where the call audio pipeline can act on it', () => {
   class Stream {
     getAudioTracks() {
       return [{ kind: 'audio' }];
@@ -149,13 +163,12 @@ it('supports local mute in direct tile consumers without a stage handler', () =>
       />
     </NextIntlClientProvider>
   );
-  const audio = screen
-    .getByTestId('participant-peer-camera')
-    .querySelector('audio')!;
-  fireEvent.click(screen.getByRole('button', { name: 'Mute Peer for me' }));
-  expect(audio.muted).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Unmute Peer for me' }));
-  expect(audio.muted).toBe(false);
+  expect(
+    screen.getByTestId('participant-peer-camera').querySelector('audio')
+  ).toBeNull();
+  // Without the pipeline's silence handler the control would change only its
+  // label, so the tile does not offer it.
+  expect(screen.queryByRole('button', { name: 'Mute Peer for me' })).toBeNull();
 });
 
 it('applies master and participant gains to playback without muting the source track', () => {
@@ -178,10 +191,11 @@ it('applies master and participant gains to playback without muting the source t
     <NextIntlClientProvider locale="en" messages={messages}>
       <PlaybackVolumeProvider>
         <PlaybackVolumeSection participants={[participant]} selfUserId="self" />
-        <ParticipantTile
-          participant={participant}
-          stream={new Stream() as unknown as MediaStream}
-          resumePlaybackLabel="Play"
+        <CallAudio
+          remoteMedia={{
+            peer: { audio: track as unknown as MediaStreamTrack },
+          }}
+          audio={{ store: createCallAudio(), suppressed: false }}
         />
       </PlaybackVolumeProvider>
     </NextIntlClientProvider>
@@ -194,7 +208,9 @@ it('applies master and participant gains to playback without muting the source t
     target: { value: '40' },
   });
   expect(
-    screen.getByTestId('participant-peer-camera').querySelector('audio')!.volume
+    document.querySelector<HTMLAudioElement>(
+      'audio[data-stage-audio="peer:camera"]'
+    )!.volume
   ).toBe(0.2);
   expect(track.enabled).toBe(true);
 });

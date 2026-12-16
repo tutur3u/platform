@@ -19,10 +19,10 @@ function renderTile(props: ComponentProps<typeof ParticipantTile>) {
   );
 }
 describe('participant media markup', () => {
-  it('keeps audio separate from a muted video element when the camera is off', () => {
+  it('never plays audio itself, so the call pipeline is the only player', () => {
     const html = renderTile({ participant, resumePlaybackLabel: 'Play audio' });
     expect(html).toContain('<video');
-    expect(html.match(/<audio[^>]*>/u)?.[0]).not.toContain('muted');
+    expect(html).not.toContain('<audio');
     expect(html.match(/<video[^>]*>/u)?.[0]).toContain('muted');
     expect(html.match(/<video[^>]*>/u)?.[0]).not.toContain('hidden');
   });
@@ -49,15 +49,13 @@ describe('participant media markup', () => {
   });
 });
 
-it('plays remote screen audio and exposes host mute only on remote cameras', () => {
+it('leaves screen audio to the call pipeline and exposes host mute only on remote cameras', () => {
   const common = {
     participant,
     resumePlaybackLabel: 'Play audio',
     onMute: () => undefined,
   };
-  expect(
-    renderTile({ ...common, kind: 'screen' }).match(/<audio[^>]*>/u)?.[0]
-  ).not.toContain('muted');
+  expect(renderTile({ ...common, kind: 'screen' })).not.toContain('<audio');
   expect(renderTile(common)).toContain('Mute Peer');
   expect(renderTile({ ...common, isSelf: true })).not.toContain('Mute Peer');
   expect(renderTile({ ...common, kind: 'screen' })).not.toContain('Mute Peer');

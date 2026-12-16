@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { createCallAudio } from '../lib/call-audio';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { StageFullscreenContext } from '../stage-layout/stage-fullscreen-context';
 import { CallStage, type CallLayout } from './call-stage';
+import { CallAudio } from './stage-audio';
 import {
   PeopleRailHeaderSlot,
   PeopleRailHeaderSlotProvider,
@@ -16,15 +18,15 @@ vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
     focusKey,
     className,
-    audioSuppressed,
+    playbackBlocked,
   }: {
     focusKey: string;
     className: string;
-    audioSuppressed?: boolean;
+    playbackBlocked?: boolean;
   }) => (
     <div
       data-testid={focusKey}
-      data-audio-suppressed={String(!!audioSuppressed)}
+      data-blocked={String(!!playbackBlocked)}
       className={className}
     />
   ),
@@ -44,7 +46,15 @@ type Options = {
 
 const room = (sharing: boolean, { peerSharing, peerAudio }: Options) =>
   ({
-    remoteMedia: peerAudio ? { peer: { audio: { kind: 'audio' } } } : {},
+    remoteMedia: peerAudio
+      ? {
+          peer: {
+            audio: Object.assign(new EventTarget(), {
+              kind: 'audio',
+            }) as MediaStreamTrack,
+          },
+        }
+      : {},
     state: {
       ...INITIAL_CALL_STATE,
       participants: {
@@ -230,7 +240,7 @@ it('keeps Show beside the stage while the stage is fullscreen', () => {
   }
 });
 
-it('plays hidden people through one element each and keeps their audio retry', async () => {
+it('keeps one call-level element per person while the rail folds, and routes its retry', async () => {
   const play = vi
     .spyOn(HTMLMediaElement.prototype, 'play')
     .mockRejectedValue(
@@ -246,32 +256,44 @@ it('plays hidden people through one element each and keeps their audio retry', a
     }
   );
   try {
-    const { container } = render(view(true, { peerAudio: true }));
-    const stageAudio = () =>
-      container.querySelectorAll('audio[data-stage-audio]').length;
-    const tileSuppressed = () =>
-      screen.getByTestId('peer:camera').getAttribute('data-audio-suppressed');
-    // Shown tiles play their own audio and offer their own retry.
-    expect(stageAudio()).toBe(0);
-    expect(tileSuppressed()).toBe('false');
+    const audio = { store: createCallAudio(), suppressed: false };
+    const current = room(true, { peerAudio: true });
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CallAudio remoteMedia={current.remoteMedia} audio={audio} />
+        <CallStage
+          room={current}
+          audio={audio}
+          layout="auto"
+          focus={null}
+          onFocus={vi.fn()}
+          onChat={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    );
+    const elements = () => [
+      ...container.querySelectorAll('audio[data-stage-audio]'),
+    ];
+    const peerAudio = elements();
+    const resume = () =>
+      screen.queryByRole('button', { name: messages.meet.call.resume_audio });
+    // One element for the person, whichever way the stage shows them.
+    expect(peerAudio).toHaveLength(1);
+    // The browser blocks playback; the shown tile offers its own retry.
+    await screen.findByTestId('peer:camera');
+    expect(screen.getByTestId('peer:camera').dataset.blocked).toBe('true');
+    expect(resume()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
-    // Hidden tiles hand their audio to the stage, never playing it alongside.
-    expect(stageAudio()).toBe(1);
-    expect(tileSuppressed()).toBe('true');
-    // The browser blocks playback, so the stage offers Resume audio, which
-    // retries the stage element.
-    const resume = await screen.findByRole('button', {
-      name: messages.meet.call.resume_audio,
-    });
+    expect(elements()).toEqual(peerAudio);
+    // A folded rail has no chip, so the stage offers Resume audio.
     const before = play.mock.calls.length;
-    fireEvent.click(resume);
+    fireEvent.click(resume() as HTMLElement);
     expect(play.mock.calls.length).toBeGreaterThan(before);
 
-    // Showing the column hands audio back to the tiles.
     fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
-    expect(stageAudio()).toBe(0);
-    expect(tileSuppressed()).toBe('false');
+    expect(elements()).toEqual(peerAudio);
+    expect(resume()).toBeNull();
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

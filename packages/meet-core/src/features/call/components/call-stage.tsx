@@ -17,15 +17,20 @@ import {
 import { useMiraStageTile } from '../hooks/use-mira-room-voice';
 import { useSpeakingMicrophones } from '../hooks/use-speaking-microphones';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
+import {
+  type CallAudioSettings,
+  createCallAudio,
+  useCallAudioSnapshot,
+} from '../lib/call-audio';
 import { orderStageTiles } from '../lib/negotiation';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallResizeHandle } from './call-resize-handle';
 import { MiraParticipant } from './mira-participant';
 import { ParticipantTile } from './participant-tile';
 import { PeopleRailHeader, PeopleRailRestore } from './people-rail-controls';
-import { StageAudio } from './stage-audio';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import { useStageFullscreenActive } from '../stage-layout/stage-fullscreen-context';
+import { useStagePeopleOff } from '../stage-layout/stage-people-off-context';
 import {
   PHONE_GRID_MAX,
   PHONE_TILE_ASPECT,
@@ -58,10 +63,7 @@ const columns = (count: number) =>
         : 'grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 export function CallStage({
   room,
-  outputDeviceId,
-  audioSuppressed = false,
-  trialMutedMics,
-  sameRoomMutedMics,
+  audio,
   layout,
   compact = false,
   activityRail = false,
@@ -73,10 +75,8 @@ export function CallStage({
   participantActivities,
 }: {
   room: MeetRoomController;
-  outputDeviceId?: string;
-  audioSuppressed?: boolean;
-  trialMutedMics?: ReadonlyMap<string, string>;
-  sameRoomMutedMics?: ReadonlySet<string>;
+  /** The call's audio pipeline; the stage only shows its silence and retries. */
+  audio?: CallAudioSettings;
   layout: CallLayout;
   compact?: boolean;
   activityRail?: boolean;
@@ -99,6 +99,7 @@ export function CallStage({
   const t = useTranslations('meet.call');
   const stageT = useTranslations('meet.call.stage_layout');
   const fullscreen = useStageFullscreenActive();
+  const peopleOff = useStagePeopleOff();
   const labels = useLargeRoomLabels();
   const mobile = useCompactStage();
   const phone = usePhoneChrome();
@@ -116,38 +117,9 @@ export function CallStage({
   // request clears once that control has focus, so a later remount (a layout
   // change, an activity closing) never pulls focus away from the viewer.
   const [railFocus, setRailFocus] = useState<'hide' | 'show' | null>(null);
-  // Phone: tiles whose own audio the browser blocked, with their retries.
-  const tileRetries = useRef(new Map<string, () => void>());
-  const [tileBlocked, setTileBlocked] = useState(0);
-  const onTilePlayback = useCallback(
-    (key: string, retry: (() => void) | null) => {
-      if (retry) tileRetries.current.set(key, retry);
-      else tileRetries.current.delete(key);
-      setTileBlocked(tileRetries.current.size);
-    },
-    []
-  );
-  const [blockedAudio, setBlockedAudio] = useState<Set<string>>(
-    () => new Set()
-  );
-  const onAudioBlocked = useCallback((key: string, blocked: boolean) => {
-    setBlockedAudio((current) => {
-      if (current.has(key) === blocked) return current;
-      const next = new Set(current);
-      if (blocked) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  }, []);
-  const [silenced, setSilenced] = useState<Set<string>>(() => new Set());
-  const toggleSilence = useCallback((key: string) => {
-    setSilenced((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
+  const [ownAudio] = useState(createCallAudio);
+  const audioStore = audio?.store ?? ownAudio;
+  const { silenced, blocked: blockedAudio } = useCallAudioSnapshot(audioStore);
   const mute = useCallback(
     (userId: string) => room.muteParticipant(userId, ['audio']),
     [room.muteParticipant]
@@ -294,9 +266,16 @@ export function CallStage({
       : visible.flatMap(({ microphone }) => (microphone ? [microphone] : []))
   );
   const peopleCount = Object.keys(room.state.participants).length;
-  // Hidden tiles cannot offer their own audio retry, so the stage plays their
-  // audio and its Resume audio button covers any playback the browser blocks.
-  const useStageAudio = paged || railHidden;
+  // Large tiles offer their own retry; the call-level press covers the rest
+  // (phone filmstrips, other pages, a folded rail or people stage, Mira's
+  // room voice).
+  const chipKeys = (
+    phone || railHidden || peopleOff ? [] : visible.map((t) => t.key)
+  ).join('\n');
+  useEffect(() => {
+    audioStore.setCovered(new Set(chipKeys ? chipKeys.split('\n') : []));
+    return () => audioStore.setCovered(new Set());
+  }, [audioStore, chipKeys]);
   const cameraIds = railHidden
     ? []
     : [
@@ -330,16 +309,10 @@ export function CallStage({
     <ParticipantTile
       condensed={condensed}
       miraActive={hasMira}
-      outputDeviceId={outputDeviceId}
-      audioSuppressed={
-        audioSuppressed ||
-        useStageAudio ||
-        (tile.kind === 'camera' &&
-          (trialMutedMics?.has(tile.userId) ||
-            sameRoomMutedMics?.has(tile.userId)))
-      }
       silenced={silenced.has(tile.key)}
-      onSilence={toggleSilence}
+      onSilence={audioStore.toggleSilence}
+      playbackBlocked={blockedAudio.has(tile.key)}
+      onResumePlayback={audioStore.resume}
       key={tile.key}
       className={cn(
         className,
@@ -356,7 +329,6 @@ export function CallStage({
         tile.participant.userId
       )}
       resumePlaybackLabel={t('resume_audio')}
-      onPlaybackBlocked={phone ? onTilePlayback : undefined}
       focused={(!share || tile.kind === 'screen') && focus === tile.key}
       focusKey={tile.key}
       onFocus={share && tile.kind === 'camera' ? undefined : focusTile}
@@ -463,59 +435,6 @@ export function CallStage({
             {labels('next_page')}
           </Button>
         </nav>
-      )}
-      {Object.entries(room.remoteMedia)
-        .filter(([userId]) => useStageAudio || !room.state.participants[userId])
-        .flatMap(([userId, tracks]) =>
-          (['audio', 'screen_audio'] as const).flatMap((kind) =>
-            tracks[kind]
-              ? [
-                  {
-                    userId,
-                    kind,
-                    track: tracks[kind],
-                    key: `${userId}:${kind === 'audio' ? 'camera' : 'screen'}`,
-                  },
-                ]
-              : []
-          )
-        )
-        .map((tile) => (
-          <StageAudio
-            key={tile.key}
-            id={tile.key}
-            userId={tile.userId}
-            track={tile.track}
-            muted={
-              audioSuppressed ||
-              silenced.has(tile.key) ||
-              (tile.kind === 'audio' &&
-                Boolean(
-                  trialMutedMics?.has(tile.userId) ||
-                  sameRoomMutedMics?.has(tile.userId)
-                ))
-            }
-            outputDeviceId={outputDeviceId}
-            onBlocked={onAudioBlocked}
-          />
-        ))}
-      {(blockedAudio.size > 0 || (phone && tileBlocked > 0)) && (
-        <Button
-          size="sm"
-          className={cn('mx-auto shrink-0', phone && 'h-11')}
-          variant="outline"
-          onClick={(event) => {
-            // One press, one gesture: retry every blocked tile and stage element.
-            for (const retry of tileRetries.current.values()) retry();
-            for (const audio of event.currentTarget.parentElement?.querySelectorAll(
-              'audio[data-stage-audio]'
-            ) ?? [])
-              if (audio instanceof HTMLAudioElement)
-                void audio.play().catch(() => undefined);
-          }}
-        >
-          {t('resume_audio')}
-        </Button>
       )}
       <div
         id={stageId}

@@ -112,6 +112,7 @@
   "packages/inventory-core/src/lib/infrastructure/employee-sql/": [
     "apps/admin"
   ],
+  "packages/meet-core/src/features/call/": ["apps/meet-realtime"],
   "packages/meet-core/src/features/call/components/": ["packages/ui"],
   "packages/meet-core/src/features/call/lib/room-controller": ["packages/ui"],
   "packages/meet-core/src/features/call/prejoin/": ["packages/ui"],

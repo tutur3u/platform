@@ -1,55 +1,36 @@
 // @vitest-environment jsdom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
-  waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { MEET_ASSISTANT_USER_ID } from '@tuturuuu/realtime/meet';
+import { type CallAudioSettings, createCallAudio } from '../lib/call-audio';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
+import { idleCallAudioCount, usePrimeCallAudio } from '../lib/call-audio-pool';
+import { StagePeopleOffContext } from '../stage-layout/stage-people-off-context';
 import { CallStage } from './call-stage';
+import { CallAudio } from './stage-audio';
 
-const mocks = vi.hoisted(() => ({
-  phone: true,
-  retries: {} as Record<string, ReturnType<typeof vi.fn>>,
-}));
+const mocks = vi.hoisted(() => ({ phone: true }));
 vi.mock('../phone/use-phone-chrome', () => ({
   usePhoneChrome: () => mocks.phone,
 }));
 vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
     focusKey,
-    onPlaybackBlocked,
+    playbackBlocked,
   }: {
     focusKey: string;
-    onPlaybackBlocked?: (key: string, retry: (() => void) | null) => void;
+    playbackBlocked?: boolean;
   }) => (
-    <div data-testid={focusKey}>
-      {onPlaybackBlocked && (
-        <>
-          <button
-            onClick={() => {
-              mocks.retries[focusKey] ??= vi.fn();
-              onPlaybackBlocked(focusKey, mocks.retries[focusKey] as never);
-            }}
-            type="button"
-          >
-            block {focusKey}
-          </button>
-          <button
-            onClick={() => onPlaybackBlocked(focusKey, null)}
-            type="button"
-          >
-            clear {focusKey}
-          </button>
-        </>
-      )}
-    </div>
+    <div data-testid={focusKey} data-blocked={playbackBlocked || undefined} />
   ),
 }));
 
@@ -60,7 +41,7 @@ const person = (userId: string) => ({
   media: { audioEnabled: true, videoEnabled: true, screenEnabled: false },
 });
 
-function renderStage() {
+function renderStage(audio: CallAudioSettings, peopleOff = false) {
   const ids = ['me', 'u1', 'u2', 'u3', 'u4', 'u5'];
   const room = {
     remoteMedia: {},
@@ -72,20 +53,27 @@ function renderStage() {
   } as unknown as MeetRoomController;
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <CallStage
-        focus={null}
-        layout="auto"
-        onChat={vi.fn()}
-        onFocus={vi.fn()}
-        room={room}
-      />
+      <CallAudio remoteMedia={{}} audio={audio} />
+      <StagePeopleOffContext.Provider value={peopleOff}>
+        <CallStage
+          audio={audio}
+          focus={null}
+          layout="auto"
+          onChat={vi.fn()}
+          onFocus={vi.fn()}
+          room={room}
+        />
+      </StagePeopleOffContext.Provider>
     </NextIntlClientProvider>
   );
 }
+const settings = (): CallAudioSettings => ({
+  store: createCallAudio(),
+  suppressed: false,
+});
 
 beforeEach(() => {
   mocks.phone = true;
-  mocks.retries = {};
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -102,42 +90,71 @@ afterEach(() => {
 const resume = () => screen.queryByRole('button', { name: call.resume_audio });
 
 it('offers one Play meeting audio press when only filmstrip tiles are blocked', () => {
-  renderStage();
+  const audio = settings();
+  renderStage(audio);
   expect(resume()).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'block u4:camera' }));
-  fireEvent.click(screen.getByRole('button', { name: 'block u5:camera' }));
+  act(() => {
+    audio.store.setBlocked('u4:camera', true);
+    audio.store.setBlocked('u5:camera', true);
+  });
   const button = resume() as HTMLElement;
   expect(button).toBeTruthy();
   expect(button.className).toContain('h-11');
+  expect(screen.getByTestId('u4:camera').dataset.blocked).toBe('true');
 });
 
-it('retries every blocked tile in the one press', () => {
-  renderStage();
-  fireEvent.click(screen.getByRole('button', { name: 'block u4:camera' }));
-  fireEvent.click(screen.getByRole('button', { name: 'block u5:camera' }));
-  fireEvent.click(resume() as HTMLElement);
-  expect(mocks.retries['u4:camera']).toHaveBeenCalledTimes(1);
-  expect(mocks.retries['u5:camera']).toHaveBeenCalledTimes(1);
+it('retries every blocked feed in the one press', () => {
+  const audio = settings();
+  renderStage(audio);
+  const plays = (['u4:camera', 'u5:camera'] as const).map((key) => {
+    const element = document.createElement('audio');
+    element.play = vi.fn(() => Promise.resolve());
+    audio.store.register(key, element);
+    return element.play;
+  });
+  act(() => {
+    audio.store.setBlocked('u4:camera', true);
+    audio.store.setBlocked('u5:camera', true);
+  });
+  (resume() as HTMLElement).click();
+  for (const play of plays) expect(play).toHaveBeenCalledTimes(1);
 });
 
-it('hides once every blocked tile reports clear', async () => {
-  renderStage();
-  fireEvent.click(screen.getByRole('button', { name: 'block u4:camera' }));
-  fireEvent.click(screen.getByRole('button', { name: 'block u5:camera' }));
-  fireEvent.click(screen.getByRole('button', { name: 'clear u4:camera' }));
+it('hides once every blocked feed reports clear', () => {
+  const audio = settings();
+  renderStage(audio);
+  act(() => {
+    audio.store.setBlocked('u4:camera', true);
+    audio.store.setBlocked('u5:camera', true);
+    audio.store.setBlocked('u4:camera', false);
+  });
   expect(resume()).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'clear u5:camera' }));
-  await waitFor(() => expect(resume()).toBeNull());
-});
-
-it('is absent off a phone layout, where tiles keep their own chip', () => {
-  mocks.phone = false;
-  renderStage();
-  expect(screen.queryByRole('button', { name: /block/ })).toBeNull();
+  act(() => audio.store.setBlocked('u5:camera', false));
   expect(resume()).toBeNull();
 });
 
-it('always mounts StageAudio for Mira room voice on desktop even when the stage is not paged', () => {
+it('leaves visible desktop tiles to their own chip and covers only the rest', () => {
+  mocks.phone = false;
+  const audio = settings();
+  renderStage(audio);
+  act(() => audio.store.setBlocked('u4:camera', true));
+  expect(resume()).toBeNull();
+  expect(screen.getByTestId('u4:camera').dataset.blocked).toBe('true');
+  // Mira's room voice has no tile, so the call offers the press.
+  act(() => audio.store.setBlocked(`${MEET_ASSISTANT_USER_ID}:camera`, true));
+  expect(resume()).toBeTruthy();
+});
+
+it('offers the call-level press while the layout folds the people away', () => {
+  mocks.phone = false;
+  const audio = settings();
+  renderStage(audio, true);
+  // The tile and its chip are folded out of reach (pill, hidden overlay or rail).
+  act(() => audio.store.setBlocked('u4:camera', true));
+  expect(resume()).toBeTruthy();
+});
+
+it('plays Mira room voice through the call pipeline without a tile or stage', () => {
   mocks.phone = false;
   vi.stubGlobal(
     'MediaStream',
@@ -145,33 +162,51 @@ it('always mounts StageAudio for Mira room voice on desktop even when the stage 
       constructor(public tracks: MediaStreamTrack[]) {}
     }
   );
-  const play = vi
-    .fn()
-    .mockRejectedValue(
-      Object.assign(new Error('blocked'), { name: 'NotAllowedError' })
-    );
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   const miraTrack = new EventTarget() as MediaStreamTrack;
-  const room = {
-    remoteMedia: {
-      [MEET_ASSISTANT_USER_ID]: { audio: miraTrack },
-    },
-    state: {
-      ...INITIAL_CALL_STATE,
-      selfUserId: 'me',
-      participants: { me: person('me') },
-    },
-  } as unknown as MeetRoomController;
   const { container } = render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <CallStage
-        focus={null}
-        layout="auto"
-        onChat={vi.fn()}
-        onFocus={vi.fn()}
-        room={room}
+      <CallAudio
+        remoteMedia={{ [MEET_ASSISTANT_USER_ID]: { audio: miraTrack } }}
+        audio={settings()}
       />
     </NextIntlClientProvider>
   );
   expect(container.querySelectorAll('audio[data-stage-audio]').length).toBe(1);
+});
+
+function Shell({ audio }: { audio: CallAudioSettings }) {
+  usePrimeCallAudio();
+  return (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallAudio remoteMedia={{}} audio={audio} />
+    </NextIntlClientProvider>
+  );
+}
+
+it('offers the press with no stage mounted, and that press unlocks more players', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  const audio = settings();
+  render(<Shell audio={audio} />);
+  const element = document.createElement('audio');
+  const play = vi.fn(() => Promise.resolve());
+  element.play = play;
+  audio.store.register('u1:camera', element);
+  // A feed on a fresh element: every unlocked player was already in use.
+  act(() => audio.store.setBlocked('u1:camera', true));
+  const button = resume() as HTMLElement;
+  expect(button).toBeTruthy();
+  const before = idleCallAudioCount();
+  fireEvent.pointerDown(button);
+  fireEvent.click(button);
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(idleCallAudioCount()).toBeGreaterThan(before);
+});
+
+it('drops a blocked feed that already ended instead of keeping a dead press', () => {
+  const audio = settings();
+  render(<Shell audio={audio} />);
+  act(() => audio.store.setBlocked('gone:camera', true));
+  act(() => (resume() as HTMLElement).click());
+  expect(resume()).toBeNull();
 });

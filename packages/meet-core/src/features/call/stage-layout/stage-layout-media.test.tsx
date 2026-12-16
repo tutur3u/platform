@@ -11,7 +11,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
+import { useState } from 'react';
 import { type CallLayout, CallStage } from '../components/call-stage';
+import { CallAudio } from '../components/stage-audio';
+import { createCallAudio } from '../lib/call-audio';
 import {
   PeopleRailHeaderSlot,
   PeopleRailHeaderSlotProvider,
@@ -26,7 +29,7 @@ vi.mock('../components/media-receiving-status', () => ({
   MediaReceivingStatus: () => null,
 }));
 vi.mock('../lib/media-playback', () => ({
-  attachMediaPlayback: () => undefined,
+  attachMediaPlayback: () => () => undefined,
 }));
 vi.mock('../lib/video-presentation', () => ({
   observeVideoPresentation: () => undefined,
@@ -101,8 +104,13 @@ function Harness({
   });
   const hasActivities = controller.openIds.length > 0;
   const presentation = useActivityPresentation(hasActivities, []);
+  const [audio] = useState(() => ({
+    store: createCallAudio(),
+    suppressed: false,
+  }));
   return (
     <div style={{ width: 1200, height: 800 }}>
+      <CallAudio remoteMedia={media.remoteMedia} audio={audio} />
       <StageLayoutView
         controller={controller}
         peopleCount={2}
@@ -116,6 +124,7 @@ function Harness({
         stage={
           <CallStage
             room={media}
+            audio={audio}
             layout={layout}
             activityRail={activityUx && hasActivities}
             compact={hasActivities}
@@ -144,7 +153,9 @@ it.each(['auto', 'grid', 'spotlight', 'sidebar'] as CallLayout[])(
     const media = room();
     const { container } = render(view(media, layout));
     const tile = screen.getByTestId('participant-peer-camera');
-    const audio = tile.querySelector('audio');
+    const feed = '[data-stage-audio="peer:camera"]';
+    expect(tile.querySelector('audio')).toBeNull();
+    const audio = container.querySelector<HTMLAudioElement>(feed);
     const video = tile.querySelector('video');
     fireEvent.click(screen.getByRole('button', { name: 'Mute Peer for me' }));
     expect(audio?.muted).toBe(true);
@@ -162,7 +173,7 @@ it.each(['auto', 'grid', 'spotlight', 'sidebar'] as CallLayout[])(
       act(step);
       expect(screen.getByTestId('participant-peer-camera')).toBe(tile);
       expect(tile.querySelector('video')).toBe(video);
-      expect(tile.querySelector('audio')).toBe(audio);
+      expect(container.querySelector(feed)).toBe(audio);
       expect(container.querySelectorAll('audio')).toHaveLength(1);
       expect(audio?.muted).toBe(true);
       for (let el: Element | null = tile; el; el = el.parentElement)
@@ -191,7 +202,11 @@ it('preserves every camera and screen media node while layouts, focus and activi
   const ids = ['peer-camera', 'second-camera', 'second-screen'];
   const nodes = ids.map((id) => screen.getByTestId(`participant-${id}`));
   const videos = nodes.map((node) => node.querySelector('video'));
-  const audio = nodes.map((node) => node.querySelector('audio'));
+  const feeds = ['peer:camera', 'second:camera', 'second:screen'];
+  const audio = feeds.map((feed) =>
+    container.querySelector<HTMLAudioElement>(`[data-stage-audio="${feed}"]`)
+  );
+  for (const node of nodes) expect(node.querySelector('audio')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Mute Peer for me' }));
   for (const open of [true, false]) {
     act(() =>
@@ -203,7 +218,9 @@ it('preserves every camera and screen media node while layouts, focus and activi
         const node = screen.getByTestId(`participant-${id}`);
         expect(node).toBe(nodes[index]);
         expect(node.querySelector('video')).toBe(videos[index]);
-        expect(node.querySelector('audio')).toBe(audio[index]);
+        expect(
+          container.querySelector(`[data-stage-audio="${feeds[index]}"]`)
+        ).toBe(audio[index]);
       });
       expect(container.querySelectorAll('audio')).toHaveLength(3);
       expect(audio[0]?.muted).toBe(true);

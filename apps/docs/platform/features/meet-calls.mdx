@@ -1910,8 +1910,8 @@ beside open activities; hiding it gives the share the full stage and a
 slot is unavailable) brings it back. The column starts shown, each viewer's
 choice lasts while that share stays on stage, and a new share starts shown
 again. While the column is hidden, that viewer stops receiving those people's
-camera video and keeps hearing their audio through the stage's own audio, whose
-**Resume audio** button covers playback the browser blocks. Hide and Show each
+camera video and keeps hearing their audio through the call's audio pipeline,
+whose **Play meeting audio** button covers playback the browser blocks. Hide and Show each
 move focus to the control that replaces them, once, so a later remount leaves
 focus alone. While the stage is fullscreen, which hides the call header, Show
 stays beside the stage. The people button in the dock stays available
@@ -3058,8 +3058,30 @@ is the API check against the current confirmed email fetched from Supabase Auth;
 requests bypass RLS. Neither path trusts handoff or user-editable profile metadata for the
 creation domain. The policy is not an additional RLS layer on service-role inserts.
 
-If a browser blocks remote autoplay, use **Play meeting audio**. Any keyboard or
-pointer interaction also retries playback. The controller harness deliberately
+Remote audio plays from one call-level pipeline that stays mounted for the whole
+live call, independent of tiles, stage pages, layouts, activities and tab
+visibility. Every feed (camera audio, shared screen audio, Mira's room voice)
+keeps its own media element so the browser's echo canceller hears what the
+speakers play, and nothing plays twice. Product rule: a speaker who joins while
+a listener's tab or app is in the background is heard right away, without the
+listener returning to Meet. Two mechanisms carry it:
+
+- The room's track announcement starts the subscription at once; the 1.5 s
+  periodic retry, which a hidden tab may run only once a minute, is only the
+  fallback. Failing subscriptions keep their backoff.
+- WebKit (Safari and every iOS browser) starts playback in a hidden page only on
+  an element first played inside a user press. Every press from the lobby on,
+  including **Join**, unlocks a small per-document pool of players, and each
+  new feed borrows one; an ended feed returns its player, still unlocked.
+
+Playback also retries when a remote track starts delivering media. If a feed
+still cannot start (for example every unlocked player is in use), a call-level
+**Play meeting audio** button appears; one press retries every blocked feed and
+unlocks more players. Large tiles offer the same retry on the tile itself. Any
+keyboard or pointer interaction also retries playback. Regression coverage:
+`lib/windowed-subscriber.test.tsx`, `components/call-audio.test.tsx`,
+`components/call-stage-blocked-audio.test.tsx` and
+`lib/media-playback.test.ts` in `packages/meet-core/src/features/call`. The controller harness deliberately
 rebuilds its client bundle on each reload so ongoing controller edits are exercised
 without restarting its signaling room.
 
@@ -4513,7 +4535,8 @@ interruption temporarily mutes a live microphone, Meet waits for the browser to
 release it and republishes after the SFU idle window. On browsers that identify
 an OS interruption, Meet can reacquire a still-muted microphone once audio focus
 returns and microphone permission remains granted. Paused audio playback is
-retried after foregrounding, an audio device change, or a tap.
+retried after foregrounding, an audio device change, a remote track starting to
+deliver, or a tap.
 
 On Android Chrome, keep the screen on and the Meet tab in front. Allow
 **Microphone** and **Sound** in the site's settings. Tap **Play meeting audio**
@@ -4643,8 +4666,8 @@ agent:
 A live audio track that is still muted shows no badge until it delivers, so
 Meet does not claim “no audio” for a track that is about to start. If it stays
 muted for 5 seconds the badge falls back to the no-audio explanation for the
-shared surface; any change to the track restarts that wait. Remote screen
-tiles play shared audio, and muting the microphone does not mute shared audio.
+shared surface; any change to the track restarts that wait. The call's audio
+pipeline plays shared audio, and muting the microphone does not mute shared audio.
 Stopping screen sharing stops both its audio and video tracks. The host’s
 shared audio is included in the existing consent-controlled transcription
 mixer.

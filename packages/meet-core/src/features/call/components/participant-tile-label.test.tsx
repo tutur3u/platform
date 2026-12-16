@@ -43,6 +43,7 @@ it('labels tile actions with the resolved participant name on the desktop path',
     <NextIntlClientProvider locale="en" messages={messages}>
       <ParticipantTile
         participant={participant}
+        onSilence={() => undefined}
         resumePlaybackLabel="Play audio"
         stream={stream}
       />

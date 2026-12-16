@@ -505,6 +505,7 @@ export function useMeetRoom({
     signalingRef,
     setRemoteMedia,
     policy: actions.mediaPolicy,
+    remoteTracks: state.remoteTracks,
   });
   useRecentSpeakers(
     state.admission === 'admitted',

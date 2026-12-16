@@ -313,6 +313,7 @@ export function useWindowedSubscriber({
   signalingRef,
   setRemoteMedia,
   policy,
+  remoteTracks,
 }: {
   activeRef: Ref<boolean>;
   stateRef: Ref<CallState>;
@@ -332,7 +333,19 @@ export function useWindowedSubscriber({
   signalingRef: Ref<MeetSignaling | null>;
   setRemoteMedia: Dispatch<SetStateAction<RemoteMedia>>;
   policy?: MediaPolicy;
+  /** The room's published tracks; each announcement pulls new ones at once. */
+  remoteTracks?: CallState['remoteTracks'];
 }) {
+  const scheduleRef = useRef<
+    ((urgent?: boolean, announced?: boolean) => void) | null
+  >(null);
+  // A hidden tab may run the periodic retry only once a minute, so a newly
+  // published speaker is pulled when the room announces it, not on the timer.
+  // Failing pulls keep their backoff. Declared before the pull effect so the
+  // first render does not pull twice.
+  useEffect(() => {
+    scheduleRef.current?.(false, true);
+  }, [remoteTracks]);
   const requestedLayers = useRef(new Map<string, RequestedLayer>());
   // A room server that rejects current RIDs is treated as legacy until the
   // next join advertises capabilities again.
@@ -514,20 +527,25 @@ export function useWindowedSubscriber({
     let scheduled = false,
       failures = 0,
       retryAfter = 0,
-      // A policy change during a pull reconciles as soon as that pull ends.
-      dirty = false;
-    const schedule = (urgent = false) => {
+      // A policy change during a pull reconciles as soon as that pull ends;
+      // an announcement does too unless pulls are failing.
+      dirty = false,
+      announcedDuringPull = false;
+    const schedule = (urgent = false, announced = false) => {
       if (scheduled) {
         dirty ||= urgent;
+        announcedDuringPull ||= announced;
         return;
       }
       if (!urgent && Date.now() < retryAfter) return;
       scheduled = true;
       dirty = false;
+      announcedDuringPull = false;
       subscribeQueue.current = subscribeQueue.current
         .then(async () => {
           if (active) await pull();
           failures = 0;
+          retryAfter = 0;
         })
         .catch((error) => {
           retryAfter =
@@ -536,10 +554,11 @@ export function useWindowedSubscriber({
         })
         .finally(() => {
           scheduled = false;
-          if (dirty && active) schedule(true);
+          if (active && (dirty || announcedDuringPull)) schedule(dirty, true);
         });
     };
     schedule();
+    scheduleRef.current = schedule;
     const retry = setInterval(() => schedule(), 1500);
     // Visibility and audio-only changes resubscribe at once, not on the timer.
     const unsubscribe = policy?.subscribe(() => {
@@ -554,6 +573,7 @@ export function useWindowedSubscriber({
         : undefined;
     return () => {
       active = false;
+      scheduleRef.current = null;
       clearInterval(retry);
       unsubscribe?.();
       stopWatching?.();

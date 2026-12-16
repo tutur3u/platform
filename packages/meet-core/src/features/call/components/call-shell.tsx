@@ -56,6 +56,7 @@ import type { CallShellContentProps } from './call-shell-props';
 import { SidePanel } from './side-panel';
 import { roomHidesEarlierChat } from '../lib/room-chat-visibility';
 import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
+import { CallAudio } from './stage-audio';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
 import { meetTools } from '../tools/registry';
@@ -150,7 +151,7 @@ function CallShellContent({
   const inCall = joined && !left;
   useStaleChunkNotice(inCall);
   const presenceOnly = state.settings.transport === 'presence';
-  const { sharedAudio, playbackTrial } = useCallShellAudio({
+  const { sharedAudio, playbackTrial, audio } = useCallShellAudio({
     room,
     meetingId,
     inCall,
@@ -481,6 +482,7 @@ function CallShellContent({
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <main className="relative min-h-0 min-w-0 flex-1 p-2 sm:p-3">
           <StageScreenAudio stream={room.screenStream} />
+          <CallAudio remoteMedia={room.remoteMedia} audio={audio} />
           <RoomStage
             controller={stage}
             peopleCount={participants.length}
@@ -521,10 +523,7 @@ function CallShellContent({
                 <CallStage
                   selfInGrid
                   onChat={askMira}
-                  audioSuppressed={sharedAudio.shared}
-                  trialMutedMics={playbackTrial.muted}
-                  sameRoomMutedMics={sharedAudio.suppressedMicPublisherIds}
-                  outputDeviceId={outputDeviceId}
+                  audio={audio}
                   room={room}
                   layout={layout}
                   activityRail={activityRail}
