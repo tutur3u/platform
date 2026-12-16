@@ -1,6 +1,7 @@
 import '@tuturuuu/meet-core/styles.css';
 import '@tuturuuu/ui/globals.css';
 import { Providers } from '@tuturuuu/satellite/providers';
+import { requestNonce } from '@tuturuuu/start-bridge/csp';
 import { font, generateCommonMetadata } from '@tuturuuu/utils/common/nextjs';
 import { resolveRootLocale } from '@tuturuuu/utils/i18n-root-locale';
 import type { Metadata } from 'next';
@@ -48,7 +49,9 @@ export default async function Layout({
         className={`${font.className} bg-background text-foreground antialiased`}
       >
         <NuqsAdapter>
-          <Providers appName="Tuturuuu Parley">{children}</Providers>
+          <Providers appName="Tuturuuu Parley" nonce={requestNonce()}>
+            {children}
+          </Providers>
         </NuqsAdapter>
         <ParleyToaster locale={locale} />
       </body>
