@@ -214,6 +214,37 @@ test(
     );
     assert.equal(unavailable.status, 503);
     assert.equal(await unavailable.text(), 'Service unavailable');
+    // Build-info is the one public path: it answers before the environment
+    // check, with the release identity only, and nothing beneath it opens.
+    const buildInfo = await misconfigured.fetch(
+      'https://mastermind.tuturuuu.com/api/build-info'
+    );
+    assert.equal(buildInfo.status, 200);
+    assert.equal(buildInfo.headers.get('Cache-Control'), 'private, no-store');
+    assert.equal(buildInfo.headers.get('Set-Cookie'), null);
+    const identity = await buildInfo.json();
+    assert.deepEqual(Object.keys(identity).sort(), [
+      'appName',
+      'builtAt',
+      'commitHash',
+    ]);
+    assert.equal(identity.appName, 'mastermind');
+    for (const path of ['/api/build-info/x', '/api/build-info?x']) {
+      assert.equal(
+        (await misconfigured.fetch(`https://mastermind.tuturuuu.com${path}`))
+          .status,
+        404
+      );
+    }
+    assert.equal(
+      (
+        await misconfigured.fetch(
+          'https://mastermind.tuturuuu.com/api/build-info',
+          { method: 'POST' }
+        )
+      ).status,
+      405
+    );
     const anonymousRoot = await worker.fetch(
       'https://mastermind.tuturuuu.com/',
       { redirect: 'manual' }

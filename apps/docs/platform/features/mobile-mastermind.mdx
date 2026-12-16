@@ -1017,6 +1017,19 @@ endpoint must be deployed before adopting the Worker follow-up; an older endpoin
 without the app-session opt-in denies the Worker. Regression coverage lives in
 `apps/mastermind/src/native/auth.test.ts` and the emitted-Worker runtime smoke.
 
+### Public build identity
+
+`GET` or `HEAD /api/build-info` on `mastermind.tuturuuu.com` is the one public
+path, so release checks can confirm the live commit without an owner session.
+The Worker answers it before its environment, session and owner checks.
+It reads no cookie, header or binding and returns only `appName`,
+`commitHash` and `builtAt`, uncached and marked `noindex`. Other methods return
+`405`. Because Cloudflare Access path rules also match subpaths and ignore the
+query, every `/api/build-info/*` path and any query string returns `404`. Every
+other path, the UI included, stays behind Cloudflare Access and the owner gate.
+The Access bypass covers exactly this path. Coverage:
+`apps/mastermind/src/native/build-info.test.ts`.
+
 ## Offline preparation
 
 The default-off `offline_read_mastermind` flag registers the existing signed

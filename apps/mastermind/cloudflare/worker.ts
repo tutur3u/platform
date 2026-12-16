@@ -5,6 +5,7 @@ import {
   assertMastermindEnvironment,
   type MastermindEnvironment,
 } from '../src/native/auth';
+import { mastermindBuildInfo } from '../src/native/build-info';
 import { withOwner } from '../src/native/context';
 import { mastermindRequest, secure } from '../src/native/request';
 import { installWebUserAgent } from '../src/native/web-fetch';
@@ -13,6 +14,8 @@ import { installWebUserAgent } from '../src/native/web-fetch';
 installWebUserAgent();
 export default {
   fetch(request: Request, env: MastermindEnvironment) {
+    const buildInfo = mastermindBuildInfo(request);
+    if (buildInfo) return buildInfo;
     try {
       assertMastermindEnvironment(env);
     } catch {
