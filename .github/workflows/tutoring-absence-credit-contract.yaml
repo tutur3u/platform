@@ -18,7 +18,7 @@ on:
       - "tuturuuu.ci.ts"
       - ".github/workflows/tutoring-absence-credit-contract.yaml"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/supabase/tests/tutoring-absence-credit-contract.sql"

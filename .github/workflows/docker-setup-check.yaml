@@ -30,7 +30,7 @@ on:
       - "scripts/run-tanstack-e2e-docker.test.js"
       - "scripts/watch-blue-green/**/*.js"
   push:
-    branches: ["main", "production"]
+    branches: ["main"]
     paths:
       - ".dockerignore"
       - ".github/workflows/docker-setup-check.yaml"

@@ -339,7 +339,7 @@ test('every bounded workflow owns a distinct main-ci-<workflow> concurrency grou
 
 test('CodeQL coalesces pending main pushes without breaking planner evidence, and report-only E2E runs off-peak without main pushes', () => {
   const codeql = workflows['codeql.yml'];
-  assert.deepEqual(events(codeql).push?.branches, ['main', 'production']);
+  assert.deepEqual(events(codeql).push?.branches, ['main']);
   const codeqlFirst = concurrencyRun(codeql.concurrency, {
     ...context('refs/heads/main', 'a'.repeat(40), 11),
     workflow: codeql.name,

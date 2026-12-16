@@ -63,7 +63,7 @@ test('workflow fails closed on disabled gate and selects exact head/schema paths
   assert.ok(
     w.on.pull_request.paths.includes('apps/database/supabase/migrations/**')
   );
-  assert.deepEqual(w.on.push.branches, ['main', 'production']);
+  assert.deepEqual(w.on.push.branches, ['main']);
   for (const event of ['pull_request', 'push'])
     assert.ok(
       w.on[event].paths.includes(

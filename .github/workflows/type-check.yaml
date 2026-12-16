@@ -6,7 +6,7 @@ name: TypeScript Type Check
 # pool) with read-only permissions (scripts/ci/merge-group-workflow-policy.test.js).
 on:
   push:
-    branches: [main, production, 'release-please--branches--**']
+    branches: [main, 'release-please--branches--**']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
   merge_group:

@@ -28,7 +28,7 @@ test('overflow notes cannot attach cancelled Oxc checks to a release SHA', () =>
   // Protected and generated refs (including overflow notes) still validate on
   // push; other branches validate through the ready-for-ci pull request gate.
   assert.deepEqual(triggers.push, {
-    branches: ['main', 'production', 'release-please--branches--**'],
+    branches: ['main', 'release-please--branches--**'],
   });
   assert.ok(Object.hasOwn(triggers, 'workflow_dispatch'));
 });

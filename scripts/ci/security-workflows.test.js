@@ -80,7 +80,7 @@ test('CodeQL runs on pull requests and protected pushes with the extended suite'
     'workflow_call',
     'workflow_dispatch',
   ]);
-  assert.deepEqual(on.push.branches, ['main', 'production']);
+  assert.deepEqual(on.push.branches, ['main']);
   // The only scan timer lives in security-checks.yaml (the review sweep is
   // a separate API-only backstop).
   assert.equal(on.schedule, undefined);

@@ -9,7 +9,7 @@ const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 test('CodeQL protected pushes are unfiltered and the PR path and label admission stays selective', () => {
   const workflow = readWorkflow('codeql.yml', { raw: true });
   const { push, pull_request: pull } = events(workflow);
-  assert.deepEqual(push, { branches: ['main', 'production'] });
+  assert.deepEqual(push, { branches: ['main'] });
   assert.deepEqual(pull.paths, [
     'apps/database/**',
     'packages/auth*/**',

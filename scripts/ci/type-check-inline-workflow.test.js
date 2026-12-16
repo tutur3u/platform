@@ -31,7 +31,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
   assert.equal(workflow.name, 'TypeScript Type Check');
   // Feature branches validate through the ready-for-ci PR gate.
   assert.deepEqual(workflow.on, {
-    push: { branches: ['main', 'production', 'release-please--branches--**'] },
+    push: { branches: ['main', 'release-please--branches--**'] },
     pull_request: {
       types: [
         'opened',

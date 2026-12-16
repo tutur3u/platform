@@ -17,11 +17,7 @@ const UNADMITTED_GROUP_SUFFIX = `\${{ github.event_name == 'pull_request' && !co
 
 // Branch-push validators moved their non-protected pushes to the gated
 // pull_request trigger; protected and generated refs keep push validation.
-const PROTECTED_PUSH_BRANCHES = [
-  'main',
-  'production',
-  'release-please--branches--**',
-];
+const PROTECTED_PUSH_BRANCHES = ['main', 'release-please--branches--**'];
 const PUSH_TO_PR = {
   'oxc-check.yaml': PROTECTED_PUSH_BRANCHES,
   'discord-python-ci.yml': PROTECTED_PUSH_BRANCHES,

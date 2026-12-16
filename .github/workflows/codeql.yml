@@ -6,7 +6,7 @@ name: CodeQL Manual Fallback
 # this workflow on its daily schedule (the only timer) with every language, and
 # its upload is the code-scanning baseline.
 # Pull requests scan security-sensitive paths and require ready-for-ci.
-# Every main and production push starts this workflow. The push scan covers every
+# Every main push starts this workflow. The push scan covers every
 # change since the last successful push scan, extracts JavaScript/TypeScript
 # only from the touched workspaces (scripts/ci/codeql-push-scope.js), fails on
 # new high or critical results, and never uploads a partial analysis.
@@ -52,7 +52,6 @@ on:
   push:
     branches:
       - main
-      - production
   merge_group:
     types: [checks_requested]
   workflow_call:

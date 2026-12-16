@@ -2,7 +2,7 @@ name: Main Fast Checks
 
 on:
   push:
-    branches: [main, production]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

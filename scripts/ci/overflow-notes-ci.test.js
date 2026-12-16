@@ -192,6 +192,6 @@ test('shared, inline and E2E preflights validate notes rather than trusting ref 
     );
   }
   assert.deepEqual(readWorkflow('oxc-check.yaml').on.push, {
-    branches: ['main', 'production', 'release-please--branches--**'],
+    branches: ['main', 'release-please--branches--**'],
   });
 });

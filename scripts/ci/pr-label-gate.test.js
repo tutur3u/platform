@@ -58,9 +58,9 @@ const PROTECTED_TRIGGERS = {
   'cms-cloudflare.yaml': '71315cfd789e4150',
   // cms-renderer.yaml accepts workflow_call and watches its artifact sealer.
   'cms-renderer.yaml': 'd4d0d05adc5a69a0',
-  'codeql.yml': '78c7f5ff99020ac9',
+  'codeql.yml': '4a4a1b519370f1bc',
   'colab-cloudflare.yaml': 'dce28d216351f5af',
-  'connected-mail-accounts-contract.yaml': '36344b32dd7e88da',
+  'connected-mail-accounts-contract.yaml': '00f2b7ae20f86fe8',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': '2954ead7657fc735',
@@ -76,7 +76,7 @@ const PROTECTED_TRIGGERS = {
   'e2e-framework-report-only.yaml': 'e54a54b3410f8abf',
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
-  'external-project-storage-analytics-contract.yaml': '02e3e1d0d939ac56',
+  'external-project-storage-analytics-contract.yaml': '758af92233652dc0',
   'fee-lock-database-contract.yaml': '0a3cc2c97958f5cd',
   // Finance also watches its owning input-cache action; other trigger fields stay fixed.
   'finance-cloudflare.yaml': 'a3040abd943a2f59',
@@ -104,31 +104,31 @@ const PROTECTED_TRIGGERS = {
   'ops-hub-cloudflare.yaml': '0a3cc2c97958f5cd',
   'parley-cloudflare.yaml': 'f1777123fb48e37c',
   'pay-cloudflare.yaml': '2e3d39db101a32a8',
-  'periodic-report-delivery-contract.yaml': 'dc372af9059d0c07',
+  'periodic-report-delivery-contract.yaml': '7c41532e2d9cad7d',
   'playground-cloudflare.yaml': '7c22fc6d616e6d01',
   'playground-runtime-acceptance.yaml': '0a3cc2c97958f5cd',
   'programming-database-contract.yaml': '0a3cc2c97958f5cd',
-  'public-schema-guard.yaml': '966a703a0bb0ee75',
-  'report-review-receipts-contract.yaml': '433352a4fb0e56e6',
+  'public-schema-guard.yaml': '458f3398aa597255',
+  'report-review-receipts-contract.yaml': '2b93d183da0f2b45',
   'required-account-mfa-contract.yaml': 'c074d6e10496eb3a',
   'roadmap-cloudflare.yaml': '1fc57e40e73eed75',
   'sdk-package-qualification.yaml': '0a3cc2c97958f5cd',
   'security-egress-contract.yaml': '0a3cc2c97958f5cd',
   'shortener-cloudflare.yaml': '91506e88fa4e6dd8',
-  'sso-persistence-contract.yaml': '939d2042696cddd9',
+  'sso-persistence-contract.yaml': 'db58d6414b118b97',
   'status-api-cloudflare.yaml': '4bdf044f41e1c76f',
   'storefront-cloudflare.yaml': '6ebe647c0642378a',
   'supabase-baseline.yaml': '250c69616e721b65',
   'task-board-database-contract.yaml': '0a3cc2c97958f5cd',
-  'time-tracker-control-contract.yaml': '25ad429ead647fb8',
+  'time-tracker-control-contract.yaml': 'b8b188cbb8f93a09',
   'tools-cloudflare.yaml': '0aa3bb23bcef775a',
-  'topic-delivery-foundation-contract.yaml': '6880af5bb579ac39',
+  'topic-delivery-foundation-contract.yaml': 'e9fa1c6376113b55',
   'track-cloudflare.yaml': 'cb20237cc8c40cf7',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
   'turbo-cache-cloudflare.yaml': '68a12787010633bf',
   'turbo-unit-tests.yaml': 'b8549f1768b0ff2e',
-  'tutoring-absence-credit-contract.yaml': 'f0f9259c069d33ec',
-  'tutoring-teacher-hours-contract.yaml': 'cb666f22d4bbdc8f',
+  'tutoring-absence-credit-contract.yaml': 'dcdf021ce274732c',
+  'tutoring-teacher-hours-contract.yaml': '6353ff19338132f6',
   'type-check.yaml': '47acd08d33c6cf4c',
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
@@ -574,7 +574,6 @@ test('reported build push selectors preserve protected refs and release branches
   );
   assert.deepEqual(events(workflows['main-fast-checks.yaml']).push.branches, [
     'main',
-    'production',
   ]);
   for (const file of [
     'turbo-unit-tests.yaml',
@@ -583,7 +582,7 @@ test('reported build push selectors preserve protected refs and release branches
   ]) {
     assert.deepEqual(
       events(workflows[file]).push.branches,
-      ['main', 'production', 'release-please--branches--**'],
+      ['main', 'release-please--branches--**'],
       file
     );
   }

@@ -204,7 +204,6 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
   assert.equal(workflow.on.pull_request['paths-ignore'], undefined);
   assert.deepEqual(workflow.on.push.branches, [
     'main',
-    'production',
     'release-please--branches--**',
   ]);
   for (const id of ['test-shards-pr', 'coverage-upload']) {

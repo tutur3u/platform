@@ -11,7 +11,7 @@ test('translation checks run once per PR update and still cover both protected b
   // Main Fast Checks caller, which still covers both protected branches.
   assert.equal(Object.hasOwn(workflow.on, 'push'), false);
   const mainFast = readWorkflow('main-fast-checks.yaml');
-  assert.deepEqual(mainFast.on.push.branches, ['main', 'production']);
+  assert.deepEqual(mainFast.on.push.branches, ['main']);
   assert.equal(
     mainFast.jobs.i18n.uses,
     './.github/workflows/i18n-validation.yaml'

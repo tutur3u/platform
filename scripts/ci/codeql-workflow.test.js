@@ -24,12 +24,12 @@ test('checked-in CodeQL is the only CodeQL configuration and scans every change'
   // scheduled scan (scheduled through security-checks.yaml, the only timer).
   // Protected push triggers stay active so vercel-production's codeql-coverage
   // gate, beta-release, meet-standalone-release and codeql-push-scope keep
-  // valid main/production scan evidence.
+  // valid main scan evidence.
   assert.match(workflow, /\n {2}workflow_dispatch:\n/);
   assert.match(workflow, /\n {2}pull_request:\n/);
   assert.match(
     workflow,
-    /\n {2}push:\n {4}branches:\n {6}- main\n {6}- production\n/
+    /\n {2}push:\n {4}branches:\n {6}- main\n {2}[a-z_]+:/
   );
   assert.match(workflow, /\n {2}workflow_call:\n/);
   assert.doesNotMatch(workflow, /\n {2}schedule:/);

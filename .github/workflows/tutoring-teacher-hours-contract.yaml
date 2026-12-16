@@ -19,7 +19,7 @@ on:
       - "packages/utils/src/tutoring-teacher-hours.ts"
       - "packages/utils/src/__tests__/tutoring-teacher-hours.test.ts"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/supabase/tests/tutoring-teacher-hours.sql"

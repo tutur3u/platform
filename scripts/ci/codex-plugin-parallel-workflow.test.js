@@ -15,7 +15,7 @@ test('plugin pilot preserves its triggers, switchboard and required check', () =
     workflow_dispatch: null,
   });
   const mainFast = readWorkflow('main-fast-checks.yaml');
-  assert.deepEqual(mainFast.on.push.branches, ['main', 'production']);
+  assert.deepEqual(mainFast.on.push.branches, ['main']);
   assert.equal(
     mainFast.jobs.plugin.uses,
     './.github/workflows/codex-plugin.yaml'

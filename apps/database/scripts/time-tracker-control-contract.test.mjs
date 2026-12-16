@@ -112,7 +112,7 @@ test('exact-head CI replays full schema, strict TAP, concurrency and real typege
   assert.match(workflow, /permissions:\n {2}contents: read/u);
   assert.match(workflow, /CONTRACT_ENABLED/u);
   assert.match(workflow, /test "\$CONTRACT_ENABLED" = true/u);
-  assert.match(workflow, /branches: \[main, production\]/u);
+  assert.match(workflow, /branches: \[main\]/u);
   assert.match(
     workflow,
     /time-tracker-control-types-\$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}/u

@@ -3,7 +3,7 @@ name: Oxc Check
 on:
   workflow_call:
   push:
-    branches: [main, production, "release-please--branches--**"]
+    branches: [main, "release-please--branches--**"]
   workflow_dispatch:
 
 permissions:

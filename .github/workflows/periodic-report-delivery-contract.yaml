@@ -18,7 +18,7 @@ on:
       - 'apps/database/scripts/programming-database-tap.mjs'
       - '.github/workflows/periodic-report-delivery-contract.yaml'
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - 'apps/database/supabase/**'
       - 'packages/email-service/**'

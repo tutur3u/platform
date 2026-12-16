@@ -14,7 +14,7 @@ on:
       - 'tuturuuu.ci.ts'
       - '.github/workflows/sso-persistence-contract.yaml'
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - 'apps/database/supabase/migrations/**'
       - 'apps/database/supabase/tests/sso-persistence.sql'

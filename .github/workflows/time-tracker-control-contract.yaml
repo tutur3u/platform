@@ -18,7 +18,7 @@ on:
       - "tuturuuu.ci.ts"
       - ".github/workflows/time-tracker-control-contract.yaml"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/supabase/tests/time-tracker-control.sql"

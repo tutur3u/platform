@@ -53,7 +53,6 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
     );
     assert.deepEqual(workflow.on.push.branches, [
       'main',
-      'production',
       'release-please--branches--**',
     ]);
     assert.equal(workflow.on.pull_request_target, undefined);

@@ -61,7 +61,7 @@ test('runner retains all historical fixtures and runs race before actual type ge
 });
 test('workflow tracks helper dependencies on PR/push and strict generated types after full runner', () => {
   const workflow = readWorkflow('periodic-report-delivery-contract.yaml');
-  assert.deepEqual(workflow.on.push.branches, ['main', 'production']);
+  assert.deepEqual(workflow.on.push.branches, ['main']);
   for (const event of ['pull_request', 'push']) {
     for (const path of [
       'apps/database/scripts/periodic-report-delivery-*.mjs',

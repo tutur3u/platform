@@ -24,7 +24,7 @@ on:
       - "scripts/smoke-cloudflare-workers.js"
       - "scripts/smoke-cloudflare-workers.test.js"
   push:
-    branches: ["main", "production"]
+    branches: ["main"]
     paths:
       - "apps/backend/**"
       - "packages/internal-api/src/__fixtures__/tutoring-queue-parity.json"

@@ -17,7 +17,7 @@ on:
       - "tuturuuu.ci.ts"
       - ".github/workflows/topic-delivery-foundation-contract.yaml"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/supabase/tests/topic-delivery-foundation.sql"

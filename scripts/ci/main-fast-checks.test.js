@@ -19,7 +19,7 @@ test('main-fast-checks consolidates four branch push entrypoints into one', () =
     'push',
     'workflow_dispatch',
   ]);
-  assert.deepEqual(workflow.on.push.branches, ['main', 'production']);
+  assert.deepEqual(workflow.on.push.branches, ['main']);
   for (const file of consolidated) {
     assert.equal(workflows[file].on.push, undefined, file);
     assert.ok(Object.hasOwn(workflows[file].on, 'workflow_call'), file);

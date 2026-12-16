@@ -6,7 +6,7 @@ name: Test
 # pool) with read-only permissions (scripts/ci/merge-group-workflow-policy.test.js).
 on:
   push:
-    branches: [main, production, 'release-please--branches--**']
+    branches: [main, 'release-please--branches--**']
     paths-ignore:
       - 'apps/docs/**'
       - 'docs-internal/**'

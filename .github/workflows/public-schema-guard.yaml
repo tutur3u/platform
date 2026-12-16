@@ -16,7 +16,7 @@ on:
       - "tuturuuu.ci.ts"
       - ".github/workflows/public-schema-guard.yaml"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/public-schema-allowlist.json"

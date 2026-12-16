@@ -18,7 +18,7 @@ on:
       - "tuturuuu.ci.ts"
       - ".github/workflows/report-review-receipts-contract.yaml"
   push:
-    branches: [main, production]
+    branches: [main]
     paths:
       - "apps/database/supabase/migrations/**"
       - "apps/database/supabase/tests/report-review-receipts.sql"
