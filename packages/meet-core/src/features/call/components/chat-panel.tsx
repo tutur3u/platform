@@ -598,6 +598,11 @@ export function ChatPanel({
             )}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
+              // Read-only while sending: Enter neither sends nor picks a command.
+              if (busy) {
+                if (event.key === 'Enter') event.preventDefault();
+                return;
+              }
               if (commands.length) {
                 if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                   event.preventDefault();

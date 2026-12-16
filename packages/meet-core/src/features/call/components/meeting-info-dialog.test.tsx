@@ -235,4 +235,20 @@ describe('MeetingInfoButton', () => {
       document.querySelector('[data-slot="meeting-info-title"]')?.textContent
     ).toBe('Mobile Call');
   });
+
+  it('keeps long links inside the desktop dialog: grid children and rows shrink', async () => {
+    renderInfo({ title: 'Desktop Call' });
+    fireEvent.click(screen.getByRole('button', { name: 'Meeting info' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Meeting info' });
+    // DialogContent is a CSS grid: its children must be allowed to shrink.
+    expect(dialog.className).toContain('[&>*]:min-w-0');
+    const titleEl = dialog.querySelector('[data-slot="meeting-info-title"]');
+    expect(titleEl?.closest('.space-y-4')?.className).toContain('min-w-0');
+    const copyLink = screen.getByRole('button', { name: 'Copy link' });
+    // Icon-only copy buttons leave the row's width to the truncated link.
+    expect(copyLink.textContent).toBe('');
+    expect(copyLink.parentElement?.className).toContain('min-w-0');
+    expect(copyLink.parentElement?.querySelector('.truncate')).not.toBeNull();
+  });
 });

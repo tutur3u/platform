@@ -6549,7 +6549,6 @@
       "room_time_left_minutes": "{minutes} min left",
       "room_time_left_seconds": "{seconds}s left",
       "composer_actions": "Add to message",
-      "more_invite": "Invite people",
       "more_fullscreen": "Full screen",
       "more_exit_fullscreen": "Exit full screen"
     },

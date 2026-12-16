@@ -1,5 +1,5 @@
 'use client';
-import { Ellipsis, Settings2 } from '@tuturuuu/icons';
+import { Ellipsis, Settings2, Share2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useTranslations } from 'next-intl';
@@ -12,6 +12,7 @@ import {
   useCallSettingsDialog,
   useOpenCallSettings,
 } from './call-settings-link';
+import { useCallShortLinks } from './call-short-link-context';
 import { MeetingActionHint } from './meeting-action-hint';
 import { PhoneSettingsMount } from './phone-settings-mount';
 import { topBarButtonClass, topBarIconClass } from './top-bar-button';
@@ -49,6 +50,9 @@ export function CallHeaderActions({
   // popover, a refusal notice), so on phones it stays mounted outside More.
   const settingsLinked = !!useOpenCallSettings();
   const moreTrigger = useRef<HTMLButtonElement>(null);
+  // With call short links, Share's dialog opens from its context, so on narrow
+  // phones the dialog stays mounted and the bar's More can open it too.
+  const shortLinks = useCallShortLinks();
   if (!phone)
     return (
       <>
@@ -70,7 +74,27 @@ export function CallHeaderActions({
   // viewports (320px), Share also moves into More so the single row never
   // overflows even when the <1h countdown pill expands.
   const rows: Slot[] = [
-    ...(narrowPhone ? [{ label: t('share.button'), node: share }] : []),
+    ...(narrowPhone
+      ? [
+          {
+            label: t('share.button'),
+            node: shortLinks ? (
+              <Button
+                aria-label={t('share.button')}
+                size="icon"
+                type="button"
+                variant="ghost"
+                shape="pill"
+                onClick={() => shortLinks.setShareOpen(true)}
+              >
+                <Share2 aria-hidden="true" className="size-4" />
+              </Button>
+            ) : (
+              share
+            ),
+          },
+        ]
+      : []),
     { label: t('audio_control'), node: audio },
     {
       label: t('settings_title'),
@@ -95,7 +119,9 @@ export function CallHeaderActions({
       {clock}
       {notice}
       {mira}
-      {!narrowPhone && share}
+      {narrowPhone
+        ? shortLinks && <div className="hidden">{share}</div>
+        : share}
       {settingsLinked && (
         <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
       )}

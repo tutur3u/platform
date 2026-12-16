@@ -65,7 +65,7 @@ export function CallTimers({
     <div className={cn('flex min-w-0 shrink-0 items-center', className)}>
       <div
         className={cn(
-          'group/timers hidden h-11 min-w-0 items-center rounded-full border border-border bg-card/90 text-foreground shadow-elevation-1 transition-colors duration-150 has-[[data-slot=room-countdown],[data-slot=class-timer-chip]]:inline-flex motion-reduce:transition-none',
+          'group/timers contents h-11 min-w-0 items-center rounded-full border border-border bg-card/90 text-foreground shadow-elevation-1 transition-colors duration-150 has-[[data-slot=room-countdown],[data-slot=class-timer-chip]]:inline-flex motion-reduce:transition-none',
           activeTimer ? 'gap-1 p-1' : 'p-0'
         )}
         data-slot="call-timers-pill"

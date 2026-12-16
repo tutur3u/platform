@@ -41,18 +41,20 @@ export function RoomMiraStatusRow({
           )}
         />
       </span>
-      <span role="status" className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{t('host_switch')}</span>
-        {(label || badge) && (
-          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
-            {label && <span className="min-w-0 truncate">{label}</span>}
-            {badge && (
-              <Badge variant="secondary" className="shrink-0">
-                {badge}
-              </Badge>
-            )}
-          </span>
-        )}
+        {/* Only the changing state line is live, not the static title. */}
+        <span
+          role="status"
+          className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs empty:hidden"
+        >
+          {label && <span className="min-w-0 truncate">{label}</span>}
+          {badge && (
+            <Badge variant="secondary" className="shrink-0">
+              {badge}
+            </Badge>
+          )}
+        </span>
       </span>
       {host && (
         <Switch
