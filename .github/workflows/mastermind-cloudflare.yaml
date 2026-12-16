@@ -567,18 +567,60 @@ jobs:
           TEAM: ${{ vars.MASTERMIND_ACCESS_TEAM_DOMAIN }}
         run: |
           probe() {
-            curl --silent --show-error --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 20 --output /dev/null --dump-header "$RUNNER_TEMP/gate-headers" --write-out '%{http_code} %{redirect_url}' "https://mastermind.tuturuuu.com$1"
+            curl --silent --show-error --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 20 --output "$RUNNER_TEMP/gate-body" --dump-header "$RUNNER_TEMP/gate-headers" --write-out '%{http_code} %{redirect_url}' "https://mastermind.tuturuuu.com$1"
           }
           fail() { echo "::error::$1"; exit 1; }
-          if [ -n "$TEAM" ]; then
-            # While a Cloudflare Access application still fronts the host,
-            # every path must redirect to its login for this host.
-            expected="https://$TEAM/cdn-cgi/access/login/mastermind.tuturuuu.com"
-            for path in / /en /vi /login /verify-token /_serverFn/probe /assets/probe.js /api/build-info; do
-              result=$(probe "$path")
-              case "${result#* }" in "$expected"|"$expected?"*) ;; *) fail "$path answered $result; expected 302 to $expected" ;; esac
-              [ "${result%% *}" = 302 ] || fail "$path answered $result; expected 302"
+          private() {
+            grep -qi '^cache-control: private, no-store' "$RUNNER_TEMP/gate-headers" || fail "$1 is not private, no-store"
+            if grep -qi '^set-cookie:' "$RUNNER_TEMP/gate-headers"; then fail "$1 set a cookie"; fi
+          }
+          expected="https://$TEAM/cdn-cgi/access/login/mastermind.tuturuuu.com"
+          access_login() {
+            result=$(probe "$1")
+            case "${result#* }" in "$expected"|"$expected?"*) ;; *) fail "$1 answered $result; expected 302 to $expected" ;; esac
+            [ "${result%% *}" = 302 ] || fail "$1 answered $result; expected 302"
+          }
+          # /api/build-info is the one public path: this release's identity
+          # and nothing else. An edge still serving the previous version
+          # gets a bounded wait before the identity is judged.
+          identity='length == 1 and (.[0] | type == "object" and keys == ["appName", "builtAt", "commitHash"] and .appName == "mastermind" and .commitHash == $sha and (.builtAt | type == "string" and length > 0))'
+          public_build_info() {
+            for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              result=$(probe /api/build-info)
+              [ "$result" = "200 " ] || fail "/api/build-info answered $result; expected 200"
+              jq -es --arg sha "$SOURCE_SHA" '.[0].commitHash? == $sha' "$RUNNER_TEMP/gate-body" > /dev/null 2>&1 && break
+              sleep 10
             done
+            private /api/build-info
+            jq -es --arg sha "$SOURCE_SHA" "$identity" "$RUNNER_TEMP/gate-body" > /dev/null || fail "/api/build-info does not report mastermind at $SOURCE_SHA with only appName, commitHash and builtAt"
+            # Every path under it, and any query, is a private 404 from the
+            # Worker; behind Access a subpath may also stay on the login.
+            for path in /api/build-info/x '/api/build-info?x'; do
+              result=$(probe "$path")
+              if [ -n "$TEAM" ] && [ "${result%% *}" = 302 ]; then
+                access_login "$path"
+                continue
+              fi
+              [ "$result" = "404 " ] || fail "$path answered $result; expected 404"
+              private "$path"
+            done
+          }
+          if [ -n "$TEAM" ]; then
+            # While a Cloudflare Access application fronts the host, every
+            # path redirects to its login for this host. Its path-scoped
+            # bypass may expose /api/build-info alone; until that bypass
+            # exists, build-info redirects like every other path.
+            for path in / /en /vi /login /verify-token /_serverFn/probe /assets/probe.js /api/build-infox /api/health; do
+              access_login "$path"
+            done
+            result=$(probe /api/build-info)
+            if [ "${result%% *}" = 302 ]; then
+              for path in /api/build-info /api/build-info/x '/api/build-info?x'; do
+                access_login "$path"
+              done
+            else
+              public_build_info
+            fi
             exit 0
           fi
           # Without Access the Worker is the gate: signed out, the root and
@@ -594,11 +636,12 @@ jobs:
           # English has no locale prefix; a legacy /en link moves for good.
           result=$(probe /en/ship)
           [ "$result" = "308 https://mastermind.tuturuuu.com/ship" ] || fail "/en/ship answered $result; expected 308 to /ship"
-          for path in /ship /vi /verify-token /_serverFn/probe /assets/probe.js /api/build-info; do
+          for path in /ship /vi /verify-token /_serverFn/probe /assets/probe.js /api/build-infox; do
             result=$(probe "$path")
             [ "$result" = "403 " ] || fail "$path answered $result; expected 403"
-            grep -qi '^cache-control: private, no-store' "$RUNNER_TEMP/gate-headers" || fail "$path is not private, no-store"
+            private "$path"
           done
+          public_build_info
       # Restores the captured baseline only when this run's own version is
       # serving; a version an operator moved to after capture is left alone.
       - name: Restore the previous version after a failed release

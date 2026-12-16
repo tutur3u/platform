@@ -539,10 +539,17 @@ It runs only while the deployment coordinator is in `enforce`:
 4. With `MASTERMIND_HOST_ATTACHED=true`, the job checks the sign-in gate
    anonymously: `/` answers 303 to `/login`, `/login` answers 303 to
    Tuturuuu sign-in with the `/verify-token` return, and the locales,
-   `/verify-token`, a server function, an asset and `/api/build-info` answer
+   `/verify-token`, a server function, an asset and `/api/build-infox` answer
    a private 403. While `MASTERMIND_ACCESS_TEAM_DOMAIN` is set (an Access
    application still fronting the host), it instead requires every path to
-   redirect to that team's Access login. After any
+   redirect to that team's Access login. `/api/build-info` is the one public
+   path: it answers 200 with exactly `appName`, `commitHash` equal to the
+   release commit, and a non-empty `builtAt`, private and without a cookie,
+   while `/api/build-info/x` and `/api/build-info?x` answer a private 404 or,
+   behind Access, its login. An edge still serving the previous commit gets
+   up to two minutes to settle. Until the path-scoped Access bypass exists,
+   build-info and every path under it redirect like the rest, so the Worker
+   change ships before that bypass. After any
    failure the captured version is assigned back only while this run's own
    version is serving. Receipts are kept for 30 days. A deployment marker is
    recorded only for an existing, configured Worker whose host check passed;
