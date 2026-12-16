@@ -69,6 +69,14 @@ const UESCAPE = /uescape/iu;
 // names or dollar-quote tags that differ here can read as one. Only
 // comments and the contents of strings may hold non-ASCII characters.
 const NON_ASCII = /[^\x00-\x7F]/u;
+// The byte pairs that a client_encoding conversion reads as ASCII:
+// SHIFT_JIS_2004 reads 0x81 0x5F as a backslash and 0x81 0xB0 as a tilde.
+// PostgreSQL's conversions of every other two-byte sequence, of the
+// three- and four-byte sequences of EUC_JP, EUC_JIS_2004, EUC_TW,
+// MULE_INTERNAL and GB18030, and of the single-byte encodings yield only
+// non-ASCII characters.
+const TO_ASCII = [Buffer.from([0x81, 0x5f]), Buffer.from([0x81, 0xb0])];
+const LINE_END = /[\r\n]/gu;
 
 // True when `text` holds a non-ASCII character outside comments and the
 // contents of strings, read as PostgreSQL's lexer separates them. A `$`
@@ -81,8 +89,10 @@ function nonAsciiCode(text) {
   let i = 0;
   while (i < text.length) {
     const char = text[i];
-    if (text.startsWith('--', i)) i = end(text.indexOf('\n', i));
-    else if (text.startsWith('/*', i)) {
+    if (text.startsWith('--', i)) {
+      LINE_END.lastIndex = i;
+      i = LINE_END.exec(text)?.index ?? text.length;
+    } else if (text.startsWith('/*', i)) {
       let depth = 0;
       do {
         if (text.startsWith('/*', i)) ((depth += 1), (i += 2));
@@ -123,6 +133,13 @@ export function lexicalCheck(text) {
   if (UESCAPE.test(text))
     throw new SqlScanError(
       'a UESCAPE escape character reads differently in a multibyte client_encoding'
+    );
+  if (
+    NON_ASCII.test(text) &&
+    TO_ASCII.some((pair) => Buffer.from(text, 'utf8').includes(pair))
+  )
+    throw new SqlScanError(
+      'a non-ASCII character reads as ASCII in another client_encoding'
     );
   if (NON_ASCII.test(text) && nonAsciiCode(text))
     throw new SqlScanError(

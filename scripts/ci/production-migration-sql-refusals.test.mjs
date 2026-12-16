@@ -306,6 +306,8 @@ for (const sql of [
   'CREATE VIEW pg_temp."Áၾ" AS SELECT true AS ok FROM public.users;\nDELETE FROM pg_temp."Áᇜ" WHERE ok;',
   'SELECT 1 AS é',
   'SELECT x$é$y;',
+  'DO $$ BEGIN --\r PERFORM --\r $Áၾ$x$Áᇜ$; DROP TABLE public.users; PERFORM $Áᇜ$y$Áၾ$; END $$;',
+  '--\rCREATE VIEW pg_temp."Áၾ" AS SELECT true AS ok FROM public.users;',
   'SELECT 1 AS \u{1F600}',
 ]) {
   test(`a non-ASCII name or tag refuses: ${sql.slice(0, 60)}`, () => {
@@ -323,4 +325,26 @@ test('non-ASCII text in comments and strings admits', () => {
     "SELECT E'ä', U&'ö', N'ü', $a$ é $b$ $a$ /* é /* x */ é */;",
   ])
     assert.deepEqual(kinds(sql), []);
+});
+
+// SHIFT_JIS_2004 reads the bytes 0x81 0x5F as a backslash.
+for (const sql of [
+  "DO $$ BEGIN EXECUTE E'SELECT 1; --Á_nDROP TABLE public.users'; END $$;",
+  "SELECT cron.schedule('j', '* * * * *', U&'SELECT 1; --Á_000aDROP TABLE public.users');",
+  "SELECT set_config('search_path', U&'xÁ_002ccron', false);",
+  "SELECT 'ၰ';",
+]) {
+  test(`a byte pair another client_encoding reads as ASCII refuses: ${sql.slice(0, 60)}`, () => {
+    assert.ok(
+      findings(sql).some((kind) => kind.includes('reads as ASCII')),
+      findings(sql).join(' | ')
+    );
+  });
+}
+
+test('a comment ended by a carriage return admits', () => {
+  assert.deepEqual(
+    kinds("DO $$ BEGIN -- ghi chú\rPERFORM 'kề bên'; END $$;\r\nSELECT 1;"),
+    []
+  );
 });
