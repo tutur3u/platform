@@ -66,11 +66,9 @@ test('web CI provisions the pinned image and supplies only its loopback endpoint
   assert.equal(await withDisposableRedis(f.options), 7);
   assert.deepEqual(f.calls[0], ['pull', REDIS_IMAGE]);
   assert.match(REDIS_IMAGE, /^docker\.io\/library\/redis@sha256:[a-f0-9]{64}$/);
-  assert.ok(
-    f.logs.some(
-      (line) => line.includes('docker.io') && line.includes(REDIS_IMAGE)
-    )
-  );
+  assert.deepEqual(f.logs, [
+    `disposable-redis: pulled pinned image from docker.io (${REDIS_IMAGE})`,
+  ]);
   const create = f.calls.find((args) => args[0] === 'create');
   for (const value of [
     '64m',
@@ -142,9 +140,10 @@ test('every configured Redis source is pinned to the same digest with no tag fal
     ['docker.io', 'mirror.gcr.io', 'public.ecr.aws']
   );
   for (const source of REDIS_IMAGE_SOURCES) {
-    assert.ok(source.endsWith(`@${REDIS_DIGEST}`), source);
-    const repo = source.slice(0, source.indexOf('@'));
-    assert.equal(repo.includes(':'), false, `unexpected tag in ${source}`);
+    const parts = source.split('@');
+    assert.equal(parts.length, 2, source);
+    assert.equal(parts[1], REDIS_DIGEST, source);
+    assert.equal(parts[0].split(':').length, 1, `unexpected tag in ${source}`);
   }
 });
 
@@ -211,13 +210,10 @@ test('Docker Hub 429 and 401 immediately fall back to mirror.gcr.io by exact dig
     const create = f.calls.find((args) => args[0] === 'create');
     assert.ok(create.includes(REDIS_IMAGE_SOURCES[1]));
     assert.equal(create.includes(REDIS_IMAGE_SOURCES[0]), false);
-    assert.ok(
-      f.logs.some(
-        (line) =>
-          line.includes('mirror.gcr.io') &&
-          line.includes(REDIS_IMAGE_SOURCES[1])
-      )
-    );
+    assert.deepEqual(f.logs, [
+      'disposable-redis: pull from docker.io failed; trying next exact-digest mirror',
+      `disposable-redis: pulled pinned image from mirror.gcr.io (${REDIS_IMAGE_SOURCES[1]})`,
+    ]);
   }
 });
 
@@ -251,12 +247,11 @@ test('falls back to public.ecr.aws when Docker Hub rate-limits and mirror.gcr.io
   assert.deepEqual(pauses, [1_000]);
   const create = f.calls.find((args) => args[0] === 'create');
   assert.ok(create.includes(REDIS_IMAGE_SOURCES[2]));
-  assert.ok(
-    f.logs.some(
-      (line) =>
-        line.includes('public.ecr.aws') && line.includes(REDIS_IMAGE_SOURCES[2])
-    )
-  );
+  assert.deepEqual(f.logs, [
+    'disposable-redis: pull from docker.io failed; trying next exact-digest mirror',
+    'disposable-redis: pull from mirror.gcr.io failed; trying next exact-digest mirror',
+    `disposable-redis: pulled pinned image from public.ecr.aws (${REDIS_IMAGE_SOURCES[2]})`,
+  ]);
 });
 
 test('pullPinnedRedis rejects unpinned custom sources before invoking docker', async () => {
@@ -284,10 +279,11 @@ test('fleet-ci with-redis.sh pins the exact same Redis digest across all three r
     path.join(root, 'scripts/fleet-ci/with-redis.sh'),
     'utf8'
   );
-  assert.ok(script.includes(`digest='${REDIS_DIGEST}'`));
-  assert.ok(script.includes('docker.io/library/redis@${digest}'));
-  assert.ok(script.includes('mirror.gcr.io/library/redis@${digest}'));
-  assert.ok(script.includes('public.ecr.aws/docker/library/redis@${digest}'));
+  const lines = new Set(script.split(/\r?\n/).map((line) => line.trim()));
+  assert.ok(lines.has(`digest='${REDIS_DIGEST}'`));
+  assert.ok(lines.has('"docker.io/library/redis@${digest}"'));
+  assert.ok(lines.has('"mirror.gcr.io/library/redis@${digest}"'));
+  assert.ok(lines.has('"public.ecr.aws/docker/library/redis@${digest}"'));
   assert.equal(/redis:[0-9a-z.-]+/i.test(script), false);
 });
 
