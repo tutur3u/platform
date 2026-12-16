@@ -121,7 +121,7 @@ test('Pay production artifact trust is bound to the exact publisher dispatch', (
     new URL('../../.github/workflows/pay-cloudflare.yaml', import.meta.url),
     'utf8'
   );
-  const trust = workflow.match(/^      TRUSTED: (.*)$/m)?.[1] ?? '';
+  const trust = workflow.match(/^      BRANCH_TRUSTED: (.*)$/m)?.[1] ?? '';
   assert.match(
     trust,
     /github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/production'/
@@ -131,6 +131,7 @@ test('Pay production artifact trust is bound to the exact publisher dispatch', (
     /satellite-workers-production\.yaml@refs\/heads\/production/
   );
   assert.match(trust, /inputs\.expected_sha == github\.sha/);
+  assert.match(workflow, /node scripts\/ci\/release-tag-trust\.mjs pay$/m);
   assert.match(
     workflow,
     /env\.TRUSTED == 'true' && 'production' \|\| 'fixture'/

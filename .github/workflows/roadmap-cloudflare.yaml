@@ -79,7 +79,7 @@ jobs:
       workflow_name: roadmap-cloudflare.yaml
   build:
     needs: [check-ci, affected-gate]
-    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && ((needs.check-ci.outputs.should_run == 'true' || github.ref == 'refs/heads/production') && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && ((needs.check-ci.outputs.should_run == 'true' || github.ref == 'refs/heads/production') && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || (startsWith(github.ref, 'refs/tags/release/roadmap/') && github.event_name == 'workflow_dispatch')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Read-only: the build reads public pull requests and commits from the
@@ -117,6 +117,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Verify a release-tag source before building
+        run: node scripts/ci/release-tag-trust.mjs roadmap
       - run: bun install --frozen-lockfile
       - name: Build shared dependencies
         uses: ./.github/actions/run-with-turbo-remote-cache

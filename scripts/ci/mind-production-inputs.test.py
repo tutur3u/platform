@@ -90,8 +90,14 @@ class MindProductionInputsTest(unittest.TestCase):
         )
         production_if = next(line for line in self.cutover.splitlines() if line.lstrip().startswith("if:"))
         fixture_if = next(line for line in self.fixture.splitlines() if line.lstrip().startswith("if:"))
-        self.assertIn(f"&& ({trusted})", production_if)
-        self.assertIn(f"&& !({trusted})", fixture_if)
+        # A verified mind release-tag dispatch also builds the production job;
+        # release-tag-trust.mjs decides its artifact profile inside the job.
+        candidate = (
+            f"(({trusted}) || "
+            "(startsWith(github.ref, 'refs/tags/release/mind/') && github.event_name == 'workflow_dispatch'))"
+        )
+        self.assertIn(f"&& {candidate}", production_if)
+        self.assertIn(f"&& !{candidate}", fixture_if)
         self.assertIn(MIND_FIXTURE_URL, self.fixture)
         self.assertIn(MIND_FIXTURE_KEY, self.fixture)
         self.assertIn("bun run build:cloudflare", self.fixture)

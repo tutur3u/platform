@@ -280,10 +280,10 @@ jobs:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       NOVA_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       VITE_NOVA_NATIVE_PROFILE: production
-      TRUSTED: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      NOVA_ABUSE_GUARD_FAMILIES: ${{ ((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && vars.NOVA_ABUSE_GUARD_FAMILIES || '' }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ ((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && vars.PRODUCTION_SUPABASE_URL || 'https://nova-ci.supabase.invalid' }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ ((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_nova_ci_placeholder' }}
+      BRANCH_TRUSTED: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      NOVA_ABUSE_GUARD_FAMILIES: ${{ (((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (startsWith(github.ref, 'refs/tags/release/nova/') && github.event_name == 'workflow_dispatch')) && vars.NOVA_ABUSE_GUARD_FAMILIES || '' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ (((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (startsWith(github.ref, 'refs/tags/release/nova/') && github.event_name == 'workflow_dispatch')) && vars.PRODUCTION_SUPABASE_URL || 'https://nova-ci.supabase.invalid' }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ (((github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (startsWith(github.ref, 'refs/tags/release/nova/') && github.event_name == 'workflow_dispatch')) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_nova_ci_placeholder' }}
       NEXT_PUBLIC_APP_URL: https://tuturuuu.com/nova
       NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
       WRANGLER_SEND_METRICS: 'false'
@@ -299,6 +299,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      - name: Decide whether this run seals a production artifact
+        run: node scripts/ci/release-tag-trust.mjs nova
       - name: Require the trusted production public URL and host
         if: env.TRUSTED == 'true'
         run: |

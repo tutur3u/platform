@@ -35,6 +35,17 @@ Two independent switches gate execution (both default off):
   `POST /v1/deployments/:id/complete` (`notifyEnvEvent`). Non-live tag publisher
   conclusions (`failed`, `cancelled`) and retries are drained by the 15-minute
   `schedule` wake and manual `workflow_dispatch` on `main`.
+- App build workflows seal a production artifact on a release tag only after
+  `scripts/ci/release-tag-trust.mjs <app>` verifies the run. `<app>` is the
+  scope the publisher dispatches (`infrastructure-cloudflare.yaml` builds
+  `admin`). The run must be a `workflow_dispatch` on exactly
+  `refs/tags/release/<app>/<sha12>` in lowercase, with the tag on
+  `origin` peeling to `GITHUB_SHA`, and that SHA being an ancestor of
+  `origin/main`. The workflow's branch rule is `BRANCH_TRUSTED`; the trust step
+  is the only writer of `TRUSTED`, so a step that reads it before the check
+  sees no value. A release tag that fails any check fails the build instead of
+  producing a fixture artifact. Publishers still verify main reachability on
+  their own.
 - When a SHA hits a terminal retry fence (`MAX_RETRIES_EXHAUSTED`,
   `INFRA_FAILED` past cap, `IN_FLIGHT_TIMEOUT`, or repeated `CANCELLED`), the
   coordinator records `exhaustedSha` for that app and refuses to re-enqueue the

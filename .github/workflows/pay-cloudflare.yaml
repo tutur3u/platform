@@ -201,7 +201,7 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       VITE_PAY_NATIVE_PROFILE: production
-      TRUSTED: ${{ (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && github.workflow_ref == format('{0}/.github/workflows/satellite-workers-production.yaml@refs/heads/production', github.repository) && inputs.expected_sha == github.sha) }}
+      BRANCH_TRUSTED: ${{ (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && github.workflow_ref == format('{0}/.github/workflows/satellite-workers-production.yaml@refs/heads/production', github.repository) && inputs.expected_sha == github.sha) }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://pay-ci.supabase.invalid' }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_pay_ci_placeholder' }}
       NEXT_PUBLIC_APP_URL: https://pay.tuturuuu.com
@@ -219,6 +219,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      - name: Decide whether this run seals a production artifact
+        run: node scripts/ci/release-tag-trust.mjs pay
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts
       - name: Generate build metadata
         env:
