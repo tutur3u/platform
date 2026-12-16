@@ -187,3 +187,73 @@ for (const [sql, message] of [
     assert.match(result.refusals[0], message);
   });
 }
+
+for (const [sql, kinds] of [
+  [
+    "update t set msg = $$can't$$;\ndrop table public.users;\nupdate t set msg = $$won't$$;",
+    ['unreadable-body', 'drop-table', 'unreadable-body'],
+  ],
+  ['select $$ -- $$; drop table public.users;', ['drop-table']],
+  [
+    'alter table public.users add column sep text default $$;$$, drop column email;',
+    ['drop-column'],
+  ],
+  [
+    "select 'a' like '%\\_%' escape'\\';\ndrop table public.users;\n-- '",
+    ['drop-table'],
+  ],
+  [
+    "select case when true then 'a' else'\\' end;\ndrop table public.users;\n-- '",
+    ['drop-table'],
+  ],
+  ['-- note\rdrop table public.users;', ['drop-table']],
+  ["do 'begin drop table public.users; end;';", ['drop-table']],
+  ["do language plpgsql 'begin execute ''truncate t''; end';", ['truncate']],
+  [
+    "create function f() returns void language sql as 'truncate public.users;';",
+    ['truncate'],
+  ],
+  [
+    'create function f() returns void language sql begin atomic truncate public.users; end;',
+    ['truncate'],
+  ],
+  ['do $$ begin <<l>> truncate t; end $$;', ['truncate']],
+  ['alter table public.users drop"email";', ['drop-column']],
+  ['alter table public.users drop identity;', ['drop-column']],
+  ['alter table public.users drop expression;', ['drop-column']],
+]) {
+  test(`quoting and routine bodies cannot hide a statement: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(
+      findDestructive(sql).map((finding) => finding.kind.split(' ')[0]),
+      kinds
+    );
+  });
+}
+
+for (const sql of [
+  'grant select, truncate on t to service_role;',
+  'revoke grant option for truncate on t from anon;',
+  'create trigger g after insert or truncate on t execute function f();',
+  'prepare q as select $1; select a$b$c from t;',
+  'alter table t alter column c drop default, add column n numeric(10, 2);',
+  "create function f() returns text language sql as 'select ''drop''';",
+]) {
+  test(`benign privilege, trigger and parameter forms are admitted: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(findDestructive(sql), []);
+  });
+}
+
+test('findings inside bodies keep source line numbers', () => {
+  assert.deepEqual(
+    findDestructive('select 1;\r\ndo $$\nbegin\n  truncate t;\nend $$;'),
+    [{ kind: 'truncate', line: 4 }]
+  );
+});
+
+test('an unterminated dollar quote refuses', () => {
+  const result = classifyPending(
+    [added('20261216000000_x.sql')],
+    () => 'do $fn$ begin drop table t; end $$;'
+  );
+  assert.match(result.refusals[0], /unterminated dollar-quoted string/);
+});

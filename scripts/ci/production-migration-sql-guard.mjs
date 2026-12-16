@@ -14,90 +14,192 @@ const MIGRATION_FILE =
 const SHA = /^[0-9a-f]{40}$/;
 const REGULAR_FILE_MODE = '100644';
 
-// Matched against SQL with comments removed and string literals and quoted
-// identifiers blanked. Dollar-quoted bodies stay visible, so statements inside
-// DO blocks and function bodies count. Whitespace includes newlines.
-const STATEMENT_START = String.raw`(?:^|;|\(|\b(?:begin|then|else|loop|do)\b|\$[a-z_0-9]*\$)\s*`;
-const DESTRUCTIVE = [
-  { kind: 'drop-table', pattern: /\bdrop\s+table\b/gi },
-  { kind: 'drop-schema', pattern: /\bdrop\s+schema\b/gi },
-  {
-    kind: 'truncate',
-    pattern: new RegExp(`${STATEMENT_START}(truncate)\\b`, 'gi'),
-  },
-  {
-    // ALTER TABLE ... DROP [COLUMN] [IF EXISTS] name. Other DROP forms inside
-    // ALTER TABLE (constraint, default, not null, identity, expression) and
-    // ALTER COLUMN ... DROP ... keep the data.
-    kind: 'drop-column',
-    pattern:
-      /\balter\s+table\b[^;]*?\b(drop)\s+(?!constraint\b|default\b|not\s+null\b|identity\b|expression\b)/gi,
-  },
-];
+const IDENT_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
+const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/y;
+// A single-quoted literal in one of these positions is executable SQL: a DO
+// block, a routine body after AS, or a static EXECUTE string.
+const CODE_STRING_CONTEXT =
+  /\b(?:do(?:\s+language\s+(?:"[^"]*"|\w+))?|as|execute)\s*$/i;
+// TRUNCATE is destructive everywhere except as a privilege (GRANT, REVOKE,
+// privilege lists) or as a trigger event (BEFORE/AFTER ... OR TRUNCATE).
+const BENIGN_BEFORE_TRUNCATE =
+  /(?:\b(?:grant|revoke|for|before|after|or)|,)\s*$/i;
+const NAME_PART = String.raw`(?:"[^"]*"|[^\s",;()*]+)`;
+const ALTER_TABLE_TARGET = new RegExp(
+  String.raw`^\s*(?:if\s+exists\s+)?(?:only\s+)?${NAME_PART}(?:\s*\.\s*${NAME_PART})*(?:\s*\*)?`,
+  'i'
+);
+// Within ALTER TABLE, an action that starts with DROP removes a column unless
+// it drops a constraint. ALTER [COLUMN] c DROP DEFAULT|NOT NULL|IDENTITY|
+// EXPRESSION starts with ALTER and keeps the data.
+const DROP_ACTION = /^\s*(drop)\b(?!\s*constraint\b)/i;
 
 export class SqlScanError extends Error {}
 
-// Removes comments (nested block comments included) and blanks the inside of
-// string literals and quoted identifiers, keeping newlines for line numbers.
-export function stripSqlComments(sql) {
+const blank = (text) => text.replace(/[^\n]/g, ' ');
+
+function unescapeLiteral(body, escapes) {
   let out = '';
-  let i = 0;
-  const blank = (text) => text.replace(/[^\n]/g, ' ');
-  while (i < sql.length) {
-    const char = sql[i];
-    if (sql.startsWith('--', i)) {
-      const end = sql.indexOf('\n', i);
-      out += blank(sql.slice(i, end === -1 ? sql.length : end));
-      i = end === -1 ? sql.length : end;
-    } else if (sql.startsWith('/*', i)) {
-      let depth = 0;
-      let j = i;
-      while (j < sql.length) {
-        if (sql.startsWith('/*', j)) {
-          depth += 1;
-          j += 2;
-        } else if (sql.startsWith('*/', j)) {
-          depth -= 1;
-          j += 2;
-          if (depth === 0) break;
-        } else j += 1;
-      }
-      if (depth !== 0) throw new SqlScanError('unterminated block comment');
-      out += blank(sql.slice(i, j));
-      i = j;
-    } else if (char === "'" || char === '"') {
-      const escapes = char === "'" && /[eE]/.test(sql[i - 1] ?? '');
-      let j = i + 1;
-      for (;;) {
-        if (j >= sql.length)
-          throw new SqlScanError(
-            char === "'"
-              ? 'unterminated string literal'
-              : 'unterminated identifier'
-          );
-        if (escapes && sql[j] === '\\') j += 2;
-        else if (sql[j] === char && sql[j + 1] === char) j += 2;
-        else if (sql[j] === char) break;
-        else j += 1;
-      }
-      out += char + blank(sql.slice(i + 1, j)) + char;
-      i = j + 1;
-    } else {
-      out += char;
+  for (let i = 0; i < body.length; i += 1) {
+    if (escapes && body[i] === '\\') {
       i += 1;
-    }
+      out += body[i] ?? '';
+    } else if (body[i] === "'" && body[i + 1] === "'") {
+      out += "'";
+      i += 1;
+    } else out += body[i];
   }
   return out;
 }
 
-export function findDestructive(sql) {
-  const text = stripSqlComments(sql);
+function skipBlockComment(sql, i) {
+  let depth = 0;
+  let j = i;
+  while (j < sql.length) {
+    if (sql.startsWith('/*', j)) {
+      depth += 1;
+      j += 2;
+    } else if (sql.startsWith('*/', j)) {
+      depth -= 1;
+      j += 2;
+      if (depth === 0) return j;
+    } else j += 1;
+  }
+  throw new SqlScanError('unterminated block comment');
+}
+
+function quotedEnd(sql, i, escapes) {
+  const quote = sql[i];
+  let j = i + 1;
+  for (;;) {
+    if (j >= sql.length)
+      throw new SqlScanError(
+        quote === "'"
+          ? 'unterminated string literal'
+          : 'unterminated identifier'
+      );
+    if (escapes && sql[j] === '\\') j += 2;
+    else if (sql[j] === quote && sql[j + 1] === quote) j += 2;
+    else if (sql[j] === quote) return j;
+    else j += 1;
+  }
+}
+
+// Lexes SQL with PostgreSQL's quoting rules. Returns the text with comments
+// removed and every literal and quoted identifier blanked (newlines kept, so
+// offsets match the normalized source), plus the bodies of dollar-quoted
+// literals and of single-quoted code literals, which are scanned on their own.
+// CR and CRLF become LF first, since both end a line comment.
+export function lexSql(source) {
+  const sql = source.replace(/\r\n?/g, '\n');
+  let text = '';
+  const bodies = [];
+  let i = 0;
+  while (i < sql.length) {
+    const char = sql[i];
+    const prev = sql[i - 1] ?? '';
+    if (sql.startsWith('--', i)) {
+      const end = sql.indexOf('\n', i);
+      const stop = end === -1 ? sql.length : end;
+      text += blank(sql.slice(i, stop));
+      i = stop;
+    } else if (sql.startsWith('/*', i)) {
+      const end = skipBlockComment(sql, i);
+      text += blank(sql.slice(i, end));
+      i = end;
+    } else if (char === '$' && !IDENT_CHAR.test(prev)) {
+      DOLLAR_TAG.lastIndex = i;
+      const tag = DOLLAR_TAG.exec(sql)?.[0];
+      if (!tag) {
+        text += char;
+        i += 1;
+        continue;
+      }
+      const start = i + tag.length;
+      const end = sql.indexOf(tag, start);
+      if (end === -1)
+        throw new SqlScanError('unterminated dollar-quoted string');
+      bodies.push({ text: sql.slice(start, end), offset: start });
+      text += `'${blank(sql.slice(i + 1, end + tag.length - 1))}'`;
+      i = end + tag.length;
+    } else if (char === "'" || char === '"') {
+      // Backslash escapes apply only to E'...' strings, where E is a token of
+      // its own rather than the last letter of a word.
+      const escapes =
+        char === "'" && /[eE]/.test(prev) && !IDENT_CHAR.test(sql[i - 2] ?? '');
+      const end = quotedEnd(sql, i, escapes);
+      const head = escapes ? text.slice(0, -1) : text;
+      if (char === "'" && CODE_STRING_CONTEXT.test(head))
+        bodies.push({
+          text: unescapeLiteral(sql.slice(i + 1, end), escapes),
+          offset: i + 1,
+        });
+      text += char + blank(sql.slice(i + 1, end)) + char;
+      i = end + 1;
+    } else {
+      text += char;
+      i += 1;
+    }
+  }
+  return { sql, text, bodies };
+}
+
+export const stripSqlComments = (sql) => lexSql(sql).text;
+
+// Splits ALTER TABLE actions at top-level commas.
+function* alterTableDrops(text) {
+  for (const statement of text.matchAll(
+    /\balter\s+(?:foreign\s+)?table\b([^;]*)/gi
+  )) {
+    const body = statement[1];
+    const bodyAt = statement.index + statement[0].length - body.length;
+    const target = ALTER_TABLE_TARGET.exec(body);
+    let start = target ? target[0].length : 0;
+    let depth = 0;
+    for (let j = start; j <= body.length; j += 1) {
+      const char = body[j];
+      if (char === '(') depth += 1;
+      else if (char === ')') depth -= 1;
+      else if (j === body.length || (char === ',' && depth === 0)) {
+        const action = body.slice(start, j);
+        const drop = target
+          ? DROP_ACTION.exec(action)
+          : /\b(drop)\b(?!\s*constraint\b)/i.exec(action);
+        if (drop) yield bodyAt + start + drop.index + drop[0].indexOf(drop[1]);
+        start = j + 1;
+      }
+    }
+  }
+}
+
+function lineAt(text, index) {
+  return text.slice(0, index).split('\n').length;
+}
+
+export function findDestructive(source, firstLine = 1) {
+  const { sql, text, bodies } = lexSql(source);
   const findings = [];
-  for (const { kind, pattern } of DESTRUCTIVE) {
-    for (const match of text.matchAll(pattern)) {
-      const at = match.index + (match[1] ? match[0].lastIndexOf(match[1]) : 0);
-      const line = text.slice(0, at).split('\n').length;
-      findings.push({ kind, line });
+  const add = (kind, index) =>
+    findings.push({ kind, line: firstLine + lineAt(text, index) - 1 });
+  for (const match of text.matchAll(/\bdrop\s+table\b/gi))
+    add('drop-table', match.index);
+  for (const match of text.matchAll(/\bdrop\s+schema\b/gi))
+    add('drop-schema', match.index);
+  for (const match of text.matchAll(/\btruncate\b/gi))
+    if (
+      !BENIGN_BEFORE_TRUNCATE.test(
+        text.slice(Math.max(0, match.index - 64), match.index)
+      )
+    )
+      add('truncate', match.index);
+  for (const index of alterTableDrops(text)) add('drop-column', index);
+  for (const body of bodies) {
+    const line = firstLine + lineAt(sql, body.offset) - 1;
+    try {
+      findings.push(...findDestructive(body.text, line));
+    } catch (error) {
+      if (!(error instanceof SqlScanError)) throw error;
+      findings.push({ kind: `unreadable-body (${error.message})`, line });
     }
   }
   return findings.sort((a, b) => a.line - b.line);
