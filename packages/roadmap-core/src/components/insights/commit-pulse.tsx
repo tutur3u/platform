@@ -11,7 +11,7 @@ import { PulseChart } from './pulse-chart';
 /**
  * The shipping pulse counted in commits to main: per day, what production
  * runs now under what still waits on main, a 7-day average, range totals
- * with their change, the direct-to-main share, the production branch's lag
+ * with their change, the direct-to-main share, the newest production build's lag
  * and a per-product breakdown.
  */
 export function CommitPulse({

@@ -166,6 +166,12 @@ test('missing key and PR contexts fall back with zero LLM calls (broken: key pre
     { ...env, GITHUB_EVENT_NAME: 'pull_request' },
     { ...env, GITHUB_EVENT_NAME: 'pull_request_target' },
     { ...env, GITHUB_REF: 'refs/heads/feature' },
+    { ...env, GITHUB_REF: 'refs/heads/production' },
+    {
+      ...env,
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      GITHUB_REF: 'refs/heads/production',
+    },
     { ...env, GITHUB_EVENT_NAME: undefined },
   ]) {
     let calls = 0;

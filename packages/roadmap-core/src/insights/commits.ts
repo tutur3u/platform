@@ -5,8 +5,8 @@
  * it into public counts per Vietnam day and product.
  *
  * Only counts leave the build: never commit subjects, authors or file paths.
- * A commit is "in production" when the production branch or an observed
- * production build contains it. Pure and portable.
+ * A commit is "in production" when an observed production build contains it.
+ * Pure and portable.
  */
 import {
   OTHER_TRACK,
@@ -34,7 +34,7 @@ export type CommitDay = [string, number, number, number];
 export type CommitProduct = [string, number, number];
 
 export type ProductionLag = {
-  /** The production branch tip this build saw. */
+  /** The newest observed production build on the main history. */
   commit: string;
   /** Commits on main that production does not contain yet. */
   waiting: number;

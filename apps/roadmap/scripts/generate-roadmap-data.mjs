@@ -136,8 +136,8 @@ const activity = {
 const COMMIT_WINDOW_DAYS = 90;
 
 /**
- * Commits to main from this checkout's git history, marked against the
- * production branch and every production build observed above. Null when the
+ * Commits to main from this checkout's git history, marked against every
+ * production build observed above. Null when the
  * history is not available (a shallow checkout), never a partial count.
  */
 function observeCommits() {

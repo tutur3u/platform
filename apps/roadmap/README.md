@@ -345,8 +345,7 @@ zero or an earlier build's value.
   counts commits first. `scripts/commit-log.mjs` reads first-parent commits
   to main over 90 days from the build checkout (`fetch-depth: 0`,
   `filter: blob:none`, `--no-renames`, so no file contents are fetched) and
-  marks each in production when `origin/production` or an observed app
-  build contains it. `packages/roadmap-core/src/insights/commits.ts` counts
+  marks each in production when an observed app build contains it. `packages/roadmap-core/src/insights/commits.ts` counts
   them per Vietnam day and product (`apps/<dir>/` paths first, then the
   conventional scope, then tooling paths as developer tools) into
   `activity.json`; only counts leave the build, never subjects, authors or

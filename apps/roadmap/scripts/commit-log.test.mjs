@@ -46,17 +46,16 @@ test('parseLog reads records and their files', () => {
   assert.equal(parsed[0].subject, 'feat(meet): a');
 });
 
-test('readCommits marks production and measures the production lag', (t) => {
-  const { cwd, git, commit } = repo();
+test('readCommits marks production from observed builds and measures the lag of the newest', (t) => {
+  const { cwd, commit } = repo();
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   commit('feat(meet): one', 'apps/meet/a.ts', '2026-11-15T10:00:00+07:00');
-  const shipped = commit(
+  const older = commit(
     'fix(calendar): two',
     'apps/calendar/a.ts',
     '2026-11-16T10:00:00+07:00'
   );
-  git('branch', 'production');
-  const deployed = commit(
+  const newest = commit(
     'feat(mail): three',
     'apps/mail/a.ts',
     '2026-11-17T08:00:00+07:00'
@@ -64,8 +63,8 @@ test('readCommits marks production and measures the production lag', (t) => {
   commit('feat(tasks): four', 'apps/tasks/a.ts', '2026-11-17T09:00:00+07:00');
   const { commits, production } = readCommits({
     cwd,
-    productionRef: 'production',
-    deployCommits: [deployed, 'f'.repeat(40)],
+    // Order does not decide which build is newest; unknown commits are ignored.
+    deployCommits: [newest, 'f'.repeat(40), older, newest],
     sinceMs: Date.parse('2026-11-01T00:00:00Z'),
   });
   assert.equal(commits.length, 4);
@@ -79,9 +78,58 @@ test('readCommits marks production and measures the production lag', (t) => {
     ]
   );
   assert.deepEqual(commits[1].files, ['apps/mail/a.ts']);
-  assert.equal(production.commit, shipped);
-  assert.equal(production.waiting, 2);
-  assert.equal(production.oldestWaitingAt, '2026-11-17T08:00:00+07:00');
+  assert.equal(production.commit, newest);
+  assert.equal(production.waiting, 1);
+  assert.equal(production.oldestWaitingAt, '2026-11-17T09:00:00+07:00');
+});
+
+test('readCommits ignores a production branch and reports no lag without builds', (t) => {
+  const { cwd, git, commit } = repo();
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  commit('feat(meet): one', 'apps/meet/a.ts', '2026-11-15T10:00:00+07:00');
+  git('branch', 'production');
+  git('update-ref', 'refs/remotes/origin/production', 'production');
+  commit('feat(mail): two', 'apps/mail/a.ts', '2026-11-16T10:00:00+07:00');
+  const { commits, production } = readCommits({
+    cwd,
+    sinceMs: Date.parse('2026-11-01T00:00:00Z'),
+  });
+  assert.deepEqual(
+    commits.map((entry) => entry.inProduction),
+    [false, false]
+  );
+  assert.equal(production, null);
+});
+
+test('readCommits measures no lag from a build off the head history', (t) => {
+  const { cwd, git, commit } = repo();
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const base = commit(
+    'feat(meet): one',
+    'apps/meet/a.ts',
+    '2026-11-15T10:00:00+07:00'
+  );
+  git('switch', '-q', '-c', 'side');
+  const side = commit(
+    'feat(side): x',
+    'apps/side/a.ts',
+    '2026-11-16T10:00:00+07:00'
+  );
+  git('switch', '-q', 'main');
+  commit('feat(mail): two', 'apps/mail/a.ts', '2026-11-17T10:00:00+07:00');
+  const { commits, production } = readCommits({
+    cwd,
+    deployCommits: [side],
+    sinceMs: Date.parse('2026-11-01T00:00:00Z'),
+  });
+  assert.deepEqual(
+    commits.map((entry) => [entry.sha === base, entry.inProduction]),
+    [
+      [false, false],
+      [true, true],
+    ]
+  );
+  assert.equal(production, null);
 });
 
 test('readCommits refuses a shallow checkout', (t) => {

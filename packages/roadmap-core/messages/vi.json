@@ -520,7 +520,7 @@
     "inProd": "Đang chạy trên bản chính thức",
     "waiting": "Đã lên main, đang chờ",
     "viaPr": "Qua pull request",
-    "scope": "Mọi commit được đưa lên main của tutur3u/platform, không tính bot, bản phát hành và cập nhật thư viện phụ thuộc. Commit chạy trên bản chính thức khi nhánh production hoặc một bản chính thức đã chứa nó.",
+    "scope": "Mọi commit được đưa lên main của tutur3u/platform, không tính bot, bản phát hành và cập nhật thư viện phụ thuộc. Commit chạy trên bản chính thức khi một bản chính thức đã chứa nó.",
     "chart": "Số commit lên main mỗi ngày. Dùng phím mũi tên để chuyển giữa các ngày.",
     "shippedNote": "Lên main trong 7 ngày qua và đang chạy trên bản chính thức",
     "landedWeek": "Commit lên main tuần này",

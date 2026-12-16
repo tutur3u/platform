@@ -52,13 +52,13 @@ const FORMAT = `--format=${RECORD}%H${FIELD}%cI${FIELD}%an${FIELD}%ae${FIELD}%s`
 
 /**
  * First-parent commits on `head` since `sinceMs`, each marked in production
- * when the production branch or any observed production build contains it,
- * and the production branch's lag behind `head`.
+ * when an observed production build contains it, and the lag of the newest
+ * observed production build on `head`'s history behind `head`. Releases deploy
+ * exact main SHAs per app, so no branch records what production serves.
  */
 export function readCommits({
   cwd,
   head = 'HEAD',
-  productionRef = 'origin/production',
   deployCommits = [],
   sinceMs,
 }) {
@@ -81,29 +81,45 @@ export function readCommits({
       cwd
     )
   );
-  const productionTargets = [
-    ...(exists(productionRef, cwd) ? [productionRef] : []),
-    ...deployCommits.filter((sha) => SHA.test(sha) && exists(sha, cwd)),
+  const builds = [
+    ...new Set(
+      deployCommits.filter((sha) => SHA.test(sha) && exists(sha, cwd))
+    ),
   ];
   const shipped = new Set();
-  for (const target of new Set(productionTargets))
+  for (const target of builds)
     for (const sha of git(['rev-list', since, target], cwd).split('\n'))
       if (sha) shipped.add(sha);
   const commits = log.map((commit) => ({
     ...commit,
     inProduction: shipped.has(commit.sha),
   }));
+  const onHead = builds.filter(
+    (sha) =>
+      spawnSync('git', ['merge-base', '--is-ancestor', sha, head], { cwd })
+        .status === 0
+  );
   let production = null;
-  if (exists(productionRef, cwd)) {
-    const commit = git(['rev-parse', productionRef], cwd).trim();
-    const waiting = parseLog(
-      git(['log', '--first-parent', FORMAT, `${productionRef}..${head}`], cwd)
-    ).filter((entry) => !isNoiseCommit(entry));
-    production = {
-      commit,
-      waiting: waiting.length,
-      oldestWaitingAt: waiting.at(-1)?.at ?? null,
-    };
+  if (onHead.length > 0) {
+    // The build no other build on the history descends from.
+    const commit = onHead.find((sha) =>
+      onHead.every(
+        (other) =>
+          other === sha ||
+          spawnSync('git', ['merge-base', '--is-ancestor', other, sha], { cwd })
+            .status === 0
+      )
+    );
+    if (commit) {
+      const waiting = parseLog(
+        git(['log', '--first-parent', FORMAT, `${commit}..${head}`], cwd)
+      ).filter((entry) => !isNoiseCommit(entry));
+      production = {
+        commit,
+        waiting: waiting.length,
+        oldestWaitingAt: waiting.at(-1)?.at ?? null,
+      };
+    }
   }
   return { commits, production };
 }

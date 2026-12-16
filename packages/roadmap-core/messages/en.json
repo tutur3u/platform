@@ -520,7 +520,7 @@
     "inProd": "In production",
     "waiting": "On main, waiting",
     "viaPr": "Via pull request",
-    "scope": "Every commit that landed on main in tutur3u/platform, without bots, releases and dependency updates. It is in production once the production branch or a production build contains it.",
+    "scope": "Every commit that landed on main in tutur3u/platform, without bots, releases and dependency updates. It is in production once a production build contains it.",
     "chart": "Daily commits to main. Use the arrow keys to move between days.",
     "shippedNote": "Landed on main in the last 7 days and in production now",
     "landedWeek": "Commits to main this week",

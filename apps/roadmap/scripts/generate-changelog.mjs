@@ -58,10 +58,8 @@ export function llmAllowed(env) {
   return (
     Boolean(env.GEMINI_API_KEY) &&
     !['pull_request', 'pull_request_target'].includes(env.GITHUB_EVENT_NAME) &&
-    ((env.GITHUB_EVENT_NAME === 'push' &&
-      env.GITHUB_REF === 'refs/heads/main') ||
-      (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-        ['refs/heads/main', 'refs/heads/production'].includes(env.GITHUB_REF)))
+    ['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) &&
+    env.GITHUB_REF === 'refs/heads/main'
   );
 }
 

@@ -104,7 +104,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           # Full history without file contents: the commit metrics read
-          # main's log and the production branch locally (apps/roadmap/scripts/commit-log.mjs).
+          # main's log locally (apps/roadmap/scripts/commit-log.mjs).
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
