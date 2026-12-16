@@ -54,48 +54,48 @@ vi.mock('./world-studio', () => ({ WorldStudio: () => null }));
 
 afterEach(() => vi.clearAllMocks());
 
-for (const [name, shell] of [
-  [
-    'workspace',
+test('workspace suspends before request-time work', async () => {
+  let release!: () => void;
+  mocks.connection.mockImplementation(
     () =>
-      Layout({
-        children: null,
-        params: Promise.resolve({ wsId: 'synthetic' }),
-      }),
-  ],
-  [
-    'world',
-    () =>
-      WorldPage({
-        params: Promise.resolve({
-          wsId: 'synthetic',
-          worldId: '00000000-0000-4000-8000-000000000000',
-        }),
-        searchParams: Promise.resolve({ entry: 'synthetic-entry' }),
-      }),
-  ],
-] as const) {
-  test(`${name} suspends before request-time work`, async () => {
-    let release!: () => void;
-    mocks.connection.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
-        })
-    );
-    const wrapper = shell();
-    expect(wrapper.type).toBe(Suspense);
-    expect(mocks.connection).not.toHaveBeenCalled();
-    const child = wrapper.props.children;
-    const pending = child.type(child.props);
-    expect(mocks.connection).toHaveBeenCalledOnce();
-    expect(mocks.user).not.toHaveBeenCalled();
-    release();
-    if (name === 'workspace') {
-      await expect(pending).rejects.toThrow('/login');
-      expect(mocks.user).toHaveBeenCalledWith('lettin');
-    } else {
-      expect((await pending).props.initialEntry).toBe('synthetic-entry');
-    }
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+  );
+  const wrapper = Layout({
+    children: null,
+    params: Promise.resolve({ wsId: 'synthetic' }),
   });
-}
+  expect(wrapper.type).toBe(Suspense);
+  expect(mocks.connection).not.toHaveBeenCalled();
+  const child = wrapper.props.children;
+  const pending = child.type(child.props);
+  expect(mocks.connection).toHaveBeenCalledOnce();
+  expect(mocks.user).not.toHaveBeenCalled();
+  release();
+  await expect(pending).rejects.toThrow('/login');
+  expect(mocks.user).toHaveBeenCalledWith('lettin');
+});
+
+test('world awaits connection before request-time work and wraps WorldStudio in Suspense', async () => {
+  let release!: () => void;
+  mocks.connection.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      })
+  );
+  const pending = WorldPage({
+    params: Promise.resolve({
+      wsId: 'synthetic',
+      worldId: '00000000-0000-4000-8000-000000000000',
+    }),
+    searchParams: Promise.resolve({ entry: 'synthetic-entry' }),
+  });
+  expect(mocks.connection).toHaveBeenCalledOnce();
+  expect(mocks.user).not.toHaveBeenCalled();
+  release();
+  const wrapper = await pending;
+  expect(wrapper.type).toBe(Suspense);
+  expect(wrapper.props.children.props.initialEntry).toBe('synthetic-entry');
+});

@@ -86,7 +86,7 @@ const PROTECTED_TRIGGERS = {
   'i18n-validation.yaml': '0e213b7461f16751',
   'inventory-cloudflare.yaml': 'bfed38cfa78d596b',
   'inventory-offline-contract.yaml': '0a3cc2c97958f5cd',
-  'lettin-cloudflare.yaml': 'd043498fabfde801',
+  'lettin-cloudflare.yaml': 'f68bf0dc758d1992',
   'mail-calendar-tasks-builds.yaml': 'bce0b212329cf7d9',
   'mail-cloudflare.yaml': 'dd965acde3d1fd0a',
   'mail-profile-runtime-contract.yaml': '44136fa355b3678a',

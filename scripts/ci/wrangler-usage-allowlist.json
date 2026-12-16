@@ -268,16 +268,6 @@
       },
       "digest": "bb55d111575ce22dcf701a0b9850ff880ab9a3306a0b612b270d2e2a47fe6554"
     },
-    ".github/workflows/lettin-cloudflare.yaml": {
-      "lines": 1,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "a5e511a92544ac9fdf20c4f5933836f11d10fe388be6d4c5c7902dbadf16ea02"
-    },
     ".github/workflows/mail-calendar-tasks-builds.yaml": {
       "lines": 11,
       "uses": 11,
@@ -1229,15 +1219,25 @@
       },
       "digest": "8fa63aee3cbae784f1741e3618327aeb7a57193d8f3bc98f631b0990b9440e6c"
     },
+    "apps/lettin/cloudflare/native-built-worker.runtime.mjs": {
+      "lines": 1,
+      "uses": 1,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/pull/7963",
+        "reason": "Start + Void native candidate records the pinned Wrangler runtime harness for emitted-Worker smoke qualification until cf deploy --prebuilt parity is established."
+      },
+      "digest": "48ca5c86212153d8453634f1858ce3959303f9191bbf8c6c7da6cc0663c4fc20"
+    },
     "apps/lettin/package.json": {
       "lines": 4,
       "uses": 4,
-      "gap": "opennext-adapter",
+      "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/pull/7963",
+        "reason": "Lettin adopts TanStack Start + Void (vp build) and removes OpenNext deploy:cloudflare, lowering publishCalls 2 -> 1 while retaining pinned Wrangler for D1 migrations, typegen, and emitted-Worker runtime smoke."
       },
-      "digest": "b1f6f53eef189d678604d27afca10f69be7484fd77a65facd2606dfc27be3c50"
+      "digest": "9bc84b1e5c616bfa893bdc627730e561fdc70847f2ed79a7ed1e12bad5975d3a"
     },
     "apps/lettin/wrangler.jsonc": {
       "lines": 2,
@@ -4074,7 +4074,7 @@
     ".github/workflows/rust-backend.yml": 1,
     ".github/workflows/web-opennext.yaml": 1,
     "apps/colab/package.json": 1,
-    "apps/lettin/package.json": 2,
+    "apps/lettin/package.json": 1,
     "apps/meet/package.json": 1,
     "apps/parley/package.json": 1,
     "apps/tanstack-web/package.json": 1,

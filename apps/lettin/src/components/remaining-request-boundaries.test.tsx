@@ -38,7 +38,6 @@ beforeEach(() => {
 for (const [name, page] of [
   ['moderation', ModerationPage],
   ['profile', ProfilePage],
-  ['wiki', WikiPage],
 ] as const) {
   test(`${name} emits its loading boundary before reading request data`, async () => {
     let release!: () => void;
@@ -56,7 +55,6 @@ for (const [name, page] of [
     const paramsRead = vi.spyOn(params, 'then');
     const shell = page({
       params,
-      searchParams: Promise.resolve({ entry: 'entry' }),
     });
     expect(shell.type).toBe(Suspense);
     expect(shell.props.fallback).toBeTruthy();
@@ -70,7 +68,6 @@ for (const [name, page] of [
     release();
     const result = await pending;
     expect(result.props.wsId).toBe('workspace');
-    if (name === 'wiki') expect(result.props.initialEntry).toBe('entry');
     if (name === 'profile') {
       expect(mocks.actor).toHaveBeenCalledWith('workspace');
       expect(mocks.worlds).toHaveBeenCalledWith(undefined, {
@@ -81,3 +78,31 @@ for (const [name, page] of [
     }
   });
 }
+
+test('wiki awaits connection before reading params and wraps WorldStudio in Suspense', async () => {
+  let release!: () => void;
+  mocks.connection.mockImplementation(
+    () =>
+      new Promise<void>((done) => {
+        release = done;
+      })
+  );
+  const params = Promise.resolve({
+    wsId: 'workspace',
+    worldId: '00000000-0000-4000-8000-000000000000',
+    section: 'overview',
+  });
+  const paramsRead = vi.spyOn(params, 'then');
+  const pending = WikiPage({
+    params,
+    searchParams: Promise.resolve({ entry: 'entry' }),
+  });
+  expect(mocks.connection).toHaveBeenCalledOnce();
+  expect(paramsRead).not.toHaveBeenCalled();
+  release();
+  const shell = await pending;
+  expect(shell.type).toBe(Suspense);
+  expect(shell.props.fallback).toBeTruthy();
+  expect(shell.props.children.props.wsId).toBe('workspace');
+  expect(shell.props.children.props.initialEntry).toBe('entry');
+});

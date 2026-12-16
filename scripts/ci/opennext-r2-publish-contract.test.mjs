@@ -1,10 +1,8 @@
-// Workflow contract for the serialized R2 incremental-cache population.
-// The 13 Nov 2026 Lettin deploy (run 43376283765, on 8b76c715) ran the
-// OpenNext deploy without --cacheChunkSize, so population used the default of
-// 25 concurrent R2 writes. Each write hit the 60 s request abort and the
-// population failed after 15 attempts. The fixture harness in
-// opennext-r2-population.test.mjs proves the CLI honors the flag; this file
-// proves the publishers still pass it, and only with the value 1.
+// Workflow contract for serialized R2 incremental-cache population.
+// Any remaining OpenNext workflow that passes --cacheChunkSize must pass
+// --cacheChunkSize 1 (never the upstream default of 25 concurrent R2 writes).
+// Lettin migrated to native TanStack Start + Void and no longer runs OpenNext
+// R2 cache population.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import nodeTest from 'node:test';
@@ -18,46 +16,12 @@ const repository = path.resolve(
 const read = (relative) =>
   fs.readFileSync(path.join(repository, relative), 'utf8');
 
-const publishers = [
-  {
-    workflow: '.github/workflows/lettin-cloudflare.yaml',
-    directory: 'apps/lettin',
-  },
-];
-
-const deployLine = /\bdeploy:cloudflare --(?=\s)/;
-
-function deployInvocations(source) {
-  return source
-    .split('\n')
-    .filter((line) => deployLine.test(line))
-    .map((line) => line.trim());
-}
-
-for (const { workflow, directory } of publishers) {
-  nodeTest(`${workflow} serializes the R2 cache population`, () => {
-    const invocations = deployInvocations(read(workflow));
-    assert.equal(
-      invocations.length,
-      1,
-      `${workflow} must have exactly one OpenNext deploy invocation`
-    );
-    assert.match(
-      invocations[0],
-      /deploy:cloudflare -- --cacheChunkSize 1 --message "\$GITHUB_SHA"/,
-      `${workflow} must pass --cacheChunkSize 1 before --message`
-    );
-    assert.equal(
-      invocations[0].split('--cacheChunkSize').length - 1,
-      1,
-      `${workflow} must pass --cacheChunkSize exactly once`
-    );
-    assert.ok(
-      fs.existsSync(path.join(repository, directory, 'package.json')),
-      `${directory} must exist`
-    );
-  });
-}
+nodeTest('lettin-cloudflare.yaml no longer invokes OpenNext R2 deploy', () => {
+  const source = read('.github/workflows/lettin-cloudflare.yaml');
+  assert.doesNotMatch(source, /\bdeploy:cloudflare\b/);
+  assert.doesNotMatch(source, /cacheChunkSize/);
+  assert.doesNotMatch(source, /refs\/heads\/production/);
+});
 
 nodeTest('every OpenNext cache-size override is exactly 1', () => {
   const workflows = fs
@@ -80,18 +44,3 @@ nodeTest('every OpenNext cache-size override is exactly 1', () => {
     }
   }
 });
-
-nodeTest(
-  'the Lettin deploy step is the only publisher of the verified Worker',
-  () => {
-    const source = read('.github/workflows/lettin-cloudflare.yaml');
-    const deployStep = source.indexOf('- name: Deploy verified Worker');
-    const verifyStep = source.indexOf(
-      '- name: Verify deployed storage and version'
-    );
-    assert.ok(deployStep > 0 && verifyStep > deployStep);
-    const between = source.slice(deployStep, verifyStep);
-    assert.match(between, /--cacheChunkSize 1/);
-    assert.match(between, /--tag "\$GITHUB_SHA"/);
-  }
-);

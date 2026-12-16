@@ -9,12 +9,15 @@
     "start": "next start",
     "type-check": "node ../../scripts/run-tsc-build.js --build",
     "test": "vitest run",
-    "build:cloudflare": "opennextjs-cloudflare build",
-    "deploy:cloudflare": "opennextjs-cloudflare deploy",
-    "preview:cloudflare": "opennextjs-cloudflare preview",
     "cf:typegen": "wrangler types --include-runtime=false --env-interface CloudflareEnv cloudflare-env.d.ts",
     "db:migrate:local": "wrangler d1 migrations apply LETTIN_DB --local",
-    "db:migrate:remote": "wrangler d1 migrations apply LETTIN_DB --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply LETTIN_DB --remote",
+    "build:cloudflare": "vp build --configLoader runner",
+    "dev:cloudflare": "vp dev --configLoader runner --host 127.0.0.1 --port ${PORT:-7833}",
+    "preview:cloudflare": "vp preview --configLoader runner --host 127.0.0.1 --port ${PORT:-7833}",
+    "routes:check": "bun ../../packages/start-bridge/src/codegen/cli.ts check .",
+    "type-check:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json",
+    "test:runtime": "node --test cloudflare/*.runtime.mjs"
   },
   "portless": {
     "name": "lettin.tuturuuu",
@@ -23,6 +26,8 @@
   "dependencies": {
     "@formatjs/intl-localematcher": "^0.9.0",
     "@tanstack/react-query": "^5.104.5",
+    "@tanstack/react-router": "1.170.45",
+    "@tanstack/react-start": "1.169.3",
     "@tiptap/react": "3.32.2",
     "@tiptap/starter-kit": "3.32.2",
     "@tuturuuu/auth": "workspace:*",
@@ -30,6 +35,7 @@
     "@tuturuuu/icons": "workspace:*",
     "@tuturuuu/internal-api": "workspace:*",
     "@tuturuuu/satellite": "workspace:*",
+    "@tuturuuu/start-bridge": "workspace:*",
     "@tuturuuu/storage-core": "workspace:*",
     "@tuturuuu/supabase": "workspace:*",
     "@tuturuuu/types": "workspace:*",
@@ -45,19 +51,25 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261022.1",
+    "@cloudflare/workers-types": "5.20261022.1",
     "@opennextjs/cloudflare": "https://registry.npmjs.org/@opennextjs/cloudflare/-/cloudflare-1.20.6.tgz",
     "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/vite": "4.3.3",
     "@tuturuuu/typescript-config": "workspace:*",
     "@types/negotiator": "^0.6.5",
     "@types/node": "^26.6.5",
     "@types/react": "~19.2.18",
     "@types/react-dom": "~19.2.7",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
+    "@vitejs/plugin-react": "6.1.2",
+    "@vitejs/plugin-rsc": "0.5.39",
     "miniflare": "5.20261019.2-beta",
     "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
+    "vite-plus": "1.5.1",
     "vitest": "^5.1.2",
-    "wrangler": "4.152.0"
+    "void": "1.1.12",
+    "wrangler": "4.151.2"
   },
   "packageManager": "bun@1.4.4"
 }

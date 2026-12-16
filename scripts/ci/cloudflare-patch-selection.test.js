@@ -19,7 +19,7 @@ function getWorkflowDecision(input) {
 }
 
 const patch = 'patches/@opennextjs%2Fcloudflare@1.20.6.patch';
-const consumers = ['meet', 'lettin', 'parley'];
+const consumers = ['meet', 'parley'];
 const workers = ['cron-control', 'coordination', 'devbox-control'];
 const patchedDependencies = require('../../package.json').patchedDependencies;
 const activeAdapterPatch = (app) => {
@@ -53,7 +53,7 @@ function decide(workflowName, changedFiles = [patch], options = {}) {
   });
 }
 
-for (const app of ['meet', 'parley', 'lettin']) {
+for (const app of ['meet', 'parley']) {
   test(`${app}'s manifest-selected adapter patch selects its Worker validation`, () => {
     const activePatch = activeAdapterPatch(app);
     const decision = decide(`${app}-cloudflare.yaml`, [activePatch]);
@@ -209,7 +209,7 @@ for (const workflow of ['supabase-production.yaml', 'supabase-staging.yaml']) {
 }
 
 const parleyCandidatePatch = activeAdapterPatch('parley');
-test('the shared candidate patch selects its Meet, Lettin and Parley Cloudflare owners', () => {
+test('the shared candidate patch selects its Meet and Parley Cloudflare owners', () => {
   for (const app of consumers) {
     assert.equal(
       decide(`${app}-cloudflare.yaml`, [parleyCandidatePatch]).shouldRun,

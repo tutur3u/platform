@@ -1,48 +1,122 @@
-name: Lettin Cloudflare
-
+name: Lettin Cloudflare Source
 on:
+  workflow_call:
+  workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
-      - "apps/lettin/**"
-      - "packages/**"
-      - "package.json"
-      - "turbo.json"
-      - "bun.lock"
-      - "patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch"
-      - "tuturuuu.ts"
-      - "tuturuuu.ci.ts"
-      - ".github/workflows/ci-check.yml"
-      - ".github/actions/**"
-      - ".github/workflows/lettin-cloudflare.yaml"
+      [
+        'apps/lettin/**',
+        'packages/ai/**',
+        'packages/apis/**',
+        'packages/auth/**',
+        'packages/cloudflare/**',
+        'packages/editor/**',
+        'packages/google/**',
+        'packages/hooks/**',
+        'packages/icons/**',
+        'packages/internal-api/**',
+        'packages/office-sheets-core/**',
+        'packages/office-slides-core/**',
+        'packages/payment/**',
+        'packages/payment-core/**',
+        'packages/realtime/**',
+        'packages/satellite/**',
+        'packages/start-bridge/**',
+        'packages/storage-core/**',
+        'packages/supabase/**',
+        'packages/types/**',
+        'packages/typescript-config/**',
+        'packages/ui/**',
+        'packages/utils/**',
+        'packages/wiki-core/**',
+        'scripts/ci/lettin-native-artifact.py',
+        'scripts/ci/lettin-native-artifact.test.py',
+        '.github/workflows/lettin-cloudflare.yaml',
+        'scripts/ci/apps-native-artifact.py',
+        'scripts/ci/apps-native-runtime-pointer.mjs',
+        'scripts/ci/native-emitted-config-receipt.mjs',
+        'scripts/ci/native-config-default-probe.mjs',
+        'scripts/ci/native-receipt-layout.mjs',
+        'scripts/ci/production-publication-policy.ts',
+        'scripts/start-bridge-codemod/runtime-outcome.mjs',
+        'scripts/start-bridge-codemod/worker-config.mjs',
+        'bun.lock',
+        '.github/workflows/native-start-app.yaml',
+        '.github/workflows/ci-check.yml',
+        '.github/actions/setup-bun-with-retry/action.yml',
+        '.github/actions/run-with-turbo-remote-cache/action.yml',
+        'scripts/ci/generate-build-metadata.ts',
+        'scripts/ci/check-workflow-config.ts',
+        'scripts/ci/workflow-config-core.ts',
+        'scripts/ci/workspace-dependency-closure.ts',
+        'scripts/ci/resolve-changed-files-core.ts',
+        'scripts/ci/resolve-changed-files.ts',
+        'package.json',
+        'turbo.json',
+        'tuturuuu.ts',
+        'tuturuuu.ci.ts',
+      ]
   push:
     branches: [main]
     paths:
-      - "apps/lettin/**"
-      - "packages/**"
-      - "bun.lock"
-      - "patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch"
-      - "package.json"
-      - "turbo.json"
-      - "tuturuuu.ts"
-      - "tuturuuu.ci.ts"
-      - ".github/workflows/ci-check.yml"
-      - ".github/actions/**"
-      - ".github/workflows/lettin-cloudflare.yaml"
-  workflow_dispatch:
-  workflow_call:
-
+      [
+        'apps/lettin/**',
+        'packages/ai/**',
+        'packages/apis/**',
+        'packages/auth/**',
+        'packages/cloudflare/**',
+        'packages/editor/**',
+        'packages/google/**',
+        'packages/hooks/**',
+        'packages/icons/**',
+        'packages/internal-api/**',
+        'packages/office-sheets-core/**',
+        'packages/office-slides-core/**',
+        'packages/payment/**',
+        'packages/payment-core/**',
+        'packages/realtime/**',
+        'packages/satellite/**',
+        'packages/start-bridge/**',
+        'packages/storage-core/**',
+        'packages/supabase/**',
+        'packages/types/**',
+        'packages/typescript-config/**',
+        'packages/ui/**',
+        'packages/utils/**',
+        'packages/wiki-core/**',
+        'scripts/ci/lettin-native-artifact.py',
+        'scripts/ci/lettin-native-artifact.test.py',
+        '.github/workflows/lettin-cloudflare.yaml',
+        'scripts/ci/apps-native-artifact.py',
+        'scripts/ci/apps-native-runtime-pointer.mjs',
+        'scripts/ci/native-emitted-config-receipt.mjs',
+        'scripts/ci/native-config-default-probe.mjs',
+        'scripts/ci/native-receipt-layout.mjs',
+        'scripts/ci/production-publication-policy.ts',
+        'scripts/start-bridge-codemod/runtime-outcome.mjs',
+        'scripts/start-bridge-codemod/worker-config.mjs',
+        'bun.lock',
+        '.github/workflows/native-start-app.yaml',
+        '.github/workflows/ci-check.yml',
+        '.github/actions/setup-bun-with-retry/action.yml',
+        '.github/actions/run-with-turbo-remote-cache/action.yml',
+        'scripts/ci/generate-build-metadata.ts',
+        'scripts/ci/check-workflow-config.ts',
+        'scripts/ci/workflow-config-core.ts',
+        'scripts/ci/workspace-dependency-closure.ts',
+        'scripts/ci/resolve-changed-files-core.ts',
+        'scripts/ci/resolve-changed-files.ts',
+        'package.json',
+        'turbo.json',
+        'tuturuuu.ts',
+        'tuturuuu.ci.ts',
+      ]
 permissions:
   contents: read
-  deployments: read
-
-# Validation runs supersede per PR or branch; production and manual runs stay
-# unique. The literal prefix keeps workflow_call runs from one planner apart.
-# Only the deploy job serializes production with a non-cancelling queue.
 concurrency:
-  group: lettin-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
-  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
-
+  group: lettin-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   affected-gate:
     if: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -82,7 +156,7 @@ jobs:
           app: lettin
   check-ci:
     needs: affected-gate
-    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     uses: ./.github/workflows/ci-check.yml
     permissions:
       actions: read
@@ -90,160 +164,56 @@ jobs:
       deployments: read
     with:
       workflow_name: lettin-cloudflare.yaml
-      check_pr_release_only: true
-  validate:
+  # Qualification only: native Start staging and production artifact seals (no deployment).
+  native:
     needs: [check-ci, affected-gate]
-    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      - run: bun run --cwd packages/types build
-      - run: bun run --cwd packages/supabase build
-      - name: Verify installed Next cache-handler registration
-        run: node --test apps/lettin/scripts/opennext-health.node.mjs
-      - run: bun run test
-        working-directory: apps/lettin
-      - name: Build the frontend for Workers
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name == 'pull_request' && 'https://lettin-ci.supabase.invalid' || vars.PRODUCTION_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'pull_request' && 'sb_publishable_lettin_ci_placeholder' || vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
-          NEXT_PUBLIC_APP_URL: https://lettin.tuturuuu.com
-          NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
-        with:
-          command: cd apps/lettin && bun run build:cloudflare
-          token: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ vars.TURBO_TEAM || secrets.TURBO_TEAM }}
-      - name: Validate Worker bundle
-        run: bun x --no-install wrangler deploy --dry-run -c apps/lettin/wrangler.jsonc
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: lettin-worker-${{ github.sha }}
-          path: apps/lettin/.open-next
-          include-hidden-files: true
-          retention-days: 7
-          if-no-files-found: error
-  deploy:
-    needs: validate
-    if: (!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    uses: ./.github/workflows/native-start-app.yaml
     permissions:
       contents: read
-      deployments: write
-      id-token: write
-    runs-on: ubuntu-latest
-    environment: lettin-production
-    env:
-      CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
-    concurrency:
-      group: lettin-cloudflare-production-deploy
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Register with the deployment coordinator
-        id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: lettin
-          environment: production
-      - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-        if: steps.coordinator.outputs.publish != 'false'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          name: lettin-worker-${{ github.sha }}
-          path: apps/lettin/.open-next
-      - name: Detect Lettin schema changes
-        if: steps.coordinator.outputs.publish != 'false'
-        id: schema
-        shell: bash
-        env:
-          EVENT_BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "${{ github.event_name }}" != "push" || "$EVENT_BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$EVENT_BEFORE" "${{ github.sha }}" -- apps/lettin/migrations; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: lettin
-          environment: production
-      - name: Apply Lettin schema
-        if: (steps.schema.outputs.changed == 'true') && steps.coordinator.outputs.publish != 'false'
-        working-directory: apps/lettin
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.LETTIN_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
-        run: bun run db:migrate:remote
-      # Code and the shared identity secrets publish as ONE version. A separate
-      # secret write first would deploy a secret-only version of the previous
-      # code that stays live if the code upload then fails.
-      - name: Deploy verified Worker
-        if: steps.coordinator.outputs.publish != 'false'
-        working-directory: apps/lettin
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.LETTIN_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN }}
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
-          SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
-          TUTURUUU_APP_COORDINATION_SECRET: ${{ secrets.TUTURUUU_APP_COORDINATION_SECRET }}
-          APP_COORDINATION_TOKEN_SECRET: ${{ secrets.APP_COORDINATION_TOKEN_SECRET }}
-        run: |
-          secrets_file="$RUNNER_TEMP/lettin-secrets.json"
-          trap 'rm -f "$secrets_file"' EXIT
-          node ../../scripts/ci/write-worker-secrets-file.mjs "$secrets_file" NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY --public-https NEXT_PUBLIC_SUPABASE_URL --optional TUTURUUU_APP_COORDINATION_SECRET APP_COORDINATION_TOKEN_SECRET
-          bun run deploy:cloudflare -- --cacheChunkSize 1 --message "$GITHUB_SHA" --tag "$GITHUB_SHA" --secrets-file "$secrets_file"
-      - name: Verify deployed storage and version
-        if: steps.coordinator.outputs.publish != 'false'
-        env:
-          EXPECTED_VERSION_TAG: ${{ github.sha }}
-        run: bun apps/lettin/scripts/verify-deployment.ts
-      - name: Record successful Cloudflare deployment
-        if: steps.coordinator.outputs.publish != 'false'
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
-          DEPLOYMENT_MARKER_WORKFLOW_NAME: lettin-cloudflare.yaml
-        run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
-      - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: lettin
-          environment: production
-          job-status: ${{ job.status }}
+    with:
+      app: lettin
+      package: '@tuturuuu/lettin'
+      artifact-script: scripts/ci/lettin-native-artifact.py
+      env-interface: LettinGeneratedEnv
+      worker-environment-type: LettinEnvironment
+      helper-tests: python3 scripts/ci/lettin-native-artifact.test.py
+      unit-command: node --test cloudflare/deployment-profile.test.mjs && bun run test
+      # Public staging values from repository variables for same-repository
+      # events; fork pull requests (and unset variables) build with fixtures.
+      public-env: |
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.STAGING_SUPABASE_URL || 'https://lettin-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.STAGING_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_lettin_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://lettin.tuturuuu.com
+        NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+        TUTURUUU_NOINDEX=1
+      format-paths: >-
+        apps/lettin/src/start-bridge apps/lettin/src/routes apps/lettin/src/router.tsx apps/lettin/src/start.ts apps/lettin/cloudflare apps/lettin/vite.config.mts apps/lettin/void.config.ts apps/lettin/tsconfig.json apps/lettin/package.json apps/lettin/start-bridge.routes.json
+  production-artifact:
+    needs: [check-ci, affected-gate]
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    uses: ./.github/workflows/native-start-app.yaml
+    permissions:
+      contents: read
+    with:
+      app: lettin
+      package: '@tuturuuu/lettin'
+      strip-server-source-maps: true
+      profile-env: VITE_LETTIN_NATIVE_PROFILE=production
+      artifact-suffix: production
+      build-environment: production
+      artifact-script: scripts/ci/lettin-native-artifact.py
+      env-interface: LettinGeneratedEnv
+      worker-environment-type: LettinEnvironment
+      helper-tests: python3 scripts/ci/lettin-native-artifact.test.py
+      unit-command: node --test cloudflare/deployment-profile.test.mjs && bun run test
+      # Public production values from repository variables for same-repository
+      # events; fork pull requests (and unset variables) build with fixtures.
+      public-env: |
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://lettin-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_lettin_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://lettin.tuturuuu.com
+        NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+        TUTURUUU_NOINDEX=0
+      format-paths: >-
+        apps/lettin/src/start-bridge apps/lettin/src/routes apps/lettin/src/router.tsx apps/lettin/src/start.ts apps/lettin/cloudflare apps/lettin/vite.config.mts apps/lettin/void.config.ts apps/lettin/tsconfig.json apps/lettin/package.json apps/lettin/start-bridge.routes.json

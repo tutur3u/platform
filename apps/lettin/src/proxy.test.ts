@@ -485,3 +485,22 @@ it('propagates rotated provider cookies and drops unrelated deletions on mounted
   ]);
   expect(mocks.clearSupabase).not.toHaveBeenCalled();
 });
+
+it.each([
+  '/api/v1/wiki/share/exchange',
+  '/api/v1/wiki/share/exchange/',
+  '/api/v1/wiki/share/%65xchange',
+  '/api/v1/wiki/share//exchange',
+])(
+  'refuses %s locally with 404 so public wiki token exchange stays on Web',
+  async (path) => {
+    const response = await proxy(
+      new NextRequest(`https://lettin.tuturuuu.com${path}`, {
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  }
+);

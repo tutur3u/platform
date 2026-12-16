@@ -11,26 +11,20 @@ type PageProps = {
   searchParams: Promise<{ entry?: string }>;
 };
 
-export default function Page(props: PageProps) {
-  return (
-    <Suspense fallback={<Loading />}>
-      <WikiSectionPage {...props} />
-    </Suspense>
-  );
-}
-
-async function WikiSectionPage({ params, searchParams }: PageProps) {
+export default async function Page({ params, searchParams }: PageProps) {
   await connection();
   const { wsId, worldId, section } = await params;
   if (!z.guid().safeParse(worldId).success || !isWikiSection(section))
     notFound();
   return (
-    <WorldStudio
-      key={`${worldId}-${section}`}
-      wsId={wsId}
-      worldId={worldId}
-      section={section}
-      initialEntry={(await searchParams).entry}
-    />
+    <Suspense fallback={<Loading />}>
+      <WorldStudio
+        key={`${worldId}-${section}`}
+        wsId={wsId}
+        worldId={worldId}
+        section={section}
+        initialEntry={(await searchParams).entry}
+      />
+    </Suspense>
   );
 }

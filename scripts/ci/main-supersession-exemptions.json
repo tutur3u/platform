@@ -15,7 +15,7 @@
   "docs-app-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
   "e2e-tests.yaml": "The legacy E2E runtime is paused and coalesces pending main pushes under main-ci-e2e-tests.",
   "external-internal-packages.yaml": "Path-filtered package compatibility retains exact-push evidence without a dispatch entry point.",
-  "lettin-cloudflare.yaml": "Production deployment and schema admission share the workflow.",
+  "lettin-cloudflare.yaml": "Native and production artifact qualification retains exact-push evidence.",
   "mail-cloudflare.yaml": "Staging and production publication share the workflow.",
   "mastermind-cloudflare.yaml": "Production deployment shares the workflow.",
   "mastermind-store-cloudflare.yaml": "Publication pins the exact artifact run.",

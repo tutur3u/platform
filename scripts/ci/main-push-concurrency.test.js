@@ -11,7 +11,13 @@ const {
   pushesMain,
 } = require('./protected-workflow-concurrency-helpers');
 
-function assertMainIsolation(policy, name) {
+function pushesProduction(workflow) {
+  const branches = workflow?.on?.push?.branches;
+  if (!Array.isArray(branches)) return true;
+  return branches.includes('production');
+}
+
+function assertMainIsolation(policy, name, checkProduction = true) {
   assert.ok(policy?.group, 'missing validation concurrency group');
   const github = { ...context('refs/heads/main'), workflow: name };
   const group = renderTemplate(policy.group, { github });
@@ -22,7 +28,10 @@ function assertMainIsolation(policy, name) {
       `main group must distinguish ${Object.keys(change)[0]}`
     );
   }
-  for (const ref of ['refs/heads/main', 'refs/heads/production']) {
+  const refs = checkProduction
+    ? ['refs/heads/main', 'refs/heads/production']
+    : ['refs/heads/main'];
+  for (const ref of refs) {
     assert.equal(
       evaluateExpression(policy['cancel-in-progress'] ?? false, {
         github: { ...github, ref },
@@ -57,7 +66,8 @@ for (const [file, workflow] of Object.entries(readAllWorkflows())) {
             (job) => workflow.jobs[job].concurrency
           )
         : [workflow.concurrency];
-    for (const policy of policies) assertMainIsolation(policy, workflow.name);
+    for (const policy of policies)
+      assertMainIsolation(policy, workflow.name, pushesProduction(workflow));
   });
 }
 

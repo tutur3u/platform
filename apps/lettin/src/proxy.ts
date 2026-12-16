@@ -48,6 +48,18 @@ import {
 } from './profile-proxy-diagnostics';
 import { getWorkspaceRouteStatus } from './workspace-route-status';
 
+function isWikiShareExchangePath(pathname: string): boolean {
+  let normalized = pathname;
+  try {
+    normalized = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  return /^\/api\/v1\/wiki\/share\/exchange\/?$/iu.test(
+    normalized.replace(/\/+/gu, '/')
+  );
+}
+
 const intlMiddleware = createIntlMiddleware(routing);
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
 const LOCALE_COOKIE_OPTIONS = {
@@ -256,6 +268,13 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
   }
 
   if (request.nextUrl.pathname.startsWith('/api')) {
+    // Public wiki share exchange stays scoped to Web's canonical origin.
+    if (isWikiShareExchangePath(request.nextUrl.pathname)) {
+      return new NextResponse('Not Found', {
+        headers: { 'cache-control': 'private, no-store' },
+        status: 404,
+      });
+    }
     const isBuildInfoRead = isPublicBuildInfoRequest(request);
     if (isBuildInfoRead) {
       for (const cookie of request.cookies.getAll())

@@ -40,7 +40,7 @@ const sections = [
   'pages',
 ];
 
-function resolveRoute(path: string) {
+async function resolveRoute(path: string) {
   const [, routeWorkspace, , routeWorld, section] = new URL(
     path,
     'https://lettin.tuturuuu.com'
@@ -51,7 +51,7 @@ function resolveRoute(path: string) {
     section === undefined
   )
     throw new Error(`Malformed test URL: ${path}`);
-  const page = Page({
+  const page = await Page({
     params: Promise.resolve({
       wsId: routeWorkspace,
       worldId: decodeURIComponent(routeWorld),
@@ -59,8 +59,7 @@ function resolveRoute(path: string) {
     }),
     searchParams: Promise.resolve({ entry: 'linked-entry' }),
   });
-  const route = page.props.children;
-  return route.type(route.props);
+  return page.props.children;
 }
 
 describe('Lettin wiki section URLs', () => {

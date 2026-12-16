@@ -11,7 +11,6 @@ const serialized = [
   'desktop-store-draft.yaml',
   'devbox-control-cloudflare.yaml',
   'discord-modal-deploy.yml',
-  'lettin-cloudflare.yaml',
   'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
@@ -292,7 +291,6 @@ const cloudflareDeployLocks = [
   'cron-control-cloudflare.yaml',
   'deploy-coordinator-cloudflare.yaml',
   'devbox-control-cloudflare.yaml',
-  'lettin-cloudflare.yaml',
   'meet-cloudflare.yaml',
   'parley-cloudflare.yaml',
 ];

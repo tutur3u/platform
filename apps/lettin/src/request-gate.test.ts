@@ -17,6 +17,9 @@ describe('isUnroutableLettinPath', () => {
     '/API/v1/x.php',
     '/%61pi/v1/x.php',
     '/en/api/x.php',
+    '/lettin/getcfg.php',
+    '/lettin/.env',
+    '/lettin/API/v1/x.php',
   ])('fences %s', (path) => {
     expect(isUnroutableLettinPath(new URL(path, 'https://lettin.test'))).toBe(
       true
@@ -34,6 +37,15 @@ describe('isUnroutableLettinPath', () => {
     '/api/v1/workspaces/personal/lettin/export',
     '/_next/static/chunks/main.js',
     '/_next/image',
+    '/assets/client-chunk.js',
+    '/lettin/assets/client-chunk.js',
+    '/_serverFn/render',
+    '/lettin/_serverFn/render',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/lettin/robots.txt',
+    '/lettin/sitemap.xml',
+    '/lettin/api/v1/storage/download/a/report.pdf',
     '/api/v1/storage/download/a/report.pdf',
     '/api/v1/integrations/external-chat/widget.js',
     '/api/v1/workspaces/ws/storage/export/token/assets/cover.png',
@@ -51,6 +63,8 @@ describe('lettinHeadersTimeoutMs', () => {
     '/api/v1/workspaces/7d3e1c64-0f5e-4c2a-9b9b-2f3f8a1d5e10/lettin/exocorpse',
     '/api/v1/workspaces/my-studio/lettin/export',
     '/api/v1/workspaces/my-studio/lettin/media',
+    '/lettin/api/v1/workspaces/my-studio/lettin/import',
+    '/lettin/api/v1/workspaces/my-studio/lettin/media',
   ])('keeps no backstop for long-running %s', (path) => {
     expect(lettinHeadersTimeoutMs(new URL(path, 'https://lettin.test'))).toBe(
       null

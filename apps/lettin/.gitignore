@@ -1,3 +1,5 @@
 .open-next/
 .wrangler/
 .dev.vars*
+.void/
+.void-*.jsonc

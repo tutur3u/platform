@@ -40,18 +40,15 @@ it('binds signed-in bookmark controls to the app-session actor', async () => {
   expect(tree.props.children[0].props.actorId).toBe('actor-a');
   expect(tree.props.children[0].key).toBe('actor-a');
 });
-it('suspends request-time private library and preserves login destination', async () => {
-  const page = SavedPage();
+it('resolves request-time private library and preserves login destination', async () => {
+  mocks.user.mockResolvedValue(null);
+  await expect(SavedPage()).rejects.toThrow('/login?next=%2Fsaved');
+  mocks.user.mockResolvedValue({ id: 'actor-b' });
+  const page = await SavedPage();
   const boundary = page.props.children[1];
   expect(boundary.type).toBe(Suspense);
-  mocks.user.mockResolvedValue(null);
-  await expect(boundary.props.children.type()).rejects.toThrow(
-    '/login?next=%2Fsaved'
-  );
-  mocks.user.mockResolvedValue({ id: 'actor-b' });
-  const library = await boundary.props.children.type();
-  expect(library.props.children[0].props.actorId).toBe('actor-b');
-  expect(library.props.children[0].key).toBe('actor-b');
-  expect(library.props.children[1].props.actorId).toBe('actor-b');
-  expect(library.props.children[1].key).toBe('creators-actor-b');
+  expect(boundary.props.children[0].props.actorId).toBe('actor-b');
+  expect(boundary.props.children[0].key).toBe('actor-b');
+  expect(boundary.props.children[1].props.actorId).toBe('actor-b');
+  expect(boundary.props.children[1].key).toBe('creators-actor-b');
 });
