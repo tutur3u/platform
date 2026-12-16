@@ -1,7 +1,7 @@
 ---
 title: "Wave-1 cutover packets: Calendar, Mail, Apps, Finance, Drive, Meet, Roadmap"
 description: "Per-app Worker identity, routes, bindings, build commands, rollback and smoke checks for the wave-1 Cloudflare cutover."
-updatedAt: "2026-11-25"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
@@ -59,13 +59,14 @@ only produces the sealed Worker bytes. Secret values never appear here, only nam
   recorded deployment and matching readback. It does not attach routes, promote,
   install a scheduler or activate provider execution.
 - Production publication is gated by `productionPublicationPolicy` in `tuturuuu.ci.ts`
-  and runs through `wave1-native-production.yaml`. The production planner calls it
-  through `calendar-cloudflare.yaml`, `mail-cloudflare.yaml` and `apps-cloudflare.yaml`
-  on every production push that selects the app; its dispatch, which also lists
-  `finance` and `drive`, is the manual and recovery path. Calendar, Mail, Apps and
-  Finance are admitted; Calendar is held from automatic publication. Each run uses the protected GitHub environment
+  and runs through a `main` or release-tag release dispatch of
+  `wave1-native-production.yaml` (`release: true`, exact `source_sha`). The
+  planner's calls through `calendar-cloudflare.yaml`, `mail-cloudflare.yaml` and
+  `apps-cloudflare.yaml` never publish. Calendar, Mail, Apps and Finance are
+  admitted, and each carries a `productionPublicationExemptions` record that
+  holds it from automatic publication. Each run uses the protected GitHub environment
   `wave1-<app>-production` (`publish` only succeeds when `PUBLICATION_ENVIRONMENT` equals that
-  exact name) and must be dispatched from the `production` ref.
+  exact name), which admits `main` and `release/**/*` tags.
 - Environments the release owner creates (restrict each to the `production` branch and add a
   required reviewer): `wave1-calendar-production`,
   `wave1-mail-production`, `wave1-apps-production`, `wave1-finance-production`. Each holds the same two secrets,
@@ -121,7 +122,7 @@ unauthenticated workspace route. Meet and Roadmap use their own workflows and ar
 | Canonical host | `calendar.tuturuuu.com` |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID`, `CRON_SECRET`; optional `TUTURUUU_APP_COORDINATION_SECRET` |
 | Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`); no database, KV, R2 or queue. Vars `ABUSE_GUARD_FAMILIES=proxy` and `TUTURUUU_SERVICE_NAME=tuturuuu-calendar`; `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
-| Publication | Admitted in `tuturuuu.ci.ts`; its `productionServingTopology` record admits exactly `calendar.tuturuuu.com`. Its first staged release runs by dispatching `wave1-native-production.yaml` with `app=calendar` from `production` (environment `wave1-calendar-production`); its `productionPublicationExemptions` record holds planner publication until that release is smoked and serving. See [Wave-1 production publication](/build/devops/wave1-production-publication) |
+| Publication | Admitted in `tuturuuu.ci.ts`; its `productionServingTopology` record admits exactly `calendar.tuturuuu.com`. Its first staged release runs by a `main` release dispatch of `wave1-native-production.yaml` with `app=calendar` (environment `wave1-calendar-production`); its `productionPublicationExemptions` record holds automatic publication until that release is smoked and serving. See [Wave-1 production publication](/build/devops/wave1-production-publication) |
 | Rollback | Previous `tuturuuu-calendar` version verified on the canonical host |
 
 The production artifact uses `TTR_ONE_ORIGIN_CALENDAR=shadow` to serve both
@@ -143,7 +144,7 @@ subdomain.
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `MAIL_CONNECTED_ACCOUNTS_KEY`, `MAIL_R2_ACCOUNT_ID`, `MAIL_R2_ACCESS_KEY_ID`, `MAIL_R2_SECRET_ACCESS_KEY`, `MAIL_CLOUDFLARE_ACCOUNT_ID`, `MAIL_CLOUDFLARE_API_TOKEN`, `MAIL_CLOUDFLARE_INGEST_SECRET` |
 | Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`). Vars `ABUSE_GUARD_FAMILIES=proxy` and `TUTURUUU_SERVICE_NAME=tuturuuu-mail`; `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Resources | Existing R2 bucket `tuturuuu-mail` (retained); the email-routing Worker (`wrangler.email-routing.jsonc`) is a separate deployment and is not touched by this cutover |
-| Publication | Admitted in `tuturuuu.ci.ts`; the production planner publishes it through `mail-cloudflare.yaml` and `wave1-native-production.yaml` (environment `wave1-mail-production`); the Worker must stay route-free. Recovery: dispatch `wave1-native-production.yaml` with `app=mail` from `production` |
+| Publication | Admitted in `tuturuuu.ci.ts`; publishes by a `main` or release-tag dispatch of `wave1-native-production.yaml` with `app=mail`, `release: true` and the exact `source_sha` (environment `wave1-mail-production`). The planner's calls through `mail-cloudflare.yaml` never publish. The Worker must stay route-free. Recovery: the same dispatch on a new SHA |
 | Rollback | Previous `tuturuuu-mail` version verified on the canonical host |
 
 Qualify each inbound webhook before moving its route to the Mail Worker.
@@ -160,7 +161,7 @@ in place while changing one route.
 | Admitted apex mount | `https://tuturuuu.com/apps` |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET` |
 | Vars | `INTERNAL_WEB_API_ORIGIN=https://tuturuuu.com`; `/api/*` proxies to Web |
-| Publication | Admitted in `tuturuuu.ci.ts`; the production planner publishes it through `apps-cloudflare.yaml` and `wave1-native-production.yaml` (environment `wave1-apps-production`); the Worker must stay route-free. Recovery: dispatch `wave1-native-production.yaml` with `app=apps` from `production` |
+| Publication | Admitted in `tuturuuu.ci.ts`; publishes by a `main` or release-tag dispatch of `wave1-native-production.yaml` with `app=apps`, `release: true` and the exact `source_sha` (environment `wave1-apps-production`). The planner's calls through `apps-cloudflare.yaml` never publish. The Worker must stay route-free. Recovery: the same dispatch on a new SHA |
 | Rollback | Previous verified `tuturuuu-apps` version. Revert a gateway-only regression on the gateway. |
 
 The sealed production profile is checked on the canonical host and at
@@ -180,7 +181,7 @@ configured separately by the release operator.
 | Vars | The production entry of `apps/finance/cloudflare/native-profiles.json`: `INTERNAL_WEB_API_ORIGIN`, `NEXT_PUBLIC_WEB_APP_URL`, `NEXT_PUBLIC_APP_URL`, `FINANCE_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `ABUSE_GUARD_FAMILIES=proxy`, and `TUTURUUU_SERVICE_NAME=tuturuuu-finance`. The Supabase URL is a var, so it is not a Worker secret |
 | Bindings | `ASSETS` and `ABUSE_GUARD` (service `tuturuuu-abuse-guard`, entrypoint `AbuseGuardEntrypoint`). `ABUSE_GUARD_KEY_PEPPER` is not deploy-required (without it `proxy` is `off` and fails open) |
 | Compatibility | `2026-10-12`, `nodejs_compat` and `global_fetch_strictly_public`, from `apps/finance/void.config.ts` |
-| Publication | Admitted in `tuturuuu.ci.ts`; dispatch `wave1-native-production.yaml` with `app=finance` from `production` (environment `wave1-finance-production`) |
+| Publication | Admitted in `tuturuuu.ci.ts`; publishes by a `main` release dispatch of `wave1-native-production.yaml` with `app=finance` (environment `wave1-finance-production`) |
 | Anonymous `/` | 307 to `https://tuturuuu.com/login`; the pre-seal doctor runs with `--expect-redirect` |
 
 Production Workerd acceptance checks the build identity on both hosts,

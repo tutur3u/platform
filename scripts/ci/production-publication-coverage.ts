@@ -104,38 +104,52 @@ const jobIf = (job: string) => /^ {4}if: (.*)$/m.exec(job)?.[1] ?? '';
 const deployingJobs = (workflow: string) =>
   jobBlocks(workflow).filter((job) => /^ {4}environment:/m.test(job));
 
+const RELEASE_REF_CLAUSE =
+  "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/'))";
+
+// True when the condition holds the release-ref clause with no negation or
+// comparison around it.
+function admitsReleaseRef(condition: string): boolean {
+  for (
+    let at = condition.indexOf(RELEASE_REF_CLAUSE);
+    at >= 0;
+    at = condition.indexOf(RELEASE_REF_CLAUSE, at + 1)
+  ) {
+    const before = condition.slice(0, at).replace(/[\s(]+$/, '');
+    const after = condition.slice(at + RELEASE_REF_CLAUSE.length);
+    if (!before.endsWith('!') && !/^\s*[=!]=/.test(after)) return true;
+  }
+  return false;
+}
+
 // The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
-// every job that enters a deployment environment must admit that ref. A
-// negated match does not count.
+// every job that enters a deployment environment must admit that ref.
 function admitsReleaseTag(workflow: string): boolean {
   const deploying = deployingJobs(workflow);
   return (
     deploying.length > 0 &&
-    deploying.every((job) =>
-      /(?:^|[^!])startsWith\(github\.ref, 'refs\/tags\/release\/'\)/.test(
-        jobIf(job)
-      )
-    )
+    deploying.every((job) => admitsReleaseRef(jobIf(job)))
   );
 }
 
-// A called run of the wave-1 publisher never publishes when every deploying
-// job requires a release dispatch and workflow_call declares no release input.
+// A called run of the wave-1 publisher publishes only when workflow_call
+// declares the release input or a deploying job's single-line condition lacks
+// the release-dispatch requirement. Anything this cannot read counts as never
+// publishing, so coverage asks for an exemption instead of a planner route.
 function calledRunNeverPublishes(publisher: string): boolean {
   const call =
     /^ {2}workflow_call:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(publisher)?.[1] ?? '';
-  const deploying = deployingJobs(publisher);
-  return (
-    !/^ {6}release:$/m.test(call) &&
-    deploying.length > 0 &&
-    deploying.every((job) => {
-      const condition = jobIf(job);
-      return (
+  if (/^ {6}release:(?:\s|$)/m.test(call)) return false;
+  return !deployingJobs(publisher).some((job) => {
+    const condition = jobIf(job).trim();
+    return (
+      /^\$\{\{.*\}\}$/.test(condition) &&
+      !(
         condition.includes("github.event_name == 'workflow_dispatch'") &&
         condition.includes('inputs.release == true')
-      );
-    })
-  );
+      )
+    );
+  });
 }
 
 const DRIVER_CONFIG = 'apps/deploy-coordinator/cloudflare.config.ts';

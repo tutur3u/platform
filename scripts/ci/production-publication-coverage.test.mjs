@@ -298,6 +298,30 @@ test('a planner call through the wave-1 publisher is no route', (t) => {
   assert.equal(reopened.route, 'planner');
 });
 
+test('an unreadable publisher condition counts as never publishing', (t) => {
+  const root = fixtureRoot(t);
+  const file = join(root, '.github/workflows/wave1-native-production.yaml');
+  const workflow = readFileSync(file, 'utf8');
+  const folded = workflow.replace(
+    /^ {4}if: (\$\{\{.*)$/gm,
+    '    if: >-\n      $1'
+  );
+  assert.notEqual(folded, workflow);
+  // Without the release requirement a readable condition would publish.
+  const opened = workflow.replaceAll(' && inputs.release == true', '');
+  assert.notEqual(opened, workflow);
+  writeFileSync(file, opened);
+  assert.equal(
+    productionPublicationCoverage(root, ['mail'], {})[0].route,
+    'planner'
+  );
+  writeFileSync(file, folded.replaceAll(' && inputs.release == true', ''));
+  assert.equal(
+    productionPublicationCoverage(root, ['mail'], {})[0].route,
+    null
+  );
+});
+
 test('a publish job that refuses release tags loses the main-dispatch route', (t) => {
   const root = fixtureRoot(t, { driver: true });
   const file = join(root, '.github/workflows/wave1-native-production.yaml');
@@ -320,6 +344,9 @@ test('a publish job that refuses release tags loses the main-dispatch route', (t
   );
 });
 
+const RELEASE_REF =
+  "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/'))";
+
 test('a negated or misparsed release-tag condition does not admit the tag', (t) => {
   const root = fixtureRoot(t, { driver: true });
   const file = join(root, '.github/workflows/tasks-cloudflare.yaml');
@@ -334,6 +361,17 @@ test('a negated or misparsed release-tag condition does not admit the tag', (t) 
     productionPublicationCoverage(root, ['tasks'])[0].route,
     'planner'
   );
+  for (const wrap of [
+    (clause) => `! ${clause}`,
+    (clause) => `!(${clause})`,
+    (clause) => `${clause} == false`,
+  ]) {
+    writeFileSync(file, workflow.replaceAll(RELEASE_REF, wrap(RELEASE_REF)));
+    assert.equal(
+      productionPublicationCoverage(root, ['tasks'])[0].route,
+      'planner'
+    );
+  }
   // A job id outside [a-z0-9-] still starts its own job.
   writeFileSync(
     file,
@@ -388,6 +426,8 @@ test('the main-follow driver stays disabled while it would publish an exempt app
         Object.hasOwn(productionPublicationExemptions, app)
     )
     .map(({ app }) => app);
+  // Once no exempt app could route through main-dispatch the kill switch is
+  // moot; this fails so that change also revisits the test.
   assert.ok(exposed.length > 0);
   assert.equal(
     mainFollowEnabled(rootDir),

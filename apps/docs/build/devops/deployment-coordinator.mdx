@@ -1,7 +1,7 @@
 ---
 title: 'Deployment coordinator'
 description: 'Design of the Tuturuuu-hosted deployment authority: projects, environments and deployments on a Cloudflare Worker with one Durable Object per project environment, serialized publishes, supersession, promotion and rollback markers, a durable stop fence and a bounded cost ceiling.'
-updatedAt: '2026-11-29'
+updatedAt: '2026-12-16'
 audience: developers
 ---
 
@@ -49,7 +49,7 @@ project (catalog entry, e.g. "calendar")
 
   | Environment | Vercel apps | Cloudflare Workers |
   | ----------- | ----------- | ------------------ |
-  | production  | `meet-cloudflare.yaml` for `meet`, `tasks-cloudflare.yaml` for `tasks`, `wave1-native-production.yaml` for `apps`, `calendar` and `mail` (from the planner or its own dispatch) and `finance` (dispatch only), `serving-worker-publish.yaml` from `serving-workers-production.yaml` for `learn` and `nova` | `<worker>-cloudflare.yaml`; `mastermind-cloudflare.yaml` (also its `main` release dispatch in `mastermind-production`); `web-opennext.yaml` for `gateway` and each `web-<family>` (also its `main` release dispatch in `colab-production`); `serving-worker-publish.yaml` for `teach`, `tools`, `roadmap` and `lms`; `wave1-native-production.yaml` dispatch for `drive`; `supabase-production.yaml` for `database` (provider `supabase`; only its `main` `workflow_run` in `supabase-production-migrations`) |
+  | production  | `meet-cloudflare.yaml` for `meet`, `tasks-cloudflare.yaml` for `tasks`, `wave1-native-production.yaml` for `apps`, `calendar`, `mail` and `finance` (its own `main` or release-tag release dispatch only), `serving-worker-publish.yaml` from `serving-workers-production.yaml` for `learn` and `nova` | `<worker>-cloudflare.yaml`; `mastermind-cloudflare.yaml` (also its `main` release dispatch in `mastermind-production`); `web-opennext.yaml` for `gateway` and each `web-<family>` (also its `main` release dispatch in `colab-production`); `serving-worker-publish.yaml` for `teach`, `tools`, `roadmap` and `lms`; `wave1-native-production.yaml` dispatch for `drive`; `supabase-production.yaml` for `database` (provider `supabase`; only its `main` `workflow_run` in `supabase-production-migrations`) |
   | staging     | `wave1-native-publish.yaml` called from `<app>-cloudflare.yaml`, for `apps`, `calendar` and `mail`; none for the others, whose `<app>-cloudflare.yaml` only qualifies builds | none |
   | preview     | none | none: Worker previews run on pull request events, which are rejected |
 

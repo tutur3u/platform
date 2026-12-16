@@ -58,15 +58,13 @@ production origin URLs. Run `node --test scripts/native-cutover/*.test.mjs` for
 credential isolation, route semantics and smoke failure-continuation coverage.
 
 
-The production planner calls `wave1-native-production.yaml` through
-`calendar-cloudflare.yaml`, `mail-cloudflare.yaml` and `apps-cloudflare.yaml`
-for each selected production push after the app's explicit policy admission
-and only when no `productionPublicationExemptions` record holds it (Calendar
-is held until its first staged release by manual dispatch serves); a
-dispatch of `wave1-native-production.yaml` on the production branch is the
-only manual route. Its protected
-`wave1-calendar-production` environment requires only the production branch, an
-no required reviewer and disabled admin bypass. It supplies only the named
+`wave1-native-production.yaml` publishes only from a `main` or release-tag
+release dispatch (`release: true`, exact `source_sha`) after the app's explicit
+policy admission. The planner's calls through `calendar-cloudflare.yaml`,
+`mail-cloudflare.yaml` and `apps-cloudflare.yaml` never publish, and an
+operator dispatch does not read `productionPublicationExemptions`. Each
+protected `wave1-<app>-production` environment admits `main` and
+`release/**/*` tags, with no required reviewer and disabled admin bypass. It supplies only the named
 `WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN` to the final upload step. The sealed Calendar/Mail/Apps production profiles have
 no routes, workers.dev or preview ingress. Refuse existing hosted Route/Custom
 Domain attachments as well: a code deploy to an already attached Worker changes
