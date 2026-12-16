@@ -277,9 +277,8 @@ export function PaneWindowActions({
   const fullscreenLabel = t(fullscreen ? 'exit_fullscreen' : 'fullscreen', {
     title,
   });
-  // Window controls are quiet: no border or fill until hovered.
-  const paneActionClass =
-    'size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11';
+  // Window controls are ghost buttons: no border or fill until hovered.
+  const paneActionClass = 'size-8 shrink-0 pointer-coarse:size-11';
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {onToggleFullscreen && (

@@ -84,7 +84,7 @@ export function CallShortLinkFields({
       type="button"
       size="sm"
       variant="ghost"
-      className="shrink-0 text-muted-foreground"
+      className="shrink-0"
       aria-expanded={customOpen}
       aria-controls={`${id}-custom`}
       onClick={() => setCustomOpen((value) => !value)}
@@ -104,9 +104,7 @@ export function CallShortLinkFields({
       {current ? (
         <div className="grid min-w-0 gap-1.5">
           <div className="flex min-w-0 items-center justify-between gap-2">
-            <Label htmlFor={id} className="text-muted-foreground text-xs">
-              {t('title')}
-            </Label>
+            <Label htmlFor={id}>{t('title')}</Label>
             {customToggle}
           </div>
           <div className="flex min-w-0 gap-2">

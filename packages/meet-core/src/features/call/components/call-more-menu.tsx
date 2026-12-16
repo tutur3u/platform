@@ -162,7 +162,7 @@ export function CallMoreMenu({
       </Tooltip>
       <PopoverContent
         aria-label={t('more_actions')}
-        className="flex max-h-[min(36rem,75dvh)] w-80 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-3xl p-2.5"
+        className="flex max-h-[min(36rem,75dvh)] w-80 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto p-2.5"
         side="top"
         sideOffset={8}
         onKeyDown={moveTileFocus}

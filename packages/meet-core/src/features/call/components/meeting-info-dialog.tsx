@@ -314,7 +314,7 @@ export function MeetingInfoButton({
                 </div>
                 <Button
                   aria-label={t('share.copy_link')}
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  className="shrink-0"
                   onClick={() =>
                     void copyText(
                       joinUrl,
@@ -344,7 +344,7 @@ export function MeetingInfoButton({
                 </div>
                 <Button
                   aria-label={t('share.copy_code')}
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
+                  className="shrink-0"
                   onClick={() =>
                     void copyText(
                       roomCode,

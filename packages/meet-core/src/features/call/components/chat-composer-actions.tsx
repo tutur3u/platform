@@ -24,7 +24,7 @@ const miraIcons = {
   actions: ListTodo,
 } as const;
 
-const rowClass = 'w-full justify-start gap-2 pointer-coarse:h-11';
+const rowClass = 'w-full justify-start pointer-coarse:h-11';
 
 /**
  * The room chat composer's one Plus button. It gathers what can be added to a
@@ -66,10 +66,11 @@ export function ChatComposerActions({
               type="button"
               variant="ghost"
               size="icon"
+              shape="pill"
               disabled={disabled}
               aria-label={label}
               className={cn(
-                'size-9 shrink-0 self-end rounded-full pointer-coarse:size-11',
+                'size-9 shrink-0 self-end pointer-coarse:size-11',
                 className
               )}
             >
