@@ -1,4 +1,4 @@
-import type { CustomerSeat, Polar } from '@tuturuuu/payment/polar';
+import type { CustomerSeat, Polar, Product } from '@tuturuuu/payment/polar';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
 import {
   isAiCreditPackProduct,
@@ -18,8 +18,15 @@ function privateSchema(supabase: TypedSupabaseClient) {
 
 export async function fetchProducts(polar: Polar) {
   try {
-    const res = await polar.products.list({ isArchived: false });
-    const legacy = (res.result.items ?? []).filter(
+    // Read every page: a first page alone can drop live plans once the
+    // organization holds more products than one page.
+    const items: Product[] = [];
+    for await (const page of await polar.products.list({
+      isArchived: false,
+      limit: 100,
+    }))
+      items.push(...(page.result.items ?? []));
+    const legacy = items.filter(
       (product) =>
         product.metadata.catalog_version !== WORKSPACE_CATALOG_VERSION &&
         !isAiCreditPackProduct(product.metadata) &&

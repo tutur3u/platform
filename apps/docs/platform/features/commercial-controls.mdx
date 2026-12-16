@@ -126,7 +126,11 @@ Provision the v2 products with `scripts/polar-catalog-v2.ts`: the default run is
 read-only in every mode until `--approve-plan` is given. It reads products and
 legacy subscription counts only, and prints a mode-specific plan hash.
 `--apply --approve-plan HASH` creates only missing products as private and
-writes the read-back bindings. `--publish --approve-plan HASH` sets the bound
+writes the read-back bindings, and only once production pay serves this
+checkout's catalog sources: older pay builds answer two-price
+`product.created` webhooks with 500, which can disable the endpoint.
+Plan listings read every page of Polar products, so new products cannot push
+live plans off the first page. `--publish --approve-plan HASH` sets the bound
 products public only when the checkout is clean, its enabled catalog matches
 every product and price id, the production pay and web builds descend from it
 with identical catalog sources, and the catalog webhook is enabled, raw and

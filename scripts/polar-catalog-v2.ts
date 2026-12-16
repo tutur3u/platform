@@ -7,7 +7,10 @@
  *     and its sha256, writes preread-<mode>.json (0600) and stops.
  *   ... --apply --approve-plan <sha256>
  *     Creates only the planned missing products (private), reads each back and
- *     writes bindings.json. Refuses if the recomputed plan hash differs.
+ *     writes bindings.json. Refuses if the recomputed plan hash differs, the
+ *     tree is dirty, production pay does not serve this checkout's catalog
+ *     sources, or the catalog webhook is not ready. On a partial failure it
+ *     prints the created product ids for a rollback packet.
  *   ... --publish --approve-plan <sha256>
  *     Sets exactly the bound products public, only when this clean checkout's
  *     active bound catalog matches every product and price id, the production
@@ -35,16 +38,21 @@ import {
   WORKSPACE_CATALOG_VERSION,
 } from '../packages/payment-core/src/workspace-catalog';
 
-// Production apps that must serve this checkout's catalog before publishing:
-// pay projects product webhooks, web serves public prices.
-const DEPLOYED_APPS = [
-  { app: 'pay', url: 'https://pay.tuturuuu.com/api/build-info' },
-  { app: 'web', url: 'https://tuturuuu.com/api/build-info' },
-] as const;
-// Files whose content decides what the deployed code projects and serves.
+// Production apps: pay projects product webhooks and lists plans, web serves
+// public prices. Creating products needs pay; publishing needs both.
+const PAY = { app: 'pay', url: 'https://pay.tuturuuu.com/api/build-info' };
+const WEB = { app: 'web', url: 'https://tuturuuu.com/api/build-info' };
+// Files whose content decides how deployed code projects, lists and serves
+// catalog products.
 const CATALOG_SOURCES = [
   'packages/payment-core/src/workspace-catalog.ts',
   'packages/payment-core/src/approved-workspace-prices.json',
+  'packages/payment-core/src/polar-product-helper.ts',
+  'packages/payment-core/src/polar-price.ts',
+  'packages/payment-core/src/billing-helper.ts',
+  'packages/payment-core/src/public-prices.ts',
+  'apps/pay/src/app/api/payment/webhooks/route.ts',
+  'apps/pay/src/app/api/cron/payment/products/route.ts',
 ];
 // Git always runs in the repository this script and its imports come from.
 const REPO_ROOT = resolve(import.meta.dirname, '..');
@@ -60,15 +68,18 @@ const gitOk = (args: string[]) => {
 };
 
 /**
- * Publishing is safe only when the imported catalog is the committed HEAD
- * and each deployed app serves a descendant of HEAD whose catalog sources
- * are byte-identical to HEAD.
+ * A provider write is safe only when the imported code is the committed HEAD
+ * and each deployed app serves a descendant of HEAD whose catalog sources are
+ * byte-identical to HEAD. Older pay builds reject two-price products with a
+ * webhook 500 and list only one page of products.
  */
-async function assertDeployedServesThisCatalog() {
+async function assertDeployedServesThisCatalog(
+  apps: readonly { app: string; url: string }[]
+) {
   if (git(['status', '--porcelain']) !== '')
-    throw new Error('Working tree is not clean; nothing published');
+    throw new Error('Working tree is not clean; nothing changed');
   const head = git(['rev-parse', 'HEAD']);
-  for (const { app, url } of DEPLOYED_APPS) {
+  for (const { app, url } of apps) {
     const response = await fetch(url, {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
@@ -86,13 +97,13 @@ async function assertDeployedServesThisCatalog() {
       typeof commit !== 'string' ||
       !/^[0-9a-f]{40}$/.test(commit)
     )
-      throw new Error(`No ${app} build info at ${url}; nothing published`);
+      throw new Error(`No ${app} build info at ${url}; nothing changed`);
     if (
       !gitOk(['merge-base', '--is-ancestor', head, commit]) ||
       !gitOk(['diff', '--quiet', head, commit, '--', ...CATALOG_SOURCES])
     )
       throw new Error(
-        `${app} serves ${commit.slice(0, 12)}, which does not serve this catalog; nothing published`
+        `${app} serves ${commit.slice(0, 12)}, which does not serve this catalog; nothing changed`
       );
   }
 }
@@ -267,18 +278,31 @@ async function main() {
     throw new Error('Plan has held slots; no changes applied');
 
   if (apply) {
+    await assertDeployedServesThisCatalog([PAY]);
+    assertCatalogWebhookReady(webhook);
     const bindings = [];
-    for (const action of plan.actions) {
-      const productId =
-        action.kind === 'create'
-          ? (await polar.products.create(action.payload)).id
-          : action.kind === 'retain'
-            ? action.productId
-            : null;
-      if (!productId) throw new Error('Unreachable plan action');
-      bindings.push(
-        catalogV2Binding(await polar.products.get({ id: productId }))
+    const created: string[] = [];
+    try {
+      for (const action of plan.actions) {
+        let productId: string;
+        if (action.kind === 'create') {
+          productId = (await polar.products.create(action.payload)).id;
+          created.push(productId);
+        } else if (action.kind === 'retain') productId = action.productId;
+        else throw new Error('Unreachable plan action');
+        const product = await polar.products.get({ id: productId });
+        if (product.visibility !== 'private' || product.isArchived)
+          throw new Error(
+            `Readback for ${action.key} is not private and active`
+          );
+        bindings.push(catalogV2Binding(product));
+      }
+    } catch (error) {
+      // Product ids are not secret; they are what a rollback packet needs.
+      console.error(
+        JSON.stringify({ partial: true, createdProductIds: created })
       );
+      throw error;
     }
     await writePrivate(join(out, 'bindings.json'), {
       version: WORKSPACE_CATALOG_VERSION,
@@ -293,7 +317,7 @@ async function main() {
   // this clean checkout, pay and web serve that same catalog, and the webhook
   // that projects the change is ready.
   assertPublishMatchesBoundCatalog(plan.actions, activeWorkspaceCatalog());
-  await assertDeployedServesThisCatalog();
+  await assertDeployedServesThisCatalog([PAY, WEB]);
   assertCatalogWebhookReady(webhook);
   const published = [];
   for (const action of plan.actions) {
