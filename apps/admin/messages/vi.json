@@ -535,6 +535,83 @@
     "title": "Quyền lợi tài khoản",
     "userId": "ID tài khoản"
   },
+  "admin-access": {
+    "audit": {
+      "actions": {
+        "grant": "đã cấp quyền",
+        "invite_sent": "đã gửi lời mời",
+        "page_denied": "bị chặn truy cập",
+        "page_view": "đã xem",
+        "revoke": "đã thu hồi quyền",
+        "write_denied": "bị chặn chỉnh sửa"
+      },
+      "empty": "Chưa có sự kiện",
+      "load_failed": "Không tải được nhật ký.",
+      "load_more": "Tải thêm",
+      "title": "Nhật ký",
+      "unknown_actor": "Tài khoản không xác định"
+    },
+    "expiry": {
+      "days": "Sau {count} ngày",
+      "none": "Không thời hạn"
+    },
+    "form": {
+      "can_write": "Được chỉnh sửa",
+      "email": "Email",
+      "email_placeholder": "ten@example.com",
+      "errors": {
+        "already_granted": "Người này đã có quyền. Hãy thu hồi trước khi thay đổi.",
+        "generic": "Chưa cấp được quyền. Hãy thử lại.",
+        "invalid": "Kiểm tra địa chỉ email và chọn ít nhất một mục."
+      },
+      "expiry": "Hết hạn",
+      "expiry_placeholder": "Chọn thời điểm hết hạn",
+      "invite_failed": "Đã cấp quyền nhưng chưa gửi được email mời",
+      "note": "Ghi chú",
+      "note_placeholder": "Lý do cần quyền truy cập",
+      "role": "Vai trò",
+      "sections": "Các mục",
+      "send_invite": "Gửi email mời",
+      "submit": "Cấp quyền",
+      "success": "Đã cấp quyền cho {email}",
+      "title": "Thêm người"
+    },
+    "grants": {
+      "can_edit": "Được chỉnh sửa",
+      "empty_description": "Người bạn thêm sẽ hiện ở đây.",
+      "empty_title": "Chưa có ai khác có quyền",
+      "ends_on": "Hết hạn {date}",
+      "expired_on": "Đã hết hạn {date}",
+      "history": "Đã thu hồi và hết hạn",
+      "load_failed": "Không tải được danh sách người có quyền.",
+      "no_end": "Không thời hạn",
+      "pending": "Chưa đăng nhập",
+      "read_only": "Chỉ xem",
+      "revoke": "Thu hồi",
+      "revoke_failed": "Chưa thu hồi được quyền. Hãy thử lại.",
+      "revoked_on": "Đã thu hồi {date}",
+      "revoked_toast": "Đã thu hồi quyền của {email}",
+      "title": "Người có quyền truy cập"
+    },
+    "retry": "Thử lại",
+    "role_hints": {
+      "auditor": "Chỉ xem. Không bao giờ thấy bí mật hay token.",
+      "custom": "Chọn các mục và quyền chỉnh sửa.",
+      "staff": "Các mục đã chọn, được chỉnh sửa ở những mục cho phép."
+    },
+    "roles": {
+      "auditor": "Kiểm toán viên",
+      "custom": "Tùy chỉnh",
+      "staff": "Nhân viên"
+    },
+    "sections": {
+      "audit_logs": "Nhật ký truy cập",
+      "billing": "Chi phí và thanh toán",
+      "changelog": "Nhật ký thay đổi",
+      "deployments": "Triển khai"
+    },
+    "title": "Quyền truy cập"
+  },
   "admin-holidays": {
     "actions": "Thao tác",
     "add": "Thêm",
@@ -9569,6 +9646,7 @@
   "infrastructure-tabs": {
     "abuse_events": "Sự kiện lạm dụng",
     "abuse_intelligence": "Tình báo lạm dụng",
+    "access": "Quyền truy cập",
     "account_benefits": "Quyền lợi tài khoản",
     "ai_agents": "AI Agents",
     "ai_credit_grants": "Cấp tín dụng AI",

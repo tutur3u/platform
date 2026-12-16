@@ -1,6 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { authorizeMock } = vi.hoisted(() => ({ authorizeMock: vi.fn() }));
+const { adminClientMock, authorizeMock, loadGrantsMock } = vi.hoisted(() => ({
+  adminClientMock: vi.fn(),
+  authorizeMock: vi.fn(),
+  loadGrantsMock: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/satellite/auth', () => ({
+  getSatelliteAppSessionUser: vi.fn(async () => ({ id: 'grantee-1' })),
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: adminClientMock,
+}));
+vi.mock('@/lib/admin-access/store', () => ({
+  loadActiveAdminAccessGrants: loadGrantsMock,
+  recordAdminAccessEvent: vi.fn(),
+}));
 
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
@@ -52,7 +68,60 @@ const request = () =>
   new Request('http://localhost/api/v1/infrastructure/costs');
 
 describe('infrastructure costs route', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loadGrantsMock.mockResolvedValue([]);
+  });
+
+  it('serves a grantee holding the billing section from the admin client', async () => {
+    authorizeMock.mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: 'denied' }, { status: 403 }),
+    });
+    loadGrantsMock.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['billing'],
+      },
+    ]);
+    const call = () => ({
+      range: async () => ({ data: [], error: null }),
+      then: (resolve: (value: unknown) => unknown) =>
+        resolve({ data: [], error: null }),
+    });
+    adminClientMock.mockResolvedValue({
+      rpc: call,
+      schema: () => ({ rpc: call }),
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await GET(request())).status).toBe(200);
+    expect(adminClientMock).toHaveBeenCalled();
+  });
+
+  it('denies a grantee without the billing section', async () => {
+    authorizeMock.mockResolvedValue({
+      ok: false,
+      response: Response.json({ error: 'denied' }, { status: 403 }),
+    });
+    loadGrantsMock.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['deployments'],
+      },
+    ]);
+    expect((await GET(request())).status).toBe(403);
+    expect(adminClientMock).not.toHaveBeenCalled();
+  });
 
   it('rejects a viewer without finance access', async () => {
     authorizeMock.mockResolvedValue({

@@ -3,8 +3,10 @@ import type {
   InfrastructureCostSource,
   InfrastructureCostsResponse,
 } from '@tuturuuu/internal-api/infrastructure';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { connection, NextResponse } from 'next/server';
+import { authorizeAdminSection } from '@/lib/admin-access/gate';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
 
 // Collected days cover the previous calendar month and the current one, with
@@ -42,21 +44,39 @@ async function source<T>(
   }
 }
 
-export async function GET(request: Request) {
-  await connection();
+// Root members need finance and infrastructure access; a grant for the
+// billing section reads the same aggregate figures.
+async function authorizeCostsRoot(request: Request) {
   const access = await authorizeInfrastructureAdminRequest(
     'view_finance_stats',
     true,
     request
   );
-  if (!access.ok) return access.response;
+  if (!access.ok) return access;
   if (!access.permissions?.containsPermission('view_infrastructure'))
-    return NextResponse.json(
-      { error: 'Infrastructure permission required' },
-      { status: 403 }
-    );
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: 'Infrastructure permission required' },
+        { status: 403 }
+      ),
+    };
+  return access;
+}
 
-  const db = access.sbAdmin;
+export async function GET(request: Request) {
+  await connection();
+  const access = await authorizeAdminSection({
+    mode: 'read',
+    root: () => authorizeCostsRoot(request),
+    section: 'billing',
+  });
+  if (!access.ok) return access.response;
+
+  const db =
+    access.via === 'root'
+      ? access.root.sbAdmin
+      : await createAdminClient({ noCookie: true });
   const privateDb = db.schema('private');
   // One timestamp fixes the reporting month and the data cutoff together.
   const now = new Date();

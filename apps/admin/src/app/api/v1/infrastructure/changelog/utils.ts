@@ -7,6 +7,14 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import {
+  type AdminAccessMode,
+  findAdminAccessGrant,
+} from '../../../../../lib/admin-access/sections';
+import {
+  loadActiveAdminAccessGrants,
+  recordAdminAccessEvent,
+} from '../../../../../lib/admin-access/store';
 import { WORKSPACE_MEMBERSHIP_LOOKUP_FAILED_MESSAGE } from '../../../../../lib/workspace-membership-http';
 
 export type ChangelogPermissionDenial =
@@ -54,6 +62,45 @@ export async function checkChangelogPermission(
   }
 
   return { authorized: true, user };
+}
+
+export type ChangelogAccessResult = CheckChangelogPermissionResult & {
+  /** How access was admitted: the root permission or a changelog grant. */
+  via?: 'root' | 'grant';
+};
+
+/**
+ * `manage_changelog` on the root workspace, or an active grant for the
+ * changelog section allowing `mode`. A write by a read-only grantee is
+ * refused and audited. Publishing and deleting stay on
+ * `checkChangelogPermission`.
+ */
+export async function checkChangelogAccess(
+  supabase: TypedSupabaseClient,
+  mode: AdminAccessMode,
+  path?: string
+): Promise<ChangelogAccessResult> {
+  const result = await checkChangelogPermission(supabase);
+  if (result.authorized) return { ...result, via: 'root' };
+  if (result.denial !== 'forbidden' || !result.user) return result;
+
+  const grants = await loadActiveAdminAccessGrants(result.user.id);
+  if (findAdminAccessGrant(grants, 'changelog', mode)) {
+    return { authorized: true, user: result.user, via: 'grant' };
+  }
+  const readGrant =
+    mode === 'write' ? findAdminAccessGrant(grants, 'changelog', 'read') : null;
+  if (readGrant) {
+    await recordAdminAccessEvent({
+      action: 'write_denied',
+      actorId: result.user.id,
+      details: { role: readGrant.role },
+      grantId: readGrant.id,
+      path: path ?? null,
+      section: 'changelog',
+    });
+  }
+  return result;
 }
 
 /**

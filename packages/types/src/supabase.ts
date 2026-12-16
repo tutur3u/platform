@@ -219,6 +219,94 @@ export type Database = {
         };
         Relationships: [];
       };
+      admin_panel_access_audit: {
+        Row: {
+          action: string;
+          actor_id: string | null;
+          details: NonNullable<Json>;
+          grant_id: string | null;
+          id: number;
+          occurred_at: string;
+          path: string | null;
+          section: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor_id?: string | null;
+          details?: NonNullable<Json>;
+          grant_id?: string | null;
+          id?: never;
+          occurred_at?: string;
+          path?: string | null;
+          section?: string | null;
+        };
+        Update: {
+          action?: string;
+          actor_id?: string | null;
+          details?: NonNullable<Json>;
+          grant_id?: string | null;
+          id?: never;
+          occurred_at?: string;
+          path?: string | null;
+          section?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'admin_panel_access_audit_grant_id_fkey';
+            columns: ['grant_id'];
+            isOneToOne: false;
+            referencedRelation: 'admin_panel_access_grants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      admin_panel_access_grants: {
+        Row: {
+          can_write: boolean;
+          created_at: string;
+          email: string;
+          expires_at: string | null;
+          granted_by: string | null;
+          id: string;
+          note: string | null;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: string;
+          sections: string[];
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          can_write?: boolean;
+          created_at?: string;
+          email: string;
+          expires_at?: string | null;
+          granted_by?: string | null;
+          id?: string;
+          note?: string | null;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role: string;
+          sections: string[];
+          user_id?: string | null;
+        };
+        Update: {
+          can_write?: boolean;
+          created_at?: string;
+          email?: string;
+          expires_at?: string | null;
+          granted_by?: string | null;
+          id?: string;
+          note?: string | null;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role?: string;
+          sections?: string[];
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       ai_agent_external_message_attachments: {
         Row: {
           content_type: string | null;
@@ -30748,6 +30836,83 @@ export type Database = {
         SetofOptions: {
           from: '*';
           to: 'workspace_user_groups';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      admin_panel_active_grants: {
+        Args: { p_user_id: string; p_view_path?: string };
+        Returns: {
+          can_write: boolean;
+          created_at: string;
+          email: string;
+          expires_at: string | null;
+          granted_by: string | null;
+          id: string;
+          note: string | null;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: string;
+          sections: string[];
+          user_id: string | null;
+        }[];
+        SetofOptions: {
+          from: '*';
+          to: 'admin_panel_access_grants';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      admin_panel_grant_access: {
+        Args: {
+          p_actor_id: string;
+          p_can_write: boolean;
+          p_email: string;
+          p_expires_at: string;
+          p_note?: string;
+          p_role: string;
+          p_sections: string[];
+        };
+        Returns: {
+          can_write: boolean;
+          created_at: string;
+          email: string;
+          expires_at: string | null;
+          granted_by: string | null;
+          id: string;
+          note: string | null;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: string;
+          sections: string[];
+          user_id: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'admin_panel_access_grants';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      admin_panel_revoke_access: {
+        Args: { p_actor_id: string; p_grant_id: string };
+        Returns: {
+          can_write: boolean;
+          created_at: string;
+          email: string;
+          expires_at: string | null;
+          granted_by: string | null;
+          id: string;
+          note: string | null;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: string;
+          sections: string[];
+          user_id: string | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'admin_panel_access_grants';
           isOneToOne: true;
           isSetofReturn: false;
         };

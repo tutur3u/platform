@@ -2,6 +2,7 @@
 {"file":"[locale]/(auth)/verify-token/page.tsx","path":"/verify-token","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/abuse-events/page.tsx","path":"/[wsId]/abuse-events","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/abuse-intelligence/page.tsx","path":"/[wsId]/abuse-intelligence","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/access/page.tsx","path":"/[wsId]/access","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/account-benefits/page.tsx","path":"/[wsId]/account-benefits","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai-agents/page.tsx","path":"/[wsId]/ai-agents","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/ai-credits/page.tsx","path":"/[wsId]/ai-credits","methods":[{"method":"GET","classification":"ADMIN"}]}
@@ -100,6 +101,9 @@
 {"file":"api/v1/infrastructure/abuse-events/route.ts","path":"/api/v1/infrastructure/abuse-events","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/abuse-intelligence/overrides/[overrideId]/route.ts","path":"/api/v1/infrastructure/abuse-intelligence/overrides/[overrideId]","methods":[{"method":"PATCH","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/abuse-intelligence/route.ts","path":"/api/v1/infrastructure/abuse-intelligence","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/admin-access/[grantId]/route.ts","path":"/api/v1/infrastructure/admin-access/[grantId]","methods":[{"method":"DELETE","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/admin-access/audit/route.ts","path":"/api/v1/infrastructure/admin-access/audit","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/admin-access/route.ts","path":"/api/v1/infrastructure/admin-access","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/secrets/route.ts","path":"/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/secrets","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal/qr-login/route.ts","path":"/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal/qr-login","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal/route.ts","path":"/api/v1/infrastructure/ai-agents/[agentId]/channels/[channelId]/zalo-personal","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}

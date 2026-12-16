@@ -18,6 +18,7 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/[locale]/verify-token` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(auth)/verify-token/page.tsx) |
 | `/[locale]/[wsId]/abuse-events` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/abuse-events/page.tsx) |
 | `/[locale]/[wsId]/abuse-intelligence` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/abuse-intelligence/page.tsx) |
+| `/[locale]/[wsId]/access` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/access/page.tsx) |
 | `/[locale]/[wsId]/account-benefits` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/account-benefits/page.tsx) |
 | `/[locale]/[wsId]/ai/providers` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/ai/providers/page.tsx) |
 | `/[locale]/[wsId]/ai/studio` | Page | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/%5Blocale%5D/(dashboard)/%5BwsId%5D/ai/studio/page.tsx) |
@@ -116,6 +117,9 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/infrastructure/abuse-events` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/abuse-events/route.ts) |
 | `/api/v1/infrastructure/abuse-intelligence/overrides/[overrideId]` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/abuse-intelligence/overrides/%5BoverrideId%5D/route.ts) |
 | `/api/v1/infrastructure/abuse-intelligence` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/abuse-intelligence/route.ts) |
+| `/api/v1/infrastructure/admin-access/[grantId]` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/admin-access/%5BgrantId%5D/route.ts) |
+| `/api/v1/infrastructure/admin-access/audit` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/admin-access/audit/route.ts) |
+| `/api/v1/infrastructure/admin-access` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/admin-access/route.ts) |
 | `/api/v1/infrastructure/ai/models` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/ai/models/route.ts) |
 | `/api/v1/infrastructure/ai/stt/modal` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/ai/stt/modal/route.ts) |
 | `/api/v1/infrastructure/ai/studio/workspaces` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/ai/studio/workspaces/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/infrastructure/guest-verification` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/guest-verification/route.ts) |
 | `/api/v1/infrastructure/internal-accounts/[userId]` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/internal-accounts/%5BuserId%5D/route.ts) |
 | `/api/v1/infrastructure/internal-accounts` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/internal-accounts/route.ts) |
-| `/api/v1/infrastructure/languages` | DELETE, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/languages/route.ts) |
-| `/api/v1/infrastructure/lessons` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/lessons/route.ts) |
-| `/api/v1/infrastructure/migrate/bill-coupons` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/bill-coupons/route.ts) |
-| `/api/v1/infrastructure/migrate/bill-packages` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/bill-packages/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

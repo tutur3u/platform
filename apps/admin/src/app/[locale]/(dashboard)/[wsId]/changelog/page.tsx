@@ -2,12 +2,12 @@ import { Plus } from '@tuturuuu/icons';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { changelogColumns } from './columns';
+import { authorizeChangelogPage } from './page-access';
 
 export const metadata: Metadata = {
   title: 'Changelog',
@@ -33,13 +33,7 @@ export default async function InfrastructureChangelogPage({
 }: Props) {
   const { wsId } = await params;
 
-  const permissions = await getPermissions({ wsId });
-  if (!permissions) notFound();
-  const { withoutPermission } = permissions;
-
-  if (withoutPermission('manage_changelog')) {
-    notFound();
-  }
+  if (!(await authorizeChangelogPage(wsId, 'read'))) notFound();
 
   const t = await getTranslations();
   const { data: changelogs, count } = await getChangelogs(await searchParams);

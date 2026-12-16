@@ -31,6 +31,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/access/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/access/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/account-benefits/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/account-benefits/page'),
     layouts: [

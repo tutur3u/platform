@@ -2,12 +2,12 @@ import type { JSONContent } from '@tiptap/react';
 import { ArrowLeft } from '@tuturuuu/icons';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { Separator } from '@tuturuuu/ui/separator';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { ChangelogForm } from '../changelog-form';
+import { authorizeChangelogPage } from '../page-access';
 
 export const metadata: Metadata = {
   title: 'Edit Changelog Entry',
@@ -31,13 +31,7 @@ export default async function EditChangelogPage({ params }: Props) {
 
   const { wsId, id } = await params;
 
-  const permissions = await getPermissions({ wsId });
-  if (!permissions) notFound();
-  const { withoutPermission } = permissions;
-
-  if (withoutPermission('manage_changelog')) {
-    notFound();
-  }
+  if (!(await authorizeChangelogPage(wsId, 'read'))) notFound();
 
   const changelog = await getChangelog(id);
 

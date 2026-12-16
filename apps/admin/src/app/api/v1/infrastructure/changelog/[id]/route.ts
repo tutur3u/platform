@@ -8,6 +8,7 @@ import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   changelogPermissionDeniedResponse,
+  checkChangelogAccess,
   checkChangelogPermission,
 } from '../utils';
 
@@ -47,7 +48,7 @@ export async function GET(_: Request, { params }: Params) {
   const supabase = await createAdminClient({ noCookie: true });
   const { id } = await params;
 
-  const { authorized } = await checkChangelogPermission(supabase);
+  const { authorized } = await checkChangelogAccess(supabase, 'read');
 
   let query = supabase.from('changelog_entries').select('*').eq('id', id);
 
@@ -75,9 +76,15 @@ export async function PUT(req: Request, { params }: Params) {
   const supabase = await createAdminClient({ noCookie: true });
   const { id } = await params;
 
-  const perm = await checkChangelogPermission(supabase);
+  const perm = await checkChangelogAccess(
+    supabase,
+    'write',
+    new URL(req.url).pathname
+  );
   const authError = changelogPermissionDeniedResponse(perm);
   if (authError) return authError;
+  // Grantees edit drafts only; published entries are public.
+  const draftsOnly = perm.via === 'grant';
 
   try {
     const body = await req.json();
@@ -96,6 +103,12 @@ export async function PUT(req: Request, { params }: Params) {
         { status: 404 }
       );
     }
+    if (draftsOnly && existingEntry.is_published) {
+      return NextResponse.json(
+        { message: 'Published entries need an administrator' },
+        { status: 403 }
+      );
+    }
 
     // Normalize slug if provided
     const updateData = { ...validatedData };
@@ -106,12 +119,12 @@ export async function PUT(req: Request, { params }: Params) {
         .replace(/[^a-z0-9-]/g, '');
     }
 
-    const { data, error } = await supabase
+    let update = supabase
       .from('changelog_entries')
       .update(updateData)
-      .eq('id', id)
-      .select()
-      .single();
+      .eq('id', id);
+    if (draftsOnly) update = update.eq('is_published', false);
+    const { data, error } = await update.select().single();
 
     if (error) {
       console.error('Error updating changelog entry:', error);

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
   return {
     cookies: vi.fn(),
     canGrantAiCredits: vi.fn(),
+    getGranteeNavigationLinks: vi.fn(),
     getNavigationLinks: vi.fn(),
     getPendingWorkspaceInvitation: vi.fn(),
     getPermissions: vi.fn(),
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => {
     getSidebarCollapsedState: vi.fn(),
     getWorkspace: vi.fn(),
     headers: vi.fn(),
+    loadActiveAdminAccessGrants: vi.fn(),
     notFound: vi.fn(() => {
       throw new Error('not-found');
     }),
@@ -118,7 +120,12 @@ vi.mock('@/lib/ai-credit-grants/server', () => ({
   canGrantAiCredits: mocks.canGrantAiCredits,
 }));
 
+vi.mock('@/lib/admin-access/store', () => ({
+  loadActiveAdminAccessGrants: mocks.loadActiveAdminAccessGrants,
+}));
+
 vi.mock('./navigation', () => ({
+  getGranteeNavigationLinks: mocks.getGranteeNavigationLinks,
   getNavigationLinks: mocks.getNavigationLinks,
 }));
 
@@ -153,6 +160,18 @@ function allowInfrastructurePermission() {
   };
 }
 
+function grant(overrides: Record<string, unknown> = {}) {
+  return {
+    canWrite: false,
+    expiresAt: null,
+    id: 'grant-1',
+    revokedAt: null,
+    role: 'auditor',
+    sections: ['deployments'],
+    ...overrides,
+  };
+}
+
 async function renderLayout(wsId = 'internal') {
   const Layout = (await import('./layout')).default;
 
@@ -171,7 +190,11 @@ describe('Infrastructure dashboard layout', () => {
     mocks.getNavigationLinks.mockResolvedValue([
       { href: '/internal', title: 'Overview' },
     ]);
+    mocks.getGranteeNavigationLinks.mockResolvedValue([
+      { href: '/internal/deployments', title: 'Deployments' },
+    ]);
     mocks.getPendingWorkspaceInvitation.mockResolvedValue(null);
+    mocks.loadActiveAdminAccessGrants.mockResolvedValue([]);
     mocks.getPermissions.mockResolvedValue(allowInfrastructurePermission());
     mocks.getSatelliteAppSessionUser.mockResolvedValue({
       email: 'ops@tuturuuu.com',
@@ -215,6 +238,49 @@ describe('Infrastructure dashboard layout', () => {
       wsId: mocks.rootId,
     });
     expect(mocks.notFound).toHaveBeenCalled();
+    expect(mocks.loadActiveAdminAccessGrants).toHaveBeenCalledWith('user-1');
+  });
+
+  it('rejects users whose only grants are expired or revoked', async () => {
+    mocks.getPermissions.mockResolvedValue(null);
+    mocks.loadActiveAdminAccessGrants.mockResolvedValue([
+      grant({ expiresAt: '2000-01-01T00:00:00.000Z' }),
+      grant({ revokedAt: '2000-01-01T00:00:00.000Z' }),
+    ]);
+
+    await expect(renderLayout()).rejects.toThrow('not-found');
+    expect(mocks.getGranteeNavigationLinks).not.toHaveBeenCalled();
+  });
+
+  it('renders only the granted sections for an access grantee', async () => {
+    mocks.getPermissions.mockResolvedValue(null);
+    mocks.getWorkspace.mockResolvedValue({
+      id: mocks.rootId,
+      joined: false,
+      personal: false,
+      tier: 'FREE',
+    });
+    mocks.loadActiveAdminAccessGrants.mockResolvedValue([
+      grant({ sections: ['deployments', 'audit_logs'] }),
+    ]);
+
+    const result = await renderLayout();
+
+    expect(result.type).toBe(WorkspaceVisibilityProvider);
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.getPendingWorkspaceInvitation).not.toHaveBeenCalled();
+    expect(mocks.getNavigationLinks).not.toHaveBeenCalled();
+    expect(mocks.getGranteeNavigationLinks).toHaveBeenCalledWith({
+      personalOrWsId: 'internal',
+      sections: ['deployments', 'audit_logs'],
+    });
+  });
+
+  it('does not consult grants for infrastructure root viewers', async () => {
+    await renderLayout();
+
+    expect(mocks.loadActiveAdminAccessGrants).not.toHaveBeenCalled();
+    expect(mocks.getGranteeNavigationLinks).not.toHaveBeenCalled();
   });
 
   it.each(['user-1', 'user-2'])(
@@ -254,6 +320,7 @@ describe('Infrastructure dashboard layout', () => {
       expect(screen.getByText('dashboard child')).toBeInTheDocument();
       expect(mocks.getNavigationLinks).toHaveBeenCalledWith({
         canGrantAiCredits: true,
+        canManageAccess: true,
         canManageInternalAccounts: true,
         canManageMeetEventRooms: true,
         canOperateMira: true,

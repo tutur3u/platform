@@ -32,6 +32,7 @@ import {
   Settings,
   ShieldCheck,
   Smartphone,
+  UserCog,
   Users,
   Video,
   Wallet,
@@ -40,6 +41,10 @@ import {
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import {
+  ADMIN_ACCESS_SECTIONS,
+  type AdminAccessSectionId,
+} from '@/lib/admin-access/sections';
 
 export type { NavLink } from '@tuturuuu/ui/custom/navigation';
 
@@ -65,6 +70,7 @@ function href(wsId: string, path = '') {
 
 function getTopLevelNavigation({
   canGrantAiCredits,
+  canManageAccess,
   canManageInternalAccounts,
   canManageMeetEventRooms,
   canOperateMira,
@@ -73,6 +79,7 @@ function getTopLevelNavigation({
   wsId,
 }: {
   canGrantAiCredits: boolean;
+  canManageAccess: boolean;
   canManageInternalAccounts: boolean;
   canManageMeetEventRooms: boolean;
   canOperateMira: boolean;
@@ -442,6 +449,16 @@ function getTopLevelNavigation({
       icon: icon(Users),
       title: t('infrastructure-navigation.groups.platform_admin.title'),
       children: [
+        // Granting Admin access needs root membership plus `admin`.
+        ...(canManageAccess
+          ? [
+              {
+                href: href(wsId, '/access'),
+                icon: icon(UserCog),
+                title: t('infrastructure-tabs.access'),
+              },
+            ]
+          : []),
         ...(canManageInternalAccounts
           ? [
               {
@@ -513,6 +530,7 @@ function getTopLevelNavigation({
 
 export async function getNavigationLinks({
   canGrantAiCredits = false,
+  canManageAccess = false,
   canManageInternalAccounts = false,
   canManageMeetEventRooms = false,
   canOperateMira = false,
@@ -520,6 +538,7 @@ export async function getNavigationLinks({
   personalOrWsId,
 }: {
   canGrantAiCredits?: boolean;
+  canManageAccess?: boolean;
   canManageInternalAccounts?: boolean;
   canManageMeetEventRooms?: boolean;
   canOperateMira?: boolean;
@@ -529,12 +548,49 @@ export async function getNavigationLinks({
   const t = await getTranslations();
   return getTopLevelNavigation({
     canGrantAiCredits,
+    canManageAccess,
     canManageInternalAccounts,
     canManageMeetEventRooms,
     canOperateMira,
     canViewCosts,
     t,
     wsId: personalOrWsId,
+  });
+}
+
+const GRANTEE_SECTION_LINKS: Record<
+  AdminAccessSectionId,
+  { icon: typeof LayoutDashboard; title: string }
+> = {
+  audit_logs: { icon: History, title: 'infrastructure-tabs.access' },
+  billing: { icon: Wallet, title: 'infrastructure-tabs.costs' },
+  changelog: { icon: History, title: 'infrastructure-tabs.changelog' },
+  deployments: { icon: GitBranch, title: 'infrastructure-tabs.deployments' },
+};
+
+/**
+ * Navigation for a grantee: only the sections their grants can read, never
+ * the root-only entries.
+ */
+export async function getGranteeNavigationLinks({
+  personalOrWsId,
+  sections,
+}: {
+  personalOrWsId: string;
+  sections: readonly AdminAccessSectionId[];
+}): Promise<NavLink[]> {
+  const t = await getTranslations();
+  return sections.map((section) => {
+    const [page, ...rest] = ADMIN_ACCESS_SECTIONS[section].pages;
+    const link = GRANTEE_SECTION_LINKS[section];
+    return {
+      ...(rest.length > 0
+        ? { aliases: rest.map((path) => href(personalOrWsId, path)) }
+        : {}),
+      href: href(personalOrWsId, page),
+      icon: icon(link.icon),
+      title: t(link.title as Parameters<Translator>[0]),
+    };
   });
 }
 

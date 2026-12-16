@@ -1,4 +1,5 @@
 export * from './abuse';
+export * from './admin-access';
 export * from './ai';
 export * from './ai-provider-credentials';
 export * from './apps';

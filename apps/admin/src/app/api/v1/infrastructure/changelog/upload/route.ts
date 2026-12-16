@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
 import {
   changelogPermissionDeniedResponse,
-  checkChangelogPermission,
+  checkChangelogAccess,
 } from '../utils';
 
 // Allowed MIME types for changelog media
@@ -31,7 +31,11 @@ const ALLOWED_EXTENSIONS = new Set([
 export async function POST(request: Request) {
   const supabase = await createAdminClient({ noCookie: true });
 
-  const perm = await checkChangelogPermission(supabase);
+  const perm = await checkChangelogAccess(
+    supabase,
+    'write',
+    new URL(request.url).pathname
+  );
   const authError = changelogPermissionDeniedResponse(perm);
   if (authError) return authError;
 

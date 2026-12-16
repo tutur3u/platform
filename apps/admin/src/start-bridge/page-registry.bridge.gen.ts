@@ -6,6 +6,7 @@ export const pages = [
   { pattern: "/verify-token", file: "src/app/[locale]/(auth)/verify-token/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/abuse-events", file: "src/app/[locale]/(dashboard)/[wsId]/abuse-events/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/abuse-intelligence", file: "src/app/[locale]/(dashboard)/[wsId]/abuse-intelligence/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/access", file: "src/app/[locale]/(dashboard)/[wsId]/access/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/account-benefits", file: "src/app/[locale]/(dashboard)/[wsId]/account-benefits/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai-agents", file: "src/app/[locale]/(dashboard)/[wsId]/ai-agents/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/ai-credits", file: "src/app/[locale]/(dashboard)/[wsId]/ai-credits/page.tsx", defaults: { "locale": "en" } },

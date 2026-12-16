@@ -535,6 +535,83 @@
     "title": "Account benefits",
     "userId": "Account ID"
   },
+  "admin-access": {
+    "audit": {
+      "actions": {
+        "grant": "granted access",
+        "invite_sent": "sent an invite",
+        "page_denied": "was blocked from",
+        "page_view": "viewed",
+        "revoke": "revoked access",
+        "write_denied": "was blocked from editing"
+      },
+      "empty": "No events yet",
+      "load_failed": "The audit log could not be loaded.",
+      "load_more": "Load more",
+      "title": "Audit log",
+      "unknown_actor": "Unknown account"
+    },
+    "expiry": {
+      "days": "After {count, plural, one {# day} other {# days}}",
+      "none": "No end date"
+    },
+    "form": {
+      "can_write": "Can edit",
+      "email": "Email",
+      "email_placeholder": "name@example.com",
+      "errors": {
+        "already_granted": "This person already has access. Revoke it first to change it.",
+        "generic": "Access was not granted. Try again.",
+        "invalid": "Check the email address and choose at least one section."
+      },
+      "expiry": "Access ends",
+      "expiry_placeholder": "Choose when access ends",
+      "invite_failed": "Access granted, but the invite email was not sent",
+      "note": "Note",
+      "note_placeholder": "Why they need access",
+      "role": "Role",
+      "sections": "Sections",
+      "send_invite": "Email them an invite",
+      "submit": "Grant access",
+      "success": "Access granted to {email}",
+      "title": "Add a person"
+    },
+    "grants": {
+      "can_edit": "Can edit",
+      "empty_description": "People you add appear here.",
+      "empty_title": "No one else has access",
+      "ends_on": "Ends {date}",
+      "expired_on": "Expired {date}",
+      "history": "Revoked and expired",
+      "load_failed": "People with access could not be loaded.",
+      "no_end": "No end date",
+      "pending": "Not signed in yet",
+      "read_only": "Read-only",
+      "revoke": "Revoke",
+      "revoke_failed": "Access was not revoked. Try again.",
+      "revoked_on": "Revoked {date}",
+      "revoked_toast": "Access revoked for {email}",
+      "title": "People with access"
+    },
+    "retry": "Retry",
+    "role_hints": {
+      "auditor": "Read-only. Never sees secrets or tokens.",
+      "custom": "Pick the sections and whether they can edit.",
+      "staff": "Chosen sections, with edits where a section allows them."
+    },
+    "roles": {
+      "auditor": "Auditor",
+      "custom": "Custom",
+      "staff": "Staff"
+    },
+    "sections": {
+      "audit_logs": "Access audit log",
+      "billing": "Costs and billing",
+      "changelog": "Changelog",
+      "deployments": "Deployments"
+    },
+    "title": "Access"
+  },
   "admin-holidays": {
     "actions": "Actions",
     "add": "Add",
@@ -9569,6 +9646,7 @@
   "infrastructure-tabs": {
     "abuse_events": "Abuse Events",
     "abuse_intelligence": "Abuse Intelligence",
+    "access": "Access",
     "account_benefits": "Account benefits",
     "ai_agents": "AI Agents",
     "ai_credit_grants": "AI credit grants",
