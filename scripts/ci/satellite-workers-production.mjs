@@ -17,6 +17,7 @@ import {
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
+import { publicationRun } from './serving-workers-identity.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -589,7 +590,7 @@ async function main(mode, env) {
     guardPublisherWrites: true,
     receiptPath: join(env.RUNNER_TEMP, `${app}-serving-publication.json`),
     artifact: { name: config.artifact(sha), sha256: digest },
-    run: { id: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT },
+    run: publicationRun(env),
     isAncestor: gitAncestor,
   });
 }

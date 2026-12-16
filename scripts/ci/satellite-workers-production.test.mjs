@@ -435,3 +435,15 @@ test('marketing and workspace register explicit origins, probes and hand-uploade
     );
   }
 });
+
+test('a satellite publish names its run ref and event for the build identity check', () => {
+  const source = readFileSync(
+    new URL('./satellite-workers-production.mjs', import.meta.url),
+    'utf8'
+  );
+  const call = source.slice(
+    source.indexOf('await publish(app, sha, outDir, {')
+  );
+  assert.match(call, /\n {4}run: publicationRun\(env\),\n/u);
+  assert.match(call, /\.\.\.satelliteReleaseFences\(env\),/u);
+});
