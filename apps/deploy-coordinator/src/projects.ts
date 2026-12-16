@@ -103,7 +103,16 @@ export function isSatelliteProduction(
 ) {
   return (
     environment === 'production' &&
-    ['chat', 'cms', 'forms', 'pay', 'inventory'].includes(project)
+    [
+      'chat',
+      'cms',
+      'docs-app',
+      'forms',
+      'inventory',
+      'pay',
+      'sheets',
+      'slides',
+    ].includes(project)
   );
 }
 
@@ -202,6 +211,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('chat', [satelliteRule('chat')]),
   cutover('cms', [satelliteRule('cms')]),
   vercel('contacts'),
+  cutover('docs-app', [satelliteRule('docs-app')]),
   cutover('drive', [WAVE1_DISPATCH, wave1MainDispatch('drive')]),
   vercel('finance', {
     production: [WAVE1_DISPATCH, wave1MainDispatch('finance')],
@@ -218,7 +228,9 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('pay', [satelliteRule('pay')]),
   vercel('platform'),
   vercel('rewise'),
+  cutover('sheets', [satelliteRule('sheets')]),
   vercel('shortener'),
+  cutover('slides', [satelliteRule('slides')]),
   vercel('storefront'),
   vercel('tasks', {
     production: [

@@ -152,6 +152,8 @@
       "empty_title": "Chưa có bài trình chiếu",
       "new": "Bài trình chiếu mới",
       "next_page": "Xem thêm bài trình chiếu",
+      "not_enabled_description": "Bài trình chiếu chưa được bật trong không gian làm việc cá nhân của bạn. Hãy chuyển sang không gian làm việc đã bật hoặc hỏi quản trị viên về quyền truy cập.",
+      "not_enabled_title": "Bài trình chiếu hiện chưa khả dụng",
       "title": "Bài trình chiếu"
     },
     "slides_editor": {

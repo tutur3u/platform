@@ -4,39 +4,125 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, createReadStream, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  committedMountBases,
+  readCommittedConfig,
+} from '../active-app-mounts.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
 const SHA = /^[0-9a-f]{40}$/u;
+const WORKERS_DEV_SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
+// [artifactPrefix, archive, profile, options?]
 const apps = {
   chat: ['chat-cutover', 'chat-cutover.tar.gz', false],
   cms: ['cms-cutover-production', 'cms-native.tar.gz', false],
+  'docs-app': [
+    'docs-app-native',
+    'native.tar.gz',
+    false,
+    { artifactSuffix: '-production', apexBase: '/docs' },
+  ],
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
   pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
   inventory: ['inventory-cutover', 'inventory-native-production.tar.gz', false],
+  sheets: [
+    'sheets-native',
+    'native.tar.gz',
+    false,
+    { artifactSuffix: '-production', apexBase: '/sheets' },
+  ],
+  slides: [
+    'slides-native',
+    'native.tar.gz',
+    false,
+    { artifactSuffix: '-production', apexBase: '/slides' },
+  ],
 };
 
-export function satelliteConfig(app) {
+function envKeyPrefix(app) {
+  return app.replace(/-/gu, '_').toUpperCase();
+}
+
+function validateWorkersDevProbeOrigin(raw, worker) {
+  const value = String(raw ?? '').trim();
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`Invalid SATELLITE_PROBE_ORIGIN for ${worker}`);
+  }
+  const escapedWorker = worker.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const hostPattern = new RegExp(
+    `^(?:[0-9a-f]{8}-)?${escapedWorker}\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.workers\\.dev$`,
+    'u'
+  );
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash ||
+    !hostPattern.test(url.hostname)
+  ) {
+    throw new Error(
+      `SATELLITE_PROBE_ORIGIN must be the HTTPS workers.dev or version-preview origin for ${worker}`
+    );
+  }
+  return url.origin;
+}
+
+function resolveSatelliteOrigins(app, worker, apexBase, { env, mountedBases }) {
+  if (!apexBase) return [`https://${app}.tuturuuu.com`];
+  const bases = mountedBases ?? committedMountBases(readCommittedConfig());
+  if (bases.includes(apexBase)) {
+    return [`https://tuturuuu.com${apexBase}`];
+  }
+  const probeOrigin = env?.SATELLITE_PROBE_ORIGIN?.trim();
+  if (probeOrigin) {
+    return [validateWorkersDevProbeOrigin(probeOrigin, worker)];
+  }
+  const subdomain = env?.SATELLITE_WORKERS_DEV_SUBDOMAIN?.trim();
+  if (subdomain) {
+    assert.match(
+      subdomain,
+      WORKERS_DEV_SUBDOMAIN,
+      'Invalid SATELLITE_WORKERS_DEV_SUBDOMAIN'
+    );
+    return [`https://${worker}.${subdomain}.workers.dev`];
+  }
+  return [];
+}
+
+export function satelliteConfig(app, options = {}) {
   assert.ok(
     Object.hasOwn(apps, app),
     'No hosted satellite publisher for this app'
   );
-  const [artifactPrefix, archive, profile] = apps[app];
+  const [artifactPrefix, archive, profile, meta = {}] = apps[app];
+  const worker = `tuturuuu-${app}`;
+  const envPrefix = envKeyPrefix(app);
+  const artifactSuffix = meta.artifactSuffix ?? '';
   return {
-    worker: `tuturuuu-${app}`,
+    worker,
     archive,
-    artifact: (sha) => `${artifactPrefix}-${sha}`,
-    origins: [`https://${app}.tuturuuu.com`],
+    artifact: (sha) => `${artifactPrefix}-${sha}${artifactSuffix}`,
+    origins: resolveSatelliteOrigins(app, worker, meta.apexBase, {
+      env: options.env ?? process.env,
+      mountedBases: options.mountedBases,
+    }),
     probes: [''],
     restore: {
       script: `scripts/ci/${app}-native-artifact.py`,
       profile,
       env: (sha) => ({
-        [`${app.toUpperCase()}_SOURCE_SHA`]: sha,
+        [`${envPrefix}_SOURCE_SHA`]: sha,
         CUTOVER_ARTIFACT_PROFILE: 'production',
-        [`VITE_${app.toUpperCase()}_NATIVE_PROFILE`]: 'production',
+        [`VITE_${envPrefix}_NATIVE_PROFILE`]: 'production',
       }),
     },
   };
@@ -168,7 +254,7 @@ async function main(mode, env) {
   if (mode === 'plan') {
     await checkCurrentProduction(env);
     const selected = app === 'all' ? Object.keys(apps) : [app];
-    selected.forEach(satelliteConfig);
+    selected.forEach((name) => satelliteConfig(name, { env }));
     if (env.INDEPENDENT_RELEASE === 'true') {
       assert.equal(
         selected.length,
@@ -177,11 +263,18 @@ async function main(mode, env) {
       );
       requireAppReleaseCi({ appDir: `apps/${app}`, source: sha });
     }
-    appendFileSync(env.GITHUB_OUTPUT, `apps=${JSON.stringify(selected)}\n`);
+    const matrix = selected.map((name) => ({
+      app: name,
+      token_key: envKeyPrefix(name),
+    }));
+    appendFileSync(
+      env.GITHUB_OUTPUT,
+      `apps=${JSON.stringify(selected)}\nmatrix=${JSON.stringify(matrix)}\n`
+    );
 
     return;
   }
-  const config = satelliteConfig(app);
+  const config = satelliteConfig(app, { env });
   if (mode === 'artifact') {
     appendFileSync(env.GITHUB_OUTPUT, `artifact=${config.artifact(sha)}\n`);
     return;
@@ -193,6 +286,10 @@ async function main(mode, env) {
     return;
   }
   assert.equal(mode, 'publish');
+  assert.ok(
+    config.origins.length > 0,
+    `No verification origin configured for unmounted ${app}; set SATELLITE_PROBE_ORIGIN or SATELLITE_WORKERS_DEV_SUBDOMAIN`
+  );
   const artifactSha = JSON.parse(
     readFileSync(join(outDir, 'void-cf-receipt.json'), 'utf8')
   );

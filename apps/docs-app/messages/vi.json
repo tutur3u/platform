@@ -108,6 +108,8 @@
       "first_title": "Tạo tài liệu đầu tiên",
       "meetings_title": "Chưa có tài liệu cuộc họp nào",
       "mine_title": "Bạn chưa sở hữu tài liệu nào",
+      "not_enabled_description": "Tài liệu chưa được bật trong không gian làm việc cá nhân của bạn. Hãy chuyển sang không gian làm việc đã bật hoặc hỏi quản trị viên về quyền truy cập.",
+      "not_enabled_title": "Tài liệu hiện chưa khả dụng",
       "search_description": "Thử một từ khác trong tiêu đề.",
       "search_title": "Không có tài liệu nào khớp với “{query}”",
       "shared_title": "Chưa có tài liệu nào từ thành viên khác",

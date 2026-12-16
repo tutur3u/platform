@@ -152,6 +152,8 @@
       "empty_title": "No decks yet",
       "new": "New deck",
       "next_page": "More decks",
+      "not_enabled_description": "Slides isn’t turned on in your personal workspace yet. Switch to a workspace where it’s enabled, or ask a workspace administrator about access.",
+      "not_enabled_title": "Slides isn’t available yet",
       "title": "Slides"
     },
     "slides_editor": {

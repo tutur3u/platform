@@ -183,3 +183,85 @@ test('the recovery fence checks ownership through the coordinator even after mai
   await assert.rejects(fences.checkAdmission(intent), /Main advanced/);
   await fences.checkRecovery(intent);
 });
+
+test('Office satellites use apex mount after C2 and validated workers.dev or preview URLs before C2', () => {
+  for (const [app, base, envPrefix] of [
+    ['docs-app', '/docs', 'DOCS_APP'],
+    ['slides', '/slides', 'SLIDES'],
+    ['sheets', '/sheets', 'SHEETS'],
+  ]) {
+    const mounted = satelliteConfig(app, { mountedBases: [base] });
+    assert.equal(mounted.worker, `tuturuuu-${app}`);
+    assert.equal(mounted.archive, 'native.tar.gz');
+    assert.equal(mounted.artifact(sha), `${app}-native-${sha}-production`);
+    assert.deepEqual(mounted.origins, [`https://tuturuuu.com${base}`]);
+    assert.equal(mounted.restore.profile, false);
+    assert.equal(mounted.restore.env(sha)[`${envPrefix}_SOURCE_SHA`], sha);
+    assert.equal(
+      mounted.restore.env(sha)[`VITE_${envPrefix}_NATIVE_PROFILE`],
+      'production'
+    );
+
+    const unmounted = satelliteConfig(app, {
+      mountedBases: [],
+      env: {
+        SATELLITE_WORKERS_DEV_SUBDOMAIN: 'tuturuuu-prod',
+      },
+    });
+    assert.deepEqual(unmounted.origins, [
+      `https://tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+    ]);
+
+    const preview = satelliteConfig(app, {
+      mountedBases: [],
+      env: {
+        SATELLITE_PROBE_ORIGIN: `https://a1b2c3d4-tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+      },
+    });
+    assert.deepEqual(preview.origins, [
+      `https://a1b2c3d4-tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+    ]);
+
+    for (const badOrigin of [
+      `http://tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+      `https://tuturuuu-other.tuturuuu-prod.workers.dev`,
+      `https://tuturuuu-${app}.tuturuuu-prod.workers.dev/extra`,
+      `https://tuturuuu-${app}.tuturuuu-prod.workers.dev?foo=1`,
+      `https://evil.example`,
+      `https://user:pass@tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+    ]) {
+      assert.throws(
+        () =>
+          satelliteConfig(app, {
+            mountedBases: [],
+            env: { SATELLITE_PROBE_ORIGIN: badOrigin },
+          }),
+        `${app} must reject ${badOrigin}`
+      );
+    }
+
+    const withoutProbe = satelliteConfig(app, { mountedBases: [], env: {} });
+    assert.deepEqual(withoutProbe.origins, []);
+  }
+});
+
+test('satellite workflow builds Office satellites and maps hyphenated token keys', () => {
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/satellite-workers-production.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  for (const app of ['docs-app', 'sheets', 'slides']) {
+    assert.match(workflow, new RegExp(`^ {2}build-${app}:$`, 'm'));
+    assert.match(
+      workflow,
+      new RegExp(`uses: \\./\\.github/workflows/${app}-cloudflare\\.yaml`)
+    );
+  }
+  assert.match(
+    workflow,
+    /secrets\[format\('SATELLITE_\{0\}_CLOUDFLARE_API_TOKEN', matrix\.token_key\)\]/
+  );
+});

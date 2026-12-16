@@ -105,6 +105,8 @@
       "empty_title": "No workbooks yet",
       "new": "New workbook",
       "next_page": "More workbooks",
+      "not_enabled_description": "Sheets isn’t turned on in your personal workspace yet. Switch to a workspace where it’s enabled, or ask a workspace administrator about access.",
+      "not_enabled_title": "Sheets isn’t available yet",
       "title": "Sheets"
     },
     "sheets_editor": {

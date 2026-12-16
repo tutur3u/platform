@@ -4,7 +4,7 @@ on:
     inputs:
       app:
         type: choice
-        options: [chat, cms, pay, forms, inventory, all]
+        options: [chat, cms, docs-app, forms, inventory, pay, sheets, slides, all]
         required: true
       release:
         description: Publish the selected satellite directly from the exact main tip
@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       apps: ${{ steps.admit.outputs.apps }}
+      matrix: ${{ steps.admit.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,13 +95,51 @@ jobs:
       actions: read
       deployments: read
 
+  build-docs-app:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'docs-app')
+    uses: ./.github/workflows/docs-app-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-sheets:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'sheets')
+    uses: ./.github/workflows/sheets-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-slides:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'slides')
+    uses: ./.github/workflows/slides-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
   publish:
-    needs: [plan, build-chat, build-cms, build-pay, build-forms, build-inventory]
+    needs:
+      [
+        plan,
+        build-chat,
+        build-cms,
+        build-docs-app,
+        build-forms,
+        build-inventory,
+        build-pay,
+        build-sheets,
+        build-slides,
+      ]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (github.ref == 'refs/heads/production' || (github.ref == 'refs/heads/main' && inputs.release)) }}
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(needs.plan.outputs.apps) }}
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-latest
     # At least PUBLISH_FLOOR_MS (scripts/ci/serving-workers-deadline.mjs) plus
     # the 5-minute coordinator wait; serving-workers-workflow.test.mjs checks it.
@@ -165,8 +204,10 @@ jobs:
         if: steps.coordinator.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets[format('SATELLITE_{0}_CLOUDFLARE_API_TOKEN', matrix.app)] }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets[format('SATELLITE_{0}_CLOUDFLARE_API_TOKEN', matrix.token_key)] }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SATELLITE_PROBE_ORIGIN: ${{ vars.SATELLITE_PROBE_ORIGIN }}
+          SATELLITE_WORKERS_DEV_SUBDOMAIN: ${{ vars.SATELLITE_WORKERS_DEV_SUBDOMAIN }}
           SATELLITE_TOKEN_SCOPE: ${{ vars.SATELLITE_TOKEN_SCOPE }}
           SERVING_WORKERS_PUBLICATION: ${{ vars.SATELLITE_PUBLICATION }}
           DEPLOY_COORDINATOR_MODE: enforce

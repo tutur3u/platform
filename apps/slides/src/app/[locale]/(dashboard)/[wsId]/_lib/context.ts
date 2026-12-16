@@ -7,6 +7,7 @@ import {
 } from '@tuturuuu/internal-api/office';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { isPersonalWorkspaceSlug } from '@/lib/entry';
 import { officeApiOptions, requireSlidesSession } from '@/lib/office-api';
 
 const KIND = 'slides';
@@ -62,6 +63,58 @@ export async function listSlides(
   return {
     wsId,
     canCreate,
+    items: result.items.filter((item) => item.kind === KIND),
+    nextCursor: result.next_cursor,
+  };
+}
+
+export type SlidesListResult =
+  | {
+      status: 'ready';
+      wsId: string;
+      canCreate: boolean;
+      items: OfficeItemSummary[];
+      nextCursor: string | null;
+    }
+  | { status: 'not_enabled' };
+
+export async function listSlidesOrNotEnabled(
+  ws: string,
+  cursor: string | undefined
+): Promise<SlidesListResult> {
+  await requireSlidesSession();
+  const options = await officeApiOptions();
+  let context: Awaited<
+    ReturnType<ReturnType<typeof workspaceOffice>['getContext']>
+  >;
+  try {
+    context = await workspaceOffice(ws, options).getContext(KIND);
+  } catch (error) {
+    if (
+      error instanceof InternalApiError &&
+      HIDDEN_STATUSES.has(error.status)
+    ) {
+      if (
+        isPersonalWorkspaceSlug(ws) &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        return { status: 'not_enabled' };
+      }
+      notFound();
+    }
+    throw error;
+  }
+  const office = workspaceOffice(context.ws_id, options);
+  const result = await readOffice(() =>
+    office.listItems({
+      kind: KIND,
+      ...(cursor && ITEM_ID.test(cursor) && { cursor }),
+    })
+  );
+  return {
+    status: 'ready',
+    wsId: context.ws_id,
+    canCreate: context.can_create,
     items: result.items.filter((item) => item.kind === KIND),
     nextCursor: result.next_cursor,
   };

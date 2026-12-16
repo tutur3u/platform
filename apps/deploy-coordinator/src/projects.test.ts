@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(56);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(56);
+    expect(PROJECTS).toHaveLength(59);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(59);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -145,7 +145,7 @@ describe('project catalog', () => {
       }
   });
 
-  it('binds the manual satellite publisher to five app projects', () => {
+  it('binds the manual satellite publisher to the admitted satellite projects', () => {
     const workflow = 'satellite-workers-production.yaml';
     const projects = PROJECTS.filter((project) =>
       project.workflows.production.some(
@@ -159,9 +159,12 @@ describe('project catalog', () => {
     expect(projects.sort()).toEqual([
       'chat',
       'cms',
+      'docs-app',
       'forms',
       'inventory',
       'pay',
+      'sheets',
+      'slides',
     ]);
     for (const app of projects)
       expect(read(workflow)).toContain(

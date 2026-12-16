@@ -23,6 +23,9 @@ vi.mock('@tuturuuu/internal-api/documents', () => ({
 }));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: string) => key,
+}));
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NOT_FOUND');
@@ -82,5 +85,28 @@ describe('Docs pages for paths Web cannot resolve', () => {
         searchParams: Promise.resolve({}),
       })
     ).resolves.toBeTruthy();
+  });
+
+  it('renders a clear not-enabled state for /docs/personal when Docs is disabled', async () => {
+    mock.context.mockRejectedValue(
+      new InternalApiError('Docs unavailable', 403)
+    );
+    const element = await DocsListPage({
+      params: Promise.resolve({ wsId: 'personal' }),
+      searchParams: Promise.resolve({}),
+    });
+    expect(element).toBeTruthy();
+    expect(JSON.stringify(element)).toContain('not_enabled_title');
+    expect(mock.list).not.toHaveBeenCalled();
+  });
+
+  it('keeps 404 for /docs/personal when auth fails with 401', async () => {
+    mock.context.mockRejectedValue(new InternalApiError('Unauthorized', 401));
+    await expect(
+      DocsListPage({
+        params: Promise.resolve({ wsId: 'personal' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NOT_FOUND');
   });
 });

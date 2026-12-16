@@ -331,9 +331,24 @@ export const productionPublicationPolicy = {
   // route-free upload of the sealed artifact.
   whiteboards: { state: 'held', reason: 'held for wave-1 cutover' },
   wiki: { state: 'held', reason: 'held for wave-2 cutover' },
-  'docs-app': { state: 'held', reason: 'held for wave-2 cutover' },
-  slides: { state: 'held', reason: 'held for wave-2 cutover' },
-  sheets: { state: 'held', reason: 'held for wave-2 cutover' },
+  'docs-app': {
+    state: 'admitted',
+    reason:
+      'Docs native Start apex-mounted upload with smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
+  slides: {
+    state: 'admitted',
+    reason:
+      'Slides native Start apex-mounted upload with smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
+  sheets: {
+    state: 'admitted',
+    reason:
+      'Sheets native Start apex-mounted upload with smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
 } satisfies ProductionPublicationPolicy;
 
 // Custom Domains and zone routes that already serve an admitted wave-1
@@ -464,24 +479,21 @@ export const productionPublicationExemptions = {
     source: 'none',
   },
   'docs-app': {
-    reason:
-      'Office satellite held for its wave-2 cutover; no planner job calls docs-app-cloudflare.yaml',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
-    approvedOn: '2026-11-29',
+    approvedOn: '2026-12-16',
     source: 'none',
   },
   slides: {
-    reason:
-      'Office satellite held for its wave-2 cutover; no planner job calls slides-cloudflare.yaml',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
-    approvedOn: '2026-11-29',
+    approvedOn: '2026-12-16',
     source: 'none',
   },
   sheets: {
-    reason:
-      'Office satellite held for its wave-2 cutover; no planner job calls sheets-cloudflare.yaml',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
-    approvedOn: '2026-11-29',
+    approvedOn: '2026-12-16',
     source: 'none',
   },
   research: {

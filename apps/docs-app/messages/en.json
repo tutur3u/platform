@@ -108,6 +108,8 @@
       "first_title": "Start your first doc",
       "meetings_title": "No meeting docs yet",
       "mine_title": "You don't own any docs yet",
+      "not_enabled_description": "Docs isn’t turned on in your personal workspace yet. Switch to a workspace where it’s enabled, or ask a workspace administrator about access.",
+      "not_enabled_title": "Docs isn’t available yet",
       "search_description": "Try another word from the title.",
       "search_title": "No docs match “{query}”",
       "shared_title": "No docs from other members yet",

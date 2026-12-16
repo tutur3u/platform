@@ -1,20 +1,32 @@
-import { getCurrentUserDefaultWorkspace } from '@tuturuuu/internal-api';
-import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
-import { notFound } from 'next/navigation';
+import {
+  getCurrentUserDefaultWorkspace,
+  listWorkspaces,
+} from '@tuturuuu/internal-api';
+import { getWorkspaceDocumentsContext } from '@tuturuuu/internal-api/documents';
 import { connection } from 'next/server';
 import { getLocale } from 'next-intl/server';
 import { type Locale, redirect } from '@/i18n/routing';
-import { requireDocsSession, docsApiOptions } from '@/lib/docs-api';
+import { docsApiOptions, requireDocsSession } from '@/lib/docs-api';
+import { resolveWorkspaceEntry } from '@/lib/entry';
 
 export default async function DocsEntry() {
   await connection();
   await requireDocsSession();
-  const workspace = await getCurrentUserDefaultWorkspace(
-    await docsApiOptions()
-  );
-  if (!workspace) notFound();
-  const slug = toWorkspaceSlug(workspace.id, {
-    personal: Boolean(workspace.personal),
+  const options = await docsApiOptions();
+  const [defaultWorkspace, workspaces, locale] = await Promise.all([
+    getCurrentUserDefaultWorkspace(options).catch(() => null),
+    listWorkspaces(options).catch(() => []),
+    getLocale(),
+  ]);
+  const entry = await resolveWorkspaceEntry({
+    defaultWorkspace,
+    workspaces,
+    locale,
+    isEnabled: (wsId) =>
+      getWorkspaceDocumentsContext(wsId, options).then(
+        () => true,
+        () => false
+      ),
   });
-  redirect({ href: `/${slug}`, locale: (await getLocale()) as Locale });
+  redirect({ href: `/${entry.slug}`, locale: locale as Locale });
 }

@@ -103,9 +103,21 @@ export const PRODUCTION_FLEET = {
   contacts: held('wave-2 cutover', 'Contacts owner'),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
   wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),
-  'docs-app': held('wave-2 cutover', 'Office program'),
-  slides: held('wave-2 cutover', 'Office program'),
-  sheets: held('wave-2 cutover', 'Office program'),
+  'docs-app': special(
+    'satellite-workers-production.yaml manual dispatch',
+    null,
+    'docs-app-cloudflare.yaml'
+  ),
+  slides: special(
+    'satellite-workers-production.yaml manual dispatch',
+    null,
+    'slides-cloudflare.yaml'
+  ),
+  sheets: special(
+    'satellite-workers-production.yaml manual dispatch',
+    null,
+    'sheets-cloudflare.yaml'
+  ),
   research: researchFleetEntry(),
 
   admin: manual('S1', S1),

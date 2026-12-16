@@ -1,20 +1,34 @@
-import { getCurrentUserDefaultWorkspace } from '@tuturuuu/internal-api';
-import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
-import { notFound } from 'next/navigation';
+import {
+  getCurrentUserDefaultWorkspace,
+  listWorkspaces,
+} from '@tuturuuu/internal-api';
+import { workspaceOffice } from '@tuturuuu/internal-api/office';
 import { connection } from 'next/server';
 import { getLocale } from 'next-intl/server';
 import { type Locale, redirect } from '@/i18n/routing';
+import { resolveWorkspaceEntry } from '@/lib/entry';
 import { officeApiOptions, requireSlidesSession } from '@/lib/office-api';
 
 export default async function SlidesEntry() {
   await connection();
   await requireSlidesSession();
-  const workspace = await getCurrentUserDefaultWorkspace(
-    await officeApiOptions()
-  );
-  if (!workspace) notFound();
-  const slug = toWorkspaceSlug(workspace.id, {
-    personal: Boolean(workspace.personal),
+  const options = await officeApiOptions();
+  const [defaultWorkspace, workspaces, locale] = await Promise.all([
+    getCurrentUserDefaultWorkspace(options).catch(() => null),
+    listWorkspaces(options).catch(() => []),
+    getLocale(),
+  ]);
+  const entry = await resolveWorkspaceEntry({
+    defaultWorkspace,
+    workspaces,
+    locale,
+    isEnabled: (wsId) =>
+      workspaceOffice(wsId, options)
+        .getContext('slides')
+        .then(
+          () => true,
+          () => false
+        ),
   });
-  redirect({ href: `/${slug}`, locale: (await getLocale()) as Locale });
+  redirect({ href: `/${entry.slug}`, locale: locale as Locale });
 }
