@@ -7,6 +7,7 @@ import {
   classifyMigrationSql,
   SqlScanError,
 } from './production-migration-sql-classify.mjs';
+import { classifyPending } from './production-migration-sql-guard.mjs';
 
 function refusal(sql) {
   try {
@@ -469,6 +470,112 @@ for (const sql of [
     assert.deepEqual(classifyMigrationSql(sql), []);
   });
 }
+
+const padded = ' '.repeat(39);
+
+for (const [sql, expected] of [
+  [
+    `CREATE DOMAIN pg_temp."pg_catalog.text" AS pg_catalog.name;\nDO $$ BEGIN EXECUTE 'DELETE FROM public.users${padded}WHERE id = 1'::"pg_catalog.text"; END $$;`,
+    /computed string/u,
+  ],
+  [
+    "SELECT set_config('search_path', 'cron'::pg_catalog.text.x, false);",
+    /set_config needs|runner schema/u,
+  ],
+  [
+    'CREATE TABLE public.holder (LIKE public.users, FOREIGN KEY (k) REFERENCES public.p(k) ON DELETE CASCADE) PARTITION BY LIST (k);\nALTER TABLE public.holder ATTACH PARTITION public.users DEFAULT;\nDELETE FROM public.p WHERE k = 1;',
+    /delete-cascade/u,
+  ],
+  [
+    'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM (VALUES (1)) a(id) JOIN (VALUES (1)) b(id) USING (id) AS users WHERE users.id = 1);',
+    /delete-all/u,
+  ],
+  [
+    'DO $$\n#variable_conflict use_variable\nDECLARE\n  r record := ROW(1);\n  users ALIAS FOR r;\nBEGIN\n  DELETE FROM public.users WHERE users.f1 = 1;\nEND $$;',
+    /delete-all/u,
+  ],
+  [
+    'CREATE FUNCTION pg_temp.f(id int) RETURNS void LANGUAGE plpgsql AS $$\n#variable_conflict use_variable\nBEGIN\n  DELETE FROM public.users WHERE users.id = 1;\nEND $$;\nALTER FUNCTION pg_temp.f(int) RENAME TO users;',
+    /routine renamed/u,
+  ],
+  [
+    "SELECT cmp_ok(1, '= 1 AND lives_ok(''DROP TABLE public.users'') IS NOT NULL AND 1 =', 1, '');",
+    /runs SQL text/u,
+  ],
+  ["SELECT _def_is('(SELECT 1)', 'int', 1, '');", /runs SQL text/u],
+  ['DELETE FROM public.users WHERE id = 1 OR (true OR id = 2);', /delete-all/u],
+  ['DELETE FROM public.users WHERE (true OR id = 1) AND true;', /delete-all/u],
+  ['SET search_path = "$user", public;', /runner schema/u],
+]) {
+  test(`refuses: ${sql.slice(0, 90)}`, () => {
+    const found = refusal(sql);
+    assert.ok(
+      found.some((kind) => expected.test(kind)),
+      found.join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  'DELETE FROM public.users WHERE (id = 1 OR id = 2) AND created_at < now();',
+  'DELETE FROM public.users WHERE (id = 1 AND true) OR (k = 2 AND false);',
+  'CREATE FUNCTION public.f(int) RETURNS void LANGUAGE plpgsql AS $$\nDECLARE\n  p_id ALIAS FOR $1;\nBEGIN\n  DELETE FROM public.users WHERE id = p_id;\nEND $$;',
+  'ALTER FUNCTION public.f(int) RENAME TO g;\nDELETE FROM public.users WHERE users.id = 1;',
+  'ALTER TABLE public.holder ATTACH PARTITION public.users DEFAULT;',
+  'SET search_path = public, extensions;',
+]) {
+  test(`admits: ${sql.slice(0, 90)}`, () => {
+    assert.deepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
+const migration = (name) => `apps/database/supabase/migrations/${name}.sql`;
+
+function pendingRefusals(files) {
+  const entries = Object.keys(files).map((path) => ({
+    status: 'A',
+    mode: '100644',
+    path,
+  }));
+  return classifyPending(entries, (path) => files[path]).refusals;
+}
+
+test('a cascading foreign key in one pending file refuses a DELETE in another', () => {
+  assert.deepEqual(
+    pendingRefusals({
+      [migration('20990101000000_add_key')]:
+        'ALTER TABLE public.users ADD COLUMN k int DEFAULT 1 REFERENCES public.p(k) ON DELETE CASCADE;',
+      [migration('20990101000001_prune')]: 'DELETE FROM public.p WHERE k = 1;',
+    }),
+    [
+      `${migration('20990101000001_prune')}:1: delete-cascade (DELETE where a cascading foreign key is added to a table)`,
+    ]
+  );
+});
+
+test('a routine renamed in one pending file refuses a DELETE it qualifies in another', () => {
+  const refusals = pendingRefusals({
+    [migration('20990101000000_wipe')]:
+      'CREATE FUNCTION pg_temp.f(id int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE users.id = 1 $$;',
+    [migration('20990101000001_rename')]:
+      'ALTER FUNCTION pg_temp.f(int) RENAME TO users;',
+  });
+  assert.deepEqual(refusals, [
+    `${migration('20990101000000_wipe')}:1: delete-all (routine renamed to the table)`,
+  ]);
+});
+
+test('pending files without joint effects keep their own findings', () => {
+  assert.deepEqual(
+    pendingRefusals({
+      [migration('20990101000000_key')]:
+        'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.p(k);',
+      [migration('20990101000001_prune')]: 'DELETE FROM public.p WHERE k = 1;',
+      [migration('20990101000002_wipe')]: 'TRUNCATE public.t;',
+    }),
+    [`${migration('20990101000002_wipe')}:1: truncate`]
+  );
+});
 
 test('the scanner refuses output that does not match the text', () => {
   assert.equal(scanSql("select 'a' -- c").length, 3);

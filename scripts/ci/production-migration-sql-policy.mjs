@@ -153,8 +153,10 @@ export const RUNNER_SCHEMAS = new Set([
 ]);
 
 // Functions that run SQL passed to them as text, by name, and by schema for
-// names too common to refuse alone. pgTAP's assertions run their arguments.
+// names too common to refuse alone. pgTAP's assertions run their arguments,
+// and cmp_ok and _def_is splice theirs into the SQL they run.
 export const SQL_RUNNERS = new Set([
+  '_def_is',
   '_do_ne',
   '_docomp',
   '_relcomp',
@@ -164,6 +166,7 @@ export const SQL_RUNNERS = new Set([
   'bag_has',
   'bag_hasnt',
   'bag_ne',
+  'cmp_ok',
   'connectby',
   'crosstab',
   'crosstab2',

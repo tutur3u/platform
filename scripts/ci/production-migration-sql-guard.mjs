@@ -12,6 +12,8 @@ import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import {
   classifyMigrationSql,
+  inspectMigrationSql,
+  pendingFindings,
   SqlScanError,
 } from './production-migration-sql-classify.mjs';
 
@@ -61,41 +63,51 @@ export function decodeMigration(bytes) {
 
 // entries: [{ status, mode, path }] from `git diff --raw`.
 // readFile(path) returns the target content of an added file, as a Buffer of
-// its blob bytes or as a string.
+// its blob bytes or as a string. The pending files are classified together:
+// a statement in one can change what a statement in another does. A reviewed
+// exception drops the findings its file has alone, which its review covers;
+// the file is still read beside the others.
 export function classifyPending(entries, readFile) {
-  const refusals = [];
+  // One entry per diff entry: its refusals, or the file read for them.
+  const slots = [];
   const pending = [];
   const reviewed = [];
   for (const { status, mode, path } of entries) {
     if (status !== 'A') {
-      refusals.push(
-        `${path}: status ${status}; applied migrations are never edited, deleted or renamed`
-      );
+      slots.push([
+        `${path}: status ${status}; applied migrations are never edited, deleted or renamed`,
+      ]);
       continue;
     }
     if (mode !== REGULAR_FILE_MODE) {
-      refusals.push(`${path}: mode ${mode} is not a regular file`);
+      slots.push([`${path}: mode ${mode} is not a regular file`]);
       continue;
     }
     if (!MIGRATION_FILE.test(path)) {
-      refusals.push(`${path}: not a timestamped migration SQL file`);
+      slots.push([`${path}: not a timestamped migration SQL file`]);
       continue;
     }
     const content = readFile(path);
     const bytes = Buffer.from(content);
     pending.push(path);
-    if (isReviewedException(path, bytes)) {
-      reviewed.push(path);
-      continue;
-    }
+    if (isReviewedException(path, bytes)) reviewed.push(path);
     try {
-      for (const { kind, line } of classifyMigrationSql(decodeMigration(bytes)))
-        refusals.push(`${path}:${line}: ${kind}`);
+      slots.push({ path, inspection: inspectMigrationSql(decodeMigration(bytes)) });
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
-      refusals.push(`${path}: ${error.message}`);
+      if (!reviewed.includes(path)) slots.push([`${path}: ${error.message}`]);
     }
   }
+  const read = slots.filter((slot) => !Array.isArray(slot));
+  const findings = pendingFindings(read.map((slot) => slot.inspection));
+  const refusals = slots.flatMap((slot) => {
+    if (Array.isArray(slot)) return slot;
+    const text = ({ kind, line }) => `${slot.path}:${line}: ${kind}`;
+    const found = findings[read.indexOf(slot)].map(text);
+    if (!reviewed.includes(slot.path)) return found;
+    const alone = pendingFindings([slot.inspection])[0].map(text);
+    return found.filter((finding) => !alone.includes(finding));
+  });
   return { pending: pending.sort(), refusals, reviewed: reviewed.sort() };
 }
 

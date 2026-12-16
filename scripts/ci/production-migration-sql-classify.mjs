@@ -22,6 +22,7 @@ import {
   LEXER_SETTINGS,
 } from './production-migration-sql-policy.mjs';
 import {
+  aliasNames,
   charOffset,
   dollarQuote,
   leadingTrivia,
@@ -37,10 +38,13 @@ import {
 import {
   addsCascadingKey,
   constant,
+  deleteName,
   filtersRows,
   isSqlRunner,
+  jointFindings,
   movesRunner,
   names,
+  routineRename,
   runnerPath,
   stringConst,
 } from './production-migration-sql-rules.mjs';
@@ -121,10 +125,12 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // Lines of DELETE statements and of foreign keys added to existing tables
-  // with a cascading delete action.
+  // DELETE statements ({ line, table }), lines of ALTER TABLE statements
+  // that add a cascading foreign key (see addsCascadingKey), and new names
+  // of renamed routines.
   deletes = [];
   cascades = [];
+  renames = [];
 
   // Runs `read` with `names` added to the variable qualifiers.
   withVariables(names, read) {
@@ -229,7 +235,7 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt':
-        this.deletes.push(ctx.line);
+        this.deletes.push({ line: ctx.line, table: deleteName(body) });
         if (!filtersRows(body, this.variables))
           this.add('delete-all', ctx.line);
         return;
@@ -272,6 +278,8 @@ class Classifier {
       }
       case 'RenameStmt':
       case 'AlterObjectSchemaStmt':
+        if (routineRename(body) !== undefined)
+          this.renames.push(routineRename(body));
         if (movesRunner(body))
           this.add(`unknown (${type} of a SQL runner)`, ctx.line);
         return;
@@ -456,6 +464,14 @@ class Classifier {
     const functions = tree.plpgsql_funcs ?? [];
     if (functions.length !== 1)
       return this.add('unreadable-body (no PL/pgSQL routine)', line);
+    // An ALIAS declaration names a variable without a datum of its own.
+    let aliases;
+    try {
+      aliases = aliasNames(body);
+    } catch (error) {
+      if (!(error instanceof SqlScanError)) throw error;
+    }
+    if (!aliases) return this.add('unreadable-body (alias declaration)', line);
     // The parser drops record initializers: read them from the declarations,
     // which must be exactly the record variables the parser found.
     // A FOR loop over a bound cursor declares its record itself.
@@ -495,7 +511,7 @@ class Classifier {
         if (initializer !== null)
           this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
     }
-    this.withVariables(labels, () =>
+    this.withVariables([...labels, ...aliases], () =>
       this.plWalk(functions[0], line, line, depth)
     );
   }
@@ -559,12 +575,15 @@ function shape(node) {
 }
 
 /**
- * Returns [{ kind, line }] for each statement in `source` that is destructive
- * or of a kind the guard does not admit. Throws SqlScanError when the SQL
- * cannot be read as PostgreSQL and the Supabase CLI would read it.
+ * Reads one migration file: { findings, deletes, cascades, renames }, where
+ * findings are [{ kind, line }] for each statement in `source` that is
+ * destructive or of a kind the guard does not admit, and the rest feed
+ * jointFindings. Throws SqlScanError when the SQL cannot be read as
+ * PostgreSQL and the Supabase CLI would read it.
  */
-export function classifyMigrationSql(source) {
-  if (!source.trim()) return [];
+export function inspectMigrationSql(source) {
+  if (!source.trim())
+    return { findings: [], deletes: [], cascades: [], renames: [] };
   const whole = readSql(source);
   const pieces = splitLikeSupabase(source);
   const classifier = new Classifier();
@@ -595,11 +614,23 @@ export function classifyMigrationSql(source) {
     throw new SqlScanError(
       'the Supabase CLI splits this file into statements other than those PostgreSQL reads'
     );
-  if (classifier.cascades.length > 0)
-    for (const line of classifier.deletes)
-      classifier.add(
-        'delete-cascade (DELETE where a cascading foreign key is added to a table)',
-        line
-      );
-  return classifier.findings.sort((a, b) => a.line - b.line);
+  const { findings, deletes, cascades, renames } = classifier;
+  return { findings, deletes, cascades, renames };
 }
+
+/**
+ * The findings of pending migrations read together: for each of
+ * `inspections` (see inspectMigrationSql), its own and joint findings.
+ */
+export const pendingFindings = (inspections) =>
+  jointFindings(inspections).map((joint, i) =>
+    [...inspections[i].findings, ...joint].sort((a, b) => a.line - b.line)
+  );
+
+/**
+ * Returns [{ kind, line }] for each statement in `source`, read as the only
+ * pending migration, that is destructive or of a kind the guard does not
+ * admit. Throws SqlScanError as inspectMigrationSql does.
+ */
+export const classifyMigrationSql = (source) =>
+  pendingFindings([inspectMigrationSql(source)])[0];

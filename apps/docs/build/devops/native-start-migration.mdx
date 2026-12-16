@@ -359,9 +359,10 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   additive, including routine bodies, `DO` blocks and constant dynamic SQL
   ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)).
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
-  `DELETE` without a filter on the table's own columns, `DELETE` in a
-  migration that adds a cascading foreign key to a table, column type
-  changes, `CASCADE` drops of any kind, changes to `cron` job tables,
+  `DELETE` without a filter on the table's own columns, `DELETE` while any
+  pending migration adds a cascading foreign key or attaches a partition,
+  `DELETE` from a table whose name a pending migration gives a routine,
+  column type changes, `CASCADE` drops of any kind, changes to `cron` job tables,
   extensions outside its allowlist, renames or moves of SQL-running functions
   and schemas, statements outside its allowlist, `EXECUTE` of computed
   strings (a constant may be cast only to `pg_catalog.text`), code strings

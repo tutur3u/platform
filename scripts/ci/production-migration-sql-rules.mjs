@@ -15,13 +15,17 @@ export const names = (list) => exact(list).map((name) => name.toLowerCase());
 
 // A constant, also under a cast to pg_catalog.text. A cast to another type
 // may change the string: varchar(n), char(n) and name truncate it, and an
-// unqualified `text` can name a domain over one of them.
+// unqualified `text`, or one quoted name such as "pg_catalog.text", can name
+// a domain over one of them.
 export const constant = (node) => {
   const cast = node?.TypeCast;
   if (!cast) return node?.A_Const;
   const type = cast.typeName;
+  const [schema, name, ...rest] = exact(type?.names);
   const plain =
-    exact(type?.names).join('.') === 'pg_catalog.text' &&
+    schema === 'pg_catalog' &&
+    name === 'text' &&
+    rest.length === 0 &&
     !type.typmods &&
     !type.arrayBounds;
   return plain ? cast.arg?.A_Const : undefined;
@@ -29,7 +33,8 @@ export const constant = (node) => {
 export const stringConst = (node) => constant(node)?.sval?.sval;
 
 // A search_path that names a schema of SQL or job runners, or that the
-// guard cannot read.
+// guard cannot read. `$user` names the current role's schema, which a role
+// change can make a runner schema.
 export function runnerPath(value) {
   if (value === undefined) return true;
   return value
@@ -40,7 +45,7 @@ export function runnerPath(value) {
         .replace(/^"(.*)"$/su, '$1')
         .toLowerCase()
     )
-    .some((schema) => RUNNER_SCHEMAS.has(schema));
+    .some((schema) => schema === '$user' || RUNNER_SCHEMAS.has(schema));
 }
 
 export const isSqlRunner = (name, schema) =>
@@ -73,6 +78,10 @@ export function movesRunner(body) {
   );
 }
 
+// The new name of a routine that RENAME renames, else undefined.
+export const routineRename = (body) =>
+  ROUTINES.has(body.renameType) ? body.newname : undefined;
+
 // Column references of `node`, each with whether it lies outside subqueries.
 function columns(node, outer = true, found = []) {
   if (Array.isArray(node)) for (const item of node) columns(item, outer, found);
@@ -102,26 +111,31 @@ function rangeNames(node, found = new Set()) {
       if (IMPLICIT_RANGES.has(key)) found.add('*');
       if (key === 'RangeVar')
         found.add(value.alias?.aliasname ?? value.relname);
-      else if (key === 'alias') found.add(value?.aliasname);
+      else if (key === 'alias' || key === 'join_using_alias')
+        found.add(value?.aliasname);
       rangeNames(value, found);
     }
   return found;
 }
 
-// True when every OR branch of a DELETE's condition reads a column of the
-// table it deletes from, or the condition is the literal false. A branch
-// that reads none keeps every row or none, and DELETE then empties the table
-// as TRUNCATE does. Outside subqueries a column counts when qualified by
-// the table's name, or unqualified when no USING list brings other columns
-// into scope. Inside one it counts when qualified by the table's name and
-// no range in the condition reuses that name. Names compare as PostgreSQL
-// folded them. In a routine, `variables` holds the routine, parameter,
-// variable and block names that can qualify a value instead of a column.
+// True when a DELETE's condition reads a column of the table it deletes
+// from in each OR branch, and in one conjunct of each AND, or the condition
+// is the literal false. A branch that reads none keeps every row or none,
+// and DELETE then empties the table as TRUNCATE does. Outside subqueries a
+// column counts when qualified by the table's name, or unqualified when no
+// USING list brings other columns into scope. Inside one it counts when
+// qualified by the table's name and no range in the condition reuses that
+// name. Names compare as PostgreSQL folded them. In a routine, `variables`
+// holds the routine, parameter, variable, alias and block names that can
+// qualify a value instead of a column.
+export const deleteName = (body) =>
+  body.relation?.alias?.aliasname ?? body.relation?.relname;
+
 export function filtersRows(body, variables = new Set()) {
   const where = body.whereClause;
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval) return true;
   if (!where) return false;
-  const table = body.relation?.alias?.aliasname ?? body.relation?.relname;
+  const table = deleteName(body);
   if (variables.has(table)) return false;
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
@@ -129,23 +143,51 @@ export function filtersRows(body, variables = new Set()) {
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  const branches =
-    where.BoolExpr?.boolop === 'OR_EXPR' ? where.BoolExpr.args : [where];
-  return branches.every((branch) => columns(branch).some(own));
+  const reads = (node) => {
+    const { boolop, args } = node.BoolExpr ?? {};
+    if (boolop === 'OR_EXPR') return args.every(reads);
+    if (boolop === 'AND_EXPR') return args.some(reads);
+    return columns(node).some(own);
+  };
+  return reads(where);
 }
 
-// True when `node` adds a foreign key whose delete action deletes rows or
-// sets their columns.
-export function addsCascadingKey(node) {
+// True when ALTER TABLE commands `cmds` add a foreign key whose delete action
+// deletes rows or sets their columns, or attach a partition, which takes the
+// foreign keys of its new parent.
+export function addsCascadingKey(cmds) {
   let found = false;
-  JSON.stringify(node ?? null, (key, value) => {
+  JSON.stringify(cmds ?? null, (key, value) => {
     if (
-      key === 'Constraint' &&
-      value?.contype === 'CONSTR_FOREIGN' &&
-      ['c', 'n', 'd'].includes(value.fk_del_action)
+      (key === 'Constraint' &&
+        value?.contype === 'CONSTR_FOREIGN' &&
+        ['c', 'n', 'd'].includes(value.fk_del_action)) ||
+      (key === 'AlterTableCmd' && value?.subtype === 'AT_AttachPartition')
     )
       found = true;
     return value;
   });
   return found;
+}
+
+const CASCADING_DELETE =
+  'delete-cascade (DELETE where a cascading foreign key is added to a table)';
+
+// Findings that the statements of several migration files make together,
+// as lists for each of `inspections` (see inspectMigrationSql). A foreign key
+// added in one file turns a DELETE in any of them into deletes of other
+// tables; a routine renamed to a table's name turns that name in its body
+// from the table into a qualifier of its parameters.
+export function jointFindings(inspections) {
+  const cascades = inspections.some(({ cascades }) => cascades.length > 0);
+  const renamed = new Set(inspections.flatMap(({ renames }) => renames));
+  return inspections.map(({ deletes }) => {
+    const found = [];
+    for (const { line, table } of deletes) {
+      if (cascades) found.push({ kind: CASCADING_DELETE, line });
+      if (renamed.has(table))
+        found.push({ kind: 'delete-all (routine renamed to the table)', line });
+    }
+    return found;
+  });
 }

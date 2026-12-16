@@ -279,6 +279,16 @@ function declarations(body, tokens) {
   return found;
 }
 
+// The names of the declarations in `body` when one is an ALIAS, else none;
+// null when the declarations cannot be read. Text without the keyword's
+// letters declares no ALIAS and is not scanned.
+export function aliasNames(body) {
+  if (!/alias/iu.test(body)) return [];
+  const tokens = scan(body).filter((token) => !isComment(token));
+  if (!tokens.some((token) => token.text.toLowerCase() === 'alias')) return [];
+  return declarations(body, tokens)?.map(({ name }) => name) ?? null;
+}
+
 // The parser has no catalog, so it cannot see the fields of a variable
 // declared with a table's row type and rejects assignments to them. Declaring
 // that variable as `record`, whose fields resolve at run time, changes no
