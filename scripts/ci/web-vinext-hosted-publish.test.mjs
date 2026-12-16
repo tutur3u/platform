@@ -60,12 +60,17 @@ test('wrong production SHA fails before downloading an artifact', () => {
 test('the write pin check rejects a newer ref without passing either credential', () => {
   assert.throws(
     () =>
-      assertProductionGitRef(SHA, (_, args, { env }) => {
-        assert.deepEqual(args.slice(-1), ['refs/heads/production']);
-        assert.equal(env.GH_TOKEN, undefined);
-        assert.equal(env.CLOUDFLARE_API_TOKEN, undefined);
-        return `${BEFORE}\trefs/heads/production\n`;
-      }),
+      assertProductionGitRef(
+        SHA,
+        (_, args, { env }) => {
+          assert.deepEqual(args.slice(-1), ['refs/heads/production']);
+          assert.equal(env.GH_TOKEN, undefined);
+          assert.equal(env.CLOUDFLARE_API_TOKEN, undefined);
+          return `${BEFORE}\trefs/heads/production\n`;
+        },
+        'production',
+        { env: {} }
+      ),
     /Production ref changed before write/u
   );
 });
@@ -441,7 +446,8 @@ test('the independent write fence allows the main tip', () => {
       assert.deepEqual(args.slice(-1), ['refs/heads/main']);
       return `${SHA}\trefs/heads/main\n`;
     },
-    'main'
+    'main',
+    { env: {} }
   );
 });
 

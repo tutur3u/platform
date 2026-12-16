@@ -278,18 +278,33 @@ test('assertProductionGitRef accepts main ancestors and rejects off-main or rewr
   runGit(workDir, 'checkout', '-qb', 'side', c1);
   const offMain = commit('off-main');
   const remoteUrl = `file://${remoteDir}`;
+  const pinEnv = {
+    GITHUB_ACTIONS: 'true',
+    RUNNER_TEMP: root,
+    GITHUB_RUN_ID: '1',
+    GITHUB_RUN_ATTEMPT: '1',
+  };
 
   assert.deepEqual(
-    assertProductionGitRef(c1, undefined, 'main', { remote: remoteUrl }),
+    assertProductionGitRef(c1, undefined, 'main', {
+      remote: remoteUrl,
+      env: pinEnv,
+    }),
     { sha: c1, mainHead: c3 }
   );
   assert.deepEqual(
-    assertProductionGitRef(c3, undefined, 'main', { remote: remoteUrl }),
+    assertProductionGitRef(c3, undefined, 'main', {
+      remote: remoteUrl,
+      env: pinEnv,
+    }),
     { sha: c3, mainHead: c3 }
   );
   assert.throws(
     () =>
-      assertProductionGitRef(offMain, undefined, 'main', { remote: remoteUrl }),
+      assertProductionGitRef(offMain, undefined, 'main', {
+        remote: remoteUrl,
+        env: pinEnv,
+      }),
     /not reachable from refs\/heads\/main/u
   );
 
@@ -300,6 +315,7 @@ test('assertProductionGitRef accepts main ancestors and rejects off-main or rewr
       assertProductionGitRef(c1, undefined, 'main', {
         remote: remoteUrl,
         previousMainHead: c3,
+        env: pinEnv,
       }),
     /Main was rewritten after dispatch/u
   );
@@ -310,6 +326,7 @@ test('assertProductionGitRef accepts main ancestors and rejects off-main or rewr
     () =>
       assertProductionGitRef(c1, undefined, 'production', {
         remote: remoteUrl,
+        env: pinEnv,
       }),
     /Production ref changed before write/u
   );

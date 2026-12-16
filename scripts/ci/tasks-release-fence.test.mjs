@@ -249,7 +249,24 @@ for (const advanced of [false, true]) {
   });
 }
 
-test('Tasks forward effects require a clean lease child and the exact main ref', () => {
+test('Tasks forward effects require a clean lease child and the exact main ref', (t) => {
+  const pinEnvKeys = [
+    'GITHUB_ACTIONS',
+    'RUNNER_TEMP',
+    'GITHUB_RUN_ID',
+    'GITHUB_RUN_ATTEMPT',
+  ];
+  const savedPinEnv = Object.fromEntries(
+    pinEnvKeys.map((key) => [key, process.env[key]])
+  );
+  t.after(() => {
+    for (const key of pinEnvKeys) {
+      if (savedPinEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = savedPinEnv[key];
+    }
+  });
+  for (const key of pinEnvKeys) delete process.env[key];
+
   const calls = [];
   let current = source;
   let denied = false;
