@@ -650,18 +650,13 @@ test('an exemption record holds planner publication but not the manual path', (t
   };
   const root = fixture(t, policy);
   const config = join(root, 'tuturuuu.ci.ts');
+  const exempt =
+    '{"calendar":{"reason":"needs a private smoke first","owner":"prod-owner","approvedOn":"2026-11-25","source":"none"}}';
   writeFileSync(
     config,
     readFileSync(config, 'utf8').replace(
       'export const productionPublicationExemptions = {};',
-      `export const productionPublicationExemptions = ${JSON.stringify({
-        calendar: {
-          reason: 'needs a private smoke first',
-          owner: 'prod-owner',
-          approvedOn: '2026-11-25',
-          source: 'none',
-        },
-      })};`
+      `export const productionPublicationExemptions = ${exempt};`
     )
   );
   const [pushExempt, dispatchExempt] = planEvents(
@@ -669,13 +664,13 @@ test('an exemption record holds planner publication but not the manual path', (t
     ['calendar-cloudflare.yaml'],
     ['push', 'workflow_dispatch']
   );
-  for (const [eventName, [decision]] of [
+  for (const [ev, [d]] of [
     ['push', pushExempt],
     ['workflow_dispatch', dispatchExempt],
   ]) {
-    assert.equal(decision.shouldRun, false, eventName);
-    assert.equal(decision.held, true, eventName);
-    assert.match(decision.reason, /held from automatic publication/);
+    assert.equal(d.shouldRun, false, ev);
+    assert.equal(d.held, true, ev);
+    assert.match(d.reason, /held from automatic publication/);
   }
   const automatic = runPolicy(
     root,
@@ -684,7 +679,6 @@ test('an exemption record holds planner publication but not the manual path', (t
   );
   assert.equal(automatic.output, 'allowed=false\n');
   assert.match(automatic.summary, /needs a private smoke first/);
-  // The reviewed manual dispatch reads the source policy alone.
   assert.equal(
     runPolicy(root, 'calendar-cloudflare.yaml').output,
     'allowed=true\n'
@@ -693,9 +687,10 @@ test('an exemption record holds planner publication but not the manual path', (t
 
 test('every planner caller asks the policy for automatic admission', () => {
   for (const app of ['calendar', 'mail', 'apps']) {
-    const run = readWorkflow(`${app}-cloudflare.yaml`).jobs[
+    const job = readWorkflow(`${app}-cloudflare.yaml`).jobs[
       'production-policy'
-    ].steps.find(({ id }) => id === 'policy').run;
+    ];
+    const { run } = job.steps.find(({ id }) => id === 'policy');
     assert.match(run, new RegExp(`${app}-cloudflare\\.yaml .* --automatic$`));
   }
 });
