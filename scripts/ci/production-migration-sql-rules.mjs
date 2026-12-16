@@ -243,30 +243,6 @@ function anyOf(scope, checks) {
   return best !== undefined;
 }
 
-// Adds every relation `node` reads to the unseen relations, except the
-// table the DELETE deletes from named with the same schema: with no rows
-// there, it deletes none.
-function relationsUnder(node, scope) {
-  const { schemaname, relname } = scope.target ?? {};
-  JSON.stringify(node ?? null, (key, value) => {
-    const target =
-      schemaname &&
-      value?.schemaname === schemaname &&
-      value?.relname === relname;
-    if (key === 'RangeVar' && !target) scope.unseen.push(value.relname);
-    return value;
-  });
-}
-
-// Whether one of `checks`, on the operands of `node`, passes. Which operand
-// decides the value is unknown, so every relation any of them reads stays
-// unseen.
-function anyOperand(scope, node, checks) {
-  const passes = anyOf(scope, checks);
-  relationsUnder(node, scope);
-  return passes;
-}
-
 // Whether all of `checks` pass, keeping the unseen relations of all.
 function allOf(checks) {
   let passes = true;
@@ -300,12 +276,12 @@ function readsQuery(select, scope, polarity, extra = []) {
   // return a grand total row decides it whatever its conditions read.
   if (polarity === UNKNOWN && totals(select)) return false;
   const joins = joinConditions(select.fromClause, strict);
-  // Relations whose rows decide the condition as they are, such as none:
-  // those of the values the query compares, and those of its FROM list
-  // where the condition holds when it returns no rows (see also widening).
-  if (extra.length > 0)
-    relationsUnder([valueClauses(select), select.valuesLists], scope);
-  if (strict) relationsUnder(select.fromClause, scope);
+  // Relations whose rows such a condition depends on as they are.
+  if (strict)
+    JSON.stringify(select.fromClause ?? null, (key, value) => {
+      if (key === 'RangeVar') scope.unseen.push(value.relname);
+      return value;
+    });
   const own =
     !strict && totals(select)
       ? []
@@ -390,7 +366,7 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // A query outside a SubLink, such as that of JSON_ARRAY(SELECT ...).
   if (node.SelectStmt)
     return readsQuery(node.SelectStmt, scope, UNKNOWN, [values]);
-  return anyOperand(scope, node, each(Object.values(node), UNKNOWN));
+  return anyOf(scope, each(Object.values(node), UNKNOWN));
 }
 
 // FROM items whose range name PostgreSQL derives from their content.
@@ -430,13 +406,11 @@ export const deleteName = (body) =>
   body.relation?.alias?.aliasname ?? body.relation?.relname;
 
 //
-// `unseen` lists the relations whose rows can widen the condition: those a
-// query reads where the condition holds when it returns no rows or a grand
-// total row, those that compute values the condition compares, and those of
-// operands whose part in it is unknown. An empty one there can match every
-// row. `calls`
-// lists the names such a query may call as functions of a row.
-export function deleteFilter(body, variables = new Set()) {
+// `unseen` lists the relations a query reads where the condition holds when
+// that query returns no rows: an empty one there matches every row. `calls`
+// lists the names such a query may call as functions of a row. `named` and
+// `called` are those of the whole statement (see statementReads).
+export function deleteFilter(body, variables = new Set(), withs = []) {
   const where = body.whereClause;
   const unseen = [];
   const calls = [];
@@ -451,38 +425,35 @@ export function deleteFilter(body, variables = new Set()) {
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  const scope = { own, unseen, calls, target: body.relation };
-  const filters = reads(where, scope);
-  widening([where, body.usingClause, body.withClause], scope);
-  return { filters, unseen, calls };
+  const filters = reads(where, { own, unseen, calls });
+  return { filters, unseen, calls, ...statementReads(body, withs) };
 }
 
-// Subquery kinds whose result follows whether the query returns rows, which
-// reads decides by polarity.
-const ROW_LINKS = new Set(['EXISTS_SUBLINK', 'ANY_SUBLINK', 'ALL_SUBLINK']);
-
-// Adds to the unseen relations those under parts of `node` that yield a row
-// or value however few rows the relations hold: scalar and ARRAY subqueries,
-// queries of JSON_ARRAY, queries that may return a grand total row (see
-// totals) and outer joins.
-function widening(node, scope) {
-  if (Array.isArray(node)) {
-    for (const item of node) widening(item, scope);
-    return;
-  }
-  if (!node || typeof node !== 'object') return;
-  const link = node.SubLink?.subLinkType;
-  if (
-    (link && !ROW_LINKS.has(link)) ||
-    node.JsonArrayQueryConstructor ||
-    (node.JoinExpr && node.JoinExpr.jointype !== 'JOIN_INNER')
-  )
-    return relationsUnder(node, scope);
-  for (const [key, value] of Object.entries(node)) {
-    const query = key === 'SelectStmt' || key === 'larg' || key === 'rarg';
-    if (query && totals(value)) relationsUnder(value.fromClause, scope);
-    widening(value, scope);
-  }
+// The relations (`named`) the DELETE statement and the WITH clauses `withs`
+// around it name, and the routines (`called`) they may call, besides its
+// target table and unqualified names of CTEs in `withs`. PostgreSQL refuses
+// a CTE name a part of the statement cannot see rather than read a table of
+// that name.
+function statementReads(body, withs = []) {
+  const ctes = new Set(
+    withs.flatMap((clause) =>
+      (clause.ctes ?? []).map((cte) => cte.CommonTableExpr?.ctename)
+    )
+  );
+  const { schemaname, relname } = body.relation ?? {};
+  const parts = [{ ...body, relation: null }, withs];
+  const named = [];
+  const called = attributes(parts);
+  JSON.stringify(parts, (key, value) => {
+    if (key === 'FuncCall') called.push(value.funcname?.at(-1)?.String?.sval);
+    // A RangeVar, tagged or held in a typed field such as `relation`.
+    if (typeof value?.relname !== 'string') return value;
+    const cte = !value.schemaname && ctes.has(value.relname);
+    const target = value.schemaname === schemaname && value.relname === relname;
+    if (!cte && !target) named.push(value.relname);
+    return value;
+  });
+  return { named, called };
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
@@ -513,7 +484,9 @@ const CASCADING_DELETE =
 // from the table into a qualifier of its parameters. A view or renamed
 // relation can turn a DELETE from it into one of every row of a table, and
 // a relation made by a pending migration holds rows the guard cannot see,
-// such as none, which a DELETE condition can test.
+// such as none, which a DELETE condition can test. A DELETE in one file that
+// names a relation or calls a routine another file makes is refused
+// outright: how those rows decide which it deletes is not read.
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -521,10 +494,19 @@ export function jointFindings(inspections) {
   const views = all('views');
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
-  return inspections.map(({ deletes }) => {
+  // What the other files make, which a DELETE must not name at all.
+  const others = (field, i) =>
+    new Set(inspections.flatMap((item, j) => (j === i ? [] : item[field])));
+  return inspections.map(({ deletes }, i) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
-    for (const { line, table, relation, unseen, calls } of deletes) {
+    const theirs = others('relations', i);
+    const theirRoutines = new Set([
+      ...others('routines', i),
+      ...others('renames', i),
+    ]);
+    for (const { line, table, relation, unseen, calls, ...rest } of deletes) {
+      const { named = [], called = [] } = rest;
       if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
         add('delete-all (routine renamed to the table)', line);
@@ -533,12 +515,18 @@ export function jointFindings(inspections) {
           'delete-all (DELETE through a view a pending migration makes)',
           line
         );
-      if (calls.some((name) => routines.has(name)))
+      if (
+        calls.some((name) => routines.has(name)) ||
+        called.some((name) => theirRoutines.has(name))
+      )
         add(
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      if (unseen.some((name) => created.has(name)))
+      if (
+        unseen.some((name) => created.has(name)) ||
+        named.some((name) => theirs.has(name))
+      )
         add(
           'delete-all (DELETE filtered by a relation a pending migration makes)',
           line

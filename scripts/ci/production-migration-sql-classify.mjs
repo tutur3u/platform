@@ -126,7 +126,8 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table, relation, unseen, calls }), lines of
+  // DELETE statements ({ line, table, relation, unseen, calls, named,
+  // called }; see deleteFilter), lines of
   // ALTER TABLE statements that add a cascading foreign key (see
   // addsCascadingKey), new names of renamed routines, names of views made or
   // relations renamed, names of every relation made or renamed (CTEs and
@@ -194,7 +195,8 @@ class Classifier {
   // `ctx.text` is the statement, starting at UTF-8 byte `ctx.base` of the
   // text node locations count from. `ctx.stmt` is the innermost statement
   // kind; `ctx.view` is set in a view definition and `ctx.atomic` in a
-  // BEGIN ATOMIC body.
+  // BEGIN ATOMIC body. `ctx.withs` holds the WITH clauses of the statements
+  // that enclose it.
   walk(node, ctx) {
     if (Array.isArray(node)) {
       for (const item of node) this.walk(item, ctx);
@@ -205,6 +207,8 @@ class Classifier {
       let inner = ctx;
       if (/^[A-Z]\w*Stmt$/u.test(key) && value && typeof value === 'object') {
         inner = { ...ctx, stmt: key, view: ctx.view || key === 'ViewStmt' };
+        if (value.withClause)
+          inner.withs = [...(ctx.withs ?? []), value.withClause];
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
@@ -266,13 +270,16 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt': {
-        const { filters, unseen, calls } = deleteFilter(body, this.variables);
+        const { filters, ...reads } = deleteFilter(
+          body,
+          this.variables,
+          ctx.withs
+        );
         this.deletes.push({
           line: ctx.line,
           table: deleteName(body),
           relation: body.relation?.relname,
-          unseen,
-          calls,
+          ...reads,
         });
         if (!filters) this.add('delete-all', ctx.line);
         return;
