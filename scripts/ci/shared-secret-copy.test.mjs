@@ -1,5 +1,5 @@
 // Static contract for .github/workflows/shared-secret-copy.yaml: dispatch on
-// the production branch only, one job per source environment, a read-only token, existing
+// main only, one job per source environment, a read-only token, existing
 // action pins, and the copied value only in one variable and on stdin.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -66,15 +66,18 @@ for (const [name, spec] of Object.entries(JOBS)) {
   const secretStep = steps.at(-1);
   const script = secretStep.run;
 
-  test(`${name}: production branch only, its environment, no job-wide credentials`, () => {
+  test(`${name}: main dispatch only, its environment, no job-wide credentials`, () => {
     assert.equal(
       job.if,
-      `github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/production' && ${spec.when}`
+      `github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && ${spec.when}`
     );
     assert.equal(job.environment, spec.environment);
     assert.equal(job.permissions, undefined);
     assert.equal(job.env, undefined);
-    assert.equal(steps[0].run, 'test "$GITHUB_REF" = refs/heads/production');
+    assert.equal(
+      steps[0].run,
+      'test "$GITHUB_REF" = refs/heads/main && test "$GITHUB_EVENT_NAME" = workflow_dispatch'
+    );
     const checkout = steps.find((step) =>
       step.uses?.startsWith('actions/checkout')
     );

@@ -16,11 +16,11 @@ const protectedProductionJobs = new Map([
   ],
   [
     'shared-secret-copy.yaml:copy-repo-secret',
-    `${repository} && ${productionRef} && inputs.secret != 'MEET_REALTIME_TOKEN_SECRET'`,
+    `${repository} && ${dispatch} && ${mainRef} && inputs.secret != 'MEET_REALTIME_TOKEN_SECRET'`,
   ],
   [
     'shared-secret-copy.yaml:copy-meet',
-    `${repository} && ${productionRef} && inputs.secret == 'MEET_REALTIME_TOKEN_SECRET'`,
+    `${repository} && ${dispatch} && ${mainRef} && inputs.secret == 'MEET_REALTIME_TOKEN_SECRET'`,
   ],
   ['shared-secret-write.yaml:write', `${repository} && ${mainRef}`],
   ['supabase-family-key.yaml:manage', `${repository} && ${mainRef}`],

@@ -95,7 +95,23 @@ test('protected runner admission rejects changes to the reviewed job, repository
       id,
       {
         ...job,
-        if: job.if.replace('refs/heads/production', 'refs/heads/topic'),
+        if: job.if.replace('refs/heads/main', 'refs/heads/topic'),
+      },
+    ],
+    [
+      file,
+      id,
+      {
+        ...job,
+        if: job.if.replace('refs/heads/main', 'refs/heads/production'),
+      },
+    ],
+    [
+      file,
+      id,
+      {
+        ...job,
+        if: job.if.replace("github.event_name == 'workflow_dispatch' && ", ''),
       },
     ],
     [file, id, { ...job, if: job.if + ' || true' }],
