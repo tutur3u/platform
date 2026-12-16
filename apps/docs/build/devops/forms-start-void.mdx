@@ -1,16 +1,16 @@
 ---
 title: "Forms on Start + Void"
-description: "Forms Worker identity, acceptance commands, smoke checks and Vercel rollback packet."
-updatedAt: "2026-11-09"
+description: "Forms Worker identity, acceptance commands, smoke checks and Cloudflare rollback."
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
 Forms (`apps/forms`) runs on TanStack Start, Vite+ and Void with the shared
-Start bridge. The native Worker owns `forms.tuturuuu.com`; its configuration
-declares no routes, so the release operator attaches the host. Production
-publication remains held until exact-head CI, sealed emitted-Worker acceptance,
-staging acceptance and rollback capture pass. Vercel remains available as the
-rollback target through cutover.
+Start bridge. The native Worker `tuturuuu-forms` serves `forms.tuturuuu.com`
+and the `/forms` mount on `tuturuuu.com`; its configuration declares no routes,
+so the release operator owns host attachment. `satellite-workers-production.yaml`
+republishes the production Worker from the exact main SHA, and the prior serving
+Worker version is the rollback target.
 
 ## Cutover packet
 
@@ -22,7 +22,7 @@ rollback target through cutover.
 | Bindings and vars | `ASSETS` (`dist/client`), `TUTURUUU_NOINDEX` (`0` production, `1` staging) |
 | Secret names | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `SUPABASE_SECRET_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 | Build | `VITE_FORMS_NATIVE_PROFILE=production bun run --cwd apps/forms build:cloudflare` |
-| Prior Vercel deployment | No immutable deployment ID is recorded in the repository. Rex must capture the active Forms Vercel deployment ID and URL before cutover. |
+| Rollback target | The serving Worker version that the satellite publisher records as `rollbackVersion` in its receipt |
 | Data | No database writes or migrations are part of this cutover. |
 
 ## Acceptance and smoke
@@ -54,8 +54,14 @@ does not authorize routing or provider changes.
 
 ## Rollback
 
-Before switching, Rex records the active Vercel deployment ID, immutable URL,
-and routing it serves. If smoke, authentication, error rate or latency regresses,
-restore the captured host routing to that Vercel deployment in one step; do not
-rebuild during rollback. Retain the Vercel deployment and routing until the
-native Worker completes its stable release window.
+The satellite publisher stages the new version at 0%, smokes it through the
+version override, and records the serving version as `rollbackVersion` in its
+receipt before promotion. If smoke, authentication, error rate or latency
+regresses, assign 100% back to that version in one step; do not rebuild during
+rollback:
+
+```bash
+wrangler versions deploy <rollbackVersion>@100% --name tuturuuu-forms --yes
+```
+
+Rolling back touches no database rows and no migrations.
