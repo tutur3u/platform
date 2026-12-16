@@ -396,3 +396,41 @@ for (const sql of [
     assert.equal(result.refusals.length, 1);
   });
 }
+
+for (const [sql, kinds] of [
+  [
+    "select cron.schedule('cleanup', '0 3 * * *', 'truncate public.audit;');",
+    ['truncate'],
+  ],
+  [
+    "create function g() returns void language plpgsql as $$ declare v_sql text := 'drop table t'; begin execute v_sql; end $$;",
+    ['drop-table'],
+  ],
+  [
+    "create function g() returns void language plpgsql as $$ begin execute function('drop table t'); end $$;",
+    ['drop-table'],
+  ],
+]) {
+  test(`job commands and executed strings are read as SQL: ${JSON.stringify(sql)}`, () => {
+    assertRefused(sql, kinds);
+  });
+}
+
+for (const sql of [
+  "select \"set_config\"('standard_conforming_strings', 'off', false);",
+  "select set_config/* */('x', 'off', false);",
+  'create aggregate sc(text, boolean) (sfunc = set_config, stype = text);',
+]) {
+  test(`indirect set_config refuses: ${JSON.stringify(sql)}`, () => {
+    assert.throws(() => findDestructive(sql), SqlScanError);
+  });
+}
+
+for (const sql of [
+  "create trigger tr after insert on t referencing new table as new_rows for each statement execute function notify('it''s ready');",
+  "select cron.schedule('job', '0 3 * * *', 'select public.cleanup()');",
+]) {
+  test(`trigger arguments and safe job commands are admitted: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(findDestructive(sql), []);
+  });
+}

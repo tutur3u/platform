@@ -23,7 +23,7 @@ const STRING_CONTINUATION =
   /[ \t\f\v]*(?:--[^\n]*)?\n(?:[ \t\n\f\v]|--[^\n]*\n)*'/y;
 // set_config must name its setting with one plain literal, so the lexer can
 // see that standard_conforming_strings keeps its default.
-const PLAIN_SETTING = /\s*'[A-Za-z0-9_.]*'\s*,/y;
+const PLAIN_SETTING = /\s*\(\s*'[A-Za-z0-9_.]*'\s*,/y;
 // TRUNCATE is destructive everywhere except as a privilege (GRANT, REVOKE,
 // privilege lists) or as a trigger event (BEFORE/AFTER ... OR TRUNCATE).
 const BENIGN_BEFORE_TRUNCATE = /(?:\b(?:grant|revoke|for|before|after|or)|,)$/i;
@@ -41,14 +41,23 @@ const DROP_IN_ACTION = new RegExp(
 );
 
 // A single-quoted literal is scanned as SQL when its statement is a DO block
-// (at the top level or after a PL/pgSQL block keyword or label) or an
-// EXECUTE other than a trigger's EXECUTE FUNCTION|PROCEDURE, or when it
-// follows AS in a routine definition.
+// (at the top level or after a PL/pgSQL block keyword or label), an EXECUTE,
+// a pg_cron job command, or a routine definition after AS. A trigger's
+// EXECUTE FUNCTION|PROCEDURE arguments are data.
 function isCodeString(head) {
   const statement = head.slice(head.lastIndexOf(';') + 1);
+  if (
+    /^\s*create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b/i.test(
+      statement
+    )
+  )
+    return false;
   return (
     /(?:^|\b(?:begin|atomic|then|else|loop)\b|>>)\s*do\b/i.test(statement) ||
-    /\bexecute\b(?!\s+(?:function|procedure)\b)/i.test(statement) ||
+    /\bexecute\b/i.test(statement) ||
+    /\bcron\s*\.\s*(?:schedule|schedule_in_database|alter_job)\b/i.test(
+      statement
+    ) ||
     (/\b(?:function|procedure)\b/i.test(statement) && /\bas\b/i.test(statement))
   );
 }
@@ -114,7 +123,7 @@ function quotedEnd(sql, i, escapes) {
 // the migration goes to a reviewed manual apply: DO blocks, tagged or nested
 // dollar quotes, U& escapes, and E'' strings with backslashes or continued
 // pieces. `nested` marks a body inside another literal.
-export function lexSql(source, nested = false) {
+export function lexSql(source, nested = false, allCode = false) {
   const sql = source.replace(/\r\n?/g, '\n');
   // Turning standard_conforming_strings off changes how quotes end. Unicode
   // identifiers, pg_settings and computed set_config names could hide it.
@@ -122,7 +131,7 @@ export function lexSql(source, nested = false) {
     throw new SqlScanError(
       'standard_conforming_strings, pg_settings or U&"..." is not supported'
     );
-  for (const call of sql.matchAll(/\bset_config\s*\(/gi)) {
+  for (const call of sql.matchAll(/\bset_config\b/gi)) {
     PLAIN_SETTING.lastIndex = call.index + call[0].length;
     if (!PLAIN_SETTING.test(sql))
       throw new SqlScanError('set_config needs a plain setting name');
@@ -185,7 +194,7 @@ export function lexSql(source, nested = false) {
         throw new SqlScanError(
           "E'' string with backslash escapes or continuation is not supported"
         );
-      if (char === "'" && isCodeString(head)) {
+      if (char === "'" && (allCode || isCodeString(head))) {
         // Code is scanned as written, so a body whose text differs from its
         // source (escapes, Unicode escapes, joined pieces) refuses.
         if (unicode || continued || (escapes && /\\[^\\']/.test(raw)))
@@ -238,7 +247,12 @@ function lineAt(text, index) {
 }
 
 export function findDestructive(source, firstLine = 1, nested = false) {
-  const { sql, text, bodies } = lexSql(source, nested);
+  let lexed = lexSql(source, nested);
+  // A body that runs EXECUTE may run any string it holds, such as a static
+  // statement kept in a variable, so every literal in it is read as SQL.
+  if (nested && /\bexecute\b/i.test(lexed.text))
+    lexed = lexSql(source, nested, true);
+  const { sql, text, bodies } = lexed;
   const findings = [];
   const add = (kind, index) =>
     findings.push({ kind, line: firstLine + lineAt(text, index) - 1 });
