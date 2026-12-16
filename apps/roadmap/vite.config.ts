@@ -14,7 +14,9 @@ export default defineConfig(({ command }) => {
       tailwindcss(),
       tanstackStart({
         router: { basepath: '/roadmap' },
-        serverFns: { base: '/roadmap/_serverFn' },
+        // Start prefixes this with the router basepath: the compiled URL is
+        // /roadmap/_serverFn, which the request boundary reserves.
+        serverFns: { base: '/_serverFn' },
       }),
       react(),
     ],

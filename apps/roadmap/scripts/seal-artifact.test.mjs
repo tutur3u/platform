@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  assertServerFunctionBase,
   openArtifactEntry,
   readRegularFile,
   sealArtifact,
@@ -121,6 +122,19 @@ test('growth during a descriptor read refuses the seal', (t) => {
     return count;
   });
   assert.throws(() => read(file), /grew|changed/);
+});
+
+test('emitted client modules call server functions on the reserved mount base', () => {
+  const emitted = (base) => [
+    { path: 'dist/client/assets/index.js', code: `let t=\`${base}\`+e;` },
+  ];
+  assert.equal(assertServerFunctionBase(emitted('/roadmap/_serverFn/')), true);
+  assert.equal(assertServerFunctionBase(emitted('/roadmap/api/stack')), false);
+  for (const base of ['/roadmap/roadmap/_serverFn/', '/_serverFn/'])
+    assert.throws(
+      () => assertServerFunctionBase(emitted(base)),
+      /Unexpected server-function base/
+    );
 });
 
 const linux = { skip: process.platform !== 'linux' };

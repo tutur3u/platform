@@ -8,6 +8,7 @@ import { assertEmittedMapping } from './asset-mapping.mjs';
 
 const MAX_FILES = 10000;
 const MAX_BYTES = 100 * 1024 * 1024;
+const SERVER_FUNCTION_BASE = '/roadmap/_serverFn/';
 const identityKeys = ['dev', 'ino', 'mode'];
 const snapshotKeys = [...identityKeys, 'nlink', 'size', 'mtimeNs', 'ctimeNs'];
 
@@ -54,6 +55,23 @@ export function readRegularFile(fd, remainingBytes = MAX_BYTES) {
     bytes: data.length,
     sha256: createHash('sha256').update(data).digest('hex'),
   };
+}
+
+/**
+ * Every emitted module that names a server-function URL must use the mount's
+ * reserved base. A base that repeats the mount resolves outside that reserved
+ * path, so its requests reach the page boundary instead.
+ */
+export function assertServerFunctionBase(modules) {
+  let found = false;
+  for (const { path, code } of modules) {
+    for (const [base] of code.matchAll(/(?:\/[\w-]+)*\/_serverFn\//gu)) {
+      if (base !== SERVER_FUNCTION_BASE)
+        throw new Error(`Unexpected server-function base ${base} in ${path}`);
+      found = true;
+    }
+  }
+  return found;
 }
 
 function descriptorPath(fd, name = '') {
@@ -159,6 +177,14 @@ function inspectArtifact(root, source, verify) {
       )
     )
       throw new Error('Source identity missing from emitted code');
+    assertServerFunctionBase(
+      files
+        .filter((file) => /^dist\/client\/.*\.[cm]?js$/u.test(file.path))
+        .map(({ path }) => ({
+          path,
+          code: contents.get(path).toString('utf8'),
+        }))
+    );
     for (const entry of ancestors) {
       if (entry.parent !== undefined)
         assertEntry(entry.parent, entry.name, entry.stat);
