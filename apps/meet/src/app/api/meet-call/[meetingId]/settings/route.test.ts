@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: {} as Record<string, unknown>,
+  signIn: vi.fn(),
   policy: vi.fn(),
   duration: vi.fn(async () => 36_000),
 }));
@@ -9,6 +10,21 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
   getHostMeetingDurationSeconds: mocks.duration,
 }));
 vi.mock('next/server', () => ({ connection: async () => {} }));
+vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({ cookies: async () => new Map() }));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: vi.fn(),
+}));
+vi.mock('@tuturuuu/storage-core/storage-download-error', () => ({
+  WorkspaceStorageError: class extends Error {},
+}));
+vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
+  AccountServiceError: class extends Error {},
+}));
+vi.mock('@tuturuuu/meet-core/features/call/lib/guest-access', () => ({
+  getMeetGuestCallAccess: vi.fn(),
+}));
+// The request goes through the real room route, its origin check included.
 vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
@@ -19,25 +35,7 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
       super(message);
     }
   },
-}));
-vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
-  roomRoute: async (
-    request: Request,
-    _meetingId: string,
-    run: (access: unknown) => Promise<unknown>
-  ) => {
-    if (
-      request.method !== 'GET' &&
-      request.headers.get('origin') !== new URL(request.url).origin
-    )
-      return new Response(null, { status: 403 });
-    try {
-      return Response.json(await run(mocks.access));
-    } catch (error) {
-      const { status, code } = error as { status?: number; code?: string };
-      return Response.json({ code }, { status: status ?? 500 });
-    }
-  },
+  getMeetCallAccess: mocks.signIn,
 }));
 vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
   MeetingRoomPolicyError: class extends Error {
@@ -56,11 +54,11 @@ import { GET, PATCH } from './route';
 const context = { params: Promise.resolve({ meetingId: 'meeting' }) };
 const url = 'https://meet.tuturuuu.com/api/meet-call/meeting/settings';
 const read = () => GET(new Request(url), context);
-const write = (body: unknown, origin = 'https://meet.tuturuuu.com') =>
+const write = (body: unknown) =>
   PATCH(
     new Request(url, {
       method: 'PATCH',
-      headers: { origin },
+      headers: { origin: 'https://meet.tuturuuu.com' },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
     context
@@ -68,6 +66,8 @@ const write = (body: unknown, origin = 'https://meet.tuturuuu.com') =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.signIn.mockImplementation(async () => mocks.access);
+  mocks.duration.mockResolvedValue(36_000);
   mocks.access = {
     isHost: true,
     scenarioRoom: false,
@@ -111,6 +111,16 @@ describe('reading', () => {
     );
   });
 
+  it('says when the meeting is an event room, and nothing about the event', async () => {
+    mocks.access.eventRoom = { host_ids: ['host'], co_host_ids: ['other'] };
+    expect(await (await read()).json()).toEqual({
+      ended: false,
+      eventRoom: true,
+      limits: { maxParticipants: 50, viewersByDefault: false },
+      settings: { shareNotes: false, skipLobby: true },
+    });
+  });
+
   it.each([
     ['settings', { limits: { viewersByDefault: false } }],
     ['limits', { settings: { shareNotes: false } }],
@@ -140,12 +150,27 @@ describe('who may use it', () => {
     expect((await write('{not json')).status).toBe(403);
   });
 
-  it('refuses a cross-site write', async () => {
-    expect(
-      (await write({ skipLobby: true }, 'https://evil.example')).status
-    ).toBe(403);
-    expect(mocks.policy).not.toHaveBeenCalled();
-  });
+  it.each([
+    ['another site', 'https://evil.example'],
+    ['a sibling app', 'https://tuturuuu.com'],
+    ['a page that hides its origin', 'null'],
+    ['no origin', undefined],
+  ])(
+    'refuses a write from %s before it knows who asks',
+    async (_who, origin) => {
+      const response = await PATCH(
+        new Request(url, {
+          method: 'PATCH',
+          headers: origin ? { origin } : {},
+          body: JSON.stringify({ skipLobby: true }),
+        }),
+        context
+      );
+      expect(response.status).toBe(403);
+      expect(mocks.signIn).not.toHaveBeenCalled();
+      expect(mocks.policy).not.toHaveBeenCalled();
+    }
+  );
 
   it('is absent in a dedicated scenario room', async () => {
     mocks.access.scenarioRoom = true;
@@ -184,6 +209,26 @@ describe('writing', () => {
     });
   });
 
+  it('leaves the meeting length of an event room to the event', async () => {
+    mocks.access.eventRoom = { host_ids: ['host'] };
+    expect((await write({ skipLobby: true })).status).toBe(200);
+    expect(mocks.duration).not.toHaveBeenCalled();
+    expect(mocks.policy.mock.calls[0]?.[0]).not.toHaveProperty(
+      'maxRoomDurationSeconds'
+    );
+  });
+
+  it('changes nothing when the meeting length cannot be looked up', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.duration.mockRejectedValue(
+      new MeetCallAccessError(503, 'Meeting entitlement lookup failed')
+    );
+    expect((await write({ skipLobby: true })).status).toBe(503);
+    expect(mocks.policy).not.toHaveBeenCalled();
+    // A change that admits nobody does not depend on it.
+    expect((await write({ saveChat: false })).status).toBe(200);
+  });
+
   it('looks up no meeting length when nobody can be admitted', async () => {
     await read();
     await write({ skipLobby: false, saveChat: false });
@@ -207,8 +252,8 @@ describe('writing', () => {
   it.each([
     [400, 400, 'MEET_SETTING_INVALID'],
     [403, 403, 'MEET_SETTING_REFUSED'],
-    [500, 503, undefined],
-    [401, 503, undefined],
+    [500, 503, 'room_unavailable'],
+    [401, 503, 'room_unavailable'],
   ])('maps a room %i to %i', async (room, status, code) => {
     mocks.policy.mockRejectedValue(new MeetingRoomPolicyError(room));
     const response = await write({ viewersByDefault: true });
