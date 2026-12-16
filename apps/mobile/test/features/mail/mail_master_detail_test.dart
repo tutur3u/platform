@@ -12,6 +12,7 @@ import 'package:mobile/features/mail/view/mail_page.dart';
 import 'package:mobile/features/mail/view/mail_primary_action_preference.dart';
 import 'package:mobile/features/mail/view/mail_reader.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
+import 'package:mobile/features/shell/cubit/shell_mini_nav_cubit.dart';
 import 'package:mobile/features/shell/cubit/shell_title_override_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -289,14 +290,17 @@ void main() {
     stubMailPreview(repository);
     final actions = ShellChromeActionsCubit();
     final titles = ShellTitleOverrideCubit();
+    final nav = ShellMiniNavCubit();
     addTearDown(actions.close);
     addTearDown(titles.close);
+    addTearDown(nav.close);
     await tester.pumpThemedHome(
       MailWorkspace(workspaceId: 'ws', repository: repository),
       wrap: (app) => MultiBlocProvider(
         providers: [
           BlocProvider.value(value: actions),
           BlocProvider.value(value: titles),
+          BlocProvider.value(value: nav),
         ],
         child: app,
       ),
@@ -314,7 +318,14 @@ void main() {
     expect(ids, isNot(contains('mail-search')));
     expect(find.byKey(const ValueKey('mail-inline-search')), findsOneWidget);
     expect(ids, isNot(contains('mail-compose')));
-    expect(find.byKey(const ValueKey('mail-sidebar-compose')), findsOneWidget);
+    // Compose leads the one shell sidebar instead of a second Mail column.
+    expect(find.byKey(const ValueKey('mail-folder-sidebar')), findsNothing);
+    final compose = nav.state
+        .resolveForLocation(Routes.mail)
+        ?.items
+        .where((item) => item.id == 'compose')
+        .single;
+    expect(compose?.primary, isTrue);
     expect(ids, isNot(contains('mail-primary-action')));
     expect(titles.state.resolveForLocation(Routes.mail), 'Mail');
     final back = actions.state.backForLocation(Routes.mail);
