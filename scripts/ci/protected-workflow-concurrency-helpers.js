@@ -71,7 +71,7 @@ const mainExceptions = {
   'mail-cloudflare.yaml':
     'Staging publication consumes the durable attempt ledger',
   'oxc-check.yaml':
-    'Each main SHA keeps its own non-cancelling validation run; mutation locks stay separate',
+    'Main pushes share one non-cancelling validation parent; mutation locks stay separate',
   'tanstack-route-manifest.yaml': 'TanStack runtime is paused',
   'abuse-guard-cloudflare.yaml':
     'Each main SHA keeps its own non-cancelling artifact run; publication pins that run',
@@ -82,10 +82,10 @@ const mainExceptions = {
   'vault-witness-cloudflare.yaml':
     'Each main SHA keeps its own non-cancelling artifact run; publication pins that run',
 };
-// These workflows do not cancel a main push, and each main SHA has its own
-// group. A shared "latest" group drops the previous pending run when
-// cancel-in-progress is false, so the proof tests require distinct groups.
-// Oxc keeps job-level mutation locks outside a shared group.
+// These workflows never cancel an active main push. Supabase Staging keeps a
+// group per main SHA. Oxc coalesces a pending main push in its non-cancelling
+// main-ci-oxc-check parent while its job-level validation groups stay per SHA
+// and its mutation locks stay outside both.
 const queuedMainBaselines = new Set([
   'oxc-check.yaml',
   'supabase-staging.yaml',
@@ -95,18 +95,46 @@ const boundedMainProducers = new Set();
 // false; incremental checks in main-supersession.json still diff from their
 // last green main run.
 const mainSupersedeAllowed = {};
-const mainSupersession = require('./main-supersession.json');
+// Every workflow in main-supersession.json diffs a main push from its last
+// green main run and coalesces first-attempt main pushes of itself under a
+// non-cancelling main-ci-<workflow> group. These also carry production
+// publication or repository mutation that never runs from a main push: it
+// needs the production ref, a release dispatch, a planner caller or a
+// job-level mutation lock. The pure-CI publication contract excludes them;
+// main-push-latest-wins.test.js asserts their own contract.
+const gatedMainSupersession = new Set([
+  'apps-cloudflare.yaml',
+  'calendar-cloudflare.yaml',
+  'colab-cloudflare.yaml',
+  'coordination-cloudflare.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'devbox-control-cloudflare.yaml',
+  'docs-app-cloudflare.yaml',
+  'lettin-cloudflare.yaml',
+  'mail-cloudflare.yaml',
+  'mastermind-cloudflare.yaml',
+  'oxc-check.yaml',
+  'parley-cloudflare.yaml',
+  'sheets-cloudflare.yaml',
+  'slides-cloudflare.yaml',
+  'wiki-cloudflare.yaml',
+  'worlds-cloudflare.yaml',
+]);
+const supersedingMainWorkflows = require('./main-supersession.json');
+const mainSupersession = supersedingMainWorkflows.filter(
+  (file) => !gatedMainSupersession.has(file)
+);
 // Fast release-evidence workflows in main-supersession.json retain per-SHA
 // non-cancelling groups so every main commit that finishes Test also receives
 // Security Checks and TypeScript Type Check runs (three-gate coexistence).
 const releaseEvidencePerSha = new Set([
-  'main-fast-checks.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
   'type-check.yaml',
 ]);
 const extraBoundedMainWorkflows = [
   'e2e-tests.yaml',
+  'external-internal-packages.yaml',
   'mobile-build-android.yaml',
   'mobile-build-linux.yaml',
 ];
@@ -299,6 +327,8 @@ const cloudflareDeployLocks = [
 ];
 
 module.exports = {
+  gatedMainSupersession,
+  supersedingMainWorkflows,
   mainSupersession,
   releaseEvidencePerSha,
   extraBoundedMainWorkflows,

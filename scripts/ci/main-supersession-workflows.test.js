@@ -10,6 +10,7 @@ const {
   context,
   events,
   extraBoundedMainWorkflows,
+  gatedMainSupersession,
   mainBoundedQueue,
   mainSupersession,
   pushesMain,
@@ -320,6 +321,10 @@ test('every bounded workflow owns a distinct main-ci-<workflow> concurrency grou
       assert.equal(events(workflow).pull_request?.paths, undefined);
       assert.equal(events(workflow).pull_request?.['paths-ignore'], undefined);
       assert.equal(events(workflow).merge_group?.paths, undefined);
+    } else if (file === 'main-fast-checks.yaml') {
+      // The scope job selects checks per push; every main push qualifies.
+      assert.equal(push.paths, undefined);
+      assert.equal(push['paths-ignore'], undefined);
     } else {
       assert.ok(
         Array.isArray(push.paths) && push.paths.length > 0,
@@ -435,7 +440,11 @@ test('every main-push workflow has exactly one documented disposition', () => {
     assert.ok(typeof reason === 'string' && reason.trim(), file);
   }
   assert.deepEqual(
-    [...mainSupersession, ...Object.keys(exemptions)].sort(),
+    [
+      ...mainSupersession,
+      ...gatedMainSupersession,
+      ...Object.keys(exemptions),
+    ].sort(),
     actual.sort()
   );
 });
@@ -501,7 +510,8 @@ test('Security Checks shares one cumulative base across all push scans', () => {
   }
 });
 
-// Pure CI checks in scripts/ci/main-supersession.json: main pushes share one
+// Pure CI checks in scripts/ci/main-supersession.json (gated publishers are
+// covered by main-push-latest-wins.test.js): main pushes share one
 // per-workflow non-cancelling group (at most one running and one pending run),
 // while production, generated release branches, reruns, dispatches and caller
 // invocations keep isolated runs. PR supersession remains active on pull_request.
@@ -629,9 +639,10 @@ test('main supersession lists no workflow with a publication path', () => {
   }
 });
 
-test('non-evidence E2E and mobile build workflows bound main pushes under main-ci-<slug>', () => {
+test('non-evidence E2E, package and mobile build workflows bound main pushes under main-ci-<slug>', () => {
   assert.deepEqual(extraBoundedMainWorkflows, [
     'e2e-tests.yaml',
+    'external-internal-packages.yaml',
     'mobile-build-android.yaml',
     'mobile-build-linux.yaml',
   ]);

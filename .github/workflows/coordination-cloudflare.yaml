@@ -44,11 +44,13 @@ on:
 permissions:
   contents: read
   deployments: read
-# Validation runs supersede per PR or branch; production and manual runs stay
-# unique. The literal prefix keeps workflow_call runs from one planner apart.
+# Validation runs supersede per PR or branch. A first-attempt main push of this
+# workflow joins main-ci-coordination-cloudflare without cancelling, so a newer push
+# replaces only a pending run. Production, rerun and manual runs stay unique.
+# The literal prefix keeps workflow_call runs from one planner apart.
 # Only the deploy job serializes production with a non-cancelling queue.
 concurrency:
-  group: coordination-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && endsWith(github.workflow_ref, '/coordination-cloudflare.yaml@refs/heads/main')) && 'main-ci-coordination-cloudflare' || format('coordination-cloudflare-{0}-{1}-{2}', github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest') }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
   cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   affected-gate:

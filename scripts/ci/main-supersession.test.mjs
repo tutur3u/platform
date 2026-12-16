@@ -80,7 +80,7 @@ test('only main pushes of listed workflows supersede', () => {
   assert.equal(
     supersedesOnMain(
       env({
-        GITHUB_WORKFLOW_REF: `${REPO}/.github/workflows/oxc-check.yaml@refs/heads/main`,
+        GITHUB_WORKFLOW_REF: `${REPO}/.github/workflows/public-schema-guard.yaml@refs/heads/main`,
       })
     ),
     false

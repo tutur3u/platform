@@ -348,7 +348,21 @@ test('all new third-party actions are immutable and callees cannot cancel their 
     'ci-admitted.yaml',
   ].map((file) => renderTemplate(workflows[file].concurrency.group, context));
   assert.equal(new Set([parent, ...groups]).size, groups.length + 1);
-  assert.ok(!Object.hasOwn(workflows['oxc-check.yaml'], 'concurrency'));
+  // Oxc's parent never cancels, and a called run takes its own group, so it
+  // can neither cancel nor replace the caller or another PR run.
+  const oxc = workflows['oxc-check.yaml'].concurrency;
+  assert.equal(oxc['cancel-in-progress'], false);
+  const called = (run_id) =>
+    renderTemplate(oxc.group, {
+      github: {
+        ...context.github,
+        sha: 'a'.repeat(40),
+        run_id,
+        workflow_ref: `tutur3u/platform/.github/workflows/pr-checks.yaml@refs/pull/42/merge`,
+      },
+    });
+  assert.equal([parent, ...groups].includes(called(7)), false);
+  assert.notEqual(called(7), called(8));
 });
 
 test('the inventory records all baseline PR entrypoints and the required-check mapping', () => {

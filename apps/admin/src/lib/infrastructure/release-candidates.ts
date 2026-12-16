@@ -22,6 +22,7 @@ export const DISPATCHED_WORKFLOW_FILES = [
   'codeql.yml',
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
+  'oxc-check.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
   'turbo-unit-tests.yaml',

@@ -833,9 +833,15 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   at most one running and one pending run per workflow (active runs always
   finish and a newer push replaces only the older pending run); fast
   release-evidence workflows (`security-checks.yaml`, `type-check.yaml`,
-  `main-fast-checks.yaml`, `required-account-mfa-contract.yaml`) keep per-SHA
+  `required-account-mfa-contract.yaml`) keep per-SHA
   non-cancelling groups so every commit that finishes Test also receives
-  Security Checks and TypeScript Type Check runs. `codeql.yml` keeps `push` on
+  Security Checks and TypeScript Type Check runs. App workflows that also
+  publish (production only from a release dispatch, the production ref or a
+  planner caller) coalesce main pushes the same way when every publishing job
+  is unreachable from a main push; [`scripts/ci/main-push-latest-wins.test.js`](../../../../../scripts/ci/main-push-latest-wins.test.js)
+  proves it per job, and a workflow whose release reads its exact push run
+  (Meet, Cron Control, artifact-pinned Workers) keeps a run per SHA.
+  `codeql.yml` keeps `push` on
   `main`/`production` (for `vercel-production.yaml`, `beta-release`,
   `meet-standalone-release`, and `codeql-push-scope`) and coalesces pending
   `main` pushes under `main-ci-codeql` with `cancel-in-progress: false`.

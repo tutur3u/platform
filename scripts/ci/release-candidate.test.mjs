@@ -215,22 +215,30 @@ test('pruning keeps the newest three and drops week-old candidates', () => {
 test('shared always-on main workflows dispatch isolated candidate evidence', () => {
   const shared = [];
   for (const [file, workflow] of Object.entries(helpers.workflows)) {
-    if (!helpers.pushesMain(workflow) || helpers.mainExceptions[file]) continue;
+    if (!helpers.pushesMain(workflow)) continue;
+    if (helpers.mainExceptions[file] && file !== 'oxc-check.yaml') continue;
     const push = helpers.events(workflow).push ?? {};
     if (push.paths || push['paths-ignore']) continue;
     const group = workflow.concurrency?.group;
     if (!group) continue;
-    const first = helpers.render(
-      group,
-      helpers.context('refs/heads/main', 'first', 1)
-    );
-    const next = helpers.render(
-      group,
-      helpers.context('refs/heads/main', 'next', 2)
-    );
-    if (first === next) shared.push(file);
+    // The workflow's own name resolves its workflow_ref, as a direct push does.
+    const at = (sha, run) => ({
+      ...helpers.context('refs/heads/main', sha, run),
+      workflow: workflow.name,
+    });
+    if (
+      helpers.render(group, at('first', 1)) ===
+      helpers.render(group, at('next', 2))
+    )
+      shared.push(file);
   }
-  assert.deepEqual(shared.sort(), []);
+  assert.deepEqual(shared.sort(), [
+    'codeql.yml',
+    'main-fast-checks.yaml',
+    'oxc-check.yaml',
+  ]);
+  for (const file of shared)
+    assert.ok(DISPATCHED_WORKFLOWS.includes(file), file);
   for (const file of [
     'main-fast-checks.yaml',
     'security-checks.yaml',

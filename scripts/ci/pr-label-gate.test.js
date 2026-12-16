@@ -370,12 +370,18 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
         `${id}: job-level gate missing or not ANDed at top level`
       );
     }
-    const groups = workflow.concurrency
-      ? [workflow.concurrency.group]
-      : Object.values(workflow.jobs)
-          .map((job) => job.concurrency)
-          .filter((c) => c && c['cancel-in-progress'] !== false)
-          .map((c) => c.group);
+    // A non-cancelling parent over superseding jobs (Oxc) never supersedes;
+    // its jobs do.
+    const jobPolicies = Object.values(workflow.jobs)
+      .map((job) => job.concurrency)
+      .filter((c) => c && c['cancel-in-progress'] !== false);
+    const policies =
+      workflow.concurrency &&
+      (workflow.concurrency['cancel-in-progress'] !== false ||
+        jobPolicies.length === 0)
+        ? [workflow.concurrency]
+        : jobPolicies;
+    const groups = policies.map((c) => c.group);
     assert.ok(groups.length, 'PR runs need a superseding group');
     // A label event on a ready PR lands in the push run's group and cancels
     // it, so the newest check per name is always the admitted rerun.
@@ -401,11 +407,7 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
     // A push whose payload predates the label never shares (or cancels) the
     // admitted run's group.
     const unadmitted = scope('synchronize', undefined, ['WIP']);
-    for (const policy of workflow.concurrency
-      ? [workflow.concurrency]
-      : Object.values(workflow.jobs)
-          .map((job) => job.concurrency)
-          .filter((c) => c && c['cancel-in-progress'] !== false)) {
+    for (const policy of policies) {
       assert.equal(
         renderTemplate(policy.group, labelled),
         renderTemplate(policy.group, push),

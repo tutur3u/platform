@@ -45,7 +45,7 @@ test('Worlds validates affected pull requests and main pushes', () => {
   assert.deepEqual(workflow.permissions, reference.permissions);
   assert.deepEqual(workflow.concurrency, {
     ...reference.concurrency,
-    group: reference.concurrency.group.replace(
+    group: reference.concurrency.group.replaceAll(
       'deploy-coordinator-cloudflare',
       'worlds-cloudflare'
     ),

@@ -197,7 +197,7 @@ describe('summarizeCandidateRuns', () => {
     });
     expect(
       summary.workflows.find((w) => w.file === 'oxc-check.yaml')
-    ).toMatchObject({ group: 'observed', status: 'pending' });
+    ).toMatchObject({ group: 'dispatched', status: 'pending' });
   });
   describe('cron artifact provenance', () => {
     const producer = (over: Record<string, unknown>) =>

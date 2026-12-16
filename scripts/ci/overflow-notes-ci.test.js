@@ -131,9 +131,12 @@ test('shared, inline and E2E preflights validate notes rather than trusting ref 
     'supabase-baseline.yaml',
   ]) {
     const workflow = readWorkflow(name);
-    const policy = workflow.concurrency || workflow.jobs.format.concurrency;
+    const policy =
+      (name !== 'oxc-check.yaml' && workflow.concurrency) ||
+      workflow.jobs.format.concurrency;
     // Reusable callees carry a workflow prefix so their groups cannot collide
-    // with the caller's group; Oxc validates in per-job groups.
+    // with the caller's group; Oxc validates in per-job groups below its
+    // non-cancelling parent.
     const policyName =
       name === 'oxc-check.yaml' ? `oxc-check-${name}-format` : name;
     const base = {

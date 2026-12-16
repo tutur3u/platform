@@ -25,7 +25,7 @@ test('workflows real CI diffs from another commit are marked, not decided', () =
     'last green main run'
   );
   assert.equal(
-    uncomputedRange('oxc-check.yaml', SUPERSEDING_MAIN_WORKFLOWS),
+    uncomputedRange('public-schema-guard.yaml', SUPERSEDING_MAIN_WORKFLOWS),
     null
   );
   const decided = [];
@@ -33,7 +33,7 @@ test('workflows real CI diffs from another commit are marked, not decided', () =
     workflows: [
       { file: 'meet-cloudflare.yaml', paths: [], ignore: [] },
       { file: 'ai-cloudflare.yaml', paths: [], ignore: [] },
-      { file: 'oxc-check.yaml', paths: [], ignore: [] },
+      { file: 'public-schema-guard.yaml', paths: [], ignore: [] },
     ],
     files: ['docs/readme.md'],
     superseding: SUPERSEDING_MAIN_WORKFLOWS,
@@ -42,7 +42,7 @@ test('workflows real CI diffs from another commit are marked, not decided', () =
       return { shouldRun: false, reason: 'not affected' };
     },
   });
-  assert.deepEqual(decided, ['oxc-check.yaml']);
+  assert.deepEqual(decided, ['public-schema-guard.yaml']);
   assert.deepEqual(plan.slice(0, 2), [
     {
       workflow: 'meet-cloudflare.yaml',

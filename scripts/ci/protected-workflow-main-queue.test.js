@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   mainArtifactProducers,
-  mainSupersession,
+  supersedingMainWorkflows,
   context,
   render,
   workflows,
@@ -17,7 +17,7 @@ for (const file of mainArtifactProducers) {
       { ...first, sha: 'second', run_id: 2 },
       { ...first, run_id: 3 },
     ];
-    if (mainSupersession.includes(file)) {
+    if (supersedingMainWorkflows.includes(file)) {
       const expected = `main-ci-${file.replace(/\.ya?ml$/u, '')}`;
       for (const run of candidates) {
         assert.equal(render(policy.group, run), expected);
@@ -136,7 +136,7 @@ test('Oxc keeps each main push', () => {
   }
 });
 
-test('Cloudflare Source and docs preserve every main push', () => {
+test('Cloudflare Source and docs keep active main pushes and isolate the rest', () => {
   const files = Object.entries(workflows)
     .filter(([, workflow]) =>
       String(workflow.name || '').endsWith(' Cloudflare Source')
@@ -157,7 +157,7 @@ test('Cloudflare Source and docs preserve every main push', () => {
       ...context('refs/heads/main', 'b'.repeat(40), 22),
       workflow: workflows[file].name,
     };
-    if (mainSupersession.includes(file)) {
+    if (supersedingMainWorkflows.includes(file)) {
       const expected = `main-ci-${file.replace(/\.ya?ml$/u, '')}`;
       assert.equal(render(policy.group, first), expected, file);
       assert.equal(render(policy.group, second), expected, file);

@@ -162,7 +162,7 @@ test('production validation and generated release evidence retain immutable atte
     // A workflow with no push trigger cannot cancel a production or release run.
     if (!Object.hasOwn(events(workflow), 'push')) continue;
     if (
-      !c?.group.includes('github.workflow') ||
+      !/\bgithub\.workflow\b(?!_)/u.test(c?.group ?? '') ||
       mainExceptions[file] ||
       serialized.includes(file)
     )
@@ -262,9 +262,8 @@ test('qualification regression controls reject shared groups in either cancellat
   );
 });
 function assertMutationLocks(workflow) {
-  assert.equal(
-    workflow.concurrency,
-    undefined,
+  assert.ok(
+    !workflow.concurrency?.['cancel-in-progress'],
     'parent cancellation reaches every job'
   );
   const jobs = Object.entries(workflow.jobs).filter(([, job]) =>
@@ -404,7 +403,8 @@ test('Cloudflare app PR validation never shares the production deploy lock', () 
     const prefix = file.replace(/\.yaml$/u, '');
     // workflow_call runs inherit the caller's github.workflow, so a literal
     // prefix keeps one planner's called workflows from replacing each other.
-    assert.ok(workflow.concurrency.group.startsWith(`${prefix}-`), file);
+    const lockGroup = new RegExp(`^${prefix}-|\\('${prefix}-`, 'u');
+    assert.match(workflow.concurrency.group, lockGroup, file);
     assert.notEqual(workflow.concurrency.queue, 'max', file);
     const deploy = workflow.jobs.deploy;
     const coordinator = file === 'deploy-coordinator-cloudflare.yaml';

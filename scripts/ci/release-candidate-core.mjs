@@ -19,13 +19,15 @@ export const MAX_AUTOMATIC_ATTEMPT = 1;
 
 // Shared main groups can lose runs for an earlier commit. CodeQL, Cron
 // Control and the MFA contract are path-filtered, so dispatch supplies
-// exact-SHA evidence. A CodeQL dispatch on the candidate ref is diff-scoped
+// exact-SHA evidence. An Oxc dispatch validates without its push-only
+// repository mutations. A CodeQL dispatch on the candidate ref is diff-scoped
 // from the newest successful main push scan (codeql-push-scope.js), so only
 // the changed range is analyzed.
 export const DISPATCHED_WORKFLOWS = Object.freeze([
   'codeql.yml',
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
+  'oxc-check.yaml',
   'required-account-mfa-contract.yaml',
   'security-checks.yaml',
   'turbo-unit-tests.yaml',
@@ -38,8 +40,8 @@ export const DISPATCHED_WORKFLOWS = Object.freeze([
 export const DISPATCH_INPUTS = Object.freeze({
   'security-checks.yaml': Object.freeze({ codeql: 'false' }),
 });
-// Each main SHA already keeps its own non-cancelling run of these.
-export const OBSERVED_WORKFLOWS = Object.freeze(['oxc-check.yaml']);
+// Workflows whose every main SHA keeps its own non-cancelling push run.
+export const OBSERVED_WORKFLOWS = Object.freeze([]);
 export const REQUIRED_WORKFLOWS = Object.freeze(
   [...DISPATCHED_WORKFLOWS, ...OBSERVED_WORKFLOWS].sort()
 );

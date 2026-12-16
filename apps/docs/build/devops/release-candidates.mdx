@@ -16,12 +16,11 @@ while `main` keeps moving.
 
 | Group | Workflows | Why |
 | --- | --- | --- |
-| Dispatched on the candidate ref | Main Fast Checks, Security Checks, Test, TypeScript Type Check | Main pushes share a group and an ordinary run can be superseded. |
+| Dispatched on the candidate ref | Main Fast Checks, Oxc Check, Security Checks, Test, TypeScript Type Check | Main pushes share a group and an ordinary run can be superseded. An Oxc dispatch skips its push-only repository mutations. |
 | Dispatched on the candidate ref | CodeQL (`codeql.yml`), Cron Control producer, MFA contract | Dispatch ignores the push path filters. |
-| Observed from the main push | Oxc Check | Its validation jobs keep exact-SHA groups and its mutations serialize separately. |
 
 `scripts/ci/release-candidate.test.mjs` checks dispatch coverage for always-on
-workflows with shared main groups and checks the observed Oxc policies.
+workflows with shared main groups.
 
 ### CodeQL evidence
 
