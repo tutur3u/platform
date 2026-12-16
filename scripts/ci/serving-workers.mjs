@@ -58,6 +58,7 @@ import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
 import {
   handUploadedBaselineAccepted,
+  handUploadedSupersede,
   unreadableBaseline,
 } from './serving-workers-baseline.mjs';
 import {
@@ -354,8 +355,10 @@ export async function publish(
         commit: unreadable.commit,
         reason: unreadable.reason,
       });
+    let pinned = '';
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
       const baseline = config.handUploadedBaseline;
+      pinned = handUploadedSupersede(baseline, live, serving);
       if (!handUploadedBaselineAccepted(baseline, live, serving)) {
         throw new Error(
           'The verification origin does not prove the active Worker version'
@@ -372,7 +375,7 @@ export async function publish(
       unreadable ? unreadable.commit : live,
       sha,
       isAncestor,
-      supersede
+      supersede || pinned
     );
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {

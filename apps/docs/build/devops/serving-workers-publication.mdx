@@ -91,6 +91,13 @@ build-info says. The source decision still runs against the live build-info
 commit, and the publish records `hand-uploaded-baseline-accepted` in its
 receipt. Once the publish moves traffic, the pin no longer matches.
 
+A hand upload built from a commit that never reached main, such as Inventory's
+`a31e86cbc06e`, has a live commit no main commit descends from, so the source
+decision refuses every candidate. Its pin sets `offBranch: true` with both the
+`commit` and the `versionId`; once that pin is accepted, the source decision
+supersedes exactly that commit, and the receipt's `source` step records it as
+`superseded`. Any other live commit or version keeps the ancestry rule.
+
 ## Flow
 
 On every push to `production`:

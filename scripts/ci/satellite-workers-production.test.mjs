@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { resolveSatelliteUpstreamUrl } from './satellite-upload-gate.mjs';
+import { handUploadedBaselineAccepted } from './serving-workers-baseline.mjs';
 import {
   admittedSource,
   assertOutputIdentity,
@@ -293,6 +294,32 @@ test('storefront, shortener and rewise register explicit origins, probes and han
   assert.equal(
     storefront.handUploadedBaseline.versionId,
     'b79242bf-838f-40b6-ae41-437116b69d64'
+  );
+
+  const inventory = satelliteConfig('inventory');
+  assert.deepEqual(
+    {
+      commit: inventory.handUploadedBaseline.commit,
+      versionId: inventory.handUploadedBaseline.versionId,
+    },
+    {
+      commit: 'a31e86cbc06e1cc886dd95ca0cc81d7de8e00231',
+      versionId: '0a2ed5a4-ec2e-4fc1-8562-db8361ff07d0',
+    }
+  );
+  const pinned = inventory.handUploadedBaseline;
+  assert.ok(
+    handUploadedBaselineAccepted(pinned, pinned.commit, pinned.versionId)
+  );
+  assert.ok(
+    !handUploadedBaselineAccepted(
+      pinned,
+      pinned.commit,
+      '00000000-0000-4000-8000-000000000000'
+    )
+  );
+  assert.ok(
+    !handUploadedBaselineAccepted(pinned, 'b'.repeat(40), pinned.versionId)
   );
 
   const shortener = satelliteConfig('shortener');

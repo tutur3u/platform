@@ -59,3 +59,22 @@ export function handUploadedBaselineAccepted(baseline, live, serving) {
     VERSION_ID.test(baseline.versionId ?? '') && serving === baseline.versionId
   );
 }
+
+/**
+ * A hand upload built from a commit that never reached main has a live
+ * build that no main commit descends from, so the source decision would
+ * refuse every candidate. A pin marked `offBranch` with both its commit and
+ * serving version names that build for the one replacement: once the pin is
+ * accepted, the source decision may supersede exactly that commit. Any other
+ * live commit or version, or a pin without `offBranch`, keeps the ancestry
+ * rule.
+ */
+export function handUploadedSupersede(baseline, live, serving) {
+  if (baseline?.offBranch !== true) return '';
+  if (
+    !SHA.test(baseline.commit ?? '') ||
+    !VERSION_ID.test(baseline.versionId ?? '')
+  )
+    return '';
+  return handUploadedBaselineAccepted(baseline, live, serving) ? live : '';
+}

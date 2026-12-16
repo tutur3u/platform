@@ -50,7 +50,20 @@ const apps = {
   ],
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
   pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
-  inventory: ['inventory-cutover', 'inventory-native-production.tar.gz', false],
+  inventory: [
+    'inventory-cutover',
+    'inventory-native-production.tar.gz',
+    false,
+    {
+      handUploadedBaseline: {
+        commit: 'a31e86cbc06e1cc886dd95ca0cc81d7de8e00231',
+        versionId: '0a2ed5a4-ec2e-4fc1-8562-db8361ff07d0',
+        offBranch: true,
+        reason:
+          'First satellite-workers-production publish replacing the hand-uploaded Inventory Worker build, whose serving version 0a2ed5a4 has no build identity in its message; its build-info commit a31e86cbc06e is not on main',
+      },
+    },
+  ],
   marketing: [
     'marketing-native',
     'native.tar.gz',
