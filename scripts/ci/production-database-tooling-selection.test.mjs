@@ -15,7 +15,7 @@ import {
   readWorkspaceManifests,
 } from './workflow-config-core.ts';
 
-liftPlannerSelectionExemptions();
+liftPlannerSelectionExemptions(['tasks', 'cron-control', 'deploy-coordinator']);
 
 const tasks = 'tasks-cloudflare.yaml';
 const database = 'supabase-production.yaml';

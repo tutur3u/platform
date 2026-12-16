@@ -26,6 +26,8 @@ import {
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
 import { productionPublicationHold } from './production-publication-policy.ts';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
+import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -295,6 +297,12 @@ test('a planner target without main-dispatch is no route', () => {
     ),
     meet.gaps.join('; ')
   );
+  assert.ok(
+    meet.gaps.includes(
+      'the main-follow driver does not release it on its own workflow'
+    ),
+    meet.gaps.join('; ')
+  );
 });
 
 test('a publish job that refuses release tags loses the main-dispatch route', (t) => {
@@ -367,6 +375,28 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
       []
     );
   }
+});
+
+test('only the main-follow driver and the serving Workers give an app a route', (t) => {
+  // Holds without reading the planner: with the driver on and no records,
+  // an app the driver does not release and no serving leg publishes has no
+  // route, whatever else calls its workflow.
+  const coverage = productionPublicationCoverage(
+    fixtureRoot(t, { driver: true }),
+    undefined,
+    {}
+  );
+  const unreleased = coverage.filter(
+    ({ app }) =>
+      !Object.hasOwn(CATALOG_BY_APP, app) &&
+      !Object.hasOwn(SERVING_WORKERS, app)
+  );
+  for (const app of ['meet', 'coordination', 'cron-control', 'devbox-control'])
+    assert.ok(
+      unreleased.some((entry) => entry.app === app),
+      app
+    );
+  for (const { app, route } of unreleased) assert.equal(route, null, app);
 });
 
 test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {

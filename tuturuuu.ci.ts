@@ -442,6 +442,17 @@ const untilMainFollow = (workflow: string): ProductionPublicationExemption => ({
   source: 'none',
 });
 
+// Publishes only by an operator main release dispatch of its workflow under
+// coordinator enforcement; the main-follow driver does not release it.
+const untilMainFollowReleases = (
+  workflow: string
+): ProductionPublicationExemption => ({
+  reason: `Publishes by operator main release dispatch of ${workflow} under coordinator enforcement until the main-follow driver releases it (IRI-949)`,
+  owner: 'vhpx',
+  approvedOn: '2026-12-16',
+  source: 'none',
+});
+
 export const productionPublicationExemptions = {
   worlds: {
     reason:
@@ -502,12 +513,14 @@ export const productionPublicationExemptions = {
   mail: untilMainFollow('wave1-native-production.yaml'),
   tasks: untilMainFollow('tasks-cloudflare.yaml'),
   mastermind: untilMainFollow('mastermind-cloudflare.yaml'),
-  coordination: untilMainFollow('coordination-cloudflare.yaml'),
-  'cron-control': untilMainFollow('cron-control-cloudflare.yaml'),
-  'devbox-control': untilMainFollow('devbox-control-cloudflare.yaml'),
+  // The main-follow driver does not release these; remove each record in the
+  // change that makes the enabled driver release its app.
+  coordination: untilMainFollowReleases('coordination-cloudflare.yaml'),
+  'cron-control': untilMainFollowReleases('cron-control-cloudflare.yaml'),
+  'devbox-control': untilMainFollowReleases('devbox-control-cloudflare.yaml'),
   meet: {
     reason:
-      'Publishes by operator main release dispatch until main-follow admits its release tags (IRI-958)',
+      'Publishes by operator main release dispatch; main-follow has no catalog entry, coordinator target or environment tag policy for it (IRI-958)',
     owner: 'vhpx',
     approvedOn: '2026-12-16',
     source: 'none',
@@ -526,7 +539,7 @@ export const productionPublicationExemptions = {
   // that release is smoked and serving and the main-follow driver is enabled.
   calendar: {
     reason:
-      'First staged release behind calendar.tuturuuu.com runs by manual dispatch before planner publication',
+      'First staged release behind calendar.tuturuuu.com runs by manual dispatch before automatic publication',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: 'none',

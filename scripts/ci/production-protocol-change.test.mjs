@@ -10,7 +10,7 @@ import {
   writeEventPayload,
 } from './workflow-config-test-helpers.js';
 
-liftPlannerSelectionExemptions();
+liftPlannerSelectionExemptions(['tasks', 'cron-control']);
 
 const control = 'cron-control-cloudflare.yaml';
 const app = 'tasks-cloudflare.yaml';

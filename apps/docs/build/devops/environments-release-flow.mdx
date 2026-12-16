@@ -183,9 +183,11 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
 
 ### Production
 
-- A production push runs `vercel-production.yaml`, the Production Deployment
-  Planner. It selects Cloudflare publishers using their successful deployment
-  markers so skipped commits stay in the pending range.
+- `vercel-production.yaml`, the Production Deployment Planner, runs only by a
+  guarded `workflow_dispatch` on the `production` ref. It selects Cloudflare
+  publishers using their successful deployment markers so skipped commits stay
+  in the pending range, but every production environment admits only `main`
+  and release tags, so none of its publisher calls publishes.
 - The planner also verifies serving Web on Cloudflare for the production SHA.
   See [Web deployment proof](/build/devops/web-vinext-families#production-migration-deployment-proof).
 - Selection follows the workspace dependency graph. A change to a shared
@@ -197,17 +199,16 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   Apps through `packages/ui`. Regression coverage:
   `scripts/ci/production-shared-package-selection.test.mjs`.
 - Mail and Apps publish through a main or release-tag release dispatch of
-  `wave1-native-production.yaml`, the publisher every wave-1 app shares; the
-  planner's calls into it never publish. Each release is a version upload with no
+  `wave1-native-production.yaml`, the publisher every wave-1 app shares. Each release is a version upload with no
   traffic, a 0% staged deployment smoked signed-out through the version
   override header, a switch to 100% only after that smoke passes, then a
   public health gate that rolls back to the recorded deployment on failure.
   An older SHA never downgrades a newer serving one. See
   [Wave-1 production publication](/build/devops/wave1-production-publication).
 - Calendar publishes behind `calendar.tuturuuu.com` through the same staged
-  mode, but its `productionPublicationExemptions` record holds it from the
-  planner until its first staged release by manual dispatch is smoked and
-  serving.
+  mode, but its `productionPublicationExemptions` record holds it from
+  automatic publication until its first staged release by manual dispatch is
+  smoked and serving.
 - The serving Workers (roadmap, learn, teach, nova, tools and lms) republish
   through `serving-workers-production.yaml` whenever their live build is not
   the production SHA. It is inert until its repository variable and
@@ -229,10 +230,11 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   main-follow driver must skip a held app before
   `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is enabled, and a coverage test
   fails if the binding is enabled while an exempt app would route through main-dispatch.
-  An operator release dispatch does not read a record. Apps, Mail, Tasks,
-  Mastermind, Coordination, Cron Control and Devbox Control publish by
-  operator `main` release dispatch and carry records until the driver is
-  enabled; Meet carries one until main-follow admits its release tags; and
+  An operator release dispatch does not read a record. Apps, Mail, Tasks and
+  Mastermind publish by operator `main` release dispatch and carry records
+  until the driver is enabled. Coordination, Cron Control, Devbox Control and
+  Meet also publish by operator `main` release dispatch, and carry records
+  until the main-follow driver releases them; and
   the deploy coordinator, which publishes itself only by operator dispatch,
   carries a permanent one. `scripts/ci/production-publication-coverage.test.mjs`
   runs in the Test workflow and fails for an excluded, held or
@@ -241,7 +243,7 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   the change that wires the app into a publisher.
 
 - The production planner serializes runs without cancelling active work. When
-  an automatic push run reaches the front of the queue, the planner compares
+  a run reaches the front of the queue, the planner compares
   its source to the current `production` ref. If a newer authorized revision
   has reached `production`, the old run records a skip and starts no builds or
   deploys. A `main` push alone does not supersede an authorized production

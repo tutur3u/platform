@@ -228,7 +228,7 @@ export function productionPublicationCoverage(
         route = 'serving-workers';
       }
     } else {
-      if (mainDispatch && catalogWorkflow) gaps.push(mainDispatch);
+      if (mainDispatch) gaps.push(mainDispatch);
       gaps.push(
         target
           ? 'the planner runs only on production, which no production environment admits'

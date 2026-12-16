@@ -454,12 +454,13 @@ the release fails.
 
 ### Independent control Worker releases
 
-Coordination, Cron Control, Deploy Coordinator and Devbox Control publish only by an operator `main`
-release dispatch of their own workflows: their deploy jobs admit only a `main` or release-tag dispatch, so
-the production planner's calls into them publish nothing. Each carries a `productionPublicationExemptions` record.
-Cron Control, Coordination and Devbox Control take `release=true` with main `source_sha`, CI evidence, an
-enforced lease, a same-run artifact and verified settings. Publishers check fast-forward and verify the
-source version at 100% traffic.
+Coordination, Cron Control and Devbox Control publish only by an operator `main` release dispatch of
+their own workflows while `DEPLOY_COORDINATOR_MODE` is `enforce`. Their `*-production` environment branch
+policies admit only `main`, and that policy is what stops the production planner's calls into them from
+publishing. Deploy Coordinator publishes by an operator `main` or release-tag dispatch. Each carries a
+`productionPublicationExemptions` record. Cron Control, Coordination and Devbox Control take
+`release=true` with main `source_sha`, CI evidence, an enforced lease, a same-run artifact and verified
+settings. Publishers check fast-forward and verify the source version at 100% traffic.
 
 ### Independent Wave 1 releases
 

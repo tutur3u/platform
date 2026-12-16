@@ -189,12 +189,10 @@ Never approve from automation or in bulk: no fleet approve loop may approve
 dispatcher should not approve their own dispatch. A refused gate holds the
 release; do not widen an allowlist or an exception to force it.
 
-Both release paths use the fixed `meet-cloudflare-production-deploy` concurrency
-group. Admission repeats inside that group before provider operations. For a
-`production`-ref run, live equal to or descended from the source is a successful
-no-op with `MEET_RELEASE_SUPERSEDED`; it performs no deployment or success-marker
-write. Divergent sources stop with `MEET_RELEASE_DIVERGENT`. A stale standalone
-dispatch stops rather than replacing a newer live release.
+Every release uses the fixed `meet-cloudflare-production-deploy` concurrency
+group. Admission repeats inside that group before provider operations.
+Divergent sources stop with `MEET_RELEASE_DIVERGENT`. A stale dispatch stops
+rather than replacing a newer live release.
 
 ## Frontend version upload conflicts
 

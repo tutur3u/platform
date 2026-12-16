@@ -386,13 +386,15 @@ The Worker's only public address is the `deploy.tuturuuu.com` custom domain;
 
 ### Publication
 
-The production planner (`vercel-production.yaml`) calls
-`deploy-coordinator-cloudflare.yaml` on production sync, as an independent app
-whose failure never gates platform deploys or migrations. The `validate` job
+The Deploy Coordinator publishes itself only by an operator `main` or
+release-tag dispatch of `deploy-coordinator-cloudflare.yaml` with
+`release: true`, the exact `source_sha`, `previous_deployment_id` and
+`previous_version_id`; its permanent `productionPublicationExemptions` record
+keeps it out of automatic publication. The `validate` job
 builds the Worker once, compares the emitted Build Output with
 `scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json`, accepts it in
 workerd and uploads it. The `deploy` job, in the `deploy-coordinator-production`
-GitHub Environment (production branch only):
+GitHub Environment (`main` and `release/**/*` tags):
 
 1. Rechecks the downloaded artifact identity.
 2. Reads the live Worker's settings and verifies them against the fixture;
@@ -493,8 +495,8 @@ dispatch that applied nothing never looks green.
 | Manual `cf deploy` / `wrangler deploy` / `wrangler versions deploy` by agents or operators (runbooks in `web-vinext-families`, `marketing-start-void`, `workspace-start-void`, `mastermind-store`, `chat-realtime-runbook`, `playground-execution`, `serving-workers-publication` rollback, `workspace-domains-runbook`, event-day deploys) | no | see below |
 
 `vercel-production.yaml` is the Production Deployment Planner. Every
-production environment admits only `main`, so a `production` push no longer
-starts it; apps release through their exact-main `release: true` dispatches
+production environment admits only `main` and release tags, so its calls
+publish nothing; apps release through their exact-main `release: true` dispatches
 (`wave1-native-production.yaml` for Calendar, Mail, Apps, Finance and Drive;
 `tasks-cloudflare.yaml`; `mastermind-cloudflare.yaml`;
 `serving-workers-production.yaml`). Its guarded `workflow_dispatch` stays as a
