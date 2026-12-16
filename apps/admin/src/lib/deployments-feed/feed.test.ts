@@ -202,6 +202,79 @@ describe('buildDeploymentFeed', () => {
     expect(down.sources.coordinator).toBe('unavailable');
   });
 
+  it('reports GitHub and Cloudflare health per read, from fixtures', async () => {
+    const coordinator = {
+      projects: async () => [
+        project('a', ['a.yaml']),
+        project('b', ['b.yaml']),
+      ],
+      environment: vi.fn(async () => ({
+        ok: true as const,
+        state: {
+          stopped: false,
+          stopRevision: 0,
+          stopReason: null,
+          stoppedBy: null,
+          lanes: [],
+        },
+      })),
+    };
+    const deployment = (script: string) => ({
+      script,
+      id: `${script}-d1`,
+      createdAt: 1000,
+      trigger: 'deployment',
+      message: `release ${'a'.repeat(40)}`,
+      author: 'ci',
+      versionId: `${script}-v1`,
+    });
+    const build = (failing: ReadonlySet<string>) =>
+      buildDeploymentFeed(
+        deps({
+          coordinator,
+          github: {
+            commit: vi.fn(async () => ({ message: 'msg', author: null })),
+            workflowRuns: vi.fn(async (workflow: string) =>
+              failing.has(workflow) ? null : []
+            ),
+          },
+          cloudflare: {
+            scripts: async () => ['tuturuuu-a', 'tuturuuu-b'],
+            deployments: async (script: string) =>
+              failing.has(script) ? null : [deployment(script)],
+          },
+        })
+      );
+
+    const healthy = await build(new Set());
+    expect(healthy.sources).toEqual({
+      coordinator: 'ok',
+      github: 'ok',
+      cloudflare: 'ok',
+    });
+    expect(
+      healthy.rows
+        .filter((row) => row.source === 'cloudflare')
+        .map((row) => [row.versionId, row.current])
+        .sort()
+    ).toEqual([
+      ['tuturuuu-a-v1', true],
+      ['tuturuuu-b-v1', true],
+    ]);
+
+    const degraded = await build(new Set(['a.yaml', 'tuturuuu-b']));
+    expect(degraded.sources).toEqual({
+      coordinator: 'ok',
+      github: 'partial',
+      cloudflare: 'partial',
+    });
+    expect(
+      degraded.rows
+        .filter((row) => row.source === 'cloudflare')
+        .map((row) => row.versionId)
+    ).toEqual(['tuturuuu-a-v1']);
+  });
+
   it('bounds uncached commit lookups, skips external repositories and reuses the cache', async () => {
     const records = Array.from({ length: 50 }, (_, n) => record(n + 1, 'web'));
     const lanes = (rows: DeployRecord[]) => ({
