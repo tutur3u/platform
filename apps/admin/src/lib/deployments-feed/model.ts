@@ -12,11 +12,19 @@ import type {
   DeploymentRowStatus,
 } from '@tuturuuu/internal-api/infrastructure';
 
+export {
+  type CloudflareDeploymentInput,
+  type CloudflareVersionInput,
+  cloudflareRows,
+  scriptApp,
+} from './cloudflare-rows';
+
 export const MAX_FEED_ROWS = 400;
 /** A Cloudflare deployment within this window of a coordinator record with
  * the same commit is the same publication. */
 const SAME_PUBLICATION_MS = 30 * 60_000;
-const SHA = /\b[0-9a-f]{40}\b/;
+/** Provider deployments newer than this that nothing records count as gaps. */
+export const UNRECORDED_WINDOW_MS = 24 * 60 * 60_000;
 
 export interface CommitFacts {
   message: string | null;
@@ -43,19 +51,11 @@ export interface WorkflowRunInput {
   author: DeploymentAuthor | null;
   url: string | null;
   createdAt: number;
+  /** The run's created_at, when the publish was requested. */
+  triggeredAt?: number | null;
+  /** The run's run_started_at. */
+  startedAt?: number | null;
   updatedAt: number | null;
-}
-
-export interface CloudflareDeploymentInput {
-  script: string;
-  id: string;
-  createdAt: number;
-  /** `workers/triggered_by`, e.g. `deployment` or `rollback`. */
-  trigger: string | null;
-  message: string | null;
-  author: string | null;
-  /** The version taking the largest share of traffic. */
-  versionId: string | null;
 }
 
 export const firstLine = (value: string | null | undefined, max = 200) => {
@@ -136,11 +136,27 @@ export function coordinatorRows(input: CoordinatorLaneInput): DeploymentRow[] {
         ? { login: record.actor.slice('github:'.length), avatarUrl: null }
         : null,
       createdAt: record.createdAt,
+      triggeredAt: record.createdAt,
+      startedAt: null,
       finishedAt: record.finishedAt,
       durationMs:
         record.finishedAt !== null && record.finishedAt >= record.createdAt
           ? record.finishedAt - record.createdAt
           : null,
+      confirmedLiveAt: null,
+      wait: record.wait
+        ? {
+            kind: record.wait.kind,
+            reason: record.wait.reason,
+            since: record.wait.since,
+            blockedBy: record.wait.blockedBy.map((item) => ({
+              app: item.app,
+              environment: item.environment,
+              deploymentId: item.deploymentId ?? null,
+              sha: item.sha ?? null,
+            })),
+          }
+        : null,
       versionId: record.artifact?.id ?? null,
       runId: record.runId,
       runUrl: record.logsUrl,
@@ -207,6 +223,7 @@ export function runStatus(
 /** A publish run the coordinator has no record of. */
 export function runRow(run: WorkflowRunInput): DeploymentRow {
   const finishedAt = run.status === 'completed' ? run.updatedAt : null;
+  const triggeredAt = run.triggeredAt ?? run.createdAt;
   return {
     id: `github:${run.id}`,
     source: 'github',
@@ -219,12 +236,16 @@ export function runRow(run: WorkflowRunInput): DeploymentRow {
     branch: run.branch,
     commitMessage: firstLine(run.message),
     author: run.author,
-    createdAt: run.createdAt,
+    createdAt: triggeredAt,
+    triggeredAt,
+    startedAt: run.startedAt ?? null,
     finishedAt,
     durationMs:
-      finishedAt !== null && finishedAt >= run.createdAt
-        ? finishedAt - run.createdAt
+      finishedAt !== null && finishedAt >= triggeredAt
+        ? finishedAt - triggeredAt
         : null,
+    confirmedLiveAt: null,
+    wait: null,
     versionId: null,
     runId: run.id,
     runUrl: run.url,
@@ -245,80 +266,15 @@ export function runRow(run: WorkflowRunInput): DeploymentRow {
   };
 }
 
-export const scriptApp = (script: string) =>
-  script.replace(/^tuturuuu-/, '') || script;
-
-/** One Worker's deployments, newest first, as feed rows. */
-export function cloudflareRows(
-  deployments: readonly CloudflareDeploymentInput[]
-): DeploymentRow[] {
-  const newestFirst = [...deployments].sort(
-    (a, b) => b.createdAt - a.createdAt
-  );
-  return newestFirst.map((deployment, index) => {
-    const newer = newestFirst[index - 1];
-    const older = newestFirst
-      .slice(index + 1)
-      .find((candidate) => candidate.versionId !== deployment.versionId);
-    const sha = deployment.message?.match(SHA)?.[0] ?? null;
-    return {
-      id: `cloudflare:${deployment.script}:${deployment.id}`,
-      source: 'cloudflare',
-      app: scriptApp(deployment.script),
-      environment: 'production',
-      kind: deployment.trigger === 'rollback' ? 'rollback' : 'deploy',
-      status:
-        index === 0
-          ? 'ready'
-          : newer?.trigger === 'rollback'
-            ? 'rolled_back'
-            : 'superseded',
-      current: index === 0,
-      sha,
-      branch: null,
-      commitMessage: null,
-      author: deployment.author
-        ? { login: deployment.author, avatarUrl: null }
-        : null,
-      createdAt: deployment.createdAt,
-      finishedAt: deployment.createdAt,
-      durationMs: null,
-      versionId: deployment.versionId,
-      runId: null,
-      runUrl: null,
-      url: null,
-      redeployOf: null,
-      rollbackTarget: older
-        ? {
-            id: older.id,
-            sha: older.message?.match(SHA)?.[0] ?? null,
-            versionId: older.versionId,
-            createdAt: older.createdAt,
-          }
-        : null,
-      failureReason: null,
-      receipts: {
-        lane: null,
-        epoch: null,
-        reconciled: null,
-        closedBy: null,
-        plan: null,
-        artifact: null,
-        workflow: null,
-        cloudflareScript: deployment.script,
-      },
-    };
-  });
-}
-
 // A Worker belongs to a project when its name carries the project id as a
 // whole hyphen-separated part (`tuturuuu-web-vinext-dashboard` ~ `dashboard`).
 const scriptMatches = (script: string, project: string) =>
   `-${script}-`.includes(`-${project}-`);
 
 function sameDeployment(worker: DeploymentRow, record: DeploymentRow) {
-  if (record.source !== 'coordinator') return false;
+  if (record.source === 'cloudflare') return false;
   if (worker.versionId && record.versionId === worker.versionId) return true;
+  if (worker.kind === 'upload') return false;
   const script = worker.receipts.cloudflareScript;
   return (
     !!script &&
@@ -333,18 +289,41 @@ function sameDeployment(worker: DeploymentRow, record: DeploymentRow) {
 const statusRank: Record<DeploymentRowStatus, number> = {
   building: 0,
   queued: 1,
-  ready: 2,
-  error: 3,
-  rolled_back: 4,
-  canceled: 5,
-  superseded: 6,
-  unknown: 7,
+  staged: 2,
+  ready: 3,
+  error: 4,
+  rolled_back: 5,
+  canceled: 6,
+  superseded: 7,
+  unknown: 8,
 };
+
+/** Folds a provider deployment into the record or run that published it. */
+function absorb(match: DeploymentRow, worker: DeploymentRow) {
+  match.receipts.cloudflareScript = worker.receipts.cloudflareScript;
+  if (worker.versionId && !match.versionId) match.versionId = worker.versionId;
+  if (!match.sha && worker.sha) match.sha = worker.sha;
+  if (
+    worker.confirmedLiveAt !== null &&
+    match.confirmedLiveAt === null &&
+    match.status === 'ready'
+  )
+    match.confirmedLiveAt = worker.confirmedLiveAt;
+  if (match.source === 'github' && worker.current) match.current = true;
+  if (!match.rollbackTarget?.versionId && worker.rollbackTarget)
+    match.rollbackTarget = match.rollbackTarget
+      ? {
+          ...match.rollbackTarget,
+          versionId: worker.rollbackTarget.versionId,
+        }
+      : worker.rollbackTarget;
+}
 
 /**
  * Merges the three sources. A Cloudflare deployment that matches a
- * coordinator record adds its Worker version to that row instead of being
- * listed twice; a run already recorded by the coordinator is dropped.
+ * coordinator record or publish run adds its Worker version and live
+ * readback to that row instead of being listed twice; a run already recorded
+ * by the coordinator lends the record its trigger and start times.
  */
 export function mergeFeedRows(input: {
   coordinator: readonly DeploymentRow[];
@@ -356,32 +335,35 @@ export function mergeFeedRows(input: {
     ...row,
     receipts: { ...row.receipts },
   }));
-  const recordedRuns = new Set(
-    rows.flatMap((row) => (row.runId === null ? [] : [row.runId]))
+  const runsById = new Map(
+    input.runs.flatMap((run) => (run.runId === null ? [] : [[run.runId, run]]))
   );
+  const recordedRuns = new Set<number>();
+  for (const row of rows) {
+    const run = row.runId === null ? undefined : runsById.get(row.runId);
+    if (!run || row.runId === null) continue;
+    recordedRuns.add(row.runId);
+    if (
+      run.triggeredAt !== null &&
+      run.triggeredAt <= (row.triggeredAt ?? Infinity)
+    )
+      row.triggeredAt = run.triggeredAt;
+    row.startedAt ??= run.startedAt;
+    row.commitMessage ??= run.commitMessage;
+    if (row.finishedAt !== null && row.triggeredAt !== null)
+      row.durationMs = Math.max(0, row.finishedAt - row.triggeredAt);
+  }
   for (const run of input.runs) {
     if (run.runId !== null && recordedRuns.has(run.runId)) continue;
-    rows.push(run);
+    rows.push({ ...run, receipts: { ...run.receipts } });
   }
-  const coordinatorCount = rows.length;
+  const publishedCount = rows.length;
   for (const worker of input.cloudflare) {
     const match = rows
-      .slice(0, coordinatorCount)
+      .slice(0, publishedCount)
       .find((row) => sameDeployment(worker, row));
-    if (!match) {
-      rows.push(worker);
-      continue;
-    }
-    match.receipts.cloudflareScript = worker.receipts.cloudflareScript;
-    if (worker.versionId && !match.versionId)
-      match.versionId = worker.versionId;
-    if (!match.rollbackTarget?.versionId && worker.rollbackTarget)
-      match.rollbackTarget = match.rollbackTarget
-        ? {
-            ...match.rollbackTarget,
-            versionId: worker.rollbackTarget.versionId,
-          }
-        : worker.rollbackTarget;
+    if (match) absorb(match, worker);
+    else rows.push(worker);
   }
   rows.sort(
     (a, b) =>
@@ -390,6 +372,19 @@ export function mergeFeedRows(input: {
       a.id.localeCompare(b.id)
   );
   return rows.slice(0, input.limit ?? MAX_FEED_ROWS);
+}
+
+/**
+ * Provider deployments from the last day that no coordinator record or publish
+ * run accounts for: what the coordinator failed to ingest.
+ */
+export function countUnrecorded(rows: readonly DeploymentRow[], now: number) {
+  return rows.filter(
+    (row) =>
+      row.source === 'cloudflare' &&
+      row.kind !== 'upload' &&
+      row.createdAt >= now - UNRECORDED_WINDOW_MS
+  ).length;
 }
 
 /** Applies commit facts to rows that lack them (runs carry their own). */

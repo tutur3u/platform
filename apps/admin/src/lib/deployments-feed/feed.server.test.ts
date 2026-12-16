@@ -99,7 +99,7 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
     ]);
   });
 
-  it('reuses the cached snapshot and coalesces concurrent reads for the same admin within 60 seconds', async () => {
+  it('reuses the cached snapshot and coalesces concurrent reads for the same admin within 4 seconds', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -118,7 +118,7 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
     ]);
 
     mocks.coordinatorDelay = null;
-    vi.advanceTimersByTime(59_000);
+    vi.advanceTimersByTime(3_000);
     await getDeploymentFeed('admin-1');
     expect(mocks.coordinatorCalls.map((call) => call.actor)).toEqual([
       'admin-1',

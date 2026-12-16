@@ -12,6 +12,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { shortSha } from './feed-filters';
+import { FeedTiming } from './feed-timing';
 
 const GATE_DOT: Record<DeploymentGateState, string> = {
   passed: 'bg-success',
@@ -115,7 +116,9 @@ export function FeedDetails({ id, row }: { id: string; row: DeploymentRow }) {
       className="grid gap-6 border-t bg-muted/30 px-4 py-4 md:grid-cols-3 md:px-5"
     >
       <section className="space-y-3">
-        <h3 className="font-medium text-sm">{t('details.gates')}</h3>
+        <h3 className="font-medium text-sm">{t('details.timing')}</h3>
+        <FeedTiming row={row} />
+        <h3 className="pt-2 font-medium text-sm">{t('details.gates')}</h3>
         {row.runId !== null ? (
           <Gates runId={row.runId} />
         ) : (

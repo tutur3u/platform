@@ -17,9 +17,11 @@ import { MAX_WORKERS } from './cloudflare';
 import type { GitHubReader, RawRun } from './github';
 import {
   type CloudflareDeploymentInput,
+  type CloudflareVersionInput,
   type CommitFacts,
   cloudflareRows,
   coordinatorRows,
+  countUnrecorded,
   mergeFeedRows,
   runRow,
   withCommitFacts,
@@ -30,6 +32,8 @@ export const RUNS_PER_WORKFLOW = 10;
 export const MAX_COMMIT_LOOKUPS = 30;
 const MAX_CACHED_COMMITS = 1000;
 const CONCURRENCY = 6;
+/** Cloudflare reads in flight at once; cached Workers resolve immediately. */
+const CLOUDFLARE_CONCURRENCY = 10;
 
 export interface FeedCoordinator {
   projects(): Promise<DeployProject[]>;
@@ -42,11 +46,15 @@ export interface FeedCoordinator {
 export interface FeedCloudflare {
   scripts(): Promise<string[] | null>;
   deployments(script: string): Promise<CloudflareDeploymentInput[] | null>;
+  versions?(script: string): Promise<CloudflareVersionInput[] | null>;
+  /** `kind:reason` for reads whose last attempt failed. */
+  errors?(): string[];
 }
 
 export interface FeedDependencies {
   coordinator: FeedCoordinator | null;
-  github: Pick<GitHubReader, 'commit' | 'workflowRuns'>;
+  /** Null when no GitHub token is configured: the Worker makes no GitHub reads. */
+  github: Pick<GitHubReader, 'commit' | 'workflowRuns'> | null;
   cloudflare: FeedCloudflare | null;
   /** Commits never change, so facts are kept across snapshots. */
   commitCache: Map<string, CommitFacts>;
@@ -158,6 +166,7 @@ async function readRuns(
   github: FeedDependencies['github'],
   projects: readonly DeployProject[]
 ) {
+  if (!github) return { ok: 0, failed: 0, rows: [] as DeploymentRow[] };
   const workflows = runWorkflows(projects);
   let ok = 0;
   let failed = 0;
@@ -177,14 +186,23 @@ async function readRuns(
 
 async function readCloudflare(cloudflare: FeedCloudflare | null) {
   if (!cloudflare)
-    return { state: 'unconfigured' as const, rows: [] as DeploymentRow[] };
+    return {
+      state: 'unconfigured' as const,
+      rows: [] as DeploymentRow[],
+      errors: [] as string[],
+    };
   const scripts = await cloudflare.scripts().catch(() => null);
-  if (!scripts) return { state: 'unavailable' as const, rows: [] };
+  if (!scripts)
+    return {
+      state: 'unavailable' as const,
+      rows: [],
+      errors: cloudflare.errors?.() ?? [],
+    };
   let ok = 0;
   let failed = 0;
   const rows = await mapLimit(
     scripts.slice(0, MAX_WORKERS),
-    CONCURRENCY,
+    CLOUDFLARE_CONCURRENCY,
     async (script) => {
       const deployments = await cloudflare
         .deployments(script)
@@ -194,12 +212,15 @@ async function readCloudflare(cloudflare: FeedCloudflare | null) {
         return [];
       }
       ok++;
-      return cloudflareRows(deployments);
+      const versions =
+        (await cloudflare.versions?.(script).catch(() => null)) ?? [];
+      return cloudflareRows(deployments, versions);
     }
   );
   return {
     state: scripts.length === 0 ? ('ok' as const) : summarize(ok, failed),
     rows: rows.flat(),
+    errors: cloudflare.errors?.() ?? [],
   };
 }
 
@@ -209,6 +230,7 @@ async function readCommits(
   external: ReadonlySet<string>,
   cache: Map<string, CommitFacts>
 ) {
+  if (!github) return { ok: 0, failed: 0, pending: 0 };
   const wanted = [
     ...new Set(
       rows.flatMap((row) =>
@@ -235,7 +257,11 @@ async function readCommits(
     if (oldest === undefined) break;
     cache.delete(oldest);
   }
-  return { ok, failed };
+  return {
+    ok,
+    failed,
+    pending: wanted.filter((sha) => !cache.has(sha)).length,
+  };
 }
 
 export async function buildDeploymentFeed(
@@ -264,16 +290,26 @@ export async function buildDeploymentFeed(
     ok: runs.ok + commits.ok,
     failed: runs.failed + commits.failed,
   };
+  const rows = withCommitFacts(merged, deps.commitCache);
   return {
     generatedAt: new Date(deps.now()).toISOString(),
     sources: {
       coordinator: coordinator.state,
-      github:
-        githubReads.ok + githubReads.failed === 0
+      github: !deps.github
+        ? 'unconfigured'
+        : githubReads.ok + githubReads.failed === 0
           ? 'ok'
           : summarize(githubReads.ok, githubReads.failed),
       cloudflare: cloudflare.state,
     },
-    rows: withCommitFacts(merged, deps.commitCache),
+    sourceErrors: cloudflare.errors.length
+      ? { cloudflare: cloudflare.errors.slice(0, 5).join(', ') }
+      : {},
+    unrecorded:
+      cloudflare.state === 'unconfigured'
+        ? 0
+        : countUnrecorded(rows, deps.now()),
+    commitsPending: rows.filter((row) => row.sha && !row.commitMessage).length,
+    rows,
   };
 }

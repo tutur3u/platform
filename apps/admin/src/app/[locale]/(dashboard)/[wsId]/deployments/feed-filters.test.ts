@@ -7,9 +7,12 @@ import {
   activeFilterCount,
   EMPTY_FILTERS,
   feedFacets,
+  feedRefetchInterval,
   feedView,
   filterRows,
   formatDuration,
+  IDLE_POLL_MS,
+  LIVE_POLL_MS,
 } from './feed-filters';
 
 const NOW = Date.parse('2026-12-16T12:00:00Z');
@@ -28,8 +31,12 @@ const row = (patch: Partial<DeploymentRow>): DeploymentRow => ({
   commitMessage: 'feat: calendar sync',
   author: { login: 'octo', avatarUrl: null },
   createdAt: NOW - HOUR,
+  triggeredAt: NOW - HOUR,
+  startedAt: null,
   finishedAt: null,
   durationMs: null,
+  confirmedLiveAt: null,
+  wait: null,
   versionId: null,
   runId: 11,
   runUrl: null,
@@ -129,6 +136,9 @@ describe('feedView', () => {
   const feed = (list: DeploymentRow[]): DeploymentFeed => ({
     generatedAt: '',
     sources: { coordinator: 'ok', github: 'ok', cloudflare: 'ok' },
+    sourceErrors: {},
+    unrecorded: 0,
+    commitsPending: 0,
     rows: list,
   });
   const query = (data: DeploymentFeed | undefined, patch = {}) => ({
@@ -193,5 +203,45 @@ describe('helpers', () => {
     expect(formatDuration(42_400)).toBe('42s');
     expect(formatDuration(65_000)).toBe('1m 05s');
     expect(formatDuration(2 * HOUR + 3 * 60_000)).toBe('2h 03m');
+  });
+});
+
+describe('feedRefetchInterval', () => {
+  const feedOf = (rows: DeploymentRow[]): DeploymentFeed => ({
+    generatedAt: new Date(NOW).toISOString(),
+    sources: { coordinator: 'ok', github: 'ok', cloudflare: 'ok' },
+    sourceErrors: {},
+    unrecorded: 0,
+    commitsPending: 0,
+    rows,
+  });
+
+  it('polls every 5 s while a deployment is in flight or awaiting its readback', () => {
+    expect(
+      feedRefetchInterval(feedOf([row({ status: 'building' })]), NOW)
+    ).toBe(LIVE_POLL_MS);
+    expect(
+      feedRefetchInterval(
+        feedOf([row({ status: 'ready', createdAt: NOW - 60_000 })]),
+        NOW
+      )
+    ).toBe(LIVE_POLL_MS);
+  });
+
+  it('slows down once everything is confirmed live or old', () => {
+    expect(
+      feedRefetchInterval(
+        feedOf([
+          row({
+            status: 'ready',
+            createdAt: NOW - 60_000,
+            confirmedLiveAt: NOW - 30_000,
+          }),
+          row({ id: 'old', status: 'ready', createdAt: NOW - HOUR }),
+        ]),
+        NOW
+      )
+    ).toBe(IDLE_POLL_MS);
+    expect(feedRefetchInterval(undefined, NOW)).toBe(IDLE_POLL_MS);
   });
 });

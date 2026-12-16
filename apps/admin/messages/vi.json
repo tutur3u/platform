@@ -25232,12 +25232,13 @@
       "statuses": {
         "queued": "Đang chờ",
         "building": "Đang build",
-        "ready": "Sẵn sàng",
+        "ready": "Đã triển khai",
         "error": "Lỗi",
         "rolled_back": "Đã khôi phục",
         "canceled": "Đã hủy",
         "superseded": "Đã thay thế",
-        "unknown": "Không rõ"
+        "unknown": "Không rõ",
+        "staged": "Đã tải lên"
       },
       "gate_states": {
         "passed": "Đạt",
@@ -25278,7 +25279,31 @@
         "closed_by": "Đóng bởi",
         "failure": "Lỗi",
         "deployment": "Lượt triển khai",
-        "open": "Mở"
+        "open": "Mở",
+        "timing": "Thời gian"
+      },
+      "live": "Đang chạy",
+      "commit_pending": "Đang chờ thông tin commit",
+      "waiting_for": "Đang chờ: {reason}",
+      "timing": {
+        "triggered": "Kích hoạt",
+        "started": "Bắt đầu",
+        "finished": "Hoàn tất",
+        "duration": "Thời lượng",
+        "confirmed_live": "Xác nhận đang chạy",
+        "not_confirmed": "Chưa xác nhận",
+        "to_live": "Từ kích hoạt đến khi chạy",
+        "unknown": "Không rõ"
+      },
+      "freshness": {
+        "updated": "Cập nhật {age} trước",
+        "unknown_age": "Không rõ thời điểm cập nhật",
+        "polling_live": "Làm mới mỗi 5 giây",
+        "polling_idle": "Làm mới mỗi 30 giây",
+        "stale": "Dữ liệu đã cũ",
+        "unrecorded": "{count} lượt triển khai trong ngày qua chưa được bộ điều phối ghi nhận",
+        "commits_pending": "{count} commit đang chờ thông tin",
+        "source_error": "Đọc {source} thất bại: {error}"
       }
     },
     "tabs": {

@@ -1,6 +1,7 @@
 import {
   DEPLOY_ENVIRONMENTS,
   type DeployAction,
+  type DeployDependency,
   type DeployEnvironmentName,
   type DeployEnvironmentResult,
   type DeployLane,
@@ -8,6 +9,7 @@ import {
   type DeployProjectResponse,
   type DeployProjectsResponse,
   type DeployRecord,
+  type DeployWait,
   isDeployUrl,
 } from '@tuturuuu/internal-api/infrastructure';
 
@@ -80,11 +82,16 @@ type CoordinatorProject = Omit<DeployProject, 'workflows' | 'repository'> & {
 const workflowLabel = (rule: CoordinatorWorkflow) =>
   typeof rule === 'string' ? rule : `${rule.caller} → ${rule.reusable}`;
 
-type CoordinatorDeployment = Omit<DeployRecord, 'epoch' | 'leaseDeadline'> & {
+type CoordinatorDeployment = Omit<
+  DeployRecord,
+  'epoch' | 'leaseDeadline' | 'wait'
+> & {
   attempt: { epoch: number; leaseDeadline: string } | null;
+  wait?: unknown;
 };
 
 type CoordinatorSnapshot = {
+  dependsOn?: unknown;
   meta: {
     stopped: boolean;
     stopRevision: number;
@@ -98,6 +105,44 @@ type CoordinatorSnapshot = {
     }
   >;
 };
+
+const WAIT_TEXT_MAX = 200;
+const SHA_TEXT = /^[0-9a-f]{40}$/;
+const objectOf = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+/** A coordinator wait record, or null when absent or malformed. */
+export function parseDeployWait(value: unknown): DeployWait | null {
+  const body = objectOf(value);
+  if (!body) return null;
+  const kind = text(body.kind, 40);
+  const reason = text(body.reason, WAIT_TEXT_MAX);
+  const since = body.since;
+  if (!kind || !reason || typeof since !== 'number' || !(since > 0))
+    return null;
+  const blockedBy = Array.isArray(body.blockedBy)
+    ? body.blockedBy.slice(0, 20).flatMap((entry) => {
+        const item = objectOf(entry);
+        const app = text(item?.app, 64);
+        const environment = text(item?.environment, 20);
+        if (!item || !app || !environment || !isDeployEnvironment(environment))
+          return [];
+        const deploymentId = text(item.deploymentId, 64);
+        const sha = text(item.sha, 40);
+        return [
+          {
+            app,
+            environment,
+            ...(deploymentId ? { deploymentId } : {}),
+            ...(sha && SHA_TEXT.test(sha) ? { sha } : {}),
+          },
+        ];
+      })
+    : [];
+  return { kind: kind as DeployWait['kind'], reason, blockedBy, since };
+}
 
 export function toDeployRecord(value: CoordinatorDeployment): DeployRecord {
   return {
@@ -140,7 +185,43 @@ export function toDeployRecord(value: CoordinatorDeployment): DeployRecord {
     createdAt: value.createdAt,
     updatedAt: value.updatedAt,
     finishedAt: value.finishedAt,
+    wait: parseDeployWait(value.wait),
   };
+}
+
+const DEPENDENCY_KINDS = new Set([
+  'migration',
+  'gateway-route',
+  'secret-rotation',
+  'package-contract',
+  'ordering',
+]);
+
+function parseDependsOn(value: unknown[]): DeployDependency[] {
+  return value.slice(0, 50).flatMap((entry) => {
+    const item = objectOf(entry);
+    const app = text(item?.app, 64);
+    const environment = text(item?.environment, 20);
+    const kind = text(item?.kind, 40);
+    const reason = text(item?.reason, WAIT_TEXT_MAX);
+    if (
+      !app ||
+      !environment ||
+      !isDeployEnvironment(environment) ||
+      !kind ||
+      !DEPENDENCY_KINDS.has(kind) ||
+      !reason
+    )
+      return [];
+    return [
+      {
+        app,
+        environment,
+        kind: kind as DeployDependency['kind'],
+        reason,
+      },
+    ];
+  });
 }
 
 function toEnvironmentResult(
@@ -153,6 +234,9 @@ function toEnvironmentResult(
       stopRevision: snapshot.meta.stopRevision,
       stopReason: snapshot.meta.stopReason,
       stoppedBy: snapshot.meta.stoppedBy,
+      ...(Array.isArray(snapshot.dependsOn)
+        ? { dependsOn: parseDependsOn(snapshot.dependsOn) }
+        : {}),
       lanes: snapshot.lanes.map((lane) => ({
         lane: lane.lane,
         epoch: lane.epoch,

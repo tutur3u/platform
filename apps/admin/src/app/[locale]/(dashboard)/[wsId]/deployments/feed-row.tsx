@@ -18,10 +18,12 @@ import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { FeedDetails } from './feed-details';
 import {
   formatDuration,
+  isInFlight,
   type StatusTone,
   shortSha,
   statusTone,
 } from './feed-filters';
+import { Elapsed } from './feed-timing';
 
 const DOT: Record<StatusTone, string> = {
   success: 'bg-success',
@@ -34,21 +36,37 @@ const DOT: Record<StatusTone, string> = {
 export function FeedStatus({
   status,
   durationMs,
+  live = false,
+  inFlightFrom = null,
 }: {
   status: DeploymentRowStatus;
   durationMs: number | null;
+  /** A provider readback showed this version serving 100% of traffic. */
+  live?: boolean;
+  /** Trigger time of a queued or building row: shows a ticking counter. */
+  inFlightFrom?: number | null;
 }) {
   const t = useTranslations('deployments.feed');
   const duration = formatDuration(durationMs);
+  // Deployed rows are muted until a readback confirms them live.
+  const tone = status === 'ready' && !live ? 'info' : statusTone(status);
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-sm">
       <span
         aria-hidden
-        className={cn('size-2 shrink-0 rounded-full', DOT[statusTone(status)])}
+        className={cn('size-2 shrink-0 rounded-full', DOT[tone])}
       />
-      <span className="font-medium">{t(`statuses.${status}`)}</span>
-      {duration && (
-        <span className="text-muted-foreground tabular-nums">{duration}</span>
+      <span className="font-medium">
+        {status === 'ready' && live ? t('live') : t(`statuses.${status}`)}
+      </span>
+      {inFlightFrom !== null ? (
+        <span className="text-muted-foreground">
+          <Elapsed from={inFlightFrom} />
+        </span>
+      ) : (
+        duration && (
+          <span className="text-muted-foreground tabular-nums">{duration}</span>
+        )
       )}
     </span>
   );
@@ -129,16 +147,29 @@ export function FeedRow({
           </span>
         </span>
         <span className="md:col-span-2">
-          <FeedStatus status={row.status} durationMs={row.durationMs} />
+          <FeedStatus
+            status={row.status}
+            durationMs={row.durationMs}
+            live={row.confirmedLiveAt !== null}
+            inFlightFrom={
+              isInFlight(row) ? (row.triggeredAt ?? row.createdAt) : null
+            }
+          />
         </span>
         <span className="flex min-w-0 flex-col gap-1 md:col-span-5">
           <span className="truncate text-sm">
             {row.commitMessage ?? (
               <span className="text-muted-foreground">
-                {t('no_commit_message')}
+                {t(row.sha ? 'commit_pending' : 'no_commit_message')}
               </span>
             )}
           </span>
+          {row.wait && (
+            <span className="truncate text-warning text-xs">
+              {t('waiting_for', { reason: row.wait.reason })}{' '}
+              <Elapsed from={row.wait.since} />
+            </span>
+          )}
           <span className="flex min-w-0 items-center gap-3 text-muted-foreground text-xs">
             <FeedReference row={row} />
             {row.branch && (

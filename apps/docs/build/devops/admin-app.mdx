@@ -99,14 +99,16 @@ main that the pin lacks plus the pin's Supabase production run.
 
 `/admin/deployments` opens on **All deployments**: one read-only row per
 publication, newest first, with the app, commit message, status (queued,
-building, ready, error, rolled back, canceled, superseded), duration,
+building, uploaded, deployed, live, error, rolled back, canceled,
+superseded), duration,
 environment, whether it serves the lane now, commit or "Rollback to", branch,
 time and author. Filters for project, environment, status, author and time, and
 the search box (commit message, SHA, branch, version, run id, Worker,
 workflow), live in the URL so a filtered view can be shared. Expanding a row
 shows the run's jobs as gates, the run logs link, the coordinator receipts
-(lane and epoch, plan, artifact, reconciliation) and the rollback target. The
-feed has no write controls; operators act from the **Lanes and releases** tab,
+(lane and epoch, plan, artifact, reconciliation), the rollback target and the
+timing: triggered, started, finished, duration, confirmed live and trigger to
+live. The feed has no write controls; operators act from the **Lanes and releases** tab,
 which keeps the coordinator lane actions and release candidates.
 
 Access is the same as every infrastructure page: root workspace membership plus
@@ -121,23 +123,52 @@ the permission, before any upstream read.
   publisher for that environment, read with the operator token. A record that a
   rollback replaced is "rolled back"; a rollback target is the newest earlier
   success in the lane that serves something else.
-- **GitHub Actions.** Commit message and author per SHA (cached per isolate,
-  at most 30 new lookups a snapshot), and the latest runs of publish workflows
+- **GitHub Actions.** Read only when `DEPLOYMENTS_GITHUB_READ_TOKEN` or
+  `GITHUB_TOKEN` is set; without a token the Worker makes no GitHub reads and
+  reports GitHub as not configured. Commit messages then come from the
+  coordinator's commit index; until a SHA is indexed its row shows "Commit
+  metadata pending". With a token: commit facts per SHA (cached per isolate,
+  at most 30 new lookups a snapshot) and the latest runs of publish workflows
   that the coordinator catalog binds to exactly one project. A run the
-  coordinator already recorded is not listed twice. Gates are read on demand
-  when a row opens. The token is `DEPLOYMENTS_GITHUB_READ_TOKEN`, then
-  `GITHUB_TOKEN`, then the anonymous rate.
-- **Cloudflare.** The recent deployments of the 24 most recently changed
-  `tuturuuu-*` Workers, read with `DEPLOYMENTS_CLOUDFLARE_READ_TOKEN`
-  (Account, Workers Scripts, Read) for `DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID`. A
-  deployment whose version or commit matches a coordinator record adds its
-  Worker version to that row. Author e-mail domains are dropped.
+  coordinator already recorded lends that record its trigger and start times
+  instead of being listed twice. Gates are read on demand when a row opens.
+- **Cloudflare.** Every account Worker (up to 120, most recently changed
+  first), read with `DEPLOYMENTS_CLOUDFLARE_READ_TOKEN` (Account, Workers
+  Scripts, Read) for `DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID`: each Worker's recent
+  deployments and recent versions. Publishers write the commit SHA as the
+  version message, so a deployment joins its commit through its version, and
+  manual `cf` uploads and deployments appear too. A version uploaded after the
+  serving deployment that nothing serves yet is listed as uploaded. A
+  deployment whose version or commit matches a coordinator record or publish
+  run adds its Worker version and live readback to that row. Author e-mail
+  domains are dropped.
 
-Every upstream read is GET-only with a 5-second deadline and a byte limit, at
-most six in flight. Snapshots are cached per authenticated viewer in an isolate
-for a minute, and concurrent loads by the same viewer share one build. A source
-that is missing, partly read or down is shown under the list as not configured,
-partial or unavailable; it never fails the page.
+**Live means read back.** A deployed row turns **Live** only when a
+Cloudflare deployment read back shows its version serving 100% of traffic;
+the row then shows that deployment's time as confirmed live. A coordinator
+`succeeded` or a green job alone shows **Deployed**. Providers without a
+readback (stores, Supabase, Modal) stay **Deployed**. Regression coverage:
+`src/lib/deployments-feed/live-tracking.test.ts`.
+
+**Freshness.** The page polls every 5 seconds while any row is queued,
+building, uploaded or deployed-but-unconfirmed within the last 30 minutes, and
+every 30 seconds otherwise. Queued and building rows count seconds since their
+trigger. A status line shows the snapshot age, ticking each second, and warns
+when the snapshot is stale, when Cloudflare deployments from the last day have
+no coordinator record or run (the coordinator's ingestion gap), when commits
+await metadata, and the last read error of a source (for example
+`deployments:http_403:10000` or `scripts:timeout`).
+
+Snapshots are cached per authenticated viewer in an isolate for 4 seconds, and
+concurrent loads by the same viewer share one build. Cloudflare reads are
+shared by every viewer of an isolate and budgeted per Worker: a Worker deployed
+in the last 15 minutes, or whose app has a row in flight, is re-read every
+4 seconds; every other Worker at most every 2 minutes, which keeps a full sweep
+inside Cloudflare's 1,200 requests per 5 minutes. Versions are re-read only
+when a deployment names an unseen version. Every upstream read is GET-only
+with a 5-second deadline and a byte limit. A source that is missing, partly
+read or down is shown under the list as not configured, partial or
+unavailable; it never fails the page.
 
 ## Staff roadmap
 

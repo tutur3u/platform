@@ -110,7 +110,7 @@ describe('buildDeploymentFeed', () => {
       cloudflare: 'unconfigured',
     });
     expect(feed.rows).toEqual([]);
-    expect(d.github.workflowRuns).not.toHaveBeenCalled();
+    expect(d.github?.workflowRuns).not.toHaveBeenCalled();
   });
 
   it('reads production and staging only for environments with publishers', async () => {

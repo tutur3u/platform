@@ -147,6 +147,7 @@ export function statusTone(status: DeploymentRowStatus): StatusTone {
     case 'queued':
       return 'building';
     case 'rolled_back':
+    case 'staged':
       return 'info';
     case 'canceled':
     case 'superseded':
@@ -171,3 +172,31 @@ export function formatDuration(ms: number | null) {
 }
 
 export const shortSha = (sha: string | null) => sha?.slice(0, 7) ?? null;
+
+/** Rows newer than this that are not confirmed live are still settling. */
+export const SETTLING_MS = 30 * 60_000;
+export const LIVE_POLL_MS = 5_000;
+export const IDLE_POLL_MS = 30_000;
+/** A snapshot older than this while polling means the feed itself lags. */
+export const STALE_FEED_MS = 3 * LIVE_POLL_MS;
+
+/** Queued or building: shows a live counter from its trigger. */
+export const isInFlight = (row: DeploymentRow) =>
+  row.status === 'queued' || row.status === 'building';
+
+/** Deployed but not yet read back serving 100% of traffic. */
+export const isSettling = (row: DeploymentRow, now: number) =>
+  ((row.status === 'ready' && row.confirmedLiveAt === null) ||
+    row.status === 'staged') &&
+  now - row.createdAt <= SETTLING_MS;
+
+/** Poll fast while anything is in flight or settling, slowly otherwise. */
+export function feedRefetchInterval(
+  feed: DeploymentFeed | undefined,
+  now: number
+) {
+  if (!feed) return IDLE_POLL_MS;
+  return feed.rows.some((row) => isInFlight(row) || isSettling(row, now))
+    ? LIVE_POLL_MS
+    : IDLE_POLL_MS;
+}

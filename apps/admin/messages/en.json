@@ -25232,12 +25232,13 @@
       "statuses": {
         "queued": "Queued",
         "building": "Building",
-        "ready": "Ready",
+        "ready": "Deployed",
         "error": "Error",
         "rolled_back": "Rolled back",
         "canceled": "Canceled",
         "superseded": "Superseded",
-        "unknown": "Unknown"
+        "unknown": "Unknown",
+        "staged": "Uploaded"
       },
       "gate_states": {
         "passed": "Passed",
@@ -25278,7 +25279,31 @@
         "closed_by": "Closed by",
         "failure": "Failure",
         "deployment": "Deployment",
-        "open": "Open"
+        "open": "Open",
+        "timing": "Timing"
+      },
+      "live": "Live",
+      "commit_pending": "Commit metadata pending",
+      "waiting_for": "Waiting: {reason}",
+      "timing": {
+        "triggered": "Triggered",
+        "started": "Started",
+        "finished": "Finished",
+        "duration": "Duration",
+        "confirmed_live": "Confirmed live",
+        "not_confirmed": "Not confirmed yet",
+        "to_live": "Trigger to live",
+        "unknown": "Unknown"
+      },
+      "freshness": {
+        "updated": "Updated {age} ago",
+        "unknown_age": "Update time unknown",
+        "polling_live": "Refreshing every 5 s",
+        "polling_idle": "Refreshing every 30 s",
+        "stale": "Data is stale",
+        "unrecorded": "{count, plural, one {# deployment} other {# deployments}} in the last day missing from the coordinator",
+        "commits_pending": "{count, plural, one {# commit} other {# commits}} awaiting metadata",
+        "source_error": "{source} read failed: {error}"
       }
     },
     "tabs": {

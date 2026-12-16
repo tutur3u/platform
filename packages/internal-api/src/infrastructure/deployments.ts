@@ -12,7 +12,12 @@ export const DEPLOY_ENVIRONMENTS = [
 ] as const;
 export type DeployEnvironmentName = (typeof DEPLOY_ENVIRONMENTS)[number];
 
-export type DeployProvider = 'cloudflare' | 'store' | 'vercel';
+export type DeployProvider =
+  | 'cloudflare'
+  | 'modal'
+  | 'store'
+  | 'supabase'
+  | 'vercel';
 export type DeployKind = 'deploy' | 'promotion' | 'rollback';
 export type DeployStatus =
   | 'queued'
@@ -56,6 +61,42 @@ export interface DeployRecord {
   createdAt: number;
   updatedAt: number;
   finishedAt: number | null;
+  /** Why the deployment is not running yet; absent from older coordinators. */
+  wait?: DeployWait | null;
+}
+
+/** Declared reasons one app's deploy may wait on another app. */
+export type DeployDependencyKind =
+  | 'migration'
+  | 'gateway-route'
+  | 'secret-rotation'
+  | 'package-contract'
+  | 'ordering';
+
+export interface DeployDependency {
+  app: string;
+  environment: DeployEnvironmentName;
+  kind: DeployDependencyKind;
+  reason: string;
+  paths?: string[];
+}
+
+export interface DeployWait {
+  kind:
+    | DeployDependencyKind
+    | 'lane-busy'
+    | 'held'
+    | 'stopped'
+    | 'ci-pending'
+    | 'budget';
+  reason: string;
+  blockedBy: Array<{
+    app: string;
+    environment: DeployEnvironmentName;
+    deploymentId?: string;
+    sha?: string;
+  }>;
+  since: number;
 }
 
 export interface DeployLane {
@@ -74,6 +115,8 @@ export interface DeployEnvironmentState {
   stopRevision: number;
   stopReason: string | null;
   stoppedBy: string | null;
+  /** Declared cross-app dependencies; absent from older coordinators. */
+  dependsOn?: DeployDependency[];
   lanes: DeployLane[];
 }
 

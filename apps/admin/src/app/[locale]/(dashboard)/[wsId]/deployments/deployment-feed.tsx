@@ -26,9 +26,12 @@ import {
   FEED_RANGES,
   type FeedFilters,
   feedFacets,
+  feedRefetchInterval,
   feedView,
+  LIVE_POLL_MS,
 } from './feed-filters';
 import { FeedRow } from './feed-row';
+import { FeedFreshness } from './feed-timing';
 import { FeedToolbar } from './feed-toolbar';
 
 const filterParsers = {
@@ -115,8 +118,13 @@ export function DeploymentFeed() {
     queryKey: ['infrastructure', 'deployment-feed'],
     queryFn: () => getDeploymentFeed(),
     retry: false,
-    staleTime: 30_000,
+    staleTime: LIVE_POLL_MS,
+    // Poll every 5 s while a deployment is in flight or awaiting its live
+    // readback, every 30 s otherwise.
+    refetchInterval: (current) =>
+      feedRefetchInterval(current.state.data, Date.now()),
   });
+  const polling = feedRefetchInterval(query.data, now) === LIVE_POLL_MS;
   const view = feedView(query, filters, now);
   const facets = useMemo(
     () => feedFacets(query.data?.rows ?? []),
@@ -179,6 +187,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
+          <FeedFreshness feed={view.feed} polling={polling} />
           <div className="rounded-lg border bg-card">
             <Empty
               icon={Rocket}
@@ -194,6 +203,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
+          <FeedFreshness feed={view.feed} polling={polling} />
           <div className="rounded-lg border bg-card">
             <Empty
               icon={SearchX}
@@ -217,6 +227,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
+          <FeedFreshness feed={view.feed} polling={polling} />
           <FadeIn>
             <ul
               aria-label={t('list_label')}

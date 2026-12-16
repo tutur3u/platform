@@ -8,6 +8,8 @@ import { getInternalApiClient, type InternalApiClientOptions } from '../client';
 export const DEPLOYMENT_ROW_STATUSES = [
   'queued',
   'building',
+  /** Uploaded to the provider but not serving traffic. */
+  'staged',
   'ready',
   'error',
   'rolled_back',
@@ -28,7 +30,12 @@ export const DEPLOYMENT_SOURCES = [
 ] as const;
 export type DeploymentSource = (typeof DEPLOYMENT_SOURCES)[number];
 
-export type DeploymentRowKind = 'deploy' | 'promotion' | 'rollback' | 'run';
+export type DeploymentRowKind =
+  | 'deploy'
+  | 'promotion'
+  | 'rollback'
+  | 'run'
+  | 'upload';
 
 export interface DeploymentAuthor {
   login: string;
@@ -55,6 +62,19 @@ export interface DeploymentReceipts {
   cloudflareScript: string | null;
 }
 
+/** Why a deployment is not running yet, as the coordinator recorded it. */
+export interface DeploymentWait {
+  kind: string;
+  reason: string;
+  blockedBy: Array<{
+    app: string;
+    environment: string;
+    deploymentId: string | null;
+    sha: string | null;
+  }>;
+  since: number;
+}
+
 export interface DeploymentRow {
   /** Stable key: `<source>:<id>`. */
   id: string;
@@ -70,9 +90,20 @@ export interface DeploymentRow {
   /** First line of the commit message. */
   commitMessage: string | null;
   author: DeploymentAuthor | null;
+  /** Sort key: the trigger time when known, else when the source saw it. */
   createdAt: number;
+  /** When the run or upload was requested. */
+  triggeredAt: number | null;
+  /** When the publish work started. */
+  startedAt: number | null;
   finishedAt: number | null;
   durationMs: number | null;
+  /**
+   * When a provider readback showed this row's version serving 100% of
+   * traffic. Null until confirmed; only a confirmed row counts as live.
+   */
+  confirmedLiveAt: number | null;
+  wait: DeploymentWait | null;
   /** Cloudflare Worker version, or the artifact id the coordinator recorded. */
   versionId: string | null;
   runId: number | null;
@@ -94,6 +125,15 @@ export type DeploymentSourceState =
 export interface DeploymentFeed {
   generatedAt: string;
   sources: Record<DeploymentSource, DeploymentSourceState>;
+  /**
+   * Provider deployments from the last day that no coordinator record or
+   * publish run covers: the coordinator's ingestion gap.
+   */
+  unrecorded: number;
+  /** Rows with a known SHA whose commit message is not available yet. */
+  commitsPending: number;
+  /** The last read failure per source, e.g. `deployments:http_403:10000`. */
+  sourceErrors: Partial<Record<DeploymentSource, string>>;
   rows: DeploymentRow[];
 }
 

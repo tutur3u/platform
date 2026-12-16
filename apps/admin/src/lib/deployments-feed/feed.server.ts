@@ -8,12 +8,19 @@ import {
   readCoordinatorConfig,
 } from '@/lib/infrastructure/deploy-coordinator';
 import { createCloudflareReader, readCloudflareConfig } from './cloudflare';
+import { createCloudflareCache } from './cloudflare-cache';
 import { buildDeploymentFeed } from './feed';
 import { createGitHubReader } from './github';
 import type { CommitFacts } from './model';
 
-/** One snapshot per viewer serves this isolate for a minute. */
-const SNAPSHOT_TTL_MS = 60_000;
+/**
+ * One snapshot per viewer serves this isolate for a few seconds, so a page
+ * polling while a deployment is in flight sees it go live promptly. Provider
+ * reads behind it are cached and budgeted per Worker (cloudflare-cache.ts).
+ */
+const SNAPSHOT_TTL_MS = 4_000;
+/** Rows newer than this that are not confirmed live keep their Worker hot. */
+const HOT_ROW_MS = 30 * 60_000;
 const MAX_CACHED_ACTORS = 32;
 /** Gates of a finished run never change; running ones refresh quickly. */
 const GATES_TTL_MS = 30_000;
@@ -24,6 +31,31 @@ const snapshotCache = new Map<string, { at: number; feed: DeploymentFeed }>();
 const inflight = new Map<string, Promise<DeploymentFeed>>();
 const commitCache = new Map<string, CommitFacts>();
 const gatesCache = new Map<number, { at: number; gates: DeploymentRunGates }>();
+const cloudflareCache = createCloudflareCache();
+/** Apps with a deployment in flight or not yet confirmed live. */
+let hotApps = new Set<string>();
+
+function rememberHotApps(feed: DeploymentFeed, now: number) {
+  hotApps = new Set(
+    feed.rows
+      .filter(
+        (row) =>
+          row.status === 'queued' ||
+          row.status === 'building' ||
+          row.status === 'staged' ||
+          (row.status === 'ready' &&
+            row.confirmedLiveAt === null &&
+            now - row.createdAt <= HOT_ROW_MS)
+      )
+      .map((row) => row.app)
+  );
+}
+
+const hotScript = (script: string) => {
+  for (const app of hotApps)
+    if (`-${script}-`.includes(`-${app}-`)) return true;
+  return false;
+};
 
 function pruneExpiredSnapshots(now: number) {
   for (const [key, entry] of snapshotCache) {
@@ -33,18 +65,20 @@ function pruneExpiredSnapshots(now: number) {
   }
 }
 
-// A dedicated read-only token wins; the app's general GitHub token, then the
-// anonymous rate, are fallbacks.
+// A dedicated read-only token wins, then the app's general GitHub token. With
+// neither, the Worker makes no GitHub reads: commit facts come from the
+// coordinator's commit index instead of the anonymous rate.
 const githubToken = () =>
   process.env.DEPLOYMENTS_GITHUB_READ_TOKEN?.trim() ||
   process.env.GITHUB_TOKEN?.trim() ||
   null;
 
-const github = () =>
-  createGitHubReader({
-    fetcher: (url, init) => fetch(url, init),
-    token: githubToken(),
-  });
+const github = () => {
+  const token = githubToken();
+  return token
+    ? createGitHubReader({ fetcher: (url, init) => fetch(url, init), token })
+    : null;
+};
 
 /**
  * The deployment feed, at most one minute old, keyed per authenticated actor so
@@ -82,8 +116,11 @@ export async function getDeploymentFeed(
       : null,
     github: github(),
     cloudflare: cloudflareConfig
-      ? createCloudflareReader(cloudflareConfig, (url, init) =>
-          fetch(url, init)
+      ? cloudflareCache.wrap(
+          createCloudflareReader(cloudflareConfig, (url, init) =>
+            fetch(url, init)
+          ),
+          hotScript
         )
       : null,
     commitCache,
@@ -92,6 +129,7 @@ export async function getDeploymentFeed(
     .then((feed) => {
       if (epoch === cacheEpoch) {
         const finishedAt = Date.now();
+        rememberHotApps(feed, finishedAt);
         pruneExpiredSnapshots(finishedAt);
         snapshotCache.delete(actorKey);
         snapshotCache.set(actorKey, { at: finishedAt, feed });
@@ -118,7 +156,9 @@ export async function getDeploymentRunGates(
   const now = Date.now();
   const hit = gatesCache.get(runId);
   if (hit && now - hit.at < GATES_TTL_MS) return hit.gates;
-  const gates = await github().runGates(runId);
+  const reader = github();
+  if (!reader) return { available: false };
+  const gates = await reader.runGates(runId);
   if (gates.available) {
     gatesCache.delete(runId);
     gatesCache.set(runId, { at: now, gates });
@@ -138,4 +178,6 @@ export function resetDeploymentFeedCache() {
   inflight.clear();
   commitCache.clear();
   gatesCache.clear();
+  cloudflareCache.clear();
+  hotApps = new Set();
 }

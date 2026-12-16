@@ -3,6 +3,7 @@ import {
   createCloudflareReader,
   parseDeployments,
   parseScripts,
+  parseVersions,
   readCloudflareConfig,
 } from './cloudflare';
 import {
@@ -135,7 +136,7 @@ describe('Cloudflare parsing', () => {
     ).toEqual({ accountId: ACCOUNT, token: 't' });
   });
 
-  it('lists Tuturuuu Workers newest first', () => {
+  it('lists every account Worker newest first and drops invalid names', () => {
     expect(
       parseScripts({
         success: true,
@@ -143,9 +144,10 @@ describe('Cloudflare parsing', () => {
           { id: 'tuturuuu-old', modified_on: '2026-01-01T00:00:00Z' },
           { id: 'someone-else', modified_on: '2026-12-01T00:00:00Z' },
           { id: 'tuturuuu-new', modified_on: '2026-12-15T00:00:00Z' },
+          { id: '../tokens', modified_on: '2026-12-16T00:00:00Z' },
         ],
       })
-    ).toEqual(['tuturuuu-new', 'tuturuuu-old']);
+    ).toEqual(['tuturuuu-new', 'someone-else', 'tuturuuu-old']);
     expect(parseScripts({ success: false, result: [] })).toBeNull();
   });
 
@@ -181,7 +183,69 @@ describe('Cloudflare parsing', () => {
         message: 'm',
         author: 'person',
         versionId: 'v-big',
+        versionPercent: 90,
       },
+    ]);
+  });
+
+  it('reads the commit SHA from each version message', () => {
+    const sha = 'c'.repeat(40);
+    expect(
+      parseVersions('tuturuuu-mail', {
+        success: true,
+        result: {
+          items: [
+            {
+              id: 'v1',
+              metadata: {
+                created_on: '2026-12-16T00:00:00Z',
+                author_email: 'person@example.com',
+              },
+              annotations: {
+                'workers/message': sha,
+                'workers/triggered_by': 'version_upload',
+              },
+            },
+            { id: 'v2', metadata: { created_on: '2026-12-15T00:00:00Z' } },
+            { id: 'bad' },
+          ],
+        },
+      })
+    ).toEqual([
+      {
+        script: 'tuturuuu-mail',
+        id: 'v1',
+        createdAt: Date.parse('2026-12-16T00:00:00Z'),
+        sha,
+        trigger: 'version_upload',
+        author: 'person',
+      },
+      {
+        script: 'tuturuuu-mail',
+        id: 'v2',
+        createdAt: Date.parse('2026-12-15T00:00:00Z'),
+        sha: null,
+        trigger: null,
+        author: null,
+      },
+    ]);
+    expect(parseVersions('tuturuuu-mail', { success: false })).toBeNull();
+  });
+
+  it('reports the failing read with its status and Cloudflare error code', async () => {
+    const cloudflare = createCloudflareReader(
+      { accountId: ACCOUNT, token: 'read' },
+      async () =>
+        Response.json(
+          { success: false, errors: [{ code: 10000, message: 'auth' }] },
+          { status: 403 }
+        )
+    );
+    expect(await cloudflare.scripts()).toBeNull();
+    expect(await cloudflare.deployments('tuturuuu-mail')).toBeNull();
+    expect(cloudflare.errors()).toEqual([
+      'scripts:http_403:10000',
+      'deployments:http_403:10000',
     ]);
   });
 
