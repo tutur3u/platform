@@ -35,6 +35,7 @@ import {
   withBody,
 } from './production-migration-sql-text.mjs';
 import {
+  addsCascadingKey,
   constant,
   filtersRows,
   isSqlRunner,
@@ -120,6 +121,10 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
+  // Lines of DELETE statements and of foreign keys added to existing tables
+  // with a cascading delete action.
+  deletes = [];
+  cascades = [];
 
   // Runs `read` with `names` added to the variable qualifiers.
   withVariables(names, read) {
@@ -224,12 +229,16 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt':
+        this.deletes.push(ctx.line);
         if (!filtersRows(body, this.variables))
           this.add('delete-all', ctx.line);
         return;
       case 'DropStmt':
         return this.drop(body, ctx);
       case 'AlterTableStmt':
+        // A foreign key that deletes or nulls rows when its parent row goes
+        // turns any DELETE of that parent into a change of this table.
+        if (addsCascadingKey(body.cmds)) this.cascades.push(ctx.line);
         for (const { AlterTableCmd: cmd } of body.cmds ?? []) {
           // CASCADE also drops dependent views, and columns of their type.
           if (cmd?.behavior === 'DROP_CASCADE')
@@ -377,8 +386,12 @@ class Classifier {
       return this.add('unknown (routine inside a BEGIN ATOMIC body)', ctx.line);
     const option = optionReader(body.options);
     if (!option) return this.add('unknown (repeated routine option)', ctx.line);
-    const [name] = names(body.funcname).reverse();
-    return this.withVariables([name], () =>
+    // The routine's name qualifies its parameters in the body.
+    const qualifiers = [
+      body.funcname?.at(-1)?.String?.sval,
+      ...(body.parameters ?? []).map((p) => p.FunctionParameter?.name),
+    ].filter((name) => typeof name === 'string');
+    return this.withVariables(qualifiers, () =>
       this.routineBody(body, ctx, option)
     );
   }
@@ -451,7 +464,9 @@ class Classifier {
     const labels = [];
     JSON.stringify(functions[0], (field, value) => {
       if (field === 'PLpgSQL_stmt_forc') loops.add(value.var?.PLpgSQL_rec?.dno);
-      if (field === 'label' && typeof value === 'string') labels.push(value);
+      // Block labels and variables (NEW and OLD too) qualify values.
+      if (['label', 'refname'].includes(field) && typeof value === 'string')
+        labels.push(value);
       return value;
     });
     const records = (functions[0].PLpgSQL_function?.datums ?? [])
@@ -580,5 +595,11 @@ export function classifyMigrationSql(source) {
     throw new SqlScanError(
       'the Supabase CLI splits this file into statements other than those PostgreSQL reads'
     );
+  if (classifier.cascades.length > 0)
+    for (const line of classifier.deletes)
+      classifier.add(
+        'delete-cascade (DELETE where a cascading foreign key is added to a table)',
+        line
+      );
   return classifier.findings.sort((a, b) => a.line - b.line);
 }

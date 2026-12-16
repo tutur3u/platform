@@ -8,18 +8,20 @@ import {
   SQL_RUNNERS,
 } from './production-migration-sql-policy.mjs';
 
-export const names = (list) =>
-  (list ?? []).map((item) => item.String?.sval?.toLowerCase() ?? '');
-// A constant, also under a cast to plain `text`: a cast to a type with a
-// length, such as varchar(n), char(n) or name, may truncate the string.
+// Identifiers as PostgreSQL folded them, and lowercased for matching names
+// the guard refuses whatever their case.
+const exact = (list) => (list ?? []).map((item) => item.String?.sval ?? '');
+export const names = (list) => exact(list).map((name) => name.toLowerCase());
+
+// A constant, also under a cast to pg_catalog.text. A cast to another type
+// may change the string: varchar(n), char(n) and name truncate it, and an
+// unqualified `text` can name a domain over one of them.
 export const constant = (node) => {
   const cast = node?.TypeCast;
   if (!cast) return node?.A_Const;
   const type = cast.typeName;
   const plain =
-    names(type?.names)
-      .join('.')
-      .replace(/^pg_catalog\./u, '') === 'text' &&
+    exact(type?.names).join('.') === 'pg_catalog.text' &&
     !type.typmods &&
     !type.arrayBounds;
   return plain ? cast.arg?.A_Const : undefined;
@@ -77,7 +79,7 @@ function columns(node, outer = true, found = []) {
   else if (node && typeof node === 'object')
     for (const [key, value] of Object.entries(node)) {
       if (key === 'ColumnRef')
-        found.push({ fields: names(value.fields), outer });
+        found.push({ fields: exact(value.fields), outer });
       else columns(value, outer && key !== 'subselect', found);
     }
   return found;
@@ -99,8 +101,8 @@ function rangeNames(node, found = new Set()) {
     for (const [key, value] of Object.entries(node)) {
       if (IMPLICIT_RANGES.has(key)) found.add('*');
       if (key === 'RangeVar')
-        found.add((value.alias?.aliasname ?? value.relname)?.toLowerCase());
-      else if (key === 'alias') found.add(value?.aliasname?.toLowerCase());
+        found.add(value.alias?.aliasname ?? value.relname);
+      else if (key === 'alias') found.add(value?.aliasname);
       rangeNames(value, found);
     }
   return found;
@@ -112,16 +114,14 @@ function rangeNames(node, found = new Set()) {
 // as TRUNCATE does. Outside subqueries a column counts when qualified by
 // the table's name, or unqualified when no USING list brings other columns
 // into scope. Inside one it counts when qualified by the table's name and
-// no range in the condition reuses that name. In a routine, `variables`
-// holds the routine and block names that can qualify a parameter or
-// variable instead of a column.
+// no range in the condition reuses that name. Names compare as PostgreSQL
+// folded them. In a routine, `variables` holds the routine, parameter,
+// variable and block names that can qualify a value instead of a column.
 export function filtersRows(body, variables = new Set()) {
   const where = body.whereClause;
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval) return true;
   if (!where) return false;
-  const table = (
-    body.relation?.alias?.aliasname ?? body.relation?.relname
-  )?.toLowerCase();
+  const table = body.relation?.alias?.aliasname ?? body.relation?.relname;
   if (variables.has(table)) return false;
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
@@ -132,4 +132,20 @@ export function filtersRows(body, variables = new Set()) {
   const branches =
     where.BoolExpr?.boolop === 'OR_EXPR' ? where.BoolExpr.args : [where];
   return branches.every((branch) => columns(branch).some(own));
+}
+
+// True when `node` adds a foreign key whose delete action deletes rows or
+// sets their columns.
+export function addsCascadingKey(node) {
+  let found = false;
+  JSON.stringify(node ?? null, (key, value) => {
+    if (
+      key === 'Constraint' &&
+      value?.contype === 'CONSTR_FOREIGN' &&
+      ['c', 'n', 'd'].includes(value.fk_del_action)
+    )
+      found = true;
+    return value;
+  });
+  return found;
 }

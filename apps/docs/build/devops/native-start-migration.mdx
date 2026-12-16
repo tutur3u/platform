@@ -359,12 +359,14 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   additive, including routine bodies, `DO` blocks and constant dynamic SQL
   ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)).
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
-  `DELETE` without a filter on the table's own columns, column type changes,
-  `CASCADE` drops of any kind, changes to `cron` job tables,
+  `DELETE` without a filter on the table's own columns, `DELETE` in a
+  migration that adds a cascading foreign key to a table, column type
+  changes, `CASCADE` drops of any kind, changes to `cron` job tables,
   extensions outside its allowlist, renames or moves of SQL-running functions
   and schemas, statements outside its allowlist, `EXECUTE` of computed
-  strings, code strings with a backslash that are not dollar-quoted, and text
-  that reads differently under another `standard_conforming_strings` or
+  strings (a constant may be cast only to `pg_catalog.text`), code strings
+  with a backslash that are not dollar-quoted, and text that reads
+  differently under another `standard_conforming_strings` or
   `client_encoding` setting. The workflow then
   waits for the `supabase-production-migrations` reviewer and takes the
   coordinator's `database` production lease. Old app code must keep working

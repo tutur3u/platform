@@ -388,12 +388,82 @@ for (const [sql, expected] of [
 }
 
 for (const sql of [
-  "DO $$ BEGIN EXECUTE 'SELECT 1'::text; END $$;",
+  "DO $$ BEGIN EXECUTE 'SELECT 1'::pg_catalog.text; END $$;",
   "DO $$\nDECLARE\n  c CURSOR FOR SELECT 1 AS a;\nBEGIN\n  FOR r IN c LOOP RAISE NOTICE '%', r.a; END LOOP;\nEND $$;",
   'DO $$\nBEGIN\n  <<inner>>\n  DECLARE r record := ROW(1);\n  BEGIN\n  END;\nEND $$;',
   'CREATE FUNCTION public.prune(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.t WHERE t.id = p; $$;',
   'DO $$\r\nDECLARE\r\n  r record := ROW(1);\r\nBEGIN\r\nEND $$;',
   'DROP INDEX public.i; ALTER TABLE public.t DROP CONSTRAINT c;',
+]) {
+  test(`admits: ${sql.slice(0, 90)}`, () => {
+    assert.deepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
+// Pads a string past 63 bytes, where a cast to `name` truncates it.
+const pad = ' '.repeat(52);
+
+for (const [sql, expected] of [
+  [
+    `CREATE DOMAIN pg_temp."TEXT" AS pg_catalog.name;\nSELECT set_config('search_path', 'public,${pad}cron_x'::"TEXT", false);`,
+    /search_path/u,
+  ],
+  [
+    `CREATE SCHEMA s;\nCREATE DOMAIN s.text AS pg_catalog.name;\nSET search_path = s, pg_catalog;\nSELECT set_config('search_path', 'public,${pad}cron_x'::text, false);`,
+    /search_path/u,
+  ],
+  [
+    `DO $$ BEGIN EXECUTE 'DELETE FROM public.users${pad}WHERE id = 1'::"TEXT"; END $$;`,
+    /computed string/u,
+  ],
+  [
+    'DELETE FROM public.users USING (SELECT 1 AS x) AS "Users" WHERE "Users".x = 1;',
+    /delete-all/u,
+  ],
+  [
+    'DO $$\n<<"Users">>\nDECLARE\n  x int := 1;\nBEGIN\n  DELETE FROM public.users WHERE "Users".x = 1;\nEND $$;',
+    /delete-all/u,
+  ],
+  [
+    'DO $$\nDECLARE\n  r record := ROW(1);\nBEGIN\n  DELETE FROM public.users AS r WHERE r.f1 = 1;\nEND $$;',
+    /delete-all/u,
+  ],
+  [
+    'CREATE FUNCTION pg_temp.wipe(box pg_temp.box) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users AS box WHERE box.k = 1; $$;',
+    /delete-all/u,
+  ],
+  [
+    'CREATE FUNCTION pg_temp.wipe() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users AS new WHERE new.k = 1; RETURN NEW; END $$;',
+    /delete-all/u,
+  ],
+  [
+    "SELECT _relcomp('SELECT 1; DROP TABLE public.users', 'SELECT 1', '', 'd');",
+    /runs SQL text/u,
+  ],
+  [
+    'ALTER TABLE public.users ADD COLUMN k int DEFAULT 1 REFERENCES public.p(k) ON DELETE CASCADE;\nDELETE FROM public.p WHERE k = 1;',
+    /delete-cascade/u,
+  ],
+  [
+    'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.p(k) ON DELETE SET NULL;\nDO $$ BEGIN DELETE FROM public.p WHERE k = 1; END $$;',
+    /delete-cascade/u,
+  ],
+]) {
+  test(`refuses: ${sql.slice(0, 90)}`, () => {
+    const found = refusal(sql);
+    assert.ok(
+      found.some((kind) => expected.test(kind)),
+      found.join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  "SELECT set_config('app.x', 'y'::pg_catalog.text, false);",
+  'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.p(k) ON DELETE CASCADE;',
+  'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.p(k);\nDELETE FROM public.p WHERE k = 1;',
+  'CREATE FUNCTION public.prune(p_id int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.t WHERE id = p_id; $$;',
+  'CREATE FUNCTION public.tr() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.t WHERE t.parent_id = old.id; RETURN old; END $$;',
 ]) {
   test(`admits: ${sql.slice(0, 90)}`, () => {
     assert.deepEqual(classifyMigrationSql(sql), []);

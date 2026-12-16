@@ -155,6 +155,9 @@ export const RUNNER_SCHEMAS = new Set([
 // Functions that run SQL passed to them as text, by name, and by schema for
 // names too common to refuse alone. pgTAP's assertions run their arguments.
 export const SQL_RUNNERS = new Set([
+  '_do_ne',
+  '_docomp',
+  '_relcomp',
   '_runner',
   '_temptable',
   'bag_eq',
