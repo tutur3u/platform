@@ -4,10 +4,7 @@ import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import SharedSidebarSettings from '@tuturuuu/ui/custom/settings/sidebar-settings';
 import { useSidebar } from '@/context/sidebar-context';
 import NavigationSettings from './navigation-settings';
-import {
-  SidebarNavigationLayoutSettings,
-  SidebarRecentNavigationSetting,
-} from './sidebar-navigation-layout-settings';
+import { SidebarRecentNavigationSetting } from './sidebar-navigation-layout-settings';
 
 interface NavigationSidebarSettingsProps {
   wsId?: string;
@@ -24,7 +21,6 @@ export default function NavigationSidebarSettings({
       <SharedSidebarSettings useSidebar={useSidebar}>
         <SidebarRecentNavigationSetting />
       </SharedSidebarSettings>
-      <SidebarNavigationLayoutSettings wsId={wsId} />
     </div>
   );
 }

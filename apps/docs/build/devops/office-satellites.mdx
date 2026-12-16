@@ -153,10 +153,9 @@ suspension lookup failures stop access before workspace reads.
   Wire workspace feature and permissions in
   `apps/web/src/lib/workspace-app-access.ts` and the Web
   `/api/v1/workspaces/[wsId]/app-access` route.
-  Use Web's `[wsId]/navigation.tsx` and `[wsId]/sidebar-apps.ts` for
-  links and aliases, and `packages/ui/src/components/ui/custom/sidebar-categories.ts`
-  for the Office category. Keep the existing `documents` sidebar preference
-  ID for Docs. Add the new slug to `command_launcher.app_names` and
+  Ensure the Platform app launcher (`packages/satellite/src/components/apps-launcher-item.tsx`)
+  opens the mounted apex path as a document link. Add the new slug to
+  `command_launcher.app_names` and
   `command_launcher.app_descriptions` in every EN and VI bundle that ships
   the launcher, including the Office shell shards, and run `bun i18n:sort`.
   Append the app after existing launcher entries so their navigation order

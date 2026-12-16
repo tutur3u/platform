@@ -14,9 +14,6 @@ const mocks = vi.hoisted(() => ({
   permissions: vi.fn(),
   secrets: vi.fn(),
   getSecret: vi.fn(),
-  staff: vi.fn(),
-  edufest: vi.fn(),
-  worlds: vi.fn(),
   guestShares: vi.fn(),
   guestSummary: vi.fn(),
   sessionUser: vi.fn(),
@@ -41,15 +38,6 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('not_found');
   },
-}));
-vi.mock('@/lib/product-feedback-staff', () => ({
-  getFeedbackStaffIdentity: mocks.staff,
-}));
-vi.mock('@/lib/edufest-2026/staff-access', () => ({
-  resolveEdufestStaffAccess: mocks.edufest,
-}));
-vi.mock('@/lib/worlds-consolidation-flag', () => ({
-  isWorldsConsolidationActive: mocks.worlds,
 }));
 vi.mock('@tuturuuu/tasks-api/server/board-access', () => ({
   loadTaskBoardGuestSharesForWorkspace: mocks.guestShares,
@@ -77,7 +65,6 @@ type MatrixOptions = {
   deniedPermissions?: string[];
   member?: boolean;
   guestBoardCount?: number;
-  worldsConsolidation?: boolean;
   workspaceTier?: 'FREE' | 'PLUS' | 'PRO';
   user?: { id: string; email?: string } | null;
 };
@@ -92,7 +79,6 @@ async function loadRawNavigation(options: MatrixOptions = {}) {
     deniedPermissions = [],
     member = true,
     guestBoardCount = 0,
-    worldsConsolidation = false,
     user = { id: USER_ID, email },
   } = options;
 
@@ -110,9 +96,6 @@ async function loadRawNavigation(options: MatrixOptions = {}) {
       ? { withoutPermission: (p: string) => deniedPermissions.includes(p) }
       : null
   );
-  mocks.worlds.mockResolvedValue(worldsConsolidation);
-  mocks.staff.mockResolvedValue(null);
-  mocks.edufest.mockResolvedValue({ ok: false, reason: 'not_staff' });
   mocks.guestShares.mockResolvedValue([]);
   mocks.guestSummary.mockReturnValue({ boardCount: guestBoardCount });
   mocks.sessionUser.mockResolvedValue({ user });
@@ -136,229 +119,64 @@ async function loadVisibleNavigation(options: MatrixOptions = {}) {
   }).filter((link): link is DashboardNavigationLink => Boolean(link));
 }
 
-function findById(links: DashboardNavigationLink[], id: string) {
-  return links.find((link) => link.id === id);
-}
-
-function sectionItems(
-  links: DashboardNavigationLink[],
-  sectionId: 'office' | 'knowledge'
-) {
-  const laidOut = applySidebarNavigationPreferences(
-    links as unknown as NavLink[],
-    null,
-    { categoryLabels }
-  );
-  return laidOut.links.filter(
-    (link): link is NavLink => link?.sectionId === sectionId
-  );
-}
-
 afterEach(() => vi.resetAllMocks());
 
 describe('Dashboard navigation flag and permission matrix', () => {
-  describe('Wiki (ENABLE_WIKI)', () => {
-    it.each<[string, Record<string, string>]>([
-      ['missing', {}],
-      ['false', { ENABLE_WIKI: 'false' }],
-      ['non-boolean truthy string', { ENABLE_WIKI: '1' }],
-    ])('hides wiki when ENABLE_WIKI is %s', async (_label, secrets) => {
-      expect(
-        findById(await loadVisibleNavigation({ secrets }), 'wiki')
-      ).toBeUndefined();
-    });
-
-    it('shows wiki with aliases and icon when ENABLE_WIKI is true for any workspace member', async () => {
-      const links = await loadVisibleNavigation({
-        personalOrWsId: 'team-slug',
-        secrets: { ENABLE_WIKI: 'true' },
-        deniedPermissions: ['manage_documents', 'manage_workspace_settings'],
-      });
-
-      expect(findById(links, 'wiki')).toEqual({
-        id: 'wiki',
-        title: 'wiki.nav_title',
-        href: '/team-slug/wiki',
-        aliases: ['/team-slug/wiki/*', '/wiki/team-slug/*'],
-        appSlug: 'wiki',
-        external: false,
-        icon: {
-          className: 'h-5 w-5',
-          kind: 'dashboard-navigation-icon',
-          name: 'BookOpenCheck',
-        },
-        children: [],
-        experimental: 'beta',
-      });
-    });
-
-    it('hides wiki when ENABLE_AI_ONLY is true even if ENABLE_WIKI is true', async () => {
-      const links = await loadVisibleNavigation({
-        secrets: { ENABLE_WIKI: 'true', ENABLE_AI_ONLY: 'true' },
-      });
-      expect(findById(links, 'wiki')).toBeUndefined();
-    });
-  });
-
-  describe('Documents hierarchy', () => {
-    it('shows documents with notes and personal journal in a personal workspace', async () => {
-      const links = await loadVisibleNavigation({
-        personalOrWsId: 'personal',
-        isPersonal: true,
-      });
-      const documents = findById(links, 'documents');
-
-      expect(documents).toMatchObject({
-        id: 'documents',
-        href: '/personal/documents',
-        aliases: [
-          '/personal/documents/*',
-          '/docs/personal/*',
-          '/personal/notes/*',
-          '/personal/personal-journal/*',
-        ],
-        icon: { kind: 'dashboard-navigation-icon', name: 'FileText' },
-      });
-      expect(documents?.children?.map((child) => child?.href)).toEqual([
-        '/personal/documents',
-        '/personal/notes',
-        '/personal/personal-journal',
-      ]);
-    });
-
-    it('filters disabled personal-journal out of documents children in team workspaces', async () => {
-      const links = await loadVisibleNavigation({
-        personalOrWsId: 'team-ws',
-        isPersonal: false,
-      });
-      const documents = findById(links, 'documents');
-
-      expect(documents?.children?.map((child) => child?.href)).toEqual([
-        '/team-ws/documents',
-        '/team-ws/notes',
-      ]);
-      expect(
-        documents?.children?.some((child) =>
-          child?.href?.endsWith('/personal-journal')
-        )
-      ).toBe(false);
-    });
-
+  describe('Minimal workspace sidebar', () => {
     it.each<[string, MatrixOptions]>([
-      ['missing manage_documents', { deniedPermissions: ['manage_documents'] }],
-      ['ENABLE_AI_ONLY enabled', { secrets: { ENABLE_AI_ONLY: 'true' } }],
-    ])('hides documents when %s', async (_label, options) => {
-      expect(
-        findById(await loadVisibleNavigation(options), 'documents')
-      ).toBeUndefined();
-    });
-  });
-
-  describe('Worlds AI-only and uniqueness matrix', () => {
-    it.each([false, true])(
-      'hides admin worlds editor when ENABLE_AI_ONLY is true (consolidation=%s)',
-      async (worldsConsolidation) => {
-        const links = await loadVisibleNavigation({
-          secrets: { ENABLE_AI_ONLY: 'true' },
-          worldsConsolidation,
-        });
-        expect(findById(links, 'worlds')).toBeUndefined();
-      }
-    );
-
-    it.each([
-      { worldsConsolidation: false, admin: false, expectedCount: 0 },
-      { worldsConsolidation: false, admin: true, expectedCount: 1 },
-      { worldsConsolidation: true, admin: false, expectedCount: 1 },
-      { worldsConsolidation: true, admin: true, expectedCount: 1 },
-    ])(
-      'emits at most one worlds entry (consolidation=$worldsConsolidation, admin=$admin)',
-      async ({ worldsConsolidation, admin, expectedCount }) => {
-        const links = await loadVisibleNavigation({
-          worldsConsolidation,
-          deniedPermissions: admin ? [] : ['manage_workspace_settings'],
-        });
-        expect(links.filter((link) => link.id === 'worlds')).toHaveLength(
-          expectedCount
-        );
-      }
-    );
-  });
-
-  describe('Office sidebar section', () => {
-    it('groups Docs under Office and Wiki under Knowledge Base', async () => {
-      const links = await loadVisibleNavigation({
-        secrets: { ENABLE_WIKI: 'true' },
-      });
-      const office = sectionItems(links, 'office');
-      const knowledge = sectionItems(links, 'knowledge');
-      expect(office.map((item) => item.id)).toEqual(['documents']);
-      expect(office[0]?.sectionLabel).toBe('Office');
-      expect(knowledge.map((item) => item.id)).toEqual(['wiki']);
-      expect(knowledge[0]?.sectionLabel).toBe('Knowledge Base');
-    });
-
-    it.each<[string, MatrixOptions, string[]]>([
+      ['default member workspace', {}],
       [
-        'only documents when ENABLE_WIKI is off',
-        { secrets: {} },
-        ['documents'],
-      ],
-      [
-        'no Office links when manage_documents is denied',
+        'personal workspace with all app flags on',
         {
-          secrets: { ENABLE_WIKI: 'true' },
-          deniedPermissions: ['manage_documents'],
+          personalOrWsId: 'personal',
+          isPersonal: true,
+          secrets: {
+            ENABLE_WIKI: 'true',
+            ENABLE_AI: 'true',
+            ENABLE_SLIDES: 'true',
+            ENABLE_SHEETS: 'true',
+            ENABLE_LINK_SHORTENER: 'true',
+            research_app: 'true',
+          },
+          workspaceTier: 'PRO',
         },
-        [],
       ],
       [
-        'no office section when ENABLE_AI_ONLY is true',
-        { secrets: { ENABLE_WIKI: 'true', ENABLE_AI_ONLY: 'true' } },
-        [],
+        'root workspace with staff email',
+        {
+          wsId: ROOT_WORKSPACE_ID,
+          personalOrWsId: 'internal',
+          email: 'staff@tuturuuu.com',
+          secrets: { ENABLE_WIKI: 'true', ENABLE_AI: 'true' },
+          workspaceTier: 'PRO',
+        },
       ],
-    ])('renders %s', async (_label, options, expectedIds) => {
-      const office = sectionItems(
-        await loadVisibleNavigation(options),
-        'office'
-      );
-      expect(office.map((item) => item.id)).toEqual(expectedIds);
-    });
-  });
-
-  describe('Additional secret-gated entries', () => {
-    it.each<[string, Record<string, string>, string[], boolean]>([
-      ['missing ENABLE_AI', {}, [], false],
-      ['missing ai_lab permission', { ENABLE_AI: 'true' }, ['ai_lab'], false],
-      ['ENABLE_AI and ai_lab granted', { ENABLE_AI: 'true' }, [], true],
-    ])('ai_lab when %s', async (_label, secrets, deniedPermissions, shown) => {
-      const links = await loadVisibleNavigation({
-        secrets,
-        deniedPermissions,
-        workspaceTier: 'PRO',
-      });
-      expect(Boolean(findById(links, 'ai_lab'))).toBe(shown);
-    });
-
-    it.each<[string, string, string, Record<string, string>, boolean]>([
-      ['team without secret', WS_ID, 'workspace', {}, false],
       [
-        'team with secret',
-        WS_ID,
-        'workspace',
-        { ENABLE_LINK_SHORTENER: 'true' },
-        true,
+        'AI-only workspace with restricted permissions',
+        {
+          secrets: { ENABLE_AI_ONLY: 'true' },
+          deniedPermissions: ['manage_documents', 'manage_workspace_settings'],
+        },
       ],
-      ['root without secret', ROOT_WORKSPACE_ID, 'internal', {}, true],
     ])(
-      'link_shortener on %s',
-      async (_label, wsId, personalOrWsId, secrets, shown) => {
-        const links = await loadVisibleNavigation({
-          wsId,
-          personalOrWsId,
-          secrets,
-        });
-        expect(Boolean(findById(links, 'link_shortener'))).toBe(shown);
+      'keeps the sidebar minimal (Dashboard and Mira only) for %s',
+      async (_label, options) => {
+        const links = await loadVisibleNavigation(options);
+        expect(links.map((link) => link.id)).toEqual(
+          options.isPersonal ? ['dashboard'] : ['dashboard', 'mira']
+        );
+
+        const laidOut = applySidebarNavigationPreferences(
+          links as unknown as NavLink[],
+          null,
+          { categoryLabels }
+        );
+        expect(
+          laidOut.links.every((link) => link?.sectionId === 'overview')
+        ).toBe(true);
+        expect(
+          laidOut.links.every((link) => link?.sectionLabel === undefined)
+        ).toBe(true);
       }
     );
   });
@@ -372,7 +190,6 @@ describe('Dashboard navigation flag and permission matrix', () => {
           member: false,
           user: null,
           secrets: { ENABLE_WIKI: 'true' },
-          worldsConsolidation: true,
         },
       ],
       [
@@ -381,14 +198,13 @@ describe('Dashboard navigation flag and permission matrix', () => {
           member: false,
           guestBoardCount: 0,
           secrets: { ENABLE_WIKI: 'true' },
-          worldsConsolidation: true,
         },
       ],
     ])('rejects %s', async (_label, options) => {
       await expect(loadRawNavigation(options)).rejects.toThrow('not_found');
     });
 
-    it('exposes only tasks to a task-board guest, hiding wiki, worlds, documents, and staff entries', async () => {
+    it('exposes only tasks to a task-board guest, hiding dashboard and mira', async () => {
       const links = await loadVisibleNavigation({
         member: false,
         guestBoardCount: 2,
@@ -398,7 +214,6 @@ describe('Dashboard navigation flag and permission matrix', () => {
           ENABLE_AI: 'true',
           ENABLE_LINK_SHORTENER: 'true',
         },
-        worldsConsolidation: true,
       });
 
       expect(links.map((link) => link.id)).toEqual(['tasks']);

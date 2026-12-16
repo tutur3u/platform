@@ -13,6 +13,11 @@ describe('sidebar categories', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('places dashboard and mira in the header-less overview category', () => {
+    expect(getSidebarCategory('dashboard')).toBe('overview');
+    expect(getSidebarCategory('mira')).toBe('overview');
+  });
+
   it('falls back to Utilities for unknown apps and sorts them last', () => {
     expect(getSidebarCategory('something-new')).toBe('utilities');
     expect(getSidebarCategory(undefined)).toBe('utilities');

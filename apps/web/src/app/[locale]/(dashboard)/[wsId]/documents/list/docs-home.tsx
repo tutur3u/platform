@@ -2,10 +2,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { filterDocs, groupDocs, sortDocs } from '@tuturuuu/docs-core/list';
-import { FilePlus } from '@tuturuuu/icons';
+import { BookText, FilePlus, NotebookPen } from '@tuturuuu/icons';
 import { listWorkspaceDocuments } from '@tuturuuu/internal-api/documents';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTimeZone, useTranslations } from 'next-intl';
 import { useCallback, useMemo } from 'react';
@@ -76,6 +77,8 @@ export function DocsHome({
   initial,
 }: DocsHomeProps) {
   const t = useTranslations('docs-list');
+  const tSidebar = useTranslations('sidebar_tabs');
+  const tJournal = useTranslations('personal_journal');
   const locale = useLocale();
   const search = normalizeDocsSearch(useSearchParams().get('search'));
   const { params, update } = useDocsListParams(personal);
@@ -125,6 +128,20 @@ export function DocsHome({
         <h1 className="mr-auto font-extrabold text-2xl tracking-tight">
           {t('title')}
         </h1>
+        <Button asChild size="sm" variant="outline">
+          <Link href={`/${routeWsId}/notes`}>
+            <NotebookPen className="size-4" />
+            {tSidebar('notes')}
+          </Link>
+        </Button>
+        {personal && (
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/${routeWsId}/personal-journal`}>
+              <BookText className="size-4" />
+              {tJournal('title')}
+            </Link>
+          </Button>
+        )}
         <DocsImportButton wsId={wsId} routeWsId={routeWsId} />
         <NewDocumentButton wsId={wsId} routeWsId={routeWsId} />
       </header>

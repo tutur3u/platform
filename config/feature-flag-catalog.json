@@ -381,7 +381,7 @@
       "appsComplete": false,
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
-        "apps/web/src/app/[locale]/(dashboard)/[wsId]/sidebar-apps.ts",
+        "apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.ts",
         "packages/utils/src/feature-flags/requestable-features.ts"
       ],
       "defaults": {
@@ -471,7 +471,7 @@
       "appsComplete": false,
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
-        "apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation.tsx"
+        "apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.ts"
       ],
       "defaults": {
         "development": false,
@@ -584,7 +584,7 @@
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
         "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/_lib/context.ts",
-        "apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation.tsx",
+        "apps/web/src/app/api/v1/workspaces/[wsId]/app-access/route.ts",
         "apps/web/src/app/[locale]/(dashboard)/[wsId]/wiki/layout.tsx",
         "apps/web/src/lib/wiki/http.ts"
       ],
@@ -1266,8 +1266,7 @@
       "appsComplete": true,
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
-        "apps/research/src/lib/access.server.ts",
-        "apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation.tsx"
+        "apps/research/src/lib/access.server.ts"
       ],
       "defaults": {
         "development": false,

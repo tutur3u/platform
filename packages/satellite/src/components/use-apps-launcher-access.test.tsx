@@ -32,6 +32,7 @@ function mount(workspaceId?: string) {
 }
 
 const calendar = getLaunchableApp('calendar')!;
+const shortener = getLaunchableApp('shortener')!;
 const tools = getLaunchableApp('tools')!;
 
 afterEach(() => {
@@ -45,8 +46,10 @@ describe('Apps launcher permission data', () => {
     mock.load.mockResolvedValue({ available: [] });
     const { result } = mount();
     expect(result.current(calendar)).toBe('checking');
+    expect(result.current(shortener)).toBe('checking');
     expect(result.current(tools)).toBe('allowed');
     await waitFor(() => expect(result.current(calendar)).toBe('blocked'));
+    expect(result.current(shortener)).toBe('blocked');
     expect(mock.load).toHaveBeenCalledWith('personal');
   });
 

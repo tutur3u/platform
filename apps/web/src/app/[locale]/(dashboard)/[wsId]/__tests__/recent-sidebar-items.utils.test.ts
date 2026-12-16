@@ -275,6 +275,105 @@ describe('recent-sidebar-items utils', () => {
     ]);
   });
 
+  it('respects matchExact on minimal sidebar links and resolves platform routes without mislabeling them as Dashboard', () => {
+    const minimalLinks: (NavLink | null)[] = [
+      {
+        id: 'dashboard',
+        title: 'Dashboard',
+        href: '/personal',
+        matchExact: true,
+      },
+    ];
+
+    expect(
+      resolveRecentSidebarItem('/personal', minimalLinks, labels)
+    ).toMatchObject({
+      title: 'Dashboard',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/notes', minimalLinks, labels)
+    ).toMatchObject({
+      subtitle: 'Documents',
+      title: 'Notes',
+    });
+
+    expect(
+      resolveRecentSidebarItem(
+        '/personal/personal-journal',
+        minimalLinks,
+        labels
+      )
+    ).toMatchObject({
+      subtitle: 'Documents',
+      title: 'Personal journal',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/link-shortener', minimalLinks, labels)
+    ).toMatchObject({
+      title: 'Link shortener',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/feedback', minimalLinks, labels)
+    ).toMatchObject({
+      title: 'Product feedback',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/office/slides', minimalLinks, labels)
+    ).toMatchObject({
+      subtitle: 'Office',
+      title: 'Slides',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/wiki', minimalLinks, labels)
+    ).toMatchObject({
+      title: 'Tuturuuu Wiki',
+    });
+
+    expect(
+      resolveRecentSidebarItem('/personal/documents', minimalLinks, labels)
+    ).toMatchObject({
+      title: 'Documents',
+    });
+
+    expect(
+      resolveRecentSidebarItem(
+        '/personal/tasks/boards/4a14d1b2-d5d2-451e-a790-eb8aae3d9359',
+        minimalLinks,
+        labels
+      )
+    ).toMatchObject({
+      iconKey: 'task-board',
+      subtitle: 'Boards',
+      title: 'Task board 3d9359',
+    });
+
+    expect(
+      resolveRecentSidebarItem(
+        '/personal/unregistered-path',
+        minimalLinks,
+        labels
+      )
+    ).toBeNull();
+
+    expect(
+      resolveRecentSidebarItem('/personal/notes', minimalLinks, {
+        ...labels,
+        routeTitles: {
+          documents: 'Tài liệu',
+          notes: 'Ghi chú',
+        },
+      })
+    ).toMatchObject({
+      subtitle: 'Tài liệu',
+      title: 'Ghi chú',
+    });
+  });
+
   it('is idempotent after href normalization', () => {
     const normalizedEntries = normalizeRecentSidebarEntries(
       [

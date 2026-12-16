@@ -8,6 +8,11 @@ import {
   ROOT_WORKSPACE_ID,
   resolveWorkspaceId,
 } from '@tuturuuu/utils/constants';
+import {
+  type KnownWorkspaceRoute,
+  type KnownWorkspaceRouteTitles,
+  matchKnownWorkspaceRoute,
+} from './recent-sidebar-known-routes';
 
 export interface RecentSidebarEntry {
   href: string;
@@ -20,6 +25,7 @@ export interface RecentSidebarLabels {
   debtItem: string;
   invoiceItem: string;
   projectItem: string;
+  routeTitles?: KnownWorkspaceRouteTitles;
   taskBoardItem: string;
   taskItem: string;
   templateItem: string;
@@ -42,6 +48,7 @@ interface FlattenedNavLink {
   aliases: string[];
   ancestors: string[];
   href?: string;
+  matchExact?: boolean;
   title: string;
 }
 
@@ -127,15 +134,44 @@ export function normalizeRecentSidebarHref(
   return normalizedHref;
 }
 
-function matchesTarget(pathname: string, target?: string): boolean {
+function matchesTarget(
+  pathname: string,
+  target?: string,
+  matchExact = false
+): boolean {
   if (!target) return false;
 
   const normalizedPath = normalizePath(pathname);
   const normalizedTarget = normalizePath(target);
 
+  if (matchExact) {
+    return normalizedPath === normalizedTarget;
+  }
+
   return (
     normalizedPath === normalizedTarget ||
     normalizedPath.startsWith(`${normalizedTarget}/`)
+  );
+}
+
+function getWorkspaceRelativePath(pathname: string): string | null {
+  const segments = normalizePath(pathname).split('/').filter(Boolean);
+  const workspaceIndex = getWorkspaceSegmentIndex(segments);
+  if (workspaceIndex === null) return null;
+
+  const relativeSegments = segments.slice(workspaceIndex + 1);
+  if (relativeSegments.length === 0) return null;
+
+  return `/${relativeSegments.join('/')}`;
+}
+
+function findKnownWorkspaceRoute(
+  pathname: string,
+  routeTitles?: KnownWorkspaceRouteTitles
+): KnownWorkspaceRoute | null {
+  return matchKnownWorkspaceRoute(
+    getWorkspaceRelativePath(pathname),
+    routeTitles
   );
 }
 
@@ -151,6 +187,7 @@ function flattenNavLinks(
       href: link.href,
       aliases: link.aliases ?? [],
       ancestors,
+      matchExact: link.matchExact,
     };
 
     if (!link.children?.length) {
@@ -170,8 +207,8 @@ function findBestNavMatch(
 ): FlattenedNavLink | null {
   const normalizedPath = normalizePath(pathname);
   const flattenedLinks = flattenNavLinks(links);
-  const getMatchLength = (target?: string) =>
-    matchesTarget(normalizedPath, target)
+  const getMatchLength = (target?: string, matchExact = false) =>
+    matchesTarget(normalizedPath, target, matchExact)
       ? normalizePath(target ?? '').length
       : 0;
 
@@ -179,17 +216,21 @@ function findBestNavMatch(
     flattenedLinks
       .filter((link) =>
         [link.href, ...link.aliases].some((target) =>
-          matchesTarget(normalizedPath, target)
+          matchesTarget(normalizedPath, target, Boolean(link.matchExact))
         )
       )
       .sort((a, b) => {
         const aLength = Math.max(
           0,
-          ...[a.href, ...a.aliases].map(getMatchLength)
+          ...[a.href, ...a.aliases].map((target) =>
+            getMatchLength(target, Boolean(a.matchExact))
+          )
         );
         const bLength = Math.max(
           0,
-          ...[b.href, ...b.aliases].map(getMatchLength)
+          ...[b.href, ...b.aliases].map((target) =>
+            getMatchLength(target, Boolean(b.matchExact))
+          )
         );
 
         return bLength - aLength;
@@ -224,9 +265,14 @@ function buildDynamicItem(
   title: string,
   iconKey: RecentSidebarIconKey,
   links: (NavLink | null)[],
-  parentHref?: string
+  parentHref?: string,
+  routeTitles?: KnownWorkspaceRouteTitles
 ): ResolvedRecentSidebarItem {
   const parentMatch = parentHref ? findBestNavMatch(parentHref, links) : null;
+  const knownParent =
+    !parentMatch && parentHref
+      ? findKnownWorkspaceRoute(parentHref, routeTitles)
+      : null;
 
   return {
     href,
@@ -234,7 +280,11 @@ function buildDynamicItem(
     title,
     iconKey,
     badges: [],
-    subtitle: parentMatch?.title ?? parentMatch?.ancestors.at(-1),
+    subtitle:
+      parentMatch?.title ??
+      parentMatch?.ancestors.at(-1) ??
+      knownParent?.title ??
+      knownParent?.subtitle,
   };
 }
 
@@ -305,7 +355,8 @@ function resolveDynamicItem(
       `${labels.taskItem} ${formatDynamicSegment(segments[tasksIndex + 1]!)}`,
       'task',
       links,
-      buildParentHref(segments, tasksIndex + 1)
+      buildParentHref(segments, tasksIndex + 1),
+      labels.routeTitles
     );
   }
 
@@ -321,7 +372,8 @@ function resolveDynamicItem(
       )}`,
       'task-board',
       links,
-      buildParentHref(segments, tasksIndex + 2)
+      buildParentHref(segments, tasksIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -337,7 +389,8 @@ function resolveDynamicItem(
       )}`,
       'project',
       links,
-      buildParentHref(segments, tasksIndex + 2)
+      buildParentHref(segments, tasksIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -354,7 +407,8 @@ function resolveDynamicItem(
       )}`,
       'template',
       links,
-      buildParentHref(segments, tasksIndex + 2)
+      buildParentHref(segments, tasksIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -366,7 +420,8 @@ function resolveDynamicItem(
       )}`,
       'whiteboard',
       links,
-      buildParentHref(segments, whiteboardsIndex + 1)
+      buildParentHref(segments, whiteboardsIndex + 1),
+      labels.routeTitles
     );
   }
 
@@ -382,7 +437,8 @@ function resolveDynamicItem(
       )}`,
       'wallet',
       links,
-      buildParentHref(segments, financeIndex + 2)
+      buildParentHref(segments, financeIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -399,7 +455,8 @@ function resolveDynamicItem(
       )}`,
       'invoice',
       links,
-      buildParentHref(segments, financeIndex + 2)
+      buildParentHref(segments, financeIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -415,7 +472,8 @@ function resolveDynamicItem(
       )}`,
       'transaction',
       links,
-      buildParentHref(segments, financeIndex + 2)
+      buildParentHref(segments, financeIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -429,7 +487,8 @@ function resolveDynamicItem(
       `${labels.debtItem} ${formatDynamicSegment(segments[financeIndex + 2]!)}`,
       'debt',
       links,
-      buildParentHref(segments, financeIndex + 2)
+      buildParentHref(segments, financeIndex + 2),
+      labels.routeTitles
     );
   }
 
@@ -467,14 +526,29 @@ export function resolveRecentSidebarItem(
   if (dynamicItem) return dynamicItem;
 
   const bestMatch = findBestNavMatch(normalizedPath, links);
-  if (!bestMatch) return null;
+  if (bestMatch) {
+    return {
+      href: normalizedPath,
+      visitedAt: '',
+      title: bestMatch.title,
+      subtitle: bestMatch.ancestors.at(-1),
+      iconKey: getStaticIconKey(normalizedPath),
+      badges: [],
+    };
+  }
+
+  const knownRoute = findKnownWorkspaceRoute(
+    normalizedPath,
+    labels.routeTitles
+  );
+  if (!knownRoute) return null;
 
   return {
     href: normalizedPath,
     visitedAt: '',
-    title: bestMatch.title,
-    subtitle: bestMatch.ancestors.at(-1),
-    iconKey: getStaticIconKey(normalizedPath),
+    title: knownRoute.title,
+    subtitle: knownRoute.subtitle,
+    iconKey: knownRoute.iconKey ?? getStaticIconKey(normalizedPath),
     badges: [],
   };
 }

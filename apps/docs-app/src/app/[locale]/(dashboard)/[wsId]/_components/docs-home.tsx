@@ -1,10 +1,14 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { FilePlus } from '@tuturuuu/icons';
+import { BookText, FilePlus, NotebookPen } from '@tuturuuu/icons';
 import { listWorkspaceDocuments } from '@tuturuuu/internal-api/documents';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
+import {
+  getLaunchableApp,
+  resolveLaunchableAppUrl,
+} from '@tuturuuu/utils/launchable-apps';
 import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
@@ -36,13 +40,28 @@ function NewDocumentButton({ wsId }: { wsId: string }) {
 
 export function DocsHome({
   wsId,
+  routeWsId,
+  personal = false,
   initial,
 }: {
   wsId: string;
+  routeWsId?: string;
+  personal?: boolean;
   initial: { search: string; documents: DocsListItem[]; total: number };
 }) {
   const t = useTranslations('docs-home');
   const locale = useLocale();
+  const workspaceSlug = routeWsId ?? wsId;
+  const platformApp = getLaunchableApp('platform');
+  const resolvePlatformHref = (subpath: string) =>
+    platformApp
+      ? resolveLaunchableAppUrl({
+          app: platformApp,
+          currentOrigin:
+            typeof window === 'undefined' ? undefined : window.location.origin,
+          path: `/${workspaceSlug}${subpath}`,
+        })
+      : `/${workspaceSlug}${subpath}`;
   const search = useSearchParams().get('search')?.trim().slice(0, 200) ?? '';
   const { params, update } = useDocsListParams();
   // One clock per render pass keeps every row's relative time consistent.
@@ -82,6 +101,20 @@ export function DocsHome({
         <h1 className="mr-auto font-semibold text-2xl tracking-tight">
           {t('title')}
         </h1>
+        <Button asChild size="sm" variant="outline">
+          <a href={resolvePlatformHref('/notes')}>
+            <NotebookPen className="size-4" />
+            {t('notes')}
+          </a>
+        </Button>
+        {personal && (
+          <Button asChild size="sm" variant="outline">
+            <a href={resolvePlatformHref('/personal-journal')}>
+              <BookText className="size-4" />
+              {t('personal_journal')}
+            </a>
+          </Button>
+        )}
         <DocsImportButton wsId={wsId} />
         <NewDocumentButton wsId={wsId} />
       </header>

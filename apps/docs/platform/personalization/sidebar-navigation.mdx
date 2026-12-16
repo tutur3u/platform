@@ -1,7 +1,7 @@
 ---
 title: 'Sidebar Navigation'
-description: 'How dashboard sidebar layout preferences work in apps/web.'
-updatedAt: "2026-11-25"
+description: 'How dashboard sidebar navigation, modes, and preferences work in apps/web and apps/workspace.'
+updatedAt: "2026-12-16"
 audience: users
 ---
 
@@ -13,52 +13,29 @@ The picker uses the signed-in actor's effective workspace permissions, feature f
 
 ## Default layout
 
-The dashboard sidebar lists apps, one entry per app, grouped under category sections. Each app owns its own navigation, so the sidebar never lists an app's inner pages (decided 2026-11-25). Entries come from the app registry (`LAUNCHABLE_APPS`): the title is the launcher's app name, the icon is the launcher's app icon, and the destination is resolved by `resolveLaunchableAppUrl`, which returns the app's apex path once the app is mounted (`app-mounts`) and its own origin before that. No subdomain is written in the sidebar code, so a mount cutover needs no sidebar change. Permission, plan and feature gating of each entry is unchanged.
+The main platform dashboard sidebar stays minimal so the shell is not cluttered with redundant per-app lists (decided 2026-12-16). It shows the workspace switcher, **Dashboard** (and **Mira** on team workspaces, where Mira opens the personal workspace home `/personal`; on the personal workspace, Dashboard already opens `/personal`), plus **Settings** and the account popover (with notifications) in the footer. Inside any dedicated app (Tasks, Calendar, Finance, Mail, Chat, Meet, Docs, Slides, Sheets, Tuturuuu Wiki, and other satellites), the sidebar shows that app's own navigation.
 
-Every app belongs to exactly one category, categories always appear in the same order, and a section header appears once. The category registry (`sidebar-categories.ts` in `@tuturuuu/ui`) is the only place that assigns sections.
+App switching goes through the **Platform** app launcher (`Platform ▾`) next to the logo, which lists the full product catalog (`LAUNCHABLE_APPS`), supports instant search, pinned favorites, and recent apps, and resolves mount-aware destinations via `resolveLaunchableAppUrl`.
 
-| Section | Apps |
+Where platform-hosted pages and apps are reached from:
+
+| Page or app | Reached from |
 | --- | --- |
-| Overview (no header) | Dashboard |
-| Productivity | Tasks, Calendar, Track, Forms |
-| Office | Docs, Slides, Sheets |
-| Knowledge Base | Tuturuuu Wiki |
-| Communication | Mail, Chat, Meet, Contacts |
-| Finance & Operations | Finance, Inventory |
-| Files & Content | Drive, Whiteboards |
-| AI | Mind, Hive, AI Studio |
-| Utilities | Tools, Shortener, Feedback (feedback staff only) |
+| Tasks, Calendar, Track, Forms, Documents, Slides, Sheets, Tuturuuu Wiki, Mail, Chat, Meet, Contacts, Finance, Inventory, Drive, Whiteboards, Mind, Hive, AI Studio, Tools | Platform app launcher (`Platform ▾`) and Command Palette (`Cmd+K`) |
+| Link shortener (`/<workspace>/link-shortener`) | **Shortener** in the Platform app launcher (`Platform ▾`) and Command Palette (`Cmd+K`), gated by `ENABLE_LINK_SHORTENER` or root workspace |
+| Notes (`/<workspace>/notes`) and Personal journal (`/<workspace>/personal-journal`) | Links in the **Documents** page header and Command Palette (`Cmd+K`) |
+| Worlds editor (`/<workspace>/worlds`) | Command Palette (`Cmd+K`) for members with `manage_workspace_settings` (when not AI-only), and direct route |
+| Product feedback (`/<workspace>/feedback`), Chat reports (`/<workspace>/chat-reports`), EduFest readiness (`/<workspace>/edufest-2026`) | Command Palette (`Cmd+K`) for verified staff passing each tool's server access check, and direct route |
+| Manage members, SSO, Domains | [Settings dialog](/platform/features/settings-dialog) in the sidebar footer and account menu |
+| Notifications | Account popover menu (with unread count badge on the avatar) |
 
-Documents and Shortener are served by the platform, so they open platform paths (`/<workspace>/documents`, `/<workspace>/link-shortener`). Documents is the only entry with a second level: Notes and Personal journal are pages of the Documents app and open from it. Whiteboards is its own app in the registry, so it is a top-level entry under Files & Content; if the registry ever drops it, the entry falls back to a Documents page (`sidebar-apps-whiteboards.test.ts`).
+Task-board guest viewers who are not workspace members continue to see only the **Tasks** link in the sidebar and receive no workspace command-palette shortcuts.
 
-Inner pages belong to the app that owns them:
-
-| Page | Reached from |
-| --- | --- |
-| Habits, task progress, goals, stats, leaderboards, import | Tasks app navigation |
-| Finance overview, transactions, wallets, budgets, invoices, debts, categories | Finance app navigation |
-| Track timer, history, management, requests | Track app navigation |
-| Meet plans and meetings | Meet app navigation |
-| Mail folders | Mail app navigation |
-| Workforce, Reports | Contacts app navigation |
-| QR Generator | Tools app |
-| Link shortener | Shortener entry |
-| Notes, Personal journal | Documents (second level) |
-| Whiteboards | Whiteboards entry |
-| AI Lab pages (Spark, AI chat, Memories, Models, Datasets, Pipelines, Crawlers, Cron, Queues) | AI Studio entry; the pages stay routable in the platform |
-| Polls, Google Workspace launcher | Not in the sidebar; reachable by direct route |
-
-Apps that are not in the category registry fall into **Utilities** and sort after the known apps. A section whose apps are all unavailable or archived is not rendered. **Settings** is pinned to the bottom of the sidebar, below an **Archived** entry when one exists. Manage members, SSO and Domains live in the settings dialog (see [Settings dialog](/platform/features/settings-dialog)).
-
-A header appears once because sections come from the registry, never from labels on individual items, so a saved per-user order that interleaves apps from different categories cannot repeat one. Documents is listed for members with the manage-documents permission and follows the plan's tier visibility; no feature secret hides it. In the icon-only rail a thin divider marks each category and every icon stays at the height it has in the expanded panel.
-
-Section headers are collapsible. The collapsed state is remembered in the browser (`localStorage`, key `tuturuuu:sidebar:collapsed-sections:v1`, shared across workspaces); when storage is unavailable every section renders open. A collapsed section still shows the page you are on. Collapsible sections are opt-in (`collapsibleSections` on the shared sidebar navigation); other apps keep the plain label headers. Web and Workspace share the registry and layout helpers from `@tuturuuu/ui` (`sidebar-categories`, `sidebar-category-layout`).
-
-Regression coverage: `sidebar-apps.test.ts` (one entry per app, registry-resolved and mount-aware URLs, gating), `__tests__/sidebar-navigation-preferences.test.ts`, `sidebar-categories.test.ts` and `satellite-navigation.test.tsx`.
+Regression coverage: `apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/command-navigation.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/__tests__/recent-sidebar-items.utils.test.ts`, `apps/workspace/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `packages/satellite/src/components/apps-launcher-apex.test.tsx`, `packages/satellite/src/components/apps-launcher-icons.test.ts`, and `packages/ui/src/components/ui/custom/sidebar-categories.test.ts`.
 
 ## Managing layout
 
-Users manage start-page navigation, sidebar behavior, sidebar layout, and recent-history visibility from **Settings → Preferences → Navigation & Sidebar**.
+Users manage start-page navigation, sidebar behavior, and recent-history visibility from **Settings → Preferences → Navigation & Sidebar**.
 
 On desktop, **Expand on hover** keeps the sidebar open while a popover, menu,
 or dialog opened from it is active. After you dismiss the last overlay, the
@@ -253,35 +230,20 @@ the account hub.
 
 ## Preference precedence
 
-Sidebar layout preferences use a hybrid model:
+Saved sidebar navigation layout preferences use a hybrid model for surfaces that expose archivable items:
 
 1. Workspace override: `user_workspace_configs.SIDEBAR_NAVIGATION_LAYOUT`
 2. Account default: `user_configs.SIDEBAR_NAVIGATION_LAYOUT`
 3. Authored default layout
 
-The saved layout stores three ordered id lists:
-
-- `root` and `more`: ids the user has ordered. They do not decide which section an app is in; within its category an explicitly ordered app comes first, in the user's order, followed by the remaining apps in registry order.
-- `hidden`: first-level tools archived from normal sidebar rendering.
-
-Unknown or stale ids are ignored when the layout is applied and are dropped the next time the user saves preferences.
-
-## Quick actions
-
-First-level navigation items expose an **Archive** hover action that hides an item from normal sidebar rendering. It also appears on tier-gated items that render grayed out. Saving layout preferences does not grant access to unavailable tools. The sidebar has no Pin or Unpin action (decided 2026-11-25) because every app sits in a fixed category section; the stored `root`/`more` lists only order apps within their category. The sidebar-layout settings list the apps in the same category order, so each category header appears once there too.
-
-Dashboard and Settings are locked and cannot be archived.
-
-Archived items appear in a compact **Archived** entry just above Settings. Selecting an archived item from it restores the item to its category section.
+Unknown or stale ids are ignored when a saved layout is applied. **Dashboard**, **Mira**, and **Settings** are locked and cannot be archived.
 
 ## Visibility rules
 
-Preferences never bypass authorization, feature flags, production gates, root-workspace restrictions, or tier visibility. If a tool is unavailable for the current user or workspace, placing it in root navigation does not make it appear.
-
-Hidden tools remain directly routable. When the current route matches a hidden tool or one of its descendants, the sidebar reveals that item only for the current route and marks it as an active hidden item. This contextual reveal is not saved back into the preference config.
+Preferences never bypass authorization, feature flags, production gates, root-workspace restrictions, or tier visibility.
 
 ## Recent history
 
 Recent sidebar navigation history is controlled by `user_configs.SIDEBAR_RECENT_NAVIGATION_ENABLED`.
 
-The default is **off**. When disabled, the sidebar does not render recent navigation history and does not record recent visits.
+The default is **off**. When disabled, the sidebar does not render recent navigation history and does not record recent visits. When enabled, exact-match overview links never prefix-match deeper platform routes; known workspace pages resolve to their own route titles instead of falling back to Dashboard.

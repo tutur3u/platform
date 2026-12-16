@@ -130,8 +130,10 @@
       "yesterday": "Yesterday"
     },
     "meeting_title": "Meeting · {time}",
+    "notes": "Notes",
     "open_new_tab": "Open in new tab",
     "owner_you": "You",
+    "personal_journal": "Personal journal",
     "showing_recent": "Showing the {count} most recent docs",
     "sort": {
       "created": "Date created",

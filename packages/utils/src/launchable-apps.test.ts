@@ -134,6 +134,20 @@ describe('launchable apps', () => {
         workspace: personalWorkspace,
       })
     ).toBe('https://tuturuuu.com/personal/documents');
+    expect(
+      resolveLaunchableAppUrl({
+        app: getLaunchableApp('shortener')!,
+        environment: 'production',
+        workspace: teamWorkspace,
+      })
+    ).toBe('https://tuturuuu.com/team-workspace/link-shortener');
+    expect(
+      resolveLaunchableAppUrl({
+        app: getLaunchableApp('shortener')!,
+        environment: 'production',
+        workspace: null,
+      })
+    ).toBe('https://tuturuuu.com/personal/link-shortener');
   });
 
   it('opens the Docs satellite once its apex mount is active', () => {

@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { DocsHome } from './_components/docs-home';
+import { isPersonalWorkspaceSlug } from '@/lib/entry';
 import { loadDocsListOrNotEnabled } from './_lib/context';
 
 export const metadata: Metadata = {
@@ -41,6 +42,8 @@ export default async function DocsListPage({
   return (
     <DocsHome
       wsId={wsId}
+      routeWsId={ws}
+      personal={isPersonalWorkspaceSlug(ws)}
       initial={{
         search: search ?? '',
         documents: page.data,

@@ -128,17 +128,38 @@ async function NotificationPopoverSlot({ userId }: { userId: string }) {
 }
 
 async function UserPopoverSlot({
+  isGuestWorkspace,
+  personalOrWsId,
   user,
   workspace,
 }: {
+  isGuestWorkspace: boolean;
+  personalOrWsId: string;
   user: WorkspaceUser;
   workspace: DashboardLayoutWorkspace;
 }) {
-  const { UserNav } = await import('../../user-nav');
+  const [{ UserNav }, commandNavLinks] = await Promise.all([
+    import('../../user-nav'),
+    isGuestWorkspace
+      ? Promise.resolve([])
+      : import('./command-navigation').then(
+          ({ WorkspaceCommandNavigationLinks }) =>
+            WorkspaceCommandNavigationLinks({
+              isPersonal: !!workspace.personal,
+              personalOrWsId,
+              user: {
+                email: user.email ?? undefined,
+                id: user.id,
+              },
+              wsId: workspace.id,
+            })
+        ),
+  ]);
 
   return (
     <UserNav
       hideMetadata
+      navLinks={commandNavLinks}
       workspace={workspace}
       user={user}
       renderSettingsDialog={false}
@@ -374,7 +395,12 @@ export default async function Layout({ children, params }: LayoutProps) {
               <div className="h-10 w-10 animate-pulse rounded-lg bg-foreground/5" />
             }
           >
-            <UserPopoverSlot user={user} workspace={workspace} />
+            <UserPopoverSlot
+              isGuestWorkspace={isGuestWorkspace}
+              personalOrWsId={workspaceSlug}
+              user={user}
+              workspace={workspace}
+            />
           </Suspense>
         }
       >

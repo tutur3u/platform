@@ -130,8 +130,10 @@
       "yesterday": "Hôm qua"
     },
     "meeting_title": "Cuộc họp · {time}",
+    "notes": "Ghi chú",
     "open_new_tab": "Mở trong thẻ mới",
     "owner_you": "Bạn",
+    "personal_journal": "Nhật ký cá nhân",
     "showing_recent": "Đang hiện {count} tài liệu gần đây nhất",
     "sort": {
       "created": "Ngày tạo",

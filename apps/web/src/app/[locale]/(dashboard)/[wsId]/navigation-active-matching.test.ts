@@ -8,7 +8,6 @@ import { NavLink } from './nav-link';
 import { WorkspaceNavigationLinks } from './navigation';
 import type { DashboardNavigationLink } from './navigation-icon-descriptor';
 import { filterDashboardNavigationLinks } from './navigation-visibility';
-import { applySidebarNavigationPreferences } from './sidebar-navigation-preferences';
 
 const WS_ID = '22222222-2222-4222-8222-222222222222';
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -17,10 +16,6 @@ const state = vi.hoisted(() => ({
   pathname: '/workspace',
   permissions: vi.fn(),
   secrets: vi.fn(),
-  getSecret: vi.fn(),
-  staff: vi.fn(),
-  edufest: vi.fn(),
-  worlds: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -46,16 +41,6 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: state.permissions,
   getSecrets: state.secrets,
-  getSecret: state.getSecret,
-}));
-vi.mock('@/lib/product-feedback-staff', () => ({
-  getFeedbackStaffIdentity: state.staff,
-}));
-vi.mock('@/lib/edufest-2026/staff-access', () => ({
-  resolveEdufestStaffAccess: state.edufest,
-}));
-vi.mock('@/lib/worlds-consolidation-flag', () => ({
-  isWorldsConsolidationActive: state.worlds,
 }));
 vi.mock('@tuturuuu/tasks-api/server/board-access', () => ({
   loadTaskBoardGuestSharesForWorkspace: async () => [],
@@ -77,28 +62,14 @@ function toRenderableNavLink(link: DashboardNavigationLink): NavLinkType {
 async function buildLinks({
   personalOrWsId = 'workspace',
   isPersonal = false,
-  worldsConsolidation = false,
-  admin = true,
 }: {
   personalOrWsId?: string;
   isPersonal?: boolean;
-  worldsConsolidation?: boolean;
-  admin?: boolean;
 } = {}) {
-  const secretRows = [{ name: 'ENABLE_WIKI', value: 'true' }];
-
-  state.secrets.mockResolvedValue(secretRows);
-  state.getSecret.mockImplementation(
-    (name: string, rows: { name: string; value: string }[]) =>
-      rows.find((entry) => entry.name === name)
-  );
+  state.secrets.mockResolvedValue([]);
   state.permissions.mockResolvedValue({
-    withoutPermission: (permission: string) =>
-      !admin && permission === 'manage_workspace_settings',
+    withoutPermission: () => false,
   });
-  state.staff.mockResolvedValue(null);
-  state.edufest.mockResolvedValue({ ok: false, reason: 'not_staff' });
-  state.worlds.mockResolvedValue(worldsConsolidation);
 
   const raw = await WorkspaceNavigationLinks({
     wsId: WS_ID,
@@ -155,146 +126,73 @@ function isRenderedActive(title: string) {
 afterEach(() => vi.resetAllMocks());
 
 describe('Dashboard navigation active-item matching', () => {
-  it.each([
-    '/workspace/wiki',
-    '/workspace/wiki/engineering',
-    '/workspace/wiki/engineering/runbooks/deploy/checklist',
-  ])('highlights only wiki for %s', async (pathname) => {
-    const links = await buildLinks();
-    const subset = links.filter((link) =>
-      ['dashboard', 'documents', 'wiki', 'worlds'].includes(link.id ?? '')
-    );
-
-    renderLinks(subset, pathname);
-
-    expect(isRenderedActive('wiki.nav_title')).toBe(true);
-    expect(isRenderedActive('common.dashboard')).toBe(false);
-    expect(isRenderedActive('command_launcher.app_names.documents')).toBe(
-      false
-    );
-    expect(isRenderedActive('worlds.editor.title')).toBe(false);
-  });
-
-  it('does not highlight wiki on sibling prefix paths', async () => {
-    const links = await buildLinks();
-    const wiki = links.find((link) => link.id === 'wiki')!;
-
-    renderLinks([wiki], '/workspace/wikipedia');
-
-    expect(isRenderedActive('wiki.nav_title')).toBe(false);
-  });
-
-  it.each([
-    {
-      pathname: '/personal/documents/doc-42',
-      activeChild: 'command_launcher.app_names.documents',
-    },
-    {
-      pathname: '/personal/notes/note-7',
-      activeChild: 'sidebar_tabs.notes',
-    },
-    {
-      pathname: '/personal/personal-journal/2026-11-29',
-      activeChild: 'personal_journal.title',
-    },
-  ])(
-    'highlights documents parent and matching child for $pathname',
-    async ({ pathname, activeChild }) => {
-      const links = await buildLinks({
-        personalOrWsId: 'personal',
-        isPersonal: true,
-      });
-      const documents = links.find((link) => link.id === 'documents')!;
-      const wiki = links.find((link) => link.id === 'wiki')!;
-
-      renderLinks([documents, wiki], pathname);
-      expect(isRenderedActive('command_launcher.app_names.documents')).toBe(
-        true
-      );
-      expect(isRenderedActive('wiki.nav_title')).toBe(false);
-
-      const children = (documents.children ?? []).filter(
-        (child): child is NavLinkType => Boolean(child)
-      );
-      renderLinks(children, pathname);
-
-      for (const child of children) {
-        const matches = screen
-          .getAllByRole('link', { name: child.title })
-          .at(-1)!
-          .classList.contains('bg-accent');
-        expect(matches, child.title).toBe(child.title === activeChild);
-      }
-    }
-  );
-
-  it('matches admin worlds editor on slug and UUID alias, and never activates external explore', async () => {
-    const adminLinks = await buildLinks({ admin: true });
-    const editor = adminLinks.find((link) => link.id === 'worlds')!;
-
-    renderLinks([editor], '/workspace/worlds');
-    expect(isRenderedActive('worlds.editor.title')).toBe(true);
-
-    const aliasRender = renderLinks([editor], `/${WS_ID}/worlds`);
-    expect(
-      aliasRender.container.querySelector('a')?.classList.contains('bg-accent')
-    ).toBe(true);
-
-    const subrouteRender = renderLinks([editor], '/workspace/worlds/draft-1');
-    expect(
-      subrouteRender.container
-        .querySelector('a')
-        ?.classList.contains('bg-accent')
-    ).toBe(false);
-
-    const memberLinks = await buildLinks({
-      admin: false,
-      worldsConsolidation: true,
+  it('highlights only Dashboard on team workspace home and leaves Mira inactive', async () => {
+    const links = await buildLinks({
+      personalOrWsId: 'workspace',
+      isPersonal: false,
     });
-    const explore = memberLinks.find((link) => link.id === 'worlds')!;
-    const exploreRender = renderLinks([explore], '/workspace/worlds');
-    expect(
-      exploreRender.container
-        .querySelector('a')
-        ?.classList.contains('bg-accent')
-    ).toBe(false);
+
+    renderLinks(links, '/workspace');
+
+    expect(isRenderedActive('common.dashboard')).toBe(true);
+    expect(isRenderedActive('command_launcher.app_names.rewise')).toBe(false);
   });
 
-  it('reveals archived wiki and documents entries when visiting deep nested routes', async () => {
+  it('renders only Dashboard on personal workspace home without a duplicate Mira link', async () => {
     const links = await buildLinks({
       personalOrWsId: 'personal',
       isPersonal: true,
     });
 
-    const deepWiki = applySidebarNavigationPreferences(
-      links,
-      { hidden: ['wiki'] },
-      { pathname: '/personal/wiki/eng/guides/runbook' }
-    );
-    expect(deepWiki.links.find((link) => link?.id === 'wiki')).toMatchObject({
-      id: 'wiki',
-      preferenceHiddenActive: true,
-    });
+    renderLinks(links, '/personal');
 
-    const siblingWiki = applySidebarNavigationPreferences(
-      links,
-      { hidden: ['wiki'] },
-      { pathname: '/personal/wikipedia' }
-    );
+    expect(isRenderedActive('common.dashboard')).toBe(true);
     expect(
-      siblingWiki.links.find((link) => link?.id === 'wiki')
-    ).toBeUndefined();
-
-    const deepDoc = applySidebarNavigationPreferences(
-      links,
-      { hidden: ['documents'] },
-      { pathname: '/personal/documents/doc-42' }
-    );
-    expect(
-      deepDoc.links.find((link) => link?.id === 'documents')
-    ).toMatchObject({
-      id: 'documents',
-      preferenceHiddenActive: true,
-    });
+      screen.queryByRole('link', { name: 'command_launcher.app_names.rewise' })
+    ).toBeNull();
   });
+
+  it('highlights Mira on team workspace Mira deep routes', async () => {
+    const links = await buildLinks({
+      personalOrWsId: 'workspace',
+      isPersonal: false,
+    });
+
+    renderLinks(links, '/workspace/mira');
+
+    expect(isRenderedActive('common.dashboard')).toBe(false);
+    expect(isRenderedActive('command_launcher.app_names.rewise')).toBe(true);
+  });
+
+  it.each([
+    '/workspace/wiki',
+    '/workspace/documents/doc-42',
+    '/workspace/worlds',
+    '/personal/documents/doc-42',
+    '/personal/notes/note-7',
+  ])(
+    'does not falsely highlight Dashboard or Mira on deep workspace path %s',
+    async (pathname) => {
+      const isPersonal = pathname.startsWith('/personal');
+      const links = await buildLinks({
+        personalOrWsId: isPersonal ? 'personal' : 'workspace',
+        isPersonal,
+      });
+
+      renderLinks(links, pathname);
+
+      expect(isRenderedActive('common.dashboard')).toBe(false);
+      if (isPersonal) {
+        expect(
+          screen.queryByRole('link', {
+            name: 'command_launcher.app_names.rewise',
+          })
+        ).toBeNull();
+      } else {
+        expect(isRenderedActive('command_launcher.app_names.rewise')).toBe(
+          false
+        );
+      }
+    }
+  );
 });

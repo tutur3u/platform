@@ -1,4 +1,5 @@
 import { Star } from '@tuturuuu/icons';
+import { resolveMountedAppFromUrl } from '@tuturuuu/utils/app-mounts';
 import { cn } from '@tuturuuu/utils/format';
 import type {
   ComponentPropsWithoutRef,
@@ -93,8 +94,11 @@ function OptionLink({
 
   const usesApexDocument =
     (href.startsWith('https://tuturuuu.com/') &&
-      ['platform', 'meet', 'mail', 'calendar'].includes(entry.app.slug)) ||
-    (entry.app.slug === 'tools' && href === PUBLIC_TOOLS_LAUNCHER_URL);
+      ['platform', 'meet', 'mail', 'calendar', 'shortener'].includes(
+        entry.app.slug
+      )) ||
+    (entry.app.slug === 'tools' && href === PUBLIC_TOOLS_LAUNCHER_URL) ||
+    Boolean(resolveMountedAppFromUrl(href));
   if (linkComponent && !usesApexDocument) {
     const LinkComponent = linkComponent as ComponentType<OptionLinkProps>;
     return <LinkComponent {...props}>{children}</LinkComponent>;
@@ -228,7 +232,7 @@ export function AppLauncherRow({
             'absolute top-1/2 right-1 flex size-8 -translate-y-1/2 cursor-pointer pointer-coarse:after:absolute pointer-coarse:after:-inset-1.5 pointer-coarse:after:content-[""] items-center justify-center rounded-(--radius-inner) text-muted-foreground transition-opacity hover:bg-background/60 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
             isFavorite || props.isActive
               ? 'opacity-100'
-              : 'opacity-0 group-hover/app-row:opacity-100',
+              : 'opacity-0 pointer-coarse:opacity-100 group-hover/app-row:opacity-100',
             isFavorite && 'text-foreground'
           )}
           data-slot="app-favorite-toggle"

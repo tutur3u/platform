@@ -35,8 +35,10 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useState,
 } from 'react';
+import type { KnownWorkspaceRouteTitles } from './recent-sidebar-known-routes';
 import {
   normalizeRecentSidebarEntries,
   normalizeRecentSidebarHref,
@@ -196,6 +198,35 @@ export function RecentSidebarItems({
   const walletItemLabel = t('sidebar_recent_items.wallet_item');
   const whiteboardItemLabel = t('sidebar_recent_items.whiteboard_item');
   const showLessLabel = t('sidebar_recent_items.show_less');
+  const routeTitles = useMemo<KnownWorkspaceRouteTitles>(
+    () => ({
+      boards: t('sidebar_tabs.boards'),
+      calendar: t('command_launcher.app_names.calendar'),
+      contacts: t('command_launcher.app_names.contacts'),
+      debts: t('workspace-finance-tabs.debts'),
+      documents: t('command_launcher.app_names.documents'),
+      drive: t('command_launcher.app_names.drive'),
+      feedback: t('product-feedback.title'),
+      finance: t('command_launcher.app_names.finance'),
+      inventory: t('command_launcher.app_names.inventory'),
+      invoices: t('workspace-finance-tabs.invoices'),
+      linkShortener: t('command_launcher.app_names.shortener'),
+      notes: t('sidebar_tabs.notes'),
+      office: t('command_launcher.app_categories.office'),
+      personalJournal: t('personal_journal.title'),
+      projects: t('sidebar_tabs.projects'),
+      sheets: t('command_launcher.app_names.sheets'),
+      slides: t('command_launcher.app_names.slides'),
+      tasks: t('command_launcher.app_names.tasks'),
+      templates: t('sidebar_tabs.templates'),
+      timeTracker: t('command_launcher.app_names.track'),
+      transactions: t('workspace-finance-tabs.transactions'),
+      wallets: t('workspace-finance-tabs.wallets'),
+      whiteboards: t('sidebar_tabs.whiteboards'),
+      wiki: t('command_launcher.app_names.wiki'),
+    }),
+    [t]
+  );
 
   const loadEntries = useCallback(() => {
     if (!enabled) return;
@@ -222,6 +253,7 @@ export function RecentSidebarItems({
         debtItem: debtItemLabel,
         invoiceItem: invoiceItemLabel,
         projectItem: projectItemLabel,
+        routeTitles,
         taskBoardItem: taskBoardItemLabel,
         taskItem: taskItemLabel,
         templateItem: templateItemLabel,
@@ -235,6 +267,7 @@ export function RecentSidebarItems({
       invoiceItemLabel,
       links,
       projectItemLabel,
+      routeTitles,
       taskBoardItemLabel,
       taskItemLabel,
       templateItemLabel,
@@ -356,6 +389,7 @@ export function RecentSidebarItems({
         debtItem: debtItemLabel,
         invoiceItem: invoiceItemLabel,
         projectItem: projectItemLabel,
+        routeTitles,
         taskBoardItem: taskBoardItemLabel,
         taskItem: taskItemLabel,
         templateItem: templateItemLabel,

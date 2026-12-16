@@ -1,7 +1,10 @@
+import { isAppMounted, SHARED_APP_ORIGIN } from './app-mounts';
 import { toWorkspaceSlug } from './constants';
 import type {
   LaunchableApp,
+  LaunchableAppEnvironment,
   LaunchableAppWorkspacePathResolver,
+  LaunchableWorkspace,
 } from './launchable-apps';
 
 const workspaceRootPath: LaunchableAppWorkspacePathResolver = (workspace) =>
@@ -52,11 +55,56 @@ export const OFFICE_LAUNCHABLE_APPS = [
 ] as const satisfies readonly LaunchableApp[];
 
 /**
- * Web workspace segments that serve a satellite app until its apex mount is
- * active; production links open there instead of an unadmitted subdomain.
+ * Web workspace segments that serve an app until its apex mount is active;
+ * production links open there instead of an unadmitted or redirect-only origin.
  */
 export const LEGACY_WEB_APP_SEGMENTS: Partial<Record<string, string>> = {
+  shortener: '/link-shortener',
   wiki: '/wiki',
   slides: '/office/slides',
   sheets: '/office/sheets',
 };
+
+function trimPathSlashes(value: string) {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end -= 1;
+  return end === value.length ? value : value.slice(0, end);
+}
+
+/**
+ * Rewrites production links for apps that serve from Web workspace segments
+ * until mounted, and keeps Wiki public share handles locale-prefixed when mounted.
+ */
+export function resolveLegacyWebAppTarget({
+  app,
+  environment,
+  origin,
+  path,
+  resolvedPath,
+  workspace,
+}: {
+  app: LaunchableApp;
+  environment: LaunchableAppEnvironment;
+  origin: string;
+  path?: string | null;
+  resolvedPath: string;
+  workspace?: LaunchableWorkspace | null;
+}): [string, string] {
+  const legacySegment = LEGACY_WEB_APP_SEGMENTS[app.slug];
+  if (!legacySegment || environment !== 'production') {
+    return [origin, resolvedPath];
+  }
+  if (!isAppMounted(app.slug)) {
+    const baseWorkspacePath =
+      !path && workspace && !app.workspacePathResolver
+        ? workspaceRootPath(workspace)
+        : resolvedPath === '/'
+          ? '/personal'
+          : trimPathSlashes(resolvedPath);
+    return [SHARED_APP_ORIGIN, `${baseWorkspacePath}${legacySegment}`];
+  }
+  if (app.slug === 'wiki' && /^\/[ps](?:\/|$)/u.test(resolvedPath)) {
+    return [origin, `/en${resolvedPath}`];
+  }
+  return [origin, resolvedPath];
+}

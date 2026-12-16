@@ -49,19 +49,21 @@ export function useAppsLauncherFavorites() {
   return { favorites, toggleFavorite };
 }
 
+/** Records an opened app slug into the shared cross-subdomain recent cookie. */
+export function recordRecentAppsLauncherSlug(slug: string) {
+  if (!getLaunchableApp(slug)) return;
+  const next = [
+    slug,
+    ...readSlugList(APP_RECENT_PREFERENCE_KEY).filter(
+      (entry) => entry !== slug
+    ),
+  ].slice(0, APPS_LAUNCHER_RECENT_LIMIT);
+  writeAppsLauncherCookie(APP_RECENT_PREFERENCE_KEY, next.join(','));
+}
+
 /** Recently opened app slugs, most recent first. */
 export function useAppsLauncherRecent() {
   const recent = useSlugList(APP_RECENT_PREFERENCE_KEY);
 
-  function recordRecent(slug: string) {
-    const next = [
-      slug,
-      ...readSlugList(APP_RECENT_PREFERENCE_KEY).filter(
-        (entry) => entry !== slug
-      ),
-    ].slice(0, APPS_LAUNCHER_RECENT_LIMIT);
-    writeAppsLauncherCookie(APP_RECENT_PREFERENCE_KEY, next.join(','));
-  }
-
-  return { recent, recordRecent };
+  return { recent, recordRecent: recordRecentAppsLauncherSlug };
 }

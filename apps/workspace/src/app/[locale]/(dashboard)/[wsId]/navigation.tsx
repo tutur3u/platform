@@ -2,18 +2,12 @@ import {
   getLaunchableApp,
   resolveLaunchableAppUrl,
 } from '@tuturuuu/utils/launchable-apps';
-import {
-  ROOT_WORKSPACE_ID,
-  resolveWorkspaceId,
-} from '@tuturuuu/utils/constants';
-import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
+import { resolveWorkspaceId } from '@tuturuuu/utils/constants';
 import { notFound } from 'next/navigation';
-import { getFeedbackStaffIdentity } from '@/lib/product-feedback-staff';
 import {
   createDashboardNavigationIcon,
   type DashboardNavigationLink,
 } from './navigation-icon-descriptor';
-import { createSidebarAppLinks } from './sidebar-apps';
 
 type NavigationUser = {
   email?: string;
@@ -33,14 +27,18 @@ async function createNavigationAdminClient(options?: { noCookie?: boolean }) {
 async function loadWorkspaceNavigationHelpers() {
   const workspaceHelperModule =
     await import('@tuturuuu/utils/workspace-helper');
-  const { getPermissions, getSecret, getSecrets } = workspaceHelperModule;
+  const { getPermissions, getSecrets } = workspaceHelperModule;
   return {
     getPermissions,
-    getSecret,
     getSecrets,
   };
 }
 
+/**
+ * Main platform sidebar links for a workspace. App switching lives in the
+ * Platform app launcher next to the logo, while each dedicated app owns its
+ * own sidebar navigation.
+ */
 export async function WorkspaceNavigationLinks({
   wsId,
   personalOrWsId,
@@ -50,9 +48,9 @@ export async function WorkspaceNavigationLinks({
   wsId: string;
   personalOrWsId: string;
   isPersonal: boolean;
-  isTuturuuuUser: boolean;
+  isTuturuuuUser?: boolean;
   user?: NavigationUser | null;
-}) {
+}): Promise<DashboardNavigationLink[]> {
   const resolvedWorkspaceId = resolveWorkspaceId(wsId);
   const [supabase, { getTranslations }, workspaceNavigationHelpers] =
     await Promise.all([
@@ -60,7 +58,7 @@ export async function WorkspaceNavigationLinks({
       import('next-intl/server'),
       loadWorkspaceNavigationHelpers(),
     ]);
-  const { getPermissions, getSecret, getSecrets } = workspaceNavigationHelpers;
+  const { getPermissions, getSecrets } = workspaceNavigationHelpers;
   const [t, user, secrets, currentOrigin] = await Promise.all([
     getTranslations(),
     providedUser
@@ -73,26 +71,11 @@ export async function WorkspaceNavigationLinks({
     getRequestOrigin(),
   ]);
   if (!secrets) notFound();
-  const hasSecret = (name: string, value: string) =>
-    getSecret(name, secrets)?.value === value;
 
-  const ENABLE_AI_ONLY = hasSecret('ENABLE_AI_ONLY', 'true');
-  const isMailUser = isExactTuturuuuDotComEmail(user?.email);
-
-  const workspacePermissionsPromise = getPermissions({
+  const workspacePermissions = await getPermissions({
     user,
     wsId: resolvedWorkspaceId,
   });
-  const feedbackStaffPromise = isMailUser
-    ? workspacePermissionsPromise.then((permissions) =>
-        permissions ? getFeedbackStaffIdentity() : null
-      )
-    : Promise.resolve(null);
-  const [workspacePermissions, feedbackStaff] = await Promise.all([
-    workspacePermissionsPromise,
-    feedbackStaffPromise,
-  ]);
-  const tasksTitle = t('command_launcher.app_names.tasks');
 
   if (!workspacePermissions) {
     if (!user) notFound();
@@ -117,7 +100,7 @@ export async function WorkspaceNavigationLinks({
       {
         id: 'tasks',
         appSlug: 'tasks',
-        title: tasksTitle,
+        title: t('command_launcher.app_names.tasks'),
         href: tasksApp
           ? resolveLaunchableAppUrl({
               app: tasksApp,
@@ -134,57 +117,7 @@ export async function WorkspaceNavigationLinks({
     ] satisfies DashboardNavigationLink[];
   }
 
-  const { withoutPermission } = workspacePermissions;
-  const appLinks = createSidebarAppLinks({
-    ENABLE_AI_ONLY,
-    currentOrigin,
-    documentsPageTitles: {
-      notes: t('sidebar_tabs.notes'),
-      personalJournal: t('personal_journal.title'),
-      whiteboards: t('sidebar_tabs.whiteboards'),
-    },
-    hasSecret,
-    isMailUser,
-    isPersonal,
-    personalOrWsId,
-    resolvedWorkspaceId,
-    rootWorkspaceId: ROOT_WORKSPACE_ID,
-    titles: {
-      ai: t('command_launcher.app_names.ai'),
-      calendar: t('command_launcher.app_names.calendar'),
-      chat: t('command_launcher.app_names.chat'),
-      contacts: t('command_launcher.app_names.contacts'),
-      documents: t('command_launcher.app_names.documents'),
-      drive: t('command_launcher.app_names.drive'),
-      finance: t('command_launcher.app_names.finance'),
-      forms: t('command_launcher.app_names.forms'),
-      hive: t('command_launcher.app_names.hive'),
-      inventory: t('command_launcher.app_names.inventory'),
-      mail: t('command_launcher.app_names.mail'),
-      meet: t('command_launcher.app_names.meet'),
-      mind: t('command_launcher.app_names.mind'),
-      shortener: t('command_launcher.app_names.shortener'),
-      tasks: tasksTitle,
-      tools: t('command_launcher.app_names.tools'),
-      track: t('command_launcher.app_names.track'),
-    },
-    withoutPermission,
-  });
-
   return [
-    ...(feedbackStaff
-      ? [
-          {
-            id: 'product-feedback',
-            title: t('product-feedback.title'),
-            href: `/${personalOrWsId}/feedback`,
-            aliases: [`/${personalOrWsId}/feedback`],
-            icon: createDashboardNavigationIcon('Megaphone', 'h-5 w-5'),
-            children: [],
-            matchExact: true,
-          } satisfies DashboardNavigationLink,
-        ]
-      : []),
     {
       id: 'dashboard',
       title: t('common.dashboard'),
@@ -194,7 +127,20 @@ export async function WorkspaceNavigationLinks({
       preferenceLocked: true,
       preferencePlacement: 'root',
     },
-    ...appLinks,
+    ...(!isPersonal
+      ? [
+          {
+            id: 'mira',
+            title: t('command_launcher.app_names.rewise'),
+            href: '/personal',
+            aliases: [`/${personalOrWsId}/mira`, `/${personalOrWsId}/mira/*`],
+            icon: createDashboardNavigationIcon('Sparkles', 'h-5 w-5'),
+            matchExact: true,
+            preferenceLocked: true,
+            preferencePlacement: 'root',
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
   ] satisfies DashboardNavigationLink[];
 }
 

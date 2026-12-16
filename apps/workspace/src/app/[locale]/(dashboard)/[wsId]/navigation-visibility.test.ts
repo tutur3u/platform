@@ -4,33 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { buildCommandActions } from '@/components/command/utils/command-actions';
 import { flattenNavigation } from '@/components/command/utils/use-navigation-data';
 import { filterDashboardNavigationLinks } from './navigation-visibility';
-import { createSidebarAppLinks, type SidebarAppSlug } from './sidebar-apps';
-
-const SIDEBAR_APP_SLUGS: readonly SidebarAppSlug[] = [
-  'ai',
-  'calendar',
-  'chat',
-  'contacts',
-  'documents',
-  'drive',
-  'finance',
-  'forms',
-  'hive',
-  'inventory',
-  'mail',
-  'meet',
-  'mind',
-  'shortener',
-  'tasks',
-  'tools',
-  'track',
-];
-
-function createSidebarTitles() {
-  return Object.fromEntries(
-    SIDEBAR_APP_SLUGS.map((slug) => [slug, `title-${slug}`])
-  ) as Record<SidebarAppSlug, string>;
-}
 
 describe('filterDashboardNavigationLinks', () => {
   it('removes gated links before command actions are built', () => {
@@ -153,22 +126,32 @@ describe('filterDashboardNavigationLinks', () => {
   });
 
   it('filters disabled personal-journal out of tier-gated documents children in a FREE team workspace', () => {
-    const appLinks = createSidebarAppLinks({
-      ENABLE_AI_ONLY: false,
-      documentsPageTitles: {
-        notes: 'Notes',
-        personalJournal: 'Personal journal',
-        whiteboards: 'Whiteboards',
+    const appLinks: (NavLink | null)[] = [
+      {
+        id: 'documents',
+        title: 'Documents',
+        href: '/team-ws/documents',
+        requiredWorkspaceTier: {
+          alwaysShow: true,
+          requiredTier: 'PLUS',
+        },
+        children: [
+          {
+            title: 'Documents',
+            href: '/team-ws/documents',
+          },
+          {
+            title: 'Notes',
+            href: '/team-ws/notes',
+          },
+          {
+            title: 'Personal journal',
+            href: '/team-ws/personal-journal',
+            disabled: true,
+          },
+        ],
       },
-      hasSecret: () => true,
-      isMailUser: false,
-      isPersonal: false,
-      personalOrWsId: 'team-ws',
-      resolvedWorkspaceId: '22222222-2222-4222-8222-222222222222',
-      rootWorkspaceId: ROOT_WORKSPACE_ID,
-      titles: createSidebarTitles(),
-      withoutPermission: () => false,
-    });
+    ];
 
     const visibleLinks = filterDashboardNavigationLinks(appLinks, {
       currentWsId: '22222222-2222-4222-8222-222222222222',

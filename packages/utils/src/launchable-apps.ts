@@ -1,14 +1,9 @@
-import {
-  APEX_MIGRATION_ACTIVE,
-  getAppProductionBaseUrl,
-  isAppMounted,
-  SHARED_APP_ORIGIN,
-} from './app-mounts';
+import { APEX_MIGRATION_ACTIVE, getAppProductionBaseUrl } from './app-mounts';
 import { toWorkspaceSlug } from './constants';
 import { mountedDocsTarget } from './launchable-docs-target';
 import {
-  LEGACY_WEB_APP_SEGMENTS,
   OFFICE_LAUNCHABLE_APPS,
+  resolveLegacyWebAppTarget,
   WIKI_LAUNCHABLE_APP,
 } from './launchable-apps-office';
 import { getTuturuuuPortlessAppOrigin } from './portless';
@@ -332,7 +327,7 @@ export const LAUNCHABLE_APPS = [
     aliases: ['Links', 'URL Shortener'],
     appRoot: 'apps/shortener',
     category: 'miscellaneous',
-    defaultPath: '/',
+    defaultPath: '/personal',
     packageName: '@tuturuuu/shortener',
     portlessApp: 'shortener',
     productionUrl: 'https://shortener.tuturuuu.com',
@@ -660,16 +655,14 @@ export function resolveLaunchableAppUrl({
     workspace,
     workspacePathResolver,
   });
-  const legacySegment = LEGACY_WEB_APP_SEGMENTS[app.slug];
-  if (legacySegment && resolvedEnvironment === 'production') {
-    if (!isAppMounted(app.slug)) {
-      origin = SHARED_APP_ORIGIN;
-      resolvedPath = `${resolvedPath === '/' ? '/personal' : trimTrailingSlashes(resolvedPath)}${legacySegment}`;
-    } else if (app.slug === 'wiki' && /^\/[ps](?:\/|$)/u.test(resolvedPath)) {
-      // An explicit locale keeps historical handles out of the public share paths.
-      resolvedPath = `/en${resolvedPath}`;
-    }
-  }
+  [origin, resolvedPath] = resolveLegacyWebAppTarget({
+    app,
+    environment: resolvedEnvironment,
+    origin,
+    path,
+    resolvedPath,
+    workspace,
+  });
   [origin, resolvedPath] = mountedDocsTarget(app, origin, resolvedPath, {
     environment: resolvedEnvironment,
     target: Boolean(workspace || path),

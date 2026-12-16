@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { APP_RECENT_PREFERENCE_KEY } from '../apps-launcher-favorites';
 import { openGlobalCommandLauncher } from './events';
 import { GlobalCommandLauncher } from './global-command-launcher';
 
@@ -475,6 +476,7 @@ describe('GlobalCommandLauncher', () => {
     expect(onNavigate).toHaveBeenCalledWith(
       'http://localhost:7808/personal?source=command-launcher'
     );
+    expect(document.cookie).toContain(`${APP_RECENT_PREFERENCE_KEY}=finance`);
   });
 
   it('opens Pay app command results in a new tab by default', async () => {

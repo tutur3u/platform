@@ -18,6 +18,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { recordRecentAppsLauncherSlug } from '../apps-launcher-favorites';
 import { CommandLauncherChrome } from './command-launcher-chrome';
 import { CommandLauncherResults } from './command-launcher-results';
 import {
@@ -265,6 +266,7 @@ export function GlobalCommandLauncher({
 
   const openApp = useCallback(
     (app: LaunchableApp) => {
+      recordRecentAppsLauncherSlug(app.slug);
       const url = resolveLaunchableAppUrl({
         app,
         currentOrigin:

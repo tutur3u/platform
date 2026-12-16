@@ -43,6 +43,7 @@ it.each([
       ['Meet', '/meet/personal/meetings'],
       ['Mail', `/mail/${workspacePath}/inbox?source=sidebar-apps`],
       ['Calendar', `/calendar/${workspacePath}?source=sidebar-apps`],
+      ['Shortener', `/${workspacePath}/link-shortener?source=sidebar-apps`],
     ]) {
       const option = screen.getByRole('option', { name });
       expect(option.getAttribute('href')).toBe(`https://tuturuuu.com${path}`);
@@ -55,6 +56,48 @@ it.each([
     ).toBe(true);
   }
 );
+
+it('uses native apex document links for mounted office, wiki, tasks, and finance apps', () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv(
+    'NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS',
+    'docs-app,slides,sheets,wiki,tasks,finance'
+  );
+  renderAppsLauncherDialog({
+    workspace: { id: 'team-workspace', name: 'Team', personal: false },
+  });
+
+  for (const [name, path] of [
+    ['Documents', '/docs/team-workspace?source=sidebar-apps'],
+    ['Slides', '/slides/team-workspace?source=sidebar-apps'],
+    ['Sheets', '/sheets/team-workspace?source=sidebar-apps'],
+    ['Tuturuuu Wiki', '/wiki/team-workspace?source=sidebar-apps'],
+    ['Tasks', '/tasks/team-workspace/tasks?source=sidebar-apps'],
+    ['Finance', '/finance/team-workspace?source=sidebar-apps'],
+  ]) {
+    const option = screen.getByRole('option', { name });
+    expect(option.getAttribute('href')).toBe(`https://tuturuuu.com${path}`);
+    expect(option.hasAttribute('data-router-link')).toBe(false);
+  }
+});
+
+it('falls back to legacy web workspace paths for unmounted office and wiki apps', () => {
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+  renderAppsLauncherDialog({
+    workspace: { id: 'team-workspace', name: 'Team', personal: false },
+  });
+
+  for (const [name, path] of [
+    ['Documents', '/team-workspace/documents?source=sidebar-apps'],
+    ['Slides', '/team-workspace/office/slides?source=sidebar-apps'],
+    ['Sheets', '/team-workspace/office/sheets?source=sidebar-apps'],
+    ['Tuturuuu Wiki', '/team-workspace/wiki?source=sidebar-apps'],
+  ]) {
+    const option = screen.getByRole('option', { name });
+    expect(option.getAttribute('href')).toBe(`https://tuturuuu.com${path}`);
+  }
+});
 
 it('registers the public Tools prefetch by default when the launcher opens', () => {
   vi.stubEnv('NODE_ENV', 'production');

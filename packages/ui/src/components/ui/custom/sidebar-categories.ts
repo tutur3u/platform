@@ -10,7 +10,7 @@ export const SIDEBAR_CATEGORIES = [
   {
     id: 'overview',
     collapsible: false,
-    itemIds: ['dashboard'],
+    itemIds: ['dashboard', 'mira'],
     showLabel: false,
   },
   {
