@@ -39,6 +39,7 @@ import {
   addsCascadingKey,
   constant,
   deleteFilter,
+  madeSequences,
   deleteName,
   isSqlRunner,
   jointFindings,
@@ -138,12 +139,19 @@ class Classifier {
   views = [];
   relations = [];
   routines = [];
+  // Relations statements change (ALTER TABLE, triggers, rules, indexes and
+  // writes), and every name the file uses.
+  touched = [];
+  names = [];
 
   // What inspectMigrationSql returns.
   inspection() {
     const { findings, deletes, cascades, renames, views } = this;
-    const { relations, routines } = this;
-    return { findings, deletes, cascades, renames, views, relations, routines };
+    const { relations, routines, touched, names } = this;
+    return {
+      ...{ findings, deletes, cascades, renames, views },
+      ...{ relations, routines, touched, names },
+    };
   }
 
   // Runs `read` with `names` added to the variable qualifiers.
@@ -204,15 +212,22 @@ class Classifier {
     }
     if (node === null || typeof node !== 'object') return;
     for (const [key, value] of Object.entries(node)) {
+      if (key === 'String') this.names.push(value?.sval);
+      if (typeof value?.relname === 'string') this.names.push(value.relname);
       let inner = ctx;
       if (/^[A-Z]\w*Stmt$/u.test(key) && value && typeof value === 'object') {
         inner = { ...ctx, stmt: key, view: ctx.view || key === 'ViewStmt' };
+        this.relations.push(...madeSequences(key, value));
+        for (const rel of [value.relation, value.table])
+          if (typeof rel?.relname === 'string') this.touched.push(rel.relname);
         if (value.withClause)
           inner.withs = [...(ctx.withs ?? []), value.withClause];
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
         this.funcCall(value, ctx);
+        for (const part of value.funcname ?? [])
+          this.names.push(part.String?.sval);
         this.walk(value.args, ctx);
         this.walk(value.agg_filter, ctx);
         this.walk(value.over, ctx);

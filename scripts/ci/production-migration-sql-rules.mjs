@@ -89,6 +89,7 @@ export const routineRename = (body) =>
 const RELATIONS = new Set([
   'OBJECT_FOREIGN_TABLE',
   'OBJECT_MATVIEW',
+  'OBJECT_SEQUENCE',
   'OBJECT_TABLE',
   'OBJECT_VIEW',
 ]);
@@ -96,6 +97,71 @@ const RELATIONS = new Set([
 // The new name of a relation that RENAME renames, else undefined.
 export const relationRename = (body) =>
   RELATIONS.has(body.renameType) ? body.newname : undefined;
+
+const SERIALS = new Set([
+  'bigserial',
+  'serial',
+  'serial2',
+  'serial4',
+  'serial8',
+  'smallserial',
+]);
+
+// `name1_name2_label` cut to fit NAMEDATALEN - 1 bytes, the longer name
+// first, as PostgreSQL's makeObjectName names a serial column's sequence.
+function objectName(name1, name2, label) {
+  const size = (text) => Buffer.byteLength(text);
+  const clip = (text, room) => {
+    let out = '';
+    for (const char of text) {
+      if (size(out + char) > room) break;
+      out += char;
+    }
+    return out;
+  };
+  let one = size(name1);
+  let two = size(name2);
+  while (one + two > 63 - size(label) - 2) {
+    if (one > two) one -= 1;
+    else two -= 1;
+  }
+  return `${clip(name1, one)}_${clip(name2, two)}_${label}`;
+}
+
+// Names of the sequences statement `body` of kind `type` makes: CREATE
+// SEQUENCE, and the sequences of serial and identity columns it adds.
+export function madeSequences(type, body) {
+  if (type === 'CreateSeqStmt') return [body.sequence?.relname];
+  const columns =
+    type === 'CreateStmt'
+      ? (body.tableElts ?? []).map((item) => item.ColumnDef)
+      : type === 'AlterTableStmt'
+        ? (body.cmds ?? []).map(({ AlterTableCmd: cmd }) =>
+            cmd?.subtype === 'AT_AddIdentity'
+              ? { colname: cmd.name, constraints: [cmd.def] }
+              : cmd?.def?.ColumnDef
+          )
+        : [];
+  const found = [];
+  for (const column of columns) {
+    const identity = (column?.constraints ?? []).find(
+      (item) => item?.Constraint?.contype === 'CONSTR_IDENTITY'
+    )?.Constraint;
+    const typeName = column?.typeName?.names?.at(-1)?.String?.sval;
+    if (!identity && !SERIALS.has(typeName)) continue;
+    const given = (identity?.options ?? []).find(
+      (item) => item.DefElem?.defname === 'sequence_name'
+    )?.DefElem.arg;
+    const names = [
+      ...JSON.stringify(given ?? null).matchAll(/"sval":"([^"]*)"/gu),
+    ];
+    found.push(
+      names.at(-1)?.[1] ??
+        objectName(body.relation?.relname ?? '', column.colname, 'seq')
+    );
+  }
+  return found;
+}
 
 // The finding for setting `name` (lowercased) to `value`: a string, null for
 // its default, or undefined when the guard cannot read it. A role named like
@@ -431,15 +497,10 @@ export function deleteFilter(body, variables = new Set(), withs = []) {
 
 // The relations (`named`) the DELETE statement and the WITH clauses `withs`
 // around it name, and the routines (`called`) they may call, besides its
-// target table and unqualified names of CTEs in `withs`. PostgreSQL refuses
-// a CTE name a part of the statement cannot see rather than read a table of
-// that name.
+// target table. A CTE counts by its name too: PostgreSQL reads that name as
+// a table in the CTE's own body, in earlier CTEs and as the target of an
+// INSERT, UPDATE or DELETE.
 function statementReads(body, withs = []) {
-  const ctes = new Set(
-    withs.flatMap((clause) =>
-      (clause.ctes ?? []).map((cte) => cte.CommonTableExpr?.ctename)
-    )
-  );
   const { schemaname, relname } = body.relation ?? {};
   const parts = [{ ...body, relation: null }, withs];
   const named = [];
@@ -448,9 +509,8 @@ function statementReads(body, withs = []) {
     if (key === 'FuncCall') called.push(value.funcname?.at(-1)?.String?.sval);
     // A RangeVar, tagged or held in a typed field such as `relation`.
     if (typeof value?.relname !== 'string') return value;
-    const cte = !value.schemaname && ctes.has(value.relname);
     const target = value.schemaname === schemaname && value.relname === relname;
-    if (!cte && !target) named.push(value.relname);
+    if (!target) named.push(value.relname);
     return value;
   });
   return { named, called };
@@ -494,17 +554,30 @@ export function jointFindings(inspections) {
   const views = all('views');
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
-  // What the other files make, which a DELETE must not name at all.
-  const others = (field, i) =>
-    new Set(inspections.flatMap((item, j) => (j === i ? [] : item[field])));
-  return inspections.map(({ deletes }, i) => {
+  // What the other files make or change, which a DELETE must not name at
+  // all; and when a file names any of it, what that file makes too, which
+  // can wrap or rename it.
+  const others = (fields, i) =>
+    new Set(
+      inspections.flatMap((item, j) =>
+        j === i ? [] : fields.flatMap((field) => item[field] ?? [])
+      )
+    );
+  return inspections.map(({ deletes, names = [] }, i) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
-    const theirs = others('relations', i);
-    const theirRoutines = new Set([
-      ...others('routines', i),
-      ...others('renames', i),
-    ]);
+    const theirs = others(['relations', 'touched'], i);
+    const theirRoutines = others(['routines', 'renames'], i);
+    if (names.some((name) => theirs.has(name) || theirRoutines.has(name))) {
+      const mine = inspections[i];
+      for (const name of [...mine.relations, ...(mine.touched ?? [])])
+        theirs.add(name);
+      for (const name of [...mine.routines, ...mine.renames])
+        theirRoutines.add(name);
+    }
+    // PostgreSQL appends digits to a sequence name already taken.
+    const made = (name) =>
+      theirs.has(name) || theirs.has(name.replace(/(?<=seq)\d+$/u, ''));
     for (const { line, table, relation, unseen, calls, ...rest } of deletes) {
       const { named = [], called = [] } = rest;
       if (cascades) add(CASCADING_DELETE, line);
@@ -523,10 +596,7 @@ export function jointFindings(inspections) {
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      if (
-        unseen.some((name) => created.has(name)) ||
-        named.some((name) => theirs.has(name))
-      )
+      if (unseen.some((name) => created.has(name)) || named.some(made))
         add(
           'delete-all (DELETE filtered by a relation a pending migration makes)',
           line

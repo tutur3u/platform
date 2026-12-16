@@ -115,7 +115,8 @@ Record both results in the cutover report after promotion.
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
   a relation it makes, `DELETE` that names a relation or calls a routine
-  another pending migration file makes, column type changes, `CASCADE` drops of any kind,
+  another pending migration file makes or changes (or that its own file
+  wraps or renames), column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and
