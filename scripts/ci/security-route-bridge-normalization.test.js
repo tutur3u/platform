@@ -75,27 +75,46 @@ test('security-route digest treats exact start-bridge next imports as equivalent
   assert.equal(digest(directiveRewritten), digest(directiveOriginal));
 });
 
-test('all 14 finance security-route-baseline files keep identical digests after bridge import rewrite', () => {
+test('finance security-route-baseline files keep identical digests under both next/* and start-bridge imports', () => {
   const baseline = JSON.parse(
     fs.readFileSync(
       path.join(REPO_ROOT, 'scripts/ci/security-route-baseline.json'),
       'utf8'
     )
   );
-  const financeWithNext = baseline.filter(({ file }) => {
+  const subpaths =
+    'headers|server|cache|navigation|link|image|dynamic|root-params';
+  const nextImportRe = new RegExp(
+    `(from\\s+['"])next\\/(${subpaths})(['"])`,
+    'gu'
+  );
+  const bridgeImportRe = new RegExp(
+    `(from\\s+['"])@tuturuuu\\/start-bridge\\/(?:next\\/(${subpaths})|rsc\\/(navigation))(['"])`,
+    'gu'
+  );
+  const financeRoutes = baseline.filter(({ file }) => {
     if (!file.startsWith('apps/finance/')) return false;
     const source = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-    return /from\s+['"]next(?:\/|['"])/u.test(source);
+    return new RegExp(
+      `from\\s+['"](?:@tuturuuu\\/start-bridge\\/(?:next|rsc)\\/|next\\/)(?:${subpaths})['"]`,
+      'u'
+    ).test(source);
   });
-  assert.ok(financeWithNext.length > 0);
-  for (const { file, digest: pinned } of financeWithNext) {
+  assert.ok(financeRoutes.length > 0);
+  for (const { file, digest: pinned } of financeRoutes) {
     const source = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
-    const rewritten = source.replace(
-      /(from\s+['"])next\/(headers|server|cache|navigation|link|image|dynamic|root-params)(['"])/gu,
+    const nextVariant = source.replace(
+      bridgeImportRe,
+      (_match, prefix, nextSub, rscSub, quote) =>
+        `${prefix}next/${nextSub ?? rscSub}${quote}`
+    );
+    const bridgeVariant = nextVariant.replace(
+      nextImportRe,
       '$1@tuturuuu/start-bridge/next/$2$3'
     );
-    assert.notEqual(rewritten, source, file);
-    assert.equal(digest(rewritten), pinned, file);
+    assert.notEqual(bridgeVariant, nextVariant, file);
+    assert.equal(digest(nextVariant), pinned, `${file} (next)`);
+    assert.equal(digest(bridgeVariant), pinned, `${file} (bridge)`);
   }
 });
 
