@@ -398,7 +398,7 @@ test('accepts a literal Web beforeFiles rewrite without local v1 routes', () => 
 
 const repoRoot = path.resolve(__dirname, '..');
 
-test('legacy Next protects Whiteboards and Git even before their fallback phase', () => {
+test('legacy Next or native Worker protects Whiteboards and Git before fallback', () => {
   const files = execFileSync(
     'git',
     [
@@ -414,17 +414,27 @@ test('legacy Next protects Whiteboards and Git even before their fallback phase'
   ).split('\0');
   const readText = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8');
   for (const app of ['apps/git', 'apps/whiteboards']) {
-    const local = localV1Routes(app, files);
-    const probes = webApiRoutes(files)
-      .map(({ probe }) => probe)
-      .filter(
-        (probe) => !local.some((route) => rewriteMatches(route, [probe]).length)
+    const nextConfigPath = path.join(repoRoot, app, 'next.config.ts');
+    if (fs.existsSync(nextConfigPath)) {
+      const local = localV1Routes(app, files);
+      const probes = webApiRoutes(files)
+        .map(({ probe }) => probe)
+        .filter(
+          (probe) =>
+            !local.some((route) => rewriteMatches(route, [probe]).length)
+        );
+      assert.equal(
+        beforeFilesProtectsV1(readText(app + '/next.config.ts'), local, probes),
+        true,
+        app
       );
-    assert.equal(
-      beforeFilesProtectsV1(readText(app + '/next.config.ts'), local, probes),
-      true,
-      app
-    );
+    } else {
+      assert.equal(
+        nativeWorkerHandlesApi(readText(app + '/cloudflare/worker.ts')),
+        true,
+        `${app} without next.config.ts must handle API routes in its native Worker`
+      );
+    }
   }
   assert.deepEqual(localV1Routes('apps/whiteboards', files), [
     '/api/v1/workspaces/:wsId/ai/credits',
@@ -435,10 +445,7 @@ test('legacy Next protects Whiteboards and Git even before their fallback phase'
 
 test('Whiteboards config fails validation if early routing or local exclusions drift', () => {
   const app = 'apps/whiteboards';
-  const config = fs.readFileSync(
-    path.join(repoRoot, app, 'next.config.ts'),
-    'utf8'
-  );
+  const nextConfigPath = path.join(repoRoot, app, 'next.config.ts');
   const files = execFileSync('git', ['-C', repoRoot, 'ls-files', '-z', app], {
     encoding: 'utf8',
   }).split('\0');
@@ -446,6 +453,30 @@ test('Whiteboards config fails validation if early routing or local exclusions d
   const probes = webApiRoutes(Object.keys(webRoutes)).map(({ probe }) => probe);
   const early =
     '        ...createTuturuuuWebApiV1Rewrites(WEB_APP_URL, LOCAL_V1_ROUTES),\n';
+  const config = fs.existsSync(nextConfigPath)
+    ? fs.readFileSync(nextConfigPath, 'utf8')
+    : [
+        "import { createTuturuuuWebApiV1Rewrites } from '@tuturuuu/utils/next-config';",
+        "const WEB_APP_URL = 'https://tuturuuu.com';",
+        'const LOCAL_V1_ROUTES = [',
+        "  '/api/v1/workspaces/:wsId/ai/credits',",
+        "  '/api/v1/workspaces/:wsId/avatar',",
+        "  '/api/v1/workspaces/:wsId/avatar/upload-url',",
+        '];',
+        'export default {',
+        '  async rewrites() {',
+        '    return {',
+        '      beforeFiles: [',
+        early.trimEnd(),
+        '      ],',
+        '      fallback: [',
+        "        { source: '/api/:path*', destination: `${WEB_APP_URL}/api/:path*` },",
+        '      ],',
+        '    };',
+        '  },',
+        '};',
+        '',
+      ].join('\n');
   assert.ok(config.includes(early));
   const withoutEarly = config.replace(early, '');
   const fallback = withoutEarly.replace(

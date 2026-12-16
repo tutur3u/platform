@@ -67,9 +67,13 @@ function validateBuildInfoCoverage({
       errors.push(
         `[${label}] Missing buildInfoApp; Next targets must declare their build-info response identity.`
       );
-    } else if (framework === 'tanstack-start' && 'buildInfoApp' in target) {
+    } else if (
+      framework === 'tanstack-start' &&
+      'buildInfoApp' in target &&
+      !hasBuildInfoApp
+    ) {
       errors.push(
-        `[${label}] Unexpected buildInfoApp; tanstack-start targets do not use the Next build-info route contract.`
+        `[${label}] Invalid buildInfoApp; expected a non-empty string when declared on a tanstack-start target.`
       );
     }
 
@@ -94,11 +98,7 @@ function validateBuildInfoCoverage({
       continue;
     }
 
-    if (framework !== 'next') {
-      continue;
-    }
-
-    if (!hasBuildInfoApp) {
+    if (!VALID_FRAMEWORKS.has(framework) || !hasBuildInfoApp) {
       continue;
     }
 

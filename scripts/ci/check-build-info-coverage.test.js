@@ -169,24 +169,56 @@ test('requires buildInfoApp on every Next target', (t) => {
   );
 });
 
-test('rejects buildInfoApp on TanStack Start targets', (t) => {
+test('validates buildInfoApp on TanStack Start targets when declared and rejects empty values', (t) => {
   const rootDir = createFixture(t);
-  createTargetRoot(rootDir, 'apps/tanstack');
+  writeBuildInfoRoute(rootDir, 'apps/flipped', 'flipped');
+  createTargetRoot(rootDir, 'apps/missing-route');
+  writeBuildInfoRoute(rootDir, 'apps/mismatched', 'wrong');
+  createTargetRoot(rootDir, 'apps/empty-id');
 
   assert.deepEqual(
     validateBuildInfoCoverage({
       rootDir,
       targets: [
         {
-          app: 'tanstack',
-          appPath: 'apps/tanstack',
-          buildInfoApp: 'tanstack',
+          app: 'flipped',
+          appPath: 'apps/flipped',
+          buildInfoApp: 'flipped',
+          framework: 'tanstack-start',
+        },
+      ],
+    }),
+    []
+  );
+
+  assert.deepEqual(
+    validateBuildInfoCoverage({
+      rootDir,
+      targets: [
+        {
+          app: 'missing-route',
+          appPath: 'apps/missing-route',
+          buildInfoApp: 'missing-route',
+          framework: 'tanstack-start',
+        },
+        {
+          app: 'mismatched',
+          appPath: 'apps/mismatched',
+          buildInfoApp: 'mismatched',
+          framework: 'tanstack-start',
+        },
+        {
+          app: 'empty-id',
+          appPath: 'apps/empty-id',
+          buildInfoApp: '',
           framework: 'tanstack-start',
         },
       ],
     }),
     [
-      '[tanstack] Unexpected buildInfoApp; tanstack-start targets do not use the Next build-info route contract.',
+      '[empty-id] Invalid buildInfoApp; expected a non-empty string when declared on a tanstack-start target.',
+      '[mismatched] Build-info route identity mismatch: expected createBuildInfoHandler("mismatched") in apps/mismatched/src/app/api/build-info/route.ts.',
+      '[missing-route] Missing build-info route: apps/missing-route/src/app/api/build-info/route.ts.',
     ]
   );
 });

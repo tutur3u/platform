@@ -44,6 +44,7 @@ export type VercelWorkflowTarget = {
       framework: 'next';
     }
   | {
+      buildInfoApp?: string;
       framework: 'tanstack-start';
     }
 );

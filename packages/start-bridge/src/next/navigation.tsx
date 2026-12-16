@@ -58,10 +58,15 @@ export function useSearchParams() {
   const search = useLocation({ select: (location) => location.searchStr });
   return useMemo(() => new URLSearchParams(search), [search]);
 }
-export function useParams() {
+export function useParams<
+  T extends Record<string, string | string[] | undefined> = Record<
+    string,
+    string | string[] | undefined
+  >,
+>(): T {
   const native = useStartParams({ strict: false });
   const logical = useContext(BridgeParamsContext);
-  return { ...native, ...logical };
+  return { ...native, ...logical } as T;
 }
 export function useRouter() {
   const navigate = useNavigate();

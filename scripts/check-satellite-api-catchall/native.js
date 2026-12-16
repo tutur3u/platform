@@ -35,11 +35,12 @@ function findBinding(body, name) {
 }
 
 function property(node, name) {
-  return node?.type === 'ObjectExpression'
-    ? node.properties.find(
-        (entry) => !entry.computed && entry.key?.name === name
-      )?.value
-    : undefined;
+  if (node?.type !== 'ObjectExpression') return undefined;
+  const entry = node.properties.find(
+    (item) => !item.computed && item.key?.name === name
+  );
+  if (!entry) return undefined;
+  return entry.type === 'ObjectMethod' ? entry : entry.value;
 }
 
 function namedImports(body, moduleName, exportName) {
@@ -52,6 +53,439 @@ function namedImports(body, moduleName, exportName) {
   );
 }
 
+function unwrapPromiseThen(expr) {
+  if (
+    expr?.type === 'CallExpression' &&
+    expr.callee.property?.name === 'then'
+  ) {
+    return expr.arguments[0];
+  }
+  return null;
+}
+
+function unwrapFactoryReturn(fnNode) {
+  if (!fnNode) return null;
+  if (
+    fnNode.type === 'ArrowFunctionExpression' &&
+    fnNode.body.type !== 'BlockStatement'
+  ) {
+    return fnNode.body;
+  }
+  const statements = fnNode.body?.body;
+  if (!Array.isArray(statements) || statements.length !== 1) return null;
+  if (statements[0].type === 'ReturnStatement') return statements[0].argument;
+  return null;
+}
+
+function isBridgeHandlerInitializer(body, bridgeImports, initializer) {
+  const callback = unwrapPromiseThen(initializer);
+  const candidate = callback?.body ?? initializer;
+  if (
+    bridgeImports.some(
+      (name) =>
+        callTo(candidate, name) &&
+        Boolean(property(candidate.arguments[0], 'start')) &&
+        Boolean(property(candidate.arguments[0], 'endpoints'))
+    )
+  ) {
+    return true;
+  }
+  // Support handler factory functions: `const handler = () => loadModule(...).then(...)`
+  const returned = unwrapFactoryReturn(initializer);
+  if (returned) {
+    return isBridgeHandlerInitializer(body, bridgeImports, returned);
+  }
+  return false;
+}
+
+function resolvesToBridgeHandler(
+  body,
+  bridgeImports,
+  callee,
+  localAliases = new Map()
+) {
+  const unwrapped =
+    callee?.type === 'AwaitExpression' ? callee.argument : callee;
+  if (!unwrapped) return false;
+  if (unwrapped.type === 'Identifier') {
+    const aliasInit = localAliases.get(unwrapped.name);
+    if (
+      aliasInit &&
+      resolvesToBridgeHandler(body, bridgeImports, aliasInit, localAliases)
+    ) {
+      return true;
+    }
+    const init = findBinding(body, unwrapped.name);
+    return Boolean(
+      init && isBridgeHandlerInitializer(body, bridgeImports, init)
+    );
+  }
+  if (
+    unwrapped.type === 'CallExpression' &&
+    unwrapped.callee.type === 'Identifier'
+  ) {
+    const init = findBinding(body, unwrapped.callee.name);
+    return Boolean(
+      init && isBridgeHandlerInitializer(body, bridgeImports, init)
+    );
+  }
+  return false;
+}
+
+function isFailClosedErrorResponse(node) {
+  if (node?.type === 'NewExpression' && node.callee.name === 'Response') {
+    const status = property(node.arguments[1], 'status')?.value;
+    return Number.isInteger(status) && status >= 400 && status < 600;
+  }
+  if (callTo(node, 'bridgeErrorResponse')) return true;
+  return false;
+}
+
+function isFailClosedResponseExpr(node, failClosedVars) {
+  if (!node) return false;
+  if (isFailClosedErrorResponse(node)) return true;
+  if (node.type === 'Identifier' && failClosedVars.has(node.name)) return true;
+  if (
+    callTo(node, 'enforceStagingCookiePolicy') &&
+    node.arguments.length >= 2
+  ) {
+    const inner = node.arguments[1];
+    if (inner?.type === 'LogicalExpression' && inner.operator === '??') {
+      return isFailClosedResponseExpr(inner.right, failClosedVars);
+    }
+    return isFailClosedResponseExpr(inner, failClosedVars);
+  }
+  return false;
+}
+
+function isFailClosedBranch(stmt, failClosedVars) {
+  const statements =
+    stmt?.type === 'BlockStatement' ? stmt.body : stmt ? [stmt] : [];
+  if (statements.length === 0) return false;
+  const scopedVars = new Set(failClosedVars);
+  return statements.every((item) => {
+    if (item.type === 'ThrowStatement') return true;
+    if (item.type === 'VariableDeclaration') {
+      return item.declarations.every((decl) => {
+        if (!isFailClosedResponseExpr(decl.init, scopedVars)) return false;
+        if (decl.id?.type === 'Identifier') scopedVars.add(decl.id.name);
+        return true;
+      });
+    }
+    if (item.type === 'ReturnStatement') {
+      return isFailClosedResponseExpr(item.argument, scopedVars);
+    }
+    if (
+      item.type === 'ExpressionStatement' &&
+      item.expression.type === 'AssignmentExpression' &&
+      isFailClosedResponseExpr(item.expression.right, scopedVars)
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+function isBridgeCallExpression(
+  body,
+  bridgeImports,
+  rawExpr,
+  requestParamName,
+  localAliases
+) {
+  const expression =
+    rawExpr?.type === 'AwaitExpression' ? rawExpr.argument : rawExpr;
+  if (
+    expression?.type !== 'CallExpression' ||
+    expression.arguments[0]?.name !== requestParamName
+  ) {
+    return false;
+  }
+  return resolvesToBridgeHandler(
+    body,
+    bridgeImports,
+    expression.callee,
+    localAliases
+  );
+}
+
+function isEdgePageCacheWrapperCall(
+  body,
+  bridgeImports,
+  rawExpr,
+  requestParamName,
+  localFunctions,
+  depth
+) {
+  const expression =
+    rawExpr?.type === 'AwaitExpression' ? rawExpr.argument : rawExpr;
+  if (!callTo(expression, 'serveWithEdgePageCache')) return false;
+  const cacheImports = namedImports(
+    body,
+    '../src/lib/edge-page-cache',
+    'serveWithEdgePageCache'
+  );
+  if (!cacheImports.includes('serveWithEdgePageCache')) return false;
+  const optionsObj = expression.arguments[0];
+  const reqProp = property(optionsObj, 'request');
+  const renderProp = property(optionsObj, 'render');
+  if (reqProp?.name !== requestParamName || !renderProp) return false;
+  if (renderProp.type === 'Identifier') {
+    const localFn = localFunctions.get(renderProp.name);
+    if (localFn) {
+      return delegatesToSharedBridge(
+        body,
+        bridgeImports,
+        localFn,
+        requestParamName,
+        depth + 1
+      );
+    }
+  }
+  return false;
+}
+
+function delegatesToSharedBridge(
+  body,
+  bridgeImports,
+  fnOrExpr,
+  requestParamName,
+  depth = 0
+) {
+  if (depth > 4 || !fnOrExpr) return false;
+  if (
+    fnOrExpr.type === 'CallExpression' &&
+    fnOrExpr.callee.type === 'Identifier'
+  ) {
+    const targetFn = findBinding(body, fnOrExpr.callee.name);
+    if (!targetFn?.body) return false;
+    const reqArgIndex = fnOrExpr.arguments.findIndex(
+      (arg) => arg?.name === requestParamName
+    );
+    if (reqArgIndex < 0) return false;
+    const targetParam = targetFn.params?.[reqArgIndex]?.name;
+    if (!targetParam) return false;
+    return blockCallsSharedApiBridge(
+      body,
+      bridgeImports,
+      targetFn.body,
+      targetParam,
+      depth + 1
+    );
+  }
+  if (fnOrExpr.type === 'ArrowFunctionExpression') {
+    if (fnOrExpr.body.type === 'BlockStatement') {
+      return blockCallsSharedApiBridge(
+        body,
+        bridgeImports,
+        fnOrExpr.body,
+        requestParamName,
+        depth + 1
+      );
+    }
+    return delegatesToSharedBridge(
+      body,
+      bridgeImports,
+      fnOrExpr.body,
+      requestParamName,
+      depth + 1
+    );
+  }
+  return false;
+}
+
+function blockCallsSharedApiBridge(
+  body,
+  bridgeImports,
+  block,
+  requestParamName,
+  depth = 0,
+  localAliases = new Map(),
+  localFunctions = new Map(),
+  failClosedVars = new Set()
+) {
+  if (depth > 4 || !Array.isArray(block?.body)) return false;
+
+  for (const stmt of block.body) {
+    if (stmt.type === 'VariableDeclaration') {
+      for (const decl of stmt.declarations) {
+        if (!decl.init) continue;
+        if (
+          isBridgeCallExpression(
+            body,
+            bridgeImports,
+            decl.init,
+            requestParamName,
+            localAliases
+          )
+        ) {
+          return true;
+        }
+        if (decl.id?.type === 'Identifier') {
+          if (decl.init.type === 'ArrowFunctionExpression') {
+            localFunctions.set(decl.id.name, decl.init);
+          } else if (callTo(decl.init, 'startupRefusal')) {
+            failClosedVars.add(decl.id.name);
+          }
+        }
+      }
+      continue;
+    }
+
+    if (stmt.type === 'TryStatement') {
+      if (
+        blockCallsSharedApiBridge(
+          body,
+          bridgeImports,
+          stmt.block,
+          requestParamName,
+          depth + 1,
+          localAliases,
+          localFunctions,
+          failClosedVars
+        )
+      ) {
+        return true;
+      }
+      // A try block that only parses config/env (no unclassified returns) can precede the bridge.
+      if (hasUnclassifiedReturn(stmt.block, Infinity)) return false;
+      continue;
+    }
+
+    if (stmt.type === 'ReturnStatement') {
+      if (
+        isBridgeCallExpression(
+          body,
+          bridgeImports,
+          stmt.argument,
+          requestParamName,
+          localAliases
+        )
+      ) {
+        return true;
+      }
+      if (
+        isEdgePageCacheWrapperCall(
+          body,
+          bridgeImports,
+          stmt.argument,
+          requestParamName,
+          localFunctions,
+          depth
+        )
+      ) {
+        return true;
+      }
+      if (
+        stmt.argument?.type === 'CallExpression' &&
+        stmt.argument.callee.type === 'Identifier' &&
+        localFunctions.has(stmt.argument.callee.name)
+      ) {
+        if (
+          delegatesToSharedBridge(
+            body,
+            bridgeImports,
+            localFunctions.get(stmt.argument.callee.name),
+            requestParamName,
+            depth + 1
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (stmt.type === 'ExpressionStatement') {
+      const expr = stmt.expression;
+      if (expr.type === 'AssignmentExpression') {
+        if (
+          isBridgeCallExpression(
+            body,
+            bridgeImports,
+            expr.right,
+            requestParamName,
+            localAliases
+          )
+        ) {
+          return true;
+        }
+        // Track lazy handler initialization such as `handler ??= createHandler()`.
+        if (
+          expr.left.type === 'Identifier' &&
+          (expr.operator === '??=' || expr.operator === '=')
+        ) {
+          localAliases.set(expr.left.name, expr.right);
+        }
+        continue;
+      }
+      // Non-returning setup call before the bridge (e.g. `configureAiAbuseGuard(env)`).
+      if (expr.type === 'CallExpression') {
+        continue;
+      }
+      return false;
+    }
+
+    if (stmt.type === 'IfStatement') {
+      // Allow an `if (...) return renderPage();` only when every non-bridge branch delegates to the bridge or fails closed.
+      const consequentReturnsLocalBridge =
+        stmt.consequent?.type === 'ReturnStatement' &&
+        stmt.consequent.argument?.type === 'CallExpression' &&
+        stmt.consequent.argument.callee.type === 'Identifier' &&
+        localFunctions.has(stmt.consequent.argument.callee.name) &&
+        delegatesToSharedBridge(
+          body,
+          bridgeImports,
+          localFunctions.get(stmt.consequent.argument.callee.name),
+          requestParamName,
+          depth + 1
+        );
+      if (consequentReturnsLocalBridge && !stmt.alternate) {
+        continue;
+      }
+      if (isFailClosedBranch(stmt.consequent, failClosedVars)) {
+        if (!stmt.alternate) continue;
+        if (stmt.alternate.type === 'BlockStatement') {
+          if (
+            blockCallsSharedApiBridge(
+              body,
+              bridgeImports,
+              stmt.alternate,
+              requestParamName,
+              depth + 1,
+              localAliases,
+              localFunctions,
+              failClosedVars
+            )
+          ) {
+            return true;
+          }
+        } else if (stmt.alternate.type === 'IfStatement') {
+          if (
+            blockCallsSharedApiBridge(
+              body,
+              bridgeImports,
+              { body: [stmt.alternate] },
+              requestParamName,
+              depth + 1,
+              localAliases,
+              localFunctions,
+              failClosedVars
+            )
+          ) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    return false;
+  }
+
+  return false;
+}
+
 function registerSharedApiBridge(body, fetchEntry) {
   const bridgeImports = namedImports(
     body,
@@ -60,45 +494,13 @@ function registerSharedApiBridge(body, fetchEntry) {
   );
   if (!bridgeImports.length) return false;
 
-  // Identify the first executable statement that can answer the original request.
-  // A branch before the bridge is unclassified even if another path calls it.
-  let first = fetchEntry.body.body?.find(
-    (statement) => statement.type !== 'VariableDeclaration'
-  );
-  if (first?.type === 'TryStatement') {
-    first = first.block.body.find(
-      (statement) => statement.type !== 'VariableDeclaration'
-    );
-  }
-  const call =
-    first?.type === 'ReturnStatement'
-      ? first.argument
-      : first?.type === 'ExpressionStatement' &&
-          first.expression.type === 'AssignmentExpression'
-        ? first.expression.right
-        : null;
-  const expression = call?.type === 'AwaitExpression' ? call.argument : call;
-  if (
-    expression?.type !== 'CallExpression' ||
-    expression.arguments[0]?.name !== fetchEntry.params[0]?.name
-  )
-    return false;
-  const binding =
-    expression.callee.type === 'AwaitExpression'
-      ? expression.callee.argument
-      : expression.callee;
-  if (binding.type !== 'Identifier') return false;
-  const initializer = findBinding(body, binding.name);
-  const callback =
-    initializer?.type === 'CallExpression' &&
-    initializer.callee.property?.name === 'then'
-      ? initializer.arguments[0]
-      : null;
-  return bridgeImports.some(
-    (name) =>
-      callTo(callback?.body, name) &&
-      Boolean(property(callback.body.arguments[0], 'start')) &&
-      Boolean(property(callback.body.arguments[0], 'endpoints'))
+  const requestParamName = fetchEntry.params?.[0]?.name;
+  if (!requestParamName) return false;
+  return blockCallsSharedApiBridge(
+    body,
+    bridgeImports,
+    fetchEntry.body,
+    requestParamName
   );
 }
 
