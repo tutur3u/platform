@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { type RecordAction, shortSha } from './deployment-view';
 
 export type PendingAction =
@@ -86,6 +86,7 @@ function ActionForm({
   onSubmit: (environment: DeployEnvironmentName, action: DeployAction) => void;
 }) {
   const t = useTranslations('deployments');
+  const fieldId = useId();
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<'succeeded' | 'failed'>('succeeded');
   const [url, setUrl] = useState('');
@@ -155,28 +156,29 @@ function ActionForm({
       </AlertDialogHeader>
 
       {pending.action === 'stop' && (
-        <Label className="space-y-2">
-          {t('stop_reason')}
+        <div className="grid gap-2">
+          <Label htmlFor={`${fieldId}-reason`}>{t('stop_reason')}</Label>
           <Input
+            id={`${fieldId}-reason`}
             required
             maxLength={200}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
           />
-        </Label>
+        </div>
       )}
 
       {pending.action === 'resolve' && (
         <div className="space-y-4">
-          <Label className="space-y-2">
-            {t('resolve_outcome')}
+          <div className="grid gap-2">
+            <Label htmlFor={`${fieldId}-outcome`}>{t('resolve_outcome')}</Label>
             <Select
               value={outcome}
               onValueChange={(value) =>
                 setOutcome(value as 'succeeded' | 'failed')
               }
             >
-              <SelectTrigger>
+              <SelectTrigger id={`${fieldId}-outcome`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -186,10 +188,11 @@ function ActionForm({
                 <SelectItem value="failed">{t('statuses.failed')}</SelectItem>
               </SelectContent>
             </Select>
-          </Label>
-          <Label className="space-y-2">
-            {t('resolve_url')}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${fieldId}-url`}>{t('resolve_url')}</Label>
             <Input
+              id={`${fieldId}-url`}
               type="url"
               inputMode="url"
               placeholder="https://"
@@ -197,11 +200,14 @@ function ActionForm({
               value={url}
               onChange={(event) => setUrl(event.target.value)}
             />
-          </Label>
+          </div>
           {asksProviderId && (
-            <Label className="space-y-2">
-              {t('resolve_provider_deployment')}
+            <div className="grid gap-2">
+              <Label htmlFor={`${fieldId}-provider`}>
+                {t('resolve_provider_deployment')}
+              </Label>
               <Input
+                id={`${fieldId}-provider`}
                 required={needsProviderId}
                 autoComplete="off"
                 spellCheck={false}
@@ -210,7 +216,7 @@ function ActionForm({
                 value={providerId}
                 onChange={(event) => setProviderId(event.target.value)}
               />
-            </Label>
+            </div>
           )}
         </div>
       )}
