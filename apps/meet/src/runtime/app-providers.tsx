@@ -5,10 +5,10 @@ import { TailwindIndicator } from '@tuturuuu/ui/custom/tailwind-indicator';
 import { tuturuuuThemeProviderProps } from '@tuturuuu/ui/custom/theme-provider-preset';
 import { VersionBadge } from '@tuturuuu/ui/custom/version-badge';
 import { getPlatformReleaseInfo } from '@tuturuuu/utils/platform-release';
-import { NextIntlClientProvider } from 'next-intl';
 import { NuqsAdapter } from 'nuqs/adapters/tanstack-router';
 import { type ReactNode, Suspense } from 'react';
 import { useLocaleMessages } from './locale-messages';
+import { MeetIntlProvider } from './meet-intl-provider';
 import { MeetParamsContext } from './next-navigation';
 import { MeetThemeProvider as ThemeProvider } from './theme-provider';
 import { LocalizedMeetToaster } from '../features/meet-toaster';
@@ -22,9 +22,9 @@ function LocaleMessages({
 }) {
   const messages = useLocaleMessages(locale);
   return (
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <MeetIntlProvider locale={locale} messages={messages}>
       {children}
-    </NextIntlClientProvider>
+    </MeetIntlProvider>
   );
 }
 

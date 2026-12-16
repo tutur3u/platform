@@ -8,6 +8,7 @@ import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { WorkspaceItemAdapter, WorkspaceItemChoice } from './adapters';
 import { workspaceItemFailure } from './use-workspace-items';
+import { useMeetingTimeZone } from '../components/meeting-local-time';
 
 /**
  * One app's shareable items: its fixed entries, then the search results,
@@ -29,6 +30,8 @@ export function WorkspaceItemList({
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const query = useInfiniteQuery({
     queryKey: ['meet-workspace-items', meetingId, adapter.app, q],
     initialPageParam: null as string | null,
@@ -100,6 +103,7 @@ export function WorkspaceItemList({
         choice.row.subtitle ??
         (choice.row.date
           ? format.dateTime(new Date(choice.row.date), {
+              timeZone,
               dateStyle: 'medium',
               timeStyle: 'short',
             })

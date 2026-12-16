@@ -14,6 +14,7 @@ import {
   type UpskiiItemDetails,
 } from './upskii-item-details';
 import type { UpskiiListState } from './upskii-list-state';
+import { useMeetingTimeZone } from '../../components/meeting-local-time';
 
 const STATUS_VARIANT = {
   open: 'success',
@@ -51,6 +52,8 @@ function ItemRow({
 }) {
   const t = useTranslations('meet.call.upskii');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const details = readUpskiiDetails(item);
   const updated = useUpskiiUpdated(item.updatedAt);
   const titleId = useId();
@@ -63,6 +66,7 @@ function ItemRow({
         details.dueAt
           ? t('due', {
               date: format.dateTime(new Date(details.dueAt), {
+                timeZone,
                 dateStyle: 'medium',
               }),
             })

@@ -5,6 +5,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { LoadingRegion, Skeleton, SkeletonLine } from '@tuturuuu/ui/skeleton';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useMeetingTimeZone } from './meeting-local-time';
 
 export type CoprogrammingRun = { runId: string; startedAt: number };
 
@@ -18,6 +19,8 @@ export function ProgrammingRunHistory({
 }) {
   const t = useTranslations('meet.coprogramming');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const [picked, setPicked] = useState<string | null>(null);
   const result = useQuery({
     queryKey: ['meet-programming-run-history', picked],
@@ -75,6 +78,7 @@ export function ProgrammingRunHistory({
             <span>{t('run_number', { number: runs.length - index })}</span>
             <span className="text-muted-foreground text-xs">
               {format.dateTime(new Date(run.startedAt), {
+                timeZone,
                 timeStyle: 'medium',
               })}
             </span>

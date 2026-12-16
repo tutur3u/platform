@@ -3,13 +3,17 @@ import { Activity } from '@tuturuuu/icons';
 import { ChartBars } from '@tuturuuu/ui/chart-bars';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { LatencySample } from './use-latency-samples';
+import { useMeetingTimeZone } from '../meeting-local-time';
 
 /** Recent round trips as bars, with a per-sample tooltip. */
 export function LatencyChart({ samples }: { samples: LatencySample[] }) {
   const t = useTranslations('meet.call');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const time = (at: number) =>
     format.dateTime(at, {
+      timeZone,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',

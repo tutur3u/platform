@@ -14,6 +14,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { MeetRoomController } from '../lib/room-controller';
+import { useMeetingTimeZone } from './meeting-local-time';
 
 /** A staff host's six-hour event admission window, as one settings row. */
 export function EventModeSetting({
@@ -26,6 +27,8 @@ export function EventModeSetting({
 }) {
   const t = useTranslations('meet.call');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   return (
     <SettingItemTab
       layout="compact"
@@ -33,7 +36,10 @@ export function EventModeSetting({
       description={
         activeUntil
           ? t('guest_join.event_mode_active', {
-              time: format.dateTime(activeUntil, { timeStyle: 'short' }),
+              time: format.dateTime(activeUntil, {
+                timeStyle: 'short',
+                timeZone,
+              }),
             })
           : t('guest_join.event_mode_hint')
       }

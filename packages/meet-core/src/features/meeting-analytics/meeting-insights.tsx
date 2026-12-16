@@ -16,6 +16,7 @@ import {
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { useFormatter, useTranslations } from 'next-intl';
 import { MeetingAiUsageSection } from '../meeting-ai-usage/meeting-ai-usage-section';
+import { useMeetingTimeZone } from '../call/components/meeting-local-time';
 
 export const meetAnalyticsKey = (meetingId: string) =>
   ['meet-analytics', meetingId] as const;
@@ -35,6 +36,8 @@ function Participants({
 }) {
   const t = useTranslations('meet.insights');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   if (participants.kind === 'not_recorded')
     return (
       <SettingsSection title={t('participants')}>
@@ -42,7 +45,11 @@ function Participants({
       </SettingsSection>
     );
   const time = (value: string | number) =>
-    format.dateTime(new Date(value), { hour: 'numeric', minute: '2-digit' });
+    format.dateTime(new Date(value), {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone,
+    });
   return (
     <SettingsSection title={t('participants')}>
       <Stat title={t('peak')} value={format.number(participants.peak)} />

@@ -80,8 +80,12 @@ beforeEach(() => {
   });
 });
 
-it('formats the confirmation date in the browser time zone without an app time zone', async () => {
+it('formats the confirmation date in the viewer zone, not the provider zone', async () => {
   f.read.mockResolvedValue(on);
+  // Meet's provider is always UTC; the viewer reads their own date.
+  show();
+  expect(await screen.findByText('Confirmed on Nov 19, 2026')).toBeTruthy();
+  cleanup();
   show('synthetic-account', null);
   expect(await screen.findByText('Confirmed on Nov 19, 2026')).toBeTruthy();
 });
@@ -123,7 +127,7 @@ it('makes the owner confirm 18+ too, shows it before the server answers, then wi
     })
   );
   confirm(on);
-  await screen.findByText('Confirmed on Nov 20, 2026');
+  await screen.findByText('Confirmed on Nov 19, 2026');
   // Mira surfaces read their availability again after the change.
   expect(invalidate).toHaveBeenCalledWith({
     queryKey: ['mira-private-choice'],

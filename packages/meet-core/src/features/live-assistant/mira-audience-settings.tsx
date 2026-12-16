@@ -20,7 +20,7 @@ import {
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
-import { useFormatter, useTimeZone, useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { SettingsField } from '../../../../ui/src/components/ui/custom/settings-field';
 import { SettingItemTab } from '../../../../ui/src/components/ui/custom/settings-item-tab';
@@ -32,9 +32,8 @@ import { useMiraAudience, useSetMiraAudience } from './use-mira-audience';
 export function MiraAudienceSettings({ wsId }: { wsId: string }) {
   const t = useTranslations('meet.mira_adults');
   const format = useFormatter();
-  const appTimeZone = useTimeZone();
-  const browserTimeZone = useMeetingTimeZone();
-  const timeZone = appTimeZone ?? browserTimeZone;
+  // The viewer's zone once hydrated; nothing renders before it.
+  const timeZone = useMeetingTimeZone();
   const audience = useMiraAudience(wsId);
   // Every role, the owner included, confirms in their own name before accepting.
   const [confirming, setConfirming] = useState(false);

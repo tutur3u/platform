@@ -3,6 +3,7 @@ import { Clock3, Eye, Mic, Timer } from '@tuturuuu/icons';
 import type { getMeetRoomCosts } from '@tuturuuu/internal-api';
 import { useFormatter, useTranslations } from 'next-intl';
 import { MeetStatGrid, MeetStatTile } from './connection/meet-stat-tile';
+import { useMeetingTimeZone } from './meeting-local-time';
 
 type Budget = NonNullable<
   Awaited<ReturnType<typeof getMeetRoomCosts>>['budget']
@@ -12,6 +13,8 @@ type Budget = NonNullable<
 export function RoomPlanLimits({ budget }: { budget?: Budget }) {
   const t = useTranslations('meet.call');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   return (
     <div className="grid gap-3">
       <h4 className="font-medium text-sm">{t('plan_limits')}</h4>
@@ -25,7 +28,10 @@ export function RoomPlanLimits({ budget }: { budget?: Budget }) {
           <MeetStatTile
             icon={<Clock3 />}
             label={t('room_ends')}
-            value={format.dateTime(budget.expiresAt, { timeStyle: 'short' })}
+            value={format.dateTime(budget.expiresAt, {
+              timeStyle: 'short',
+              timeZone,
+            })}
           />
           <MeetStatTile
             icon={<Mic />}

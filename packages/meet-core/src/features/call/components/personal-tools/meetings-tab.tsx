@@ -14,6 +14,7 @@ import {
   personalToolsFailureKeepsSnapshot,
 } from '../../lib/personal-tools';
 import { PersonalAppLinkButton, resolveSafePersonalAppUrl } from './shared';
+import { useMeetingTimeZone } from '../meeting-local-time';
 
 export function PersonalMeetingsTab({
   accountId,
@@ -28,6 +29,8 @@ export function PersonalMeetingsTab({
 }) {
   const t = useTranslations('meet.call.private_tools');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const cache = useQueryClient();
   const queryKey = [
     'meet-personal-tools',
@@ -102,6 +105,7 @@ export function PersonalMeetingsTab({
                       {timestamp && (
                         <p className="mt-0.5 text-muted-foreground text-xs">
                           {format.dateTime(new Date(timestamp), {
+                            timeZone,
                             weekday: 'short',
                             hour: 'numeric',
                             minute: '2-digit',

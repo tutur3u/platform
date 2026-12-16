@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useFormatter, useTranslations } from 'next-intl';
 import { type RefObject, useState } from 'react';
+import { useMeetingTimeZone } from '../../components/meeting-local-time';
 
 type Assessment = Extract<UpskiiNativeState['content'], { kind: 'assessment' }>;
 type Attempt = Extract<Assessment['attempt'], { status: 'in_progress' }>;
@@ -127,6 +128,8 @@ function AttemptForm({
 }) {
   const t = useTranslations('meet.call.upskii.native');
   const format = useFormatter();
+  // The viewer's zone after hydration; the provider's UTC before it.
+  const timeZone = useMeetingTimeZone();
   const liveText = useTranslations('meet.call.upskii.live');
   const hostPaced = live?.run.mode === 'host-paced';
   const finalQuestion =
@@ -192,6 +195,7 @@ function AttemptForm({
         <p className="text-muted-foreground text-sm">
           {t('deadline', {
             deadline: format.dateTime(new Date(attempt.deadlineAt), {
+              timeZone,
               dateStyle: 'medium',
               timeStyle: 'short',
             }),
