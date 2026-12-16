@@ -383,13 +383,13 @@ test('the CLI stops each app at its --live SHA and reads each URL once', () => {
   process.stdout.write = () => true;
   let result;
   try {
-    result = main(['--app', 'tasks', '--live', `tasks=${MID}`], gh);
+    result = main(['--app', 'roadmap', '--live', `roadmap=${MID}`], gh);
   } finally {
     process.stdout.write = write;
   }
   assert.deepEqual(result.notDue, []);
-  assert.equal(result.tips.tasks.sha, null);
-  assert.match(result.tips.tasks.reason, /live SHA reached/u);
+  assert.equal(result.tips.roadmap.sha, null);
+  assert.match(result.tips.roadmap.reason, /live SHA reached/u);
   assert.equal(new Set(seen).size, seen.length);
 });
 
@@ -405,11 +405,11 @@ test('the CLI reads each GitHub URL once across apps', () => {
   process.stdout.write = () => true;
   let result;
   try {
-    result = main(['--app', 'tasks,mastermind'], gh);
+    result = main(['--app', 'roadmap,learn'], gh);
   } finally {
     process.stdout.write = write;
   }
-  assert.equal(result.tips.tasks.sha, TIP);
-  assert.equal(result.tips.mastermind.sha, TIP);
+  assert.equal(result.tips.roadmap.sha, TIP);
+  assert.equal(result.tips.learn.sha, TIP);
   assert.equal(new Set(seen).size, seen.length);
 });
