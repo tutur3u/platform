@@ -196,8 +196,8 @@ Measured on `main` at `cba0acd150` (2026-12-03). The columns are:
 | ai | Next+bridge | manual slice | prepared | prepared | 47 / 20k | exact-head CI |
 | inventory, pay | Next+bridge | admitted, manual publisher | prepared | prepared | 178 / 88k | path-scoped cookies |
 | workspace | Start | admitted (satellite publisher) | prepared | prepared | 54 / 123k | apex mount cutover |
-| hive | Next+bridge | manual slice | prepared | prepared | 45 / 17k | Worlds consolidation |
-| track, mind | Next+bridge | excluded (dedicated owner) | prepared | prepared | 60 / 50k | owner handoff |
+| hive | Next+bridge | manual slice | none (Worlds `/worlds/labs`) | none | 45 / 17k | Worlds consolidation |
+| track, mind | Next+bridge | excluded (dedicated owner) | track prepared; mind none (Worlds `/worlds/mind`) | track prepared; mind none | 60 / 50k | owner handoff; Worlds consolidation |
 | rewise | Next+bridge | manual slice | none (renamed to Mira) | prepared | 22 / 10k | Mira redirect only |
 | lettin, parley | OpenNext | excluded (R2 timeout) | none | none | 65 / 36k | R2 fix; Parley folds into Meet |
 | shortener | Start | admitted (`ttr.gg`) | none | n/a | 0 / 2.2k | keeps `ttr.gg` |
@@ -244,7 +244,7 @@ retirement).
 | 2 | Apps, Calendar, Mail, Meet, Tasks, Finance | Attach legacy hosts to the redirect Worker, staged per app | All six legacy hosts redirect |
 | 3 | Learn, Teach, Nova, Admin | Add `APP_*` bindings and live redirect entries one app at a time | Mounted apps all redirect |
 | 4 | Drive, Chat, CMS, Forms, Git, Storefront, External, Playground, AI | Promote each from the prepared apex batch individually: commit the mount, bind, smoke, then list for Web and redirect | Each app passes mounted acceptance |
-| 5 | Contacts, Inventory, Pay, Workspace, Hive | Native Start cutover off Next, then the apex steps. Workspace removes its `user-helper` imports first | Native serving, then apex |
+| 5 | Contacts, Inventory, Pay, Workspace | Native Start cutover off Next, then the apex steps. Workspace removes its `user-helper` imports first | Native serving, then apex |
 | 6 | Track, Mind, Lettin, Parley, Colab | Owner handoffs and the R2 timeout fix. Lettin's mount work; Parley consolidates into Meet; Mind and Hive consolidate under Worlds | Per-owner cutover reports |
 | 7 | Web | Move route families to the Start candidate (legal and security first, then marketing groups, then API families by `api-path-families`). vinext and OpenNext serve the rest | Candidate flags on per family; Next fallback shrinks to zero |
 | 8 | All | Next retirement: drop `build:legacy`, `vercel.json` and Next-only scripts, flip `framework` in `tuturuuu.ts`, remove `apps/tanstack-web` | No Next build in any production path |
@@ -276,7 +276,7 @@ Worker returns the legacy 301 with its noindex and canonical headers. The
 redirect Worker passes those hosts through to their app Workers.
 
 
-`scripts/apex-migration.mjs` prepares fifteen mounts and about thirty legacy
+`scripts/apex-migration.mjs` prepares seven mounts and about thirty legacy
 hosts behind `APEX_MIGRATION_ACTIVE`. The program promotes them one app at a
 time; Tasks and Finance went first, and the
 [Tools cutover packet](/build/devops/tools-cutover-packet) follows the same
