@@ -130,7 +130,7 @@ test('Flutter SDK and pub caches have only platform/release identities and exact
     )
   );
   const caches = action.runs.steps.filter((step) =>
-    step.uses.startsWith('actions/cache')
+    step.uses?.startsWith('actions/cache')
   );
   assert.equal(caches.length, 4);
   for (const step of caches) {

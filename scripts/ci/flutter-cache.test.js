@@ -27,7 +27,7 @@ const flutterSha = '1a449444c387b1966244ae4d4f8c696479add0b2';
 
 test('only main push/dispatch attaches cache post-job saves; every other ref restores only', () => {
   const cacheSteps = action.runs.steps.filter((step) =>
-    step.uses.startsWith('actions/cache')
+    step.uses?.startsWith('actions/cache')
   );
   assert.equal(cacheSteps.length, 4);
   for (const kind of ['SDK', 'pub']) {
@@ -39,8 +39,8 @@ test('only main push/dispatch attaches cache post-job saves; every other ref res
     const restore = steps.find(
       (step) => step.uses === `actions/cache/restore@${cacheSha}`
     );
-    assert.equal(save.if, trusted);
-    assert.equal(restore.if, `!(${trusted})`);
+    assert.equal(save.if, `inputs.cache == 'true' && ${trusted}`);
+    assert.equal(restore.if, `inputs.cache == 'true' && !(${trusted})`);
     assert.deepEqual(save.with, restore.with);
     assert.equal(save.with['restore-keys'], undefined);
     // Evaluate the actual guard for the event/ref combinations that used to save duplicates.
@@ -57,16 +57,20 @@ test('only main push/dispatch attaches cache post-job saves; every other ref res
         'pull_request_target',
         'workflow_run',
       ]) {
-        const evaluate = (expression) =>
+        const evaluate = (expression, cache) =>
           Function(
             'github',
+            'inputs',
             `return ${expression}`
-          )({ ref, event_name: event });
+          )({ ref, event_name: event }, { cache });
         const expected =
           ref === 'refs/heads/main' &&
           ['push', 'workflow_dispatch'].includes(event);
-        assert.equal(evaluate(save.if), expected);
-        assert.equal(evaluate(restore.if), !expected);
+        assert.equal(evaluate(save.if, 'true'), expected);
+        assert.equal(evaluate(restore.if, 'true'), !expected);
+        // cache: "false" neither restores nor attaches a post-job save.
+        assert.equal(evaluate(save.if, 'false'), false);
+        assert.equal(evaluate(restore.if, 'false'), false);
       }
   }
 });
@@ -77,7 +81,7 @@ test('SDK and pub download identities ignore lockfile churn and upstream saving 
   assert.equal(identity.with['dry-run'], true);
   assert.equal(identity.with['cache-key'], undefined);
   for (const step of action.runs.steps) {
-    if (step.uses.startsWith('subosito/')) {
+    if (step.uses?.startsWith('subosito/')) {
       assert.equal(step.uses, `subosito/flutter-action@${flutterSha}`);
       assert.equal(step.with.cache, false);
       assert.equal(step.with['pub-cache'], false);
@@ -111,6 +115,37 @@ test('SDK and pub download identities ignore lockfile churn and upstream saving 
   );
 });
 
+test('Windows extracts a checksum-verified release with 7-Zip before flutter-action needs unzip', () => {
+  const steps = action.runs.steps;
+  const extract = steps.find(
+    (step) => step.name === 'Extract Flutter release on Windows'
+  );
+  assert.ok(extract);
+  assert.equal(extract.if, "runner.os == 'Windows'");
+  assert.equal(extract.shell, 'pwsh');
+  assert.equal(steps.indexOf(extract), steps.length - 2);
+  for (const [variable, output] of [
+    ['FLUTTER_CACHE_PATH', 'CACHE-PATH'],
+    ['FLUTTER_CHANNEL', 'CHANNEL'],
+    ['FLUTTER_VERSION', 'VERSION'],
+    ['FLUTTER_ARCH', 'ARCHITECTURE'],
+  ])
+    assert.equal(
+      extract.env[variable],
+      ghaExpression(`steps.identity.outputs.${output}`)
+    );
+  // flutter-action downloads only when bin/flutter is missing.
+  assert.match(
+    extract.run,
+    /Test-Path -LiteralPath \(Join-Path \$env:FLUTTER_CACHE_PATH 'flutter\/bin\/flutter'\)/
+  );
+  assert.match(extract.run, /Get-FileHash[^\n]+SHA256/);
+  assert.match(extract.run, /-ne \$release\.sha256/);
+  assert.match(extract.run, /^\s*7z x /m);
+  assert.match(extract.run, /\$LASTEXITCODE -ne 0/);
+  assert.doesNotMatch(extract.run, /\bunzip\b/);
+});
+
 test('all caching mobile jobs use the wrapper, retain version pins and trigger on wrapper edits', () => {
   const workflows = readAllWorkflows();
   let adopted = 0;
@@ -129,6 +164,8 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
           assert.deepEqual(step.with, {
             'flutter-version': '3.50.0',
             channel: 'stable',
+            // Windows cache uploads can stall the post-job step.
+            ...(name === 'mobile-build-windows.yaml' ? { cache: 'false' } : {}),
           });
         }
       }
@@ -148,7 +185,7 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
       );
     }
   }
-  assert.equal(adopted, 12);
+  assert.equal(adopted, 13);
 });
 
 test('desktop, release and employee jobs restore through the wrapper even when saving is disabled', () => {

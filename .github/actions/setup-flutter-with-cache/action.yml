@@ -7,6 +7,9 @@ inputs:
   channel:
     description: Flutter release channel
     default: stable
+  cache:
+    description: Restore and save the SDK and pub caches ("false" skips both)
+    default: "true"
 runs:
   using: composite
   steps:
@@ -20,29 +23,70 @@ runs:
         cache: false
         pub-cache: false
     - name: Restore and save trusted Flutter SDK
-      if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      if: inputs.cache == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.identity.outputs.CACHE-PATH }}
         key: ${{ steps.identity.outputs.CACHE-KEY }}
     - name: Restore Flutter SDK without saving
-      if: "!(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))"
+      if: inputs.cache == 'true' && !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.identity.outputs.CACHE-PATH }}
         key: ${{ steps.identity.outputs.CACHE-KEY }}
     - name: Restore and save trusted pub downloads
-      if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      if: inputs.cache == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.identity.outputs.PUB-CACHE-PATH }}
         key: flutter-pub-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.CHANNEL }}-${{ steps.identity.outputs.VERSION }}
     - name: Restore pub downloads without saving
-      if: "!(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))"
+      if: inputs.cache == 'true' && !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.identity.outputs.PUB-CACHE-PATH }}
         key: flutter-pub-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.CHANNEL }}-${{ steps.identity.outputs.VERSION }}
+    # flutter-action extracts zip releases with unzip, which windows-latest
+    # does not ship. It skips the download when the SDK is already in place,
+    # so a cache miss on Windows extracts the verified archive with 7-Zip.
+    - name: Extract Flutter release on Windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        FLUTTER_CACHE_PATH: ${{ steps.identity.outputs.CACHE-PATH }}
+        FLUTTER_CHANNEL: ${{ steps.identity.outputs.CHANNEL }}
+        FLUTTER_VERSION: ${{ steps.identity.outputs.VERSION }}
+        FLUTTER_ARCH: ${{ steps.identity.outputs.ARCHITECTURE }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $ProgressPreference = 'SilentlyContinue'
+        if (Test-Path -LiteralPath (Join-Path $env:FLUTTER_CACHE_PATH 'flutter/bin/flutter')) {
+          Write-Host 'Flutter SDK already present.'
+          exit 0
+        }
+        $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+        $manifest = Invoke-RestMethod -Uri "$base/releases_windows.json" -MaximumRetryCount 5 -RetryIntervalSec 3
+        $release = $manifest.releases | Where-Object {
+          $_.channel -eq $env:FLUTTER_CHANNEL -and
+          ($_.version -replace '^v', '') -eq $env:FLUTTER_VERSION -and
+          $(if ($_.dart_sdk_arch) { $_.dart_sdk_arch } else { 'x64' }) -eq $env:FLUTTER_ARCH
+        } | Select-Object -First 1
+        if (-not $release) {
+          throw "No Flutter $env:FLUTTER_CHANNEL $env:FLUTTER_VERSION ($env:FLUTTER_ARCH) release for Windows."
+        }
+        $archive = Join-Path $env:RUNNER_TEMP (Split-Path -Leaf $release.archive)
+        Invoke-WebRequest -Uri "$base/$($release.archive)" -OutFile $archive -MaximumRetryCount 5 -RetryIntervalSec 3
+        $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($hash -ne $release.sha256.ToLowerInvariant()) {
+          throw "Flutter archive SHA-256 $hash does not match the release manifest."
+        }
+        New-Item -ItemType Directory -Force -Path $env:FLUTTER_CACHE_PATH | Out-Null
+        7z x $archive "-o$env:FLUTTER_CACHE_PATH" -y -bso0 -bsp0
+        if ($LASTEXITCODE -ne 0) { throw "7z exited with $LASTEXITCODE." }
+        Remove-Item -LiteralPath $archive
+        if (-not (Test-Path -LiteralPath (Join-Path $env:FLUTTER_CACHE_PATH 'flutter/bin/flutter'))) {
+          throw 'Flutter SDK is missing after extraction.'
+        }
     - name: Install resolved Flutter release
       uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
       with:
