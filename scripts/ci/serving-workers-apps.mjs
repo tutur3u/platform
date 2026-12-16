@@ -156,6 +156,17 @@ export const SERVING_WORKERS = {
     origins: ['https://track.tuturuuu.com'],
     probes: [''],
   },
+  wiki: {
+    worker: 'tuturuuu-wiki',
+    artifact: (sha) => `wiki-native-${sha}-production`,
+    archive: 'native.tar.gz',
+    restore: nativeRestore('wiki', {
+      profile: false,
+      env: { VITE_WIKI_NATIVE_PROFILE: 'production' },
+    }),
+    origins: ['https://tuturuuu.com/wiki'],
+    probes: [''],
+  },
 };
 
 export function appConfig(app) {

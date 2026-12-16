@@ -114,7 +114,6 @@ export const PRODUCTION_FLEET = {
     'Worlds owner'
   ),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
-  wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),
   'docs-app': special(
     'satellite-workers-production.yaml manual dispatch',
     site('tuturuuu.com/docs'),

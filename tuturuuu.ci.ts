@@ -191,6 +191,12 @@ export const productionPublicationPolicy = {
       'LMS serves tuturuuu.com/lms; serving-worker republication with 0% smoke and one-step version rollback',
     surfaces: ['frontend'],
   },
+  wiki: {
+    state: 'admitted',
+    reason:
+      'Wiki serves tuturuuu.com/wiki; serving-worker republication with 0% smoke and one-step version rollback',
+    surfaces: ['frontend'],
+  },
   research: researchPublicationPolicy(),
   roadmap: {
     state: 'admitted',
@@ -372,7 +378,6 @@ export const productionPublicationPolicy = {
   // New app with no legacy host: a reviewed cutover change admits the first
   // route-free upload of the sealed artifact.
   whiteboards: { state: 'held', reason: 'held for wave-1 cutover' },
-  wiki: { state: 'held', reason: 'held for wave-2 cutover' },
   'docs-app': {
     state: 'admitted',
     reason:
@@ -559,13 +564,6 @@ export const productionPublicationExemptions = {
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: '600e795ff0',
-  },
-  wiki: {
-    reason:
-      'Tuturuuu Wiki held for its wave-2 cutover; no planner job calls wiki-cloudflare.yaml',
-    owner: 'vhpx',
-    approvedOn: '2026-11-29',
-    source: 'none',
   },
   'docs-app': {
     reason: 'Hosted manual publisher; automatic promotion remains held',

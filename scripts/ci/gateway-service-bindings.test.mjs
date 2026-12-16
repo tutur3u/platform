@@ -24,20 +24,6 @@ const GATEWAY_DIR = fileURLToPath(
   new URL('../../apps/gateway', import.meta.url)
 );
 
-// Live Workers that the gateway mounts before their production publication
-// admission, keyed by Worker and naming the fleet app. Their serving round
-// reads tuturuuu.com/<app>/api/build-info, which only resolves once the
-// gateway routes the mount, so the mount comes first. Remove an entry when
-// the app is admitted; the guard fails while an entry is also admitted.
-// An entry exempts only the exact Worker name under its own MOUNT_<APP>
-// binding, and only from the publication target set and the hold; the
-// planner exclusions still apply.
-const LIVE_PRE_ADMISSION_WORKERS = new Map([['tuturuuu-wiki', 'wiki']]);
-
-function mountBindingFor(app) {
-  return `MOUNT_${app.replace(/-/gu, '_').toUpperCase()}`;
-}
-
 export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
   return readdirSync(dir)
     .filter((entry) => entry.endsWith('.jsonc'))
@@ -86,14 +72,6 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
   const policy = registry.policy ?? productionPublicationPolicy;
   const problems = [];
 
-  for (const worker of LIVE_PRE_ADMISSION_WORKERS.keys()) {
-    if (targets.has(worker)) {
-      problems.push(
-        `${worker} is admitted to production publication; remove it from LIVE_PRE_ADMISSION_WORKERS`
-      );
-    }
-  }
-
   const services = Array.isArray(config?.services) ? config.services : [];
   const mountedPaths = String(config?.vars?.GATEWAY_MOUNTED_PATHS ?? '')
     .split(',')
@@ -121,16 +99,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
       boundAppNames.add(binding);
     }
 
-    const listedApp = LIVE_PRE_ADMISSION_WORKERS.get(service);
-    const preAdmissionApp =
-      listedApp && binding === mountBindingFor(listedApp)
-        ? listedApp
-        : undefined;
-    const target =
-      targets.get(service) ??
-      (preAdmissionApp
-        ? { app: preAdmissionApp, fleetApp: preAdmissionApp }
-        : undefined);
+    const target = targets.get(service);
     if (!target) {
       problems.push(
         `${binding} references ${service}, which is not in the production publication target set`
@@ -164,7 +133,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     const policyState =
       policy[target.app]?.state ?? policy[target.fleetApp]?.state;
     const isHeld = fleetEntry.class === 'held' || policyState === 'held';
-    if (isHeld && !preAdmissionApp) {
+    if (isHeld) {
       problems.push(
         `${binding} references held service ${service}; publish and admit it before binding in gateway`
       );
@@ -271,7 +240,7 @@ test('rejects binding an unknown Worker or an orphan mount path', () => {
   assert.match(problems[1], /\/orphan.*MOUNT_ORPHAN/u);
 });
 
-test('the pre-admission exemption names exactly the live Wiki Worker', () => {
+test('a near-miss Worker beside the admitted Wiki stays refused', () => {
   const committed = readCommittedConfig(false);
   const withNearMiss = {
     ...committed,
@@ -289,98 +258,5 @@ test('the pre-admission exemption names exactly the live Wiki Worker', () => {
   assert.match(
     problems[0],
     /MOUNT_WIKIX.*tuturuuu-wikix.*not in the production publication target set/u
-  );
-});
-
-test('a pre-admission entry fails the guard once its Worker is admitted, bound or not', () => {
-  const config = {
-    vars: { GATEWAY_MOUNTED_PATHS: '/wiki,/wiki/*' },
-    services: [{ binding: 'MOUNT_WIKI', service: 'tuturuuu-wiki' }],
-  };
-  assert.deepEqual(
-    gatewayServiceBindingProblems(config, { targets: new Map() }),
-    []
-  );
-  const admitted = new Map([
-    ['tuturuuu-wiki', { app: 'wiki', fleetApp: 'wiki' }],
-  ]);
-  for (const candidate of [config, { vars: {}, services: [] }]) {
-    const problems = gatewayServiceBindingProblems(candidate, {
-      targets: admitted,
-    });
-    assert.ok(
-      problems.some((problem) =>
-        /^tuturuuu-wiki is admitted.*remove it from LIVE_PRE_ADMISSION_WORKERS/u.test(
-          problem
-        )
-      ),
-      JSON.stringify(problems)
-    );
-  }
-});
-
-test('the pre-admission exemption is exactly MOUNT_WIKI on the live Wiki Worker', () => {
-  assert.deepEqual(
-    [...LIVE_PRE_ADMISSION_WORKERS],
-    [['tuturuuu-wiki', 'wiki']]
-  );
-  const committed = listGatewayWorkerConfigFiles().map(({ path }) =>
-    parseJsonc(readFileSync(path, 'utf8'))
-  );
-  for (const [worker, app] of LIVE_PRE_ADMISSION_WORKERS) {
-    assert.ok(
-      committed.some((config) =>
-        (config.services ?? []).some(
-          (entry) =>
-            entry.service === worker && entry.binding === mountBindingFor(app)
-        )
-      ),
-      `${worker} is exempt but no committed gateway config binds it`
-    );
-  }
-
-  const refused = (services, registry) =>
-    gatewayServiceBindingProblems(
-      {
-        vars: {
-          GATEWAY_MOUNTED_PATHS: services
-            .filter(({ binding }) => binding.startsWith('MOUNT_'))
-            .map(({ binding }) => {
-              const base = `/${binding.slice('MOUNT_'.length).toLowerCase().replace(/_/gu, '-')}`;
-              return `${base},${base}/*`;
-            })
-            .join(','),
-        },
-        services,
-      },
-      { targets: new Map(), ...registry }
-    );
-  for (const services of [
-    [{ binding: 'MOUNT_WIKI_STAGING', service: 'tuturuuu-wiki-staging' }],
-    [{ binding: 'MOUNT_WIKI', service: 'tuturuuu-wiki-staging' }],
-    [{ binding: 'APP_WIKI', service: 'tuturuuu-wiki' }],
-    [{ binding: 'MOUNT_DOCS', service: 'tuturuuu-wiki' }],
-  ]) {
-    assert.equal(refused(services).length, 1, JSON.stringify(services));
-    assert.match(
-      refused(services)[0],
-      /not in the production publication target set/u
-    );
-  }
-  const wiki = [{ binding: 'MOUNT_WIKI', service: 'tuturuuu-wiki' }];
-  assert.deepEqual(refused(wiki), []);
-  assert.match(
-    refused(wiki, {
-      fleet: { wiki: { class: 'inactive', reason: 'gone' } },
-    })[0],
-    /inactive service tuturuuu-wiki/u
-  );
-  assert.match(
-    refused(wiki, { exclusions: { wiki: 'not deployable' } })[0],
-    /planner-excluded service tuturuuu-wiki/u
-  );
-  assert.match(
-    refused(wiki, { fleet: {} })[0],
-    /tuturuuu-wiki \(wiki\), which has no production fleet entry/u
   );
 });

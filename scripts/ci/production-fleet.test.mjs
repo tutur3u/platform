@@ -51,7 +51,6 @@ test('the fleet keeps the deliberate publication holds', () => {
     'parley',
     ...(researchPublicationOpen() ? [] : ['research']),
     'whiteboards',
-    'wiki',
   ]);
 });
 

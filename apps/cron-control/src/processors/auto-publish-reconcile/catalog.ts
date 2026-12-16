@@ -61,6 +61,10 @@ export const RECONCILE_WORKERS: readonly {
     script: 'tuturuuu-track',
     buildInfo: 'https://track.tuturuuu.com/api/build-info',
   },
+  {
+    script: 'tuturuuu-wiki',
+    buildInfo: 'https://tuturuuu.com/wiki/api/build-info',
+  },
 ]);
 
 /** Hard ceilings for one run. */

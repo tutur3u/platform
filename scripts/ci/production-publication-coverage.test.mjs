@@ -59,6 +59,7 @@ const AUTOMATIC_ROUTES = {
   teach: 'serving-workers',
   tools: 'serving-workers',
   track: 'serving-workers',
+  wiki: 'serving-workers',
 };
 
 function fixtureRoot(t, { driver = false } = {}) {
