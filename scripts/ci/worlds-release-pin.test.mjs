@@ -36,6 +36,140 @@ function provider({ versions, message = live }) {
 
 const whole = [{ version_id: versionId, percentage: 100 }];
 
+const vid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const release = (number, message = live, etag = 'e1') => ({
+  id: vid(number),
+  number,
+  annotations: { 'workers/triggered_by': 'upload', 'workers/message': message },
+  resources: { script: { etag } },
+});
+const copy = (number, etag = 'e1') => ({
+  id: vid(number),
+  number,
+  annotations: { 'workers/triggered_by': 'secret' },
+  resources: { script: { etag } },
+});
+
+/**
+ * A Worker serving `serving` out of `versions` (newest first). The list
+ * honours `per_page`; `listing` and `answer` override the list and a version
+ * read.
+ */
+function secretProvider({
+  versions,
+  serving = versions[0],
+  listing = {},
+  answer = (id) => versions.find((version) => version.id === id),
+}) {
+  const fetcher = async (url) => {
+    if (url.endsWith('/deployments'))
+      return Response.json({
+        success: true,
+        result: {
+          deployments: [
+            {
+              id: 'deployment-1',
+              versions: [{ version_id: serving.id, percentage: 100 }],
+            },
+          ],
+        },
+      });
+    const perPage = url.match(/\/versions\?per_page=(\d+)$/u)?.[1];
+    if (perPage)
+      return Response.json({
+        success: true,
+        result: {
+          items: versions
+            .slice(0, Number(perPage))
+            .map(({ id, number }) => ({ id, number })),
+        },
+        ...listing,
+      });
+    const id = url.match(/\/versions\/([^/?]+)$/u)?.[1];
+    return Response.json({ success: true, result: answer(id) ?? {} });
+  };
+  return { fetcher };
+}
+
+const pin = (options, status = 'behind') =>
+  pinWorldsRelease({
+    env,
+    fetcher: secretProvider(options).fetcher,
+    compareFetcher: (url) => Response.json(comparisonFor(url, status)),
+  });
+
+test('a serving secret version is traced to the release it copies', async () => {
+  const receipt = await pin({ versions: [copy(2), release(1)] });
+  assert.equal(receipt.liveSource, live);
+  assert.equal(receipt.rollbackVersion, vid(2));
+  // The slot mint and the signer switch each add a copy.
+  const chain = [copy(3), copy(2), release(1, `worlds ${live}`)];
+  assert.equal((await pin({ versions: chain })).liveSource, live);
+  // A newer staged upload does not change what the serving copy holds.
+  const staged = [release(3, 'c'.repeat(40)), copy(2), release(1)];
+  const behind = await pin({ versions: staged, serving: staged[1] });
+  assert.equal(behind.liveSource, live);
+  assert.equal(behind.rollbackVersion, vid(2));
+  // The traced release still refuses a downgrade.
+  for (const status of ['ahead', 'diverged'])
+    await assert.rejects(
+      () => pin({ versions: [copy(2), release(1)] }, status),
+      /downgrade/
+    );
+});
+
+test('an unproven serving secret version refuses', async () => {
+  const refusals = [
+    [
+      { versions: [copy(2), release(1, live, 'e2')] },
+      /does not carry the code/,
+    ],
+    [{ versions: [copy(2), release(1, null)] }, /names no release commit/],
+    [{ versions: [copy(2), release(1, `mind ${live}`)] }, /names no release/],
+    [
+      {
+        versions: [copy(2), release(1)],
+        listing: { result_info: { page: 2 } },
+      },
+      /are unreadable/,
+    ],
+    [
+      {
+        versions: [copy(2), release(1)],
+        answer: (id) =>
+          id === vid(1) ? { ...release(1), id: vid(9) } : copy(2),
+      },
+      /readback mismatch/,
+    ],
+    [
+      {
+        versions: [copy(2), release(1)],
+        answer: (id) =>
+          id === vid(1) ? { ...release(1), number: '1' } : copy(2),
+      },
+      /readback mismatch/,
+    ],
+    [
+      {
+        versions: [copy(2), release(1)],
+        answer: (id) =>
+          id === vid(1) ? release(1) : { ...copy(2), number: '2' },
+      },
+      /has no number/,
+    ],
+  ];
+  for (const [options, reason] of refusals)
+    await assert.rejects(
+      () =>
+        pinWorldsRelease({
+          env,
+          fetcher: secretProvider(options).fetcher,
+          compareFetcher: () => assert.fail('no comparison expected'),
+        }),
+      reason
+    );
+});
+
 test('records the serving version as the rollback target for a forward release', async () => {
   const { fetcher } = provider({ versions: whole });
   const receipt = await pinWorldsRelease({

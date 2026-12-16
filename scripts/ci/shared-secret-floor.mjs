@@ -67,10 +67,19 @@ async function onlyVersion({ token, name, fetchImpl, now }) {
     `${worker(name)}/versions?per_page=${MAX_SECRET_CHAIN + 2}`,
     token
   );
-  const items = listed.result?.items;
-  // The first page, newest first, with each number listed once.
+  const items = listedVersions(listed, name);
   assert.ok(
-    (listed.result_info?.page ?? 1) === 1 &&
+    items[0].id === versions[0].version_id,
+    `${name} has a newer version than the one it serves`
+  );
+  return { key: `${deployment.id}/${versions[0].version_id}`, items };
+}
+
+/** Versions page in `body`: the first, newest first, each number once. */
+export function listedVersions(body, name) {
+  const items = body?.result?.items;
+  assert.ok(
+    (body?.result_info?.page ?? 1) === 1 &&
       Array.isArray(items) &&
       items.length > 0 &&
       items.every(
@@ -81,11 +90,7 @@ async function onlyVersion({ token, name, fetchImpl, now }) {
       ),
     `versions of ${name} are unreadable`
   );
-  assert.ok(
-    items[0].id === versions[0].version_id,
-    `${name} has a newer version than the one it serves`
-  );
-  return { key: `${deployment.id}/${versions[0].version_id}`, items };
+  return items;
 }
 
 async function readVersion({ token, name, fetchImpl }, id) {
@@ -111,23 +116,17 @@ function releaseCommit(message, app) {
 }
 
 /**
- * The commit the one settled version serving `name` was released from. Two
- * reads of the deployment and version list around the walk must agree.
+ * The commit `head` was released from. A secret write leaves no message, so
+ * this walks back through contiguous `secret` versions, each proven by script
+ * etag to hold its parent's code, to the version that carries one. `items`
+ * lists versions newest first; `readVersion(id)` reads one with its number.
  */
-export async function floorRelease({
-  token,
-  name,
-  app,
-  fetchImpl = fetch,
-  now = Date.now,
-}) {
-  const request = { token, name, fetchImpl, now };
-  const { key, items } = await onlyVersion(request);
-  let version = await readVersion(request, items[0].id);
+export async function releaseBehind({ name, app, head, items, readVersion }) {
   assert.ok(
-    version.number === items[0].number,
-    `version of ${name} does not match its listing`
+    Number.isSafeInteger(head?.number),
+    `version of ${name} has no number`
   );
+  let version = head;
   for (let step = 0; version.annotations?.[TRIGGER] === 'secret'; step++) {
     assert.ok(
       step < MAX_SECRET_CHAIN,
@@ -140,7 +139,7 @@ export async function floorRelease({
       VERSION_ID.test(parentEntry?.id ?? ''),
       `${name} version ${version.number} has no listed parent`
     );
-    const parent = await readVersion(request, parentEntry.id);
+    const parent = await readVersion(parentEntry.id);
     const etag = version.resources?.script?.etag;
     assert.ok(
       parent.number === version.number - 1 &&
@@ -158,6 +157,34 @@ export async function floorRelease({
     commit,
     `${name} version ${version.number} names no release commit`
   );
+  return commit;
+}
+
+/**
+ * The commit the one settled version serving `name` was released from. Two
+ * reads of the deployment and version list around the walk must agree.
+ */
+export async function floorRelease({
+  token,
+  name,
+  app,
+  fetchImpl = fetch,
+  now = Date.now,
+}) {
+  const request = { token, name, fetchImpl, now };
+  const { key, items } = await onlyVersion(request);
+  const version = await readVersion(request, items[0].id);
+  assert.ok(
+    version.number === items[0].number,
+    `version of ${name} does not match its listing`
+  );
+  const commit = await releaseBehind({
+    name,
+    app,
+    head: version,
+    items,
+    readVersion: (id) => readVersion(request, id),
+  });
   const again = await onlyVersion(request);
   assert.ok(
     again.key === key && again.items[0].id === items[0].id,

@@ -6,6 +6,11 @@ import {
   releaseVersionSha,
   requireForwardRelease,
 } from './control-worker-release.mjs';
+import {
+  listedVersions,
+  MAX_SECRET_CHAIN,
+  releaseBehind,
+} from './shared-secret-floor.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const WORKER = 'tuturuuu-worlds';
@@ -63,8 +68,9 @@ export async function worldsPresence({ env = process.env, fetcher = fetch }) {
 /**
  * Reads the deployment serving tuturuuu-worlds, records it as the rollback
  * target and refuses a source older than the serving release. A serving
- * version without a source SHA in its message also refuses: the release
- * cannot prove it moves forward.
+ * `secret` version is traced back to the release it copies; a serving
+ * version that names no source SHA refuses, because the release cannot
+ * prove it moves forward.
  */
 export async function pinWorldsRelease({
   env = process.env,
@@ -94,7 +100,27 @@ export async function pinWorldsRelease({
   assert.match(serving.version_id, VERSION);
   const { result } = await read(`versions/${serving.version_id}`);
   assert.equal(result?.id, serving.version_id, 'Version readback mismatch');
-  const live = releaseVersionSha(result, 'worlds');
+  // A secret write serves a copy of the release with no message of its own.
+  const live =
+    result.annotations?.['workers/triggered_by'] === 'secret'
+      ? await releaseBehind({
+          name: WORKER,
+          app: 'worlds',
+          head: result,
+          items: listedVersions(
+            await read(`versions?per_page=${MAX_SECRET_CHAIN + 2}`),
+            WORKER
+          ),
+          readVersion: async (id) => {
+            const { result: version } = await read(`versions/${id}`);
+            assert.ok(
+              version?.id === id && Number.isSafeInteger(version.number),
+              'Version readback mismatch'
+            );
+            return version;
+          },
+        })
+      : releaseVersionSha(result, 'worlds');
   await requireForwardRelease({
     live,
     source: env.GITHUB_SHA,
