@@ -10,6 +10,9 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: vi.fn(async () => ({ id: 'grantee-1' })),
 }));
+vi.mock('@tuturuuu/satellite/workspace-access', () => ({
+  resolveSatelliteRequestActor: async () => ({ user: { id: 'grantee-1' } }),
+}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: adminClientMock,
 }));

@@ -45,7 +45,7 @@ export async function GET(req: Request) {
   const offset = (page - 1) * pageSize;
 
   // Check if user has manage_changelog permission (for admin access to drafts)
-  const { authorized } = await checkChangelogAccess(supabase, 'read');
+  const { authorized } = await checkChangelogAccess(supabase, 'read', req);
 
   let query = supabase
     .from('changelog_entries')
@@ -95,11 +95,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const supabase = await createAdminClient({ noCookie: true });
 
-  const perm = await checkChangelogAccess(
-    supabase,
-    'write',
-    new URL(req.url).pathname
-  );
+  const perm = await checkChangelogAccess(supabase, 'write', req);
   const authError = changelogPermissionDeniedResponse(perm);
   if (authError) return authError;
   const user = authorizedChangelogUser(perm);

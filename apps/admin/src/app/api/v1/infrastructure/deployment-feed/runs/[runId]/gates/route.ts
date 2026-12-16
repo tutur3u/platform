@@ -11,6 +11,7 @@ export async function GET(
 ) {
   const authorization = await authorizeAdminSection({
     mode: 'read',
+    request,
     root: () => authorizeInfrastructureViewer(request),
     section: 'deployments',
   });

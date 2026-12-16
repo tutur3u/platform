@@ -1,10 +1,11 @@
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import {
-  loadActiveAdminAccessGrants,
+  lookupActiveAdminAccessGrants,
   recordAdminAccessEvent,
 } from './grant-records';
 import { decideGranteePage } from './page-decision';
+import { adminAccessSectionForPage, findAdminAccessGrant } from './sections';
 
 // Runs inside the proxy, which is bundled outside the server-components
 // environment: keep this module and its imports free of `server-only`.
@@ -28,26 +29,62 @@ export async function isInfrastructureRootAdmin(userId: string) {
 
 export type AdminAccessPageGateResult =
   | { kind: 'continue' }
-  | { kind: 'redirect'; to: string };
+  | { kind: 'redirect'; to: string }
+  | { kind: 'unavailable' };
 
 /**
- * Page gate run by the proxy for every signed-in dashboard page request: it
- * records the page view, and confines grantees to their sections. Root
- * administrators and accounts without grants continue to the existing gates.
+ * Page gate run by the proxy for every signed-in dashboard page request.
+ * Root administrators continue to the existing gates. Grantees are confined to
+ * their sections' pages. Accounts with neither continue, and the dashboard
+ * layout refuses them. Views by root administrators and grantees are
+ * recorded once per request (prefetches excluded), and refused pages are
+ * recorded as denials. When grants cannot be read for an account that is
+ * not a root administrator, the gate fails closed.
  */
 export async function runAdminAccessPageGate({
   pathname,
+  prefetch = false,
   userId,
 }: {
   pathname: string;
+  prefetch?: boolean;
   userId: string;
 }): Promise<AdminAccessPageGateResult> {
-  const grants = await loadActiveAdminAccessGrants(userId, pathname);
-  if (grants.length === 0) return { kind: 'continue' };
-  if (await isInfrastructureRootAdmin(userId)) return { kind: 'continue' };
+  const [lookup, root] = await Promise.all([
+    lookupActiveAdminAccessGrants(userId),
+    isInfrastructureRootAdmin(userId),
+  ]);
+  const section = adminAccessSectionForPage(pathname);
 
-  const decision = decideGranteePage(pathname, grants);
-  if (!decision || decision.kind === 'allow') return { kind: 'continue' };
+  if (root) {
+    if (!prefetch) {
+      await recordAdminAccessEvent({
+        action: 'page_view',
+        actorId: userId,
+        path: pathname,
+        section,
+      });
+    }
+    return { kind: 'continue' };
+  }
+  if (!lookup.ok) return { kind: 'unavailable' };
+
+  const decision = decideGranteePage(pathname, lookup.grants);
+  if (!decision) return { kind: 'continue' };
+
+  if (decision.kind === 'allow') {
+    if (!prefetch) {
+      await recordAdminAccessEvent({
+        action: 'page_view',
+        actorId: userId,
+        grantId: findAdminAccessGrant(lookup.grants, decision.section, 'read')
+          ?.id,
+        path: pathname,
+        section: decision.section,
+      });
+    }
+    return { kind: 'continue' };
+  }
 
   await recordAdminAccessEvent({
     action: 'page_denied',

@@ -25,7 +25,8 @@ names one email address and picks a preset or individual sections:
 
 An email can hold one active grant. Grants are immutable: to change one,
 revoke it and grant again. Revoke takes effect on the next request. Expiry is
-optional, up to 365 days, and expired grants stay listed as history. A grant
+optional, up to 365 days, and expired grants stay listed as history; granting
+the same address again revokes the expired grant and creates a new one. A grant
 made before the person has an account binds when they sign in with that
 confirmed address; an erased account loses its grant and a new account with
 the same email does not inherit it. The page can send an invite email through
@@ -41,24 +42,32 @@ the root workspace mailer.
 | Changelog | `/changelog`, `/changelog/*` | Create and edit drafts, upload images, only with `can edit`. Publishing, unpublishing, deleting and editing published entries stay root-only. |
 
 Auditor grants can never write: the database refuses an auditor grant with
-`can_write`, and every write route refuses an auditor with 403 and records
-the attempt. Grantees never see secrets, tokens or settings outside their
-sections.
+`can_write`, and every write route refuses an auditor with 403. Refused
+writes by grantees, including root-only actions such as publishing, deleting
+and grant changes, are recorded. Grantees never see secrets, tokens or
+settings outside their sections.
 
 ## Enforcement
 
-- The proxy loads the account's active grants on every signed-in page request,
-  records the page view, and redirects a grantee who is not a root
-  administrator from any page outside their sections to their first section.
+- The proxy checks every signed-in page request. Grantees who are not root
+  administrators are redirected from any page outside their sections to their
+  first section. When grants cannot be read for an account that is not a root
+  administrator, the proxy answers 503 rather than rendering.
+- Page views by root administrators and grantees are recorded once per
+  request, prefetches excluded; redirected pages are recorded as denials.
+  Accounts with neither get no record.
 - The `[wsId]` layout admits a non-root account only with an active grant and
   shows navigation for its sections alone.
 - Each section's page and API route checks the grant again on the server.
-  A failed grant lookup counts as no grant.
+  A failed grant lookup counts as no grant. API routes check grants only for
+  signed-in browser sessions; a request carrying any other credential, such
+  as a provider token or API key, never falls back to a grant.
 - Data lives in `private.admin_panel_access_grants` and
   `private.admin_panel_access_audit`. Both deny `anon` and `authenticated`;
-  only service-role functions read or write them. The audit log is append-only
-  and records grants, revokes, invites, page views, page redirects and refused
-  writes, with paths stored without query strings.
+  only service-role functions read or write them. Grants are revoked, never
+  deleted or truncated, and change only by binding or revoking. The audit log
+  is append-only and records grants, revokes, invites, page views, page
+  redirects and refused writes, with paths stored without query strings.
 
 Regression coverage: `apps/admin/src/lib/admin-access/*.test.ts` (role,
 section and mode matrix, expiry, revoke, proxy page gate),

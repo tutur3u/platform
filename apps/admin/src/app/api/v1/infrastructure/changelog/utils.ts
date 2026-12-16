@@ -8,6 +8,10 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import {
+  carriesClientCredential,
+  recordGranteeWriteRefusal,
+} from '../../../../../lib/admin-access/gate';
+import {
   type AdminAccessMode,
   findAdminAccessGrant,
 } from '../../../../../lib/admin-access/sections';
@@ -78,11 +82,13 @@ export type ChangelogAccessResult = CheckChangelogPermissionResult & {
 export async function checkChangelogAccess(
   supabase: TypedSupabaseClient,
   mode: AdminAccessMode,
-  path?: string
+  request?: Request
 ): Promise<ChangelogAccessResult> {
   const result = await checkChangelogPermission(supabase);
   if (result.authorized) return { ...result, via: 'root' };
   if (result.denial !== 'forbidden' || !result.user) return result;
+  if (request && carriesClientCredential(request)) return result;
+  const path = request ? new URL(request.url).pathname : undefined;
 
   const grants = await loadActiveAdminAccessGrants(result.user.id);
   if (findAdminAccessGrant(grants, 'changelog', mode)) {
@@ -134,4 +140,28 @@ export function changelogPermissionDeniedResponse(
     { message: hasUser ? 'Forbidden' : 'Unauthorized' },
     { status: hasUser ? 403 : 401 }
   );
+}
+
+/**
+ * `changelogPermissionDeniedResponse` for root-only actions (publish, delete),
+ * auditing the refusal when the account holds a changelog grant.
+ */
+export async function changelogRootOnlyDenial(
+  result: CheckChangelogPermissionResult,
+  request: Request
+): Promise<NextResponse | null> {
+  const response = changelogPermissionDeniedResponse(result);
+  if (
+    response &&
+    !result.authorized &&
+    result.denial === 'forbidden' &&
+    result.user
+  ) {
+    await recordGranteeWriteRefusal({
+      path: new URL(request.url).pathname,
+      section: 'changelog',
+      userId: result.user.id,
+    });
+  }
+  return response;
 }

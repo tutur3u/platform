@@ -23,7 +23,8 @@ export default async function NewChangelogPage({ params }: Props) {
 
   const { wsId } = await params;
 
-  if (!(await authorizeChangelogPage(wsId, 'write'))) notFound();
+  if (!(await authorizeChangelogPage(wsId, 'write', `/${wsId}/changelog/new`)))
+    notFound();
 
   return (
     <>

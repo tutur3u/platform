@@ -6,8 +6,11 @@ import {
 } from '@tuturuuu/utils/constants';
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { recordGranteeWriteRefusal } from '../../../../../../lib/admin-access/gate';
 import {
+  authorizedChangelogUser,
   changelogPermissionDeniedResponse,
+  changelogRootOnlyDenial,
   checkChangelogAccess,
   checkChangelogPermission,
 } from '../utils';
@@ -42,13 +45,13 @@ interface Params {
   }>;
 }
 
-export async function GET(_: Request, { params }: Params) {
+export async function GET(req: Request, { params }: Params) {
   await connection();
 
   const supabase = await createAdminClient({ noCookie: true });
   const { id } = await params;
 
-  const { authorized } = await checkChangelogAccess(supabase, 'read');
+  const { authorized } = await checkChangelogAccess(supabase, 'read', req);
 
   let query = supabase.from('changelog_entries').select('*').eq('id', id);
 
@@ -76,11 +79,7 @@ export async function PUT(req: Request, { params }: Params) {
   const supabase = await createAdminClient({ noCookie: true });
   const { id } = await params;
 
-  const perm = await checkChangelogAccess(
-    supabase,
-    'write',
-    new URL(req.url).pathname
-  );
+  const perm = await checkChangelogAccess(supabase, 'write', req);
   const authError = changelogPermissionDeniedResponse(perm);
   if (authError) return authError;
   // Grantees edit drafts only; published entries are public.
@@ -104,6 +103,11 @@ export async function PUT(req: Request, { params }: Params) {
       );
     }
     if (draftsOnly && existingEntry.is_published) {
+      await recordGranteeWriteRefusal({
+        path: new URL(req.url).pathname,
+        section: 'changelog',
+        userId: authorizedChangelogUser(perm).id,
+      });
       return NextResponse.json(
         { message: 'Published entries need an administrator' },
         { status: 403 }
@@ -159,12 +163,12 @@ export async function PUT(req: Request, { params }: Params) {
   }
 }
 
-export async function DELETE(_: Request, { params }: Params) {
+export async function DELETE(req: Request, { params }: Params) {
   const supabase = await createAdminClient({ noCookie: true });
   const { id } = await params;
 
   const perm = await checkChangelogPermission(supabase);
-  const authError = changelogPermissionDeniedResponse(perm);
+  const authError = await changelogRootOnlyDenial(perm, req);
   if (authError) return authError;
 
   // Check if entry exists

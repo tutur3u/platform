@@ -120,6 +120,14 @@ function isPublicAuthPath(pathname: string) {
   );
 }
 
+function isPrefetchRequest(request: NextRequest) {
+  return (
+    request.headers.has('next-router-prefetch') ||
+    request.headers.get('purpose') === 'prefetch' ||
+    request.headers.get('sec-purpose')?.includes('prefetch') === true
+  );
+}
+
 function rewriteRequestPathname(request: NextRequest, pathname: string) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
@@ -340,14 +348,23 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     const bareSectionPath = resolveBareAdminSectionPath(
       stripLocale(request.nextUrl.pathname)
     );
-    // Records the page view and keeps access grantees on their sections'
-    // pages; every dashboard page still runs its own gate after this.
+    // Keeps access grantees on their sections' pages and records page views;
+    // the dashboard layout and each section's page check access again.
     const accessGate = appSession
       ? await runAdminAccessPageGate({
           pathname: bareSectionPath ?? stripLocale(request.nextUrl.pathname),
+          prefetch: isPrefetchRequest(request),
           userId: appSession.sub,
         })
       : null;
+    if (accessGate?.kind === 'unavailable') {
+      return finish(
+        new NextResponse('Service Unavailable', {
+          status: 503,
+          headers: { 'Cache-Control': 'private, no-store', 'Retry-After': '5' },
+        })
+      );
+    }
     if (accessGate?.kind === 'redirect') {
       const response = NextResponse.redirect(
         new URL(withRequestBasePath(request, accessGate.to), request.url)

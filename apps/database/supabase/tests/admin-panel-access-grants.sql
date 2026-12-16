@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(34);
+select plan(41);
 
 -- Fixtures: a root administrator, a confirmed grantee, an unconfirmed address
 -- and a confirmed account that signs up after its grant was made.
@@ -50,8 +50,8 @@ select ok(
 
 -- 5-8: browser roles cannot reach the functions
 select ok(
-  not has_function_privilege('authenticated', 'private.admin_panel_active_grants(uuid, text)', 'EXECUTE')
-  and not has_function_privilege('anon', 'private.admin_panel_active_grants(uuid, text)', 'EXECUTE'),
+  not has_function_privilege('authenticated', 'private.admin_panel_active_grants(uuid)', 'EXECUTE')
+  and not has_function_privilege('anon', 'private.admin_panel_active_grants(uuid)', 'EXECUTE'),
   'browser roles cannot read active grants'
 );
 select ok(
@@ -151,17 +151,15 @@ select is(
 -- 17-19: active grants and page views
 select is(
   pg_temp.as_role('service_role', $q$
-    select count(*)::text from private.admin_panel_active_grants(
-      '13800000-0000-4000-8000-000000000002', '/internal/deployments?token=secret')
+    select count(*)::text from private.admin_panel_active_grants('13800000-0000-4000-8000-000000000002')
   $q$),
   '1',
   'the auditor has one active grant'
 );
 select is(
-  (select path from private.admin_panel_access_audit
-   where action = 'page_view' and actor_id = '13800000-0000-4000-8000-000000000002'),
-  '/internal/deployments',
-  'a page view is recorded without its query string'
+  (select count(*)::integer from private.admin_panel_access_audit where action = 'page_view'),
+  0,
+  'reading grants records no page view; the Admin server records allowed views'
 );
 select is(
   pg_temp.as_role('service_role', $q$
@@ -296,6 +294,67 @@ select is(
   (select count(*)::integer from private.admin_panel_access_audit where action = 'grant'),
   2,
   'grant events survive account erasure'
+);
+
+-- 35-37: grants stay immutable around binding and revoke
+select is(
+  pg_temp.as_role('service_role', $q$
+    update private.admin_panel_access_grants
+    set revoked_by = '13800000-0000-4000-8000-000000000001'
+    where email = 'd138-staff@example.com' and revoked_at is null
+  $q$),
+  '42501',
+  'an active grant cannot be marked revoked by someone without revoking it'
+);
+select is(
+  pg_temp.as_role('service_role', $q$
+    update private.admin_panel_access_grants
+    set user_id = '13800000-0000-4000-8000-000000000005'
+    where email = 'd138-unconfirmed@example.com'
+  $q$),
+  '42501',
+  'a revoked grant cannot be bound to another account'
+);
+select ok(
+  exists (
+    select 1 from pg_trigger
+    where tgname = 'admin_panel_access_grants_no_truncate'
+      and tgrelid = 'private.admin_panel_access_grants'::regclass
+  ),
+  'grants cannot be truncated'
+);
+
+-- 38-40: an expired grant is renewed by granting again
+select ok(
+  pg_temp.as_role('service_role', $q$
+    select (private.admin_panel_grant_access(
+      '13800000-0000-4000-8000-000000000001', 'd138-staff@example.com', 'auditor',
+      array['billing'], false, now() + interval '30 days', null
+    )).id::text
+  $q$) ~ '^[0-9a-f-]{36}$',
+  'an address whose grant expired can be granted again'
+);
+select is(
+  (select count(*)::integer from private.admin_panel_access_grants
+   where email = 'd138-staff@example.com' and revoked_at is null),
+  1,
+  'the expired grant is revoked by the renewal'
+);
+select is(
+  (select details ->> 'outcome' from private.admin_panel_access_audit
+   where action = 'revoke' and details ->> 'email' = 'd138-staff@example.com'),
+  'expired',
+  'the renewal audits the expired grant as revoked'
+);
+
+-- 41: a soft-deleted account keeps no access
+update auth.users set deleted_at = now() where id = '13800000-0000-4000-8000-000000000004';
+select is(
+  pg_temp.as_role('service_role', $q$
+    select count(*)::text from private.admin_panel_active_grants('13800000-0000-4000-8000-000000000004')
+  $q$),
+  '0',
+  'a soft-deleted account has no active grants'
 );
 
 select * from finish();

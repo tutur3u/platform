@@ -30841,7 +30841,7 @@ export type Database = {
         };
       };
       admin_panel_active_grants: {
-        Args: { p_user_id: string; p_view_path?: string };
+        Args: { p_user_id: string };
         Returns: {
           can_write: boolean;
           created_at: string;

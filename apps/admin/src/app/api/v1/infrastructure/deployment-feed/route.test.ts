@@ -94,7 +94,9 @@ describe('deployment feed routes', () => {
 
   it('serves the feed and run gates to a deployments grantee', async () => {
     mocks.granted = new Set();
-    mocks.sessionUser.mockResolvedValue({ id: 'auditor-1' });
+    mocks.resolveActor.mockResolvedValue({
+      user: { id: 'auditor-1', email: 'auditor@example.com' },
+    });
     mocks.grants.mockResolvedValue([grant(['deployments'])]);
     expect((await GET(feedRequest())).status).toBe(200);
     expect(mocks.feed).toHaveBeenCalledWith('auditor-1');

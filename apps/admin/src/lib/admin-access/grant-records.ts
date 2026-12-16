@@ -51,27 +51,39 @@ export function auditPath(pathname: string) {
   return (pathname.split('?')[0] ?? '').slice(0, MAX_AUDIT_PATH);
 }
 
+export type AdminAccessGrantLookup =
+  | { grants: AdminAccessGrant[]; ok: true }
+  | { ok: false };
+
 /**
  * Active grants for an account, binding grants made for its confirmed address
- * first. With `viewPath`, the page view is recorded in the same round trip.
- * Any failure returns no grants, so the gate falls back to root-only access.
+ * first. A failed lookup is reported as such, so callers can fail closed.
  */
-export async function loadActiveAdminAccessGrants(
-  userId: string,
-  viewPath?: string
-): Promise<AdminAccessGrant[]> {
+export async function lookupActiveAdminAccessGrants(
+  userId: string
+): Promise<AdminAccessGrantLookup> {
   try {
     const db = await adminAccessDb();
     const { data, error } = await db.rpc('admin_panel_active_grants', {
       p_user_id: userId,
-      ...(viewPath ? { p_view_path: auditPath(viewPath) } : {}),
     });
     if (error) throw error;
-    return ((data ?? []) as AdminAccessGrantRow[]).map(toAdminAccessGrant);
+    return {
+      grants: ((data ?? []) as AdminAccessGrantRow[]).map(toAdminAccessGrant),
+      ok: true,
+    };
   } catch (error) {
     console.error('Admin access grants unavailable', error);
-    return [];
+    return { ok: false };
   }
+}
+
+/** Active grants for an account; none when the lookup fails. */
+export async function loadActiveAdminAccessGrants(
+  userId: string
+): Promise<AdminAccessGrant[]> {
+  const lookup = await lookupActiveAdminAccessGrants(userId);
+  return lookup.ok ? lookup.grants : [];
 }
 
 export async function recordAdminAccessEvent(event: {

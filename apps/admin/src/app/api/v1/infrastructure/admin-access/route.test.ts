@@ -21,10 +21,19 @@ vi.mock('next/server', async (importOriginal) => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSessionUser,
 }));
+vi.mock('@tuturuuu/satellite/workspace-access', () => ({
+  resolveSatelliteRequestActor: async () => {
+    const user = await mocks.getSessionUser();
+    return user ? { user } : null;
+  },
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: vi.fn(async () => null),
 }));
 vi.mock('@/lib/admin-access/manager', () => ({
+  // Refusal auditing is covered by gate.test.ts and manager.test.ts.
+  authorizeAdminAccessChange: (request: Request) =>
+    mocks.authorizeManager(request),
   authorizeAdminAccessManager: mocks.authorizeManager,
   lookupAccountEmails: mocks.lookupEmails,
 }));

@@ -11,7 +11,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.getPermissions,
 }));
 vi.mock('./grant-records', () => ({
-  loadActiveAdminAccessGrants: mocks.loadGrants,
+  lookupActiveAdminAccessGrants: mocks.loadGrants,
   recordAdminAccessEvent: mocks.record,
 }));
 
@@ -34,56 +34,92 @@ function grant(overrides: Partial<AdminAccessGrant> = {}): AdminAccessGrant {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.loadGrants.mockResolvedValue([]);
+  mocks.loadGrants.mockResolvedValue({ grants: [], ok: true });
   mocks.getPermissions.mockResolvedValue(null);
 });
 
-describe('runAdminAccessPageGate', () => {
-  it('records the view and continues for an account without grants', async () => {
-    const result = await runAdminAccessPageGate({
-      pathname: '/internal/secrets',
-      userId: 'user-1',
-    });
-    expect(result).toEqual({ kind: 'continue' });
-    expect(mocks.loadGrants).toHaveBeenCalledWith(
-      'user-1',
-      '/internal/secrets'
-    );
-    expect(mocks.getPermissions).not.toHaveBeenCalled();
+const withGrants = (...grants: AdminAccessGrant[]) =>
+  mocks.loadGrants.mockResolvedValue({ grants, ok: true });
+const asRoot = () =>
+  mocks.getPermissions.mockResolvedValue({
+    containsPermission: (id: string) => id === 'view_infrastructure',
   });
 
-  it('leaves a root administrator with grants unconfined', async () => {
-    mocks.loadGrants.mockResolvedValue([grant()]);
-    mocks.getPermissions.mockResolvedValue({
-      containsPermission: (id: string) => id === 'view_infrastructure',
-    });
+describe('runAdminAccessPageGate', () => {
+  it('continues without recording anything for an account with no access', async () => {
     expect(
       await runAdminAccessPageGate({
         pathname: '/internal/secrets',
         userId: 'user-1',
       })
     ).toEqual({ kind: 'continue' });
+    expect(mocks.loadGrants).toHaveBeenCalledWith('user-1');
+    expect(mocks.record).not.toHaveBeenCalled();
   });
 
-  it('lets a grantee open a granted page', async () => {
-    mocks.loadGrants.mockResolvedValue([grant()]);
+  it('records a root administrator view, unconfined even with grants', async () => {
+    asRoot();
+    withGrants(grant());
+    expect(
+      await runAdminAccessPageGate({
+        pathname: '/internal/costs',
+        userId: 'user-1',
+      })
+    ).toEqual({ kind: 'continue' });
+    expect(mocks.record).toHaveBeenCalledOnce();
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'page_view',
+        path: '/internal/costs',
+        section: 'billing',
+      })
+    );
+  });
+
+  it('records nothing for a prefetch', async () => {
+    asRoot();
+    await runAdminAccessPageGate({
+      pathname: '/internal',
+      prefetch: true,
+      userId: 'user-1',
+    });
+    withGrants(grant());
+    mocks.getPermissions.mockResolvedValue(null);
+    await runAdminAccessPageGate({
+      pathname: '/internal/deployments',
+      prefetch: true,
+      userId: 'user-1',
+    });
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it('lets a grantee open a granted page and records one view', async () => {
+    withGrants(grant());
     expect(
       await runAdminAccessPageGate({
         pathname: '/internal/deployments',
         userId: 'user-1',
       })
     ).toEqual({ kind: 'continue' });
-    expect(mocks.record).not.toHaveBeenCalled();
+    expect(mocks.record).toHaveBeenCalledOnce();
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'page_view',
+        grantId: 'grant-1',
+        section: 'deployments',
+      })
+    );
   });
 
-  it('redirects a grantee away from any other page and audits it', async () => {
-    mocks.loadGrants.mockResolvedValue([grant()]);
+  it('redirects a grantee away from any other page and records only the denial', async () => {
+    withGrants(grant());
     expect(
       await runAdminAccessPageGate({
         pathname: '/internal/secrets',
         userId: 'user-1',
       })
     ).toEqual({ kind: 'redirect', to: '/internal/deployments' });
+    expect(mocks.record).toHaveBeenCalledOnce();
     expect(mocks.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'page_denied',
@@ -93,14 +129,14 @@ describe('runAdminAccessPageGate', () => {
   });
 
   it('sends a grantee on the overview to their first section', async () => {
-    mocks.loadGrants.mockResolvedValue([grant({ sections: ['billing'] })]);
+    withGrants(grant({ sections: ['billing'] }));
     expect(
       await runAdminAccessPageGate({ pathname: '/internal', userId: 'user-1' })
     ).toEqual({ kind: 'redirect', to: '/internal/costs' });
   });
 
   it('confines a grantee whose root check fails to load', async () => {
-    mocks.loadGrants.mockResolvedValue([grant()]);
+    withGrants(grant());
     mocks.getPermissions.mockRejectedValue(new Error('unavailable'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(
@@ -109,5 +145,27 @@ describe('runAdminAccessPageGate', () => {
         userId: 'user-1',
       })
     ).toEqual({ kind: 'redirect', to: '/internal/deployments' });
+  });
+
+  it('fails closed when grants cannot be read for a non-root account', async () => {
+    mocks.loadGrants.mockResolvedValue({ ok: false });
+    expect(
+      await runAdminAccessPageGate({
+        pathname: '/internal/secrets',
+        userId: 'user-1',
+      })
+    ).toEqual({ kind: 'unavailable' });
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
+
+  it('keeps a root administrator working when grants cannot be read', async () => {
+    asRoot();
+    mocks.loadGrants.mockResolvedValue({ ok: false });
+    expect(
+      await runAdminAccessPageGate({
+        pathname: '/internal',
+        userId: 'user-1',
+      })
+    ).toEqual({ kind: 'continue' });
   });
 });

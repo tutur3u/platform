@@ -2,6 +2,7 @@ import { connection, NextResponse } from 'next/server';
 import { parseAdminAccessGrantInput } from '@/lib/admin-access/grant-input';
 import { sendAdminAccessInvite } from '@/lib/admin-access/invite';
 import {
+  authorizeAdminAccessChange,
   authorizeAdminAccessManager,
   lookupAccountEmails,
 } from '@/lib/admin-access/manager';
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await connection();
-  const access = await authorizeAdminAccessManager(request);
+  const access = await authorizeAdminAccessChange(request);
   if (!access.ok) return access.response;
 
   const body = await request.json().catch(() => null);

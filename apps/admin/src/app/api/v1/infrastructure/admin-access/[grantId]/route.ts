@@ -1,5 +1,5 @@
 import { connection, NextResponse } from 'next/server';
-import { authorizeAdminAccessManager } from '@/lib/admin-access/manager';
+import { authorizeAdminAccessChange } from '@/lib/admin-access/manager';
 import { revokeAdminAccess } from '@/lib/admin-access/store';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -10,7 +10,7 @@ export async function DELETE(
   { params }: { params: Promise<{ grantId: string }> }
 ) {
   await connection();
-  const access = await authorizeAdminAccessManager(request);
+  const access = await authorizeAdminAccessChange(request);
   if (!access.ok) return access.response;
 
   const { grantId } = await params;

@@ -11,7 +11,7 @@ SELECT CASE WHEN count(*) > 0 THEN 'admin_panel_access_audit_archive_required' E
 FROM private.admin_panel_access_audit;
 DROP FUNCTION private.admin_panel_revoke_access(uuid, uuid);
 DROP FUNCTION private.admin_panel_grant_access(uuid, text, text, text[], boolean, timestamptz, text);
-DROP FUNCTION private.admin_panel_active_grants(uuid, text);
+DROP FUNCTION private.admin_panel_active_grants(uuid);
 DROP TABLE private.admin_panel_access_audit;
 DROP TABLE private.admin_panel_access_grants;
 DROP FUNCTION private.admin_panel_access_audit_append_only();

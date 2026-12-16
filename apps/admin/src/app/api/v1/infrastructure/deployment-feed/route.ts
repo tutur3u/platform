@@ -7,6 +7,7 @@ import { authorizeInfrastructureViewer } from '../monitoring/blue-green/authoriz
 export async function GET(request: Request) {
   const authorization = await authorizeAdminSection({
     mode: 'read',
+    request,
     root: () => authorizeInfrastructureViewer(request),
     section: 'deployments',
   });

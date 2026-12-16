@@ -1,10 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  changelogPermissionDeniedResponse,
-  checkChangelogPermission,
-} from '../../utils';
+import { changelogRootOnlyDenial, checkChangelogPermission } from '../../utils';
 
 const PublishChangelogSchema = z.object({
   is_published: z.boolean(),
@@ -21,7 +18,7 @@ export async function POST(req: Request, { params }: Params) {
   const { id } = await params;
 
   const perm = await checkChangelogPermission(supabase);
-  const authError = changelogPermissionDeniedResponse(perm);
+  const authError = await changelogRootOnlyDenial(perm, req);
   if (authError) return authError;
 
   try {

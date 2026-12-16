@@ -68,6 +68,7 @@ export async function GET(request: Request) {
   await connection();
   const access = await authorizeAdminSection({
     mode: 'read',
+    request,
     root: () => authorizeCostsRoot(request),
     section: 'billing',
   });

@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   await connection();
   const access = await authorizeAdminSection({
     mode: 'read',
+    request,
     root: () => authorizeAdminAccessManager(request),
     section: 'audit_logs',
   });

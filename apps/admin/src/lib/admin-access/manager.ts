@@ -3,6 +3,7 @@ import 'server-only';
 import type { PermissionId } from '@tuturuuu/types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
+import { recordGranteeWriteRefusal } from './gate';
 
 /**
  * Who may grant and revoke Admin access: root workspace members with the
@@ -14,6 +15,19 @@ export function authorizeAdminAccessManager(request?: Request) {
     true,
     request
   );
+}
+
+/** `authorizeAdminAccessManager` for grant and revoke, auditing a grantee's refusal. */
+export async function authorizeAdminAccessChange(request: Request) {
+  const access = await authorizeAdminAccessManager(request);
+  if (!access.ok && access.response.status === 403) {
+    await recordGranteeWriteRefusal({
+      path: new URL(request.url).pathname,
+      request,
+      section: null,
+    });
+  }
+  return access;
 }
 
 /** Emails for the account ids shown in grant and audit lists. */

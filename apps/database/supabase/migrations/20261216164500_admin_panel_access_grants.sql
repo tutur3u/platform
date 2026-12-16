@@ -81,7 +81,7 @@ LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
+  IF TG_OP <> 'UPDATE' THEN
     RAISE EXCEPTION 'admin panel access grants are revoked, never deleted'
       USING ERRCODE = '42501';
   END IF;
@@ -95,8 +95,11 @@ BEGIN
     OR NEW.created_at IS DISTINCT FROM OLD.created_at
     OR (NEW.granted_by IS DISTINCT FROM OLD.granted_by AND NEW.granted_by IS NOT NULL)
     OR (OLD.user_id IS NOT NULL AND NEW.user_id IS NOT NULL AND NEW.user_id <> OLD.user_id)
+    OR (OLD.user_id IS NULL AND NEW.user_id IS NOT NULL AND OLD.revoked_at IS NOT NULL)
     OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at)
     OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_by IS NOT NULL
+        AND NEW.revoked_by IS DISTINCT FROM OLD.revoked_by)
+    OR (OLD.revoked_at IS NULL AND NEW.revoked_at IS NULL
         AND NEW.revoked_by IS DISTINCT FROM OLD.revoked_by)
   THEN
     RAISE EXCEPTION 'admin panel access grants are immutable; revoke and grant again'
@@ -113,6 +116,9 @@ REVOKE ALL ON FUNCTION private.admin_panel_access_grants_guard() FROM PUBLIC, an
 CREATE TRIGGER admin_panel_access_grants_guard
   BEFORE UPDATE OR DELETE ON private.admin_panel_access_grants
   FOR EACH ROW EXECUTE FUNCTION private.admin_panel_access_grants_guard();
+CREATE TRIGGER admin_panel_access_grants_no_truncate
+  BEFORE TRUNCATE ON private.admin_panel_access_grants
+  FOR EACH STATEMENT EXECUTE FUNCTION private.admin_panel_access_grants_guard();
 
 CREATE FUNCTION private.admin_panel_access_audit_append_only()
 RETURNS trigger
@@ -147,14 +153,10 @@ CREATE TRIGGER admin_panel_access_audit_no_truncate
   BEFORE TRUNCATE ON private.admin_panel_access_audit
   FOR EACH STATEMENT EXECUTE FUNCTION private.admin_panel_access_audit_append_only();
 
--- Active grants for an account. Binds unbound grants whose address matches the
--- account's confirmed email first, so a grant made before sign-up takes effect
--- on the grantee's first request. Records a page view in the same round trip
--- when a path is given.
-CREATE FUNCTION private.admin_panel_active_grants(
-  p_user_id uuid,
-  p_view_path text DEFAULT NULL
-)
+-- Active grants for a live account. Binds unbound, unexpired grants whose
+-- address matches the account's confirmed email first, so a grant made before
+-- sign-up takes effect on the grantee's first request.
+CREATE FUNCTION private.admin_panel_active_grants(p_user_id uuid)
 RETURNS SETOF private.admin_panel_access_grants
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -178,28 +180,26 @@ BEGIN
     SET user_id = p_user_id
     WHERE g.user_id IS NULL
       AND g.revoked_at IS NULL
+      AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
       AND g.email = v_email;
-  END IF;
-
-  IF p_view_path IS NOT NULL THEN
-    INSERT INTO private.admin_panel_access_audit (actor_id, action, path)
-    VALUES (p_user_id, 'page_view', left(split_part(p_view_path, '?', 1), 512));
   END IF;
 
   RETURN QUERY
   SELECT g.*
   FROM private.admin_panel_access_grants g
+  JOIN auth.users u ON u.id = g.user_id AND u.deleted_at IS NULL
   WHERE g.user_id = p_user_id
     AND g.revoked_at IS NULL
     AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())
   ORDER BY g.created_at DESC;
 END;
 $$;
-REVOKE ALL ON FUNCTION private.admin_panel_active_grants(uuid, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.admin_panel_active_grants(uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION private.admin_panel_active_grants(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.admin_panel_active_grants(uuid) TO service_role;
 
 -- Creates a grant and its audit event atomically. The caller (the Admin
--- server) has already verified the actor is a root administrator.
+-- server) has already verified the actor is a root administrator. Expired
+-- grants for the same address are revoked first, so they can be renewed.
 CREATE FUNCTION private.admin_panel_grant_access(
   p_actor_id uuid,
   p_email text,
@@ -230,6 +230,20 @@ BEGIN
     AND u.deleted_at IS NULL
   ORDER BY u.created_at
   LIMIT 1;
+
+  WITH expired AS (
+    UPDATE private.admin_panel_access_grants g
+    SET revoked_at = clock_timestamp(), revoked_by = p_actor_id
+    WHERE g.email = v_email
+      AND g.revoked_at IS NULL
+      AND g.expires_at IS NOT NULL
+      AND g.expires_at <= clock_timestamp()
+    RETURNING g.id, g.email
+  )
+  INSERT INTO private.admin_panel_access_audit (actor_id, action, grant_id, details)
+  SELECT p_actor_id, 'revoke', e.id,
+    jsonb_build_object('email', e.email, 'outcome', 'expired')
+  FROM expired e;
 
   INSERT INTO private.admin_panel_access_grants (
     email, user_id, role, sections, can_write, expires_at, note, granted_by
