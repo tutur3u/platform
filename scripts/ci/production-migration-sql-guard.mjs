@@ -19,11 +19,15 @@ const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/y;
 const NOT_IDENT = String.raw`(?![A-Za-z0-9_$\u0080-\uffff])`;
 // PostgreSQL joins string literals separated by whitespace that holds a
 // newline (line comments allowed), keeping the first piece's escape mode.
-const STRING_CONTINUATION = /[ \t\f\v]*\n(?:[ \t\n\f\v]|--[^\n]*\n)*'/y;
+const STRING_CONTINUATION =
+  /[ \t\f\v]*(?:--[^\n]*)?\n(?:[ \t\n\f\v]|--[^\n]*\n)*'/y;
+// set_config must name its setting with one plain literal, so the lexer can
+// see that standard_conforming_strings keeps its default.
+const PLAIN_SETTING = /\s*'[A-Za-z0-9_.]*'\s*,/y;
 // TRUNCATE is destructive everywhere except as a privilege (GRANT, REVOKE,
 // privilege lists) or as a trigger event (BEFORE/AFTER ... OR TRUNCATE).
 const BENIGN_BEFORE_TRUNCATE = /(?:\b(?:grant|revoke|for|before|after|or)|,)$/i;
-const NAME_PART = String.raw`(?:(?:[uU]&)?"[^"]*"|[^\s",;()*.]+)`;
+const NAME_PART = String.raw`(?:"[^"]*"|[^\s",;()*.]+)`;
 const ALTER_TABLE_TARGET = new RegExp(
   String.raw`^\s*(?:if\s+exists\s+)?(?:only\s*\(\s*${NAME_PART}(?:\s*\.\s*${NAME_PART})*\s*\)|(?:only\s+)?${NAME_PART}(?:\s*\.\s*${NAME_PART})*(?:\s*\*)?)`,
   'i'
@@ -37,11 +41,14 @@ const DROP_IN_ACTION = new RegExp(
 );
 
 // A single-quoted literal is scanned as SQL when its statement is a DO block
-// or an EXECUTE, or when it follows AS in a routine definition.
+// (at the top level or after a PL/pgSQL block keyword or label) or an
+// EXECUTE other than a trigger's EXECUTE FUNCTION|PROCEDURE, or when it
+// follows AS in a routine definition.
 function isCodeString(head) {
   const statement = head.slice(head.lastIndexOf(';') + 1);
   return (
-    /^\s*do\b|\bexecute\b/i.test(statement) ||
+    /(?:^|\b(?:begin|atomic|then|else|loop)\b|>>)\s*do\b/i.test(statement) ||
+    /\bexecute\b(?!\s+(?:function|procedure)\b)/i.test(statement) ||
     (/\b(?:function|procedure)\b/i.test(statement) && /\bas\b/i.test(statement))
   );
 }
@@ -104,15 +111,24 @@ function quotedEnd(sql, i, escapes) {
 // CR and CRLF become LF first, since both end a line comment.
 export function lexSql(source) {
   const sql = source.replace(/\r\n?/g, '\n');
-  // Turning standard_conforming_strings off changes how quotes end.
-  if (/standard_conforming_strings/i.test(sql))
-    throw new SqlScanError('standard_conforming_strings is not supported');
+  // Turning standard_conforming_strings off changes how quotes end. Unicode
+  // identifiers, pg_settings and computed set_config names could hide it.
+  if (/standard_conforming_strings|\bpg_settings\b|[uU]&"/i.test(sql))
+    throw new SqlScanError(
+      'standard_conforming_strings, pg_settings or U&"..." is not supported'
+    );
+  for (const call of sql.matchAll(/\bset_config\s*\(/gi)) {
+    PLAIN_SETTING.lastIndex = call.index + call[0].length;
+    if (!PLAIN_SETTING.test(sql))
+      throw new SqlScanError('set_config needs a plain setting name');
+  }
   let text = '';
   const bodies = [];
   let i = 0;
   while (i < sql.length) {
     const char = sql[i];
-    const prev = sql[i - 1] ?? '';
+    // The previous token as lexed: a closed literal ends in a quote here.
+    const prev = text.at(-1) ?? '';
     if (sql.startsWith('--', i)) {
       const end = sql.indexOf('\n', i);
       const stop = end === -1 ? sql.length : end;
@@ -141,8 +157,10 @@ export function lexSql(source) {
       // Backslash escapes apply only to E'...' strings, where E is a token of
       // its own rather than the last letter of a word.
       const escapes =
-        char === "'" && /[eE]/.test(prev) && !IDENT_CHAR.test(sql[i - 2] ?? '');
-      const unicode = prev === '&' && /[uU]/.test(sql[i - 2] ?? '');
+        char === "'" &&
+        /[eE]/.test(prev) &&
+        !IDENT_CHAR.test(text.at(-2) ?? '');
+      const unicode = prev === '&' && /[uU]/.test(text.at(-2) ?? '');
       let end = quotedEnd(sql, i, escapes);
       let continued = false;
       for (;;) {

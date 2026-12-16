@@ -283,7 +283,6 @@ for (const [sql, kinds] of [
     'alter foreign table if exists only (public.ft) drop column email;',
     ['drop-column'],
   ],
-  ['alter table public.U&"users" drop column email;', ['drop-column']],
   ['alter table public.users drop constraint$1;', ['drop-column']],
   ['alter table public.users drop constrainté;', ['drop-column']],
 ]) {
@@ -311,12 +310,69 @@ for (const sql of [
 
 for (const sql of [
   'alter table only (public.t) alter column c drop default;',
-  'alter table public.U&"t" alter column c drop not null;',
   "comment on table t is\n  'first piece, '\n  'second piece''s end';",
   "do $$ begin v := replace(v, U&'\\0130', 'i'); end $$;",
   `grant select, /* ${'x'.repeat(70)} */ truncate on t to anon;`,
 ]) {
   test(`continued comments, Unicode data and long comments are admitted: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(findDestructive(sql), []);
+  });
+}
+
+for (const [sql, kinds] of [
+  ["select E'a' -- c\n'\\'--'; drop table public.users;", ['drop-table']],
+  [
+    "do $$ begin do 'begin drop table public.users; end'; end $$;",
+    ['drop-table'],
+  ],
+  [
+    "do $$ begin if true then do 'begin drop table t; end'; end if; end $$;",
+    ['drop-table'],
+  ],
+  [
+    "do $$ begin <<l>> do 'begin drop table public.users; end'; end $$;",
+    ['drop-table'],
+  ],
+  [
+    "create function f() returns void language plpgsql as $$ begin do 'begin truncate t; end'; end $$;",
+    ['truncate'],
+  ],
+  [
+    'do language $$plpgsql$$$$begin null; end; --$$; drop table public.users;',
+    ['drop-table'],
+  ],
+  [
+    "do language $$plpgsql$$E'begin perform \\'--\\'; end;'; drop table t;",
+    ['drop-table'],
+  ],
+]) {
+  test(`comments, nested DO and adjacent literals cannot hide a statement: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(
+      findDestructive(sql).map((finding) => finding.kind),
+      kinds
+    );
+  });
+}
+
+for (const sql of [
+  "do 'begin dr' -- c\n'op table public.users; end;';",
+  'alter table public.U&"users" drop column email;',
+  'set U&"standard_conforming_\\0073trings" = off;',
+  "select set_config(E'standard_conforming_\\x73trings', 'off', false);",
+  "select set_config('standard_conforming_'\n'strings', 'off', false);",
+  "select set_config(name, 'off', false) from settings;",
+  "update pg_settings set setting = 'off' where name = E'x';",
+]) {
+  test(`hidden quoting changes refuse: ${JSON.stringify(sql)}`, () => {
+    assert.throws(() => findDestructive(sql), SqlScanError);
+  });
+}
+
+for (const sql of [
+  "create trigger tr after insert on t for each row execute function notify('it''s ready');",
+  "select set_config(\n  'audit.override_auth_uid', v_uid::text, true);",
+]) {
+  test(`trigger arguments and plain set_config are admitted: ${JSON.stringify(sql)}`, () => {
     assert.deepEqual(findDestructive(sql), []);
   });
 }
