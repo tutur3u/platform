@@ -1,0 +1,408 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { parseReleaseTagRef } from './independent-release-ci.mjs';
+
+export const REPOSITORY = 'tutur3u/platform';
+export const EXPECTED_DEPLOY_KEY_ID = 173431124;
+export const EXPECTED_DEPLOY_KEY_TITLE = 'release-tagger-main-follow';
+export const EXPECTED_DEPLOY_KEY_FINGERPRINT =
+  'SHA256:0/OXHGxk1XhGvpSmqSPVfxqrulTj8ekUau4NjNq8H2k';
+export const IMMUTABLE_RULESET_ID = 29675810;
+export const CREATION_RULESET_ID = 29675811;
+
+const SHA = /^[a-f0-9]{40}$/u;
+const MAX_TAG_PEEL = 3;
+
+/**
+ * Computes the OpenSSH SHA-256 fingerprint (`SHA256:<unpadded-base64>`) from a
+ * public key string (`<type> <base64-blob> [comment]`).
+ */
+export function sshKeyFingerprint(publicKey) {
+  assert.equal(typeof publicKey, 'string', 'Deploy key text must be a string');
+  const parts = publicKey.trim().split(/\s+/u);
+  assert.ok(parts.length >= 2, 'Malformed SSH public key');
+  const blob = Buffer.from(parts[1], 'base64');
+  assert.ok(blob.length > 0, 'Empty SSH public key blob');
+  const digest = createHash('sha256')
+    .update(blob)
+    .digest('base64')
+    .replace(/=+$/u, '');
+  return `SHA256:${digest}`;
+}
+
+async function githubApiJson(path, { fetcher, token }) {
+  assert.ok(token, 'GH_TOKEN or GITHUB_TOKEN is required for admin audit');
+  const response = await fetcher(
+    `https://api.github.com/repos/${REPOSITORY}/${path}`,
+    {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'tuturuuu-release-tag-audit',
+      },
+      redirect: 'error',
+      signal: AbortSignal.timeout(15_000),
+    }
+  );
+  if (!response.ok) {
+    throw new Error(`GitHub API ${path} returned ${response.status}`);
+  }
+  return response.json();
+}
+
+export function auditDeployKeys(
+  keys,
+  {
+    expectedId = EXPECTED_DEPLOY_KEY_ID,
+    expectedTitle = EXPECTED_DEPLOY_KEY_TITLE,
+    expectedFingerprint = EXPECTED_DEPLOY_KEY_FINGERPRINT,
+  } = {}
+) {
+  const findings = [];
+  if (!Array.isArray(keys)) {
+    return [{ code: 'DEPLOY_KEYS_MALFORMED', detail: 'Expected array' }];
+  }
+  if (keys.length !== 1) {
+    findings.push({
+      code: 'DEPLOY_KEY_COUNT_DRIFT',
+      detail: `Expected exactly 1 deploy key, found ${keys.length}`,
+      keyIds: keys.map((k) => k?.id),
+    });
+  }
+  for (const key of keys) {
+    let fingerprint = 'INVALID';
+    try {
+      fingerprint = sshKeyFingerprint(key?.key);
+    } catch (error) {
+      findings.push({
+        code: 'DEPLOY_KEY_MALFORMED',
+        keyId: key?.id,
+        detail: error.message,
+      });
+      continue;
+    }
+    if (key?.id !== expectedId || fingerprint !== expectedFingerprint) {
+      findings.push({
+        code: 'UNEXPECTED_DEPLOY_KEY',
+        keyId: key?.id,
+        title: key?.title,
+        fingerprint,
+        expectedId,
+        expectedFingerprint,
+      });
+    } else if (key?.title !== expectedTitle) {
+      findings.push({
+        code: 'DEPLOY_KEY_TITLE_DRIFT',
+        keyId: key?.id,
+        title: key?.title,
+        expectedTitle,
+      });
+    }
+  }
+  return findings;
+}
+
+export function auditRulesets(rulesets) {
+  const findings = [];
+  if (!Array.isArray(rulesets)) {
+    return [{ code: 'RULESETS_MALFORMED', detail: 'Expected array' }];
+  }
+  const byId = new Map(rulesets.map((r) => [r?.id, r]));
+
+  const immutable = byId.get(IMMUTABLE_RULESET_ID);
+  if (!immutable) {
+    findings.push({
+      code: 'IMMUTABLE_RULESET_MISSING',
+      rulesetId: IMMUTABLE_RULESET_ID,
+    });
+  } else {
+    if (immutable.enforcement !== 'active') {
+      findings.push({
+        code: 'IMMUTABLE_RULESET_INACTIVE',
+        rulesetId: IMMUTABLE_RULESET_ID,
+        enforcement: immutable.enforcement,
+      });
+    }
+    const bypass = Array.isArray(immutable.bypass_actors)
+      ? immutable.bypass_actors
+      : null;
+    if (!bypass || bypass.length !== 0) {
+      findings.push({
+        code: 'IMMUTABLE_RULESET_BYPASS_DRIFT',
+        rulesetId: IMMUTABLE_RULESET_ID,
+        bypassActors: bypass,
+      });
+    }
+    const includes = immutable.conditions?.ref_name?.include;
+    if (
+      !Array.isArray(includes) ||
+      !includes.includes('refs/tags/release/**')
+    ) {
+      findings.push({
+        code: 'IMMUTABLE_RULESET_SCOPE_DRIFT',
+        rulesetId: IMMUTABLE_RULESET_ID,
+        include: includes,
+      });
+    }
+    const ruleTypes = new Set(
+      (Array.isArray(immutable.rules) ? immutable.rules : []).map(
+        (r) => r?.type
+      )
+    );
+    for (const required of ['update', 'deletion', 'non_fast_forward']) {
+      if (!ruleTypes.has(required)) {
+        findings.push({
+          code: 'IMMUTABLE_RULESET_RULE_MISSING',
+          rulesetId: IMMUTABLE_RULESET_ID,
+          missingRule: required,
+        });
+      }
+    }
+  }
+
+  const creation = byId.get(CREATION_RULESET_ID);
+  if (!creation) {
+    findings.push({
+      code: 'CREATION_RULESET_MISSING',
+      rulesetId: CREATION_RULESET_ID,
+    });
+  } else {
+    if (creation.enforcement !== 'active') {
+      findings.push({
+        code: 'CREATION_RULESET_INACTIVE',
+        rulesetId: CREATION_RULESET_ID,
+        enforcement: creation.enforcement,
+      });
+    }
+    const actors = Array.isArray(creation.bypass_actors)
+      ? creation.bypass_actors
+      : [];
+    const unexpected = actors.filter(
+      (a) =>
+        !(
+          (a?.actor_type === 'RepositoryRole' && a?.actor_id === 5) ||
+          a?.actor_type === 'DeployKey'
+        )
+    );
+    if (unexpected.length > 0) {
+      findings.push({
+        code: 'CREATION_RULESET_UNEXPECTED_BYPASS',
+        rulesetId: CREATION_RULESET_ID,
+        unexpected,
+      });
+    }
+    if (!actors.some((a) => a?.actor_type === 'DeployKey')) {
+      findings.push({
+        code: 'CREATION_RULESET_DEPLOY_KEY_BYPASS_MISSING',
+        rulesetId: CREATION_RULESET_ID,
+      });
+    }
+    const includes = creation.conditions?.ref_name?.include;
+    if (
+      !Array.isArray(includes) ||
+      !includes.includes('refs/tags/release/**')
+    ) {
+      findings.push({
+        code: 'CREATION_RULESET_SCOPE_DRIFT',
+        rulesetId: CREATION_RULESET_ID,
+        include: includes,
+      });
+    }
+    const ruleTypes = new Set(
+      (Array.isArray(creation.rules) ? creation.rules : []).map((r) => r?.type)
+    );
+    if (!ruleTypes.has('creation')) {
+      findings.push({
+        code: 'CREATION_RULESET_RULE_MISSING',
+        rulesetId: CREATION_RULESET_ID,
+        missingRule: 'creation',
+      });
+    }
+  }
+
+  for (const ruleset of rulesets) {
+    if (ruleset?.id === CREATION_RULESET_ID) continue;
+    const actors = Array.isArray(ruleset?.bypass_actors)
+      ? ruleset.bypass_actors
+      : [];
+    if (actors.some((a) => a?.actor_type === 'DeployKey')) {
+      findings.push({
+        code: 'UNEXPECTED_DEPLOY_KEY_BYPASS',
+        rulesetId: ruleset?.id,
+        name: ruleset?.name,
+        target: ruleset?.target,
+      });
+    }
+  }
+  return findings;
+}
+
+async function resolveTagCommit(refEntry, { fetcher, token }) {
+  let obj = refEntry?.object;
+  for (let hop = 0; hop < MAX_TAG_PEEL; hop++) {
+    if (
+      obj?.type === 'commit' &&
+      typeof obj.sha === 'string' &&
+      SHA.test(obj.sha)
+    ) {
+      return obj.sha;
+    }
+    if (
+      obj?.type !== 'tag' ||
+      typeof obj.sha !== 'string' ||
+      !SHA.test(obj.sha)
+    ) {
+      return null;
+    }
+    const peeled = await githubApiJson(`git/tags/${obj.sha}`, {
+      fetcher,
+      token,
+    });
+    obj = peeled?.object;
+  }
+  return null;
+}
+
+export async function auditReleaseTags({
+  fetcher = fetch,
+  token,
+  mainSha,
+  tagRefs,
+  knownClaims,
+}) {
+  const findings = [];
+  const resolvedMainSha =
+    mainSha ??
+    (await githubApiJson('git/ref/heads/main', { fetcher, token }))?.object
+      ?.sha;
+  assert.match(resolvedMainSha ?? '', SHA, 'Cannot resolve refs/heads/main');
+
+  const refs =
+    tagRefs ??
+    (await githubApiJson('git/matching-refs/tags/release/', {
+      fetcher,
+      token,
+    }));
+  if (!Array.isArray(refs)) {
+    return [{ code: 'RELEASE_TAGS_MALFORMED', detail: 'Expected array' }];
+  }
+
+  for (const entry of refs) {
+    const ref = entry?.ref;
+    if (typeof ref !== 'string' || !ref.startsWith('refs/tags/release/'))
+      continue;
+    const parsed = parseReleaseTagRef(ref);
+    if (!parsed) {
+      findings.push({ code: 'MALFORMED_RELEASE_TAG', ref });
+      continue;
+    }
+    const sha = await resolveTagCommit(entry, { fetcher, token });
+    if (!sha) {
+      findings.push({ code: 'UNRESOLVABLE_RELEASE_TAG', ref });
+      continue;
+    }
+    if (!sha.startsWith(parsed.sha12)) {
+      findings.push({
+        code: 'TAG_SHA_PREFIX_MISMATCH',
+        ref,
+        sha,
+        expectedPrefix: parsed.sha12,
+      });
+      continue;
+    }
+    if (sha !== resolvedMainSha) {
+      const cmp = await githubApiJson(
+        `compare/${sha}...${resolvedMainSha}?per_page=1&page=2`,
+        { fetcher, token }
+      );
+      if (
+        cmp?.status !== 'ahead' ||
+        cmp?.behind_by !== 0 ||
+        cmp?.base_commit?.sha !== sha ||
+        cmp?.merge_base_commit?.sha !== sha
+      ) {
+        findings.push({
+          code: 'ROGUE_OFF_MAIN_RELEASE_TAG',
+          ref,
+          sha,
+          mainSha: resolvedMainSha,
+          status: cmp?.status,
+          behindBy: cmp?.behind_by,
+        });
+        continue;
+      }
+    }
+    if (knownClaims && !knownClaims.has(`${parsed.scope}\0${sha}`)) {
+      findings.push({
+        code: 'UNCLAIMED_RELEASE_TAG',
+        ref,
+        scope: parsed.scope,
+        sha,
+      });
+    }
+  }
+  return findings;
+}
+
+async function githubApiPaginated(basePath, { fetcher, token, maxPages = 10 }) {
+  const all = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const sep = basePath.includes('?') ? '&' : '?';
+    const items = await githubApiJson(
+      `${basePath}${sep}per_page=100&page=${page}`,
+      {
+        fetcher,
+        token,
+      }
+    );
+    assert.ok(Array.isArray(items), `Expected paginated array for ${basePath}`);
+    all.push(...items);
+    if (items.length < 100) return all;
+  }
+  throw new Error(
+    `Pagination limit (${maxPages} pages) exceeded for ${basePath}`
+  );
+}
+
+export async function runReleaseTagAudit({
+  fetcher = fetch,
+  token,
+  knownClaims,
+} = {}) {
+  const keys = await githubApiPaginated('keys', { fetcher, token });
+  const rulesetSummaries = await githubApiPaginated('rulesets', {
+    fetcher,
+    token,
+  });
+  const rulesets = await Promise.all(
+    (Array.isArray(rulesetSummaries) ? rulesetSummaries : []).map((summary) =>
+      githubApiJson(`rulesets/${summary.id}`, { fetcher, token })
+    )
+  );
+  const findings = [
+    ...auditDeployKeys(keys),
+    ...auditRulesets(rulesets),
+    ...(await auditReleaseTags({ fetcher, token, knownClaims })),
+  ];
+  return {
+    ok: findings.length === 0,
+    checkedAt: new Date().toISOString(),
+    deployKeyCount: Array.isArray(keys) ? keys.length : -1,
+    rulesetsChecked: rulesets.length,
+    findings,
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  runReleaseTagAudit({ token })
+    .then((report) => {
+      console.log(JSON.stringify(report, null, 2));
+      if (!report.ok) process.exitCode = 1;
+    })
+    .catch((error) => {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    });
+}

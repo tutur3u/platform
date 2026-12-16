@@ -236,6 +236,7 @@ describe('HTTP /ready + server-side CAS ancestry verification', () => {
     const env: RouterEnv = {
       enabled: true,
       ciEnabled: false,
+      mainFollowEnabled: true,
       audience: AUDIENCE,
       repositoryId: REPOSITORY_ID,
       operatorToken: undefined,
@@ -246,6 +247,10 @@ describe('HTTP /ready + server-side CAS ancestry verification', () => {
         allowDescendant
           ? { ok: true }
           : { ok: false, reason: 'NOT_DESCENDANT' },
+      mainFollowCall: async () => ({
+        ok: true,
+        value: { ok: true, state: 'confirmed' },
+      }),
       call: async (name, context, operation) => {
         if (!stores.has(name)) stores.set(name, new MemoryStore());
         return runOperation(

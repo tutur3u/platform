@@ -453,6 +453,7 @@ export function confirm(
     inFlight: {
       ...entry.inFlight,
       phase: 'running',
+      confirmedAt: entry.inFlight.confirmedAt ?? now,
       runId: runId ?? entry.inFlight.runId,
       lastPolledAt: now,
       deadlineAt:

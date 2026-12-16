@@ -40,6 +40,11 @@ export const MAIN_FOLLOW_LIMITS = {
   maxBodyBytes: 32_768,
 } as const;
 
+export const CLAIM_LEASE_TTL_MS = MAIN_FOLLOW_LIMITS.inFlightDeadlineMs;
+// Longest build-to-publish path before POST /deployments: wave1 qualify (45m)
+// + restored (15m) + runner queue (~15m), still strictly bounded by deadlineAt (95m).
+export const CONFIRMED_CLAIM_TTL_MS = 75 * 60_000;
+
 export type PriorityTier = 'P0' | 'P1' | 'P2';
 export type PriorityRank = 0 | 1 | 2;
 
@@ -103,6 +108,7 @@ export type InFlightDeploy = {
   nonce: string;
   phase: InFlightPhase;
   dispatchedAt: number;
+  confirmedAt?: number;
   confirmUntil: number;
   lastPolledAt: number;
   runId: number | null;
@@ -244,7 +250,17 @@ export type MainFollowOperation =
       sha?: string;
       outcome?: 'succeeded' | 'failed';
     }
-  | { op: 'settleTimeouts' };
+  | { op: 'settleTimeouts' }
+  | {
+      op: 'verifyReleaseTagClaim';
+      app: string;
+      sha: string;
+      runId?: number | null;
+    };
+
+export type ReleaseTagClaimVerification =
+  | { ok: true; state: 'claimed' | 'dispatched' | 'confirmed' }
+  | { ok: false; reason: 'UNCLAIMED_RELEASE_TAG' };
 
 export type MainFollowStatus = {
   meta: MainFollowMeta;

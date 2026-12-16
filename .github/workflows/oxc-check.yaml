@@ -291,7 +291,7 @@ jobs:
     needs: [format]
     if: ${{ (github.event_name == 'push' && needs.format.outputs.has_issues == 'false' && !startsWith(github.ref_name, 'release-please--')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
     steps:
       - name: Check out code
@@ -299,7 +299,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Close and delete outdated formatting PR
+      - name: Close outdated formatting PR
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -342,19 +342,7 @@ jobs:
                   state: 'closed'
                 });
 
-                // Delete the branch
-                try {
-                  await github.rest.git.deleteRef({
-                    owner: context.repo.owner,
-                    repo: context.repo.repo,
-                    ref: `heads/${formattingBranchName}`
-                  });
-                  console.log(`Deleted branch: ${formattingBranchName}`);
-                } catch (error) {
-                  console.log(`Could not delete branch ${formattingBranchName}: ${error.message}`);
-                }
-
-                console.log(`Successfully closed PR #${pr.number} and cleaned up.`);
+                console.log(`Successfully closed PR #${pr.number}.`);
               }
             } catch (error) {
               console.log('Error while closing outdated formatting PRs:', error.message);
@@ -370,7 +358,7 @@ jobs:
     needs: [format, lint]
     if: ${{ (!cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.format.result == 'success' || needs.format.result == 'failure') && (needs.lint.result == 'success' || needs.lint.result == 'failure')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
     steps:
       - name: Comment on PR with progress

@@ -596,6 +596,11 @@ describe('router', () => {
         }),
         {
           ...env(),
+          mainFollowEnabled: true,
+          mainFollowCall: async () => ({
+            ok: true,
+            value: { ok: true, state: 'confirmed' },
+          }),
           verifyMainReachability: async () => reachabilityResult,
         }
       ) as Promise<LooseResponse>;

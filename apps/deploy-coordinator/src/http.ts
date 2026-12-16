@@ -2,9 +2,12 @@ import { verifySatelliteReadback } from './satellite-readback';
 import {
   type MainReachabilityResult,
   resetReachabilityCacheForTests,
-  verifyCommitDescendsFrom,
-  verifyProductionMainReachability,
 } from './github-reachability';
+import {
+  enforceCasAncestry,
+  enforceMainReachability,
+  enforceReleaseTagClaim,
+} from './release-admission-guards';
 import { utcDay } from './core';
 import type { CallContext, Operation } from './environment-service';
 import {
@@ -37,7 +40,7 @@ import {
   operator as operatorActor,
   STATUS,
 } from './http-shared';
-import type { CasProof, Deployment, Result } from './types';
+import type { Deployment, Result } from './types';
 import * as v from './validate';
 
 export type RouterEnv = {
@@ -415,71 +418,6 @@ async function ci(request: Request, env: RouterEnv, target: Target) {
   return verified.claims;
 }
 
-async function enforceMainReachability(
-  env: RouterEnv,
-  target: Target,
-  claims: GithubClaims
-): Promise<Response | null> {
-  if (
-    target.environment !== 'production' ||
-    target.project.externalRepository ||
-    claims.event_name !== 'workflow_dispatch' ||
-    !claims.ref.startsWith('refs/tags/release/')
-  ) {
-    return null;
-  }
-  const verifier =
-    env.verifyMainReachability ?? verifyProductionMainReachability;
-  const checked = await verifier({ claims });
-  return checked.ok ? null : error(403, 'FORBIDDEN', checked.reason);
-}
-
-async function enforceCasAncestry(
-  env: RouterEnv,
-  target: Target,
-  candidateSha: string,
-  cas: CasProof | undefined
-): Promise<Response | null> {
-  if (!cas || target.environment !== 'production') {
-    return null;
-  }
-  if (target.project.externalRepository) {
-    return error(
-      400,
-      'INVALID_INPUT',
-      'CAS is not supported for external repositories'
-    );
-  }
-  if (
-    cas.observedCurrentSha === null ||
-    cas.observedCurrentSha === candidateSha
-  ) {
-    return null;
-  }
-  const proof = cas.ancestryProof;
-  if (
-    !proof ||
-    proof.baseSha !== cas.observedCurrentSha ||
-    proof.headSha !== candidateSha ||
-    proof.status !== 'ahead'
-  ) {
-    return error(
-      403,
-      'NOT_DESCENDANT',
-      'Forward CAS deploy requires a verified ahead ancestryProof'
-    );
-  }
-  const verifier =
-    env.verifyCasAncestry ??
-    (({ baseSha, headSha }) =>
-      verifyCommitDescendsFrom({ baseSha, headSha, now: env.now }));
-  const checked = await verifier({
-    baseSha: cas.observedCurrentSha,
-    headSha: candidateSha,
-  });
-  return checked.ok ? null : error(403, 'NOT_DESCENDANT', checked.reason);
-}
-
 async function createDeployment(
   request: Request,
   env: RouterEnv,
@@ -489,6 +427,8 @@ async function createDeployment(
   if (claims instanceof Response) return claims;
   const reachabilityDenied = await enforceMainReachability(env, target, claims);
   if (reachabilityDenied) return reachabilityDenied;
+  const claimDenied = await enforceReleaseTagClaim(env, target, claims);
+  if (claimDenied) return claimDenied;
   const body = await v.readJson(request);
   const preview = target.environment === 'preview';
   // Staging and production deploy the token's own commit.

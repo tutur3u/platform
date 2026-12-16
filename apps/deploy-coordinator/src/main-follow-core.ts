@@ -21,10 +21,13 @@ import {
 } from './main-follow-transitions';
 import {
   type AppQueueState,
+  CLAIM_LEASE_TTL_MS,
+  CONFIRMED_CLAIM_TTL_MS,
   MAIN_FOLLOW_LIMITS,
   type MainFollowMeta,
   type MainFollowOperation,
   type MainFollowStatus,
+  type ReleaseTagClaimVerification,
 } from './main-follow-types';
 import { CoordinatorError, type Result } from './types';
 
@@ -176,6 +179,56 @@ function observeNoGreenSha(store: MainFollowStore, now: number) {
   return next;
 }
 
+// Read-only B4 release-tag claim check (0 writes, 0 budget): accepts only the
+// active, newest in-flight claim for `app` whose SHA (and recorded runId, when
+// known) matches within the bounded lease (CLAIM_LEASE_TTL_MS / confirmUntil)
+// or confirmed build-to-publish TTL (CONFIRMED_CLAIM_TTL_MS = 75m).
+function verifyReleaseTagClaim(
+  store: MainFollowStore,
+  app: string,
+  sha: string,
+  runId: number | null | undefined,
+  now: number
+): ReleaseTagClaimVerification {
+  const target = findMainFollowTarget(app);
+  if (!target) return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  const meta = store.readMeta();
+  if (meta.stopped) return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  const entry = store.readApp(target.app);
+  if (!entry || entry.held || entry.blockedByEnv || !entry.inFlight) {
+    return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  }
+  const active = entry.inFlight;
+  if (active.sha !== sha || now >= active.deadlineAt) {
+    return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  }
+  if (
+    active.runId !== null &&
+    runId !== undefined &&
+    runId !== null &&
+    active.runId !== runId
+  ) {
+    return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  }
+  if (active.phase === 'dispatching' || active.phase === 'confirming') {
+    if (
+      now >= active.confirmUntil ||
+      now - active.dispatchedAt > CLAIM_LEASE_TTL_MS
+    ) {
+      return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+    }
+    return {
+      ok: true,
+      state: active.phase === 'dispatching' ? 'claimed' : 'dispatched',
+    };
+  }
+  const confirmedAt = active.confirmedAt ?? active.dispatchedAt;
+  if (now - confirmedAt > CONFIRMED_CLAIM_TTL_MS) {
+    return { ok: false, reason: 'UNCLAIMED_RELEASE_TAG' };
+  }
+  return { ok: true, state: 'confirmed' };
+}
+
 function dispatch(
   store: MainFollowStore,
   operation: MainFollowOperation,
@@ -281,6 +334,14 @@ function dispatch(
       return notifyEnvEvent(store, operation, now);
     case 'settleTimeouts':
       return settleTimeouts(store, now);
+    case 'verifyReleaseTagClaim':
+      return verifyReleaseTagClaim(
+        store,
+        operation.app,
+        operation.sha,
+        operation.runId,
+        now
+      );
   }
 }
 
