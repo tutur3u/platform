@@ -1,6 +1,6 @@
 /** App-relative deck URLs; `ws` is the workspace segment from the URL. */
-export function slidesHref(locale: string, ws: string) {
-  const base = `/${locale}/${encodeURIComponent(ws)}`;
+export function slidesHref(ws: string) {
+  const base = `/${encodeURIComponent(ws)}`;
   const item = (id: string) => `${base}/${encodeURIComponent(id)}`;
   return {
     base,

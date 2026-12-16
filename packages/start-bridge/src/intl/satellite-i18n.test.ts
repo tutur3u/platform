@@ -40,9 +40,66 @@ describe('@tuturuuu/satellite/i18n server safety', () => {
     expect(satellite.supportedLocales).toEqual(['en', 'vi']);
     // What CMS i18n/request.ts does through resolveRequestLocale.
     expect(satellite.routing.locales.includes('vi')).toBe(true);
-    expect(satellite.localize('/people', 'vi')).toBe('/vi/people');
+    expect(satellite.routing.localePrefix).toBe('never');
     expect(typeof satellite.redirect).toBe('function');
     expect(typeof satellite.Link).toBe('function');
+  });
+
+  it('keeps the locale out of paths in the current locale', async () => {
+    const { localize } = await import('./satellite-locales');
+    expect(localize('/people', 'vi')).toBe('/people');
+    expect(localize('/vi/people?x=1', 'vi', 'vi')).toBe('/people?x=1');
+    expect(localize('/en', 'en', 'en')).toBe('/');
+    expect(localize('/people', 'en', 'en')).toBe('/people');
+  });
+
+  it('prefixes a path in another locale once so the proxy can switch it', async () => {
+    const { localize } = await import('./satellite-locales');
+    expect(localize('/people', 'vi', 'en')).toBe('/vi/people');
+    expect(localize('/vi/people', 'en', 'vi')).toBe('/en/people');
+    expect(localize('/', 'vi', 'en')).toBe('/vi');
+    expect(localize('/people', 'fr', 'en')).toBe('/people');
+    expect(localize('/en?source=sidebar', 'vi', 'en')).toBe(
+      '/vi?source=sidebar'
+    );
+    expect(localize('/vi#top', 'en', 'vi')).toBe('/en#top');
+    expect(localize('//evil.example/x', 'vi', 'en')).toBe('//evil.example/x');
+    expect(localize('https://evil.example', 'vi', 'en')).toBe(
+      'https://evil.example'
+    );
+  });
+
+  it('strips a locale before a query or fragment', async () => {
+    const { localize } = await import('./satellite-locales');
+    expect(localize('/en?source=sidebar', 'en', 'en')).toBe('/?source=sidebar');
+    expect(localize('/vi#top', 'vi')).toBe('/#top');
+    expect(localize('/english', 'en', 'en')).toBe('/english');
+  });
+
+  it('never turns a stripped path into a network-path reference', async () => {
+    const { localize, localizedPath } = await import('./satellite-locales');
+    for (const href of [
+      '/en//evil.example',
+      '/vi//evil.example/x',
+      '/en/\\evil.example',
+      '/en/\t/evil.example',
+      '/vi///\\evil.example',
+    ]) {
+      for (const [locale, current] of [
+        ['en', 'en'],
+        ['vi', undefined],
+        ['vi', 'en'],
+      ] as const) {
+        const path = localize(href, locale, current);
+        expect(path, `${href} ${locale}`).not.toMatch(/^\/[\s/\\]/u);
+        expect(new URL(path, 'https://tuturuuu.com/').origin).toBe(
+          'https://tuturuuu.com'
+        );
+      }
+    }
+    expect(localize('/en//evil.example', 'en', 'en')).toBe('/evil.example');
+    expect(localizedPath('//evil.example', 'vi', 'en')).toBeNull();
+    expect(localizedPath('/\\evil.example', 'vi', 'en')).toBeNull();
   });
 
   it('keeps the client module exporting the same data for existing imports', async () => {

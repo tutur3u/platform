@@ -1,15 +1,19 @@
 import { createNavigation } from 'next-intl/navigation';
 import { defineRouting } from 'next-intl/routing';
+import {
+  defaultLocale,
+  satelliteLocalePrefix,
+  supportedLocales,
+} from './locales';
 
-export const defaultLocale = 'en' as const;
-export const supportedLocales = ['en', 'vi'] as const;
-export type Locale = (typeof supportedLocales)[number];
+export { defaultLocale, type Locale, supportedLocales } from './locales';
 
 export const routing = defineRouting({
   // A list of all locales that are supported
   locales: supportedLocales,
   // Used when no locale matches
   defaultLocale,
+  localePrefix: satelliteLocalePrefix,
   // The middleware would build a Link header from X-Forwarded-Host.
   alternateLinks: false,
 });

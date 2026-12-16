@@ -59,7 +59,7 @@ describe('Slides presenter route', () => {
     expect(mock.load).toHaveBeenCalledWith('acme', ITEM);
     expect(presenter?.props).toMatchObject({
       initialIndex: 1,
-      editorHref: `/vi/acme/${ITEM}`,
+      editorHref: `/acme/${ITEM}`,
     });
   });
 
@@ -76,9 +76,9 @@ describe('Slides presenter route', () => {
   });
 
   it('keeps encoded workspace and item segments in app-relative links', () => {
-    const href = slidesHref('en', 'a b');
-    expect(href.base).toBe('/en/a%20b');
-    expect(href.present(ITEM)).toBe(`/en/a%20b/${ITEM}/present`);
-    expect(href.page('c/d')).toBe('/en/a%20b?cursor=c%2Fd');
+    const href = slidesHref('a b');
+    expect(href.base).toBe('/a%20b');
+    expect(href.present(ITEM)).toBe(`/a%20b/${ITEM}/present`);
+    expect(href.page('c/d')).toBe('/a%20b?cursor=c%2Fd');
   });
 });

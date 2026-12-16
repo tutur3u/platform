@@ -50,6 +50,7 @@
     "./workspace-settings": "./src/components/workspace-settings/index.ts",
     "./accept-language": "./src/i18n/accept-language.ts",
     "./i18n": "./src/i18n/routing.ts",
+    "./locale-redirect": "./src/i18n/locale-redirect.ts",
     "./constants": "./src/constants/common.ts",
     "./sidebar-context": "./src/context/sidebar-context.tsx",
     "./workspace-layout-helpers": "./src/utils/workspace-layout-helpers.ts",

@@ -1,6 +1,6 @@
 /** App-relative workbook URLs; `ws` is the workspace segment from the URL. */
-export function sheetsHref(locale: string, ws: string) {
-  const base = `/${locale}/${encodeURIComponent(ws)}`;
+export function sheetsHref(ws: string) {
+  const base = `/${encodeURIComponent(ws)}`;
   return {
     base,
     create: `${base}/new`,

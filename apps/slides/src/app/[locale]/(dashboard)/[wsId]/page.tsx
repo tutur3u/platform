@@ -3,7 +3,7 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { OfficeItemList } from '@tuturuuu/ui/office/workspace/office-item-list';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { listSlidesOrNotEnabled } from './_lib/context';
 import { slidesHref } from './_lib/routes';
 
@@ -19,10 +19,9 @@ interface Props {
 
 export default async function SlidesHomePage({ params, searchParams }: Props) {
   await connection();
-  const [{ wsId: ws }, { cursor: rawCursor }, locale] = await Promise.all([
+  const [{ wsId: ws }, { cursor: rawCursor }] = await Promise.all([
     params,
     searchParams,
-    getLocale(),
   ]);
   const cursor = typeof rawCursor === 'string' ? rawCursor : undefined;
   const result = await listSlidesOrNotEnabled(ws, cursor);
@@ -40,7 +39,7 @@ export default async function SlidesHomePage({ params, searchParams }: Props) {
     );
   }
   const { canCreate, items, nextCursor } = result;
-  const href = slidesHref(locale, ws);
+  const href = slidesHref(ws);
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8">
       <OfficeItemList

@@ -17,7 +17,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { WikiPageTree } from '@tuturuuu/ui/wiki/wiki-page-tree';
 import { isWithinWikiPath } from '@tuturuuu/wiki-core/source';
 import { useRouter } from '@/i18n/routing';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { wikiHref } from '../_lib/routes';
 import { WikiMoveDialog } from './wiki-move-dialog';
@@ -51,7 +51,7 @@ export function WikiSpaceTree({
   const t = useTranslations('wiki.tree');
   const router = useRouter();
   const href = wikiHref(ws);
-  const spaceHref = withAppBase(`/${useLocale()}${href.space(spaceSlug)}`);
+  const spaceHref = withAppBase(href.space(spaceSlug));
   const client = wikiClient(wsId);
   const [moving, setMoving] = useState<WikiTreePage | null>(null);
   const [archiving, setArchiving] = useState<WikiTreePage | null>(null);

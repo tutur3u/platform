@@ -13,7 +13,7 @@ import { SlidesItemPresenter } from '@tuturuuu/ui/office/workspace/slides-item-p
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { loadSlidesItem } from '../../_lib/context';
 import { initialSlideIndex, slidesHref } from '../../_lib/routes';
 
@@ -29,10 +29,9 @@ export default async function SlidesPresentPage({
   searchParams,
 }: Props) {
   await connection();
-  const [{ wsId: ws, itemId }, { slide }, locale] = await Promise.all([
+  const [{ wsId: ws, itemId }, { slide }] = await Promise.all([
     params,
     searchParams,
-    getLocale(),
   ]);
   const [{ item, access }, t] = await Promise.all([
     loadSlidesItem(ws, itemId),
@@ -43,7 +42,7 @@ export default async function SlidesPresentPage({
     : null;
   const slides = source === null ? null : parseMarkdownDeck(source);
   const readOnly = !access.canEdit || !isSavableRevision(item.revision);
-  const editorHref = slidesHref(locale, ws).item(item.id);
+  const editorHref = slidesHref(ws).item(item.id);
 
   return (
     <div className="flex min-h-dvh flex-col px-4 py-4 md:px-6">

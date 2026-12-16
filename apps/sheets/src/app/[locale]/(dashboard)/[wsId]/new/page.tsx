@@ -2,7 +2,7 @@ import { OfficeNewItemForm } from '@tuturuuu/ui/office/workspace/office-new-item
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { loadSheetsWorkspace } from '../_lib/context';
 import { sheetsHref } from '../_lib/routes';
 
@@ -14,7 +14,7 @@ export default async function NewSheetsPage({
   params: Promise<{ wsId: string }>;
 }) {
   await connection();
-  const [{ wsId: ws }, locale] = await Promise.all([params, getLocale()]);
+  const { wsId: ws } = await params;
   const [{ wsId, canCreate }, t] = await Promise.all([
     loadSheetsWorkspace(ws),
     getTranslations('office-workspace.sheet'),
@@ -26,7 +26,7 @@ export default async function NewSheetsPage({
       <OfficeNewItemForm
         wsId={wsId}
         kind="sheet"
-        itemHrefBase={sheetsHref(locale, ws).base}
+        itemHrefBase={sheetsHref(ws).base}
       />
     </div>
   );

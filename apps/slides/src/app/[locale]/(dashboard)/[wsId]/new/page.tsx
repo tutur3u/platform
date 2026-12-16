@@ -2,7 +2,7 @@ import { OfficeNewItemForm } from '@tuturuuu/ui/office/workspace/office-new-item
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { loadSlidesWorkspace } from '../_lib/context';
 import { slidesHref } from '../_lib/routes';
 
@@ -14,7 +14,7 @@ export default async function NewSlidesPage({
   params: Promise<{ wsId: string }>;
 }) {
   await connection();
-  const [{ wsId: ws }, locale] = await Promise.all([params, getLocale()]);
+  const { wsId: ws } = await params;
   const [{ wsId, canCreate }, t] = await Promise.all([
     loadSlidesWorkspace(ws),
     getTranslations('office-workspace.slides'),
@@ -26,7 +26,7 @@ export default async function NewSlidesPage({
       <OfficeNewItemForm
         wsId={wsId}
         kind="slides"
-        itemHrefBase={slidesHref(locale, ws).base}
+        itemHrefBase={slidesHref(ws).base}
       />
     </div>
   );

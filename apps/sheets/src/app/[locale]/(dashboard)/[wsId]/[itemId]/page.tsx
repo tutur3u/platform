@@ -10,7 +10,7 @@ import { OfficeItemHeader } from '@tuturuuu/ui/office/workspace/office-item-head
 import { SheetsItemEditor } from '@tuturuuu/ui/office/workspace/sheets-item-editor';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { getLocale, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { loadSheetsItem } from '../_lib/context';
 import { sheetsHref } from '../_lib/routes';
 
@@ -22,10 +22,7 @@ interface Props {
 
 export default async function SheetsItemPage({ params }: Props) {
   await connection();
-  const [{ wsId: ws, itemId }, locale] = await Promise.all([
-    params,
-    getLocale(),
-  ]);
+  const { wsId: ws, itemId } = await params;
   const [{ wsId, item, access }, t] = await Promise.all([
     loadSheetsItem(ws, itemId),
     getTranslations('office-workspace.sheets_editor'),
@@ -53,7 +50,7 @@ export default async function SheetsItemPage({ params }: Props) {
           revision={item.revision}
           initialValue={workbook}
           readOnly={readOnly}
-          latestHref={withAppBase(sheetsHref(locale, ws).item(item.id))}
+          latestHref={withAppBase(sheetsHref(ws).item(item.id))}
         />
       )}
     </div>

@@ -19,7 +19,7 @@ import {
   wikiTableOfContents,
 } from '@tuturuuu/wiki-core/source';
 import { Link } from '@/i18n/routing';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getFormatter, getTranslations } from 'next-intl/server';
 import { Fragment } from 'react';
 import type { WikiBacklinkGroup } from '../_lib/backlinks';
 import type { WikiSpaceContext } from '../_lib/context';
@@ -54,7 +54,7 @@ export async function WikiPageReader({
   const t = await getTranslations('wiki.reader');
   const format = await getFormatter();
   const href = wikiHref(ws);
-  const contentBase = withAppBase(`/${await getLocale()}${href.base}`);
+  const contentBase = withAppBase(href.base);
   const crumbs = wikiBreadcrumbs(ctx.pages, page.path).slice(0, -1);
   const headings = wikiTableOfContents(page.body_md);
   const assetPrefix = wikiAssetPathPrefix(ctx.wsId, ctx.space.slug);

@@ -19,7 +19,7 @@ import {
 } from '@tuturuuu/wiki-core/source';
 import { Link } from '@/i18n/routing';
 import { useRouter } from '@/i18n/routing';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { type FormEvent, useEffect, useState } from 'react';
 import { wikiHref } from '../_lib/routes';
 import { useWikiPageSave } from './use-wiki-page-save';
@@ -52,7 +52,7 @@ export function WikiPageEditor({
   const t = useTranslations('wiki.page_editor');
   const router = useRouter();
   const href = wikiHref(ws);
-  const contentBase = withAppBase(`/${useLocale()}${href.base}`);
+  const contentBase = withAppBase(href.base);
   const [title, setTitle] = useState(initial?.title ?? '');
   const [body, setBody] = useState(initial?.body ?? '');
   const [message, setMessage] = useState('');

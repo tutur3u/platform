@@ -9,7 +9,8 @@ import {
   useRouter as useRawRouter,
 } from '../next/navigation';
 
-import { localize } from './satellite-locales';
+import { withAppBase } from '../start/base-path';
+import { localize, localizedPath, unprefixedPath } from './satellite-locales';
 
 // Client-only navigation for `@tuturuuu/satellite/i18n`. Locale data lives in
 // `satellite-locales`; bridged apps import through `satellite-i18n`.
@@ -24,35 +25,55 @@ export {
 export function LocalizedLink({
   href,
   locale,
+  replace,
+  scroll,
+  prefetch,
   ...props
 }: ComponentProps<typeof Link>) {
   const currentLocale = useLocale();
+  const target =
+    typeof href === 'string'
+      ? localizedPath(
+          href,
+          typeof locale === 'string' ? locale : currentLocale,
+          currentLocale
+        )
+      : null;
+  // The proxy switches the locale cookie only for a document request.
+  if (target?.switchesLocale)
+    return <a {...props} href={withAppBase(target.path)} />;
   return (
     <Link
       {...props}
-      href={
-        typeof href === 'string'
-          ? localize(href, typeof locale === 'string' ? locale : currentLocale)
-          : href
-      }
+      href={target?.path ?? href}
+      prefetch={prefetch}
+      replace={replace}
+      scroll={scroll}
     />
   );
 }
 
 export { LocalizedLink as Link };
 export function usePathname() {
-  return useRawPathname().replace(/^\/(?:en|vi)(?=\/|$)/u, '') || '/';
+  return unprefixedPath(useRawPathname());
 }
+type NavigateOptions = { locale?: string; scroll?: boolean };
 export function useRouter() {
   const router = useRawRouter();
   const locale = useLocale();
-  return {
-    ...router,
-    push: (href: string, options?: { locale?: string; scroll?: boolean }) =>
-      router.push(localize(href, options?.locale ?? locale), options),
-    replace: (href: string, options?: { locale?: string; scroll?: boolean }) =>
-      router.replace(localize(href, options?.locale ?? locale), options),
-  };
+  const navigate =
+    (method: 'push' | 'replace') =>
+    (href: string, options?: NavigateOptions) => {
+      const target = localizedPath(href, options?.locale ?? locale, locale);
+      if (target?.switchesLocale) {
+        const url = withAppBase(target.path);
+        if (method === 'push') window.location.assign(url);
+        else window.location.replace(url);
+        return;
+      }
+      router[method](target?.path ?? href, options);
+    };
+  return { ...router, push: navigate('push'), replace: navigate('replace') };
 }
 export function redirect({
   href,
