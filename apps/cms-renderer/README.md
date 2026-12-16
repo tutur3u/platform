@@ -2,7 +2,17 @@
 
 TanStack Start + Void + Vite+ Worker. The synthetic first-site fixture is never a production fallback. Unknown hosts, missing published pointers and unsupported schemas fail closed.
 
-Rex builds locally from the exact reviewed PR head and deploys the emitted `dist/server/wrangler.json`. CI runs afterwards and is not on the deployment path. This lane never deploys. Configure `CMS_DELIVERY_ORIGIN` as the HTTPS origin of the current live external-projects delivery API. The adapter calls `/api/v1/workspaces/{workspaceId}/external-projects/delivery` without preview or authentication parameters. It accepts `publishedPageVersion` with either the service-read `data` snapshot or the Rust `blocks` snapshot and maps both to the shared versioned block contract. An absent binding returns 409; missing snapshots return 404. The live HTTP owner must attach the service-role published-only read from the data contract; the pre-extension live response has no snapshots. Mutable legacy blocks never substitute for a published snapshot.
+## Production host model
+
+`apps/cms-renderer` deploys as the dedicated tenant Worker `tuturuuu-cms-renderer` (`VITE_CMS_RENDERER_NATIVE_PROFILE=production`; default staging profile is `tuturuuu-cms-renderer-staging`). It stays off `tuturuuu.com` entirely so public tenant sites never share the first-party root session origin.
+
+- **Tenant custom domains:** Verified tenant hostnames are attached by the release operator after ownership proof and mapped in `CMS_SITES`. No routes are checked into `void.config.ts`; `workers_dev` and `preview_urls` remain `false`. Responses include `Strict-Transport-Security: max-age=63072000` (without `includeSubDomains`), so only HTTPS-ready custom hostnames should be admitted.
+- **Operational build-info host:** `cms-renderer.tuturuuu.com` serves `GET`/`HEAD`/`OPTIONS /api/build-info` only and answers `404` on every other path without consulting `CMS_SITES`, delivery, cache, `ASSETS`, or `/__cms/purge`. `cms-renderer.tuturuuu.com`, `tuturuuu.com`, `*.tuturuuu.com`, `tutur3u.com`, and `*.tutur3u.com` are rejected if present in `CMS_SITES` (fail closed `503`). Tenant hosts never reach build-info behavior, and `/__cms/purge` remains strictly host-keyed on admitted tenant domains.
+- **Follow-up:** Evaluate consolidating `apps/cms-renderer` with `apps/workspace-domains` (both render `@tuturuuu/cms-blocks` on tenant domains; keep separate until a dedicated consolidation plan is approved).
+
+## Delivery, caching, and purge
+
+Configure `CMS_DELIVERY_ORIGIN` as the HTTPS origin of the current live external-projects delivery API. The adapter calls `/api/v1/workspaces/{workspaceId}/external-projects/delivery` without preview or authentication parameters. It accepts `publishedPageVersion` with either the service-read `data` snapshot or the Rust `blocks` snapshot and maps both to the shared versioned block contract. An absent binding returns 409; missing snapshots return 404. The live HTTP owner must attach the service-role published-only read from the data contract; the pre-extension live response has no snapshots. Mutable legacy blocks never substitute for a published snapshot.
 
 Configure `CMS_SITES` as a hostname-keyed JSON object. Each site supplies `id`, `workspaceId`, `defaultLocale` and optional `tokens` (`foreground`/`background` hex colors and `font`: serif, sans-serif or monospace). Domain admission belongs to the deployment owner; this is not a self-service domain verification API. Do not route a domain before its ownership is verified.
 

@@ -1,5 +1,8 @@
+import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import { describe, expect, it } from 'vitest';
+import { cmsRendererDeploymentProfile } from '../cloudflare/deployment-profile';
 import fixture from '../fixtures/first-site.json';
+import { CMS_RENDERER_OPS_HOST, type CmsRendererBuildInfo } from './build-info';
 import { assertProductionMode } from './production-mode';
 import { cacheRequest, type Environment, serve } from './worker';
 
@@ -392,5 +395,284 @@ describe('tenant published renderer', () => {
         cacheRequest({ ...input, ...variant }).url
       );
     }
+  });
+});
+
+describe('operational host split and tenant isolation', () => {
+  const buildInfo: CmsRendererBuildInfo = {
+    appName: 'cms-renderer',
+    commitHash: 'a'.repeat(40),
+    shortCommitHash: 'aaaaaaa',
+    builtAt: '2026-12-16T10:00:00.000Z',
+    environment: 'production',
+    refName: 'main',
+  };
+
+  function call(
+    url: string,
+    init?: RequestInit,
+    env: Environment = environment
+  ) {
+    let deliveryCalls = 0;
+    let renderCalls = 0;
+    let cacheCalls = 0;
+    let assetCalls = 0;
+    const responsePromise = serve(
+      new Request(url, init),
+      {
+        ...env,
+        ASSETS: {
+          fetch: async () => {
+            assetCalls += 1;
+            return new Response('asset');
+          },
+        },
+      },
+      {
+        buildInfo,
+        cache: {
+          match: async () => {
+            cacheCalls += 1;
+            return undefined;
+          },
+          put: async () => {
+            cacheCalls += 1;
+          },
+          delete: async () => {
+            cacheCalls += 1;
+            return false;
+          },
+        },
+        fetch: async () => {
+          deliveryCalls += 1;
+          return new Response(null, { status: 404 });
+        },
+        render: async () => {
+          renderCalls += 1;
+          return new Response('<html>tenant</html>', {
+            headers: { 'Content-Type': 'text/html' },
+          });
+        },
+      }
+    );
+    return responsePromise.then((response) => ({
+      response,
+      counts: { deliveryCalls, renderCalls, cacheCalls, assetCalls },
+    }));
+  }
+
+  it('selects staging and production Worker names and rejects unknown profiles', () => {
+    expect(cmsRendererDeploymentProfile()).toEqual({
+      profile: 'staging',
+      name: 'tuturuuu-cms-renderer-staging',
+    });
+    expect(cmsRendererDeploymentProfile('production')).toEqual({
+      profile: 'production',
+      name: 'tuturuuu-cms-renderer',
+    });
+    expect(() => cmsRendererDeploymentProfile('preview')).toThrow(
+      'Unknown CMS renderer native profile'
+    );
+  });
+
+  it('serves /api/build-info only on cms-renderer.tuturuuu.com without touching tenant state', async () => {
+    for (const host of [
+      CMS_RENDERER_OPS_HOST,
+      CMS_RENDERER_OPS_HOST.toUpperCase(),
+    ]) {
+      const { response, counts } = await call(
+        `https://${host}/api/build-info`,
+        undefined,
+        { CMS_SITES: 'not-json' }
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe(
+        'application/json; charset=utf-8'
+      );
+      expect(response.headers.get('cache-control')).toBe('no-store, max-age=0');
+      expect(response.headers.get('x-robots-tag')).toBe(
+        'noindex, nofollow, nosnippet'
+      );
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(await response.json()).toEqual(buildInfo);
+      expect(counts).toEqual({
+        deliveryCalls: 0,
+        renderCalls: 0,
+        cacheCalls: 0,
+        assetCalls: 0,
+      });
+    }
+
+    const head = await call(
+      `https://${CMS_RENDERER_OPS_HOST}/api/build-info`,
+      { method: 'HEAD' },
+      {}
+    );
+    expect(head.response.status).toBe(200);
+    expect(head.response.body).toBeNull();
+
+    const options = await call(
+      `https://${CMS_RENDERER_OPS_HOST}/api/build-info`,
+      { method: 'OPTIONS' },
+      {}
+    );
+    expect(options.response.status).toBe(204);
+    expect(options.response.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+
+    const post = await call(
+      `https://${CMS_RENDERER_OPS_HOST}/api/build-info`,
+      { method: 'POST' },
+      {}
+    );
+    expect(post.response.status).toBe(405);
+    expect(post.response.headers.get('allow')).toBe('GET, HEAD, OPTIONS');
+  });
+
+  it('returns 404 on every other path on the operational host and never renders tenant pages or runs purge', async () => {
+    const poisonedEnv: Environment = {
+      ...environment,
+      CMS_SITES: JSON.stringify({
+        [CMS_RENDERER_OPS_HOST]: {
+          id: 'site-one',
+          workspaceId: '00000000-0000-4000-8000-000000000001',
+          defaultLocale: 'en',
+        },
+      }),
+    };
+    const cases: [string, RequestInit?][] = [
+      ['/'],
+      ['/en'],
+      ['/home'],
+      ['/api/build-info/'],
+      ['/api/build-info/extra'],
+      ['/%61pi/build-info'],
+      ['/assets/app.js'],
+      ['/__cms/cache'],
+      ['/__cms/purge'],
+      [
+        '/__cms/purge',
+        {
+          method: 'POST',
+          body: JSON.stringify({ scope: 'workspace' }),
+          headers: {
+            authorization: `Bearer ${'a'.repeat(64)}`,
+            'content-type': 'application/json',
+          },
+        },
+      ],
+    ];
+    for (const [path, init] of cases) {
+      const { response, counts } = await call(
+        `https://${CMS_RENDERER_OPS_HOST}${path}`,
+        init,
+        poisonedEnv
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('x-robots-tag')).toBe(
+        'noindex, nofollow, nosnippet'
+      );
+      expect(counts).toEqual({
+        deliveryCalls: 0,
+        renderCalls: 0,
+        cacheCalls: 0,
+        assetCalls: 0,
+      });
+    }
+  });
+
+  it('never serves build-info behavior on a tenant host', async () => {
+    const { response, counts } = await call(
+      'https://first.invalid/api/build-info'
+    );
+    expect(response.status).toBe(404);
+    expect(response.headers.get('content-type') ?? '').not.toContain('json');
+    expect(await response.text()).not.toContain(buildInfo.commitHash);
+    expect(counts.deliveryCalls).toBe(1);
+    expect(counts.renderCalls).toBe(0);
+  });
+
+  it('rejects tuturuuu.com, trailing-dot ops host, and any CMS_SITES binding to reserved platform hosts', async () => {
+    for (const url of [
+      'https://tuturuuu.com/',
+      'https://tuturuuu.com/cms-renderer',
+      'https://tuturuuu.com/api/build-info',
+      'https://cms-renderer.tuturuuu.com./api/build-info',
+      'https://tenant.tuturuuu.com/',
+      'https://tenant.tutur3u.com/',
+    ]) {
+      const { response, counts } = await call(url);
+      expect(response.status).toBe(404);
+      expect(counts).toEqual({
+        deliveryCalls: 0,
+        renderCalls: 0,
+        cacheCalls: 0,
+        assetCalls: 0,
+      });
+    }
+
+    for (const reservedHost of [
+      CMS_RENDERER_OPS_HOST,
+      `${CMS_RENDERER_OPS_HOST}.`,
+      'CMS-RENDERER.TUTURUUU.COM',
+      'tuturuuu.com',
+      'sub.tuturuuu.com',
+      'tutur3u.com',
+      'sub.tutur3u.com',
+    ]) {
+      const { response, counts } = await call(
+        'https://first.invalid/',
+        undefined,
+        {
+          ...environment,
+          CMS_SITES: JSON.stringify({
+            'first.invalid': {
+              id: 'site-one',
+              workspaceId: '00000000-0000-4000-8000-000000000001',
+              defaultLocale: 'vi',
+            },
+            [reservedHost]: {
+              id: 'site-two',
+              workspaceId: '00000000-0000-4000-8000-000000000002',
+              defaultLocale: 'en',
+            },
+          }),
+        }
+      );
+      expect(response.status).toBe(503);
+      expect(counts.deliveryCalls).toBe(0);
+      expect(counts.renderCalls).toBe(0);
+    }
+  });
+
+  it('applies HSTS via withHstsResponsePolicy on both 200 build-info and 404 operational paths', async () => {
+    const wrapped = withHstsResponsePolicy(serve);
+    const deps = {
+      buildInfo,
+      cache: {
+        match: async () => undefined,
+        put: async () => {},
+        delete: async () => false,
+      },
+      fetch: async () => new Response(null, { status: 404 }),
+      render: async () => new Response('<html></html>'),
+    };
+    const ok = await wrapped(
+      new Request(`https://${CMS_RENDERER_OPS_HOST}/api/build-info`),
+      {},
+      deps
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000'
+    );
+    const missing = await wrapped(
+      new Request(`https://${CMS_RENDERER_OPS_HOST}/`),
+      {},
+      deps
+    );
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000'
+    );
   });
 });

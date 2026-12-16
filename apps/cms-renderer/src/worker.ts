@@ -3,6 +3,13 @@ import type { parseCmsPageVersion } from '@tuturuuu/cms-blocks/schema';
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { z } from 'zod';
 import bridgeConfig from '../start-bridge.config';
+import {
+  CMS_RENDERER_OPS_HOST,
+  type CmsRendererBuildInfo,
+  defaultBuildInfo,
+  handleOperationalHost,
+  isReservedNonTenantHost,
+} from './build-info';
 import { cacheRequest } from './cache-key';
 import { isCacheableHtml, isCacheableRequest } from './html-cache';
 import { loadPublishedPage } from './live-delivery';
@@ -54,6 +61,7 @@ type Dependencies = {
   fetch: typeof fetch;
   cache: Pick<Cache, 'match' | 'put' | 'delete'>;
   render: (request: Request, page: PublishedPage) => Promise<Response>;
+  buildInfo?: CmsRendererBuildInfo;
 };
 
 export async function serve(
@@ -62,17 +70,29 @@ export async function serve(
   deps: Dependencies
 ): Promise<Response> {
   const url = new URL(request.url);
+  const host = url.hostname.toLowerCase();
+  // Operational host serves /api/build-info only and never touches tenant state.
+  if (host === CMS_RENDERER_OPS_HOST) {
+    return handleOperationalHost(
+      request,
+      url,
+      deps.buildInfo ?? defaultBuildInfo()
+    );
+  }
   const fail = (status: number) =>
     new Response(status === 404 ? 'Page not found' : 'Site unavailable', {
       status,
       headers: { 'Cache-Control': 'no-store' },
     });
+  if (isReservedNonTenantHost(host)) return fail(404);
   let sites: z.infer<typeof sitesSchema>;
   try {
     sites = sitesSchema.parse(JSON.parse(env.CMS_SITES ?? '{}'));
   } catch {
     return fail(503);
   }
+  if (Object.keys(sites).some((siteHost) => isReservedNonTenantHost(siteHost)))
+    return fail(503);
   if (
     !resolveAppBase(url, {
       ...bridgeConfig.mounts,
@@ -81,9 +101,8 @@ export async function serve(
     })
   )
     return fail(404);
-  const site = sites[url.hostname.toLowerCase()];
-  if (!Object.hasOwn(sites, url.hostname.toLowerCase()) || !site)
-    return fail(404);
+  const site = sites[host];
+  if (!Object.hasOwn(sites, host) || !site) return fail(404);
   if (url.pathname.startsWith('/__cms/cache')) return fail(404);
   if (url.pathname === '/__cms/purge')
     return purgePage({
