@@ -9,11 +9,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync as nodeExecFileSync } from 'node:child_process';
 import {
-  chmodSync,
+  closeSync,
+  fsyncSync,
   mkdtempSync,
+  openSync,
   rmSync,
-  statSync,
-  writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,25 +64,83 @@ function normalizeDeployKey(deployKey) {
   return `${normalized}\n`;
 }
 
-export function withTempSshMaterial(deployKey, fn) {
+function writeAllSync(fd, buffer, position = 0) {
+  let written = 0;
+  while (written < buffer.length) {
+    const n = writeSync(
+      fd,
+      buffer,
+      written,
+      buffer.length - written,
+      position + written
+    );
+    if (n <= 0) {
+      throw new Error('SSH_TEMP_FILE_SHORT_WRITE');
+    }
+    written += n;
+  }
+}
+
+function writeExclusiveFile(filePath, content, { keepFd = false } = {}) {
+  const bytes = Buffer.from(content, 'utf8');
+  let fd;
+  try {
+    fd = openSync(filePath, 'wx', 0o600);
+  } catch (error) {
+    if (error?.code === 'EEXIST') {
+      throw new Error(`SSH_TEMP_FILE_EXISTS:${filePath}`, { cause: error });
+    }
+    throw error;
+  }
+  try {
+    writeAllSync(fd, bytes, 0);
+    fsyncSync(fd);
+  } catch (error) {
+    try {
+      closeSync(fd);
+    } catch {
+      // Best-effort close on write failure.
+    }
+    throw error;
+  }
+  if (!keepFd) {
+    closeSync(fd);
+    return { fd: null, byteLength: bytes.length };
+  }
+  return { fd, byteLength: bytes.length };
+}
+
+export function withTempSshMaterial(
+  deployKey,
+  fn,
+  { mkdtemp = mkdtempSync } = {}
+) {
   const keyText = normalizeDeployKey(deployKey);
-  const dir = mkdtempSync(join(tmpdir(), 'mf-ssh-'));
-  chmodSync(dir, 0o700);
+  const dir = mkdtemp(join(tmpdir(), 'mf-ssh-'));
   const keyFile = join(dir, 'id_key');
   const knownHostsFile = join(dir, 'known_hosts');
   assert.match(dir, SAFE_TEMP_PATH_RE, 'Unsafe temporary SSH directory path');
+  let keyHandle = null;
   try {
-    writeFileSync(keyFile, keyText, { mode: 0o600 });
-    writeFileSync(knownHostsFile, `${GITHUB_SSH_HOST_KEYS.join('\n')}\n`, {
-      mode: 0o600,
+    keyHandle = writeExclusiveFile(keyFile, keyText, { keepFd: true });
+    writeExclusiveFile(knownHostsFile, `${GITHUB_SSH_HOST_KEYS.join('\n')}\n`, {
+      keepFd: false,
     });
     return fn({ dir, keyFile, knownHostsFile });
   } finally {
-    try {
-      const size = statSync(keyFile).size;
-      writeFileSync(keyFile, Buffer.alloc(size), { mode: 0o600 });
-    } catch {
-      // Best-effort overwrite before unlink.
+    if (keyHandle !== null) {
+      try {
+        writeAllSync(keyHandle.fd, Buffer.alloc(keyHandle.byteLength), 0);
+        fsyncSync(keyHandle.fd);
+      } catch {
+        // Best-effort overwrite before close and unlink.
+      } finally {
+        try {
+          closeSync(keyHandle.fd);
+        } catch {
+          // Best-effort close before unlink.
+        }
+      }
     }
     rmSync(dir, { recursive: true, force: true });
   }
