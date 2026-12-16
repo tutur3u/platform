@@ -58,6 +58,29 @@ commit `.e2e/cache`, and let CI replay it. The setup, fixture identity rules,
 and agent MCP workflow are in the
 [Agentic E2E Framework](/build/development-tools/e2e-framework) guide.
 
+## Playwright hygiene
+
+`scripts/e2e/hygiene.mjs` runs in the root script suite (`bun test:scripts`)
+and enforces two rules for every active `apps/*/e2e*` directory.
+
+- **Time-boxed quarantine.** Add `@quarantine` to the end of a test title only
+  together with an entry in `scripts/e2e/quarantine.json`. The entry must
+  carry an owner, a `GH-` backlog task, a reason, and an `expires` date at
+  most seven days after `added`. After the expiry date, `node
+  scripts/e2e/hygiene.mjs` fails until the test is fixed or the entry is
+  renewed with new evidence on its task. The Web E2E report-only runner runs
+  that check before it provisions anything. The root script suite checks only
+  the shape of each entry and never reads the clock, so a date never blocks an
+  unrelated push. Every `@quarantine` in the file counts against the registry:
+  in a title, in a `tag` option (Playwright's `--grep-invert` excludes both),
+  or in any other text. The report-only runners exclude `@quarantine`.
+- **No sleeps as synchronisation.** `waitForTimeout`, timers (`setTimeout`,
+  `node:timers/promises`) and `networkidle` waits are counted per file against
+  the shrink-only `scripts/e2e/sync-baseline.json`. New waits fail. When you
+  remove one, lower the baseline in the same commit. Wait for a visible state
+  with a web-first assertion such as `expect(locator).toBeVisible()`, or poll
+  with `expect.poll()`.
+
 ## Deleting a test
 
 Every deleted test needs one of the following in its commit message:

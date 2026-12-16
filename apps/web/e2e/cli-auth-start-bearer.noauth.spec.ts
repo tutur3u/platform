@@ -48,18 +48,33 @@ test.describe('CLI auth start bearer isolation', () => {
     request,
   }) => {
     const accessToken = await createSupabaseAccessToken(request);
+    const path = '/api/cli/auth/start?state=e2e-bearer-only&mode=copy';
 
-    const response = await request.get(
-      '/api/cli/auth/start?state=e2e-bearer-only&mode=copy',
-      {
-        failOnStatusCode: false,
-        headers: {
-          accept: 'application/json',
-          authorization: `Bearer ${accessToken}`,
-        },
-        maxRedirects: 0,
-      }
-    );
+    // Requests without top-level navigation Fetch Metadata are refused
+    // before any session lookup.
+    const scripted = await request.get(path, {
+      failOnStatusCode: false,
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${accessToken}`,
+      },
+      maxRedirects: 0,
+    });
+    expect(scripted.status()).toBe(403);
+    expect(await scripted.text()).not.toContain('cli-token');
+
+    // A navigation that carries only a bearer token has no cookie session,
+    // so it is sent to sign in instead of receiving a CLI copy token.
+    const response = await request.get(path, {
+      failOnStatusCode: false,
+      headers: {
+        accept: 'text/html',
+        authorization: `Bearer ${accessToken}`,
+        'sec-fetch-dest': 'document',
+        'sec-fetch-mode': 'navigate',
+      },
+      maxRedirects: 0,
+    });
 
     expect(response.status()).toBe(307);
     expect(response.headers().location).toContain('/login');

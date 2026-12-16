@@ -299,6 +299,12 @@ async function main() {
     if ((mode === 'nightly') !== (p.env.GITHUB_EVENT_NAME === 'schedule')) {
       throw new Error('Only the scheduled event admits the full suite');
     }
+    // Expired quarantine entries stop the run before any provisioning.
+    phase = 'quarantine hygiene';
+    execFileSync(process.execPath, ['scripts/e2e/hygiene.mjs'], {
+      cwd: p.root,
+      stdio: 'inherit',
+    });
     phase = 'host claim';
     claim(p);
     Object.assign(process.env, p.env);
@@ -338,6 +344,13 @@ async function main() {
       throw runError;
     }
   } catch (error) {
+    if (phase === 'quarantine hygiene') {
+      // The nightly step continues on error; the annotation keeps an
+      // expired quarantine visible on the run summary.
+      console.log(
+        '::error title=E2E quarantine hygiene::Expired or unregistered @quarantine entries; see scripts/e2e/quarantine.json.'
+      );
+    }
     console.error(
       phase === 'admission' && error?.message === ADMISSION_ERROR
         ? ADMISSION_ERROR

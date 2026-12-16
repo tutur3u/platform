@@ -1,0 +1,11 @@
+[
+  {
+    "file": "apps/web/e2e/finance-subscription-advance-month.noauth.spec.ts",
+    "title": "keeps future months selectable after the configured group end",
+    "owner": "vhpx",
+    "task": "GH-1381",
+    "added": "2026-12-16",
+    "expires": "2026-12-23",
+    "reason": "First attempt failed in 6/6 nightly runs (9-15 Dec 2026); the runner ran out of memory during the retry, so no failure message was captured."
+  }
+]

@@ -131,10 +131,19 @@ test.describe('Cross-app return confirmation', () => {
         { waitUntil: 'domcontentloaded' }
       );
 
+      // A registered app without auto-continue gets the focused continue
+      // step; the full confirmation card carries the same two actions.
       await expect(
-        page.getByRole('button', { name: `Continue to ${appName}` })
+        page.getByText(/signed in on this browser/i).first()
       ).toBeVisible();
-      await expect(page.getByText('Signed in as')).toBeVisible();
+      // The header names the registered app from the server-side registry.
+      await expect(page.getByText(appName).first()).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /^continue as /i })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: /use another account/i })
+      ).toBeVisible();
       const currentUrl = new URL(page.url());
       expect(currentUrl.pathname).toBe(LOGIN_PATH);
       expect(currentUrl.searchParams.get('returnUrl')).toBe(returnUrl);

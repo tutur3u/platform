@@ -90,7 +90,7 @@ test.describe('Authentication (unauthenticated)', () => {
     await expect(emailInput).toBeVisible({ timeout: 30_000 });
 
     await expect(
-      page.getByRole('button', { name: /continue with passkey/i })
+      page.getByRole('button', { name: /use a passkey/i })
     ).toBeVisible({ timeout: 10_000 });
     await expect(
       page.getByRole('button', { name: /continue with google/i })
@@ -127,7 +127,7 @@ test.describe('Authentication (unauthenticated)', () => {
     await expect(emailInput).toBeVisible({ timeout: 30_000 });
 
     await expect(
-      page.getByRole('heading', { name: /welcome back/i })
+      page.getByRole('heading', { name: /welcome to tuturuuu/i })
     ).toBeVisible({ timeout: 10_000 });
   });
 
@@ -159,7 +159,7 @@ test.describe('Authentication (unauthenticated)', () => {
       .toBe('undefined:undefined');
 
     const passkeyButton = page.getByRole('button', {
-      name: /continue with passkey/i,
+      name: /use a passkey/i,
     });
     await expect(passkeyButton).toBeVisible({ timeout: 30_000 });
 
@@ -325,7 +325,7 @@ test.describe('Authentication (unauthenticated)', () => {
       expect(codeRequests).toBe(0);
 
       const useCode = page.getByRole('button', {
-        name: /use email code instead/i,
+        name: /email me a code instead/i,
       });
       await expect(useCode).toBeEnabled();
       await useCode.click();
@@ -335,10 +335,12 @@ test.describe('Authentication (unauthenticated)', () => {
       await expect(passwordInput).toBeVisible();
       expect(codeRequests).toBe(1);
 
-      await page.getByRole('button', { name: /^back$/i }).click();
+      await page
+        .getByRole('button', { name: /other sign-in methods/i })
+        .click();
       await expect(emailInput).toBeVisible();
       await expect(
-        page.getByRole('button', { name: /continue with passkey/i })
+        page.getByRole('button', { name: /use a passkey/i })
       ).toBeEnabled();
       await expect(
         page.getByRole('button', { name: /continue with google/i })

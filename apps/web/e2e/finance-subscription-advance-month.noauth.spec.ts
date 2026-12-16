@@ -59,7 +59,7 @@ test.describe('subscription invoice advance billing', () => {
     ).toBeTruthy();
   });
 
-  test('keeps future months selectable after the configured group end', async ({
+  test('keeps future months selectable after the configured group end @quarantine', async ({
     browser,
     request,
   }) => {

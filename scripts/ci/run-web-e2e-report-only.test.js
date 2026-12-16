@@ -316,3 +316,14 @@ test('blocking smoke gate fails closed and isolates report-only smoke specs', (t
     'tasks-workspace-lifecycle.noauth.spec.ts',
   ]);
 });
+
+test('quarantine hygiene runs before the host is claimed', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, 'run-web-e2e-report-only.js'),
+    'utf8'
+  );
+  const hygiene = source.indexOf("['scripts/e2e/hygiene.mjs']");
+  const claimCall = source.indexOf('    claim(p);');
+  assert.ok(hygiene > 0, 'the runner calls scripts/e2e/hygiene.mjs');
+  assert.ok(hygiene < claimCall, 'hygiene runs before the host claim');
+});
