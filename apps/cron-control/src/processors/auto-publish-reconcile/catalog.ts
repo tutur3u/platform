@@ -41,6 +41,22 @@ export const RECONCILE_WORKERS: readonly {
     script: 'tuturuuu-lms',
     buildInfo: 'https://tuturuuu.com/lms/api/build-info',
   },
+  {
+    script: 'tuturuuu-infrastructure',
+    buildInfo: 'https://tuturuuu.com/admin/api/build-info',
+  },
+  {
+    script: 'tuturuuu-ai',
+    buildInfo: 'https://ai.tuturuuu.com/api/build-info',
+  },
+  {
+    script: 'tuturuuu-git',
+    buildInfo: 'https://git.tuturuuu.com/api/build-info',
+  },
+  {
+    script: 'tuturuuu-contacts',
+    buildInfo: 'https://tuturuuu.com/contacts/api/build-info',
+  },
 ]);
 
 /** Hard ceilings for one run. */
