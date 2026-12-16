@@ -1,5 +1,5 @@
-// supabase-production.yaml follows main: the staging-verified main tip is the
-// only automatic production migration target.
+// supabase-production.yaml follows main: the automatic production migration
+// target is the staging-verified main commit while it is current on main.
 const { readStagingProof } = require('./fixtures/staging-proof-source.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +10,7 @@ const {
   repoRoot,
 } = require('./workflow-config-test-helpers.js');
 
-test('Supabase production migration follows the staging-verified main tip', () => {
+test('Supabase production migration follows a staging-verified main commit', () => {
   const workflow = fs.readFileSync(
     path.join(repoRoot, '.github', 'workflows', 'supabase-production.yaml'),
     'utf8'
@@ -33,7 +33,7 @@ test('Supabase production migration follows the staging-verified main tip', () =
   assert.match(evaluateJob, /--ref-name production/);
   assert.match(evaluateJob, /no database changes are pending/);
 
-  // Main source: the staging-verified commit, only while it is the main tip.
+  // Main source: the staging-verified commit, while it is current on main.
   assert.match(evaluateJob, /TRIGGER_WORKFLOW" = "Supabase Staging Migration"/);
   assert.match(
     evaluateJob,
@@ -41,11 +41,19 @@ test('Supabase production migration follows the staging-verified main tip', () =
   );
   assert.match(evaluateJob, /git\/ref\/heads\/main/);
   assert.doesNotMatch(evaluateJob, /git\/ref\/heads\/production/);
+  // A staging-verified ancestor of the tip stays eligible while the migrations
+  // tree is unchanged at the tip, so a busy main cannot starve production.
+  // production-migration-target.test.js runs these branches; this pins the
+  // ancestry direction (the tip must be ahead of the staged commit).
   assert.match(
     evaluateJob,
-    /"\$TRIGGER_SHA" != "\$CURRENT_SHA" \] \|\| \[ "\$TRIGGER_SHA" != "\$MAIN_TIP"/
+    /COMPARE_STATUS=\$\(gh api "repos\/\$REPOSITORY\/compare\/\$TRIGGER_SHA\.\.\.\$MAIN_TIP" --jq \.status\)/
   );
-  assert.match(evaluateJob, /no longer the main tip/);
+  assert.match(
+    evaluateJob,
+    /contents\/apps\/database\/supabase\?ref=\$1"[\s\S]*select\(\.type == "dir" and \.name == "migrations"\)/
+  );
+  assert.doesNotMatch(evaluateJob, /no longer the main tip/);
   assert.match(
     evaluateJob,
     /elif \[ "\$EVENT_NAME" = "workflow_run" \]; then[\s\S]*production-migration-sql-guard\.mjs[\s\S]*ELIGIBLE=main/
@@ -115,6 +123,23 @@ test('Supabase production migration follows the staging-verified main tip', () =
     'main re-proved after the grant and before the push lease check'
   );
   assert.equal(deployJob.indexOf(current, second + current.length), -1);
+  // The run's main tip may have advanced past the target, never the reverse.
+  assert.match(
+    deployJob,
+    /test "\$TARGET" = "\$GITHUB_SHA" \|\|\n\s+test "\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$TARGET\.\.\.\$GITHUB_SHA" --jq \.status\)" = ahead/
+  );
+  // A stale approval refuses once another run has moved the marker.
+  const fence = deployJob.indexOf(
+    '- name: Require the production migration base to be unchanged'
+  );
+  assert.ok(
+    begin < fence && fence < lease && lease < push,
+    'marker re-read under the granted lease, before the push lease check'
+  );
+  assert.match(
+    deployJob.slice(fence, push),
+    /resolve-changed-files\.ts --head-sha "\$TARGET_SHA" \\\n\s+--ref-name production --require-deployment-range[\s\S]*if \[ "\$CURRENT_BASE" != "\$BASE_SHA" \]; then[\s\S]*exit 1/
+  );
   assert.match(deployJob, /Record successful production migration marker/);
   assert.match(deployJob, /scripts\/ci\/record-deployment-marker\.ts/);
 });

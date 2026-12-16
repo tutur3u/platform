@@ -120,6 +120,17 @@ if (request.endsWith('/git/ref/heads/production')) {
   response = {object: {type: process.env.PRODUCTION_TYPE, sha}};
 } else if (request.endsWith('/git/ref/heads/main')) {
   response = {object: {type: process.env.MAIN_TYPE, sha: process.env.MAIN_SHA}};
+} else if (request.includes('/compare/')) {
+  if (process.env.FIXTURE_COMPARE_FAILURE === 'true') process.exit(1);
+  if (!request.endsWith('/compare/' + process.env.TRIGGER_SHA + '...' + process.env.MAIN_SHA)) process.exit(10);
+  response = {status: process.env.FIXTURE_COMPARE_STATUS};
+} else if (request.includes('/contents/apps/database/supabase?ref=')) {
+  const ref = request.slice(request.indexOf('?ref=') + 5);
+  if (process.env.FIXTURE_TREE_FAILURE === ref) process.exit(1);
+  const tree = ref === process.env.MAIN_SHA ? process.env.FIXTURE_TIP_TREE
+    : ref === process.env.TRIGGER_SHA ? process.env.FIXTURE_TRIGGER_TREE : null;
+  if (tree === null) process.exit(11);
+  response = [{type: 'dir', name: 'migrations', sha: tree}, {type: 'dir', name: 'tests', sha: 'e'.repeat(40)}];
 } else if (request.includes('/actions/workflows/')) {
   if (!request.includes('head_sha=' + sha)) process.exit(9);
   const staging = request.includes('supabase-staging');
@@ -192,6 +203,9 @@ process.stdout.write(projection < 0 ? json : execFileSync('jq',
     TRIGGER_CONCLUSION: 'success',
     TRIGGER_SHA: stagingSha,
     TRIGGER_WORKFLOW: 'Supabase Staging Migration',
+    FIXTURE_COMPARE_STATUS: 'ahead',
+    FIXTURE_TRIGGER_TREE: 'd'.repeat(40),
+    FIXTURE_TIP_TREE: 'd'.repeat(40),
     PRODUCTION_SHA: productionSha,
     PRODUCTION_TYPE: 'commit',
     DATABASE_AFFECTED: 'true',

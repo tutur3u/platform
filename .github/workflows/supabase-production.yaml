@@ -194,8 +194,10 @@ jobs:
             fi
           elif [ "$TRIGGER_WORKFLOW" = "Supabase Staging Migration" ]; then
             # Main-only release: production migrates the exact main commit whose
-            # staging migration just succeeded, and only while it is the main tip.
-            # A newer push runs its own staging migration and re-evaluates.
+            # staging migration just succeeded, while it is still current on main:
+            # the main tip, or an ancestor of the tip whose migrations directory
+            # is unchanged at the tip. Main moves faster than staging completes,
+            # so requiring the exact tip would starve production.
             if [ "$TRIGGER_BRANCH" != "main" ]; then
               echo "::notice::Skipping production migration because the staging migration trigger ran on '$TRIGGER_BRANCH' instead of main."
             elif [ "$TRIGGER_CONCLUSION" != "success" ]; then
@@ -207,12 +209,42 @@ jobs:
                 echo "::error::The main ref did not resolve to a commit."
                 exit 1
               fi
-              if [ "$TRIGGER_SHA" != "$CURRENT_SHA" ] || [ "$TRIGGER_SHA" != "$MAIN_TIP" ]; then
-                echo "::notice::Skipping production migration because staging-verified $TRIGGER_SHA is no longer the main tip ($MAIN_TIP); the newer commit's staging migration re-evaluates."
-              else
-                TARGET_SHA="$TRIGGER_SHA"
-                echo "Staging migration completed on the main tip. Checking production migration prerequisites for $TARGET_SHA..."
+              migrations_tree() {
+                gh api "repos/$REPOSITORY/contents/apps/database/supabase?ref=$1" \
+                  --jq '.[] | select(.type == "dir" and .name == "migrations") | .sha'
+              }
+              # Plain assignments, so a failed API read stops the step.
+              COMPARE_STATUS=tip
+              if [ "$TRIGGER_SHA" != "$MAIN_TIP" ]; then
+                COMPARE_STATUS=$(gh api "repos/$REPOSITORY/compare/$TRIGGER_SHA...$MAIN_TIP" --jq .status)
               fi
+              case "$COMPARE_STATUS" in
+                tip)
+                  TARGET_SHA="$TRIGGER_SHA"
+                  echo "Staging migration completed on the main tip. Checking production migration prerequisites for $TARGET_SHA..."
+                  ;;
+                behind | diverged)
+                  echo "::notice::Skipping production migration because main tip $MAIN_TIP does not descend from staging-verified $TRIGGER_SHA."
+                  ;;
+                ahead)
+                  TRIGGER_TREE=$(migrations_tree "$TRIGGER_SHA")
+                  TIP_TREE=$(migrations_tree "$MAIN_TIP")
+                  if ! [[ "$TRIGGER_TREE" =~ ^[0-9a-f]{40}$ && "$TIP_TREE" =~ ^[0-9a-f]{40}$ ]]; then
+                    echo "::error::Cannot read the migrations tree at $TRIGGER_SHA or $MAIN_TIP."
+                    exit 1
+                  fi
+                  if [ "$TRIGGER_TREE" != "$TIP_TREE" ]; then
+                    echo "::notice::Skipping production migration because migrations changed on main since staging-verified $TRIGGER_SHA (tip $MAIN_TIP); the newer commit's staging migration re-evaluates."
+                  else
+                    TARGET_SHA="$TRIGGER_SHA"
+                    echo "Staging-verified $TARGET_SHA is behind main tip $MAIN_TIP with an identical migrations tree. Checking production migration prerequisites..."
+                  fi
+                  ;;
+                *)
+                  echo "::error::Cannot compare staging-verified $TRIGGER_SHA with main tip $MAIN_TIP."
+                  exit 1
+                  ;;
+              esac
             fi
           else
             echo "::notice::Skipping production migration because the triggering workflow was '$TRIGGER_WORKFLOW'."
@@ -288,7 +320,7 @@ jobs:
           if [ "$DATABASE_AFFECTED" != "true" ]; then
             echo "::notice::Skipping production migration because no database changes are pending."
           elif [ "$EVENT_NAME" = "workflow_run" ]; then
-            # Main source: the staging-verified main tip. Its prerequisites are the
+            # Main source: the staging-verified main commit. Its prerequisites are the
             # exact-source staging marker and admissible pending SQL; publication
             # is then fenced by the environment reviewer and the coordinator.
             GUARD_OUTPUT="$RUNNER_TEMP/migration-sql-guard"
@@ -453,7 +485,7 @@ jobs:
     name: Migrate production database
     timeout-minutes: 85
     runs-on: [self-hosted, tuturuuu-protected]
-    # Writes only from a main workflow_run on the staging-verified main tip.
+    # Writes only from a main workflow_run on a staging-verified main commit.
     # The environment reviewer approves each run; the coordinator fences it.
     environment: supabase-production-migrations
     needs: [evaluate-prerequisites]
@@ -528,7 +560,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
-          test "$TARGET" = "$GITHUB_SHA"
+          # GITHUB_SHA is the main tip when this run started; the staging-verified
+          # target is that commit or one of its ancestors.
+          test "$TARGET" = "$GITHUB_SHA" ||
+            test "$(gh api "repos/$GITHUB_REPOSITORY/compare/$TARGET...$GITHUB_SHA" --jq .status)" = ahead
           test "$(git rev-parse HEAD)" = "$TARGET"
           test "$MODE" = enforce
           test "$ORIGIN" = https://deploy.tuturuuu.com
@@ -576,6 +611,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
         run: bash scripts/ci/production-migration-target-current.sh
+
+      - name: Require the production migration base to be unchanged
+        if: steps.migration_diff.outputs.has_migrations == 'true' && steps.coordinator.outputs.publish == 'true'
+        shell: bash
+        env:
+          BASE_SHA: ${{ needs.evaluate-prerequisites.outputs.base_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
+          WORKFLOW_NAME: supabase-production.yaml
+        run: |
+          set -euo pipefail
+          # Several staging-verified commits can share one pending set. Once one
+          # run applies it, the recorded marker moves; a later approval of an
+          # older evaluation must not push again or move the marker back. The
+          # lease granted above serializes marker writers, so a read here holds
+          # until this run's push.
+          CURRENT_BASE_OUTPUT="$RUNNER_TEMP/current-migration-base"
+          : > "$CURRENT_BASE_OUTPUT"
+          if ! GITHUB_OUTPUT="$CURRENT_BASE_OUTPUT" node --experimental-strip-types \
+            scripts/ci/resolve-changed-files.ts --head-sha "$TARGET_SHA" \
+            --ref-name production --require-deployment-range > /dev/null; then
+            echo "::error::Cannot re-read the production migration marker range for $TARGET_SHA. Do not replay."
+            exit 1
+          fi
+          CURRENT_BASE=$(sed -n 's/^base_sha=//p' "$CURRENT_BASE_OUTPUT")
+          if [ "$CURRENT_BASE" != "$BASE_SHA" ]; then
+            echo "::error::The production migration marker moved from $BASE_SHA to ${CURRENT_BASE:-none} after evaluation; another run applied this range. Do not replay."
+            exit 1
+          fi
 
       - name: Check the deployment coordinator lease
         if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'true'

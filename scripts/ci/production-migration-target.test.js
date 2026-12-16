@@ -28,15 +28,72 @@ test('staging completion on the main tip targets that exact commit', (t) => {
   assert.doesNotMatch(setup.requests(), /heads\/production/);
 });
 
-for (const overrides of [
-  { MAIN_SHA: workflowSha },
-  { CURRENT_SHA: workflowSha },
-  { TRIGGER_SHA: workflowSha },
+// Main advances faster than staging completes: a staging-verified ancestor of
+// the tip stays the target while the migrations tree is unchanged at the tip.
+const advancedMain = { CURRENT_SHA: workflowSha, MAIN_SHA: workflowSha };
+
+test('a staging-verified ancestor with unchanged migrations stays the target', (t) => {
+  const setup = fixture(t, advancedMain);
+  const result = setup.run(resolveStep);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(setup.output(), `target_sha=${stagingSha}\n`);
+  assert.match(result.stdout, /with an identical migrations tree/);
+  assert.equal(
+    setup.requests(),
+    [
+      'repos/example/platform/git/ref/heads/main',
+      `repos/example/platform/compare/${stagingSha}...${workflowSha}`,
+      `repos/example/platform/contents/apps/database/supabase?ref=${stagingSha}`,
+      `repos/example/platform/contents/apps/database/supabase?ref=${workflowSha}`,
+      '',
+    ].join('\n')
+  );
+});
+
+test('the run commit alone never moves the target off the staged main tip', (t) => {
+  const setup = fixture(t, { ...mainTip, CURRENT_SHA: workflowSha });
+  assert.equal(setup.run(resolveStep).status, 0);
+  assert.equal(setup.output(), `target_sha=${stagingSha}\n`);
+  assert.doesNotMatch(setup.requests(), /compare|contents/);
+});
+
+for (const [label, overrides, notice] of [
+  [
+    'migrations changed on main since staging',
+    { FIXTURE_TIP_TREE: 'f'.repeat(40) },
+    /migrations changed on main since staging-verified/,
+  ],
+  ...['behind', 'diverged'].map((status) => [
+    `main tip compare status ${status}`,
+    { FIXTURE_COMPARE_STATUS: status },
+    /does not descend from staging-verified/,
+  ]),
 ]) {
-  test(`superseded staging completion defers to the newer push: ${JSON.stringify(overrides)}`, (t) => {
-    const setup = fixture(t, { ...mainTip, ...overrides });
-    assert.equal(setup.run(resolveStep).status, 0);
+  test(`superseded staging completion defers to the newer push: ${label}`, (t) => {
+    const setup = fixture(t, { ...advancedMain, ...overrides });
+    const result = setup.run(resolveStep);
+    assert.equal(result.status, 0, result.stderr);
     assert.equal(setup.output(), 'target_sha=\n');
+    assert.match(result.stdout, notice);
+  });
+}
+
+for (const [label, overrides] of [
+  ['compare request fails', { FIXTURE_COMPARE_FAILURE: 'true' }],
+  ['compare status is empty', { FIXTURE_COMPARE_STATUS: '' }],
+  ['compare status is unknown', { FIXTURE_COMPARE_STATUS: 'unexpected' }],
+  [
+    'compare reports distinct commits identical',
+    { FIXTURE_COMPARE_STATUS: 'identical' },
+  ],
+  ['staged migrations tree read fails', { FIXTURE_TREE_FAILURE: stagingSha }],
+  ['tip migrations tree read fails', { FIXTURE_TREE_FAILURE: workflowSha }],
+  ['tip migrations tree is empty', { FIXTURE_TIP_TREE: '' }],
+]) {
+  test(`unreadable ancestry or migrations tree fails closed: ${label}`, (t) => {
+    const setup = fixture(t, { ...advancedMain, ...overrides });
+    assert.notEqual(setup.run(resolveStep).status, 0);
+    assert.equal(setup.output(), '');
   });
 }
 
