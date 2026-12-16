@@ -1,11 +1,30 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
+import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 const provider = 'https://api.cloudflare.com';
+
+/**
+ * The exact User-Agent of the pinned cf CLI every gated publisher runs
+ * (Calendar's installation, see void-cf-publisher.mjs cfCommand). Cloudflare
+ * attributes writes by client: forwarding cf's own UA keeps a gated upload
+ * from being recorded as a script-API write (`last_deployed_from: "api"`),
+ * which cf's strict `versions upload` refuses to overwrite.
+ */
+export function expectedCfUserAgent(packagePath = wave1CfPackagePath) {
+  const { name, version } = JSON.parse(readFileSync(packagePath(), 'utf8'));
+  assert.equal(name, 'cf', 'Pinned cf package expected');
+  assert.ok(
+    typeof version === 'string' && version.length > 0,
+    'Pinned cf package has no version'
+  );
+  return `cf-cli/${version}`;
+}
 const ACCOUNT_PATTERN = /^[a-f0-9]{32}$/u;
 const SATELLITE_WORKER_PATTERN =
   /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks)$/u;
@@ -199,6 +218,7 @@ export async function gatedSatelliteUpload({
   assert.match(account, ACCOUNT_PATTERN);
   assert.ok(isAllowedWorker(worker));
   assert.ok(token);
+  const userAgent = expectedCfUserAgent();
   const proxyToken = randomUUID();
   let assetsWritten = 0;
   let totalUploadBytes = 0;
@@ -206,6 +226,10 @@ export async function gatedSatelliteUpload({
   let versionAttempted = false;
   const server = createServer(async (request, response) => {
     const refuse = () => {
+      // Method and path only: no query values, headers or bodies.
+      console.error(
+        `Satellite upload gate refused ${String(request.method).slice(0, 16)} ${String(request.url).split('?')[0].slice(0, 300)}`
+      );
       if (response.headersSent) return response.destroy();
       response.writeHead(409, { 'content-type': 'application/json' });
       response.end(
@@ -218,6 +242,9 @@ export async function gatedSatelliteUpload({
       );
     };
     try {
+      // Only the pinned cf CLI may speak through the gate, and only as itself:
+      // anything else is refused before a fence, reservation or provider call.
+      if (request.headers['user-agent'] !== userAgent) return refuse();
       const method = request.method;
       const resolved = resolveSatelliteUpstreamUrl(request.url, method, {
         account,
@@ -240,7 +267,7 @@ export async function gatedSatelliteUpload({
         )
       )
         return refuse();
-      const headers = new Headers();
+      const headers = new Headers({ 'user-agent': userAgent });
       for (const name of ['accept', 'content-type'])
         if (request.headers[name]) headers.set(name, request.headers[name]);
       if (accountAuth) headers.set('authorization', `Bearer ${token}`);

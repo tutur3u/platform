@@ -14,9 +14,12 @@ import { buildOutputTreeDigest } from './cf-build-output-tree.mjs';
 import test from 'node:test';
 import {
   executeGatedPublisher,
+  expectedCfUserAgent,
   gatedSatelliteUpload,
   resolveSatelliteUpstreamUrl,
 } from './satellite-upload-gate.mjs';
+
+const cfUserAgent = expectedCfUserAgent();
 
 const account = 'a'.repeat(32);
 const worker = 'tuturuuu-chat';
@@ -45,7 +48,10 @@ test('rechecks admission after assets without forwarding a stopped version POST'
       const post = (route) =>
         fetch(base + route, {
           method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
           body: 'synthetic',
         });
       assert.equal((await post(path + '/assets-upload-session')).status, 200);
@@ -80,7 +86,10 @@ test('persists the reservation before forwarding and refuses version replays and
       const request = (route, method = 'POST') =>
         fetch(base + route, {
           method,
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
           body: 'synthetic',
         });
       assert.equal((await request(path + '/versions')).status, 503);
@@ -118,7 +127,10 @@ test('refuses a version POST when assignment changes after assets', async () => 
       for (const route of ['/assets-upload-session', '/versions']) {
         const response = await fetch(base + path + route, {
           method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
           body: 'synthetic',
         });
         assert.equal(response.status, route === '/versions' ? 409 : 200);
@@ -129,7 +141,10 @@ test('refuses a version POST when assignment changes after assets', async () => 
         '/user/tokens/verify',
       ]) {
         const response = await fetch(base + route, {
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
         });
         assert.equal(response.status, 409);
       }
@@ -238,7 +253,10 @@ for (const change of [
       execute: async (base, token) => {
         const response = await fetch(base + path + '/versions', {
           method: 'POST',
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
           body: 'synthetic candidate',
         });
         assert.equal(response.status, 409);
@@ -273,7 +291,10 @@ test('Serving Worker assets can upload but version creation rechecks changed mai
       const post = (suffix) =>
         fetch(base + servingPath + suffix, {
           method: 'POST',
-          headers: { authorization: `Bearer ${proxyToken}` },
+          headers: {
+            authorization: `Bearer ${proxyToken}`,
+            'user-agent': cfUserAgent,
+          },
           body: 'fixture',
         });
       assert.equal((await post('/assets-upload-session')).status, 200);
@@ -534,7 +555,10 @@ test('forwards the preview subdomain read cf makes after a has_preview version P
       const call = (route, method, body) =>
         fetch(base + route, {
           method,
-          headers: { authorization: `Bearer ${token}` },
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
           body,
         }).then((response) => response.status);
       return [
@@ -551,6 +575,133 @@ test('forwards the preview subdomain read cf makes after a has_preview version P
     `POST /client/v4${path}/versions`,
     `GET /client/v4${path.replace('/workers/scripts/', '/workers/workers/')}`,
   ]);
+});
+
+test('the expected User-Agent is the installed pinned cf version', () => {
+  assert.match(cfUserAgent, /^cf-cli\/\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/u);
+  const dir = mkdtempSync(join(tmpdir(), 'cf-ua-'));
+  try {
+    const file = join(dir, 'package.json');
+    writeFileSync(file, JSON.stringify({ name: 'cf', version: '9.8.7' }));
+    assert.equal(
+      expectedCfUserAgent(() => file),
+      'cf-cli/9.8.7'
+    );
+    writeFileSync(file, JSON.stringify({ name: 'wrangler', version: '4.0.0' }));
+    assert.throws(() => expectedCfUserAgent(() => file), /Pinned cf package/u);
+    writeFileSync(file, JSON.stringify({ name: 'cf', version: '' }));
+    assert.throws(() => expectedCfUserAgent(() => file), /no version/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('refuses any client that is not the pinned cf before a fence or provider call', async () => {
+  const [, major, rest] = /^cf-cli\/(\d+)(.*)$/u.exec(cfUserAgent);
+  const sequence = [];
+  const statuses = await gatedSatelliteUpload({
+    account,
+    worker,
+    token: 'synthetic-write-token',
+    reserve: async (phase) => sequence.push(phase),
+    verifyDeployment: async () => sequence.push('verify'),
+    revalidate: async () => sequence.push('revalidate'),
+    cloudflare: async (url) => {
+      sequence.push(url.pathname);
+      return Response.json({ success: true, result: {} });
+    },
+    execute: async (base, token) => {
+      const statuses = [];
+      for (const userAgent of [
+        undefined,
+        'node',
+        'undici',
+        `cf-cli/${Number(major) + 1}${rest}`,
+        `${cfUserAgent}.1`,
+        cfUserAgent.toUpperCase(),
+        `wrangler/4.0.0 ${cfUserAgent}`,
+      ]) {
+        for (const [route, method] of [
+          [path, 'GET'],
+          [path + '/assets-upload-session', 'POST'],
+          [path + '/versions', 'POST'],
+        ]) {
+          const headers = { authorization: `Bearer ${token}` };
+          // fetch sends "node" unless told otherwise; '' sends an empty UA.
+          headers['user-agent'] = userAgent ?? '';
+          const response = await fetch(base + route, {
+            method,
+            headers,
+            body: method === 'POST' ? 'synthetic' : undefined,
+          });
+          statuses.push(response.status);
+        }
+      }
+      return statuses;
+    },
+  });
+  assert.deepEqual(statuses, Array(21).fill(409));
+  assert.deepEqual(sequence, []);
+});
+
+test('forwards the pinned cf User-Agent on every provider request and never the client token', async () => {
+  const seen = [];
+  await gatedSatelliteUpload({
+    account,
+    worker,
+    token: 'synthetic-write-token',
+    reserve: async () => {},
+    verifyDeployment: async () => {},
+    revalidate: async () => {},
+    cloudflare: async (url, { method, headers }) => {
+      seen.push([
+        `${method} ${url.pathname}`,
+        headers.get('user-agent'),
+        headers.get('authorization'),
+      ]);
+      return Response.json({
+        success: true,
+        result: url.pathname.endsWith('/assets-upload-session')
+          ? { jwt: 'synthetic-asset-session' }
+          : { id: '30000000-0000-4000-8000-000000000000' },
+      });
+    },
+    execute: async (base, token) => {
+      const call = (route, method, authorization = `Bearer ${token}`) =>
+        fetch(base + route, {
+          method,
+          headers: { authorization, 'user-agent': cfUserAgent },
+          body: method === 'POST' ? 'synthetic' : undefined,
+        }).then((response) => assert.equal(response.status, 200));
+      await call(path + '/deployments', 'GET');
+      await call(path + '/assets-upload-session', 'POST');
+      await call(
+        `/accounts/${account}/workers/assets/upload?base64=true`,
+        'POST',
+        'Bearer synthetic-asset-session'
+      );
+      await call(path + '/versions', 'POST');
+    },
+  });
+  assert.deepEqual(
+    seen.map(([route]) => route.replace(`/accounts/${account}`, '')),
+    [
+      `GET /client/v4/workers/scripts/${worker}/deployments`,
+      `POST /client/v4/workers/scripts/${worker}/assets-upload-session`,
+      'POST /client/v4/workers/assets/upload',
+      `POST /client/v4/workers/scripts/${worker}/versions`,
+    ]
+  );
+  for (const [, userAgent] of seen) assert.equal(userAgent, cfUserAgent);
+  assert.deepEqual(
+    seen.map(([, , authorization]) => authorization),
+    [
+      'Bearer synthetic-write-token',
+      'Bearer synthetic-write-token',
+      'Bearer synthetic-asset-session',
+      'Bearer synthetic-write-token',
+    ]
+  );
 });
 
 test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and rejects SSRF and query smuggling', async () => {
@@ -720,7 +871,10 @@ test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and r
     },
     execute: async (base, proxyToken) => {
       const smuggled = await fetch(`${base}${path}/deployments?evil=1`, {
-        headers: { authorization: `Bearer ${proxyToken}` },
+        headers: {
+          authorization: `Bearer ${proxyToken}`,
+          'user-agent': cfUserAgent,
+        },
       });
       assert.equal(smuggled.status, 409);
     },
