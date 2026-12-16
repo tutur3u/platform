@@ -146,7 +146,7 @@ footer nav {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
   @view-transition {navigation:auto}
   html {scroll-behavior:smooth}
   .float {animation:drift 4s ease-in-out}
-  .pill {transition:background-color .18s}
+  .pill:hover {transition:background-color .18s}
   @supports (animation-timeline:view()) {
     .window {animation:unfold linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
   }

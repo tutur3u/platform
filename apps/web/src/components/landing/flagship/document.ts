@@ -1,4 +1,5 @@
 import { TUTURUUU_LOCAL_LOGO_URL } from '@tuturuuu/ui/custom/tuturuuu-logo-urls';
+import sorbet from '@tuturuuu/ui/sorbet-tokens.json';
 import en from '../../../../messages/en.json';
 import vi from '../../../../messages/vi.json';
 import { latin, styles, vietnamese } from './styles';
@@ -90,6 +91,9 @@ function render(locale: Locale, messages: Copy) {
 <meta charset="utf-8">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="${sorbet.color.light.background}">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${sorbet.color.dark.background}">
 <title>${t.title}</title>
 <meta name="description" content="${t.summary}">
 <link rel="canonical" href="${base}?lang=${locale}">
