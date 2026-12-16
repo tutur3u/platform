@@ -181,3 +181,43 @@ export async function verifyProductionMainReachability({
   rememberVerified(cacheKey, currentTime);
   return { ok: true };
 }
+
+export async function verifyCommitDescendsFrom({
+  baseSha,
+  headSha,
+  fetcher = fetch,
+  token,
+  now = Date.now,
+}: {
+  baseSha: string;
+  headSha: string;
+  fetcher?: typeof fetch;
+  token?: string;
+  now?: () => number;
+}): Promise<MainReachabilityResult> {
+  if (!SHA.test(baseSha) || !SHA.test(headSha)) {
+    return { ok: false, reason: 'BAD_SHA' };
+  }
+  if (baseSha === headSha) return { ok: true };
+  const cacheKey = `ancestor\0${baseSha}\0${headSha}`;
+  const currentTime = now();
+  const expiresAt = verifiedCache.get(cacheKey);
+  if (expiresAt !== undefined) {
+    if (expiresAt > currentTime) return { ok: true };
+    verifiedCache.delete(cacheKey);
+  }
+  const compare = await githubJson(
+    `compare/${baseSha}...${headSha}?per_page=1&page=2`,
+    fetcher,
+    token
+  );
+  if (!compare.ok) return compare;
+  if (
+    !isCompareReachableFromMain(compare.data, baseSha) ||
+    compare.data.status !== 'ahead'
+  ) {
+    return { ok: false, reason: 'NOT_DESCENDANT' };
+  }
+  rememberVerified(cacheKey, currentTime);
+  return { ok: true };
+}

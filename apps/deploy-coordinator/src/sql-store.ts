@@ -157,7 +157,11 @@ export class SqlEnvironmentStore implements EnvironmentStore {
   maxDeployRunId(lane: string) {
     const row = this.sql
       .exec<{ max_run: number | null }>(
-        "SELECT MAX(run_id) AS max_run FROM deployments WHERE lane = ? AND kind = 'deploy' AND status IN ('queued','publishing','succeeded')",
+        `SELECT MAX(run_id) AS max_run FROM deployments
+         WHERE lane = ? AND kind = 'deploy' AND (
+           status IN ('queued','publishing','succeeded','unknown')
+           OR (status = 'failed' AND epoch IS NOT NULL AND COALESCE(json_extract(data, '$.failureReason'), '') != 'LEASE_SETUP_FAILED')
+         )`,
         lane
       )
       .one();
@@ -194,8 +198,12 @@ export class SqlEnvironmentStore implements EnvironmentStore {
          WHERE lane = ? AND status IN ${TERMINAL} AND id != ?
            AND id != COALESCE((
              SELECT id FROM deployments
-             WHERE lane = ? AND kind = 'deploy' AND status = 'succeeded'
+             WHERE lane = ? AND kind = 'deploy'
                AND run_id IS NOT NULL
+               AND (
+                 status = 'succeeded'
+                 OR (status = 'failed' AND epoch IS NOT NULL AND COALESCE(json_extract(data, '$.failureReason'), '') != 'LEASE_SETUP_FAILED')
+               )
              ORDER BY run_id DESC, seq DESC LIMIT 1
            ), '')
            AND NOT (status = 'unknown'

@@ -2,6 +2,7 @@ import { verifySatelliteReadback } from './satellite-readback';
 import {
   type MainReachabilityResult,
   resetReachabilityCacheForTests,
+  verifyCommitDescendsFrom,
   verifyProductionMainReachability,
 } from './github-reachability';
 import { utcDay } from './core';
@@ -36,7 +37,7 @@ import {
   operator as operatorActor,
   STATUS,
 } from './http-shared';
-import type { Deployment, Result } from './types';
+import type { CasProof, Deployment, Result } from './types';
 import * as v from './validate';
 
 export type RouterEnv = {
@@ -66,6 +67,10 @@ export type RouterEnv = {
   mainFollowSchedule?: (at: number | null) => Promise<void>;
   verifyMainReachability?: (args: {
     claims: GithubClaims;
+  }) => Promise<MainReachabilityResult>;
+  verifyCasAncestry?: (args: {
+    baseSha: string;
+    headSha: string;
   }) => Promise<MainReachabilityResult>;
 };
 
@@ -133,7 +138,7 @@ export async function handle(request: Request, env: RouterEnv) {
       rest.length === 1 &&
       rest[0] === 'ready' &&
       method === 'GET' &&
-      project.id === 'upskii'
+      (!project.externalRepository || project.id === 'upskii')
     ) {
       if (environment !== 'production') return NOT_FOUND();
       const claims = await ci(request, env, target);
@@ -429,6 +434,52 @@ async function enforceMainReachability(
   return checked.ok ? null : error(403, 'FORBIDDEN', checked.reason);
 }
 
+async function enforceCasAncestry(
+  env: RouterEnv,
+  target: Target,
+  candidateSha: string,
+  cas: CasProof | undefined
+): Promise<Response | null> {
+  if (!cas || target.environment !== 'production') {
+    return null;
+  }
+  if (target.project.externalRepository) {
+    return error(
+      400,
+      'INVALID_INPUT',
+      'CAS is not supported for external repositories'
+    );
+  }
+  if (
+    cas.observedCurrentSha === null ||
+    cas.observedCurrentSha === candidateSha
+  ) {
+    return null;
+  }
+  const proof = cas.ancestryProof;
+  if (
+    !proof ||
+    proof.baseSha !== cas.observedCurrentSha ||
+    proof.headSha !== candidateSha ||
+    proof.status !== 'ahead'
+  ) {
+    return error(
+      403,
+      'NOT_DESCENDANT',
+      'Forward CAS deploy requires a verified ahead ancestryProof'
+    );
+  }
+  const verifier =
+    env.verifyCasAncestry ??
+    (({ baseSha, headSha }) =>
+      verifyCommitDescendsFrom({ baseSha, headSha, now: env.now }));
+  const checked = await verifier({
+    baseSha: cas.observedCurrentSha,
+    headSha: candidateSha,
+  });
+  return checked.ok ? null : error(403, 'NOT_DESCENDANT', checked.reason);
+}
+
 async function createDeployment(
   request: Request,
   env: RouterEnv,
@@ -447,6 +498,10 @@ async function createDeployment(
   const lane = preview ? v.lane(body.lane) : 'default';
   const plan = v.plan(body.plan);
   const artifact = v.artifact(body.artifact);
+  const cas =
+    target.environment === 'production' ? v.casProof(body) : undefined;
+  const casDenied = await enforceCasAncestry(env, target, sha, cas);
+  if (casDenied) return casDenied;
   const runId = Number(claims.run_id);
   const idempotencyKey = `ci:${claims.run_id}:${claims.run_attempt}:${lane}`;
   return invoke(
@@ -468,7 +523,14 @@ async function createDeployment(
         actor: `github:${claims.actor}`,
         runId,
         idempotencyKey,
-        bodyDigest: await v.digestOf({ sha, lane, plan, artifact }),
+        bodyDigest: await v.digestOf({
+          sha,
+          lane,
+          plan,
+          artifact,
+          ...(cas && { cas }),
+        }),
+        ...(cas && { cas }),
       },
     },
     false
@@ -495,7 +557,11 @@ async function ciAction(
     if (target.project.id !== 'upskii' || target.environment !== 'production')
       return NOT_FOUND();
     operation = { op: 'attach', id, runId };
-  } else if (action === 'claim')
+  } else if (action === 'claim') {
+    const cas =
+      target.environment === 'production' ? v.casProof(body) : undefined;
+    const casDenied = await enforceCasAncestry(env, target, claims.sha, cas);
+    if (casDenied) return casDenied;
     operation = {
       op: 'claim',
       id,
@@ -504,8 +570,9 @@ async function ciAction(
       ...(target.project.id === 'upskii' && {
         proof: v.qualificationProof(body.proof),
       }),
+      ...(cas && { cas }),
     };
-  else if (action === 'heartbeat' || action === 'check') {
+  } else if (action === 'heartbeat' || action === 'check') {
     if (
       action === 'check' &&
       body.requireLatest !== undefined &&

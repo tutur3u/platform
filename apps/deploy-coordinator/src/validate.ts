@@ -1,5 +1,10 @@
 import { QUALIFIED_QUEUE_LIMIT } from './qualification';
-import type { Artifact, PlanRef, SatelliteWriteIntent } from './types';
+import type {
+  Artifact,
+  CasProof,
+  PlanRef,
+  SatelliteWriteIntent,
+} from './types';
 
 export const MAX_BODY_BYTES = 8_192;
 
@@ -233,5 +238,32 @@ export function satelliteWriteIntent(value: unknown): SatelliteWriteIntent {
       'baseline version ID'
     ),
     expectedDeployment: providerDeploymentId(intent.expectedDeployment),
+  };
+}
+
+export function casProof(body: Json): CasProof | undefined {
+  const hasObserved = Object.hasOwn(body, 'observedCurrentSha');
+  const hasProof = Object.hasOwn(body, 'ancestryProof');
+  if (!hasObserved && !hasProof) return undefined;
+  if (!hasObserved)
+    throw new InvalidInput('ancestryProof requires observedCurrentSha');
+  const rawObserved = body.observedCurrentSha;
+  const observedCurrentSha = rawObserved === null ? null : sha(rawObserved);
+  if (
+    !hasProof ||
+    body.ancestryProof === undefined ||
+    body.ancestryProof === null
+  )
+    return { observedCurrentSha };
+  const rawProof = object(body.ancestryProof, 'ancestryProof');
+  if (rawProof.status !== 'ahead' && rawProof.status !== 'identical')
+    throw new InvalidInput('Invalid ancestryProof.status');
+  return {
+    observedCurrentSha,
+    ancestryProof: {
+      baseSha: sha(rawProof.baseSha),
+      headSha: sha(rawProof.headSha),
+      status: rawProof.status,
+    },
   };
 }

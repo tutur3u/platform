@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { readWorkflow } = require('./workflow-yaml-test-helper.js');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const {
+  readWorkflow,
+  readYamlFile,
+} = require('./workflow-yaml-test-helper.js');
 
 // Production environments allow only main, so these workflows publish from a
 // main dispatch that the deployment coordinator admits in enforce mode.
@@ -160,5 +165,118 @@ test('Mastermind admits only a pinned main tip and fences on the release ref', (
     guarded(
       `node --input-type=module -e "\\n(?:[^\\n]*\\n){0,3}[^\\n]*'deploy', '--prebuilt'`
     )
+  );
+  assert.ok(policy.outputs.main_head);
+  assert.equal(
+    deploy.env.OBSERVED_MAIN_HEAD,
+    '$' + '{{ needs.production-policy.outputs.main_head }}'
+  );
+});
+
+test('Web OpenNext family job checks live Worker SHA ancestry and carries OBSERVED_MAIN_HEAD across jobs', () => {
+  const workflow = readWorkflow('web-opennext.yaml');
+  const admission = workflow.jobs['release-admission'];
+  const { plan, family, gateway } = workflow.jobs;
+  assert.ok(admission.outputs.main_head);
+  assert.equal(
+    plan.outputs.main_head,
+    '$' + '{{ needs.release-admission.outputs.main_head }}'
+  );
+  const captureIndex = family.steps.findIndex((s) =>
+    s.run?.includes('web-opennext-family-no-downgrade.mjs capture')
+  );
+  const checkIndex = family.steps.findIndex((s) =>
+    s.run?.includes('web-opennext-family-no-downgrade.mjs check')
+  );
+  const coordIndex = family.steps.findIndex(
+    (s) => s.name === 'Register with the deployment coordinator'
+  );
+  const deployIndex = family.steps.findIndex(
+    (s) => s.name === 'Deploy the family Worker'
+  );
+  assert.ok(coordIndex >= 0 && captureIndex > coordIndex);
+  assert.ok(checkIndex > captureIndex && checkIndex < deployIndex);
+  assert.equal(family.steps[captureIndex].env.GH_TOKEN, undefined);
+  assert.equal(family.steps[checkIndex].env.CLOUDFLARE_API_TOKEN, undefined);
+  assert.equal(
+    family.steps[checkIndex].env.GH_TOKEN,
+    '$' + '{{ github.token }}'
+  );
+  for (const job of [family, gateway]) {
+    const fences = job.steps.filter((s) => s.run === MAIN_FENCE);
+    assert.ok(fences.length > 0);
+    for (const fence of fences) {
+      assert.equal(
+        fence.env.OBSERVED_MAIN_HEAD,
+        '$' + '{{ needs.plan.outputs.main_head }}'
+      );
+    }
+  }
+});
+
+test('Lane-C single-project publishers accept optional observed_current_sha and action passes GH_TOKEN on begin', () => {
+  const action =
+    typeof readYamlFile === 'function'
+      ? readYamlFile('.github/actions/deploy-coordinator/action.yml')
+      : readFileSync(
+          join(process.cwd(), '.github/actions/deploy-coordinator/action.yml'),
+          'utf8'
+        );
+  const beginActionStep =
+    typeof action === 'string'
+      ? action
+      : action.runs.steps.find((s) => s.if === "inputs.phase == 'begin'");
+  if (typeof beginActionStep === 'string') {
+    assert.match(beginActionStep, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
+    assert.match(
+      beginActionStep,
+      /OBSERVED_CURRENT_SHA:\s*\$\{\{\s*inputs\.observed-current-sha\s*\}\}/u
+    );
+  } else {
+    assert.equal(beginActionStep?.env?.GH_TOKEN, '$' + '{{ github.token }}');
+    assert.equal(
+      beginActionStep?.env?.OBSERVED_CURRENT_SHA,
+      '$' + '{{ inputs.observed-current-sha }}'
+    );
+  }
+
+  for (const file of [
+    'tasks-cloudflare.yaml',
+    'mastermind-cloudflare.yaml',
+    'wave1-native-production.yaml',
+  ]) {
+    const wf = readWorkflow(file);
+    const input = wf.on.workflow_dispatch.inputs.observed_current_sha;
+    assert.equal(input?.type, 'string', `${file} observed_current_sha type`);
+    assert.equal(input?.default, '', `${file} observed_current_sha default`);
+  }
+  const serving = readWorkflow('serving-worker-publish.yaml');
+  assert.equal(
+    serving.on.workflow_call.inputs['observed-current-sha']?.default,
+    ''
+  );
+  const beginSteps = [
+    ...readWorkflow('tasks-cloudflare.yaml').jobs.publish.steps,
+    ...readWorkflow('mastermind-cloudflare.yaml').jobs.deploy.steps,
+    ...readWorkflow('wave1-native-production.yaml').jobs.publish.steps,
+    ...serving.jobs.publish.steps,
+  ].filter(
+    (s) =>
+      s.uses === './.github/actions/deploy-coordinator' &&
+      s.with?.phase === 'begin'
+  );
+  assert.equal(beginSteps.length, 4);
+  for (const step of beginSteps) {
+    assert.match(
+      step.with['observed-current-sha'],
+      /^\$\{\{ inputs\.(observed_current_sha|observed-current-sha) \}\}$/u
+    );
+  }
+
+  // Multi-project web-opennext does not broadcast a single observed_current_sha across distinct Worker projects.
+  const webOpenNext = readWorkflow('web-opennext.yaml');
+  assert.equal(
+    webOpenNext.on.workflow_dispatch.inputs.observed_current_sha,
+    undefined
   );
 });

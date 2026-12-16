@@ -28,6 +28,10 @@ on:
         description: Full main dispatch SHA for independent publication
         type: string
         default: ''
+      observed_current_sha:
+        description: Optional 40-hex live SHA observed before dispatch for atomic production compare-and-set
+        type: string
+        default: ''
       app:
         description: App admitted by its separate cutover PR
         type: choice
@@ -142,6 +146,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       allowed: ${{ steps.policy.outputs.allowed }}
+      main_head: ${{ steps.admit.outputs.main_head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +156,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
-      - name: Admit exact main and app closure
+      - id: admit
+        name: Admit exact main and app closure
         if: inputs.release == true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -161,8 +167,9 @@ jobs:
         run: |
           test -z "$LEGACY_ARTIFACT_SHA"
           node --input-type=module <<'JS'
-          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
-          requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: process.env.APP });
+          import { requireAppReleaseCi, requireMainDispatchPin, writeMainHeadOutput } from './scripts/ci/independent-release-ci.mjs';
+          const { mainHead } = requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: process.env.APP });
+          writeMainHeadOutput(mainHead);
           requireAppReleaseCi({ appDir: `apps/${process.env.APP}`, source: process.env.SOURCE_SHA });
           JS
       - id: policy
@@ -428,6 +435,7 @@ jobs:
       # The publisher re-checks the automatic hold for a called run.
       WAVE1_INDEPENDENT_RELEASE: ${{ inputs.release || false }}
       WAVE1_REQUESTED_SHA: ${{ inputs.source_sha }}
+      OBSERVED_MAIN_HEAD: ${{ needs.production-policy.outputs.main_head }}
       DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
       DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
       DC_PROJECT: ${{ inputs.app }}
@@ -455,6 +463,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
+          observed-current-sha: ${{ inputs.observed_current_sha }}
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:

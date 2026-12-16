@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { currentDeployment } from '../../../scripts/ci/cf-worker-current-deployment.mjs';
 import { parseCfVersionId } from '../../../scripts/ci/cf-publication-command.mjs';
 import { currentVersion } from '../../../scripts/ci/control-worker-release.mjs';
+import { parseReleaseTagRef } from '../../../scripts/ci/independent-release-ci.mjs';
 
 const APP = 'deploy-coordinator';
 const WORKER = 'tuturuuu-deploy-coordinator';
@@ -37,13 +38,23 @@ function same(entry, target) {
 
 export function pin(env, before) {
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
-  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  const tag = parseReleaseTagRef(env.GITHUB_REF);
+  assert.ok(
+    env.GITHUB_REF === 'refs/heads/main' || (tag !== null && tag.scope === APP),
+    'Coordinator publication requires refs/heads/main or refs/tags/release/deploy-coordinator/<sha12>'
+  );
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(
     env.GITHUB_WORKFLOW_REF,
-    'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main'
+    `tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@${env.GITHUB_REF}`
   );
   assert.match(env.GITHUB_SHA, SHA);
+  if (tag) {
+    assert.ok(
+      env.GITHUB_SHA.startsWith(tag.sha12),
+      'Release tag SHA prefix differs from GITHUB_SHA'
+    );
+  }
   assert.match(env.GITHUB_RUN_ID, /^[1-9]\d{0,19}$/u);
   assert.equal(env.GITHUB_RUN_ATTEMPT, '1');
   assert.equal(env.CLOUDFLARE_ACCOUNT_ID, ACCOUNT);

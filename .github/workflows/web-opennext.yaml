@@ -83,6 +83,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -92,14 +94,16 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
-      - name: Admit the exact main dispatch, Web and gateway checks
+      - id: admit
+        name: Admit the exact main dispatch, Web and gateway checks
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           node --input-type=module <<'JS'
-          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
-          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          import { requireAppReleaseCi, requireMainDispatchPin, writeMainHeadOutput } from './scripts/ci/independent-release-ci.mjs';
+          const { mainHead } = requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          writeMainHeadOutput(mainHead);
           requireAppReleaseCi({ appDir: 'apps/web', source: process.env.SOURCE_SHA });
           requireAppReleaseCi({ appDir: 'apps/gateway', source: process.env.SOURCE_SHA });
           JS
@@ -115,6 +119,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       families: ${{ steps.plan.outputs.families }}
+      main_head: ${{ needs.release-admission.outputs.main_head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -347,8 +352,20 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: web-${{ matrix.family }}
           environment: production
+      - name: Capture the serving family Worker version
+        if: steps.coordinator.outputs.publish != 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WEB_OPENNEXT_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/web-opennext-family-no-downgrade.mjs capture "$FAMILY" "$RUNNER_TEMP/family-$FAMILY-live.json"
+      - name: Refuse to downgrade a newer live family Worker
+        if: steps.coordinator.outputs.publish != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/web-opennext-family-no-downgrade.mjs check "$FAMILY" "$RUNNER_TEMP/family-$FAMILY-live.json"
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false' && inputs.release == true
+        env:
+          OBSERVED_MAIN_HEAD: ${{ needs.plan.outputs.main_head }}
         run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
@@ -503,6 +520,8 @@ jobs:
           environment: production
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
+        env:
+          OBSERVED_MAIN_HEAD: ${{ needs.plan.outputs.main_head }}
         run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
@@ -535,6 +554,8 @@ jobs:
       # version and block or ride along with later secret writes.
       - name: Verify the release still belongs to the authorized ref before traffic moves
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
+        env:
+          OBSERVED_MAIN_HEAD: ${{ needs.plan.outputs.main_head }}
         run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')

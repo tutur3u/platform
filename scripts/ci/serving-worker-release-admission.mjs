@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {
   requireAppReleaseCi,
   requireMainDispatchPin,
+  writeMainHeadOutput,
 } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { appConfig } from './serving-workers-apps.mjs';
@@ -14,9 +15,15 @@ export function admitServingRelease(env, app, source) {
   appConfig(app);
   if (env.SUPERSEDE || env.REHEARSE !== 'false')
     throw new Error('Independent release requires one app in publish mode');
-  requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
-    expectedScope: app,
-  });
+  const { mainHead } = requireMainDispatchPin(
+    env,
+    env.REQUESTED_SHA,
+    undefined,
+    {
+      expectedScope: app,
+    }
+  );
+  writeMainHeadOutput(mainHead, env.GITHUB_OUTPUT);
   if (source !== env.REQUESTED_SHA)
     throw new Error('Serving Worker SHA differs from the admitted source');
   requireAppReleaseCi({ appDir: `apps/${app}`, source });

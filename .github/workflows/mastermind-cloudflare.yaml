@@ -11,6 +11,10 @@ on:
         description: Full main dispatch SHA
         type: string
         default: ''
+      observed_current_sha:
+        description: Optional 40-hex live SHA observed before dispatch for atomic production compare-and-set
+        type: string
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
@@ -319,6 +323,7 @@ jobs:
       contents: read
     outputs:
       allowed: ${{ steps.policy.outputs.allowed }}
+      main_head: ${{ steps.admit.outputs.main_head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -330,15 +335,17 @@ jobs:
           node-version: 24.22.0
       # Production environments allow only main, so a release is a main
       # dispatch pinned to the tip with passing checks for the app's inputs.
-      - name: Admit the exact main dispatch and Mastermind checks
+      - id: admit
+        name: Admit the exact main dispatch and Mastermind checks
         if: inputs.release == true
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           node --input-type=module <<'JS'
-          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
-          requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: 'mastermind' });
+          import { requireAppReleaseCi, requireMainDispatchPin, writeMainHeadOutput } from './scripts/ci/independent-release-ci.mjs';
+          const { mainHead } = requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: 'mastermind' });
+          writeMainHeadOutput(mainHead);
           requireAppReleaseCi({ appDir: 'apps/mastermind', source: process.env.SOURCE_SHA });
           JS
       - id: policy
@@ -364,6 +371,7 @@ jobs:
       MASTERMIND_SOURCE_SHA: ${{ github.sha }}
       # The branch whose tip must equal SOURCE_SHA until traffic moves.
       RELEASE_REF: ${{ inputs.release == true && 'refs/heads/main' || 'refs/heads/production' }}
+      OBSERVED_MAIN_HEAD: ${{ needs.production-policy.outputs.main_head }}
       CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
       CF_SEND_TELEMETRY: 'false'
       WRANGLER_SEND_METRICS: 'false'
@@ -390,6 +398,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: mastermind
           environment: production
+          observed-current-sha: ${{ inputs.observed_current_sha }}
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:

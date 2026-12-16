@@ -49,6 +49,17 @@ export type QualificationProof = {
   coveredByLive: boolean;
 };
 
+export type AncestryProof = {
+  baseSha: string;
+  headSha: string;
+  status: 'ahead' | 'identical';
+};
+
+export type CasProof = {
+  observedCurrentSha: string | null;
+  ancestryProof?: AncestryProof;
+};
+
 export type Attempt = Grant & {
   coveredDeploymentIds?: string[];
   startedAt: number;
@@ -90,6 +101,7 @@ export type Deployment = {
   reconciled: boolean;
   satelliteWrites?: SatelliteWriteIntent[];
   satelliteRecovery?: SatelliteRecoveryProof;
+  cas?: CasProof;
   failureReason: string | null;
   // Operator who cancelled or resolved the deployment.
   closedBy: string | null;
@@ -132,6 +144,7 @@ export type CreateInput = {
   runId: number | null;
   idempotencyKey: string;
   bodyDigest: string;
+  cas?: CasProof;
 };
 
 export type CompleteInput = {

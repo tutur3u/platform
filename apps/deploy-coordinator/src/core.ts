@@ -1,12 +1,16 @@
+import { assertForwardCas, resolveClaimCas } from './cas-guard';
 import {
+  LIMITS,
   makeRoomForLane,
   markerKey,
+  readOrCreateLane,
   verifyCheckGuards,
 } from './deployment-retention';
 import { type EnvironmentName, isSatelliteProduction } from './projects';
 import { assertQualifiedCapacity, checkQualification } from './qualification';
 import { defaultMeta, type EnvironmentStore } from './store';
 import {
+  type CasProof,
   type ClaimDecision,
   type CompleteInput,
   CoordinatorError,
@@ -21,21 +25,7 @@ import {
   type SatelliteRecoveryProof,
 } from './types';
 
-export const LIMITS = {
-  leaseMs: 10 * 60_000,
-  graceMs: 2 * 60_000,
-  maxAttemptMs: 90 * 60_000,
-  queueTtlMs: 6 * 60 * 60_000,
-  // GitHub-hosted jobs end within six hours, so an unknown attempt older than
-  // this can no longer report a reconciling completion.
-  reconcileMs: 6 * 60 * 60_000,
-  openPreviewLanes: 50,
-  maxLanes: 200,
-  retainPerLane: 100,
-  dailyBudget: 500,
-  retryAfterSeconds: 60,
-  snapshotPerLane: 20,
-} as const;
+export { LIMITS };
 
 export const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
@@ -105,6 +95,7 @@ export class EnvironmentCore {
     }
     if (this.#qualifiedQueue() && input.kind === 'deploy')
       assertQualifiedCapacity(input, this.store);
+    assertForwardCas(this.store, input);
     const lane = this.#lane(input.lane, now);
     const laneIsOpen =
       lane.lockDeploymentId !== null ||
@@ -144,6 +135,7 @@ export class EnvironmentCore {
       supersededBy: null,
       attempt: null,
       reconciled: false,
+      ...(input.cas && { cas: input.cas }),
       failureReason: null,
       closedBy: null,
       idempotencyKey: input.idempotencyKey,
@@ -177,7 +169,8 @@ export class EnvironmentCore {
     workerId: string,
     runId: number | null,
     now: number,
-    proof?: QualificationProof
+    proof?: QualificationProof,
+    cas?: CasProof
   ) {
     const deployment = this.#owned(id, runId);
     const lane = this.#lane(deployment.lane, now);
@@ -261,6 +254,12 @@ export class EnvironmentCore {
         retryAfterSeconds: wait,
         blockedBy: first.id,
       } satisfies ClaimDecision;
+    assertForwardCas(this.store, {
+      lane: deployment.lane,
+      kind: deployment.kind,
+      sha: deployment.sha,
+      cas: resolveClaimCas(deployment.cas, cas),
+    });
 
     lane.epoch += 1;
     lane.lockDeploymentId = deployment.id;
@@ -681,16 +680,7 @@ export class EnvironmentCore {
     }
   }
   #lane(name: string, now: number): Lane {
-    return (
-      this.store.readLane(name) ?? {
-        lane: name,
-        epoch: 0,
-        lockDeploymentId: null,
-        held: false,
-        holdReason: null,
-        updatedAt: now,
-      }
-    );
+    return readOrCreateLane(this.store, name, now);
   }
 }
 

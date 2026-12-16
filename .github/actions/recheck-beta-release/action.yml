@@ -4,6 +4,10 @@ inputs:
   evidence:
     description: SHA-256 of the qualified workflow attempts
     required: true
+  main_head:
+    description: Observed main head SHA from the qualify job
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -13,4 +17,5 @@ runs:
         GH_TOKEN: ${{ github.token }}
         EXPECTED_SHA: ${{ github.event.inputs.expected_sha }}
         BETA_EVIDENCE: ${{ inputs.evidence }}
+        OBSERVED_MAIN_HEAD: ${{ inputs.main_head }}
       run: node scripts/ci/beta-release.mjs --recheck

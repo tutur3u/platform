@@ -112,4 +112,64 @@ describe.each(STORES)('grant fences (%s store)', (_, store) => {
     expect(() => h.call(forwardCheck, T0 + 3)).toThrow('NEWER_RUN_EXISTS');
     expect(h.call(recoveryCheck, T0 + 3)).toEqual(grant);
   });
+
+  it('fences older runs after a provider-reached failed or unknown deploy, while allowing retry of the same run and ignoring LEASE_SETUP_FAILED', () => {
+    const h = harness(store);
+    const failed = h.deploy(200, T0);
+    const { grant: g200 } = h.claim(failed.id, T0);
+    h.complete(failed.id, g200, T0 + 1, 'failed');
+
+    // Older run re-run must be superseded so it cannot downgrade a partial write.
+    const olderAfterFailed = h.deploy(150, T0 + 2, {
+      idempotencyKey: 'ci:150:2:default',
+    });
+    expect(olderAfterFailed).toMatchObject({
+      status: 'superseded',
+      failureReason: 'NEWER_RUN_EXISTS',
+    });
+
+    // Re-running attempt 2 of run 200 itself stays permitted.
+    const retrySameRun = h.deploy(200, T0 + 3, {
+      idempotencyKey: 'ci:200:2:default',
+    });
+    expect(retrySameRun.status).toBe('queued');
+    h.call(
+      { op: 'skip', id: retrySameRun.id, runId: 200, reason: 'CANCELLED' },
+      T0 + 4
+    );
+
+    // An unknown (lapsed) deploy also keeps older runs fenced within its reconcile window.
+    const lapsed = h.deploy(1000, T0 + 5);
+    h.claim(lapsed.id, T0 + 5);
+    const afterLapse = T0 + 5 + LIMITS.leaseMs + LIMITS.graceMs + 1;
+    for (let i = 0; i < LIMITS.retainPerLane + 2; i++) {
+      const old = h.deploy(210 + i, afterLapse + i);
+      expect(old).toMatchObject({
+        status: 'superseded',
+        failureReason: 'NEWER_RUN_EXISTS',
+      });
+    }
+
+    // A LEASE_SETUP_FAILED deploy never reached the provider and does not raise the watermark.
+    const h2 = harness(store);
+    const setupFail = h2.deploy(400, T0);
+    const { grant: g400 } = h2.claim(setupFail.id, T0);
+    h2.call(
+      {
+        op: 'complete',
+        id: setupFail.id,
+        runId: 400,
+        input: {
+          grant: g400,
+          outcome: 'failed',
+          url: null,
+          artifact: null,
+          failureReason: 'LEASE_SETUP_FAILED',
+        },
+      },
+      T0 + 1
+    );
+    const earlier = h2.deploy(350, T0 + 2);
+    expect(earlier.status).toBe('queued');
+  });
 });

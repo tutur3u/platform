@@ -90,7 +90,7 @@ const PROTECTED_TRIGGERS = {
   'mail-calendar-tasks-builds.yaml': 'bce0b212329cf7d9',
   'mail-cloudflare.yaml': 'dd965acde3d1fd0a',
   'mail-profile-runtime-contract.yaml': '44136fa355b3678a',
-  'mastermind-cloudflare.yaml': '5680e0636bd7785d',
+  'mastermind-cloudflare.yaml': 'b77e6a8a0d895a20',
   'meet-cloudflare.yaml': '8d6bfc721f550ffa',
   'mobile-build-android.yaml': 'ef27f9c72cee2485',
   'mobile-build-ios.yaml': '1223a8396111881f',

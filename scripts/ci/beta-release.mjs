@@ -133,8 +133,11 @@ export function qualifyBeta({ env, head, gh, recheck }) {
     for (const entry of evidence) verifyJobs(gh, entry);
     assert.equal(fingerprint(inventory(gh, source)), digest, 'Beta CI changed');
   }
-  requireMainDispatchPin(env, source, gh, { head, previousMainHead: mainHead });
-  return { digest, evidence };
+  const finalPin = requireMainDispatchPin(env, source, gh, {
+    head,
+    previousMainHead: mainHead,
+  });
+  return { digest, evidence, mainHead: finalPin.mainHead };
 }
 
 function qualifyCheckout(recheck) {
@@ -159,8 +162,11 @@ if (
   if (process.argv[2] === '--recheck') {
     recheckCurrentBeta();
   } else {
-    const { digest, evidence } = qualifyCheckout(false);
-    appendFileSync(process.env.GITHUB_OUTPUT, `evidence=${digest}\n`);
+    const { digest, evidence, mainHead } = qualifyCheckout(false);
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `evidence=${digest}\nmain_head=${mainHead}\n`
+    );
     const lines = evidence.map(
       ({ file, run }) =>
         `- [${file}, attempt ${run.run_attempt}](https://github.com/${REPOSITORY}/actions/runs/${run.id}/attempts/${run.run_attempt})`

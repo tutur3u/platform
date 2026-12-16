@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   EQUIVALENT_WORKFLOWS,
@@ -212,7 +217,7 @@ export function assertGitHubAncestor(
  */
 export function assertNoNewerRelease({ source, currentSha, gh = githubApi }) {
   assert.match(source ?? '', SHA, 'Release requires a full Git SHA');
-  if (currentSha === undefined || currentSha === null || currentSha === '') {
+  if (currentSha === undefined || currentSha === null) {
     return;
   }
   assert.match(currentSha, SHA, 'Current production SHA is invalid');
@@ -239,12 +244,28 @@ function mainPinStatePath(env) {
   );
 }
 
-export function readObservedMainHead(env) {
+export function readObservedMainHeads(env) {
+  const heads = [];
+  if (
+    env.OBSERVED_MAIN_HEAD !== undefined &&
+    env.OBSERVED_MAIN_HEAD !== null &&
+    env.OBSERVED_MAIN_HEAD !== ''
+  ) {
+    const carried = String(env.OBSERVED_MAIN_HEAD).trim();
+    assert.match(carried, SHA, 'Recorded main head is invalid');
+    heads.push(carried);
+  }
   const path = mainPinStatePath(env);
-  if (!path || !existsSync(path)) return null;
-  const recorded = readFileSync(path, 'utf8').trim();
-  assert.match(recorded, SHA, 'Recorded main head is invalid');
-  return recorded;
+  if (path && existsSync(path)) {
+    const recorded = readFileSync(path, 'utf8').trim();
+    assert.match(recorded, SHA, 'Recorded main head is invalid');
+    if (!heads.includes(recorded)) heads.push(recorded);
+  }
+  return heads;
+}
+
+export function readObservedMainHead(env) {
+  return readObservedMainHeads(env).at(-1) ?? null;
 }
 
 export function writeObservedMainHead(env, mainHead) {
@@ -252,6 +273,15 @@ export function writeObservedMainHead(env, mainHead) {
   const path = mainPinStatePath(env);
   if (!path) return;
   writeFileSync(path, `${mainHead}\n`, { mode: 0o600 });
+}
+
+export function writeMainHeadOutput(
+  mainHead,
+  outputPath = process.env.GITHUB_OUTPUT
+) {
+  assert.match(mainHead ?? '', SHA, 'Invalid main head');
+  if (!outputPath) return;
+  appendFileSync(outputPath, `main_head=${mainHead}\n`);
 }
 
 export function requireMainDispatchPin(
@@ -304,8 +334,12 @@ export function requireMainDispatchPin(
     gh,
     'Source is not reachable from refs/heads/main'
   );
-  const prior = previousMainHead ?? readObservedMainHead(env);
-  if (prior) {
+  const priors = new Set(readObservedMainHeads(env));
+  if (previousMainHead) {
+    assert.match(previousMainHead, SHA, 'Recorded main head is invalid');
+    priors.add(previousMainHead);
+  }
+  for (const prior of priors) {
     assertGitHubAncestor(
       prior,
       mainHead,

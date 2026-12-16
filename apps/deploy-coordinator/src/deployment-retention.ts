@@ -2,8 +2,42 @@ import type { EnvironmentStore } from './store';
 import {
   CoordinatorError,
   type Deployment,
+  type Lane,
   type SatelliteWriteIntent,
 } from './types';
+
+export const LIMITS = {
+  leaseMs: 10 * 60_000,
+  graceMs: 2 * 60_000,
+  maxAttemptMs: 90 * 60_000,
+  queueTtlMs: 6 * 60 * 60_000,
+  // GitHub-hosted jobs end within six hours, so an unknown attempt older than
+  // this can no longer report a reconciling completion.
+  reconcileMs: 6 * 60 * 60_000,
+  openPreviewLanes: 50,
+  maxLanes: 200,
+  retainPerLane: 100,
+  dailyBudget: 500,
+  retryAfterSeconds: 60,
+  snapshotPerLane: 20,
+} as const;
+
+export function readOrCreateLane(
+  store: EnvironmentStore,
+  name: string,
+  now: number
+): Lane {
+  return (
+    store.readLane(name) ?? {
+      lane: name,
+      epoch: 0,
+      lockDeploymentId: null,
+      held: false,
+      holdReason: null,
+      updatedAt: now,
+    }
+  );
+}
 
 export function markerKey(store: EnvironmentStore, base: string) {
   let key = base;

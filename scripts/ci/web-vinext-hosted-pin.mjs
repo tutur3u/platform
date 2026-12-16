@@ -40,12 +40,24 @@ function pinStatePath(env = process.env) {
   );
 }
 
-function readObserved(env) {
+function readObservedHeads(env) {
+  const heads = [];
+  if (
+    env.OBSERVED_MAIN_HEAD !== undefined &&
+    env.OBSERVED_MAIN_HEAD !== null &&
+    env.OBSERVED_MAIN_HEAD !== ''
+  ) {
+    const carried = String(env.OBSERVED_MAIN_HEAD).trim();
+    assert.match(carried, SHA, 'Recorded main head is invalid');
+    heads.push(carried);
+  }
   const path = pinStatePath(env);
-  if (!path || !existsSync(path)) return null;
-  const value = readFileSync(path, 'utf8').trim();
-  assert.match(value, SHA, 'Recorded main head is invalid');
-  return value;
+  if (path && existsSync(path)) {
+    const value = readFileSync(path, 'utf8').trim();
+    assert.match(value, SHA, 'Recorded main head is invalid');
+    if (!heads.includes(value)) heads.push(value);
+  }
+  return heads;
 }
 
 function writeObserved(env, sha) {
@@ -88,8 +100,12 @@ export function assertProductionGitRef(
   const match = /^([a-f0-9]{40})\trefs\/heads\/main$/u.exec(line);
   assert.ok(match, 'Cannot resolve refs/heads/main');
   const mainHead = match[1];
-  const prior = previousMainHead ?? readObserved(env);
-  if (mainHead === sha && (!prior || prior === mainHead)) {
+  const priors = new Set(readObservedHeads(env));
+  if (previousMainHead) {
+    assert.match(previousMainHead, SHA, 'Recorded main head is invalid');
+    priors.add(previousMainHead);
+  }
+  if (mainHead === sha && [...priors].every((prior) => prior === mainHead)) {
     writeObserved(env, mainHead);
     return { sha, mainHead };
   }
@@ -136,7 +152,7 @@ export function assertProductionGitRef(
       fetchedMain,
       'Source is not reachable from refs/heads/main'
     );
-    if (prior) {
+    for (const prior of priors) {
       assertAncestor(prior, fetchedMain, 'Main was rewritten after dispatch');
     }
     writeObserved(env, fetchedMain);

@@ -77,6 +77,10 @@ inputs:
     description: Upskii begin or finish; sha256 digest of the artifact, when known
     required: false
     default: ''
+  observed-current-sha:
+    description: Optional 40-hex live SHA observed before dispatch for atomic production compare-and-set
+    required: false
+    default: ''
 outputs:
   publish:
     description: >-
@@ -108,6 +112,8 @@ runs:
         DC_ARTIFACT_KIND: ${{ inputs.artifact-kind }}
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
+        GH_TOKEN: ${{ github.token }}
+        OBSERVED_CURRENT_SHA: ${{ inputs.observed-current-sha }}
       run: |
         node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" begin
     - if: inputs.phase == 'attach'

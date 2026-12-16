@@ -11,6 +11,10 @@ on:
         description: Full main dispatch SHA
         type: string
         default: ''
+      observed_current_sha:
+        description: Optional 40-hex live SHA observed before dispatch for atomic production compare-and-set
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -101,6 +105,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       allowed: ${{ steps.policy.outputs.allowed }}
+      main_head: ${{ steps.admit.outputs.main_head }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,15 +114,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
-      - name: Admit the exact main dispatch and Tasks checks
+      - id: admit
+        name: Admit the exact main dispatch and Tasks checks
         if: inputs.release == true
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           node --input-type=module <<'JS'
-          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
-          requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: 'tasks' });
+          import { requireAppReleaseCi, requireMainDispatchPin, writeMainHeadOutput } from './scripts/ci/independent-release-ci.mjs';
+          const { mainHead } = requireMainDispatchPin(process.env, process.env.SOURCE_SHA, undefined, { expectedScope: 'tasks' });
+          writeMainHeadOutput(mainHead);
           requireAppReleaseCi({ appDir: 'apps/tasks', source: process.env.SOURCE_SHA });
           JS
       - name: Admit this Tasks production source
@@ -162,6 +169,7 @@ jobs:
       DC_PROJECT: tasks
       DC_ENVIRONMENT: production
       TASKS_SOURCE_SHA: ${{ github.sha }}
+      OBSERVED_MAIN_HEAD: ${{ needs.production-policy.outputs.main_head }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -199,6 +207,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: tasks
           environment: production
+          observed-current-sha: ${{ inputs.observed_current_sha }}
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false'
         run: |

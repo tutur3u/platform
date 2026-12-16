@@ -3,6 +3,7 @@ import { EnvironmentCore, type GrantRef } from './core';
 import { isEnvironment } from './projects';
 import type { EnvironmentStore } from './store';
 import {
+  type CasProof,
   type CompleteInput,
   CoordinatorError,
   type CreateInput,
@@ -30,6 +31,7 @@ export type Operation =
       workerId: string;
       runId: number | null;
       proof?: QualificationProof;
+      cas?: CasProof;
     }
   | {
       op: 'heartbeat' | 'check';
@@ -101,7 +103,8 @@ function dispatch(
         operation.workerId,
         operation.runId,
         now,
-        operation.proof
+        operation.proof,
+        operation.cas
       );
     case 'attach': {
       const { attempt } = core.get(operation.id);

@@ -26,6 +26,14 @@ on:
         description: Exact live SHA an ACKed catch-up may replace when it is not an ancestor
         type: string
         default: ''
+      observed-main-head:
+        description: Observed main head SHA from the plan job
+        type: string
+        default: ''
+      observed-current-sha:
+        description: Optional 40-hex live SHA observed before dispatch for atomic production CAS
+        type: string
+        default: ''
     secrets:
       SERVING_WORKERS_CLOUDFLARE_API_TOKEN:
         required: false
@@ -136,6 +144,7 @@ jobs:
       SERVING_MODE: ${{ inputs.rehearse && 'rehearse' || 'publish' }}
       SERVING_SUPERSEDE: ${{ inputs.supersede }}
       INDEPENDENT_RELEASE: ${{ inputs.independent-release }}
+      OBSERVED_MAIN_HEAD: ${{ inputs.observed-main-head }}
       CF_SEND_TELEMETRY: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,6 +171,7 @@ jobs:
           project: ${{ inputs.app }}
           environment: production
           max-wait-minutes: '5'
+          observed-current-sha: ${{ inputs.observed-current-sha }}
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.coordinator.outputs.publish != 'false'
         with:

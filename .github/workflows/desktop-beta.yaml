@@ -69,6 +69,7 @@ jobs:
       contents: read
     outputs:
       evidence: ${{ steps.checks.outputs.evidence }}
+      main_head: ${{ steps.checks.outputs.main_head }}
       enabled: ${{ steps.status.outputs.enabled }}
       platforms: ${{ steps.platforms.outputs.platforms }}
       matrix: ${{ steps.platforms.outputs.matrix }}
@@ -114,6 +115,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -184,6 +186,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -240,6 +243,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -338,6 +342,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - name: Sign and notarize macOS beta
         if: matrix.platform == 'macos' && (vars.DESKTOP_SIGNING_SOURCE == '' || vars.DESKTOP_SIGNING_SOURCE == 'environment')
         env:
@@ -441,6 +446,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -502,6 +508,7 @@ jobs:
       - uses: ./.github/actions/recheck-beta-release
         with:
           evidence: ${{ needs.qualify.outputs.evidence }}
+          main_head: ${{ needs.qualify.outputs.main_head }}
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator

@@ -158,7 +158,10 @@ export class MemoryStore implements EnvironmentStore {
       if (
         d.kind === 'deploy' &&
         d.runId !== null &&
-        ['queued', 'publishing', 'succeeded'].includes(d.status) &&
+        (['queued', 'publishing', 'succeeded', 'unknown'].includes(d.status) ||
+          (d.status === 'failed' &&
+            d.attempt !== null &&
+            d.failureReason !== 'LEASE_SETUP_FAILED')) &&
         (max === null || d.runId > max)
       )
         max = d.runId;
@@ -181,10 +184,15 @@ export class MemoryStore implements EnvironmentStore {
     unknownSince: number
   ) {
     const deployments = this.#lane(lane);
-    const highestSuccessful = deployments
+    const highestWatermark = deployments
       .filter(
         (d) =>
-          d.kind === 'deploy' && d.status === 'succeeded' && d.runId !== null
+          d.kind === 'deploy' &&
+          d.runId !== null &&
+          (d.status === 'succeeded' ||
+            (d.status === 'failed' &&
+              d.attempt !== null &&
+              d.failureReason !== 'LEASE_SETUP_FAILED'))
       )
       .sort((a, b) => (b.runId ?? -1) - (a.runId ?? -1) || b.seq - a.seq)[0];
     const terminal = deployments
@@ -192,7 +200,7 @@ export class MemoryStore implements EnvironmentStore {
         (d) =>
           TERMINAL_PRUNABLE.has(d.status) &&
           d.id !== protectId &&
-          d.id !== highestSuccessful?.id &&
+          d.id !== highestWatermark?.id &&
           !(d.status === 'unknown' && (d.finishedAt ?? 0) >= unknownSince)
       )
       .sort((a, b) => b.seq - a.seq);

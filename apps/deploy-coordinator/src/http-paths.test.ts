@@ -161,7 +161,11 @@ describe('coordinator path admission', () => {
     ],
     ['unknown CI branch', '/v1/ci/staging', 'GET'],
     ['unknown deployment action', `${deploymentPath}/unknown`, 'POST'],
-    ['ready on non-upskii project', `${envPath}/ready`, 'GET'],
+    [
+      'ready on non-production calendar',
+      '/v1/projects/calendar/environments/staging/ready',
+      'GET',
+    ],
     [
       'ready on non-production upskii',
       '/v1/projects/upskii/environments/staging/ready',

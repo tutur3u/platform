@@ -8,7 +8,7 @@ import {
   allowTasksRecovery,
   isTasksRecoveryContext,
 } from './tasks-coordinator-recovery.mjs';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -17,6 +17,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  buildCasProof,
+  createQualifiedAncestry,
+} from './deploy-coordinator-cas.mjs';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
   checkRequestBody,
@@ -57,54 +61,7 @@ function warnBypass(log, reason) {
 const isUpskiiProduction = (config) =>
   config.project === 'upskii' && config.environment === 'production';
 
-const commitSha = /^[0-9a-f]{40}$/;
-
-export function qualifiedAncestry(
-  { candidateSha, liveSha, recordedSha, queuedShas },
-  git = (args) => spawnSync('git', args, { encoding: 'utf8', timeout: 10_000 })
-) {
-  if (
-    !commitSha.test(candidateSha) ||
-    !commitSha.test(liveSha) ||
-    !Array.isArray(queuedShas) ||
-    queuedShas.length > 20 ||
-    queuedShas.some((sha) => typeof sha !== 'string' || !commitSha.test(sha))
-  )
-    throw new AdmissionBlocked('INVALID_QUALIFICATION_ANCHORS');
-  if (recordedSha !== null && recordedSha !== liveSha)
-    throw new AdmissionBlocked('LIVE_SHA_NEEDS_RECONCILIATION');
-
-  const head = git(['rev-parse', 'HEAD']);
-  const shallow = git(['rev-parse', '--is-shallow-repository']);
-  if (
-    head.status !== 0 ||
-    head.stdout.trim() !== candidateSha ||
-    shallow.status !== 0 ||
-    shallow.stdout.trim() !== 'false'
-  )
-    throw new AdmissionBlocked('QUALIFICATION_REQUIRES_EXACT_FULL_CHECKOUT');
-
-  const includes = (ancestor, descendant) => {
-    const result = git(['merge-base', '--is-ancestor', ancestor, descendant]);
-    if (result.status !== 0 && result.status !== 1)
-      throw new AdmissionBlocked('QUALIFICATION_ANCESTRY_UNAVAILABLE');
-    return result.status === 0;
-  };
-  if (!includes(candidateSha, 'origin/main'))
-    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_OFF_MAIN');
-  const coveredByLive = includes(candidateSha, liveSha);
-  if (coveredByLive) return { liveSha, ancestors: [], coveredByLive };
-  if (!includes(liveSha, candidateSha))
-    throw new AdmissionBlocked('QUALIFIED_CANDIDATE_DIVERGED');
-
-  const needed = new Set(queuedShas);
-  needed.delete(liveSha);
-  const ancestors = [
-    liveSha,
-    ...[...needed].filter((sha) => includes(sha, candidateSha)),
-  ];
-  return { liveSha, ancestors, coveredByLive };
-}
+export const qualifiedAncestry = createQualifiedAncestry(AdmissionBlocked);
 
 export function readConfig(env) {
   const mode = ['observe', 'enforce'].includes(env.DEPLOY_COORDINATOR_MODE)
@@ -227,7 +184,13 @@ export function createClient({
 
   const post = (path, body) =>
     ciRequest(path, { method: 'POST', body: JSON.stringify(body) });
-  return { config, post, proof, log };
+  const casProof = () =>
+    buildCasProof({
+      env,
+      config,
+      readReady: () => ciRequest('/ready', { method: 'GET' }),
+    });
+  return { config, post, proof, casProof, log };
 }
 
 const describe = (response) =>
@@ -259,9 +222,18 @@ export async function begin(
     return proceed(
       'Upskii qualification requires an exact sealed artifact digest'
     );
+  let cas;
+  if (!qualified && client.casProof) {
+    try {
+      cas = await client.casProof();
+    } catch (error) {
+      return proceed(`CAS verification failed (${error.message})`);
+    }
+  }
   const body = {
     plan: config.plan,
     ...(qualified && { artifact: config.artifact }),
+    ...cas,
   };
   if (config.environment === 'preview') {
     body.sha = config.sha;
@@ -319,8 +291,20 @@ export async function begin(
     const claimed = await post(`/deployments/${id}/claim`, {
       workerId: config.workerId,
       ...(proof && { proof }),
+      ...cas,
     });
     if (!claimed.ok || !isClaimDecision(claimed.body?.decision)) {
+      if (
+        enforce &&
+        ((claimed.status === 409 && claimed.body?.error === 'STALE_GRANT') ||
+          (claimed.status === 403 && claimed.body?.error === 'NOT_DESCENDANT'))
+      ) {
+        return block(
+          claimed.body?.error === 'STALE_GRANT'
+            ? 'STALE_LIVE_SHA'
+            : 'NOT_DESCENDANT'
+        );
+      }
       if (sawBusy) return block('QUEUE_CLAIM_UNAVAILABLE');
       return uncoordinated(`claim failed (${describe(claimed)})`);
     }

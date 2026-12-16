@@ -220,8 +220,13 @@ test('assertNoNewerRelease refuses an older SHA after a newer release is current
   assert.doesNotThrow(() =>
     assertNoNewerRelease({ source: S2, currentSha: null, gh })
   );
-  assert.throws(() =>
-    assertNoNewerRelease({ source: S2, currentSha: 'not-a-sha', gh })
+  assert.throws(
+    () => assertNoNewerRelease({ source: S2, currentSha: 'not-a-sha', gh }),
+    /Current production SHA is invalid/u
+  );
+  assert.throws(
+    () => assertNoNewerRelease({ source: S2, currentSha: '', gh }),
+    /Current production SHA is invalid/u
   );
 });
 
@@ -432,5 +437,95 @@ test('checkRequestBody enables requireLatest on forward checks and omits it on r
       env: { DC_RECOVERY: 'true' },
     }),
     { grant: { attemptId: 'a1', epoch: 1 } }
+  );
+});
+
+test('cross-job OBSERVED_MAIN_HEAD refuses rewritten main and malformed values', (t) => {
+  const rewrittenGh = ([, path]) => {
+    if (path === 'repos/tutur3u/platform/git/ref/heads/main') {
+      return { ref: 'refs/heads/main', object: { sha: S3 } };
+    }
+    if (
+      path === `repos/tutur3u/platform/compare/${S1}...${S3}?per_page=1&page=2`
+    ) {
+      return comparePayload(S1, S3, 'ahead', 1);
+    }
+    if (
+      path === `repos/tutur3u/platform/compare/${S2}...${S3}?per_page=1&page=2`
+    ) {
+      return comparePayload(S2, S3, 'diverged');
+    }
+    throw new Error(`Unexpected path ${path}`);
+  };
+  assert.throws(
+    () =>
+      requireMainDispatchPin(
+        baseEnv(S1, { OBSERVED_MAIN_HEAD: S2 }),
+        S1,
+        rewrittenGh,
+        { head: S1 }
+      ),
+    /Main was rewritten after dispatch/u
+  );
+  assert.throws(
+    () =>
+      requireMainDispatchPin(
+        baseEnv(S1, { OBSERVED_MAIN_HEAD: 'not-a-sha' }),
+        S1,
+        () => ({ ref: 'refs/heads/main', object: { sha: S1 } }),
+        { head: S1 }
+      ),
+    /Recorded main head is invalid/u
+  );
+
+  const root = mkdtempSync(join(tmpdir(), 'git-cross-job-pin-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const remoteDir = join(root, 'remote.git');
+  const workDir = join(root, 'work');
+  const runGit = (cwd, ...args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  runGit(root, 'init', '--bare', '-q', remoteDir);
+  runGit(root, 'init', '-qb', 'main', workDir);
+  const commit = (message) => {
+    runGit(
+      workDir,
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      message
+    );
+    return runGit(workDir, 'rev-parse', 'HEAD');
+  };
+  const c1 = commit('first');
+  const c2 = commit('second');
+  runGit(workDir, 'push', '-q', remoteDir, 'HEAD:refs/heads/main');
+  runGit(workDir, 'checkout', '-qb', 'rewritten', c1);
+  const c3 = commit('rewritten-tip');
+  runGit(workDir, 'push', '-qf', remoteDir, `${c3}:refs/heads/main`);
+  const remoteUrl = `file://${remoteDir}`;
+
+  assert.throws(
+    () =>
+      assertProductionGitRef(c1, undefined, 'main', {
+        remote: remoteUrl,
+        env: { OBSERVED_MAIN_HEAD: c2 },
+      }),
+    /Main was rewritten after dispatch/u
+  );
+  assert.throws(
+    () =>
+      assertProductionGitRef(c1, undefined, 'main', {
+        remote: remoteUrl,
+        env: { OBSERVED_MAIN_HEAD: 'bad-sha' },
+      }),
+    /Recorded main head is invalid/u
   );
 });
