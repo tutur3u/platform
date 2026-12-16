@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/theme/appearance/appearance_settings.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_preferences.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
+import 'package:mobile/core/ui/tokens/app_typography.dart';
 import '../../helpers/helpers.dart';
 
 class _PlatformTextScaler extends TextScaler {
@@ -74,9 +75,23 @@ void main() {
       await tester.pumpAndSettle();
       final desktop = tester.element(probe);
       expect(desktop, same(initial));
-      expect(MediaQuery.textScalerOf(desktop).scale(16), 32);
-      expect(MediaQuery.textScalerOf(desktop).scale(24), closeTo(40.32, 0.001));
+      // Wider windows keep the phone's text scaling, as on the web.
+      expect(MediaQuery.textScalerOf(desktop).scale(16), closeTo(28.8, 0.001));
+      expect(MediaQuery.textScalerOf(desktop).scale(24), closeTo(36, 0.001));
       expect(AppTokens.of(desktop).typography.fontFamily, 'JetBrainsMono');
+      if (sorbet != null) {
+        // Desktop Sorbet reads like tuturuuu.com: 14px body, 14/500 controls.
+        expect(
+          AppTokens.of(desktop).typography.scale,
+          same(AppTypeScale.sorbetWeb),
+        );
+        expect(Theme.of(desktop).textTheme.bodyMedium?.fontSize, 14);
+        expect(
+          Theme.of(desktop).textTheme.bodyMedium?.fontFamily,
+          'JetBrainsMono',
+        );
+        expect(AppTokens.of(desktop).typography.ui.fontWeight, FontWeight.w500);
+      }
 
       tester.view.physicalSize = const Size(390, 844);
       await tester.pumpWidget(

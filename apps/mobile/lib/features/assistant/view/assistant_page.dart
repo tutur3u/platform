@@ -44,6 +44,7 @@ import 'package:mobile/features/assistant/local/assistant_local_chat_state.dart'
 import 'package:mobile/features/assistant/local/assistant_local_model.dart';
 import 'package:mobile/features/assistant/local/assistant_remote_chat_actions.dart';
 import 'package:mobile/features/assistant/local/assistant_remote_scope_guard.dart';
+import 'package:mobile/features/assistant/mira_home_handoff.dart';
 import 'package:mobile/features/assistant/models/assistant_chat_identity.dart';
 import 'package:mobile/features/assistant/models/assistant_live_dispatch.dart';
 import 'package:mobile/features/assistant/models/assistant_live_eligibility.dart';
@@ -104,6 +105,7 @@ import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:mobile/widgets/nova_loading_indicator.dart';
 
+part 'assistant_page_home_handoff.dart';
 part 'assistant_page_new_chat.dart';
 part 'assistant_page_settings.dart';
 part 'assistant_page_theme.dart';
@@ -350,6 +352,7 @@ class _AssistantPageState extends State<AssistantPage>
   );
 
   String? _loadedWorkspaceId;
+  StreamSubscription<AssistantChatState>? _homeHandoffChats;
   String? _lastEmptyStateResetKey;
   bool _wasAssistantEmptyLayout = false;
   bool _showScrollToBottomFab = false;
@@ -381,6 +384,11 @@ class _AssistantPageState extends State<AssistantPage>
         widget.aiConsent ?? context.read<MiraAiConsentProvision?>()?.controller;
     _aiConsent?.addListener(_aiConsentListener);
     unawaited(_aiConsent?.refresh());
+    MiraHomeHandoff.pending.addListener(_scheduleHomeHandoff);
+    _homeHandoffChats = _chatCubit.stream.listen((_) {
+      if (MiraHomeHandoff.pending.value != null) _scheduleHomeHandoff();
+    });
+    _scheduleHomeHandoff();
   }
 
   @override
@@ -474,6 +482,8 @@ class _AssistantPageState extends State<AssistantPage>
 
   @override
   void dispose() {
+    MiraHomeHandoff.pending.removeListener(_scheduleHomeHandoff);
+    unawaited(_homeHandoffChats?.cancel());
     _disposeChatTheme();
     _aiConsent?.removeListener(_aiConsentListener);
     WidgetsBinding.instance.removeObserver(this);

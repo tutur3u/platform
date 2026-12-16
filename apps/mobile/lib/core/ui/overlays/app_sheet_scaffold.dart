@@ -108,9 +108,8 @@ class AppSheetScaffold extends StatelessWidget {
                     header: true,
                     child: Text(
                       title,
-                      style: tokens.typography.h4.copyWith(
+                      style: tokens.typography.heading.copyWith(
                         color: c.foreground,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

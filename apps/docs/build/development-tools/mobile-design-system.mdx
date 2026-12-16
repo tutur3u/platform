@@ -87,6 +87,19 @@ uploaded, and a field changed locally is never replaced by an older load.
   space, motion and mobile metrics); read it with `SorbetTokens.maybeOf`,
   which is null on classic themes. With Sorbet off every theme object is the
   classic one (`sorbet_theme_test.dart`).
+- Window width never scales text or spacing: `AppWindowScale.textFactor` is
+  1 and `AppLayout.spacingScale` is 1 at every width, and the expanded gutter
+  is 24dp, as on tuturuuu.com. Only the platform and Appearance text size
+  scale text.
+- From the medium breakpoint (600dp), `SorbetAppTheme.forWindow` (applied in
+  `ShadcnMaterialBridge`) swaps the Sorbet type roles for
+  `AppTypeScale.sorbetWeb`, the metrics tuturuuu.com paints: body and `ui` 14
+  (`ui` weight 500), `bodySm` 13, `caption` 12/500, `heading` 16/600 and
+  `title` 20/600. The Material text theme and `AppTokens.of(context).typography`
+  follow it, and the legacy size getters (`small`, `base`, `h4` and so on)
+  take the web step through `AppTypography.webSize` (16 to 14, 14 to 13, 18 to
+  16). Phones keep the contract `mobileSize` scale (`AppTypeScale.sorbet`).
+  Read roles, never hand-set `fontSize` or `FontWeight`.
 - Goldens for classic and Sorbet, light and dark, phone and tablet live in
   `test/core/theme/sorbet/goldens/`; render compositions through
   `sorbetTestApp` in `test/helpers/pump_app.dart`.

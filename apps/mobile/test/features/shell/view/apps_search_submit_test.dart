@@ -216,7 +216,7 @@ void main() {
     router.go(Routes.home);
     await _pump(tester);
     final homeActions = chrome.state.resolveForLocation(Routes.home);
-    expect(homeActions.map((action) => action.id), contains('home-customize'));
+    expect(homeActions.map((action) => action.id), contains('home-timeline'));
     expect(homeActions.where((action) => action.segmentGroup != null), isEmpty);
     expect(tester.takeException(), isNull);
   });

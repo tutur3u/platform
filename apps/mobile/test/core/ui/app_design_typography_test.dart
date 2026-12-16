@@ -160,6 +160,10 @@ void main() {
     });
 
     testWidgets('AppTokens hands out the Sorbet scale', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(390, 844);
+      addTearDown(tester.view.reset);
       late AppTokens tokens;
       await tester.pumpWidget(
         sorbetTestApp(
@@ -174,6 +178,14 @@ void main() {
       );
       expect(tokens.typography.fontFamily, 'NotoSans');
       expect(tokens.typography.scale, same(AppTypeScale.sorbet));
+
+      // From the medium breakpoint, Sorbet takes the web metrics.
+      tester.view.physicalSize = const Size(1280, 800);
+      await tester.pumpAndSettle();
+      expect(tokens.typography.fontFamily, 'NotoSans');
+      expect(tokens.typography.scale, same(AppTypeScale.sorbetWeb));
+      expect(tokens.typography.body.fontSize, 14);
+      expect(tokens.typography.ui.fontWeight, FontWeight.w500);
     });
   });
 }

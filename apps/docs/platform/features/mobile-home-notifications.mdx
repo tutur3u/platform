@@ -1,7 +1,7 @@
 ---
 title: Mobile Home and Notifications
 description: Layout, grouping and state rules for the mobile Home dashboard and the Notifications inbox
-updatedAt: "2026-10-29"
+updatedAt: "2026-12-16"
 audience: users
 ---
 
@@ -11,38 +11,40 @@ tiles, and theme tokens only.
 
 ## Offline Home
 
-The default-off `offline_read_home` flag prepares task/calendar summaries and today's classes in Education mode (4 MiB cap). Home shows one scoped Last synced label; Mail, Meet, wallets and Notes show unavailable placeholders offline. Apps uses its local registry and persisted tabs. Coverage: `home_offline_test.dart` and existing dashboard/classes/Apps suites.
+The default-off `offline_read_home` flag prepares task/calendar summaries and today's classes in Education mode (4 MiB cap); recent Mira chats come from the Mira offline read cache. Apps uses its local registry and persisted tabs. Coverage: `home_offline_test.dart` and existing dashboard/classes/Apps suites.
 
 ## Home
 
-- **Header.** The shell navbar carries Home, Customise and the active workspace
-  avatar. The body starts with today's date and a time-of-day greeting that
-  includes the profile display name when available. The avatar opens the
-  shared [Workspace picker](/platform/features/mobile-settings-shell#workspace-picker).
-- **Widgets.** The existing widgets keep their order, visibility and
-  **Customize Home** editor. The tasks widget shows two sections: **Today**
-  (overdue first, then due today) and **Up next** (later due dates), up to
-  three tasks each without repeats. The calendar widget shows today's agenda,
-  including all-day and multi-day events. The summary counts today's agenda.
-  Mail, meetings, finance and notes also have cards. Each section is a caption with a **See all** (task and
-  calendar sections) or **Open** link above one grouped card. Widget IDs did
-  not change, so saved Customize Home layouts carry over.
-- **Quick capture.** Signed-in users can open the task creation sheet for the
-  active workspace directly from Home.
-- **Activity and focus.** Home offers a recent activity preview, and personal
-  focus time appears with the summary when available. On phones a customized
-  widget order keeps the summary in its saved position.
-- **Mira and pins.** The Mira card opens the existing Mira destination. Home
-  shows available apps already pinned in the app launcher.
-- **Task rows** show the due state first: Overdue (destructive tone), Today
-  (warning), Tomorrow (primary) or the localized date, then board and list.
-  **Event rows** show a calendar-leaf date tile, weekday and time.
-- **States.** First loads show placeholder rows inside the card. Failed loads
-  show an inline "Something went wrong / Pull down to try again." row. Empty
-  widgets show an inline message with the widget's icon.
-- **Responsive.** Page kind `root`. Widgets flow in content-sized columns of
-  at least 340dp: one column on phones, two on portrait tablets and up to
-  three on laptops and desktops.
+Home mirrors the Mira home on tuturuuu.com: one calm reading column with a
+greeting, a prompt for Mira, Mira's quick actions and the recent chats.
+
+- **Header.** The shell navbar carries Home, the Timeline action and the
+  active workspace avatar, which opens the shared
+  [Workspace picker](/platform/features/mobile-settings-shell#workspace-picker).
+  The body starts with a time-of-day greeting that includes the first name
+  when available, over today's date.
+- **Mira prompt.** "Ask anything..." hands the typed text to Mira: the Mira
+  tab opens with it in the composer, focused, and nothing is sent until the
+  person sends it. Blank text stays on Home.
+- **Quick actions.** Mira's four quick actions (calendar, urgent tasks, focus
+  block, log expense) hand their prompt to Mira the same way.
+- **Recent chats.** Up to five recent Mira chats of the active workspace,
+  newest first, with their relative age. Tapping one opens it in Mira.
+- **Education.** In Education mode with access, today's classes appear below
+  the quick actions (see [Mobile audience mode](/platform/applications/mobile)).
+- **States.** The first load shows placeholder rows. A failed load says the
+  data is safe and offers Retry; an empty list says there are no chats yet.
+  Pull to refresh reloads the recent chats and today's classes.
+- **Responsive.** Page kind `reading`: the full width on phones, a centred
+  768dp column on wider windows.
+- **Removed.** The widget grid, its Customize Home editor, the summary strip
+  and the task, calendar, mail, meeting, finance and notes cards are gone from
+  Home; those apps keep their own pages.
+
+Regression coverage: `test/features/dashboard/view/home_handoff_test.dart`
+(greeting, prompt, quick action and recent chat handoffs) and the Home cases
+in `test/features/shell/view/home_render_cases.dart` (sizes, appearances,
+loading, error and Retry, screen reader activation).
 
 ## Native pass navigation rules
 

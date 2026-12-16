@@ -15,8 +15,8 @@ void main() {
     ('medium without dock', const Size(700, 1000), 0.0, false, 700.0),
     ('phone landscape dock', const Size(844, 390), 0.0, true, 844.0),
     ('wide phone landscape dock', const Size(1024, 390), 0.0, true, 1024.0),
-    ('landscape rail', const Size(1024, 768), 80.0, false, 792.0),
-    ('desktop sidebar', const Size(1440, 900), 240.0, false, 792.0),
+    ('landscape rail', const Size(1024, 768), 80.0, false, 768.0),
+    ('desktop sidebar', const Size(1440, 900), 240.0, false, 768.0),
   ]) {
     for (final safeArea in [0.0, 34.0]) {
       for (final keyboard in [0.0, 300.0]) {

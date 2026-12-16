@@ -11,11 +11,10 @@ class AppSectionCaption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final style = theme.textTheme.labelLarge?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-      fontWeight: FontWeight.w600,
-      letterSpacing: 0.2,
+    // The web's muted `text-xs font-medium` section label.
+    final tokens = AppTokens.of(context);
+    final style = tokens.typography.caption.copyWith(
+      color: tokens.colorScheme.mutedForeground,
     );
     return Padding(
       padding: const EdgeInsets.symmetric(

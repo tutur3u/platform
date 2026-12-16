@@ -183,7 +183,9 @@ void main() {
         );
         final single = _fieldBorder(tester).borderRadius.topLeft.x;
         final field = tester.widget<TextField>(find.byType(TextField));
-        expect(field.style?.fontSize, 16);
+        // The default 800dp test window is tablet width: Sorbet fields take
+        // the web's 14px input text there, Classic keeps 16.
+        expect(field.style?.fontSize, sorbet == null ? 16 : 14);
         if (sorbet == null) {
           expect(single, 12);
           expect(field.decoration!.constraints, isNull);

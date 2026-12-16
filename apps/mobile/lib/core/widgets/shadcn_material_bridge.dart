@@ -44,18 +44,20 @@ class ShadcnMaterialBridge extends StatelessWidget {
         ? AppTheme.light
         : AppTheme.dark;
     final interface = appearance?.interfaceTokens;
+    final themed = interface == null && sorbet == null
+        ? base
+        : AppInterfaceTheme.apply(
+            base,
+            sorbet == null
+                ? interface!
+                : SorbetAppTheme.interfaceTokens(
+                    sorbet,
+                    interface ?? AppInterfaceTokens.standard,
+                  ),
+          );
     return Theme(
-      data: interface == null && sorbet == null
-          ? base
-          : AppInterfaceTheme.apply(
-              base,
-              sorbet == null
-                  ? interface!
-                  : SorbetAppTheme.interfaceTokens(
-                      sorbet,
-                      interface ?? AppInterfaceTokens.standard,
-                    ),
-            ),
+      // Tablet and desktop windows take the web type scale under Sorbet.
+      data: SorbetAppTheme.forWindow(themed, MediaQuery.sizeOf(context).width),
       child: AppInterfaceScope(
         settings: appearance ?? const AppearanceSettings(),
         child: AppTooltipTheme(

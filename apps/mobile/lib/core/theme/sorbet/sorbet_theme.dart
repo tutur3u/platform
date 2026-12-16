@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart' as material;
 import 'package:flutter/widgets.dart';
+import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/theme/appearance/appearance_contrast.dart';
 import 'package:mobile/core/theme/colors.dart';
@@ -202,6 +203,40 @@ abstract final class SorbetAppTheme {
       ),
       extensions: [colorTokens(theme, b), tokens],
     );
+  }
+
+  static final _windowThemes = Expando<material.ThemeData>();
+
+  /// [theme] for a window [width] logical pixels wide. From the medium
+  /// breakpoint, a Sorbet theme takes the [AppTypeScale.sorbetWeb] roles, in
+  /// its Material text theme and in its typography tokens, so tablet and
+  /// desktop windows read like tuturuuu.com. Other themes and phone widths
+  /// return [theme] unchanged.
+  static material.ThemeData forWindow(material.ThemeData theme, double width) {
+    final tokens = theme.extension<SorbetTokens>();
+    if (tokens == null ||
+        width < Breakpoints.mediumMin ||
+        !identical(tokens.typography.scale, AppTypeScale.sorbet)) {
+      return theme;
+    }
+    return _windowThemes[theme] ??= () {
+      final override = theme.extension<AppTypographyTheme>();
+      final web = (override?.typography ?? tokens.typography).withScale(
+        AppTypeScale.sorbetWeb,
+      );
+      return theme.copyWith(
+        textTheme: _textTheme(theme.textTheme, web),
+        extensions: [
+          ...theme.extensions.values.where(
+            (e) => e is! SorbetTokens && e is! AppTypographyTheme,
+          ),
+          tokens.copyWith(
+            typography: tokens.typography.withScale(AppTypeScale.sorbetWeb),
+          ),
+          if (override != null) AppTypographyTheme(web),
+        ],
+      );
+    }();
   }
 
   /// Every style takes the Sorbet sans family, and the mapped roles take

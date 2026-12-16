@@ -1,20 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:mobile/core/responsive/breakpoints.dart';
 
-/// Window text sizing follows the compact (1.0×), medium (1.06×), expanded
-/// (1.12×), and 1680dp-and-up (1.18×) steps.
+/// Window text sizing. Text keeps one size at every window width, as on
+/// tuturuuu.com: wider windows get more room, not larger type. Only the
+/// platform and the Appearance text size scale it.
 abstract final class AppWindowScale {
-  static const double _wideMinWidth = 1680;
   static const double _maxTextScale = 2;
 
-  static double textFactor(double width) =>
-      switch (Breakpoints.fromWidth(width)) {
-        DeviceClass.compact => 1,
-        DeviceClass.medium => 1.06,
-        DeviceClass.expanded => width >= _wideMinWidth ? 1.18 : 1.12,
-      };
+  /// The window's own text factor: 1 at every [width].
+  static double textFactor(double width) => 1;
 
   /// Multiplies the platform's per-size result by the window and user
   /// factors, capping the combined result at twice the unscaled font size.

@@ -13,13 +13,19 @@ class _SizeDependentScaler extends TextScaler {
 }
 
 void main() {
-  test('window text factor steps at each logical width boundary', () {
-    expect(AppWindowScale.textFactor(599.9), 1);
-    expect(AppWindowScale.textFactor(600), 1.06);
-    expect(AppWindowScale.textFactor(839.9), 1.06);
-    expect(AppWindowScale.textFactor(840), 1.12);
-    expect(AppWindowScale.textFactor(1679.9), 1.12);
-    expect(AppWindowScale.textFactor(1680), 1.18);
+  test('text keeps one size at every window width', () {
+    for (final width in <double>[
+      360,
+      599.9,
+      600,
+      839.9,
+      840,
+      1440,
+      1680,
+      2560,
+    ]) {
+      expect(AppWindowScale.textFactor(width), 1, reason: '$width');
+    }
   });
 
   test('window and user factors preserve per-font platform scaling', () {
@@ -29,8 +35,8 @@ void main() {
       platform: const _SizeDependentScaler(),
     );
 
-    expect(scaler.scale(16), closeTo(29.568, 0.001));
-    expect(scaler.scale(24), closeTo(32.5248, 0.001));
+    expect(scaler.scale(16), closeTo(26.4, 0.001));
+    expect(scaler.scale(24), closeTo(29.04, 0.001));
   });
 
   test('the cap applies to the combined factor at each font size', () {
@@ -41,7 +47,7 @@ void main() {
     );
 
     expect(scaler.scale(16), 32);
-    expect(scaler.scale(24), closeTo(43.6128, 0.001));
+    expect(scaler.scale(24), closeTo(36.96, 0.001));
     expect(scaler.scale(0), 0);
   });
 }

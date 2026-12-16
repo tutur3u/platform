@@ -46,17 +46,16 @@ enum AppPageKind {
 
 /// Page-level layout tokens. `ResponsivePadding` derives from these values.
 abstract final class AppLayout {
-  /// Expanded windows use 12.5% more space for adaptive insets and rows.
-  /// Compact and medium windows retain the base spacing scale.
-  static double spacingScale(DeviceClass deviceClass) =>
-      deviceClass == DeviceClass.expanded ? 1.125 : 1;
+  /// Spacing keeps one scale at every window width, as on tuturuuu.com;
+  /// only the gutter and content widths adapt.
+  static double spacingScale(DeviceClass deviceClass) => 1;
 
   /// Horizontal page gutter per device class.
   static double gutter(DeviceClass deviceClass) {
     final base = switch (deviceClass) {
       DeviceClass.compact => AppSpacing.lg,
       DeviceClass.medium => AppSpacing.xxl,
-      DeviceClass.expanded => AppSpacing.xxxl,
+      DeviceClass.expanded => AppSpacing.xxl,
     };
     return base * spacingScale(deviceClass);
   }
@@ -72,10 +71,10 @@ abstract final class AppLayout {
         (AppPageKind.detail, DeviceClass.medium) => 600,
         (AppPageKind.detail, DeviceClass.expanded) => 1120,
         (AppPageKind.form, DeviceClass.medium) => 480,
-        (AppPageKind.form, DeviceClass.expanded) => 552,
+        (AppPageKind.form, DeviceClass.expanded) => 528,
         (AppPageKind.reading, DeviceClass.medium) => 640,
-        // 720dp of reading space inside two 36dp gutters.
-        (AppPageKind.reading, DeviceClass.expanded) => 792,
+        // 720dp of reading space inside two 24dp gutters.
+        (AppPageKind.reading, DeviceClass.expanded) => 768,
       };
 
   /// Gap between the shell header (or page top) and the first content.

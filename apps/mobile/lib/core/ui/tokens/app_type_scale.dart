@@ -89,6 +89,37 @@ class AppTypeScale {
     numeric: AppTypeRole(11.5, lineHeight: 16, mono: true, tabular: true),
   );
 
+  /// Sorbet at tablet and desktop widths, as tuturuuu.com paints it. On the
+  /// web, Sorbet remaps colours, corners and shadows, while component text
+  /// keeps the Tailwind utilities (`text-sm`, `text-xs`, `font-medium`), so
+  /// these roles carry those metrics: 14px body and controls at weight 500,
+  /// 12px captions and semibold headings. Phones keep [sorbet], the contract
+  /// `mobileSize` metrics.
+  static const sorbetWeb = AppTypeScale(
+    display: AppTypeRole(
+      30,
+      weight: FontWeight.w700,
+      lineHeight: 36,
+      tracking: -0.025,
+    ),
+    title: AppTypeRole(
+      20,
+      weight: FontWeight.w600,
+      lineHeight: 28,
+      tracking: -0.01,
+    ),
+    heading: AppTypeRole(16, weight: FontWeight.w600, lineHeight: 24),
+    bodyLg: AppTypeRole(16, lineHeight: 24),
+    body: AppTypeRole(14, lineHeight: 20),
+    bodySm: AppTypeRole(13, lineHeight: 20),
+    ui: AppTypeRole(14, weight: FontWeight.w500, lineHeight: 20),
+    uiSm: AppTypeRole(13, weight: FontWeight.w500, lineHeight: 18),
+    uiCompact: AppTypeRole(13, weight: FontWeight.w500, lineHeight: 18),
+    caption: AppTypeRole(12, weight: FontWeight.w500, lineHeight: 16),
+    overline: AppTypeRole(11, lineHeight: 16, tracking: 0.12, mono: true),
+    numeric: AppTypeRole(12, lineHeight: 16, mono: true, tabular: true),
+  );
+
   /// Auth and onboarding titles (`display-lg`).
   final AppTypeRole display;
 

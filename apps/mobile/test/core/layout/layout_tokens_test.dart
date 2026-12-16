@@ -6,10 +6,16 @@ import 'package:mobile/core/responsive/responsive_padding.dart';
 
 void main() {
   group('AppLayout tokens', () {
-    test('gutters grow with the device class', () {
+    test('gutters match the web page padding: 16 on phones, 24 wider', () {
       expect(AppLayout.gutter(DeviceClass.compact), 16);
       expect(AppLayout.gutter(DeviceClass.medium), 24);
-      expect(AppLayout.gutter(DeviceClass.expanded), 36);
+      expect(AppLayout.gutter(DeviceClass.expanded), 24);
+    });
+
+    test('spacing keeps one scale at every window width', () {
+      for (final deviceClass in DeviceClass.values) {
+        expect(AppLayout.spacingScale(deviceClass), 1);
+      }
     });
 
     test('compact pages never constrain width', () {
@@ -42,8 +48,8 @@ void main() {
           AppLayout.maxContentWidth(kind, DeviceClass.expanded);
       expect(maxWidth(AppPageKind.root), 1680);
       expect(maxWidth(AppPageKind.detail), 1120);
-      expect(maxWidth(AppPageKind.form), 552);
-      expect(maxWidth(AppPageKind.reading), 792);
+      expect(maxWidth(AppPageKind.form), 528);
+      expect(maxWidth(AppPageKind.reading), 768);
     });
 
     test('row divider inset aligns with the row text', () {
@@ -113,14 +119,14 @@ void main() {
     test('expanded root pages keep gutters until 1680dp', () {
       expect(
         AppPageInsets.resolve(width: 1200, kind: AppPageKind.root).left,
-        36,
+        24,
       );
       expect(
         AppPageInsets.resolve(width: 1680, kind: AppPageKind.root).left,
-        36,
+        24,
       );
       final wide = AppPageInsets.resolve(width: 1800, kind: AppPageKind.root);
-      expect(wide.left, 36 + 60);
+      expect(wide.left, 24 + 60);
     });
 
     test('expanded forms and reading surfaces center the intended width', () {
@@ -147,7 +153,7 @@ void main() {
         width: 1200,
         safeArea: const EdgeInsets.only(left: 24),
       );
-      expect(centred.left, 36 + 40);
+      expect(centred.left, 24 + 40);
     });
 
     test('full-bleed drops gutters but keeps safe areas and bottom', () {
