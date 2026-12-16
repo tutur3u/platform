@@ -1,4 +1,5 @@
 import type { Deployment, SatelliteRecoveryProof } from './types';
+import { fetchWithoutRedirect } from './no-redirect-fetch';
 
 const providerId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -43,12 +44,11 @@ export async function verifySatelliteReadback({
     return;
   const base = `https://api.cloudflare.com/client/v4/accounts/${targetAccount}/workers/scripts/tuturuuu-${app}`;
   const read = async (path: string) => {
-    const response = await fetcher(base + path, {
+    const response = await fetchWithoutRedirect(fetcher, base + path, {
       headers: { authorization: `Bearer ${targetToken}` },
-      redirect: 'error',
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return;
+    if (!response?.ok) return;
     const payload = (await response.json()) as {
       success?: boolean;
       result?: unknown;
@@ -92,12 +92,12 @@ export async function verifySatelliteReadback({
       return;
     if (outcome === 'succeeded') {
       const origin = BUILD_INFO_ORIGINS[app] ?? `https://${app}.tuturuuu.com`;
-      const info = await fetcher(`${origin}/api/build-info`, {
-        redirect: 'error',
-        signal: AbortSignal.timeout(8_000),
-        cache: 'no-store',
-      });
-      if (!info.ok) return;
+      const info = await fetchWithoutRedirect(
+        fetcher,
+        `${origin}/api/build-info`,
+        { signal: AbortSignal.timeout(8_000), cache: 'no-store' }
+      );
+      if (!info?.ok) return;
       const build = (await info.json()) as {
         commitHash?: string;
         commit?: string;

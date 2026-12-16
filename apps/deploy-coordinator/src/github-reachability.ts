@@ -1,3 +1,4 @@
+import { fetchWithoutRedirect } from './no-redirect-fetch';
 import { type GithubClaims, parseReleaseTagRef } from './oidc';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -36,14 +37,12 @@ async function githubJson(
       'User-Agent': 'tuturuuu-deploy-coordinator',
     };
     if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetcher(
+    const response = await fetchWithoutRedirect(
+      fetcher,
       `https://api.github.com/repos/${REPOSITORY}/${path}`,
-      {
-        headers,
-        redirect: 'error',
-        signal: AbortSignal.timeout(8_000),
-      }
+      { headers, signal: AbortSignal.timeout(8_000) }
     );
+    if (!response) return { ok: false, reason: 'GITHUB_API_REDIRECT' };
     if (!response.ok)
       return { ok: false, reason: `GITHUB_API_${response.status}` };
     const data = await response.json();

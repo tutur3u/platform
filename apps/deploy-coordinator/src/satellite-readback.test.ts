@@ -4,6 +4,7 @@ import {
   verifySatelliteReadback,
 } from './satellite-readback';
 import type { Deployment } from './types';
+import { opaqueRedirect, workerdFetch } from './workerd-fetch-test-support';
 
 const sha = 'a'.repeat(40);
 const providerDeploymentId = '10000000-0000-4000-8000-000000000000';
@@ -138,5 +139,38 @@ it('refuses foreign IDs, mismatched public builds and changing assignments', asy
         fetcher: readback(options),
       })
     ).toBeUndefined();
+  }
+});
+
+it('runs under the Workers runtime fetch, which rejects redirect error', async () => {
+  const fetcher = workerdFetch(readback());
+  expect(
+    await verifySatelliteReadback({ ...request, outcome: 'succeeded', fetcher })
+  ).toEqual({ providerDeploymentId, versionId });
+  expect(new Set(fetcher.redirectModes)).toEqual(new Set(['manual']));
+});
+
+it('refuses a redirect from the provider or the public build', async () => {
+  const inner = readback();
+  for (const redirectWhen of [
+    (url: string) => url.endsWith('/deployments'),
+    (url: string) => url.includes('/versions/'),
+    (url: string) => url.endsWith('/api/build-info'),
+  ]) {
+    for (const answer of [
+      () => new Response(null, { status: 302, headers: { location: '/x' } }),
+      opaqueRedirect,
+    ]) {
+      const fetcher = workerdFetch(async (input, init) =>
+        redirectWhen(String(input)) ? answer() : inner(input, init)
+      );
+      expect(
+        await verifySatelliteReadback({
+          ...request,
+          outcome: 'succeeded',
+          fetcher,
+        })
+      ).toBeUndefined();
+    }
   }
 });

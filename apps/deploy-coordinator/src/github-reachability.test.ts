@@ -4,6 +4,7 @@ import {
   verifyProductionMainReachability,
 } from './github-reachability';
 import type { GithubClaims } from './oidc';
+import { opaqueRedirect, workerdFetch } from './workerd-fetch-test-support';
 
 const S1 = 'a'.repeat(40);
 const S2 = 'b'.repeat(40);
@@ -179,5 +180,66 @@ describe('server-side main reachability and release-tag verification', () => {
       fetcher: async () => new Response('rate limited', { status: 403 }),
     });
     expect(rateLimited.ok).toBe(false);
+  });
+
+  it('runs under the Workers runtime fetch, which rejects redirect error', async () => {
+    const fetcher = workerdFetch(async (input) => {
+      const url = String(input);
+      if (url.endsWith(`/git/ref/tags/release/tools/${S1.slice(0, 12)}`)) {
+        return Response.json({
+          ref: `refs/tags/release/tools/${S1.slice(0, 12)}`,
+          object: { type: 'commit', sha: S1 },
+        });
+      }
+      if (url.endsWith(`/compare/${S1}...heads/main?per_page=1&page=2`)) {
+        return Response.json({
+          status: 'identical',
+          ahead_by: 0,
+          behind_by: 0,
+          total_commits: 0,
+          base_commit: { sha: S1 },
+          merge_base_commit: { sha: S1 },
+          commits: [],
+        });
+      }
+      return new Response('', { status: 404 });
+    });
+    expect(
+      await verifyProductionMainReachability({
+        claims: baseClaims(),
+        fetcher,
+        now: () => 1_000,
+      })
+    ).toEqual({ ok: true });
+    expect(fetcher.redirectModes).toEqual(['manual', 'manual']);
+  });
+
+  it('fails closed on a redirect from GitHub and does not cache it', async () => {
+    for (const answer of [
+      () =>
+        new Response(null, {
+          status: 301,
+          headers: { location: 'https://api.github.com/repositories/1/x' },
+        }),
+      () => new Response(null, { status: 302, headers: { location: '/x' } }),
+      opaqueRedirect,
+    ]) {
+      resetReachabilityCacheForTests();
+      let calls = 0;
+      const fetcher = workerdFetch(async () => {
+        calls += 1;
+        return answer();
+      });
+      for (const now of [1_000, 2_000]) {
+        expect(
+          await verifyProductionMainReachability({
+            claims: baseClaims(),
+            fetcher,
+            now: () => now,
+          })
+        ).toEqual({ ok: false, reason: 'GITHUB_API_REDIRECT' });
+      }
+      expect(calls).toBe(2);
+    }
   });
 });
