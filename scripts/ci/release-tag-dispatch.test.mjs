@@ -144,17 +144,31 @@ test('every workflow targeting any of the 25 release environments enforces an en
       /compare\/\$\{TARGET_SHA\}\.\.\.\$\{main_sha\}|merge-base --is-ancestor/u,
       `${file}: gate must verify ancestry against main`
     );
-    assert.match(
-      gateScript,
-      /refs\/tags\/release\//u,
-      `${file}: gate must allowlist refs/tags/release/ tags`
-    );
-    if (file !== 'release-cloudflare-package.yaml') {
+    const mainOnlyWorkflows = new Set(['coordinator-db-production-state.yaml']);
+    if (mainOnlyWorkflows.has(file)) {
       assert.match(
         gateScript,
-        /!expectedScope \|\| expectedScope === 'all'/u,
-        `${file}: gate must refuse empty or wildcard ('all') scope on release tags`
+        /ref !== 'refs\/heads\/main'/u,
+        `${file}: main-only gate must refuse every ref other than refs/heads/main`
       );
+      assert.doesNotMatch(
+        gateScript,
+        /refs\/tags\/release\//u,
+        `${file}: main-only gate must not admit release tags`
+      );
+    } else {
+      assert.match(
+        gateScript,
+        /refs\/tags\/release\//u,
+        `${file}: gate must allowlist refs/tags/release/ tags`
+      );
+      if (file !== 'release-cloudflare-package.yaml') {
+        assert.match(
+          gateScript,
+          /!expectedScope \|\| expectedScope === 'all'/u,
+          `${file}: gate must refuse empty or wildcard ('all') scope on release tags`
+        );
+      }
     }
 
     // Every environment-bearing job must depend on verify-main-reachability and fail closed.

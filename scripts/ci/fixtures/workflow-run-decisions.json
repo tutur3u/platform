@@ -33,6 +33,7 @@
   "contacts-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "contacts-start-candidate.yaml": ["path-filters", "planner-affected-gate"],
   "coordination-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "coordinator-db-production-state.yaml": ["always"],
   "creator-identity-contract.yaml": ["path-filters"],
   "cron-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "deploy-coordinator-cloudflare.yaml": [
