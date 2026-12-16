@@ -52,7 +52,7 @@ async function authorize(request: Request, wsId: string) {
       `${WORLDS_APEX_ORIGIN}/api/v1/workspaces/${wsId}/worlds/dashboard`,
       {
         headers: { cookie },
-        redirect: 'error',
+        redirect: 'manual',
         cache: 'no-store',
         signal: AbortSignal.timeout(5000),
       }

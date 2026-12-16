@@ -70,7 +70,7 @@ it('sends only session cookies to Web and redirects to the canonical dashboard',
     origin + '/api/v1/workspaces/personal/worlds/dashboard',
     expect.objectContaining({
       headers: { cookie },
-      redirect: 'error',
+      redirect: 'manual',
       cache: 'no-store',
     })
   );
