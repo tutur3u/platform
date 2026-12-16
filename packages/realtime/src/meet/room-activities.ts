@@ -12,6 +12,7 @@ import type { MeetRoomOutcome, MeetRoomSnapshot } from './room';
 import {
   type LiveRoomActivitiesServerMessage,
   type LiveRoomActivityClientMessage,
+  MEET_LIVE_ACTIVITIES_ALL_ROOMS,
   MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS,
   MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS,
   MEET_LIVE_ACTIVITY_LIMIT,
@@ -37,7 +38,7 @@ type GatedState = Pick<
 
 /**
  * Whether this room runs live activities: the server switch is on and the
- * room id or meeting id is on the allowlist (`meetClassFeatures`).
+ * allowlist is `*` or lists the room id or meeting id (`meetClassFeatures`).
  */
 export function liveRoomActivitiesEnabled(
   features: Pick<MeetClassFeatures, 'liveActivityRooms'>,
@@ -45,7 +46,10 @@ export function liveRoomActivitiesEnabled(
 ) {
   const rooms = features.liveActivityRooms;
   return (
-    !!rooms && (rooms.includes(token.roomId) || rooms.includes(token.meetingId))
+    !!rooms &&
+    (rooms.includes(MEET_LIVE_ACTIVITIES_ALL_ROOMS) ||
+      rooms.includes(token.roomId) ||
+      rooms.includes(token.meetingId))
   );
 }
 

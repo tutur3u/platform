@@ -16,6 +16,11 @@ export const MEET_LIVE_ACTIVITIES_ENV = 'MEET_LIVE_ACTIVITIES';
  * switch is on. An absent or empty list enables no room.
  */
 export const MEET_LIVE_ACTIVITIES_ROOMS_ENV = 'MEET_LIVE_ACTIVITIES_ROOM_IDS';
+/**
+ * The allowlist value that enables every room while the switch is on. It
+ * counts only as the whole list; mixed with ids it is ignored.
+ */
+export const MEET_LIVE_ACTIVITIES_ALL_ROOMS = '*';
 /** Most live activities a room keeps at once. */
 export const MEET_LIVE_ACTIVITY_LIMIT = 8;
 /** Most entries the room allowlist reads. */

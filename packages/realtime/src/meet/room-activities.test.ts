@@ -314,6 +314,51 @@ describe('live activities feature gate', () => {
     ).toEqual(['ws:a', 'ws:b', '11111111-1111-4111-8111-111111111111']);
   });
 
+  it('enables every room when the allowlist is exactly *, and only while the switch is on', () => {
+    const rooms = (env: Record<string, string>) =>
+      meetClassFeatures(env).liveActivityRooms;
+    const all = rooms({
+      MEET_LIVE_ACTIVITIES: 'true',
+      MEET_LIVE_ACTIVITIES_ROOM_IDS: ' * ',
+    });
+    expect(all).toEqual(['*']);
+    const features = { ...off, liveActivityRooms: all };
+    expect(
+      errors(send(room(host), host, start('board'), now, features))
+    ).toEqual([]);
+    for (const value of [undefined, 'TRUE', 'false'])
+      expect(
+        rooms({
+          ...(value === undefined ? {} : { MEET_LIVE_ACTIVITIES: value }),
+          MEET_LIVE_ACTIVITIES_ROOM_IDS: '*',
+        })
+      ).toBeUndefined();
+    for (const list of ['', ' , ', '**', '*,ws:a', 'ws:a *'])
+      expect(
+        rooms({
+          MEET_LIVE_ACTIVITIES: 'true',
+          MEET_LIVE_ACTIVITIES_ROOM_IDS: list,
+        })
+      ).not.toContain('*');
+    expect(
+      rooms({
+        MEET_LIVE_ACTIVITIES: 'true',
+        MEET_LIVE_ACTIVITIES_ROOM_IDS: '*,ws:a',
+      })
+    ).toEqual(['ws:a']);
+    expect(
+      errors(
+        send(room(host), host, start('board'), now, {
+          ...off,
+          liveActivityRooms: rooms({
+            MEET_LIVE_ACTIVITIES: 'true',
+            MEET_LIVE_ACTIVITIES_ROOM_IDS: '*, ws:another',
+          }),
+        })
+      )
+    ).toEqual(['live_activities_unavailable']);
+  });
+
   it('enables a room by its meeting id as well as its room id', () => {
     const byMeeting = {
       ...off,

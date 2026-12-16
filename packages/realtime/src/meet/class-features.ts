@@ -1,4 +1,5 @@
 import {
+  MEET_LIVE_ACTIVITIES_ALL_ROOMS,
   MEET_LIVE_ACTIVITIES_ENV,
   MEET_LIVE_ACTIVITIES_ROOMS_ENV,
   MEET_LIVE_ACTIVITY_ALLOWLIST_LIMIT,
@@ -98,7 +99,8 @@ export function isSameRoomAudioTokenEligible(
 /**
  * The rooms live activities are on for: the allowlist while the server
  * switch is exactly `"true"`, else none. The list is read from the
- * environment only; an empty list enables no room.
+ * environment only; an empty list enables no room, and a list that is
+ * exactly `*` enables every room.
  */
 export function meetLiveActivityRooms(
   env?: MeetClassFeatureEnv
@@ -106,9 +108,11 @@ export function meetLiveActivityRooms(
   if (!flagEnabled(env, MEET_LIVE_ACTIVITIES_ENV)) return undefined;
   const list = envValue(env, MEET_LIVE_ACTIVITIES_ROOMS_ENV);
   if (typeof list !== 'string') return [];
-  return list
-    .split(/[\s,]+/)
-    .filter(Boolean)
+  const entries = list.split(/[\s,]+/).filter(Boolean);
+  if (entries.length === 1 && entries[0] === MEET_LIVE_ACTIVITIES_ALL_ROOMS)
+    return [MEET_LIVE_ACTIVITIES_ALL_ROOMS];
+  return entries
+    .filter((entry) => entry !== MEET_LIVE_ACTIVITIES_ALL_ROOMS)
     .slice(0, MEET_LIVE_ACTIVITY_ALLOWLIST_LIMIT);
 }
 

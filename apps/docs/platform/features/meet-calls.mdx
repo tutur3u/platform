@@ -3759,7 +3759,10 @@ Default and rollout: off. A room lists the `liveActivities` settings feature,
 accepts the frames and sends `room.activities` only while the Worker variable
 `MEET_LIVE_ACTIVITIES` is exactly `true` and the room id or meeting id is in
 `MEET_LIVE_ACTIVITIES_ROOM_IDS` (comma- or space-separated, kept as a Worker
-secret so a deploy does not drop it). Anywhere else the frames are refused
+secret so a deploy does not drop it). A list that is exactly `*` turns live
+activities on for every room; mixed with ids, `*` is ignored and only the
+listed ids are on, and an empty list enables no room. Set `*` only after the
+room-by-room trial: the switch is then its only rollback. Anywhere else the frames are refused
 with `live_activities_unavailable` and the room behaves as before. Clients use
 the new frames only in a room that lists the feature, so the Worker deploys
 before Meet; turning the variable off is the rollback, and the room drops its

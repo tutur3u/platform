@@ -125,6 +125,7 @@ export {
 export {
   type LiveRoomActivitiesServerMessage,
   type LiveRoomActivityClientMessage,
+  MEET_LIVE_ACTIVITIES_ALL_ROOMS,
   MEET_LIVE_ACTIVITIES_ENV,
   MEET_LIVE_ACTIVITIES_FEATURE,
   MEET_LIVE_ACTIVITIES_ROOMS_ENV,
