@@ -79,6 +79,9 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   rewise: path('owner_manual', 'qualify_before_release'),
   git: path('owner_manual', 'sealed_artifact'),
   shortener: path('owner_manual', 'route_free'),
+  'docs-app': path('owner_manual'),
+  slides: path('owner_manual'),
+  sheets: path('owner_manual'),
 
   track: path('hold', 'dedicated_owner'),
   colab: path('hold', 'dedicated_owner'),

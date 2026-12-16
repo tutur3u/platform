@@ -172,6 +172,10 @@ const allowedSatelliteLocalApiRoutes = new Set([
   // Workspace items the caller may share into the call: Meet app session,
   // anonymous guests refused, workspace member only, room admission proof.
   'apps/meet/src/app/api/meet-call/[meetingId]/workspace-items/route.ts',
+  // Embedded Doc, Sheet or Slide deck content and its sharing settings: the same
+  // room route, guests refused, workspace read access required.
+  'apps/meet/src/app/api/meet-call/[meetingId]/workspace-items/content/route.ts',
+  'apps/meet/src/app/api/meet-call/[meetingId]/workspace-items/share/route.ts',
   // Activity results and the manager-only AI feedback draft: Meet session,
   // anonymous guests refused, role decided by the activity RPCs.
   'apps/meet/src/app/api/meet-call/[meetingId]/activity-results/route.ts',
