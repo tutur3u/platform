@@ -1,6 +1,6 @@
 export const shell = `
 *{box-sizing:border-box;min-width:0;margin:0}
-html{scroll-behavior:smooth;scroll-padding-top:104px;-webkit-text-size-adjust:100%}
+html{scroll-padding-top:104px;-webkit-text-size-adjust:100%}
 body{background:var(--background);color:var(--foreground);font:400 17px/1.55 Nunito,ui-rounded,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 img,svg{display:block;max-width:100%}img{height:auto}ul,ol{list-style:none;padding:0}
 a{color:inherit;text-decoration:none}:focus-visible{outline:3px solid var(--ring);outline-offset:3px;border-radius:12px}main:focus,section:focus,.sheet:focus{outline:0}
@@ -38,6 +38,21 @@ h1,h2,h3{font-weight:800;text-wrap:balance}p{text-wrap:pretty}
 .panel .jump a{display:flex;align-items:center;min-height:52px;padding:0 16px;border-radius:18px;font-size:21px;font-weight:800;letter-spacing:-.01em}.panel .jump a:hover{background:var(--accent)}
 .panel .lang a{flex:1;min-height:46px;font-size:16px;font-weight:700}
 #closed{position:fixed;top:0}
+/* Defer layout past the task story. Remember measured heights on return visits. */
+@media screen{
+  main>:is(.ch,.line,.price,.open,.end){content-visibility:auto;contain-intrinsic-block-size:auto var(--estimate)}
+  /* Resolve preceding sections before the browser scrolls to an anchor. */
+  main>section:has(~ :target),main>section:target{content-visibility:visible}
+  .you{--estimate:580px}.team{--estimate:2000px}.world{--estimate:900px}
+  .line{--estimate:540px}.price{--estimate:1400px}.open{--estimate:420px}.end{--estimate:560px}
+  @media(max-width:1100px){
+    .team{--estimate:2600px}.line{--estimate:900px}.price{--estimate:1840px}
+  }
+  @media(max-width:820px){
+    .you{--estimate:730px}.team{--estimate:clamp(3100px, 5200px - 265vw, 4300px)}.world{--estimate:1700px}
+    .line{--estimate:1050px}.price{--estimate:clamp(2050px, 3050px - 130vw, 2650px)}.open{--estimate:680px}.end{--estimate:420px}
+  }
+}
 .hero{background:var(--stage);overflow:clip;border-radius:0 0 var(--round) var(--round);padding:104px 0 clamp(34px,3.4vw,52px)}
 h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .words,.end h2,.end .btn{position:relative;z-index:9}
@@ -54,7 +69,7 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .ring::after{right:calc(var(--t)*-1);top:calc(var(--t)/-2);bottom:calc(var(--t)*-1)}
 .u>.in{position:absolute;inset:-42px calc(var(--t) - 1px) calc(var(--t) - 1px);overflow:hidden;border-radius:0 0 var(--r) var(--r);z-index:1;color:var(--foreground)}
 .u .slot{position:absolute;left:50%;translate:-50% 0}
-.u>b{position:absolute;inset:auto 0 0;height:var(--t);display:grid;place-items:center;z-index:5;font-weight:800;font-size:clamp(16px,1.75vw,25px);letter-spacing:-.02em;color:var(--ct)}
+.u>b{position:absolute;background:var(--c);width:max-content;margin-inline:auto;inset:auto 0 0;height:var(--t);display:grid;place-items:center;z-index:5;font-weight:800;font-size:clamp(16px,1.75vw,25px);letter-spacing:-.02em;color:var(--ct)}
 .u.a{--c:var(--u1);--ct:var(--u1t)}
 .u.b{--c:var(--u2);--ct:var(--u2t)}
 .u.c{--c:var(--u3);--ct:var(--u3t)}

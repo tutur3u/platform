@@ -1,5 +1,5 @@
 // Fingerprinted assets share the marketing document's immutable font policy.
-export const latin = '/media/field-guide/nunitolatin.20fc9b6fc618.woff2';
+export const latin = '/media/field-guide/nunitolatin.01ed7a3ab0d3.woff2';
 export const vietnamese = '/media/field-guide/nunitovi.d107f72673f4.woff2';
 
 export const fonts = `
