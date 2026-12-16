@@ -393,9 +393,12 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   16dp; below 152dp it collapses to the icon rail and keeps the last width.
   Double-click the edge to return to 256dp. With the edge focused, arrow keys
   step 16dp (Shift: 64dp) without snapping, Home collapses, End widens fully
-  and Enter resets. The width is kept per device. Web's sidebar does not
-  resize; this is a desktop-app addition. Coverage: `sidebar_resize_test.dart`
-  under `apps/mobile/test/features/shell/`.
+  and Enter resets. In Expand on hover and Minimal, the revealed panel
+  resizes in place from its edge and keeps its mode; it never collapses from
+  a drag. The width is kept per device. Web's sidebar does not resize; this
+  is a desktop-app addition. Coverage: `sidebar_resize_test.dart` under
+  `apps/mobile/test/features/shell/` and the overlay cases in
+  `shell_sidebar_modes_test.dart`.
 - **Modes.** Expanded, Collapsed, Expand on hover and Minimal, as on web.
   Default: Expanded from 1280dp, Collapsed (icon rail) below. The choice syncs
   per account. With a keyboard, Ctrl/Cmd+B toggles Expanded and Collapsed and

@@ -151,22 +151,21 @@ void main() {
     expect(tabs.state.selectedId, isNull);
   });
 
-  testWidgets(
-    'visibility revoked before a rebuild blocks a stale app tile',
-    (tester) async {
-      final shell = await _pump(tester);
-      final row = await _openAppTile(tester, 'tasks');
-      final tabs = tester.element(row).read<AppTabCubit>();
-      final workspace = tester.element(row).read<WorkspaceCubit>();
-      when(() => workspace.state).thenReturn(
-        _state.copyWith(moduleVisibilityStatus: WorkspaceStatus.loading),
-      );
-      await tester.tap(row);
-      await settleShell(tester);
-      expect(shell.path, Routes.apps);
-      expect(tabs.state.selectedId, isNull);
-    },
-  );
+  testWidgets('visibility revoked before a rebuild blocks a stale app tile', (
+    tester,
+  ) async {
+    final shell = await _pump(tester);
+    final row = await _openAppTile(tester, 'tasks');
+    final tabs = tester.element(row).read<AppTabCubit>();
+    final workspace = tester.element(row).read<WorkspaceCubit>();
+    when(() => workspace.state).thenReturn(
+      _state.copyWith(moduleVisibilityStatus: WorkspaceStatus.loading),
+    );
+    await tester.tap(row);
+    await settleShell(tester);
+    expect(shell.path, Routes.apps);
+    expect(tabs.state.selectedId, isNull);
+  });
 
   testWidgets('a disabled CMS refresh leaves Tasks launchable', (tester) async {
     final cms = _Cms();

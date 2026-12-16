@@ -101,6 +101,49 @@ void main() {
     });
   }
 
+  for (final mode in [SidebarBehavior.hover, SidebarBehavior.minimal]) {
+    testWidgets('${mode.name} overlay resizes in place and keeps its mode', (
+      tester,
+    ) async {
+      useShellWindow(tester, _desktop);
+      await pumpRailShell(
+        tester,
+        Routes.inventorySales,
+        sidebarBehavior: mode.name,
+        page: _page,
+      );
+      final body = _bodyRect(tester);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 200));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(28, 36));
+      await settleShell(tester);
+
+      final overlay = find.byKey(_overlay);
+      final handle = find.byKey(const ValueKey('sidebar-resize-handle'));
+      expect(handle, findsOneWidget);
+      await tester.drag(handle, const Offset(64, 0));
+      await settleShell(tester);
+      expect(tester.getSize(overlay).width, 320);
+      expect(_bodyRect(tester), body);
+      // Dragging below the minimum never collapses an overlay.
+      await tester.drag(handle, const Offset(-400, 0));
+      await settleShell(tester);
+      expect(overlay, findsOneWidget);
+      expect(tester.getSize(overlay).width, 208);
+      await tester.drag(handle, const Offset(112, 0));
+      await settleShell(tester);
+
+      await mouse.moveTo(const Offset(700, 200));
+      await settleShell(tester);
+      expect(overlay, findsNothing);
+      expect(_bodyRect(tester), body);
+      await mouse.moveTo(const Offset(28, 36));
+      await settleShell(tester);
+      expect(tester.getSize(overlay).width, 320);
+    });
+  }
+
   testWidgets('minimal opens by tap and closes with Escape or navigation', (
     tester,
   ) async {

@@ -131,6 +131,9 @@ class AppToaster {
     ];
     _finish(data, reason);
     if (toasts.value.isEmpty) {
+      // The stack unmounts without a hover exit, so release a held pause
+      // here or the next toast would never time out.
+      _paused = false;
       final entry = _entry;
       _entry = null;
       if (entry != null && entry.mounted) entry.remove();

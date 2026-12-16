@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -242,6 +243,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
         _deferredDismiss = true;
         return;
       }
+      if (_dragWidth != null) return;
       if (!_pointerInside && !_sidebarFocus.hasFocus) _dismiss();
     });
   }
@@ -262,6 +264,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
       _open = false;
       _showPanel = false;
       _pointerInside = false;
+      _dragWidth = null;
       _fade.value = 0;
     }
     final style = ShellChromeStyle.of(context);
@@ -327,6 +330,52 @@ class _SidebarFrameState extends State<_SidebarFrame>
           land(const SidebarSnap(collapsed: false, width: sidebarDefaultWidth)),
     );
 
+    final overlay = buildRail != null && behavior.opensAsOverlay;
+    // The revealed overlay panel resizes in place: its width is stored, and
+    // the hover or minimal behaviour stays. It never collapses from a drag.
+    void storeOverlay(SidebarSnap snap) {
+      if (!snap.collapsed && snap.width != _width) _storeWidth(snap.width);
+    }
+
+    final overlayResize = ShellSidebarResize(
+      width: width,
+      collapsed: false,
+      maxWidth: maxWidth,
+      onStart: () => setState(() => _dragWidth = width),
+      onUpdate: (delta) {
+        final raw = _dragWidth;
+        if (raw != null) setState(() => _dragWidth = raw + delta);
+      },
+      onEnd: () {
+        final raw = _dragWidth;
+        setState(() => _dragWidth = null);
+        if (raw != null) {
+          storeOverlay(
+            snapSidebarWidth(
+              math.max(raw, sidebarMinWidth),
+              previous: width,
+              maxWidth: maxWidth,
+            ),
+          );
+        }
+        if (!_pointerInside) _scheduleDismiss();
+      },
+      onSet: (raw) => storeOverlay(
+        snapSidebarWidth(
+          math.max(raw, sidebarMinWidth),
+          previous: width,
+          maxWidth: maxWidth,
+          magnetic: false,
+        ),
+      ),
+      onReset: () => storeOverlay(
+        const SidebarSnap(collapsed: false, width: sidebarDefaultWidth),
+      ),
+    );
+    final panelWidth = overlay && drag != null
+        ? (drag.collapsed ? sidebarMinWidth : drag.width)
+        : width;
+
     Widget rail(bool extended) => buildRail!(
       extended,
       _dismiss,
@@ -335,7 +384,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
           : null,
     );
 
-    final restExtent = drag != null
+    final restExtent = drag != null && !overlay
         ? (drag.collapsed ? shellNavigationRailExtent : drag.width)
         : switch (behavior) {
             SidebarBehavior.expanded => width,
@@ -343,7 +392,6 @@ class _SidebarFrameState extends State<_SidebarFrame>
             SidebarBehavior.collapsed ||
             SidebarBehavior.hover => shellNavigationRailExtent,
           };
-    final overlay = buildRail != null && behavior.opensAsOverlay;
     final showPanel = overlay && _showPanel;
     return ShellSidebarShortcuts(
       focusNode: _shortcutFocus,
@@ -353,7 +401,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
       child: AdaptiveShellFrame(
         railExtent: restExtent,
         railPaintExtent: showPanel
-            ? width + (behavior == SidebarBehavior.minimal ? 8 : 0)
+            ? panelWidth + (behavior == SidebarBehavior.minimal ? 8 : 0)
             : overlay
             ? null
             : restExtent + ShellSidebarEdge.overhang,
@@ -365,7 +413,13 @@ class _SidebarFrameState extends State<_SidebarFrame>
         rail: buildRail == null
             ? null
             : overlay
-            ? _overlayRail(context, restExtent, rail, showPanel: showPanel)
+            ? _overlayRail(
+                context,
+                restExtent,
+                rail,
+                showPanel: showPanel,
+                resize: canSelect ? overlayResize : null,
+              )
             : ShellSidebarEdge(
                 expanded: expanded,
                 onToggle: canSelect ? () => select(behavior.toggled) : null,
@@ -381,6 +435,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
     double restExtent,
     Widget Function(bool extended) rail, {
     required bool showPanel,
+    ShellSidebarResize? resize,
   }) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final safe = MediaQuery.paddingOf(context);
@@ -460,7 +515,22 @@ class _SidebarFrameState extends State<_SidebarFrame>
                             },
                             child: FocusScope(
                               node: _panelFocus,
-                              child: rail(true),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  rail(true),
+                                  if (resize != null)
+                                    PositionedDirectional(
+                                      top: 0,
+                                      bottom: 0,
+                                      end: 0,
+                                      width: ShellSidebarResizeHandle.extent,
+                                      child: ShellSidebarResizeHandle(
+                                        resize: resize,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

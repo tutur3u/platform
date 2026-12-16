@@ -106,6 +106,34 @@ void main() {
     expect(reasons, [AppToastClose.timeout]);
   });
 
+  testWidgets('closing the hovered last toast does not hold the next one', (
+    tester,
+  ) async {
+    final host = await _host(tester, const Size(1440, 900));
+    showAppToast(host, message: 'Hovered');
+    await tester.pump();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(_front));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('app-toast-close')));
+    await tester.pump();
+    expect(find.text('Hovered'), findsNothing);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+
+    final reasons = <AppToastClose>[];
+    final next = showAppToast(
+      host,
+      message: 'Next',
+      duration: const Duration(seconds: 2),
+      onClose: reasons.add,
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(next.isOpen, isFalse);
+    expect(reasons, [AppToastClose.timeout]);
+  });
+
   testWidgets('the close button and a swipe dismiss and report it', (
     tester,
   ) async {
