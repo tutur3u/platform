@@ -16,23 +16,35 @@ const REGULAR_FILE_MODE = '100644';
 
 const IDENT_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
 const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/y;
-// A single-quoted literal in one of these positions is executable SQL: a DO
-// block, a routine body after AS, or a static EXECUTE string.
-const CODE_STRING_CONTEXT =
-  /\b(?:do(?:\s+language\s+(?:"[^"]*"|\w+))?|as|execute)\s*$/i;
+const NOT_IDENT = String.raw`(?![A-Za-z0-9_$\u0080-\uffff])`;
+// PostgreSQL joins string literals separated by whitespace that holds a
+// newline (line comments allowed), keeping the first piece's escape mode.
+const STRING_CONTINUATION = /[ \t\f\v]*\n(?:[ \t\n\f\v]|--[^\n]*\n)*'/y;
 // TRUNCATE is destructive everywhere except as a privilege (GRANT, REVOKE,
 // privilege lists) or as a trigger event (BEFORE/AFTER ... OR TRUNCATE).
-const BENIGN_BEFORE_TRUNCATE =
-  /(?:\b(?:grant|revoke|for|before|after|or)|,)\s*$/i;
-const NAME_PART = String.raw`(?:"[^"]*"|[^\s",;()*]+)`;
+const BENIGN_BEFORE_TRUNCATE = /(?:\b(?:grant|revoke|for|before|after|or)|,)$/i;
+const NAME_PART = String.raw`(?:(?:[uU]&)?"[^"]*"|[^\s",;()*.]+)`;
 const ALTER_TABLE_TARGET = new RegExp(
-  String.raw`^\s*(?:if\s+exists\s+)?(?:only\s+)?${NAME_PART}(?:\s*\.\s*${NAME_PART})*(?:\s*\*)?`,
+  String.raw`^\s*(?:if\s+exists\s+)?(?:only\s*\(\s*${NAME_PART}(?:\s*\.\s*${NAME_PART})*\s*\)|(?:only\s+)?${NAME_PART}(?:\s*\.\s*${NAME_PART})*(?:\s*\*)?)`,
   'i'
 );
-// Within ALTER TABLE, an action that starts with DROP removes a column unless
-// it drops a constraint. ALTER [COLUMN] c DROP DEFAULT|NOT NULL|IDENTITY|
-// EXPRESSION starts with ALTER and keeps the data.
-const DROP_ACTION = /^\s*(drop)\b(?!\s*constraint\b)/i;
+// Within ALTER TABLE, a DROP removes a column unless it drops a constraint or
+// its action starts with ALTER (ALTER [COLUMN] c DROP DEFAULT|NOT NULL|
+// IDENTITY|EXPRESSION keeps the data).
+const DROP_IN_ACTION = new RegExp(
+  String.raw`\bdrop${NOT_IDENT}(?!\s*constraint${NOT_IDENT})`,
+  'gi'
+);
+
+// A single-quoted literal is scanned as SQL when its statement is a DO block
+// or an EXECUTE, or when it follows AS in a routine definition.
+function isCodeString(head) {
+  const statement = head.slice(head.lastIndexOf(';') + 1);
+  return (
+    /^\s*do\b|\bexecute\b/i.test(statement) ||
+    (/\b(?:function|procedure)\b/i.test(statement) && /\bas\b/i.test(statement))
+  );
+}
 
 export class SqlScanError extends Error {}
 
@@ -92,6 +104,9 @@ function quotedEnd(sql, i, escapes) {
 // CR and CRLF become LF first, since both end a line comment.
 export function lexSql(source) {
   const sql = source.replace(/\r\n?/g, '\n');
+  // Turning standard_conforming_strings off changes how quotes end.
+  if (/standard_conforming_strings/i.test(sql))
+    throw new SqlScanError('standard_conforming_strings is not supported');
   let text = '';
   const bodies = [];
   let i = 0;
@@ -127,13 +142,26 @@ export function lexSql(source) {
       // its own rather than the last letter of a word.
       const escapes =
         char === "'" && /[eE]/.test(prev) && !IDENT_CHAR.test(sql[i - 2] ?? '');
-      const end = quotedEnd(sql, i, escapes);
+      const unicode = prev === '&' && /[uU]/.test(sql[i - 2] ?? '');
+      let end = quotedEnd(sql, i, escapes);
+      let continued = false;
+      for (;;) {
+        STRING_CONTINUATION.lastIndex = end + 1;
+        if (char !== "'" || !STRING_CONTINUATION.test(sql)) break;
+        continued = true;
+        end = quotedEnd(sql, STRING_CONTINUATION.lastIndex - 1, escapes);
+      }
       const head = escapes ? text.slice(0, -1) : text;
-      if (char === "'" && CODE_STRING_CONTEXT.test(head))
-        bodies.push({
-          text: unescapeLiteral(sql.slice(i + 1, end), escapes),
-          offset: i + 1,
-        });
+      const raw = sql.slice(i + 1, end);
+      if (char === "'" && isCodeString(head)) {
+        // Code is scanned as written, so a body whose text differs from its
+        // source (escapes, Unicode escapes, joined pieces) refuses.
+        if (unicode || continued || (escapes && /\\[^\\']/.test(raw)))
+          throw new SqlScanError(
+            'escaped or continued code string is not supported'
+          );
+        bodies.push({ text: unescapeLiteral(raw, escapes), offset: i + 1 });
+      }
       text += char + blank(sql.slice(i + 1, end)) + char;
       i = end + 1;
     } else {
@@ -162,10 +190,9 @@ function* alterTableDrops(text) {
       else if (char === ')') depth -= 1;
       else if (j === body.length || (char === ',' && depth === 0)) {
         const action = body.slice(start, j);
-        const drop = target
-          ? DROP_ACTION.exec(action)
-          : /\b(drop)\b(?!\s*constraint\b)/i.exec(action);
-        if (drop) yield bodyAt + start + drop.index + drop[0].indexOf(drop[1]);
+        if (!/^\s*alter\b/i.test(action))
+          for (const drop of action.matchAll(DROP_IN_ACTION))
+            yield bodyAt + start + drop.index;
         start = j + 1;
       }
     }
@@ -185,13 +212,12 @@ export function findDestructive(source, firstLine = 1) {
     add('drop-table', match.index);
   for (const match of text.matchAll(/\bdrop\s+schema\b/gi))
     add('drop-schema', match.index);
-  for (const match of text.matchAll(/\btruncate\b/gi))
-    if (
-      !BENIGN_BEFORE_TRUNCATE.test(
-        text.slice(Math.max(0, match.index - 64), match.index)
-      )
-    )
+  for (const match of text.matchAll(/\btruncate\b/gi)) {
+    let k = match.index;
+    while (k > 0 && /\s/.test(text[k - 1])) k -= 1;
+    if (!BENIGN_BEFORE_TRUNCATE.test(text.slice(Math.max(0, k - 16), k)))
       add('truncate', match.index);
+  }
   for (const index of alterTableDrops(text)) add('drop-column', index);
   for (const body of bodies) {
     const line = firstLine + lineAt(sql, body.offset) - 1;

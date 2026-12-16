@@ -4,6 +4,7 @@ import {
   classifyPending,
   findDestructive,
   parseRaw,
+  SqlScanError,
   stripSqlComments,
 } from './production-migration-sql-guard.mjs';
 
@@ -257,3 +258,65 @@ test('an unterminated dollar quote refuses', () => {
   );
   assert.match(result.refusals[0], /unterminated dollar-quoted string/);
 });
+
+for (const [sql, kinds] of [
+  ["select E'a'\n'\\'--'; drop table public.users;", ['drop-table']],
+  [
+    "select E'a'\n'\\'/*';\ndrop table public.users;\nselect '*/'; -- '",
+    ['drop-table'],
+  ],
+  [
+    "do language 'plpgsql' 'begin drop table public.users; end;';",
+    ['drop-table'],
+  ],
+  [
+    "do language $$plpgsql$$ 'begin drop table public.users; end;';",
+    ['drop-table'],
+  ],
+  ["do $$ begin execute ('drop table public.users'); end $$;", ['drop-table']],
+  [
+    "do $$ begin execute text 'drop table public.users'; end $$;",
+    ['drop-table'],
+  ],
+  ['alter table only (public.users) drop column email;', ['drop-column']],
+  [
+    'alter foreign table if exists only (public.ft) drop column email;',
+    ['drop-column'],
+  ],
+  ['alter table public.U&"users" drop column email;', ['drop-column']],
+  ['alter table public.users drop constraint$1;', ['drop-column']],
+  ['alter table public.users drop constrainté;', ['drop-column']],
+]) {
+  test(`continued strings, statement forms and names cannot hide a statement: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(
+      findDestructive(sql).map((finding) => finding.kind),
+      kinds
+    );
+  });
+}
+
+for (const sql of [
+  "do E'begin\\ndrop table public.users;\\nend;';",
+  "do E'begin \\x64rop table public.users; end;';",
+  "create function f() returns void language sql as E'drop\\ttable t;';",
+  "do U&'begin drop table public.users; end;';",
+  "do 'begin dr'\n'op table public.users; end;';",
+  "create function f() returns void language sql as ''\n'truncate t;';",
+  "set standard_conforming_strings = off;\nselect '\\'--'; drop table t;",
+]) {
+  test(`code text that differs from its source refuses: ${JSON.stringify(sql)}`, () => {
+    assert.throws(() => findDestructive(sql), SqlScanError);
+  });
+}
+
+for (const sql of [
+  'alter table only (public.t) alter column c drop default;',
+  'alter table public.U&"t" alter column c drop not null;',
+  "comment on table t is\n  'first piece, '\n  'second piece''s end';",
+  "do $$ begin v := replace(v, U&'\\0130', 'i'); end $$;",
+  `grant select, /* ${'x'.repeat(70)} */ truncate on t to anon;`,
+]) {
+  test(`continued comments, Unicode data and long comments are admitted: ${JSON.stringify(sql)}`, () => {
+    assert.deepEqual(findDestructive(sql), []);
+  });
+}
