@@ -227,22 +227,22 @@ test('every committed gateway Worker config binds only Workers admitted to produ
   }
 });
 
-test('rejects binding an excluded or held unpublished Worker such as tuturuuu-worlds', () => {
+test('rejects binding an excluded or held unpublished Worker such as tuturuuu-parley', () => {
   const committed = readCommittedConfig(false);
-  const withUnpublishedWorlds = {
+  const withUnpublishedParley = {
     ...committed,
     vars: {
       ...committed.vars,
-      GATEWAY_MOUNTED_PATHS: `${committed.vars.GATEWAY_MOUNTED_PATHS},/worlds,/worlds/*`,
+      GATEWAY_MOUNTED_PATHS: `${committed.vars.GATEWAY_MOUNTED_PATHS},/parley,/parley/*`,
     },
     services: [
       ...committed.services,
-      { binding: 'MOUNT_WORLDS', service: 'tuturuuu-worlds' },
+      { binding: 'MOUNT_PARLEY', service: 'tuturuuu-parley' },
     ],
   };
-  const problems = gatewayServiceBindingProblems(withUnpublishedWorlds);
+  const problems = gatewayServiceBindingProblems(withUnpublishedParley);
   assert.equal(problems.length, 1);
-  assert.match(problems[0], /MOUNT_WORLDS.*tuturuuu-worlds/u);
+  assert.match(problems[0], /MOUNT_PARLEY.*tuturuuu-parley/u);
 });
 
 test('rejects unpublished APP_MIND and APP_HIVE bindings and unbound redirect apps in the subdomain-redirect config', () => {

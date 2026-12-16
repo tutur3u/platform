@@ -637,7 +637,7 @@ console.log(keys.join(','));`,
     ],
     { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
   );
-  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track,worlds');
+  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track');
 });
 
 test('an exemption record holds planner publication but not the manual path', (t) => {

@@ -230,7 +230,6 @@ const slotExclusions = [
   ['lettin', 'lettin-cloudflare.yaml', 'apps/lettin/src/app/page.tsx'],
   ['parley', 'parley-cloudflare.yaml', 'apps/parley/src/app/page.tsx'],
   ['colab', 'colab-cloudflare.yaml', 'apps/colab/src/app/page.tsx'],
-  ['worlds', 'worlds-cloudflare.yaml', 'apps/worlds/src/worker.ts'],
 ];
 
 for (const [app, workflow, changedPath] of slotExclusions) {

@@ -53,7 +53,6 @@ test('the fleet keeps the deliberate publication holds', () => {
     'track',
     'whiteboards',
     'wiki',
-    'worlds',
   ]);
 });
 
@@ -68,7 +67,7 @@ test('auto is exactly the serving Workers', () => {
 test('broken variants are caught', () => {
   const base = {
     appDirs,
-    excluded: ['lettin', 'parley', 'colab', 'mind', 'track', 'worlds'],
+    excluded: ['lettin', 'parley', 'colab', 'mind', 'track'],
     policyHeld: ['contacts', 'whiteboards'],
   };
   assert.match(

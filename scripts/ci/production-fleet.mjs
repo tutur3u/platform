@@ -98,7 +98,13 @@ export const PRODUCTION_FLEET = {
     'wave1-native-production.yaml'
   ),
 
-  worlds: held('coordination signer rollout pending', 'Worlds release owner'),
+  // Published only by an exact-main release dispatch; its build identity is
+  // probed once tuturuuu.com/worlds serves the dispatched Worker.
+  worlds: special(
+    'worlds-cloudflare.yaml exact-main release dispatch',
+    null,
+    'worlds-cloudflare.yaml'
+  ),
 
   lettin: held('R2 timeout fix pending qualification', 'Lettin owner'),
   colab: held('dedicated release owner', 'Colab owner'),
