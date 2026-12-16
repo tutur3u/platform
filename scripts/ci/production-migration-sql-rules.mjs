@@ -302,10 +302,10 @@ function readsQuery(select, scope, polarity, extra = []) {
   const joins = joinConditions(select.fromClause, strict);
   // Relations whose rows decide the condition as they are, such as none:
   // those of the values the query compares, and those of its FROM list
-  // where the condition holds when it returns no rows or a grand total row.
+  // where the condition holds when it returns no rows (see also widening).
   if (extra.length > 0)
     relationsUnder([valueClauses(select), select.valuesLists], scope);
-  if (strict || totals(select)) relationsUnder(select.fromClause, scope);
+  if (strict) relationsUnder(select.fromClause, scope);
   const own =
     !strict && totals(select)
       ? []
@@ -351,8 +351,8 @@ function reads(node, scope, outer = true, polarity = SAME) {
   const values = (select) => reads(select.targetList, scope, false, UNKNOWN);
   // `x op ANY (ARRAY(query))` holds as `x op ANY (query)`, and likewise
   // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
-  // where the condition holds when it is false, only a constant array
-  // decides by the tested value.
+  // where the condition holds when it is false, an array a query computes or
+  // EXECUTE ... USING binds to $n decides whatever the tested value reads.
   const quantified = node.A_Expr?.kind;
   if (quantified === 'AEXPR_OP_ANY' || quantified === 'AEXPR_OP_ALL') {
     const { lexpr, rexpr } = node.A_Expr;
@@ -367,7 +367,7 @@ function reads(node, scope, outer = true, polarity = SAME) {
       );
     if (
       next !== SAME &&
-      /"(?:SubLink|SelectStmt)"/u.test(JSON.stringify(rexpr))
+      /"(?:SubLink|SelectStmt|ParamRef)"/u.test(JSON.stringify(rexpr))
     )
       return false;
   }
@@ -452,7 +452,37 @@ export function deleteFilter(body, variables = new Set()) {
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
   const scope = { own, unseen, calls, target: body.relation };
-  return { filters: reads(where, scope), unseen, calls };
+  const filters = reads(where, scope);
+  widening([where, body.usingClause, body.withClause], scope);
+  return { filters, unseen, calls };
+}
+
+// Subquery kinds whose result follows whether the query returns rows, which
+// reads decides by polarity.
+const ROW_LINKS = new Set(['EXISTS_SUBLINK', 'ANY_SUBLINK', 'ALL_SUBLINK']);
+
+// Adds to the unseen relations those under parts of `node` that yield a row
+// or value however few rows the relations hold: scalar and ARRAY subqueries,
+// queries of JSON_ARRAY, queries that may return a grand total row (see
+// totals) and outer joins.
+function widening(node, scope) {
+  if (Array.isArray(node)) {
+    for (const item of node) widening(item, scope);
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  const link = node.SubLink?.subLinkType;
+  if (
+    (link && !ROW_LINKS.has(link)) ||
+    node.JsonArrayQueryConstructor ||
+    (node.JoinExpr && node.JoinExpr.jointype !== 'JOIN_INNER')
+  )
+    return relationsUnder(node, scope);
+  for (const [key, value] of Object.entries(node)) {
+    const query = key === 'SelectStmt' || key === 'larg' || key === 'rarg';
+    if (query && totals(value)) relationsUnder(value.fromClause, scope);
+    widening(value, scope);
+  }
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
