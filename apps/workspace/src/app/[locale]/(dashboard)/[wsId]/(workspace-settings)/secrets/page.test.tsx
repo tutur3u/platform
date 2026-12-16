@@ -28,6 +28,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.getPermissions,
   verifySecret: mocks.verifySecret,
 }));
+vi.mock('@/lib/workspace', () => ({
+  getAppWorkspace: mocks.getWorkspace,
+  getAppWorkspacePermissions: mocks.getPermissions,
+}));
 vi.mock('@/legacy-api-routes/workspaces/[wsId]/secrets/access', () => ({
   getWorkspaceSecretsAccess: mocks.getWorkspaceSecretsAccess,
 }));

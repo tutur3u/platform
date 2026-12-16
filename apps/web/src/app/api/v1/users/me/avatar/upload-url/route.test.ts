@@ -60,6 +60,7 @@ describe('current user avatar upload URL route', () => {
             'wiki',
             'slides',
             'sheets',
+            'workspace',
             'platform',
           ],
         },

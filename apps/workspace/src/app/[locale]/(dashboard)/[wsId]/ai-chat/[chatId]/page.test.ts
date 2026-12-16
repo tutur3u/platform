@@ -23,6 +23,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: async () => ({ withoutPermission: () => false }),
   verifyHasSecrets: async () => true,
 }));
+vi.mock('@/lib/workspace', () => ({
+  getWorkspaceActor: async () => (await mocks.resolveUser()).user,
+  getAppWorkspacePermissions: async () => ({ withoutPermission: () => false }),
+}));
 vi.mock('../chat', () => ({ default: () => null }));
 vi.mock('../helper', () => ({ listOwnedChats: vi.fn() }));
 

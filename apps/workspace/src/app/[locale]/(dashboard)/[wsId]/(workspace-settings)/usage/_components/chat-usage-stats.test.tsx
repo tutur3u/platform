@@ -2,24 +2,18 @@ import { expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
-  session: vi.fn(),
-  getPermissions: vi.fn(async ({ wsId }: { wsId: string }) => ({
+  getPermissions: vi.fn(async (wsId: string) => ({
     containsPermission: () => true,
     wsId,
   })),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: mocks.session,
   createAdminClient: mocks.admin,
 }));
-vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
-  resolveAuthenticatedSessionUser: vi.fn(async () => ({
-    user: { id: 'actor' },
-  })),
-}));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getPermissions: mocks.getPermissions,
+vi.mock('@/lib/workspace', () => ({
+  getWorkspaceActor: vi.fn(async () => ({ id: 'actor' })),
+  getAppWorkspacePermissions: mocks.getPermissions,
 }));
 vi.mock('@/components/cards/StatisticCard', () => ({ default: () => null }));
 
@@ -68,8 +62,9 @@ it.each([
         }
       ),
     };
-    const from = vi.fn(() => messageQuery);
-    mocks.session.mockResolvedValue({ from: vi.fn(() => personalQuery) });
+    const from = vi.fn((table: string) =>
+      table === 'workspaces' ? personalQuery : messageQuery
+    );
     mocks.admin.mockResolvedValue({ from });
 
     const card = await ChatUsageStats({ wsId });
@@ -84,7 +79,7 @@ it.each([
         { count: 'exact', head: true }
       );
     } else {
-      expect(mocks.admin).not.toHaveBeenCalled();
+      expect(from).not.toHaveBeenCalledWith('ai_chat_messages');
     }
   }
 );

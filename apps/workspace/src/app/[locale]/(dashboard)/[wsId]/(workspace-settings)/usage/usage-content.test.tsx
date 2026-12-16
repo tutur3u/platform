@@ -18,6 +18,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.getPermissions,
   getWorkspace: mocks.getWorkspace,
 }));
+vi.mock('@/lib/workspace', () => ({
+  getAppWorkspace: mocks.getWorkspace,
+  getAppWorkspacePermissions: mocks.getPermissions,
+}));
 vi.mock('@tuturuuu/ui/workspace-usage-meters', () => ({
   WorkspaceUsageMeters: () => null,
 }));

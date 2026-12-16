@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { createAdminClientMock, createClientMock, getPermissionsMock } =
-  vi.hoisted(() => ({
-    createAdminClientMock: vi.fn(),
-    createClientMock: vi.fn(),
-    getPermissionsMock: vi.fn(),
-  }));
+const {
+  createAdminClientMock,
+  createClientMock,
+  getPermissionsMock,
+  getWorkspaceActorMock,
+} = vi.hoisted(() => ({
+  createAdminClientMock: vi.fn(),
+  createClientMock: vi.fn(),
+  getPermissionsMock: vi.fn(),
+  getWorkspaceActorMock: vi.fn(),
+}));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: createAdminClientMock,
@@ -14,6 +19,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: getPermissionsMock,
+}));
+
+vi.mock('@/lib/workspace', () => ({
+  getWorkspaceActor: getWorkspaceActorMock,
 }));
 
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
@@ -40,12 +49,14 @@ describe('getWorkspaceSecretsAccess', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    getWorkspaceActorMock.mockResolvedValue(user);
     regularDb.auth.getUser.mockResolvedValue({ data: { user } });
     createClientMock.mockResolvedValue(regularDb);
     createAdminClientMock.mockResolvedValue(adminDb);
   });
 
   it('returns 401 for unauthenticated users', async () => {
+    getWorkspaceActorMock.mockResolvedValue(null);
     regularDb.auth.getUser.mockResolvedValue({ data: { user: null } });
 
     const result = await getWorkspaceSecretsAccess('workspace-1');
@@ -78,6 +89,8 @@ describe('getWorkspaceSecretsAccess', () => {
     expect(getPermissionsMock).toHaveBeenCalledOnce();
     expect(getPermissionsMock).toHaveBeenCalledWith({
       wsId: ROOT_WORKSPACE_ID,
+      user,
+      request: undefined,
     });
   });
 

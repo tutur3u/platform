@@ -16,6 +16,9 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifySecret: async () => true,
   getPermissions: async () => ({ withoutPermission: () => false }),
 }));
+vi.mock('@/lib/workspace', () => ({
+  getAppWorkspacePermissions: async () => ({ withoutPermission: () => false }),
+}));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
 }));
