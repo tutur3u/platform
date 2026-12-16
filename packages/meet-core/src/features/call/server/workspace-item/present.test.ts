@@ -146,4 +146,25 @@ describe('presentInstancesForViewer', () => {
     expect(out.map((item) => item.id)).toEqual(['board-1', 'wi-old', 'wi-new']);
     expect(fx.resolve.mock.calls[0]?.[1]).toHaveLength(2);
   });
+
+  it('omits the external link when standaloneOfficeKindEnabled is false', async () => {
+    fx.resolve.mockResolvedValue([
+      { title: 'Q4 Deck', personal: false, externalHrefEnabled: false },
+    ]);
+    const [out] = await presentInstancesForViewer('member-1', [
+      {
+        instance: instance({
+          metadata: { app: 'slides', itemKind: 'deck', wsId, itemId },
+        }),
+        createdBy: 'host-1',
+      },
+    ]);
+    expect(out?.card).toEqual({
+      access: 'full',
+      app: 'slides',
+      itemKind: 'deck',
+      title: 'Q4 Deck',
+      href: '',
+    });
+  });
 });

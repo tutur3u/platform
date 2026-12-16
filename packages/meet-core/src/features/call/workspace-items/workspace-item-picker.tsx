@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type WorkspaceItemAdapter, workspaceItemAdapters } from './adapters';
@@ -36,8 +37,11 @@ export function WorkspaceItemPicker({
   adapters?: readonly WorkspaceItemAdapter[];
 }) {
   const t = useTranslations('meet.call.workspace_items');
-  const { available: adapters, unavailable } =
-    useAvailableWorkspaceItemAdapters(meetingId, registered);
+  const {
+    available: adapters,
+    unavailable,
+    pending,
+  } = useAvailableWorkspaceItemAdapters(meetingId, registered);
   const [creating, setCreating] = useState<CreatableWorkspaceItemApp | null>(
     null
   );
@@ -50,46 +54,55 @@ export function WorkspaceItemPicker({
           {t('picker_description')}
         </DialogDescription>
       </DialogHeader>
-      <WorkspaceItemBrowser
-        meetingId={meetingId}
-        adapters={adapters}
-        unavailable={unavailable}
-        initialApp={registered[0]?.app}
-        onShared={onShared}
-        toolbar={(adapter) =>
-          isCreatableWorkspaceItemApp(adapter.app) && (
-            <Button
-              type="button"
-              size="sm"
-              variant={creating === adapter.app ? 'secondary' : 'outline'}
-              aria-expanded={creating === adapter.app}
-              onClick={() =>
-                setCreating((current) =>
-                  current === adapter.app
-                    ? null
-                    : (adapter.app as CreatableWorkspaceItemApp)
-                )
-              }
-            >
-              <Plus className="size-4" />
-              {t(`create.new.${adapter.app}`)}
-            </Button>
-          )
-        }
-      >
-        {(adapter) =>
-          creating !== null &&
-          creating === adapter.app && (
-            <WorkspaceItemCreateForm
-              key={creating}
-              meetingId={meetingId}
-              app={creating}
-              onCreated={onShared}
-              onCancel={() => setCreating(null)}
-            />
-          )
-        }
-      </WorkspaceItemBrowser>
+      {pending ? (
+        <div role="status" aria-busy className="flex flex-col gap-3 py-2">
+          <span className="sr-only">{t('loading')}</span>
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ) : (
+        <WorkspaceItemBrowser
+          meetingId={meetingId}
+          adapters={adapters}
+          unavailable={unavailable}
+          initialApp={registered[0]?.app}
+          onShared={onShared}
+          toolbar={(adapter) =>
+            isCreatableWorkspaceItemApp(adapter.app) && (
+              <Button
+                type="button"
+                size="sm"
+                variant={creating === adapter.app ? 'secondary' : 'outline'}
+                aria-expanded={creating === adapter.app}
+                onClick={() =>
+                  setCreating((current) =>
+                    current === adapter.app
+                      ? null
+                      : (adapter.app as CreatableWorkspaceItemApp)
+                  )
+                }
+              >
+                <Plus className="size-4" />
+                {t(`create.new.${adapter.app}`)}
+              </Button>
+            )
+          }
+        >
+          {(adapter) =>
+            creating !== null &&
+            creating === adapter.app && (
+              <WorkspaceItemCreateForm
+                key={creating}
+                meetingId={meetingId}
+                app={creating}
+                onCreated={onShared}
+                onCancel={() => setCreating(null)}
+              />
+            )
+          }
+        </WorkspaceItemBrowser>
+      )}
     </DialogContent>
   );
 }

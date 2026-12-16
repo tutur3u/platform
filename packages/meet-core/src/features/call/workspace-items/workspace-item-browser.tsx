@@ -6,6 +6,7 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { Input } from '@tuturuuu/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { cn } from '@tuturuuu/utils/format';
 import { useFormatter, useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { WorkspaceItemAdapter } from './adapters';
@@ -26,6 +27,7 @@ export function WorkspaceItemBrowser({
   adapters,
   unavailable = [],
   initialApp,
+  fillHeight = false,
   onShared,
   toolbar,
   children,
@@ -36,6 +38,8 @@ export function WorkspaceItemBrowser({
   /** Registered apps switched off for the meeting's workspace. */
   unavailable?: readonly WorkspaceItemAdapter[];
   initialApp?: string;
+  /** Fill the parent flex column height instead of capping the list at `max-h-80`. */
+  fillHeight?: boolean;
   onShared?: () => void;
   toolbar?: (adapter: WorkspaceItemAdapter) => ReactNode;
   children?: (adapter: WorkspaceItemAdapter) => ReactNode;
@@ -52,8 +56,9 @@ export function WorkspaceItemBrowser({
     return <Empty compact announce title={t('errors.unavailable')} />;
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className={cn('flex min-h-0 flex-col gap-3', fillHeight && 'flex-1')}>
       <Tabs
+        className="shrink-0"
         value={adapter.app}
         onValueChange={(next) => {
           setApp(next);
@@ -71,7 +76,7 @@ export function WorkspaceItemBrowser({
         </TabsList>
       </Tabs>
       {unavailable.length > 0 && (
-        <p className="text-muted-foreground text-sm">
+        <p className="shrink-0 text-muted-foreground text-sm">
           {t('errors.unavailable_apps', {
             apps: format.list(
               unavailable.map((entry) => t(`apps.${entry.labelKey}`)),
@@ -80,7 +85,7 @@ export function WorkspaceItemBrowser({
           })}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <div className="min-w-0 flex-1">
           <Input
             aria-label={t('search_label')}
@@ -94,13 +99,19 @@ export function WorkspaceItemBrowser({
       </div>
       {children?.(adapter)}
       {share.isError && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className="shrink-0">
           <AlertDescription>
             {t(`errors.${workspaceItemFailure(share.error)}`)}
           </AlertDescription>
         </Alert>
       )}
-      <div className="max-h-80 min-h-32 overflow-y-auto">
+      <div
+        className={
+          fillHeight
+            ? 'min-h-0 flex-1 overflow-y-auto'
+            : 'max-h-80 min-h-32 overflow-y-auto'
+        }
+      >
         <WorkspaceItemList
           key={adapter.app}
           adapter={adapter}

@@ -1,5 +1,6 @@
 'use client';
 
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
@@ -27,8 +28,11 @@ export function WorkspaceItemLauncher({
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const id = useId();
-  const { available: adapters, unavailable } =
-    useAvailableWorkspaceItemAdapters(meetingId, registered);
+  const {
+    available: adapters,
+    unavailable,
+    pending,
+  } = useAvailableWorkspaceItemAdapters(meetingId, registered);
   const creatable = creatableWorkspaceItemApps(adapters);
   const [creating, setCreating] = useState<CreatableWorkspaceItemApp | null>(
     null
@@ -37,12 +41,34 @@ export function WorkspaceItemLauncher({
     ? creating
     : null;
 
+  if (pending) {
+    return (
+      <div
+        role="status"
+        aria-busy
+        className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-6 py-2"
+      >
+        <span className="sr-only">{t('loading')}</span>
+        <div className="grid grid-cols-1 gap-2 @md:grid-cols-3">
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-2">
+    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-6 py-2">
       {creatable.length > 0 && (
         <section
           aria-labelledby={`${id}-create`}
-          className="flex flex-col gap-3"
+          className="flex shrink-0 flex-col gap-3"
         >
           <h3 id={`${id}-create`} className="font-semibold text-sm">
             {t('launcher.create_title')}
@@ -89,8 +115,11 @@ export function WorkspaceItemLauncher({
           )}
         </section>
       )}
-      <section aria-labelledby={`${id}-open`} className="flex flex-col gap-3">
-        <h3 id={`${id}-open`} className="font-semibold text-sm">
+      <section
+        aria-labelledby={`${id}-open`}
+        className="flex min-h-0 flex-1 flex-col gap-3"
+      >
+        <h3 id={`${id}-open`} className="shrink-0 font-semibold text-sm">
           {t('launcher.open_title')}
         </h3>
         <WorkspaceItemBrowser
@@ -98,6 +127,7 @@ export function WorkspaceItemLauncher({
           adapters={adapters}
           unavailable={unavailable}
           initialApp={registered[0]?.app}
+          fillHeight
         />
       </section>
     </div>

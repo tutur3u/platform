@@ -6,6 +6,7 @@ const q = vi.hoisted(() => ({
   hasWorkspacePermission: vi.fn(),
   canReadTasks: vi.fn(),
   officeKindEnabled: vi.fn(),
+  standaloneOfficeKindEnabled: vi.fn(),
   readDocuments: vi.fn(),
   readOfficeItems: vi.fn(),
   readOfficeRoles: vi.fn(),
@@ -44,6 +45,7 @@ beforeEach(() => {
     });
   q.canReadTasks.mockReset().mockResolvedValue(true);
   q.officeKindEnabled.mockReset().mockResolvedValue(true);
+  q.standaloneOfficeKindEnabled.mockReset().mockResolvedValue(true);
   q.readDocuments
     .mockReset()
     .mockResolvedValue([{ id: itemId, title: 'Plan' }]);
@@ -266,5 +268,16 @@ describe('resolveWorkspaceItems', () => {
     await expect(
       resolveWorkspaceItems(userId, [ref('docs', 'doc')])
     ).rejects.toThrow('down');
+  });
+
+  it('marks externalHrefEnabled false for sheets/slides when the standalone flag is off', async () => {
+    q.officeKindEnabled.mockResolvedValue(true);
+    q.standaloneOfficeKindEnabled.mockResolvedValue(false);
+    expect(
+      await resolveWorkspaceItems(userId, [ref('slides', 'deck')])
+    ).toEqual([
+      { title: 'Budget', personal: false, externalHrefEnabled: false },
+    ]);
+    expect(q.standaloneOfficeKindEnabled).toHaveBeenCalledWith(wsId, 'slides');
   });
 });

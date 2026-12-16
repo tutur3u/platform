@@ -158,7 +158,7 @@ export function WorkspaceItemPanel({
         closeLabel={t('close_panel')}
         onClose={close}
         state={state}
-        fixedBody={view.kind === 'embedded'}
+        fixedBody={view.kind === 'embedded' || view.kind === 'launcher'}
       >
         <PanelBody
           view={view}

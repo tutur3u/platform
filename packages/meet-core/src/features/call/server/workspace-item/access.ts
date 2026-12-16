@@ -30,6 +30,8 @@ import * as q from './queries';
 export interface ResolvedWorkspaceItem {
   title: string | null;
   personal: boolean;
+  /** False when the owning standalone app would 404 for this workspace. */
+  externalHrefEnabled?: boolean;
 }
 
 type Resolution = ResolvedWorkspaceItem | null;
@@ -77,22 +79,26 @@ async function resolveGroup(
   wsId: string,
   app: WorkspaceItemApp,
   refs: WorkspaceItemRef[]
-): Promise<Map<string, string | null>> {
+): Promise<{
+  titles: Map<string, string | null>;
+  externalHrefEnabled?: boolean;
+}> {
   const titles = new Map<string, string | null>();
   const ids = [...new Set(refs.map((ref) => ref.itemId))];
 
   if (app === 'docs') {
-    if (!(await q.isWorkspaceMember(wsId, userId))) return titles;
+    if (!(await q.isWorkspaceMember(wsId, userId))) return { titles };
     if (!(await q.hasWorkspacePermission(wsId, userId, 'manage_documents')))
-      return titles;
+      return { titles };
     for (const row of await q.readDocuments(wsId, ids))
       titles.set(row.id, row.title);
-    return titles;
+    return { titles };
   }
 
   if (app === 'sheets' || app === 'slides') {
     const kind = OFFICE_KIND[app];
-    if (!(await q.officeKindEnabled(wsId, kind))) return titles;
+    if (!(await q.officeKindEnabled(wsId, kind))) return { titles };
+    const standaloneEnabled = await q.standaloneOfficeKindEnabled(wsId, kind);
     const member = await q.isWorkspaceMember(wsId, userId);
     const canManageDocuments =
       member &&
@@ -111,20 +117,23 @@ async function resolveGroup(
       });
       if (access.canRead) titles.set(item.id, item.title ?? '');
     }
-    return titles;
+    return {
+      titles,
+      ...(standaloneEnabled ? {} : { externalHrefEnabled: false }),
+    };
   }
 
   if (app === 'tasks') {
-    if (!(await q.canReadTasks(wsId, userId))) return titles;
+    if (!(await q.canReadTasks(wsId, userId))) return { titles };
     for (const row of await q.readTasks(wsId, ids))
       titles.set(row.id, row.title);
-    return titles;
+    return { titles };
   }
 
   // calendar: membership first, then the manage_calendar permission.
-  if (!(await q.isWorkspaceMember(wsId, userId))) return titles;
+  if (!(await q.isWorkspaceMember(wsId, userId))) return { titles };
   if (!(await q.hasWorkspacePermission(wsId, userId, 'manage_calendar')))
-    return titles;
+    return { titles };
   const eventIds = refs
     .filter((ref) => ref.itemKind === 'event')
     .map((ref) => ref.itemId);
@@ -132,7 +141,7 @@ async function resolveGroup(
   if (eventIds.length > 0)
     for (const row of await q.readCalendarEvents(wsId, eventIds))
       titles.set(row.id, row.title);
-  return titles;
+  return { titles };
 }
 
 /**
@@ -154,7 +163,10 @@ export async function resolveWorkspaceItems(
     string,
     Awaited<ReturnType<typeof q.readWorkspace>>
   >();
-  const titlesByGroup = new Map<string, Map<string, string | null>>();
+  const resolvedGroups = new Map<
+    string,
+    { titles: Map<string, string | null>; externalHrefEnabled?: boolean }
+  >();
   for (const [key, group] of groups) {
     const { wsId, app } = group[0] as WorkspaceItemRef;
     if (!workspaces.has(wsId))
@@ -162,15 +174,18 @@ export async function resolveWorkspaceItems(
     const workspace = workspaces.get(wsId);
     if (!workspace) continue;
     if (workspace.personal && workspace.creatorId !== userId) continue;
-    titlesByGroup.set(key, await resolveGroup(userId, wsId, app, group));
+    resolvedGroups.set(key, await resolveGroup(userId, wsId, app, group));
   }
   considered.forEach((ref, index) => {
-    const titles = titlesByGroup.get(`${ref.wsId}:${ref.app}`);
-    if (!titles?.has(ref.itemId)) return;
-    const title = titles.get(ref.itemId) ?? null;
+    const group = resolvedGroups.get(`${ref.wsId}:${ref.app}`);
+    if (!group?.titles.has(ref.itemId)) return;
+    const title = group.titles.get(ref.itemId) ?? null;
     results[index] = {
       title: title === null ? null : title.trim().slice(0, 120),
       personal: workspaces.get(ref.wsId)?.personal === true,
+      ...(group.externalHrefEnabled === false
+        ? { externalHrefEnabled: false }
+        : {}),
     };
   });
   return results;

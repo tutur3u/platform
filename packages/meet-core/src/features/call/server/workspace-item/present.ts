@@ -90,6 +90,15 @@ export function cardFor(
   origins: WorkspaceItemOrigins
 ): WorkspaceItemCard {
   if (!ref || !resolved || resolved.title === null) return GENERIC;
+  if (resolved.externalHrefEnabled === false) {
+    return {
+      access: 'full',
+      app: ref.app,
+      itemKind: ref.itemKind,
+      title: resolved.title,
+      href: '',
+    };
+  }
   const href = buildWorkspaceItemHref(
     { ...ref, personal: resolved.personal },
     origins

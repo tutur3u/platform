@@ -1,6 +1,6 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { getFeatureFlag } from '@tuturuuu/utils/feature-flags/core';
+import { readWorkspaceSecretValues } from '@tuturuuu/utils/workspace-secrets/read';
 import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import type {
@@ -70,11 +70,36 @@ export async function canReadTasks(wsId: string, userId: string) {
   return canReadWorkspaceTasks(db, userId, wsId);
 }
 
-export function officeKindEnabled(wsId: string, kind: OfficeKind) {
-  return getFeatureFlag(
-    wsId,
-    kind === 'sheet' ? 'ENABLE_SHEETS' : 'ENABLE_SLIDES'
-  );
+async function readOfficeFlagValue(wsId: string, kind: OfficeKind) {
+  const db = await admin();
+  const name = kind === 'sheet' ? 'ENABLE_SHEETS' : 'ENABLE_SLIDES';
+  const rows = await readWorkspaceSecretValues(db, wsId, [name]);
+  return rows[0]?.value ?? null;
+}
+
+/**
+ * Inside Meet, Slides and Sheets default to enabled for all workspaces
+ * (meeting creation is host-gated) and only an explicit `false` workspace
+ * secret turns them off. Database read failures throw so callers fail closed.
+ */
+export async function officeKindEnabled(wsId: string, kind: OfficeKind) {
+  if (!wsId.trim()) return false;
+  const value = await readOfficeFlagValue(wsId, kind);
+  return value?.trim().toLowerCase() !== 'false';
+}
+
+/**
+ * Whether the standalone Office app (`apps/sheets`, `apps/slides`, Web Office
+ * routes) accepts external links for this workspace. Standalone apps require
+ * an explicit `true` secret; when false, Meet keeps the item in-meeting only.
+ */
+export async function standaloneOfficeKindEnabled(
+  wsId: string,
+  kind: OfficeKind
+) {
+  if (!wsId.trim()) return false;
+  const value = await readOfficeFlagValue(wsId, kind);
+  return value === 'true';
 }
 
 export async function readDocuments(wsId: string, ids: string[]) {

@@ -123,8 +123,10 @@ export function useShareWorkspaceItem(meetingId: string) {
 /**
  * The apps the picker offers: each app's first page is asked for once, and an
  * app the route answers with `workspace_item_unavailable` (switched off for
- * the meeting's workspace) moves from `available` to `unavailable`, so the
- * picker can say why its tab is missing. Apps still loading keep their tab.
+ * the meeting's workspace) moves to `unavailable` so the picker can say why
+ * its tab is missing. While probes are still pending, `pending` is true and
+ * `available` stays empty so unavailable create actions and tabs never flash
+ * and disappear.
  */
 export function useAvailableWorkspaceItemAdapters(
   meetingId: string,
@@ -139,15 +141,18 @@ export function useAvailableWorkspaceItemAdapters(
         adapter.list({ meetingId, q: '', signal }),
     })),
   });
+  const pending = probes.some((probe) => probe?.isPending);
   const available: WorkspaceItemAdapter[] = [];
   const unavailable: WorkspaceItemAdapter[] = [];
-  adapters.forEach((adapter, index) => {
-    const probe = probes[index];
-    const off =
-      probe?.isError && workspaceItemFailure(probe.error) === 'unavailable';
-    (off ? unavailable : available).push(adapter);
-  });
-  return { available, unavailable };
+  if (!pending) {
+    adapters.forEach((adapter, index) => {
+      const probe = probes[index];
+      const off =
+        probe?.isError && workspaceItemFailure(probe.error) === 'unavailable';
+      (off ? unavailable : available).push(adapter);
+    });
+  }
+  return { available, unavailable, pending };
 }
 
 /**

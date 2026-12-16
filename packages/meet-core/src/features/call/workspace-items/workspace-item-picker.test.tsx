@@ -128,3 +128,28 @@ it('names one reason instead of a blank picker when no app is available', async 
   await waitFor(() => expect(tabs()).toEqual([]));
   expect(screen.queryByRole('textbox')).toBeNull();
 });
+
+it('waits for availability probes before rendering tabs so unavailable apps never flash and vanish', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let gated = true;
+  listMeetWorkspaceItems.mockImplementation(
+    async (_meetingId: string, query?: { app: string }) => {
+      if (gated) await gate;
+      const app = query?.app ?? '';
+      if (app === 'sheets' || app === 'slides') throw unavailable();
+      return { wsId, rows: [{ itemId: `${app}-1`, title: `${app} item` }] };
+    }
+  );
+  renderPicker();
+  expect(tabs()).toEqual([]);
+  expect(screen.queryByRole('button', { name: /New / })).toBeNull();
+  expect(screen.getByRole('status')).toBeTruthy();
+
+  gated = false;
+  release();
+
+  await waitFor(() => expect(tabs()).toEqual(['Tasks', 'Calendar']));
+});

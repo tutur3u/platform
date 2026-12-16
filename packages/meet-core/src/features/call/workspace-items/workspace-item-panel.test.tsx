@@ -289,3 +289,70 @@ it('shows an outside attendee who receives 403 the access-required state with Re
   expect(screen.getByRole('button', { name: 'Request access' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Check access' })).toBeTruthy();
 });
+
+it('never renders create cards or tabs while availability probes are still pending', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  const pending: Array<() => void> = [];
+  api.listMeetWorkspaceItems.mockImplementation(
+    (_meetingId: string, query?: { app: string }) =>
+      new Promise((resolve, reject) => {
+        pending.push(() => {
+          if (query?.app === 'sheets' || query?.app === 'slides') {
+            reject(
+              new InternalApiError(
+                'Unavailable',
+                503,
+                'workspace_item_unavailable'
+              )
+            );
+          } else {
+            resolve({ wsId, rows: [] });
+          }
+        });
+      })
+  );
+  renderPanel({ runs: true });
+  await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+  expect(screen.queryByRole('button', { name: 'New slide deck' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New sheet' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Slides' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'Sheets' })).toBeNull();
+  expect(screen.getByRole('status')).toBeTruthy();
+
+  for (const settle of pending) settle();
+
+  expect(await screen.findByRole('button', { name: 'New doc' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'New slide deck' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New sheet' })).toBeNull();
+});
+
+it('lets the launcher Open existing list fill the panel height without a mid-height max-h-80 clip', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  api.listMeetWorkspaceItems.mockResolvedValue({
+    wsId,
+    rows: [{ itemId: taskId, title: 'Ship v1' }],
+  });
+  const { container } = renderPanel({ runs: true });
+  expect(await screen.findByText('Ship v1')).toBeTruthy();
+  expect(container.querySelector('.max-h-80')).toBeNull();
+  const scrollContainer = container.querySelector('.overflow-y-auto');
+  expect(scrollContainer?.className).toContain('flex-1');
+});
+
+it('hides the external Open in Slides link when the card has no standalone href', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(
+      true,
+      instance({
+        access: 'full',
+        app: 'slides',
+        itemKind: 'deck',
+        title: 'Kickoff',
+        href: '',
+      })
+    )
+  );
+  renderPanel({ runs: true });
+  expect(await screen.findByText('Kickoff')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /Open in/ })).toBeNull();
+});
