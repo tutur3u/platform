@@ -65,6 +65,7 @@ List<Widget> shellAccountMenuChildren(
   final l10n = context.l10n;
   final language = _languageMenu(context);
   final theme = _themeMenu(context);
+  final sidebar = _sidebarMenu(context);
   final identity = data.identity;
   final workspace = data.workspace;
   final divider = accountMenuDivider(context);
@@ -97,14 +98,18 @@ List<Widget> shellAccountMenuChildren(
       () => navigate(Routes.settings),
       tint: AccountMenuTint.blue,
     ),
-    ?_sidebarMenu(context),
-    if (language != null || theme != null) ...[divider, ?language, ?theme],
-    if (identity != null) ...[
-      if (workspace != null && !workspace.deleted) ...[
-        divider,
-        _CurrentPlan(workspace: workspace),
-      ],
+    // Groups follow the web menu: preferences, then the plan with Feedback
+    // and Notifications, then accounts, then Log out.
+    if (sidebar != null || language != null || theme != null) ...[
       divider,
+      ?sidebar,
+      ?language,
+      ?theme,
+    ],
+    if (identity != null) ...[
+      divider,
+      if (workspace != null && !workspace.deleted)
+        _CurrentPlan(workspace: workspace),
       _item(
         context,
         l10n.accountFeedback,
@@ -119,6 +124,7 @@ List<Widget> shellAccountMenuChildren(
         () => navigate(Routes.notifications),
         tint: AccountMenuTint.pink,
       ),
+      divider,
       _item(
         context,
         l10n.authManageAccounts,

@@ -427,12 +427,14 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   See `workspace_visibility_test.dart`, `shell_sidebar_guard_test.dart` and
   `workspace_creation_scope_test.dart` for scope changes during these steps.
 - **Account menu.** The avatar opens a 224dp menu beside the sidebar.
-  The name and email open Profile, Home shortcuts (Timeline and Customize),
-  Switch workspace, Switch account and Add account. The main list shows
-  Settings, Sidebar, Language, Theme, Current plan, Feedback, Notifications,
-  Manage accounts and Log out, in that order. Sidebar holds the sidebar
-  modes; there is no separate mode button. Current plan displays the active workspace tier without
-  a billing action. Desktop menu rows start at 32dp and tablet targets at
+  The name and email open Profile, the Home Timeline shortcut,
+  Switch workspace, Switch account and Add account. The main list follows
+  the web menu's groups: Settings; Sidebar, Language and Theme; Current
+  plan, Feedback and Notifications; Manage accounts; Log out. Sidebar holds
+  the sidebar modes; there is no separate mode button. Current plan sits
+  where web lists Upgrade and shows the active workspace tier without a
+  billing action, because Apple store builds carry no upgrade prompts.
+  Desktop menu rows start at 32dp and tablet targets at
   48dp. Larger text can expand the menu. Arrow keys move through items and
   submenus. Escape and Back dismiss the menu.
 - **Phones.** The dock and Apps grid handle navigation. The dock owns Back,

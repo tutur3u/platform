@@ -133,6 +133,31 @@ void main() {
     for (var i = 1; i < tops.length; i++) {
       expect(tops[i], greaterThan(tops[i - 1]), reason: order[i]);
     }
+    // Separators split the rows into the web's groups: Settings | Sidebar,
+    // Language, Theme | plan, Feedback, Notifications | accounts | Log out.
+    final dividers = find.descendant(
+      of: find.ancestor(of: header, matching: find.byType(Material)).last,
+      matching: find.byType(Divider),
+    );
+    final separators = [
+      for (var i = 0; i < dividers.evaluate().length; i++)
+        tester.getCenter(dividers.at(i)).dy,
+    ];
+    bool splits(int above) =>
+        separators.any((y) => y > tops[above] && y < tops[above + 1]);
+    expect(
+      [for (var i = 0; i < tops.length - 1; i++) splits(i)],
+      [
+        true, // Settings | Sidebar
+        false,
+        false,
+        true, // Theme | Current plan
+        false,
+        false,
+        true, // Notifications | Manage accounts
+        true, // Manage accounts | Log out
+      ],
+    );
 
     // Escape closes the menu without leaving the page.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
