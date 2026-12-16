@@ -1,16 +1,10 @@
 import type { UIMessage } from '@tuturuuu/ai/types';
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import {
-  getPermissions,
-  verifyHasSecrets,
-} from '@tuturuuu/utils/workspace-helper';
+import { verifyHasSecrets } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
+import { getAppWorkspacePermissions, getWorkspaceActor } from '@/lib/workspace';
 import Chat from '../chat';
 import { listOwnedChats } from '../helper';
 
@@ -34,7 +28,8 @@ export default async function AIPage({ params, searchParams }: Props) {
   const { wsId, chatId } = await params;
   const hasSecrets = await verifyHasSecrets(wsId, ['ENABLE_CHAT']);
   if (!hasSecrets) redirect(`/${wsId}`);
-  const permissions = await getPermissions({ wsId });
+  const user = await getWorkspaceActor();
+  const permissions = await getAppWorkspacePermissions(wsId, user);
   if (!permissions) notFound();
   const { withoutPermission } = permissions;
 
@@ -42,7 +37,6 @@ export default async function AIPage({ params, searchParams }: Props) {
   if (!chatId) notFound();
 
   const { lang: locale } = await searchParams;
-  const { user } = await resolveAuthenticatedSessionUser(await createClient());
   if (!user) notFound();
 
   const admin = await createAdminClient({ noCookie: true });

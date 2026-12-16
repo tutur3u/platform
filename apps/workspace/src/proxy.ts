@@ -1,7 +1,9 @@
+import { requestCarriesAppSessionCredential } from '@tuturuuu/auth/app-session';
 import {
   createCentralizedAuthProxy,
   propagateAuthCookies,
 } from '@tuturuuu/auth/proxy';
+import { getSatelliteAppSessionUserFromRequest } from '@tuturuuu/satellite/auth-request';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { getMalformedSupabaseAuthCookieNames } from '@tuturuuu/supabase/next/proxy';
 import {
@@ -18,8 +20,6 @@ import {
   guardApiProxyRequest,
   hasSupabaseSessionCookie,
   isTrustedProxyBypassForRequest,
-  type ProxyRoutePolicy,
-  type RateLimitProfile,
 } from '@tuturuuu/utils/api-proxy-guard';
 import { isPublicBuildInfoRequest } from '@tuturuuu/utils/build-info-route';
 import {
@@ -30,7 +30,6 @@ import {
 } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
-import { getUserDefaultWorkspace } from '@tuturuuu/utils/user-helper';
 import {
   isPersonalWorkspace,
   isWorkspaceUuidLiteral,
@@ -60,6 +59,15 @@ import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
 import { withStagingOriginProof } from './lib/staging-origin-proof';
 import { getToolsAppOrigin } from './lib/tools-app-url';
 import { getTrackAppOrigin } from './lib/track-app-url';
+import { guardWorkspaceApiCsrf } from './lib/security/csrf';
+import {
+  EMAIL_RATE_LIMIT_OVERRIDE_ROUTE_POLICY,
+  EMAIL_RATE_LIMIT_OVERRIDE_SECRET_NAMES,
+  EMAIL_ROUTE_WORKSPACE_PATTERN,
+  parsePositiveIntEnv,
+  resolveConfiguredOrigin,
+} from './lib/security/proxy-policy';
+import { getWorkspaceDefaultWorkspace } from './lib/workspace';
 import { workspaceHomeRedirectUrl } from './lib/workspace-home-redirect';
 import {
   getWorkspaceRoutePermissionRequirements,
@@ -70,27 +78,6 @@ const isDev = process.env.NODE_ENV !== 'production';
 const NEXT_PUBLIC_ENV_PREFIX = 'NEXT_PUBLIC';
 function getRuntimePublicEnvValue(name: string) {
   return process.env[`${NEXT_PUBLIC_ENV_PREFIX}_${name}`];
-}
-function resolveConfiguredOrigin(value?: string) {
-  if (!value) {
-    return null;
-  }
-  const [firstValue] = value
-    .split(/[,\n]/u)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-
-  if (!firstValue) {
-    return null;
-  }
-  const normalized = /^[a-z]+:\/\//iu.test(firstValue)
-    ? firstValue
-    : `https://${firstValue}`;
-  try {
-    return new URL(normalized).origin;
-  } catch {
-    return null;
-  }
 }
 
 const WEB_APP_URL = isDev
@@ -105,32 +92,6 @@ const OFFLINE_FALLBACK_PATH = '/~offline';
 const BROWSER_STATE_RECOVERY_PATH = '/~recover-browser-state';
 const RESERVED_ROOT_SEGMENT_PREFIX = '~';
 const BLOCKED_ROOT_SEGMENT_PREFIX = '.';
-const EMAIL_ROUTE_WORKSPACE_PATTERN =
-  /^\/api\/v1\/workspaces\/([^/]+)\/(?:users\/[^/]+\/follow-up|user-groups\/[^/]+\/group-checks\/[^/]+\/email)(?:\/|$)/;
-const EMAIL_RATE_LIMIT_OVERRIDE_SECRET_NAMES = [
-  'EMAIL_RATE_LIMIT_MINUTE',
-  'EMAIL_RATE_LIMIT_HOUR',
-  'EMAIL_RATE_LIMIT_DAY',
-  'EMAIL_RATE_LIMIT_USER_MINUTE',
-  'EMAIL_RATE_LIMIT_USER_HOUR',
-  'EMAIL_RATE_LIMIT_RECIPIENT_HOUR',
-  'EMAIL_RATE_LIMIT_RECIPIENT_DAY',
-  'EMAIL_RATE_LIMIT_IP_MINUTE',
-  'EMAIL_RATE_LIMIT_IP_HOUR',
-] as const;
-const EMAIL_RATE_LIMIT_OVERRIDE_PROXY_RATE_LIMITS = {
-  get: [],
-  mutate: [
-    { window: 'minute', limit: 30, duration: '1 m' },
-    { window: 'hour', limit: 120, duration: '1 h' },
-    { window: 'day', limit: 600, duration: '1 d' },
-  ],
-} satisfies RateLimitProfile;
-const EMAIL_RATE_LIMIT_OVERRIDE_ROUTE_POLICY: ProxyRoutePolicy = {
-  key: 'email-rate-limit-override',
-  matches: (req) => EMAIL_ROUTE_WORKSPACE_PATTERN.test(req.nextUrl.pathname),
-  rateLimits: EMAIL_RATE_LIMIT_OVERRIDE_PROXY_RATE_LIMITS,
-};
 const SUSPICIOUS_QUERY_LENGTH_MAX = parsePositiveIntEnv(
   'PROXY_SUSPICIOUS_QUERY_LENGTH_MAX',
   1024
@@ -160,16 +121,6 @@ const CACHEABLE_AUTH_SHELL_PATHS = new Set(['/add-account', '/login']);
 const AUTH_SHELL_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 const AUTH_SHELL_CDN_CACHE_CONTROL =
   'public, max-age=86400, stale-while-revalidate=604800';
-
-function parsePositiveIntEnv(name: string, fallback: number): number {
-  const rawValue = process.env[name];
-  if (!rawValue) {
-    return fallback;
-  }
-
-  const parsed = Number.parseInt(rawValue, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
 
 function prependLocalePrefix(path: string, localePrefix: string): string {
   if (!localePrefix) {
@@ -936,6 +887,18 @@ function buildRootNotFoundResponse(req: NextRequest) {
   return response;
 }
 
+async function resolveWorkspaceProxyUser(req: NextRequest) {
+  return getSatelliteAppSessionUserFromRequest({
+    request: req,
+    targetApp: 'workspace',
+    getSupabaseSessionUser: async () => {
+      const supabase = await createClient(req);
+      const { user } = await resolveAuthenticatedSessionUser(supabase);
+      return user;
+    },
+  });
+}
+
 async function guardGuestWorkspaceRoute({
   authRes,
   hasLocaleInPath,
@@ -961,15 +924,15 @@ async function guardGuestWorkspaceRoute({
   }
 
   try {
-    const supabase = await createClient();
-    const { user } = await resolveAuthenticatedSessionUser(supabase);
+    const user = await resolveWorkspaceProxyUser(req);
 
     if (!user) {
       return null;
     }
+    const sbAdmin = await createAdminClient({ noCookie: true });
     const resolvedWorkspaceId = await normalizeWorkspaceId(
       workspaceSlug,
-      supabase
+      sbAdmin
     );
 
     if (await isPersonalWorkspace(resolvedWorkspaceId)) {
@@ -978,7 +941,7 @@ async function guardGuestWorkspaceRoute({
     const membership = await verifyWorkspaceMembershipType({
       wsId: resolvedWorkspaceId,
       userId: user.id,
-      supabase,
+      supabase: sbAdmin,
       requiredType: 'ANY',
     });
 
@@ -992,7 +955,6 @@ async function guardGuestWorkspaceRoute({
     if (!requiredPermissions) {
       return buildGuestRouteDeniedResponse(req, authRes);
     }
-    const sbAdmin = await createAdminClient({ noCookie: true });
     const { data, error } = await sbAdmin
       .from('workspace_default_permissions')
       .select('permission')
@@ -1030,6 +992,10 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
       req.nextUrl
     );
     if (!versionedAsset) {
+      const csrfResponse = guardWorkspaceApiCsrf(req, {
+        configuredOrigin: WEB_APP_URL,
+      });
+      if (csrfResponse) return csrfResponse;
       const malformed = await blockMalformedApiAuthCookieRequest(req);
       if (malformed) return malformed;
       const suspicious = await blockSuspiciousAnonymousApiRequest(req);
@@ -1227,8 +1193,7 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   // If we found a potential workspace ID, check if it's a personal workspace
   if (potentialWorkspaceId) {
     try {
-      const supabase = await createClient();
-      const { user } = await resolveAuthenticatedSessionUser(supabase);
+      const user = await resolveWorkspaceProxyUser(req);
 
       if (user) {
         const isPersonal = await isPersonalWorkspace(potentialWorkspaceId);
@@ -1291,18 +1256,18 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
 
     if (isWorkspaceHomeRedirectCandidate(workspaceSlug)) {
       try {
-        const supabase = await createClient();
-        const { user } = await resolveAuthenticatedSessionUser(supabase);
+        const user = await resolveWorkspaceProxyUser(req);
 
         if (user) {
+          const sbAdmin = await createAdminClient({ noCookie: true });
           const resolvedWorkspaceId = await normalizeWorkspaceId(
             workspaceSlug,
-            supabase
+            sbAdmin
           );
           const memberCheck = await verifyWorkspaceMembershipType({
             wsId: resolvedWorkspaceId,
             userId: user.id,
-            supabase,
+            supabase: sbAdmin,
             requiredType: 'ANY',
           });
 
@@ -1334,14 +1299,13 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
     !skipWorkspaceRedirect &&
     !isHashNavigation &&
     !isMultiAccountFlow &&
-    hasSupabaseSessionCookie(req)
+    (hasSupabaseSessionCookie(req) || requestCarriesAppSessionCredential(req))
   ) {
     try {
-      const supabase = await createClient();
-      const { user } = await resolveAuthenticatedSessionUser(supabase);
+      const user = await resolveWorkspaceProxyUser(req);
 
       if (user) {
-        const defaultWorkspace = await getUserDefaultWorkspace();
+        const defaultWorkspace = await getWorkspaceDefaultWorkspace(user.id);
 
         if (defaultWorkspace) {
           const wsRedirect = NextResponse.redirect(

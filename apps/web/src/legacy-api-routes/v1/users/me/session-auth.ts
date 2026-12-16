@@ -30,6 +30,7 @@ const CURRENT_USER_APP_SESSION_TARGETS = [
   'wiki',
   'slides',
   'sheets',
+  'workspace',
   CLI_APP_TARGET_APP,
 ] as const;
 

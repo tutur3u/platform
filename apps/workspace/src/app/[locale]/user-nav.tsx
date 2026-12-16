@@ -23,8 +23,8 @@ export async function UserNav({
   const cookies = await c();
   const user =
     providedUser === undefined
-      ? await import('@tuturuuu/utils/user-helper').then(({ getCurrentUser }) =>
-          getCurrentUser()
+      ? await import('@/lib/workspace').then(({ getWorkspaceCurrentUser }) =>
+          getWorkspaceCurrentUser()
         )
       : providedUser;
   const currentLocale = cookies.get(LOCALE_COOKIE_NAME)?.value;

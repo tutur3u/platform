@@ -3,17 +3,16 @@ import {
   withForwardedInternalApiAuth,
 } from '@tuturuuu/internal-api';
 import { getWorkspaceStorageOverview } from '@tuturuuu/storage-core/workspace-storage-provider';
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
 import { formatBytes } from '@tuturuuu/utils/format';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import StatisticCard from '@/components/cards/StatisticCard';
 import * as datasetAccess from '@/lib/datasets/page-access';
+import { getAppWorkspacePermissions, getWorkspaceActor } from '@/lib/workspace';
 
 // ============================================================================
 // Workspace Overview Stats
@@ -21,7 +20,7 @@ import * as datasetAccess from '@/lib/datasets/page-access';
 
 export async function WorkspaceMembersStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -38,7 +37,7 @@ export async function WorkspaceMembersStats({ wsId }: { wsId: string }) {
 
 export async function WorkspaceRolesStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -56,7 +55,7 @@ export async function WorkspaceRolesStats({ wsId }: { wsId: string }) {
 
 export async function WorkspaceGroupsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -111,7 +110,7 @@ export async function DriveUsageStats({
   wsId: string;
   isRootWorkspace: boolean;
 }) {
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -150,7 +149,7 @@ export async function DriveUsageStats({
 
 export async function DocumentsUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -170,7 +169,7 @@ export async function DocumentsUsageStats({ wsId }: { wsId: string }) {
 
 export async function PostsUsageStats({ wsId }: { wsId: string }) {
   const sbAdmin = await createAdminClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -214,7 +213,7 @@ export async function LinksUsageStats({ wsId }: { wsId: string }) {
 
 export async function FinanceUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -234,7 +233,7 @@ export async function FinanceUsageStats({ wsId }: { wsId: string }) {
 
 export async function InvoicesUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -257,7 +256,7 @@ export async function InvoicesUsageStats({ wsId }: { wsId: string }) {
 
 export async function InventoryUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -279,7 +278,7 @@ export async function InventoryUsageStats({ wsId }: { wsId: string }) {
 // ============================================================================
 
 export async function TaskBoardsStats({ wsId }: { wsId: string }) {
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -298,7 +297,7 @@ export async function TaskBoardsStats({ wsId }: { wsId: string }) {
 
 export async function TaskProjectsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -318,7 +317,7 @@ export async function TaskProjectsStats({ wsId }: { wsId: string }) {
 
 export async function TasksUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -343,7 +342,7 @@ export async function TasksUsageStats({ wsId }: { wsId: string }) {
 export async function TimeTrackingUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
 
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
+  const user = await getWorkspaceActor();
   if (!user?.id) {
     return (
       <StatisticCard title="Time Sessions" value="***" className="opacity-50" />
@@ -361,7 +360,7 @@ export async function TimeTrackingUsageStats({ wsId }: { wsId: string }) {
 
 export async function HabitsUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -383,7 +382,7 @@ export async function HabitsUsageStats({ wsId }: { wsId: string }) {
 
 export async function CalendarEventsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -407,7 +406,7 @@ export async function CalendarEventsStats({ wsId }: { wsId: string }) {
 
 export async function CalendarConnectionsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -435,7 +434,7 @@ export async function CalendarConnectionsStats({ wsId }: { wsId: string }) {
 
 export async function AIExecutionsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -457,7 +456,7 @@ export { ChatUsageStats } from './chat-usage-stats';
 
 export async function ModelsUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -477,7 +476,7 @@ export async function ModelsUsageStats({ wsId }: { wsId: string }) {
 
 export async function AIPromptsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -513,7 +512,7 @@ export async function AIDatasetsStats({ wsId }: { wsId: string }) {
 
 export async function AICronJobsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -533,7 +532,7 @@ export async function AICronJobsStats({ wsId }: { wsId: string }) {
 
 export async function CrawlersUsageStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -543,7 +542,7 @@ export async function CrawlersUsageStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
+  const user = await getWorkspaceActor();
   if (!user?.id) {
     return <StatisticCard title="Crawlers" value="Error" />;
   }
@@ -562,7 +561,7 @@ export async function CrawlersUsageStats({ wsId }: { wsId: string }) {
 
 export async function CoursesStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -580,7 +579,7 @@ export async function CoursesStats({ wsId }: { wsId: string }) {
 
 export async function QuizzesStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -598,7 +597,7 @@ export async function QuizzesStats({ wsId }: { wsId: string }) {
 
 export async function FlashcardsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -622,7 +621,7 @@ export async function FlashcardsStats({ wsId }: { wsId: string }) {
 
 export async function APIKeysStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -648,7 +647,7 @@ export { SecretsStats } from './secrets-stats';
 
 export async function DiscordIntegrationsStats({ wsId }: { wsId: string }) {
   const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -666,7 +665,7 @@ export async function DiscordIntegrationsStats({ wsId }: { wsId: string }) {
 
 export async function SentEmailsStats({ wsId }: { wsId: string }) {
   const supabase = await createAdminClient();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 

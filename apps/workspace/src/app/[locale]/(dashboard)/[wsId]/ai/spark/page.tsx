@@ -1,11 +1,11 @@
 import { GradientHeadline } from '@tuturuuu/ui/custom/gradient-headline';
-import { getCurrentUser } from '@tuturuuu/utils/user-helper';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { isAIWhitelistEmailEnabled } from '@/lib/ai-whitelist/email-repository';
+import { getWorkspaceCurrentUser } from '@/lib/workspace';
 import SparkClientPage from './client-page';
 
 export const metadata: Metadata = {
@@ -21,7 +21,7 @@ export default async function SparkPage({
   await connection();
 
   const t = await getTranslations('common');
-  const user = await getCurrentUser();
+  const user = await getWorkspaceCurrentUser();
 
   if (!user?.email) redirect('/login');
   const whitelisted = await isAIWhitelistEmailEnabled(user.email);

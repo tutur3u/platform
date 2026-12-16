@@ -2,16 +2,9 @@ import type { Workspace } from '@tuturuuu/types';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 
 async function getAuthenticatedSessionUser() {
-  const [{ resolveAuthenticatedSessionUser }, { createClient }] =
-    await Promise.all([
-      import('@tuturuuu/supabase/next/auth-session-user'),
-      import('@tuturuuu/supabase/next/server'),
-    ]);
-  const supabase = await createClient();
+  const { getWorkspaceActor } = await import('@/lib/workspace');
 
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
-
-  return user;
+  return getWorkspaceActor();
 }
 
 export default async function NavbarActions({

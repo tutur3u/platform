@@ -1,9 +1,9 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { WorkspaceDocument } from '@tuturuuu/types';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import { DocumentEditor } from './document-editor';
 
 interface Props {
@@ -40,7 +40,7 @@ export default async function DocumentDetailsPage({ params }: Props) {
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId, documentId }) => {
-        const permissions = await getPermissions({ wsId });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

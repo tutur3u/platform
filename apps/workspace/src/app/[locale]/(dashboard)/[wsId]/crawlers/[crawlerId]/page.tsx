@@ -1,12 +1,9 @@
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
+import { getWorkspaceActor } from '@/lib/workspace';
 import { CrawlerContent } from './crawler-content';
 
 export const metadata: Metadata = {
@@ -27,9 +24,7 @@ export default async function DatasetDetailsPage({ params }: Props) {
   await connection();
 
   const { wsId, crawlerId } = await params;
-  const supabase = await createClient();
-
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
+  const user = await getWorkspaceActor();
 
   if (
     !isVerifiedTuturuuuStaffSession(

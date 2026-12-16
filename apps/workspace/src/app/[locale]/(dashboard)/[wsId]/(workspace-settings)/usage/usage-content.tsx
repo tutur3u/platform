@@ -16,11 +16,11 @@ import { Separator } from '@tuturuuu/ui/separator';
 import { WorkspaceUsageMeters } from '@tuturuuu/ui/workspace-usage-meters';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { canViewWorkspaceUsage } from '@tuturuuu/utils/workspace-usage-access';
-import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
 import LoadingStatisticCard from '@/components/loading-statistic-card';
+import { getAppWorkspace, getAppWorkspacePermissions } from '@/lib/workspace';
 import {
   AICronJobsStats,
   AIDatasetsStats,
@@ -63,11 +63,11 @@ interface UsageContentProps {
 
 export default async function UsageContent({ wsId }: UsageContentProps) {
   // Gate before any stat query runs; the stats below assume an allowed member.
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!canViewWorkspaceUsage(permissions)) notFound();
 
   const t = await getTranslations();
-  const workspace = await getWorkspace(wsId);
+  const workspace = await getAppWorkspace(wsId);
   if (!workspace) notFound();
 
   const isRootWorkspace = workspace.id === ROOT_WORKSPACE_ID;

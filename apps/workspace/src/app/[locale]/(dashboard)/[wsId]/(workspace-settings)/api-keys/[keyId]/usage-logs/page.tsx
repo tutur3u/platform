@@ -11,12 +11,12 @@ import {
 } from '@tuturuuu/ui/card';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import { usageLogsColumns } from './columns';
 import { UsageLogsFilters } from './filters';
 import { TimelineChart } from './timeline-chart';
@@ -49,9 +49,7 @@ export default async function ApiKeyUsageLogsPage({
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId }) => {
-        const permissions = await getPermissions({
-          wsId,
-        });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

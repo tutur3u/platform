@@ -5,12 +5,13 @@ import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
 import { toClientWorkspaceSecret } from '@tuturuuu/utils/workspace-secret-policy';
-import { getWorkspace, verifySecret } from '@tuturuuu/utils/workspace-helper';
+import { verifySecret } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { getWorkspaceSecretsAccess } from '@/legacy-api-routes/workspaces/[wsId]/secrets/access';
+import { getAppWorkspace } from '@/lib/workspace';
 import { secretColumns } from './columns';
 import SecretForm from './form';
 import { PeriodicReportDeliveryReadiness } from './periodic-report-delivery-readiness';
@@ -40,7 +41,7 @@ export default async function WorkspaceSecretsPage({
   await connection();
 
   const { wsId: id } = await params;
-  const workspace = await getWorkspace(id);
+  const workspace = await getAppWorkspace(id);
   if (!workspace) notFound();
   const wsId = workspace?.id;
 

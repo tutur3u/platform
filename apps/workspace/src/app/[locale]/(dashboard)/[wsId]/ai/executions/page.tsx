@@ -3,11 +3,11 @@ import type { WorkspaceAIExecution } from '@tuturuuu/types';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import { CostExport } from './components/cost-export';
 import { ExecutionsTable } from './components/executions-table';
 import { PerformanceMetrics } from './components/performance-metrics';
@@ -41,9 +41,7 @@ export default async function WorkspaceAIExecutionsPage({
       {async ({ wsId, locale }) => {
         const t = await getTranslations();
 
-        const permissions = await getPermissions({
-          wsId,
-        });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

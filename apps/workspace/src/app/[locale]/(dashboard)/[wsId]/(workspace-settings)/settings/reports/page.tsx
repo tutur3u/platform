@@ -3,7 +3,6 @@ import type { WorkspaceConfig } from '@tuturuuu/types/primitives/WorkspaceConfig
 import LeadGenerationPreview from '@tuturuuu/ui/custom/lead-generation-preview';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
-import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -12,6 +11,7 @@ import {
   leadGenerationConfigs,
   reportConfigs,
 } from '@/constants/configs/reports';
+import { getAppWorkspace, getAppWorkspacePermissions } from '@/lib/workspace';
 import { configColumns } from './columns';
 import ReportPreviewClient from './report-preview-client';
 
@@ -42,11 +42,11 @@ export default async function WorkspaceReportsSettingsPage({
 }: Props) {
   const { wsId: id } = await params;
 
-  const workspace = await getWorkspace(id);
+  const workspace = await getAppWorkspace(id);
   if (!workspace) notFound();
   const wsId = workspace?.id;
 
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { withoutPermission } = permissions;
 

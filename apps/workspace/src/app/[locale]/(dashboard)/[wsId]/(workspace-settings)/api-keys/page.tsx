@@ -7,11 +7,12 @@ import { Button } from '@tuturuuu/ui/button';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
-import { getPermissions, verifySecret } from '@tuturuuu/utils/workspace-helper';
+import { verifySecret } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import { apiKeyColumns } from './columns';
 import ApiKeyEditDialog from './edit-dialog';
 import SDKGuide from './sdk-guide';
@@ -50,9 +51,7 @@ export default async function WorkspaceApiKeysPage({
         )
           redirect(`/${wsId}/settings`);
 
-        const permissions = await getPermissions({
-          wsId,
-        });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

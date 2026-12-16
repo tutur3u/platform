@@ -4,12 +4,12 @@ import { Button } from '@tuturuuu/ui/button';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
 import { Separator } from '@tuturuuu/ui/separator';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import { DocumentCard } from './card';
 import MyDialogContent from './dialog-content';
 
@@ -28,9 +28,7 @@ export default async function DocumentsPage({ params }: Props) {
   return (
     <WorkspaceWrapper params={params}>
       {async ({ workspace, wsId }) => {
-        const permissions = await getPermissions({
-          wsId,
-        });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

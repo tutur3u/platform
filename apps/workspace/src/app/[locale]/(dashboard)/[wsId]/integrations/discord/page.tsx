@@ -1,10 +1,9 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
-import { getCurrentUser } from '@tuturuuu/utils/user-helper';
-import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { withCoMemberDisplayNames } from '@/lib/discord/co-member-display-names';
+import { getAppWorkspace, getWorkspaceCurrentUser } from '@/lib/workspace';
 import DiscordIntegrationDashboard from './discord-integration-dashboard';
 
 export const metadata: Metadata = {
@@ -24,18 +23,18 @@ export default async function DiscordIntegrationPage({ params }: Props) {
 
   const { wsId: id } = await params;
 
-  const workspace = await getWorkspace(id);
-  if (!workspace) notFound();
-  const wsId = workspace?.id;
-
-  const user = await getCurrentUser();
-
-  if (!workspace || !user) {
+  const [workspace, user] = await Promise.all([
+    getAppWorkspace(id),
+    getWorkspaceCurrentUser(),
+  ]);
+  if (!user) {
     redirect('/login');
   }
+  if (!workspace?.joined) notFound();
+  const wsId = workspace.id;
 
   // Check if user has permission for Discord integrations
-  const supabase = await createClient();
+  const supabase = await createAdminClient({ noCookie: true });
 
   const { data: platformUserRole } = await supabase
     .from('platform_user_roles')

@@ -1,15 +1,11 @@
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { notFound } from 'next/navigation';
 import StatisticCard from '@/components/cards/StatisticCard';
+import { getAppWorkspacePermissions, getWorkspaceActor } from '@/lib/workspace';
 
 export async function ChatUsageStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
-  const permissions = await getPermissions({ wsId });
+  const user = await getWorkspaceActor();
+  const permissions = await getAppWorkspacePermissions(wsId, user);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
@@ -19,15 +15,16 @@ export async function ChatUsageStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
   if (!user?.id) {
     return (
       <StatisticCard title="Chat Messages" value="***" className="opacity-50" />
     );
   }
 
+  const admin = await createAdminClient({ noCookie: true });
+
   // Legacy AI chats have no workspace ID. They appear in the owner's personal workspace.
-  const { data: personalWorkspace } = await supabase
+  const { data: personalWorkspace } = await admin
     .from('workspaces')
     .select('id')
     .eq('id', permissions.wsId)
@@ -40,7 +37,6 @@ export async function ChatUsageStats({ wsId }: { wsId: string }) {
     return <StatisticCard title="Chat Messages" value={0} />;
   }
 
-  const admin = await createAdminClient({ noCookie: true });
   const { count } = await admin
     .from('ai_chat_messages')
     .select('id, ai_chats!chat_id!inner(creator_id)', {

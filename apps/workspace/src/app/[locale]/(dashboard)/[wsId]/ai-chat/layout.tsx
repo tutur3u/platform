@@ -1,9 +1,9 @@
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import type React from 'react';
 import { Navigation, type NavLink } from '@/components/navigation';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 
 interface LayoutProps {
   params: Promise<{
@@ -18,9 +18,7 @@ export default async function Layout({ children, params }: LayoutProps) {
   const t = await getTranslations();
   const { wsId } = await params;
 
-  const permissions = await getPermissions({
-    wsId,
-  });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { withoutPermission } = permissions;
 

@@ -7,10 +7,10 @@ import {
 } from '@tuturuuu/icons/lucide';
 import { Separator } from '@tuturuuu/ui/separator';
 import { cn } from '@tuturuuu/utils/format';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 
 interface UserGroupQuickActionsContentProps {
   wsId: string;
@@ -20,7 +20,7 @@ export default async function UserGroupQuickActionsContent({
   wsId,
 }: UserGroupQuickActionsContentProps) {
   const t = await getTranslations();
-  const permissions = await getPermissions({ wsId });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 

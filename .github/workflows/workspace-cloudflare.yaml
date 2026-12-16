@@ -191,6 +191,33 @@ jobs:
         TUTURUUU_NOINDEX=1
       format-paths: >-
         apps/workspace/src/start-bridge apps/workspace/src/routes apps/workspace/src/router.tsx apps/workspace/src/start.ts apps/workspace/cloudflare apps/workspace/vite.config.mts apps/workspace/void.config.ts apps/workspace/tsconfig.json apps/workspace/package.json apps/workspace/start-bridge.routes.json apps/workspace/cloudflare/deployment-profile.mjs apps/workspace/cloudflare/deployment-profile.test.mjs
+  production-artifact:
+    needs: check-ci
+    if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    uses: ./.github/workflows/native-start-app.yaml
+    permissions:
+      contents: read
+    with:
+      app: workspace
+      package: '@tuturuuu/workspace'
+      strip-server-source-maps: true
+      profile-env: VITE_WORKSPACE_NATIVE_PROFILE=production
+      artifact-suffix: production
+      build-environment: production
+      artifact-script: scripts/ci/workspace-native-artifact.py
+      env-interface: WorkspaceGeneratedEnv
+      worker-environment-type: WorkspaceEnvironment
+      unit-command: node --test cloudflare/deployment-profile.test.mjs && bun run test
+      # Public production values from repository variables for same-repository
+      # events; fork pull requests (and unset variables) build with fixtures.
+      public-env: |
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://workspace-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_workspace_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://tuturuuu.com/workspace
+        NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+        TUTURUUU_NOINDEX=0
+      format-paths: >-
+        apps/workspace/src/start-bridge apps/workspace/src/routes apps/workspace/src/router.tsx apps/workspace/src/start.ts apps/workspace/cloudflare apps/workspace/vite.config.mts apps/workspace/void.config.ts apps/workspace/tsconfig.json apps/workspace/package.json apps/workspace/start-bridge.routes.json apps/workspace/cloudflare/deployment-profile.mjs apps/workspace/cloudflare/deployment-profile.test.mjs
   # Dispatch-only production seal. It does not deploy, attach a route, or publish.
   workspace-cutover-artifact:
     if: ${{ (github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}

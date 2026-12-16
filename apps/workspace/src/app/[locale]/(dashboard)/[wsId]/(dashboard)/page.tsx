@@ -46,12 +46,12 @@ async function ensureDashboardAccess({
 }
 
 async function resolveDashboardWorkspace(routeWsId: string) {
-  const [{ getCurrentUser }, { getWorkspace }] = await Promise.all([
-    import('@tuturuuu/utils/user-helper'),
+  const [{ getWorkspaceCurrentUser }, { getWorkspace }] = await Promise.all([
+    import('@/lib/workspace'),
     import('@tuturuuu/utils/workspace-helper'),
   ]);
 
-  const currentUser = await getCurrentUser();
+  const currentUser = await getWorkspaceCurrentUser();
   if (!currentUser) notFound();
 
   const workspace = await getWorkspace(routeWsId, {

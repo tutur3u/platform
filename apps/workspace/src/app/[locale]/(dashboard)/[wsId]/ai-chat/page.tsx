@@ -1,10 +1,8 @@
-import {
-  getPermissions,
-  verifyHasSecrets,
-} from '@tuturuuu/utils/workspace-helper';
+import { verifyHasSecrets } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getAppWorkspacePermissions } from '@/lib/workspace';
 import Chat from './chat';
 import { getChats } from './helper';
 
@@ -31,9 +29,7 @@ export default async function AIPage({ params, searchParams }: Props) {
         const hasSecrets = await verifyHasSecrets(wsId, ['ENABLE_CHAT']);
         if (!hasSecrets) redirect(`/${wsId}`);
 
-        const permissions = await getPermissions({
-          wsId,
-        });
+        const permissions = await getAppWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { withoutPermission } = permissions;
 

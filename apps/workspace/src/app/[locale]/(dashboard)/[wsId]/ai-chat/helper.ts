@@ -1,13 +1,10 @@
 import 'server-only';
 
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getWorkspaceActor } from '@/lib/workspace';
 
 export const getChats = async () => {
-  const { user } = await resolveAuthenticatedSessionUser(await createClient());
+  const user = await getWorkspaceActor();
   if (!user) return { data: [], count: 0 };
   return listOwnedChats(user.id);
 };

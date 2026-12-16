@@ -30,12 +30,6 @@ export type DashboardLayoutWorkspace = Workspace & {
   tier: WorkspaceProductTier | null;
 };
 
-async function createDashboardSupabaseClient() {
-  const { createClient } = await import('@tuturuuu/supabase/next/server');
-
-  return createClient();
-}
-
 async function createDashboardAdminClient(options?: { noCookie?: boolean }) {
   const { createAdminClient } = await import('@tuturuuu/supabase/next/server');
 
@@ -61,33 +55,12 @@ function isDirectWorkspaceLookupIdentifier(id: string): boolean {
   );
 }
 
-async function resolveDashboardPrincipal(
-  supabase: TypedSupabaseClient
-): Promise<DashboardPrincipal | null> {
-  if (typeof supabase.auth.getClaims === 'function') {
-    try {
-      const claimsResult = await supabase.auth.getClaims();
-      const claimsData = claimsResult?.data;
-      const claimsError = claimsResult?.error;
+async function resolveDashboardPrincipal(): Promise<DashboardPrincipal | null> {
+  const { getSatelliteAppSessionUser } =
+    await import('@tuturuuu/satellite/auth');
+  const user = await getSatelliteAppSessionUser('workspace');
 
-      if (!claimsError && claimsData?.claims?.sub) {
-        return {
-          email:
-            typeof claimsData.claims.email === 'string'
-              ? claimsData.claims.email
-              : null,
-          id: claimsData.claims.sub,
-        };
-      }
-    } catch {
-      // Older local Supabase clients can omit getClaims; getUser is the fallback.
-    }
-  }
-
-  const userResult = await supabase.auth.getUser();
-  const user = userResult?.data?.user ?? null;
-
-  if (!user) return null;
+  if (!user?.id) return null;
 
   return {
     email: user.email ?? null,
@@ -121,30 +94,49 @@ async function getDashboardLayoutWorkspace(
   if (!isDirectWorkspaceLookupIdentifier(id)) return null;
 
   const workspaceClient = await createDashboardAdminClient({ noCookie: true });
-  const queryBuilder = workspaceClient
-    .from('workspaces')
-    .select('*, workspace_members!inner(user_id)');
   const resolvedWorkspaceId = resolveWorkspaceId(id);
 
+  let workspace: Workspace | null = null;
+  let joined = false;
+
   if (id.toUpperCase() === PERSONAL_WORKSPACE_SLUG.toUpperCase()) {
-    queryBuilder
+    const { data, error } = await workspaceClient
+      .from('workspaces')
+      .select('*, workspace_members!inner(user_id)')
       .eq('personal', true)
-      .eq('workspace_members.user_id', principal.id);
-  } else if (isWorkspaceUuidLiteral(resolvedWorkspaceId)) {
-    queryBuilder.eq('id', resolvedWorkspaceId);
+      .eq('workspace_members.user_id', principal.id)
+      .single();
+
+    if (error || !data) return null;
+
+    const { workspace_members: workspaceMembers, ...rest } =
+      data as WorkspaceWithMembers;
+    workspace = rest;
+    joined = Boolean(
+      workspaceMembers?.some((member) => member.user_id === principal.id)
+    );
   } else {
-    queryBuilder.eq('handle', id.trim().toLowerCase());
+    const workspaceQuery = workspaceClient.from('workspaces').select('*');
+    if (isWorkspaceUuidLiteral(resolvedWorkspaceId)) {
+      workspaceQuery.eq('id', resolvedWorkspaceId);
+    } else {
+      workspaceQuery.eq('handle', id.trim().toLowerCase());
+    }
+
+    const { data, error } = await workspaceQuery.maybeSingle();
+    if (error || !data) return null;
+
+    workspace = data as Workspace;
+    const { data: membership } = await workspaceClient
+      .from('workspace_members')
+      .select('user_id')
+      .eq('ws_id', workspace.id)
+      .eq('user_id', principal.id)
+      .maybeSingle();
+
+    joined = Boolean(membership?.user_id === principal.id);
   }
 
-  const { data, error } = await queryBuilder.single();
-
-  if (error || !data) return null;
-
-  const { workspace_members: workspaceMembers, ...workspace } =
-    data as WorkspaceWithMembers;
-  const joined = Boolean(
-    workspaceMembers?.some((member) => member.user_id === principal.id)
-  );
   if (!joined) {
     return { ...workspace, joined, needsSubscriptionSetup: false, tier: null };
   }
@@ -180,10 +172,7 @@ export async function getDashboardLayoutData(id: string): Promise<{
   user: DashboardLayoutUser | null;
   workspace: DashboardLayoutWorkspace | null;
 }> {
-  const supabase = await createDashboardSupabaseClient();
-  const principal = await resolveDashboardPrincipal(
-    supabase as TypedSupabaseClient
-  );
+  const principal = await resolveDashboardPrincipal();
 
   if (!principal) {
     return {
@@ -192,8 +181,9 @@ export async function getDashboardLayoutData(id: string): Promise<{
     };
   }
 
+  const adminClient = await createDashboardAdminClient({ noCookie: true });
   const [user, workspace] = await Promise.all([
-    getDashboardLayoutUser(supabase as TypedSupabaseClient, principal.id),
+    getDashboardLayoutUser(adminClient as TypedSupabaseClient, principal.id),
     getDashboardLayoutWorkspace(id, principal),
   ]);
 

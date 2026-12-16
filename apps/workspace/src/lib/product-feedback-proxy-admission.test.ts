@@ -14,12 +14,18 @@ vi.mock('@tuturuuu/supabase/next/proxy', () => ({
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: vi.fn(async () => null),
 }));
+vi.mock('@tuturuuu/auth/app-session', () => ({
+  requestCarriesAppSessionCredential: () => false,
+}));
 vi.mock('@tuturuuu/auth/proxy', () => ({
   createCentralizedAuthProxy: () => vi.fn(),
   propagateAuthCookies: vi.fn(),
 }));
-vi.mock('@tuturuuu/utils/user-helper', () => ({
-  getUserDefaultWorkspace: vi.fn(),
+vi.mock('@tuturuuu/satellite/auth-request', () => ({
+  getSatelliteAppSessionUserFromRequest: vi.fn(async () => null),
+}));
+vi.mock('./workspace', () => ({
+  getWorkspaceDefaultWorkspace: vi.fn(),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   isPersonalWorkspace: vi.fn(),

@@ -260,7 +260,8 @@
     "publicPatterns": []
   },
   "workspace": {
-    "origin": "https://workspace.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/workspace",
     "localePrefix": "as-needed",
     "publicPaths": [],
     "publicPatterns": []

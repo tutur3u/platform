@@ -1,9 +1,6 @@
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
+import { getWorkspaceActor } from '@/lib/workspace';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
@@ -84,9 +81,7 @@ async function getData(
   }: SearchParams & { retry?: boolean } = {}
 ) {
   try {
-    const supabase = await createClient();
-
-    const { user } = await resolveAuthenticatedSessionUser(supabase);
+    const user = await getWorkspaceActor();
 
     if (
       !isVerifiedTuturuuuStaffSession(

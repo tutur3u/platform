@@ -1,3 +1,4 @@
+import { getSatelliteAppSessionUserFromRequest } from '@tuturuuu/satellite/auth-request';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
   createAdminClient,
@@ -8,13 +9,24 @@ import {
   resolveWorkspaceId,
 } from '@tuturuuu/utils/constants';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { getWorkspaceActor } from '@/lib/workspace';
 
 export async function getWorkspaceSecretsAccess(
   wsId: string,
   request?: Request
 ) {
-  const supabase = await createClient(request);
-  const { user } = await resolveAuthenticatedSessionUser(supabase);
+  const user = request
+    ? await getSatelliteAppSessionUserFromRequest({
+        request,
+        targetApp: 'workspace',
+        getSupabaseSessionUser: async () => {
+          const supabase = await createClient(request);
+          const { user: supabaseUser } =
+            await resolveAuthenticatedSessionUser(supabase);
+          return supabaseUser;
+        },
+      })
+    : await getWorkspaceActor();
 
   if (!user) {
     return {
@@ -34,6 +46,7 @@ export async function getWorkspaceSecretsAccess(
   // role, so this guard is the only check on that path.
   const rootPermissions = await getPermissions({
     wsId: ROOT_WORKSPACE_ID,
+    user,
     request,
   });
   const canManageAsPlatformAdmin =

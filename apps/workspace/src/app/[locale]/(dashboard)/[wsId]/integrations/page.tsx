@@ -3,11 +3,11 @@ import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
-import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { getAppWorkspace } from '@/lib/workspace';
 
 export const metadata: Metadata = {
   title: 'Integrations',
@@ -32,7 +32,7 @@ export default async function IntegrationsPage({
   const { reason, sepay } = await searchParams;
   const t = await getTranslations('integrations-page');
 
-  const workspace = await getWorkspace(id);
+  const workspace = await getAppWorkspace(id);
   if (!workspace) notFound();
   const wsId = workspace?.id;
 

@@ -7,13 +7,7 @@ import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
 import { WorkspaceDeletionSettings } from '@tuturuuu/ui/custom/workspace-deletion-settings';
 import { Separator } from '@tuturuuu/ui/separator';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
-import { getCurrentUser } from '@tuturuuu/utils/user-helper';
-import {
-  getPermissions,
-  getSecrets,
-  getWorkspace,
-  verifyHasSecrets,
-} from '@tuturuuu/utils/workspace-helper';
+import { getSecrets, verifyHasSecrets } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -21,6 +15,11 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { resolveWorkspaceExternalProjectBinding } from '@/lib/external-projects/access';
 import { readExternalProjectEmailPolicy } from '@/lib/external-projects/email-policy';
+import {
+  getAppWorkspace,
+  getAppWorkspacePermissions,
+  getWorkspaceCurrentUser,
+} from '@/lib/workspace';
 import AdminTaskEmbeddings from './admin-task-embeddings';
 import WorkspaceAvatarSettings from './avatar';
 import BasicInfo from './basic-info';
@@ -47,18 +46,16 @@ export default async function WorkspaceSettingsPage({ params }: Props) {
   const t = await getTranslations();
   const { wsId: id } = await params;
 
-  const user = await getCurrentUser();
-  const ws = await getWorkspace(id);
+  const user = await getWorkspaceCurrentUser();
+  const ws = await getAppWorkspace(id);
   if (!ws) notFound();
   const wsId = ws?.id;
 
-  const permissions = await getPermissions({
-    wsId,
-  });
+  const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
 
-  const secrets = await getSecrets({ wsId });
+  const secrets = await getSecrets({ wsId, forceAdmin: true });
   if (!secrets) notFound();
   const disableInvite = await verifyHasSecrets(wsId, ['DISABLE_INVITE']);
 
@@ -80,9 +77,7 @@ export default async function WorkspaceSettingsPage({ params }: Props) {
     !isRootWorkspace &&
     !preventWorkspaceDeletion &&
     containsPermission('manage_workspace_security');
-  const rootPermissions = await getPermissions({
-    wsId: ROOT_WORKSPACE_ID,
-  });
+  const rootPermissions = await getAppWorkspacePermissions(ROOT_WORKSPACE_ID);
   const externalProjectBinding = enableSecurity
     ? await resolveWorkspaceExternalProjectBinding(wsId)
     : null;

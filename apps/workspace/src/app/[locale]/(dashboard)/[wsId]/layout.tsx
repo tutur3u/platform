@@ -307,9 +307,10 @@ export default async function Layout({ children, params }: LayoutProps) {
   let personalWorkspacePrompt: ReactNode = null;
 
   if (!workspace.personal && !isGuestWorkspace) {
-    const { createClient } = await import('@tuturuuu/supabase/next/server');
-    const supabase = await createClient();
-    const { data: existingPersonal } = await supabase
+    const { createAdminClient } =
+      await import('@tuturuuu/supabase/next/server');
+    const sbAdmin = await createAdminClient({ noCookie: true });
+    const { data: existingPersonal } = await sbAdmin
       .from('workspaces')
       .select('id')
       .eq('personal', true)
@@ -317,7 +318,7 @@ export default async function Layout({ children, params }: LayoutProps) {
       .maybeSingle();
 
     if (!existingPersonal) {
-      const { data: candidates } = await supabase
+      const { data: candidates } = await sbAdmin
         .from('workspaces')
         .select('id, name, creator_id, workspace_members(count)')
         .eq('creator_id', user.id);

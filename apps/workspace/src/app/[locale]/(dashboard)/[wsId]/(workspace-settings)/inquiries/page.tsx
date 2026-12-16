@@ -1,8 +1,6 @@
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import {
-  createAdminClient,
-  createClient,
-} from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
+import { getWorkspaceActor } from '@/lib/workspace';
 import type { Product, SupportInquiry, SupportType } from '@tuturuuu/types';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import type { Metadata } from 'next';
@@ -52,12 +50,14 @@ export default async function InquiriesPage({
         const pageLimit = Number.parseInt(limit || '10', 10);
         const offset = (currentPage - 1) * pageLimit;
 
-        const supabase = await createClient();
-
         // Verify user has valid Tuturuuu email
-        const { user } = await resolveAuthenticatedSessionUser(supabase);
+        const user = await getWorkspaceActor();
+        const sbAdmin = await createAdminClient({ noCookie: true });
+        const verifiedUser = user
+          ? await getVerifiedAuthUser(sbAdmin, user.id)
+          : null;
 
-        if (!isVerifiedTuturuuuStaffSession(user, { allowXwf: true })) {
+        if (!isVerifiedTuturuuuStaffSession(verifiedUser, { allowXwf: true })) {
           return (
             <div className="container mx-auto py-6">
               <div className="text-destructive">
@@ -67,8 +67,6 @@ export default async function InquiriesPage({
             </div>
           );
         }
-
-        const sbAdmin = await createAdminClient();
 
         // Build count query with optional filters
         let countQuery = sbAdmin

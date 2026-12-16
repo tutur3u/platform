@@ -14,11 +14,6 @@ type NavigationUser = {
   id: string;
 };
 
-async function createNavigationSupabaseClient() {
-  const { createClient } = await import('@tuturuuu/supabase/next/server');
-  return createClient();
-}
-
 async function createNavigationAdminClient(options?: { noCookie?: boolean }) {
   const { createAdminClient } = await import('@tuturuuu/supabase/next/server');
   return createAdminClient(options);
@@ -52,20 +47,17 @@ export async function WorkspaceNavigationLinks({
   user?: NavigationUser | null;
 }): Promise<DashboardNavigationLink[]> {
   const resolvedWorkspaceId = resolveWorkspaceId(wsId);
-  const [supabase, { getTranslations }, workspaceNavigationHelpers] =
-    await Promise.all([
-      createNavigationSupabaseClient(),
-      import('next-intl/server'),
-      loadWorkspaceNavigationHelpers(),
-    ]);
+  const [{ getTranslations }, workspaceNavigationHelpers] = await Promise.all([
+    import('next-intl/server'),
+    loadWorkspaceNavigationHelpers(),
+  ]);
   const { getPermissions, getSecrets } = workspaceNavigationHelpers;
   const [t, user, secrets, currentOrigin] = await Promise.all([
     getTranslations(),
     providedUser
       ? Promise.resolve(providedUser)
-      : import('@tuturuuu/supabase/next/auth-session-user').then(
-          async ({ resolveAuthenticatedSessionUser }) =>
-            (await resolveAuthenticatedSessionUser(supabase)).user
+      : import('@/lib/workspace').then(({ getWorkspaceActor }) =>
+          getWorkspaceActor()
         ),
     getSecrets({ wsId: resolvedWorkspaceId, forceAdmin: true }),
     getRequestOrigin(),
