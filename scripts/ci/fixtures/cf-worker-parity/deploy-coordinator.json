@@ -33,7 +33,8 @@
     },
     "secrets": [
       "DEPLOY_COORDINATOR_OPERATOR_TOKEN",
-      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN"
+      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN",
+      "DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN"
     ],
     "durableObjects": {
       "DEPLOY_ENVIRONMENTS": {
@@ -73,9 +74,13 @@
       "DEPLOY_COORDINATOR_ENABLED": "true",
       "DEPLOY_COORDINATOR_OIDC_AUDIENCE": "tuturuuu-deploy-coordinator",
       "DEPLOY_COORDINATOR_REPOSITORY_ID": "536896722",
-      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false"
+      "DEPLOY_COORDINATOR_UPSKII_ENABLED": "false",
+      "DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID": "e8912e2867beecc673d171907bf09649"
     },
-    "secrets": ["DEPLOY_COORDINATOR_OPERATOR_TOKEN"],
+    "secrets": [
+      "DEPLOY_COORDINATOR_OPERATOR_TOKEN",
+      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN"
+    ],
     "durableObjects": {
       "DEPLOY_ENVIRONMENTS": {
         "className": "DeployEnvironment"
@@ -87,8 +92,8 @@
     "unmapped": {}
   },
   "transition": {
-    "decision": "Satellite deployment recovery adds provider readback credentials without changing serving topology.",
-    "fields": ["vars", "secrets"]
+    "decision": "DEPLOY-COORDINATOR-SHORTENER-READBACK-1: add read-only Cloudflare API token for the separate shortener account without changing serving topology.",
+    "fields": ["secrets"]
   },
   "settingsDecision": "DEPLOY-COORDINATOR-1: first publication; the deploy job verifies live settings against this identity after publishing, and against it before every later publication."
 }

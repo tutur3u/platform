@@ -35,6 +35,7 @@ export default defineConfig({
         'e8912e2867beecc673d171907bf09649'
       ),
       DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: bindings.secret(),
+      DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN: bindings.secret(),
       DEPLOY_ENVIRONMENTS: bindings.durableObject({
         worker: 'tuturuuu-deploy-coordinator',
         exportName: 'DeployEnvironment',

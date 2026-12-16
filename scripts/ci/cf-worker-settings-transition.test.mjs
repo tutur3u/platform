@@ -483,3 +483,88 @@ test('prototype-shaped binding names cannot bypass verification', async () => {
     'undeclared durable_object_namespace binding <undeclared binding #17>',
   ]);
 });
+
+const COORDINATOR_PREVIOUS = {
+  ...LIVE,
+  name: 'tuturuuu-deploy-coordinator',
+  secrets: [
+    'DEPLOY_COORDINATOR_OPERATOR_TOKEN',
+    'DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN',
+  ],
+};
+
+function coordinatorSecretTransition(previousSecrets, targetSecrets, name) {
+  return {
+    identity: {
+      ...COORDINATOR_PREVIOUS,
+      ...(name ? { name } : {}),
+      secrets: targetSecrets,
+    },
+    previousIdentity: {
+      ...COORDINATOR_PREVIOUS,
+      ...(name ? { name } : {}),
+      secrets: previousSecrets,
+    },
+    transition: {
+      decision: 'DEPLOY-COORDINATOR-SHORTENER-READBACK-1: add shortener token',
+      fields: ['secrets'],
+    },
+  };
+}
+
+test('coordinator secret transition admits DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN', async () => {
+  const baseline = coordinatorSecretTransition(COORDINATOR_PREVIOUS.secrets, [
+    ...COORDINATOR_PREVIOUS.secrets,
+    'DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN',
+  ]);
+  const secretPlan = settingsPlan(baseline);
+  assert.equal(secretPlan.target.name, 'tuturuuu-deploy-coordinator');
+  const before = await captureBefore({
+    plan: secretPlan,
+    ...credentials(liveWorker(secretPlan.previous)),
+  });
+  assert.equal(before.stage, 'previous');
+  const after = await captureAfter({
+    plan: secretPlan,
+    ...credentials(liveWorker(secretPlan.target)),
+  });
+  assert.equal(after.stage, 'target');
+  compareTransition(secretPlan, before, after);
+});
+
+test('coordinator secret transition refuses an unknown secret name', () => {
+  const baseline = coordinatorSecretTransition(COORDINATOR_PREVIOUS.secrets, [
+    ...COORDINATOR_PREVIOUS.secrets,
+    'DEPLOY_COORDINATOR_UNKNOWN_TOKEN',
+  ]);
+  assert.throws(
+    () => settingsPlan(baseline),
+    /transition\.fields may add only reviewed coordinator readback secrets/u
+  );
+});
+
+test('coordinator secret transition refuses removing an existing secret', () => {
+  const baseline = coordinatorSecretTransition(COORDINATOR_PREVIOUS.secrets, [
+    'DEPLOY_COORDINATOR_OPERATOR_TOKEN',
+    'DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN',
+  ]);
+  assert.throws(
+    () => settingsPlan(baseline),
+    /transition\.fields may add only reviewed coordinator readback secrets/u
+  );
+});
+
+test('coordinator secret transition refuses another Worker', () => {
+  const baseline = coordinatorSecretTransition(
+    COORDINATOR_PREVIOUS.secrets,
+    [
+      ...COORDINATOR_PREVIOUS.secrets,
+      'DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN',
+    ],
+    'tuturuuu-cron-control'
+  );
+  assert.throws(
+    () => settingsPlan(baseline),
+    /transition\.fields may add only reviewed coordinator readback secrets/u
+  );
+});

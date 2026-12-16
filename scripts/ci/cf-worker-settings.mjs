@@ -460,6 +460,11 @@ const TRANSITION_FIELDS = new Set([
   'secrets',
 ]);
 
+const COORDINATOR_READBACK_SECRETS = new Set([
+  'DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN',
+  'DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN',
+]);
+
 /**
  * Resolve the expected live identities from a parity baseline. A baseline may
  * carry a reviewed `transition` from `previousIdentity` (live before the first
@@ -494,12 +499,12 @@ export function settingsPlan(baseline) {
     );
     assert.ok(
       identity.name === 'tuturuuu-deploy-coordinator' &&
-        added.length === 1 &&
-        added[0] === 'DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN' &&
+        added.length > 0 &&
+        added.every((name) => COORDINATOR_READBACK_SECRETS.has(name)) &&
         previousIdentity.secrets.every((name) =>
           identity.secrets.includes(name)
         ),
-      'transition.fields may add only the coordinator readback secret'
+      'transition.fields may add only reviewed coordinator readback secrets'
     );
   }
   for (const key of new Set([

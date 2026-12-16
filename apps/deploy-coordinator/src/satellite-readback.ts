@@ -2,10 +2,19 @@ import type { Deployment, SatelliteRecoveryProof } from './types';
 
 const providerId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
+export const SHORTENER_CF_ACCOUNT_ID = 'cd77f63702c0be69f64eef36e02563a3';
+
+const BUILD_INFO_ORIGINS: Readonly<Record<string, string>> = {
+  rewise: 'https://rewise.tuturuuu.com',
+  shortener: 'https://ttr.gg',
+  storefront: 'https://store.tuturuuu.com',
+};
+
 export async function verifySatelliteReadback({
   app,
   account,
   token,
+  shortenerToken,
   deployment,
   providerDeploymentId,
   outcome,
@@ -14,23 +23,28 @@ export async function verifySatelliteReadback({
   app: string;
   account?: string;
   token?: string;
+  shortenerToken?: string;
   deployment: Deployment;
   providerDeploymentId: string;
   outcome: 'succeeded' | 'failed';
   fetcher?: typeof fetch;
 }): Promise<SatelliteRecoveryProof | undefined> {
+  const targetAccount = app === 'shortener' ? SHORTENER_CF_ACCOUNT_ID : account;
+  const targetToken = app === 'shortener' ? shortenerToken : token;
   if (
-    !token ||
-    !/^[a-f0-9]{32}$/u.test(account ?? '') ||
-    !/^(chat|cms|pay|forms|inventory)$/u.test(app) ||
+    !targetToken ||
+    !/^[a-f0-9]{32}$/u.test(targetAccount ?? '') ||
+    !/^(chat|cms|pay|forms|inventory|rewise|shortener|storefront)$/u.test(
+      app
+    ) ||
     !providerId.test(providerDeploymentId) ||
     deployment.status !== 'unknown'
   )
     return;
-  const base = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/tuturuuu-${app}`;
+  const base = `https://api.cloudflare.com/client/v4/accounts/${targetAccount}/workers/scripts/tuturuuu-${app}`;
   const read = async (path: string) => {
     const response = await fetcher(base + path, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: { authorization: `Bearer ${targetToken}` },
       redirect: 'error',
       signal: AbortSignal.timeout(8_000),
     });
@@ -77,7 +91,8 @@ export async function verifySatelliteReadback({
     )
       return;
     if (outcome === 'succeeded') {
-      const info = await fetcher(`https://${app}.tuturuuu.com/api/build-info`, {
+      const origin = BUILD_INFO_ORIGINS[app] ?? `https://${app}.tuturuuu.com`;
+      const info = await fetcher(`${origin}/api/build-info`, {
         redirect: 'error',
         signal: AbortSignal.timeout(8_000),
         cache: 'no-store',

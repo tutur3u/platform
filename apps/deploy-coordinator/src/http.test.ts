@@ -453,4 +453,118 @@ describe('router', () => {
     expect((await response.json()).message).toBe('Body too large');
     expect(pulled).toBeLessThan(16);
   });
+
+  it('keeps other apps leases and readback working when DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN is absent', async () => {
+    const satelliteRequest = (
+      path: string,
+      init: {
+        method?: string;
+        token?: string;
+        actor?: string;
+        body?: unknown;
+      } = {}
+    ) =>
+      handle(
+        new Request(`https://coordinator.test${path}`, {
+          method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+          headers: {
+            ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+            ...(init.actor ? { 'X-Deploy-Actor': init.actor } : {}),
+            'Content-Type': 'application/json',
+          },
+          body:
+            init.body === undefined
+              ? undefined
+              : typeof init.body === 'string'
+                ? init.body
+                : JSON.stringify(init.body),
+        }),
+        {
+          ...env(),
+          satelliteReadback: {
+            account: 'a'.repeat(32),
+            token: 'synthetic-read-token',
+            shortenerToken: undefined,
+          },
+        }
+      ) as Promise<LooseResponse>;
+
+    // Storefront and rewise leases work cleanly when shortenerToken is absent.
+    for (const app of ['storefront', 'rewise'] as const) {
+      const token = await signer.sign({
+        event_name: 'workflow_dispatch',
+        ref: 'refs/heads/main',
+        workflow_ref:
+          'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/main',
+        job_workflow_ref:
+          'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/main',
+        environment: `satellite-${app}-production`,
+      });
+      const base = `/v1/projects/${app}/environments/production/deployments`;
+      const created = await satelliteRequest(base, { token, body: {} });
+      expect(created.status).toBe(200);
+      const { deployment } = await created.json();
+      const claimed = await (
+        await satelliteRequest(`${base}/${deployment.id}/claim`, {
+          token,
+          body: { workerId: 'w' },
+        })
+      ).json();
+      expect(claimed.decision).toBe('granted');
+      const grant = {
+        attemptId: claimed.grant.attemptId,
+        epoch: claimed.grant.epoch,
+      };
+      expect(
+        (
+          await satelliteRequest(`${base}/${deployment.id}/complete`, {
+            token,
+            body: { grant, outcome: 'succeeded' },
+          })
+        ).status
+      ).toBe(200);
+    }
+
+    // Shortener lease creation works, and operator resolve fails closed when
+    // DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN is absent.
+    const shortenerToken = await signer.sign({
+      event_name: 'workflow_dispatch',
+      ref: 'refs/heads/main',
+      workflow_ref:
+        'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/main',
+      job_workflow_ref:
+        'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/main',
+      environment: 'satellite-shortener-production',
+    });
+    const shortenerBase = '/v1/projects/shortener/environments/production';
+    const created = await satelliteRequest(`${shortenerBase}/deployments`, {
+      token: shortenerToken,
+      body: {},
+    });
+    expect(created.status).toBe(200);
+    const { deployment } = await created.json();
+    const claimed = await (
+      await satelliteRequest(
+        `${shortenerBase}/deployments/${deployment.id}/claim`,
+        {
+          token: shortenerToken,
+          body: { workerId: 'w' },
+        }
+      )
+    ).json();
+    expect(claimed.decision).toBe('granted');
+    const store = stores.get('shortener:production')!;
+    store.deployments.get(deployment.id)!.status = 'unknown';
+    const resolved = await satelliteRequest(
+      `${shortenerBase}/deployments/${deployment.id}/resolve`,
+      {
+        ...op,
+        body: {
+          outcome: 'succeeded',
+          providerDeploymentId: '10000000-0000-4000-8000-000000000000',
+        },
+      }
+    );
+    expect(resolved.status).toBe(409);
+  });
 });

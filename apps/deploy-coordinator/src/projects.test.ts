@@ -163,8 +163,11 @@ describe('project catalog', () => {
       'forms',
       'inventory',
       'pay',
+      'rewise',
       'sheets',
+      'shortener',
       'slides',
+      'storefront',
     ]);
     for (const app of projects)
       expect(read(workflow)).toContain(

@@ -45,6 +45,7 @@ before(async () => {
     secrets: {
       DEPLOY_COORDINATOR_OPERATOR_TOKEN: operatorToken,
       DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: randomUUID(),
+      DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN: randomUUID(),
     },
   });
   await waitReady();

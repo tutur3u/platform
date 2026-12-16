@@ -110,8 +110,11 @@ export function isSatelliteProduction(
       'forms',
       'inventory',
       'pay',
+      'rewise',
       'sheets',
+      'shortener',
       'slides',
+      'storefront',
     ].includes(project)
   );
 }
@@ -227,11 +230,11 @@ export const PROJECTS: readonly ProjectEntry[] = [
   vercel('nova', { production: SERVING_PRODUCTION }),
   cutover('pay', [satelliteRule('pay')]),
   vercel('platform'),
-  vercel('rewise'),
+  cutover('rewise', [satelliteRule('rewise')]),
   cutover('sheets', [satelliteRule('sheets')]),
-  vercel('shortener'),
+  cutover('shortener', [satelliteRule('shortener')]),
   cutover('slides', [satelliteRule('slides')]),
-  vercel('storefront'),
+  cutover('storefront', [satelliteRule('storefront')]),
   vercel('tasks', {
     production: [
       'tasks-cloudflare.yaml',

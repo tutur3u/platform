@@ -35,7 +35,11 @@ export type RouterEnv = {
   audience: string;
   repositoryId: string;
   upskiiEnabled?: boolean;
-  satelliteReadback?: { account?: string; token?: string };
+  satelliteReadback?: {
+    account?: string;
+    token?: string;
+    shortenerToken?: string;
+  };
   operatorToken: string | undefined;
   keys: KeySource;
   now: () => number;

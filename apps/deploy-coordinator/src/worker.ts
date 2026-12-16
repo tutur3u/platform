@@ -14,6 +14,7 @@ type Env = {
   DEPLOY_COORDINATOR_OPERATOR_TOKEN?: string;
   DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID?: string;
   DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN?: string;
+  DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN?: string;
   DEPLOY_ENVIRONMENTS: DurableObjectNamespace<DeployEnvironment>;
 };
 
@@ -39,6 +40,7 @@ export default {
         satelliteReadback: {
           account: env.DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID,
           token: env.DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN,
+          shortenerToken: env.DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN,
         },
         operatorToken: env.DEPLOY_COORDINATOR_OPERATOR_TOKEN,
         keys,
