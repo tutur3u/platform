@@ -9,6 +9,18 @@ const mocks = vi.hoisted(() => ({
   granted: new Set<string>(),
   feed: vi.fn(),
   gates: vi.fn(),
+  grants: vi.fn(),
+  record: vi.fn(),
+  sessionUser: vi.fn(),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/satellite/auth', () => ({
+  getSatelliteAppSessionUser: () => mocks.sessionUser(),
+}));
+vi.mock('@/lib/admin-access/store', () => ({
+  loadActiveAdminAccessGrants: (...args: unknown[]) => mocks.grants(...args),
+  recordAdminAccessEvent: (...args: unknown[]) => mocks.record(...args),
 }));
 
 vi.mock('@tuturuuu/satellite/workspace-access', () => ({
@@ -66,6 +78,37 @@ describe('deployment feed routes', () => {
     );
     mocks.feed.mockResolvedValue(FEED);
     mocks.gates.mockResolvedValue({ available: false });
+    mocks.grants.mockResolvedValue([]);
+    mocks.sessionUser.mockResolvedValue({ id: 'admin-1' });
+  });
+
+  const grant = (sections: string[]) => ({
+    canWrite: false,
+    email: 'auditor@example.com',
+    expiresAt: null,
+    id: 'grant-1',
+    revokedAt: null,
+    role: 'auditor',
+    sections,
+  });
+
+  it('serves the feed and run gates to a deployments grantee', async () => {
+    mocks.granted = new Set();
+    mocks.sessionUser.mockResolvedValue({ id: 'auditor-1' });
+    mocks.grants.mockResolvedValue([grant(['deployments'])]);
+    expect((await GET(feedRequest())).status).toBe(200);
+    expect(mocks.feed).toHaveBeenCalledWith('auditor-1');
+    expect((await gatesRequest('123')).status).toBe(200);
+    expect(mocks.grants).toHaveBeenCalledWith('auditor-1');
+  });
+
+  it('refuses a grantee whose grants exclude deployments', async () => {
+    mocks.granted = new Set();
+    mocks.grants.mockResolvedValue([grant(['billing', 'changelog'])]);
+    expect((await GET(feedRequest())).status).toBe(403);
+    expect((await gatesRequest('123')).status).toBe(403);
+    expect(mocks.feed).not.toHaveBeenCalled();
+    expect(mocks.gates).not.toHaveBeenCalled();
   });
 
   it('answers 401 to a signed-out request without reading any source', async () => {

@@ -1,0 +1,68 @@
+---
+title: Admin panel access grants
+description: Scoped, expiring access to parts of the Admin panel for staff and external auditors.
+updatedAt: 2026-12-16
+audience: users
+---
+
+The Admin panel (`tuturuuu.com/admin`) denies everyone by default. An account
+gets in by passing the root gate (root workspace membership with
+`view_infrastructure`) or by holding an active access grant for the section it
+opens. Root administrators keep their existing access; grants only add access.
+
+## Managing grants
+
+Administrators manage grants on the Access page at `/admin/internal/access`.
+It needs a stored root workspace membership row of type `MEMBER` plus `admin`,
+and the navigation shows the page only to those administrators. A grant
+names one email address and picks a preset or individual sections:
+
+| Preset | Sections | Can edit | Default expiry |
+| --- | --- | --- | --- |
+| Staff | Deployments, Changelog | Yes, where the section allows it | None |
+| Auditor | Deployments, Audit log, Billing | Never | 30 days |
+| Custom | Chosen individually | Optional | None |
+
+An email can hold one active grant. Grants are immutable: to change one,
+revoke it and grant again. Revoke takes effect on the next request. Expiry is
+optional, up to 365 days, and expired grants stay listed as history. A grant
+made before the person has an account binds when they sign in with that
+confirmed address; an erased account loses its grant and a new account with
+the same email does not inherit it. The page can send an invite email through
+the root workspace mailer.
+
+## Sections
+
+| Section | Pages | Writes a grantee may make |
+| --- | --- | --- |
+| Deployments | `/deployments`: the deployment feed only | None. Lanes, release pins and actions stay root-only. |
+| Billing | `/costs` | None. |
+| Audit log | `/access`: the audit log only | None. Grant management stays root-only. |
+| Changelog | `/changelog`, `/changelog/*` | Create and edit drafts, upload images, only with `can edit`. Publishing, unpublishing, deleting and editing published entries stay root-only. |
+
+Auditor grants can never write: the database refuses an auditor grant with
+`can_write`, and every write route refuses an auditor with 403 and records
+the attempt. Grantees never see secrets, tokens or settings outside their
+sections.
+
+## Enforcement
+
+- The proxy loads the account's active grants on every signed-in page request,
+  records the page view, and redirects a grantee who is not a root
+  administrator from any page outside their sections to their first section.
+- The `[wsId]` layout admits a non-root account only with an active grant and
+  shows navigation for its sections alone.
+- Each section's page and API route checks the grant again on the server.
+  A failed grant lookup counts as no grant.
+- Data lives in `private.admin_panel_access_grants` and
+  `private.admin_panel_access_audit`. Both deny `anon` and `authenticated`;
+  only service-role functions read or write them. The audit log is append-only
+  and records grants, revokes, invites, page views, page redirects and refused
+  writes, with paths stored without query strings.
+
+Regression coverage: `apps/admin/src/lib/admin-access/*.test.ts` (role,
+section and mode matrix, expiry, revoke, proxy page gate),
+`apps/admin/src/proxy-admin-access.test.ts`, the admin-access, changelog,
+costs and deployment-feed route tests, and
+`apps/database/supabase/tests/admin-panel-access-grants.sql` (RLS, auditor
+write refusal, immutability, binding and erasure).

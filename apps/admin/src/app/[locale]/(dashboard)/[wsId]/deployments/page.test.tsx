@@ -5,13 +5,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   permissions: new Set<string>(),
   candidates: vi.fn(),
+  grants: vi.fn(),
   pins: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
   }),
 }));
 
-vi.mock('next/server', () => ({ connection: vi.fn() }));
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  connection: vi.fn(),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/satellite/auth', () => ({
+  getSatelliteAppSessionUser: async () => ({ id: 'auditor-1' }),
+}));
+vi.mock('@/lib/admin-access/store', () => ({
+  loadActiveAdminAccessGrants: mocks.grants,
+  recordAdminAccessEvent: vi.fn(),
+}));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
@@ -48,6 +60,27 @@ describe('deployments page access', () => {
     mocks.permissions = new Set();
     mocks.candidates.mockResolvedValue({ available: true, candidates: [] });
     mocks.pins.mockResolvedValue({});
+    mocks.grants.mockResolvedValue([]);
+  });
+
+  it('shows a deployments grantee the feed alone, without release data', async () => {
+    mocks.grants.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['deployments'],
+      },
+    ]);
+    render(await Page());
+    expect(screen.getByTestId('feed')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByTestId('lanes')).toBeNull();
+    expect(mocks.candidates).not.toHaveBeenCalled();
+    expect(mocks.pins).not.toHaveBeenCalled();
   });
 
   it('answers not found to a non-admin before reading any release data', async () => {

@@ -28,6 +28,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME, WEB_APP_URL } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';
+import { runAdminAccessPageGate } from './lib/admin-access/page-gate';
 import { calendarGatewayRoute } from './lib/mobile-calendar/gateway-route';
 import {
   calendarPreferenceBlockDiagnostic,
@@ -339,6 +340,23 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     const bareSectionPath = resolveBareAdminSectionPath(
       stripLocale(request.nextUrl.pathname)
     );
+    // Records the page view and keeps access grantees on their sections'
+    // pages; every dashboard page still runs its own gate after this.
+    const accessGate = appSession
+      ? await runAdminAccessPageGate({
+          pathname: bareSectionPath ?? stripLocale(request.nextUrl.pathname),
+          userId: appSession.sub,
+        })
+      : null;
+    if (accessGate?.kind === 'redirect') {
+      const response = NextResponse.redirect(
+        new URL(withRequestBasePath(request, accessGate.to), request.url)
+      );
+      if (appSessionRefresh.ok) {
+        propagateAuthCookies(appSessionRefresh.response, response);
+      }
+      return finish(response);
+    }
     const intlRequest = bareSectionPath
       ? rewriteRequestPathname(request, bareSectionPath)
       : request;

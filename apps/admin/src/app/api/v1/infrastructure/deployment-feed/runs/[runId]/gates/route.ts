@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { authorizeAdminSection } from '@/lib/admin-access/gate';
 import { getDeploymentRunGates } from '@/lib/deployments-feed/feed.server';
 import { authorizeInfrastructureViewer } from '../../../../monitoring/blue-green/authorization';
 
@@ -8,7 +9,11 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ runId: string }> }
 ) {
-  const authorization = await authorizeInfrastructureViewer(request);
+  const authorization = await authorizeAdminSection({
+    mode: 'read',
+    root: () => authorizeInfrastructureViewer(request),
+    section: 'deployments',
+  });
   if (!authorization.ok) return authorization.response;
   const { runId } = await params;
   const id = RUN_ID.test(runId) ? Number(runId) : Number.NaN;
