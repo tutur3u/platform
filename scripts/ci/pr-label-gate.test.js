@@ -41,7 +41,8 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 const PROTECTED_TRIGGERS = {
   'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
   'rewise-cloudflare.yaml': 'dcf35ec256ec440b',
-  'git-cloudflare.yaml': '518ca2530d7a63ef',
+  // git-cloudflare.yaml accepts workflow_call for the serving-workers publisher.
+  'git-cloudflare.yaml': '1205de66b3d7765c',
   'external-cloudflare.yaml': '0a3cc2c97958f5cd',
   'ai-cloudflare.yaml': 'd0c778175155574e',
   'api-cloudflare.yaml': '2610097053ef1dfd',
