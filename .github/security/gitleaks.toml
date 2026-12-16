@@ -14,6 +14,14 @@ targetRules = ['generic-api-key']
 paths = ['''^scripts/ci/sql-grant-guard\.baseline\.json$''']
 
 [[allowlists]]
+description = "Meet erase inventory maps tracked source paths to SHA-256 content digests"
+targetRules = ['generic-api-key']
+condition = "AND"
+regexTarget = "line"
+paths = ['''^scripts/fixtures/meet-erase-inventory\.json$''']
+regexes = ['''^\s+"[A-Za-z0-9_./()\[\]-]+": "[0-9a-f]{64}",?$''']
+
+[[allowlists]]
 description = "CocoaPods SPEC CHECKSUMS entries contain SHA-1 content digests"
 targetRules = ['generic-api-key']
 condition = "AND"

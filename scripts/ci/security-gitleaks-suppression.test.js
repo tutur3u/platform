@@ -17,6 +17,7 @@ const { test } = require('node:test');
 
 const { env } = process;
 const { createHash } = require('node:crypto');
+const { scanWithPolicy } = require('./gitleaks-policy-scan');
 
 const ruleId = 'ttr-synthetic-test-token';
 const token = ['TTR', 'SYNTHETIC', 'TEST', 'TOKEN', '12345678'].join('_');
@@ -97,38 +98,14 @@ test('pinned scanner suppresses only Podfile checksum lines', (t) => {
   assert.ok(config.slice(policyStart).includes(podfileDescription));
   const baseline = config.slice(0, policyStart);
   const scan = (policy, name) => {
-    const configFile = path.join(root, `${name}.toml`);
-    const report = path.join(root, `${name}.json`);
-    const ignore = path.join(root, 'empty-ignore');
-    fs.writeFileSync(configFile, policy);
-    fs.writeFileSync(ignore, '');
-    const result = spawnSync(
+    const findings = scanWithPolicy({
       binary,
-      [
-        'dir',
-        '--config',
-        configFile,
-        '--gitleaks-ignore-path',
-        ignore,
-        '--ignore-gitleaks-allow',
-        '--redact',
-        '--no-banner',
-        '--exit-code',
-        '0',
-        '--report-format',
-        'json',
-        '--report-path',
-        report,
-        input,
-      ],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        env: { PATH: env.PATH, HOME: root, GOMAXPROCS: '2' },
-      }
-    );
-    assert.equal(result.status, 0, result.stderr);
-    const findings = JSON.parse(fs.readFileSync(report, 'utf8'));
+      cwd: root,
+      name,
+      policy,
+      root,
+      target: input,
+    });
     return new Set(
       findings.map((finding) => {
         const file = path.relative(input, path.resolve(root, finding.File));
@@ -174,14 +151,106 @@ test('pinned scanner suppresses only Podfile checksum lines', (t) => {
     after,
     'controls must detect OR instead of AND'
   );
-  const secretPolicy = config.replace(
-    'regexTarget = "line"',
-    'regexTarget = "secret"'
-  );
+  const secretPolicy =
+    config.slice(0, policyStart) +
+    config
+      .slice(policyStart)
+      .replace('regexTarget = "line"', 'regexTarget = "secret"');
   assert.notDeepEqual(
     scan(secretPolicy, 'secret-target-mutant'),
     after,
     'controls must detect secret instead of full-line matching'
+  );
+});
+
+const inventoryDescription =
+  'description = "Meet erase inventory maps tracked source paths to SHA-256 content digests"';
+
+test('meet erase inventory digests are suppressed only as path-to-digest lines', (t) => {
+  const config = fs.readFileSync(policyPath, 'utf8');
+  const blocks = config.split('[[allowlists]]');
+  const index = blocks.findIndex((part) => part.includes(inventoryDescription));
+  assert.ok(index > 0, 'missing meet erase inventory policy');
+  const block = blocks[index];
+  assert.match(block, /^targetRules = \['generic-api-key'\]$/mu);
+  assert.match(block, /^condition = "AND"$/mu);
+  assert.match(block, /^regexTarget = "line"$/mu);
+  assert.ok(
+    block.includes(
+      "paths = ['''^scripts/fixtures/meet-erase-inventory\\.json$''']"
+    )
+  );
+  if (!env.GITLEAKS_BIN) {
+    t.skip('GITLEAKS_BIN is required for real pinned-scanner qualification');
+    return;
+  }
+  const binary = path.resolve(env.GITLEAKS_BIN);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gitleaks-inventory-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const input = path.join(root, 'input');
+  const digest = createHash('sha256')
+    .update('synthetic-inventory-digest-fixture')
+    .digest('hex');
+  const generic = createHash('sha256')
+    .update('synthetic-generic-key-fixture')
+    .digest('base64');
+  const entry = (key, value, tail = ',') => `    "${key}": "${value}"${tail}`;
+  const key = 'packages/internal-api/src/infrastructure/admin-access.ts';
+  const accepted = [
+    entry(key, digest),
+    entry('apps/web/src/app/[locale]/(marketing)/access-token.ts', digest, ''),
+  ];
+  const controls = [
+    entry(key, digest.toUpperCase()),
+    entry(key, digest.slice(0, 40)),
+    entry(key, generic),
+    `${entry(key, digest)} // trailing content`,
+    `    "api_key": "${generic}",`,
+  ];
+  const file = 'scripts/fixtures/meet-erase-inventory.json';
+  const fixtures = {
+    [file]: [...accepted, ...controls].join('\n') + '\n',
+    'scripts/fixtures/other-inventory.json': `${accepted[0]}\n`,
+  };
+  for (const [name, content] of Object.entries(fixtures)) {
+    const target = path.join(input, name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  const scan = (policy, name) =>
+    new Set(
+      scanWithPolicy({
+        binary,
+        cwd: input,
+        name,
+        policy,
+        root,
+        target: '.',
+      }).map(
+        (finding) =>
+          `${finding.RuleID}@${path.relative(input, path.resolve(input, finding.File))}:${finding.StartLine}`
+      )
+    );
+  const baseline = blocks.filter((_, i) => i !== index).join('[[allowlists]]');
+  const before = scan(baseline, 'inventory-baseline');
+  const after = scan(config, 'inventory-policy');
+  const suppressed = [1, 2].map((line) => `generic-api-key@${file}:${line}`);
+  for (const finding of suppressed) {
+    assert.ok(before.has(finding), `baseline did not detect ${finding}`);
+  }
+  for (let line = 3; line <= 2 + controls.length; line++) {
+    assert.ok(
+      before.has(`generic-api-key@${file}:${line}`),
+      `missing line control ${line}`
+    );
+  }
+  assert.ok(
+    before.has('generic-api-key@scripts/fixtures/other-inventory.json:1'),
+    'missing path control'
+  );
+  assert.deepEqual(
+    after,
+    new Set([...before].filter((finding) => !suppressed.includes(finding)))
   );
 });
 
