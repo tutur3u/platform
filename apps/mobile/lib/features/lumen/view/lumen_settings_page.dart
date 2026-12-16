@@ -8,10 +8,13 @@ import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_state.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
+import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
 import 'package:mobile/features/lumen/view/lumen_data_dialogs.dart';
 import 'package:mobile/features/lumen/view/lumen_shell_frame.dart';
 import 'package:mobile/l10n/l10n.dart';
+
+part 'lumen_settings_dialogs.dart';
 
 /// Lumen's dedicated Settings screen: Projects, BYOK AI Keys (OS keychain,
 /// named slots), Local Models (Ollama/LM Studio), Retrieval & Benchmarks,
@@ -44,197 +47,6 @@ class _LumenSettingsPageState extends State<LumenSettingsPage> {
     _lmStudioController.text = settings.lmStudioBaseUrl;
     _budgetController.text =
         settings.budget.monthlyAlertAmount?.toStringAsFixed(2) ?? '';
-  }
-
-  Future<void> _showAddKeyDialog(
-    BuildContext context,
-    LumenProviderKeyStatus status,
-  ) async {
-    final l10n = context.l10n;
-    final cubit = context.read<LumenWorkspaceCubit>();
-    final nameCtrl = TextEditingController(
-      text: status.slots.isEmpty ? 'Default' : '',
-    );
-    final secretCtrl = TextEditingController();
-    String? error;
-    try {
-      await showAppDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            final tokens = dialogContext.tokens;
-            return AppDialog(
-              title: l10n.lumenAddKeyTitle(status.label),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.lumenKeychainNotice,
-                    style: tokens.typography.caption.copyWith(
-                      color: tokens.colorScheme.mutedForeground,
-                    ),
-                  ),
-                  const AppGap(AppSpacing.md),
-                  AppTextField(
-                    controller: nameCtrl,
-                    label: l10n.lumenKeyNameLabel,
-                    placeholder: l10n.lumenKeyNamePlaceholder,
-                  ),
-                  const AppGap(AppSpacing.md),
-                  AppTextField(
-                    controller: secretCtrl,
-                    label: l10n.lumenKeySecretLabel,
-                    placeholder: l10n.lumenKeySecretPlaceholder,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                  ),
-                  if (error != null) ...[
-                    const AppGap(AppSpacing.sm),
-                    Text(
-                      error!,
-                      style: tokens.typography.caption.copyWith(
-                        color: tokens.colorScheme.destructive,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                AppButton.outline(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(l10n.commonCancel),
-                ),
-                AppButton.primary(
-                  onPressed: () async {
-                    try {
-                      await cubit.addProviderKey(
-                        providerId: status.providerId,
-                        label: nameCtrl.text,
-                        secretValue: secretCtrl.text,
-                      );
-                      if (dialogContext.mounted) {
-                        Navigator.of(dialogContext).pop();
-                      }
-                    } on Object catch (e) {
-                      setDialogState(() => error = '$e');
-                    }
-                  },
-                  child: Text(l10n.commonSave),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    } finally {
-      nameCtrl.dispose();
-      secretCtrl.dispose();
-    }
-  }
-
-  Future<void> _showEncryptedBackupDialog(BuildContext context) async {
-    final l10n = context.l10n;
-    final cubit = context.read<LumenWorkspaceCubit>();
-    final passCtrl = TextEditingController();
-    final restoreCtrl = TextEditingController();
-    String? message;
-    try {
-      await showAppDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            final tokens = dialogContext.tokens;
-            return AppDialog(
-              title: l10n.lumenEncryptedBackupTitle,
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    l10n.lumenEncryptedBackupNotice,
-                    style: tokens.typography.caption.copyWith(
-                      color: tokens.colorScheme.mutedForeground,
-                    ),
-                  ),
-                  const AppGap(AppSpacing.md),
-                  AppTextField(
-                    controller: passCtrl,
-                    label: l10n.lumenPassphraseLabel,
-                    placeholder: l10n.lumenPassphrasePlaceholder,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                  ),
-                  const AppGap(AppSpacing.md),
-                  AppTextField(
-                    controller: restoreCtrl,
-                    label: l10n.lumenRestoreEnvelopeLabel,
-                    placeholder: l10n.lumenRestoreEnvelopePlaceholder,
-                    minLines: 3,
-                    maxLines: 5,
-                  ),
-                  if (message != null) ...[
-                    const AppGap(AppSpacing.sm),
-                    Text(
-                      message!,
-                      style: tokens.typography.caption.copyWith(
-                        color: tokens.colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              actions: [
-                AppButton.outline(
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: Text(l10n.commonClose),
-                ),
-                AppButton.secondary(
-                  onPressed: () async {
-                    try {
-                      final envelope = await cubit.createEncryptedBackup(
-                        passCtrl.text,
-                      );
-                      await Clipboard.setData(ClipboardData(text: envelope));
-                      setDialogState(
-                        () => message = l10n.lumenBackupCopiedNotice,
-                      );
-                    } on Object catch (e) {
-                      setDialogState(() => message = '$e');
-                    }
-                  },
-                  child: Text(l10n.lumenCreateBackupAction),
-                ),
-                AppButton.primary(
-                  onPressed: () async {
-                    try {
-                      final res = await cubit.restoreEncryptedBackup(
-                        restoreCtrl.text,
-                        passCtrl.text,
-                      );
-                      setDialogState(
-                        () => message = l10n.lumenImportSuccess(
-                          res.records,
-                          res.collections,
-                        ),
-                      );
-                    } on Object catch (e) {
-                      setDialogState(() => message = '$e');
-                    }
-                  },
-                  child: Text(l10n.lumenRestoreBackupAction),
-                ),
-              ],
-            );
-          },
-        ),
-      );
-    } finally {
-      passCtrl.dispose();
-      restoreCtrl.dispose();
-    }
   }
 
   @override
@@ -274,6 +86,25 @@ class _LumenSettingsPageState extends State<LumenSettingsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (state.providerKeys.any((k) => k.corrupted)) ...[
+                          Text(
+                            l10n.lumenKeySlotsDamagedNotice,
+                            style: tokens.typography.caption.copyWith(
+                              color: tokens.colorScheme.destructive,
+                            ),
+                          ),
+                          const AppGap(AppSpacing.xs),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: AppButton.destructive(
+                              size: AppButtonSize.small,
+                              onPressed: () =>
+                                  unawaited(cubit.resetProviderKeySlots()),
+                              child: Text(l10n.lumenResetKeySlotsAction),
+                            ),
+                          ),
+                          const AppGap(AppSpacing.md),
+                        ],
                         for (final status in state.providerKeys) ...[
                           Row(
                             children: [
@@ -498,10 +329,12 @@ class _LumenSettingsPageState extends State<LumenSettingsPage> {
                           const AppGap(AppSpacing.sm),
                           for (final b in state.benchmarks)
                             Text(
-                              '${b.mode.name}: hit '
-                              '${(b.hitRate * 100).round()}% · MRR '
-                              '${b.mrr.toStringAsFixed(2)} '
-                              '(${b.casesEvaluated} cases)',
+                              l10n.lumenBenchmarkResultLine(
+                                b.mode.name,
+                                (b.hitRate * 100).round(),
+                                b.mrr.toStringAsFixed(2),
+                                b.casesEvaluated,
+                              ),
                               style: tokens.typography.numeric,
                             ),
                         ],

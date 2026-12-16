@@ -9786,5 +9786,14 @@
   "lumenRestoreEnvelopePlaceholder": "Dán gói JSON .lumenbak đã mã hóa...",
   "lumenBackupCopiedNotice": "Đã sao chép gói sao lưu mã hóa vào bộ nhớ tạm.",
   "lumenCreateBackupAction": "Tạo sao lưu",
-  "lumenRestoreBackupAction": "Khôi phục"
+  "lumenRestoreBackupAction": "Khôi phục",
+  "lumenCompareValues": "\"{left}\" so với \"{right}\"",
+  "lumenAnalyzeNumericStats": "nhỏ nhất {min} · TB {avg} · lớn nhất {max}",
+  "lumenBenchmarkResultLine": "{mode}: trúng {hit}% · MRR {mrr} ({cases} mẫu)",
+  "lumenUsageSummary": "${amount} {currency} · {tokens} token",
+  "lumenUsageEntryStats": "{tokens} token · ${amount}",
+  "lumenLocalProviderLabel": "{name} (cục bộ)",
+  "lumenNewConversationTitle": "Cuộc trò chuyện mới",
+  "lumenKeySlotsDamagedNotice": "Dữ liệu vị trí khóa trong keychain hệ thống bị hỏng. Các khóa đã lưu tạm bị tắt cho đến khi bạn đặt lại vị trí khóa.",
+  "lumenResetKeySlotsAction": "Đặt lại vị trí khóa"
 }

@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/models/lumen_models.dart';
+import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -180,10 +181,13 @@ Future<void> showLumenGenerateDialog(
             ),
             for (final spec in lumenCloudProviders)
               AppSelectOption(value: spec.id, label: spec.label),
-            const AppSelectOption(value: 'ollama', label: 'Ollama (local)'),
-            const AppSelectOption(
+            AppSelectOption(
+              value: 'ollama',
+              label: l10n.lumenLocalProviderLabel('Ollama'),
+            ),
+            AppSelectOption(
               value: 'lmstudio',
-              label: 'LM Studio (local)',
+              label: l10n.lumenLocalProviderLabel('LM Studio'),
             ),
           ];
 
@@ -344,7 +348,13 @@ Future<void> showLumenGenerateDialog(
                           );
                       });
                     } on Object catch (error) {
-                      setDialogState(() => errorText = '$error');
+                      if (dialogContext.mounted) {
+                        setDialogState(
+                          () => errorText = LumenRedactor.instance.redact(
+                            '$error',
+                          ),
+                        );
+                      }
                     } finally {
                       if (dialogContext.mounted) {
                         setDialogState(() => running = false);

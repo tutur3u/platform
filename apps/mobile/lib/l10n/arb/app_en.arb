@@ -12025,5 +12025,83 @@
   "lumenRestoreEnvelopePlaceholder": "Paste encrypted .lumenbak JSON envelope...",
   "lumenBackupCopiedNotice": "Copied encrypted backup envelope to clipboard.",
   "lumenCreateBackupAction": "Create backup",
-  "lumenRestoreBackupAction": "Restore backup"
+  "lumenRestoreBackupAction": "Restore backup",
+  "lumenCompareValues": "\"{left}\" vs \"{right}\"",
+  "@lumenCompareValues": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "right": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenAnalyzeNumericStats": "min {min} · avg {avg} · max {max}",
+  "@lumenAnalyzeNumericStats": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenBenchmarkResultLine": "{mode}: hit {hit}% · MRR {mrr} ({cases} cases)",
+  "@lumenBenchmarkResultLine": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      },
+      "hit": {
+        "type": "int"
+      },
+      "mrr": {
+        "type": "String"
+      },
+      "cases": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenUsageSummary": "${amount} {currency} · {tokens} tokens",
+  "@lumenUsageSummary": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "currency": {
+        "type": "String"
+      },
+      "tokens": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenUsageEntryStats": "{tokens} tokens · ${amount}",
+  "@lumenUsageEntryStats": {
+    "placeholders": {
+      "tokens": {
+        "type": "int"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenLocalProviderLabel": "{name} (local)",
+  "@lumenLocalProviderLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenNewConversationTitle": "New conversation",
+  "lumenKeySlotsDamagedNotice": "Key slot metadata in the OS keychain is damaged. Saved keys are disabled until you reset key slots.",
+  "lumenResetKeySlotsAction": "Reset key slots"
 }

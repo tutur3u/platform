@@ -23917,4 +23917,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lumenRestoreBackupAction => 'Restore backup';
+
+  @override
+  String lumenCompareValues(String left, String right) {
+    return '\"$left\" vs \"$right\"';
+  }
+
+  @override
+  String lumenAnalyzeNumericStats(String min, String avg, String max) {
+    return 'min $min · avg $avg · max $max';
+  }
+
+  @override
+  String lumenBenchmarkResultLine(String mode, int hit, String mrr, int cases) {
+    return '$mode: hit $hit% · MRR $mrr ($cases cases)';
+  }
+
+  @override
+  String lumenUsageSummary(String amount, String currency, int tokens) {
+    return '\$$amount $currency · $tokens tokens';
+  }
+
+  @override
+  String lumenUsageEntryStats(int tokens, String amount) {
+    return '$tokens tokens · \$$amount';
+  }
+
+  @override
+  String lumenLocalProviderLabel(String name) {
+    return '$name (local)';
+  }
+
+  @override
+  String get lumenNewConversationTitle => 'New conversation';
+
+  @override
+  String get lumenKeySlotsDamagedNotice => 'Key slot metadata in the OS keychain is damaged. Saved keys are disabled until you reset key slots.';
+
+  @override
+  String get lumenResetKeySlotsAction => 'Reset key slots';
 }

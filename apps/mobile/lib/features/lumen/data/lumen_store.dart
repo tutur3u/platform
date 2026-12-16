@@ -525,15 +525,12 @@ class LumenStore {
     final list = _readList(
       _pKey(projectId, 'relationships'),
     ).map(LumenRelationship.fromJson).toList();
-    final cleanLabel = _redactor
-        .redact(label.trim().isEmpty ? 'related' : label.trim())
-        .substring(
-          0,
-          min(
-            LumenLimits.maxRelationLabelChars,
-            (label.trim().isEmpty ? 'related' : label.trim()).length,
-          ),
-        );
+    final rawLabel = label.trim().isEmpty ? 'related' : label.trim();
+    final redactedLabel = _redactor.redact(rawLabel);
+    final cleanLabel = redactedLabel.substring(
+      0,
+      min(LumenLimits.maxRelationLabelChars, redactedLabel.length),
+    );
     final existingIndex = list.indexWhere(
       (r) =>
           !r.removed &&
@@ -574,25 +571,6 @@ class LumenStore {
         .toList();
     await _putJson(_pKey(projectId, 'relationships'), [
       for (final r in list) r.toJson(),
-    ]);
-  }
-
-  /// Atomically replaces a project's collections, records, and relationships
-  /// during an encrypted backup restore.
-  Future<void> replaceProjectData(
-    String projectId, {
-    required List<LumenCollection> collections,
-    required List<LumenRecord> records,
-    required List<LumenRelationship> relationships,
-  }) async {
-    await _putJson(_pKey(projectId, 'collections'), [
-      for (final c in collections) c.toJson(),
-    ]);
-    await _putJson(_pKey(projectId, 'records'), [
-      for (final r in records) r.toJson(),
-    ]);
-    await _putJson(_pKey(projectId, 'relationships'), [
-      for (final rel in relationships) rel.toJson(),
     ]);
   }
 

@@ -43638,6 +43638,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Restore backup'**
   String get lumenRestoreBackupAction;
+
+  /// No description provided for @lumenCompareValues.
+  ///
+  /// In en, this message translates to:
+  /// **'\"{left}\" vs \"{right}\"'**
+  String lumenCompareValues(String left, String right);
+
+  /// No description provided for @lumenAnalyzeNumericStats.
+  ///
+  /// In en, this message translates to:
+  /// **'min {min} · avg {avg} · max {max}'**
+  String lumenAnalyzeNumericStats(String min, String avg, String max);
+
+  /// No description provided for @lumenBenchmarkResultLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{mode}: hit {hit}% · MRR {mrr} ({cases} cases)'**
+  String lumenBenchmarkResultLine(String mode, int hit, String mrr, int cases);
+
+  /// No description provided for @lumenUsageSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'\${amount} {currency} · {tokens} tokens'**
+  String lumenUsageSummary(String amount, String currency, int tokens);
+
+  /// No description provided for @lumenUsageEntryStats.
+  ///
+  /// In en, this message translates to:
+  /// **'{tokens} tokens · \${amount}'**
+  String lumenUsageEntryStats(int tokens, String amount);
+
+  /// No description provided for @lumenLocalProviderLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (local)'**
+  String lumenLocalProviderLabel(String name);
+
+  /// No description provided for @lumenNewConversationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get lumenNewConversationTitle;
+
+  /// No description provided for @lumenKeySlotsDamagedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Key slot metadata in the OS keychain is damaged. Saved keys are disabled until you reset key slots.'**
+  String get lumenKeySlotsDamagedNotice;
+
+  /// No description provided for @lumenResetKeySlotsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset key slots'**
+  String get lumenResetKeySlotsAction;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

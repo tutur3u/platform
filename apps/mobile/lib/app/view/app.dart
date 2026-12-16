@@ -79,8 +79,7 @@ import 'package:mobile/features/finance/cubit/finance_cubit.dart';
 import 'package:mobile/features/habits/cubit/habits_access_cubit.dart';
 import 'package:mobile/features/habits/cubit/habits_cubit.dart';
 import 'package:mobile/features/inventory/cubit/inventory_access_cubit.dart';
-import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
-import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
+import 'package:mobile/features/lumen/lumen_runtime.dart';
 import 'package:mobile/features/mail/data/mail_offline_preparation.dart';
 import 'package:mobile/features/mastermind/privacy/mastermind_privacy_shield.dart';
 import 'package:mobile/features/mastermind/runtime/mastermind_auth_reset.dart';
@@ -188,8 +187,7 @@ class _AppState extends State<App> {
   late final AudienceModeCubit _audienceModeCubit;
   late final InventoryAccessCubit _inventoryAccessCubit;
   late final CmsAccessCubit _cmsAccessCubit;
-  late final LumenExperimentCubit _lumenExperimentCubit;
-  late final LumenWorkspaceCubit _lumenWorkspaceCubit;
+  late final LumenRuntime _lumen;
   late final AppTabCubit _appTabCubit;
   late final ShellChromeActionsCubit _shellChromeActionsCubit;
   late final ShellMiniNavCubit _shellMiniNavCubit;
@@ -275,9 +273,7 @@ class _AppState extends State<App> {
       repository: _inventoryAccessRepository,
     );
     _cmsAccessCubit = CmsAccessCubit(repository: CmsAccessRepository());
-    _lumenExperimentCubit = LumenExperimentCubit();
-    _lumenWorkspaceCubit = LumenWorkspaceCubit();
-    unawaited(_lumenExperimentCubit.load());
+    _lumen = LumenRuntime.create();
     _mastermind = MastermindRuntime.create(
       userId: () => _authCubit.state.user?.id,
       isPersonalWorkspace: (wsId) => [
@@ -314,7 +310,7 @@ class _AppState extends State<App> {
       mastermindAccessCubit: _mastermind.access,
       fleetAccessCubit: _mastermind.fleetAccess,
       cmsAccessCubit: _cmsAccessCubit,
-      lumenExperimentCubit: _lumenExperimentCubit,
+      lumenExperimentCubit: _lumen.experiment,
       initialLocation: widget.initialRoute,
       telemetryConsent: consentGate.isEligible(widget.appFlavor)
           ? TelemetryPreference.instance
@@ -523,8 +519,7 @@ class _AppState extends State<App> {
     unawaited(_audienceModeCubit.close());
     unawaited(_inventoryAccessCubit.close());
     unawaited(_cmsAccessCubit.close());
-    unawaited(_lumenExperimentCubit.close());
-    unawaited(_lumenWorkspaceCubit.close());
+    unawaited(_lumen.close());
     unawaited(_mastermind.close());
     _inventoryRepository.dispose();
     unawaited(_appTabCubit.close());
@@ -555,8 +550,7 @@ class _AppState extends State<App> {
         BlocProvider.value(value: _audienceModeCubit),
         BlocProvider.value(value: _inventoryAccessCubit),
         BlocProvider.value(value: _cmsAccessCubit),
-        BlocProvider.value(value: _lumenExperimentCubit),
-        BlocProvider.value(value: _lumenWorkspaceCubit),
+        ..._lumen.providers,
         BlocProvider.value(value: _mastermind.access),
         BlocProvider.value(value: _mastermind.fleetAccess),
         BlocProvider.value(value: _mastermind.snapshot),

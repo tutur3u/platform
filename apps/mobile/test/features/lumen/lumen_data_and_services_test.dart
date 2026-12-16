@@ -173,6 +173,22 @@ void main() {
           ),
           throwsA(anything),
         );
+
+        // Excessive PBKDF2 iterations must be rejected immediately (DoS guard).
+        final excessive = Map<String, dynamic>.from(
+          jsonDecode(envelope) as Map<String, dynamic>,
+        );
+        final excessiveHeader = Map<String, dynamic>.from(
+          excessive['header'] as Map<String, dynamic>,
+        )..['iterations'] = 5000000;
+        excessive['header'] = excessiveHeader;
+        await expectLater(
+          transfer.decryptEncryptedBackup(
+            jsonEncode(excessive),
+            passphrase: passphrase,
+          ),
+          throwsFormatException,
+        );
       },
     );
   });

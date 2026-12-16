@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
+import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_state.dart';
 import 'package:mobile/features/shell/view/shell_mini_nav.dart';
@@ -36,13 +37,25 @@ class LumenShellFrame extends StatefulWidget {
 }
 
 class _LumenShellFrameState extends State<LumenShellFrame> {
-  @override
-  void initState() {
-    super.initState();
+  bool _initScheduled = false;
+
+  void _maybeInitializeWorkspace() {
+    if (_initScheduled || !mounted) return;
+    final exp = context.read<LumenExperimentCubit?>();
+    if (exp != null && (!exp.state.loaded || !exp.state.enabled)) {
+      return;
+    }
+    _initScheduled = true;
     scheduleMicrotask(() {
       if (!mounted) return;
       unawaited(context.read<LumenWorkspaceCubit>().ensureInitialized());
     });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeInitializeWorkspace();
   }
 
   void _goData() {
@@ -224,6 +237,12 @@ class _LumenShellFrameState extends State<LumenShellFrame> {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final sharedShell = lookupShellTitleOverrideCubit(context) != null;
+    final experimentReady = context.select<LumenExperimentCubit?, bool>(
+      (cubit) => cubit == null || (cubit.state.loaded && cubit.state.enabled),
+    );
+    if (experimentReady) {
+      _maybeInitializeWorkspace();
+    }
 
     return BlocBuilder<LumenWorkspaceCubit, LumenWorkspaceState>(
       builder: (context, state) {

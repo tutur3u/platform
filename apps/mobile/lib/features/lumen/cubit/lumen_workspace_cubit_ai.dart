@@ -87,12 +87,15 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
   Future<LumenChatThread> createChatThread({
     String? scopedCollectionId,
     List<String> scopedRecordIds = const [],
+    String? defaultTitle,
   }) async {
     await ensureInitialized();
     final now = DateTime.now().millisecondsSinceEpoch;
     final thread = LumenChatThread(
       id: 'thr_${LumenStore.newId()}',
-      title: 'New conversation',
+      title: (defaultTitle != null && defaultTitle.trim().isNotEmpty)
+          ? defaultTitle.trim()
+          : 'New conversation',
       createdAt: now,
       updatedAt: now,
       scopedCollectionId: scopedCollectionId,
@@ -130,31 +133,34 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
     bool requestActionPlan = false,
   }) async {
     await ensureInitialized();
+    final projectId = state.activeProjectId;
+    final snapshotAtSend = currentSnapshot;
     final existing = state.threads.where((t) => t.id == threadId).firstOrNull;
     if (existing == null) throw StateError('Thread not found');
     final now = DateTime.now().millisecondsSinceEpoch;
+    final redactedQuestion = LumenRedactor.instance.redact(question.trim());
     final userMsg = LumenChatMessage(
       id: 'msg_${LumenStore.newId()}',
       role: 'user',
-      content: LumenRedactor.instance.redact(question.trim()),
+      content: redactedQuestion,
       createdAt: now,
     );
     final nextTitle = existing.messages.isEmpty
-        ? (question.trim().length > 44
-              ? '${question.trim().substring(0, 44)}...'
-              : question.trim())
+        ? (redactedQuestion.length > 44
+              ? '${redactedQuestion.substring(0, 44)}...'
+              : redactedQuestion)
         : existing.title;
     final withUser = existing.copyWith(
       title: nextTitle,
       updatedAt: now,
       messages: [...existing.messages, userMsg],
     );
-    await updateChatThread(withUser);
+    await _saveThreadInProject(projectId, withUser);
 
     _setBusy(true);
     try {
       final reply = await _aiService.answerChat(
-        snapshot: currentSnapshot,
+        snapshot: snapshotAtSend,
         thread: withUser,
         question: question.trim(),
         provider: provider,
@@ -181,9 +187,9 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
         updatedAt: DateTime.now().millisecondsSinceEpoch,
         messages: [...withUser.messages, assistantMsg],
       );
-      await updateChatThread(finalThread);
+      await _saveThreadInProject(projectId, finalThread);
       await _store!.appendUsage(
-        state.activeProjectId,
+        projectId,
         LumenUsageEntry(
           id: 'use_${LumenStore.newId()}',
           timestamp: DateTime.now().millisecondsSinceEpoch,
@@ -197,7 +203,7 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
         ),
       );
       await _store!.appendLog(
-        state.activeProjectId,
+        projectId,
         level: 'info',
         source: 'ai',
         event: 'chat.ok',
@@ -210,7 +216,7 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
     } on Object catch (error) {
       final safeMsg = LumenRedactor.instance.redact('$error');
       await _store!.appendLog(
-        state.activeProjectId,
+        projectId,
         level: 'error',
         source: 'ai',
         event: 'chat.error',
@@ -221,6 +227,20 @@ extension LumenWorkspaceAiActions on LumenWorkspaceCubit {
       rethrow;
     } finally {
       _setBusy(false);
+    }
+  }
+
+  Future<void> _saveThreadInProject(
+    String projectId,
+    LumenChatThread updated,
+  ) async {
+    final currentThreads = _store!.loadSnapshot(projectId).threads;
+    final next = currentThreads
+        .map((t) => t.id == updated.id ? updated : t)
+        .toList();
+    await _store!.saveThreads(projectId, next);
+    if (projectId == state.activeProjectId) {
+      await _reloadState();
     }
   }
 

@@ -84,8 +84,11 @@ class _LumenInsightsPageState extends State<LumenInsightsPage> {
                       ),
                       const AppGap(AppSpacing.xs),
                       Text(
-                        '\$${spend.toStringAsFixed(4)} USD · '
-                        '$totalTokens tokens',
+                        l10n.lumenUsageSummary(
+                          spend.toStringAsFixed(4),
+                          state.settings.budget.currency,
+                          totalTokens,
+                        ),
                         style: tokens.typography.title,
                       ),
                       if (alertLimit != null) ...[
@@ -130,8 +133,10 @@ class _LumenInsightsPageState extends State<LumenInsightsPage> {
                                   style: tokens.typography.ui,
                                 ),
                                 Text(
-                                  '${entry.totalTokens} tokens · '
-                                  '\$${entry.costUsd.toStringAsFixed(4)}',
+                                  l10n.lumenUsageEntryStats(
+                                    entry.totalTokens,
+                                    entry.costUsd.toStringAsFixed(4),
+                                  ),
                                   style: tokens.typography.caption.copyWith(
                                     color: tokens.colorScheme.mutedForeground,
                                   ),

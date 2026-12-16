@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/models/lumen_models.dart';
+import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Shows dataset profiling (Analyze): missing values, unique counts, top
@@ -72,9 +73,11 @@ Future<void> showLumenAnalyzeSheet(
                     if (field.minNumber != null) ...[
                       const AppGap(AppSpacing.xs),
                       Text(
-                        'min ${field.minNumber!.toStringAsFixed(1)} · '
-                        'avg ${field.avgNumber!.toStringAsFixed(1)} · '
-                        'max ${field.maxNumber!.toStringAsFixed(1)}',
+                        l10n.lumenAnalyzeNumericStats(
+                          field.minNumber!.toStringAsFixed(1),
+                          field.avgNumber!.toStringAsFixed(1),
+                          field.maxNumber!.toStringAsFixed(1),
+                        ),
                         style: tokens.typography.numeric,
                       ),
                     ],
@@ -219,7 +222,13 @@ Future<void> showLumenImportExportDialog(
                       );
                     }
                   } on Object catch (error) {
-                    setDialogState(() => statusText = '$error');
+                    if (dialogContext.mounted) {
+                      setDialogState(
+                        () => statusText = LumenRedactor.instance.redact(
+                          '$error',
+                        ),
+                      );
+                    }
                   }
                 },
                 child: Text(l10n.lumenImportAction),

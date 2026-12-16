@@ -343,6 +343,18 @@ class LumenWorkspaceCubit extends Cubit<LumenWorkspaceState> {
     await _reloadState();
   }
 
+  Future<void> resetProviderKeySlots() async {
+    await ensureInitialized();
+    await _secretStore.resetSlotMetadata();
+    await _store!.appendAudit(
+      state.activeProjectId,
+      actor: 'user',
+      action: 'keys.reset',
+      outcome: 'ok',
+    );
+    await _reloadState();
+  }
+
   Future<String> exportProjectJson() async {
     await ensureInitialized();
     return _dataTransfer.exportJsonSnapshot(currentSnapshot);

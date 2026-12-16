@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/data/lumen_store.dart';
 import 'package:mobile/features/lumen/models/lumen_models.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
@@ -55,6 +56,19 @@ class _FakeSecureStorage extends FlutterSecureStorage {
     } else {
       values[key] = value;
     }
+  }
+
+  @override
+  Future<Map<String, String>> readAll({
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _checkFail();
+    return Map<String, String>.from(values);
   }
 
   @override
@@ -231,6 +245,7 @@ void main() {
           throwsA(isA<LumenSecretStoreException>()),
         );
 
+        fakeStorage.values['lumen_secret_v1:anthropic:orphan1'] = canaryKey;
         fakeStorage.values['lumen_key_slots_meta_v1'] = '{corrupted json';
         expect(
           () => store.getActiveKey('anthropic'),
@@ -241,6 +256,16 @@ void main() {
               'key_slots_damaged',
             ),
           ),
+        );
+
+        await store.resetSlotMetadata();
+        expect(
+          fakeStorage.values.containsKey('lumen_key_slots_meta_v1'),
+          isFalse,
+        );
+        expect(
+          fakeStorage.values.containsKey('lumen_secret_v1:anthropic:orphan1'),
+          isFalse,
         );
       },
     );
@@ -292,6 +317,43 @@ void main() {
         final snap = reopened.loadSnapshot(reopened.activeProjectId());
         expect(snap.records, hasLength(1));
         expect(snap.records.first.data['title'], 'Confidential Plan');
+
+        // Relationship labels that shorten under redaction must not throw.
+        final n1 = await reopened.createRecord(
+          reopened.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {'title': 'Node A'},
+        );
+        final n2 = await reopened.createRecord(
+          reopened.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {'title': 'Node B'},
+        );
+        LumenRedactor.instance.registerSecret(canaryKey);
+        final rel = await reopened.createRelationship(
+          reopened.activeProjectId(),
+          sourceId: n1.id,
+          targetId: n2.id,
+          label: canaryKey,
+        );
+        expect(rel.label, isNot(contains(canaryKey)));
+
+        // Chat thread titles must also redact secrets pasted in first message.
+        final cubit = LumenWorkspaceCubit(
+          storeOpener: LumenStore.inMemory,
+          secretStore: LumenSecretStore(storage: _FakeSecureStorage()),
+        );
+        addTearDown(cubit.close);
+        await cubit.ensureInitialized();
+        final thread = await cubit.createChatThread();
+        final updated = await cubit.sendChatMessage(
+          threadId: thread.id,
+          question: 'My key is $canaryKey please check',
+          provider: 'sample',
+          model: 'offline-sample',
+        );
+        expect(updated.title, isNot(contains(canaryKey)));
+        expect(updated.messages.first.content, isNot(contains(canaryKey)));
       },
     );
   });

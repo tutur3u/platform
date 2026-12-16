@@ -75,6 +75,14 @@ class _LumenGraphPageState extends State<LumenGraphPage> {
     final l10n = context.l10n;
     final cubit = context.read<LumenWorkspaceCubit>();
 
+    String formatCompare(LumenField f) {
+      final compared = l10n.lumenCompareValues(
+        '${left.data[f.key] ?? ''}',
+        '${right.data[f.key] ?? ''}',
+      );
+      return '${f.label}: $compared';
+    }
+
     await showAppDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -96,8 +104,7 @@ class _LumenGraphPageState extends State<LumenGraphPage> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                   child: Text(
-                    '${f.label}: "${left.data[f.key] ?? ''}" vs '
-                    '"${right.data[f.key] ?? ''}"',
+                    formatCompare(f),
                     style: tokens.typography.bodySm,
                   ),
                 ),

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
@@ -29,6 +30,24 @@ class LumenDataTransfer {
   static const String backupMagic = 'LUMENBAK1';
   static const int minPassphraseLength = 12;
   static const int _pbkdf2Iterations = 210000;
+  static const int maxBackupKdfIterations = 1000000;
+
+  static Future<List<int>> _deriveBackupKeyBytes({
+    required String passphrase,
+    required List<int> salt,
+    required int iterations,
+  }) => Isolate.run(() async {
+    final pbkdf2 = Pbkdf2(
+      macAlgorithm: Hmac.sha256(),
+      iterations: iterations,
+      bits: 256,
+    );
+    final key = await pbkdf2.deriveKey(
+      secretKey: SecretKey(utf8.encode(passphrase)),
+      nonce: salt,
+    );
+    return await key.extractBytes();
+  });
   static final RegExp _fieldKeyRegex = RegExp(r'^[a-z][a-z0-9_]{0,39}$');
 
   final LumenRedactor _redactor;
@@ -192,6 +211,43 @@ class LumenDataTransfer {
       );
     }
 
+    // Pre-validate existing + imported totals and relationship shapes before
+    // writing anything so a rejected import never partially mutates the store.
+    final currentSnap = store.loadSnapshot(projectId);
+    if (currentSnap.collections.length + parsedCollections.length >
+        LumenLimits.maxCollections) {
+      throw const FormatException(
+        'Import exceeds the maximum number of collections for this project.',
+      );
+    }
+    if (currentSnap.records.length + totalRecords >
+        LumenLimits.maxRecordsPerProject) {
+      throw const FormatException(
+        'Import exceeds the maximum number of records for this project.',
+      );
+    }
+
+    final validatedRelationships =
+        <({String source, String target, String label})>[];
+    final rawRelationships = decoded['relationships'];
+    if (rawRelationships is List) {
+      for (final item in rawRelationships) {
+        if (item is! Map) continue;
+        final rawSrc = item['source'];
+        final rawTgt = item['target'];
+        if (rawSrc is! String || rawTgt is! String) continue;
+        final src = recordIdMap[rawSrc];
+        final tgt = recordIdMap[rawTgt];
+        final rawLabel = item['label'];
+        final label = rawLabel is String && rawLabel.trim().isNotEmpty
+            ? rawLabel
+            : 'related';
+        if (src != null && tgt != null && src != tgt) {
+          validatedRelationships.add((source: src, target: tgt, label: label));
+        }
+      }
+    }
+
     for (final col in parsedCollections) {
       final remappedFields = col.fields.map((field) {
         if (field.type != LumenFieldType.relation) return field;
@@ -240,23 +296,14 @@ class LumenDataTransfer {
       }
     }
 
-    final rawRelationships = decoded['relationships'];
-    if (rawRelationships is List) {
-      for (final item in rawRelationships) {
-        if (item is! Map) continue;
-        final src = recordIdMap[item['source'] as String?];
-        final tgt = recordIdMap[item['target'] as String?];
-        final label = item['label'] as String? ?? 'related';
-        if (src != null && tgt != null && src != tgt) {
-          await store.createRelationship(
-            projectId,
-            sourceId: src,
-            targetId: tgt,
-            label: label,
-            origin: LumenRelationshipOrigin.imported,
-          );
-        }
-      }
+    for (final rel in validatedRelationships) {
+      await store.createRelationship(
+        projectId,
+        sourceId: rel.source,
+        targetId: rel.target,
+        label: rel.label,
+        origin: LumenRelationshipOrigin.imported,
+      );
     }
 
     return LumenImportSummary(
@@ -473,15 +520,12 @@ class LumenDataTransfer {
       'createdAt': DateTime.now().toUtc().toIso8601String(),
     };
     final aad = utf8.encode(jsonEncode(header));
-    final pbkdf2 = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
+    final keyBytes = await _deriveBackupKeyBytes(
+      passphrase: passphrase,
+      salt: salt,
       iterations: _pbkdf2Iterations,
-      bits: 256,
     );
-    final secretKey = await pbkdf2.deriveKey(
-      secretKey: SecretKey(utf8.encode(passphrase)),
-      nonce: salt,
-    );
+    final secretKey = SecretKey(keyBytes);
     final payloadBytes = utf8.encode(exportJsonSnapshot(snapshot));
     final cipher = AesGcm.with256bits();
     final box = await cipher.encrypt(
@@ -518,19 +562,19 @@ class LumenDataTransfer {
     final salt = base64Decode(header['salt'] as String);
     final nonce = base64Decode(header['nonce'] as String);
     final iterations = (header['iterations'] as num?)?.toInt() ?? 0;
-    if (iterations < 100000 || salt.length != 16 || nonce.length != 12) {
+    if (iterations < 100000 ||
+        iterations > maxBackupKdfIterations ||
+        salt.length != 16 ||
+        nonce.length != 12) {
       throw const FormatException('Invalid backup KDF parameters.');
     }
     final aad = utf8.encode(jsonEncode(header));
-    final pbkdf2 = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
+    final keyBytes = await _deriveBackupKeyBytes(
+      passphrase: passphrase,
+      salt: salt,
       iterations: iterations,
-      bits: 256,
     );
-    final secretKey = await pbkdf2.deriveKey(
-      secretKey: SecretKey(utf8.encode(passphrase)),
-      nonce: salt,
-    );
+    final secretKey = SecretKey(keyBytes);
     final cipher = AesGcm.with256bits();
     final plainBytes = await cipher.decrypt(
       SecretBox(

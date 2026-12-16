@@ -42,7 +42,9 @@ class _LumenChatPageState extends State<LumenChatPage> {
     final cubit = context.read<LumenWorkspaceCubit>();
     var threadId = _activeThreadId;
     if (threadId == null || !state.threads.any((t) => t.id == threadId)) {
-      final created = await cubit.createChatThread();
+      final created = await cubit.createChatThread(
+        defaultTitle: context.l10n.lumenNewConversationTitle,
+      );
       threadId = created.id;
       if (mounted) setState(() => _activeThreadId = threadId);
     }
@@ -196,7 +198,9 @@ class _LumenChatPageState extends State<LumenChatPage> {
                         size: AppButtonSize.small,
                         leading: const Icon(LucideIcons.plus, size: 14),
                         onPressed: () async {
-                          final created = await cubit.createChatThread();
+                          final created = await cubit.createChatThread(
+                            defaultTitle: l10n.lumenNewConversationTitle,
+                          );
                           if (mounted) {
                             setState(() => _activeThreadId = created.id);
                           }

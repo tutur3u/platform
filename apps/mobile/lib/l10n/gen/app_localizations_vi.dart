@@ -23640,4 +23640,43 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get lumenRestoreBackupAction => 'Khôi phục';
+
+  @override
+  String lumenCompareValues(String left, String right) {
+    return '\"$left\" so với \"$right\"';
+  }
+
+  @override
+  String lumenAnalyzeNumericStats(String min, String avg, String max) {
+    return 'nhỏ nhất $min · TB $avg · lớn nhất $max';
+  }
+
+  @override
+  String lumenBenchmarkResultLine(String mode, int hit, String mrr, int cases) {
+    return '$mode: trúng $hit% · MRR $mrr ($cases mẫu)';
+  }
+
+  @override
+  String lumenUsageSummary(String amount, String currency, int tokens) {
+    return '\$$amount $currency · $tokens token';
+  }
+
+  @override
+  String lumenUsageEntryStats(int tokens, String amount) {
+    return '$tokens token · \$$amount';
+  }
+
+  @override
+  String lumenLocalProviderLabel(String name) {
+    return '$name (cục bộ)';
+  }
+
+  @override
+  String get lumenNewConversationTitle => 'Cuộc trò chuyện mới';
+
+  @override
+  String get lumenKeySlotsDamagedNotice => 'Dữ liệu vị trí khóa trong keychain hệ thống bị hỏng. Các khóa đã lưu tạm bị tắt cho đến khi bạn đặt lại vị trí khóa.';
+
+  @override
+  String get lumenResetKeySlotsAction => 'Đặt lại vị trí khóa';
 }

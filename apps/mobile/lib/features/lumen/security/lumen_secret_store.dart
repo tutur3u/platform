@@ -405,9 +405,23 @@ class LumenSecretStore {
     await _writeMeta(meta);
   });
 
-  /// Resets corrupted metadata after the user confirms recovery.
+  /// Resets corrupted metadata and removes orphaned `lumen_secret_v1:*`
+  /// keychain entries after the user confirms recovery.
   Future<void> resetSlotMetadata() => _serialized(() async {
     try {
+      Map<String, String>? all;
+      try {
+        all = await _storage.readAll();
+      } on Object {
+        all = null;
+      }
+      if (all != null) {
+        for (final key in all.keys) {
+          if (key.startsWith(_secretPrefix)) {
+            await _storage.delete(key: key);
+          }
+        }
+      }
       await _storage.delete(key: _slotsMetaKey);
     } on Object {
       throw const LumenSecretStoreException(
