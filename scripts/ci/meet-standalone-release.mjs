@@ -223,6 +223,18 @@ export const RELEASE_EXCEPTIONS = [
     followUp:
       'SDK owner fixes the guest-verification CLI test on main. Any other failure is outside this grant.',
   },
+  {
+    // Test run 49763969435 passed all unit shards and failed only Root script
+    // shard (1) at scripts/ci/web-vinext-hosted-publish.test.mjs:421, outside
+    // Meet's closure and fixed in 914c5cf2db0. Security Checks, CodeQL,
+    // TypeScript, Oxc and Meet Cloudflare stay required on this exact source.
+    id: 'RA-20261216-1754-MEET-TIMER',
+    source: '9d6c020444173f27868fab63b360502250b82df2',
+    workflows: ['turbo-unit-tests.yaml'],
+    expires: '2026-12-16T16:59:00Z',
+    followUp:
+      'Already fixed on main in 914c5cf2db0. Any other failure is outside this grant.',
+  },
 ];
 
 export function releaseException(
