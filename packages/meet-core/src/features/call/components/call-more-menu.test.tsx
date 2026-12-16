@@ -468,7 +468,11 @@ it('puts the room timer controls in Activities for hosts and co-hosts', () => {
       },
     } as unknown as MeetRoomController,
   });
+  // A participant who can start nothing keeps Activities, which says why,
+  // and gets no room timer controls.
+  fireEvent.click(screen.getByRole('button', { name: call.activities.button }));
+  expect(screen.getByText(call.activities.unavailable.hosts_only)).toBeTruthy();
   expect(
-    screen.queryByRole('button', { name: call.activities.button })
+    screen.queryByRole('button', { name: `Open ${call.class_timer}` })
   ).toBeNull();
 });

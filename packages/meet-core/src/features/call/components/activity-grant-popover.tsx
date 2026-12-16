@@ -16,6 +16,11 @@ export type StartGrant = { all: boolean; userIds: string[] };
 /** A search box shows once the list is longer than this. */
 const SEARCH_AFTER = 6;
 
+// Each row is a 44 px target; the label fills it, so the whole row toggles.
+const grantRow =
+  'flex min-h-11 items-center gap-3 rounded-md px-2 hover:bg-accent';
+const grantLabel = 'flex min-h-11 min-w-0 flex-1 cursor-pointer items-center';
+
 /** The grant after toggling one person; turning All off keeps the picks. */
 export function toggleGrantPerson(
   grant: StartGrant,
@@ -72,7 +77,7 @@ export function ActivityGrantPopover({
           type="button"
           size="icon"
           variant="ghost"
-          className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
+          className="size-8 shrink-0 pointer-coarse:size-11"
           aria-label={title}
           title={title}
         >
@@ -82,17 +87,14 @@ export function ActivityGrantPopover({
       <PopoverContent
         align="end"
         collisionPadding={16}
-        className="grid w-72 gap-3 shadow-elevation-3"
+        className="grid w-72 gap-3"
         aria-labelledby={`${id}-title`}
       >
         <p id={`${id}-title`} className="font-medium text-sm">
           {title}
         </p>
         <div className="grid gap-1" aria-busy={pending}>
-          <Label
-            htmlFor={`${id}-all`}
-            className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 font-normal hover:bg-accent"
-          >
+          <div className={grantRow}>
             <Checkbox
               id={`${id}-all`}
               checked={grant.all}
@@ -101,8 +103,10 @@ export function ActivityGrantPopover({
                 apply({ all: checked === true, userIds: grant.userIds })
               }
             />
-            {t('grant_all')}
-          </Label>
+            <Label htmlFor={`${id}-all`} className={grantLabel}>
+              {t('grant_all')}
+            </Label>
+          </div>
           {searchable && (
             <Input
               type="search"
@@ -115,10 +119,7 @@ export function ActivityGrantPopover({
           <ul className="grid max-h-60 gap-1 overflow-y-auto">
             {shown.map((person) => (
               <li key={person.userId}>
-                <Label
-                  htmlFor={`${id}-${person.userId}`}
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-2 font-normal hover:bg-accent"
-                >
+                <div className={grantRow}>
                   <Checkbox
                     id={`${id}-${person.userId}`}
                     checked={grant.all || grant.userIds.includes(person.userId)}
@@ -133,8 +134,15 @@ export function ActivityGrantPopover({
                       )
                     }
                   />
-                  <span className="min-w-0 truncate">{person.displayName}</span>
-                </Label>
+                  <Label
+                    htmlFor={`${id}-${person.userId}`}
+                    className={grantLabel}
+                  >
+                    <span className="min-w-0 truncate">
+                      {person.displayName}
+                    </span>
+                  </Label>
+                </div>
               </li>
             ))}
           </ul>

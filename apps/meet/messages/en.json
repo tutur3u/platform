@@ -4709,8 +4709,8 @@
         "started_by": "Started by {name}",
         "title": "Activities",
         "unavailable": {
-          "whiteboard_guests": "The Whiteboard is not available to guests in this room",
-          "hosts_only": "Only hosts can start activities in this room"
+          "hosts_only": "Only hosts can start activities in this room",
+          "whiteboard_guests": "The Whiteboard is not available to guests in this room"
         }
       },
       "activities_settings": {

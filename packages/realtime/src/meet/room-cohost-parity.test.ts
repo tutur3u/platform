@@ -483,7 +483,11 @@ describe('removing someone the room has not seen', () => {
   });
 
   it('still lets a co-host remove someone waiting in the lobby', async () => {
-    const result = await frame(await room(), cohost, remove(lobbyMember.userId));
+    const result = await frame(
+      await room(),
+      cohost,
+      remove(lobbyMember.userId)
+    );
     expect(errorOf(result)).toBeUndefined();
     expect(result.state.waiting[lobbyMember.userId]).toBeUndefined();
   });

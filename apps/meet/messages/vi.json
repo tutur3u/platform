@@ -4709,8 +4709,8 @@
         "started_by": "{name} đã bắt đầu",
         "title": "Hoạt động",
         "unavailable": {
-          "whiteboard_guests": "Bảng trắng chưa mở cho khách trong phòng này",
-          "hosts_only": "Chỉ chủ phòng mới có thể bắt đầu hoạt động trong phòng này"
+          "hosts_only": "Chỉ chủ phòng mới có thể bắt đầu hoạt động trong phòng này",
+          "whiteboard_guests": "Bảng trắng chưa mở cho khách trong phòng này"
         }
       },
       "activities_settings": {

@@ -83,9 +83,7 @@ function LaunchButton({
   const { legacyAllowed, navigation } = useContext(ActivitiesNavigationContext);
   const live = useLiveActivities();
   if (tile.unavailable)
-    return (
-      <p className="text-muted-foreground text-sm">{tile.unavailable}</p>
-    );
+    return <p className="text-muted-foreground text-sm">{tile.unavailable}</p>;
   if (!tile.open && !tile.page && !tile.startOnly) return null;
   if (live && tile.stageId && !tile.page)
     return (

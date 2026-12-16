@@ -280,8 +280,7 @@ export function decideRoomAdmission(
     (event &&
       message.type === 'admission.decideAll' &&
       message.admit &&
-      (token.role !== 'host' ||
-        message.confirmedEventExpiresAt !== event)) ||
+      (token.role !== 'host' || message.confirmedEventExpiresAt !== event)) ||
     !canMeetRealtimeManageParticipants(token) ||
     (message.type === 'admission.decideAll' && !state.presence[token.userId])
   )

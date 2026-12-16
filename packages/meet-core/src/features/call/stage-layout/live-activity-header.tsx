@@ -23,7 +23,7 @@ import { LiveBadge } from '../components/live-activities-section';
 import { useLiveActivities } from '../hooks/use-live-activities';
 import { useActivityStopControl } from './activity-stop';
 
-const iconButton = 'size-8 shrink-0 rounded-full pointer-coarse:size-11';
+const iconButton = 'size-8 shrink-0 pointer-coarse:size-11';
 
 /**
  * A live activity's header: Live, how many people are in it, and for whoever
