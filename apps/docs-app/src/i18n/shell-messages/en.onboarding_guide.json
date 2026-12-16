@@ -1,0 +1,20 @@
+{
+  "description": "Replay optional guidance whenever you want to relearn an app or explore the Tuturuuu ecosystem.",
+  "step_continue": "Continue with confidence",
+  "step_continue_description": "Move into the real workflow when you are ready.",
+  "step_discover": "Discover the essentials",
+  "step_discover_description": "See where this app fits in your goal pathway and what it can do for you.",
+  "step_try": "Try a guided action",
+  "step_try_description": "Practice in context. You can skip or close the guide at any time.",
+  "confirmation_note": "Sending, publishing, provider changes, billing, and paid AI actions always require an explicit confirmation.",
+  "close": "Close guide",
+  "done": "Done",
+  "next": "Next",
+  "replay_app_description": "Start a short, skippable mission for the app you are using.",
+  "replay_app": "Replay this app guide",
+  "restart_journey_description": "Go through the welcome steps again: profile, workspace and interests. Your data stays as it is unless you save.",
+  "restart_journey": "Restart full journey",
+  "feedback_description": "Tell the Tuturuuu team what was clear, confusing, or missing.",
+  "feedback": "Share guidance feedback",
+  "title": "Guidance and learning"
+}

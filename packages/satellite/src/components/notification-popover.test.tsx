@@ -32,14 +32,17 @@ vi.mock('@tuturuuu/ui/custom/notification-popover-client', () => ({
     userId,
     codeText,
     labels,
+    webAppUrl,
   }: {
     userId?: string;
     codeText?: unknown;
     labels?: unknown;
+    webAppUrl?: string;
   }) => (
     <div
       data-testid="notification-popover"
       data-user-id={userId}
+      data-web-app-url={webAppUrl}
       data-code-text={JSON.stringify(codeText)}
       data-labels={JSON.stringify(labels)}
     />
@@ -62,6 +65,21 @@ describe('NotificationPopover', () => {
       screen.getByTestId('notification-popover').getAttribute('data-user-id')
     ).toBe('user-1');
     expect(mocks.getSatelliteAppSession).not.toHaveBeenCalled();
+  });
+
+  it("links to the app's web origin when one is supplied", async () => {
+    render(
+      await NotificationPopover({
+        userId: 'user-1',
+        webAppUrl: 'https://web.example.test',
+      })
+    );
+
+    expect(
+      screen
+        .getByTestId('notification-popover')
+        .getAttribute('data-web-app-url')
+    ).toBe('https://web.example.test');
   });
 
   it('uses the app-session identity when no resolved user is supplied', async () => {

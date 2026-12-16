@@ -81,7 +81,7 @@ export function DocumentEditorToolbar({
 
   return (
     <header
-      className="z-50 flex shrink-0 items-center gap-2 border-b bg-background px-3 py-2 sm:px-4"
+      className="z-10 flex shrink-0 items-center gap-2 border-b bg-background px-3 py-2 sm:px-4"
       data-docs-print-hide
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">

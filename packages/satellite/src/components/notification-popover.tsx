@@ -18,9 +18,12 @@ function getTtrUrl(): string {
 export default async function NotificationPopover({
   userId,
   hostApp,
+  webAppUrl,
 }: {
   userId?: string;
   hostApp?: 'mail';
+  /** Web app origin for notification links; defaults to the env-resolved one. */
+  webAppUrl?: string;
 } = {}) {
   const t = await getTranslations();
   const resolvedUserId = userId ?? (await getSatelliteAppSession())?.sub;
@@ -30,7 +33,7 @@ export default async function NotificationPopover({
       userId={resolvedUserId}
       labels={notificationLabelsFrom(t)}
       codeText={notificationCodeTextFrom(t)}
-      webAppUrl={getTtrUrl()}
+      webAppUrl={webAppUrl ?? getTtrUrl()}
     />
   );
 }

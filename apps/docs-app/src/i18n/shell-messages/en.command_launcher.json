@@ -62,7 +62,9 @@
     "tools": "Open focused utilities for QR codes and quick tasks.",
     "track": "Record time and understand where work goes.",
     "whiteboards": "Sketch, diagram and brainstorm together on real-time whiteboards.",
-    "wiki": "Find and edit your workspace knowledge base"
+    "wiki": "Find and edit your workspace knowledge base",
+    "sheets": "Build and calculate your workspace spreadsheets.",
+    "slides": "Create and present your workspace decks."
   },
   "app_names": {
     "ai": "AI Studio",
@@ -98,7 +100,9 @@
     "tools": "Tools",
     "track": "Track",
     "whiteboards": "Whiteboards",
-    "wiki": "Tuturuuu Wiki"
+    "wiki": "Tuturuuu Wiki",
+    "sheets": "Sheets",
+    "slides": "Slides"
   },
   "apps": "Apps",
   "apps_count": "{count, plural, one {# app} other {# apps}}",

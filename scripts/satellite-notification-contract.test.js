@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+// The bundle merges src/i18n/shell-messages fragments the way each app's
+// request config does, so fragment-shipped namespaces count.
+const { readAppMessageBundle } = createRequire(import.meta.url)(
+  './i18n-common.js'
+);
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -44,12 +51,11 @@ test('every app rendering the shared notification bell ships its message contrac
 
     checkedApps.push(entry.name);
     for (const locale of ['en', 'vi']) {
-      const messagePath = path.join(appDir, 'messages', `${locale}.json`);
+      const messages = readAppMessageBundle(appDir, locale);
       assert.ok(
-        fs.existsSync(messagePath),
+        messages,
         `${entry.name} renders notifications but has no ${locale} messages`
       );
-      const messages = JSON.parse(fs.readFileSync(messagePath, 'utf8'));
       for (const key of REQUIRED_MESSAGE_KEYS) {
         assert.equal(
           typeof getMessage(messages, key),

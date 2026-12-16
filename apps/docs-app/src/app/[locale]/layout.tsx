@@ -1,6 +1,7 @@
 import '@tuturuuu/ui/globals.css';
 import { Providers } from '@tuturuuu/satellite/providers';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
+import { NuqsAdapter } from '@tuturuuu/ui/nuqs-adapter';
 import { Toaster } from '@tuturuuu/ui/sonner';
 import { generateCommonMetadata } from '@tuturuuu/utils/common/metadata';
 import type { Metadata } from 'next';
@@ -38,7 +39,9 @@ export default async function Layout({ children }: { children: ReactNode }) {
           sessionApp="docs-app"
           nonce={requestNonce()}
         >
-          <main className="min-h-dvh pb-24 md:pb-0">{children}</main>
+          <NuqsAdapter>
+            <div className="min-h-dvh">{children}</div>
+          </NuqsAdapter>
           <Toaster />
         </Providers>
       </body>

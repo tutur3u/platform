@@ -1,0 +1,10 @@
+{
+  "switch_account_error": "Failed to switch account. Please try again.",
+  "please_wait": "Please wait...",
+  "manage_accounts": "Manage Accounts",
+  "switch_account": "Switch Account",
+  "accounts": "Accounts",
+  "unknown_user": "Unknown User",
+  "current_account": "Current Account",
+  "remove_account": "Remove account"
+}

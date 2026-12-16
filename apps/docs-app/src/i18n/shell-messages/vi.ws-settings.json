@@ -1,0 +1,11 @@
+{
+  "name_update_error": "Không thể cập nhật tên không gian làm việc",
+  "name_updated": "Đã cập nhật tên không gian làm việc",
+  "name": "Tên không gian làm việc",
+  "name_placeholder": "Nhập tên không gian làm việc",
+  "handle": "Slug không gian làm việc",
+  "handle_placeholder": "acme-team",
+  "id": "ID không gian làm việc",
+  "copy_id": "Sao chép ID",
+  "save_changes": "Lưu thay đổi"
+}

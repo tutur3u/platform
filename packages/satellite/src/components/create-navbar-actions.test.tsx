@@ -25,8 +25,8 @@ vi.mock('next-intl/server', () => ({
 }));
 
 vi.mock('./notification-popover', () => ({
-  default: ({ userId }: { userId?: string }) => {
-    mocks.notificationPopover(userId);
+  default: ({ userId, webAppUrl }: { userId?: string; webAppUrl?: string }) => {
+    mocks.notificationPopover(userId, webAppUrl);
     return <div data-testid="notification-popover">{userId}</div>;
   },
 }));
@@ -65,6 +65,18 @@ describe('createNavbarActions', () => {
       'workspace-actor'
     );
     expect(mocks.getSatelliteAppSession).not.toHaveBeenCalled();
+  });
+
+  it("hands the popover the app's web origin", async () => {
+    const NavbarActions = createNavbarActions(UserNav, {
+      webAppUrl: 'https://web.example.test',
+    });
+    render(await NavbarActions({ userId: 'workspace-actor' }));
+
+    expect(mocks.notificationPopover).toHaveBeenCalledWith(
+      'workspace-actor',
+      'https://web.example.test'
+    );
   });
 
   it('keeps the unauthenticated navigation fallback', async () => {

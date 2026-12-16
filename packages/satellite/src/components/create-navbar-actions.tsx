@@ -10,7 +10,8 @@ import { defaultLocale, supportedLocales } from '../i18n/routing';
 import NotificationPopover from './notification-popover';
 
 export function createNavbarActions(
-  UserNav: ComponentType<{ hideMetadata?: boolean }>
+  UserNav: ComponentType<{ hideMetadata?: boolean }>,
+  { webAppUrl }: { webAppUrl?: string } = {}
 ) {
   return async function NavbarActions({
     hideMetadata = false,
@@ -39,7 +40,10 @@ export function createNavbarActions(
                     <UserNav hideMetadata={hideMetadata} />
                   </Suspense>
                 </div>
-                <NotificationPopover userId={userId ?? appSession?.sub} />
+                <NotificationPopover
+                  userId={userId ?? appSession?.sub}
+                  webAppUrl={webAppUrl}
+                />
               </>
             ) : (
               <>

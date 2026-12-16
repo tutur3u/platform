@@ -10,6 +10,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@tuturuuu/ui/sheet';
+import { cn } from '@tuturuuu/utils/format';
 import { useParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
@@ -58,12 +59,21 @@ export function DocumentHierarchy({
   );
 
   return (
-    <div className="flex min-w-0 gap-6">
-      <aside className="hidden w-64 shrink-0 border-r pr-4 md:block">
+    // A document runs edge to edge in the shell, so the tree and breadcrumbs
+    // carry their own gutter there.
+    <div className="flex min-h-0 min-w-0 flex-1 gap-6">
+      <aside
+        className={cn(
+          'hidden w-64 shrink-0 overflow-y-auto border-r pr-4 md:block',
+          selectedId && 'py-4 pl-4'
+        )}
+      >
         {tree}
       </aside>
-      <div className="min-w-0 flex-1 space-y-4">
-        <div className="flex items-center gap-2">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+        <div
+          className={cn('flex items-center gap-2', selectedId && 'px-3 pt-3')}
+        >
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button

@@ -112,7 +112,7 @@ export function DocumentEditor({
   );
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden bg-background">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <DocumentEditorToolbar
         wsId={wsId}
         document={document}

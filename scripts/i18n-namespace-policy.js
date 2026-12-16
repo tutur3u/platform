@@ -8,6 +8,8 @@ const APP_NAMESPACE_ALLOWLIST = new Map([
   [
     'apps/docs-app',
     new Set([
+      'account-integrations',
+      'account_switcher',
       'cite',
       'command_launcher',
       'common',
@@ -16,9 +18,27 @@ const APP_NAMESPACE_ALLOWLIST = new Map([
       'docs-realtime',
       'document-hierarchy',
       'documents',
+      'experimental-ui',
+      'external-projects',
       'mobile_dock',
+      'nav-upgrade-dialog',
+      'notifications',
+      'onboarding_guide',
+      'public_profile',
+      'satellite-account-settings',
+      'satellite-workspace-settings',
+      'search',
+      'settings',
+      'settings-account',
+      'upgrade_dialog',
       'version-badge',
+      'workspace-invitation',
+      'workspace-settings-layout',
       'ws-documents',
+      'ws-invite-links',
+      'ws-members',
+      'ws-roles',
+      'ws-settings',
     ]),
   ],
   [
@@ -130,6 +150,7 @@ const SATELLITE_WORKSPACE_SETTINGS_APPS = new Set([
   'apps/calendar',
   'apps/cms',
   'apps/contacts',
+  'apps/docs-app',
   'apps/forms',
   'apps/drive',
   'apps/finance',
@@ -167,6 +188,7 @@ const BARE_ROOT_KEY_APP_SCOPES = new Map([
 // product surfaces it does not render.
 const BARE_ROOT_KEY_FULL_SCOPE_APPS = new Set([
   'apps/contacts',
+  'apps/docs-app',
   'apps/forms',
   'apps/git',
 ]);
