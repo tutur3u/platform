@@ -94,20 +94,47 @@ function dispatchesRelease(workflow: string): boolean {
   return Boolean(dispatch && /^      release:$/m.test(dispatch));
 }
 
-// The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
-// every job that enters a deployment environment must admit that ref.
-function admitsReleaseTag(workflow: string): boolean {
-  const jobs = (workflow.split('\njobs:\n')[1] ?? '').split(
-    /^(?=  [a-z0-9-]+:$)/m
+function jobBlocks(workflow: string): string[] {
+  return (workflow.split('\njobs:\n')[1] ?? '').split(
+    /^(?= {2}[^\s#][^:]*:\s*(?:#.*)?$)/m
   );
-  const deploying = jobs.filter((job) => /^    environment:/m.test(job));
+}
+
+const jobIf = (job: string) => /^ {4}if: (.*)$/m.exec(job)?.[1] ?? '';
+const deployingJobs = (workflow: string) =>
+  jobBlocks(workflow).filter((job) => /^ {4}environment:/m.test(job));
+
+// The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
+// every job that enters a deployment environment must admit that ref. A
+// negated match does not count.
+function admitsReleaseTag(workflow: string): boolean {
+  const deploying = deployingJobs(workflow);
   return (
     deploying.length > 0 &&
     deploying.every((job) =>
-      (/^    if: (.*)$/m.exec(job)?.[1] ?? '').includes(
-        "startsWith(github.ref, 'refs/tags/release/')"
+      /(?:^|[^!])startsWith\(github\.ref, 'refs\/tags\/release\/'\)/.test(
+        jobIf(job)
       )
     )
+  );
+}
+
+// A called run of the wave-1 publisher never publishes when every deploying
+// job requires a release dispatch and workflow_call declares no release input.
+function calledRunNeverPublishes(publisher: string): boolean {
+  const call =
+    /^ {2}workflow_call:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(publisher)?.[1] ?? '';
+  const deploying = deployingJobs(publisher);
+  return (
+    !/^ {6}release:$/m.test(call) &&
+    deploying.length > 0 &&
+    deploying.every((job) => {
+      const condition = jobIf(job);
+      return (
+        condition.includes("github.event_name == 'workflow_dispatch'") &&
+        condition.includes('inputs.release == true')
+      );
+    })
   );
 }
 
@@ -115,7 +142,7 @@ const DRIVER_CONFIG = 'apps/deploy-coordinator/cloudflare.config.ts';
 
 // The driver publishes nothing while its kill switch is off, so the
 // main-dispatch route exists only when the checked-in binding enables it.
-function mainFollowEnabled(rootDir: string): boolean {
+export function mainFollowEnabled(rootDir: string): boolean {
   return /^\s*DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings\.text\('true'\),$/m.test(
     read(rootDir, DRIVER_CONFIG)
   );
@@ -171,6 +198,10 @@ export function productionPublicationCoverage(
 ): AppCoverage[] {
   const planner = read(rootDir, PLANNER);
   const servingWorkflow = read(rootDir, SERVING);
+  const wave1Publisher = read(
+    rootDir,
+    '.github/workflows/wave1-native-production.yaml'
+  );
   const wave1Apps = new Set(
     Object.keys(
       JSON.parse(read(rootDir, 'scripts/ci/wave1-native-profiles.json')).apps ??
@@ -222,6 +253,13 @@ export function productionPublicationCoverage(
           .some((line) => line.trim() === WAVE1_PUBLISHER)
       ) {
         gaps.push('its workflow never calls wave1-native-production.yaml');
+      } else if (
+        wave1Apps.has(app) &&
+        calledRunNeverPublishes(wave1Publisher)
+      ) {
+        gaps.push(
+          'the planner calls wave1-native-production.yaml, and a called run never publishes'
+        );
       } else if (!hold) {
         route = 'planner';
       }

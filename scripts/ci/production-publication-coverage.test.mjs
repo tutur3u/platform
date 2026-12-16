@@ -22,6 +22,7 @@ import {
   activeProductionApps,
   isNamedOwner,
   productionPublicationCoverage,
+  mainFollowEnabled,
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
 import { productionPublicationHold } from './production-publication-policy.ts';
@@ -43,11 +44,10 @@ function routesAt(root, apps) {
 
 // Every route change is a reviewed edit of these tables. The main-follow
 // driver is disabled in the checked-in coordinator configuration, so
-// main-dispatch apps report the planner until it is enabled.
-const DRIVER_APPS = ['apps', 'mail', 'tasks', 'mastermind'];
+// main-dispatch apps report the planner until it is enabled. Apps and Mail
+// have no route while it is disabled: their exemptions record that.
+const DRIVER_APPS = ['tasks', 'mastermind'];
 const AUTOMATIC_ROUTES = {
-  apps: 'planner',
-  mail: 'planner',
   tasks: 'planner',
   mastermind: 'planner',
   admin: 'serving-workers',
@@ -119,19 +119,21 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
   );
   // Drive and the hosted satellites meet every main-dispatch condition; only
   // their exemptions hold them.
-  for (const app of ['drive', 'finance', 'chat'])
+  for (const app of ['apps', 'mail', 'drive', 'finance', 'chat'])
     assert.equal(unexempt[app], 'main-dispatch', app);
   const routes = routesAt(root);
   for (const app of Object.keys(productionPublicationExemptions))
     assert.equal(routes[app], null, app);
 });
 
-test('Mail, Apps, Meet and the serving Workers publish automatically; Calendar waits', () => {
+test('Tasks, Mastermind, Meet and the serving Workers publish automatically; the wave-1 apps wait', () => {
   const routes = routesAt(rootDir);
-  for (const app of ['mail', 'apps', 'tasks', 'mastermind', 'meet'])
+  for (const app of ['tasks', 'mastermind', 'meet'])
     assert.equal(routes[app], 'planner', app);
-  assert.equal(routes.calendar, null);
-  assert.ok(productionPublicationExemptions.calendar);
+  for (const app of ['apps', 'mail', 'calendar']) {
+    assert.equal(routes[app], null, app);
+    assert.ok(productionPublicationExemptions[app], app);
+  }
   assert.equal(productionPublicationExemptions.meet, undefined);
   assert.equal(productionPublicationHold('meet-cloudflare.yaml'), undefined);
   assert.equal(meetAiContainment.CONTAINMENT_IN_FORCE, true);
@@ -272,6 +274,30 @@ test('a main-follow release workflow without a release input falls back to the p
   assert.equal(tasks.route, 'planner');
 });
 
+test('a planner call through the wave-1 publisher is no route', (t) => {
+  const [mail] = productionPublicationCoverage(rootDir, ['mail'], {});
+  assert.equal(mail.route, null);
+  assert.ok(
+    mail.gaps.includes(
+      'the planner calls wave1-native-production.yaml, and a called run never publishes'
+    ),
+    mail.gaps.join('; ')
+  );
+  // A publisher whose called runs accept the release input would publish
+  // them, so the planner route would count again.
+  const root = fixtureRoot(t);
+  const file = join(root, '.github/workflows/wave1-native-production.yaml');
+  const workflow = readFileSync(file, 'utf8');
+  const opened = workflow.replace(
+    '  workflow_call:\n    inputs:\n',
+    '  workflow_call:\n    inputs:\n      release:\n        type: boolean\n'
+  );
+  assert.notEqual(opened, workflow);
+  writeFileSync(file, opened);
+  const [reopened] = productionPublicationCoverage(root, ['mail'], {});
+  assert.equal(reopened.route, 'planner');
+});
+
 test('a publish job that refuses release tags loses the main-dispatch route', (t) => {
   const root = fixtureRoot(t, { driver: true });
   const file = join(root, '.github/workflows/wave1-native-production.yaml');
@@ -284,8 +310,39 @@ test('a publish job that refuses release tags loses the main-dispatch route', (t
   assert.notEqual(stripped, workflow);
   assert.ok(head.includes("startsWith(github.ref, 'refs/tags/release/')"));
   writeFileSync(file, stripped);
-  const [mail] = productionPublicationCoverage(root, ['mail']);
-  assert.equal(mail.route, 'planner');
+  const [mail] = productionPublicationCoverage(root, ['mail'], {});
+  assert.equal(mail.route, null);
+  assert.ok(
+    mail.gaps.includes(
+      'wave1-native-production.yaml does not admit a release-tag dispatch'
+    ),
+    mail.gaps.join('; ')
+  );
+});
+
+test('a negated or misparsed release-tag condition does not admit the tag', (t) => {
+  const root = fixtureRoot(t, { driver: true });
+  const file = join(root, '.github/workflows/tasks-cloudflare.yaml');
+  const workflow = readFileSync(file, 'utf8');
+  const negated = workflow.replaceAll(
+    "startsWith(github.ref, 'refs/tags/release/')",
+    "!startsWith(github.ref, 'refs/tags/release/')"
+  );
+  assert.notEqual(negated, workflow);
+  writeFileSync(file, negated);
+  assert.equal(
+    productionPublicationCoverage(root, ['tasks'])[0].route,
+    'planner'
+  );
+  // A job id outside [a-z0-9-] still starts its own job.
+  writeFileSync(
+    file,
+    `${workflow.trimEnd()}\n  deploy_Prod: # added\n    if: \${{ github.ref == 'refs/heads/main' }}\n    environment: tasks-production\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`
+  );
+  assert.equal(
+    productionPublicationCoverage(root, ['tasks'])[0].route,
+    'planner'
+  );
 });
 
 function uncoveredWithoutPlanner(root) {
@@ -313,4 +370,28 @@ test('removing the planner with the driver on uncovers only the planner-only app
   assert.deepEqual(uncoveredWithoutPlanner(root), plannerApps(DRIVER_ROUTES));
   for (const [app, route] of Object.entries(routesAt(root)))
     if (route) assert.equal(route, DRIVER_ROUTES[app], app);
+});
+
+test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {
+  // The driver dispatches release workflows that read the source policy
+  // alone, so enabling it would publish any exempt app that otherwise meets
+  // every main-dispatch condition.
+  const unexempt = productionPublicationCoverage(
+    fixtureRoot(t, { driver: true }),
+    undefined,
+    {}
+  );
+  const exposed = unexempt
+    .filter(
+      ({ app, route }) =>
+        route === 'main-dispatch' &&
+        Object.hasOwn(productionPublicationExemptions, app)
+    )
+    .map(({ app }) => app);
+  assert.ok(exposed.length > 0);
+  assert.equal(
+    mainFollowEnabled(rootDir),
+    false,
+    `the driver would publish exempt apps: ${exposed.join(', ')}`
+  );
 });

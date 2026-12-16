@@ -487,9 +487,26 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-23',
     source: '5de7c0df7c',
   },
+  // A called wave-1 publisher run never publishes, so with the main-follow
+  // driver disabled these publish only by operator release dispatch. Remove
+  // both records in the change that enables the driver (IRI-949).
+  apps: {
+    reason:
+      'Publishes by operator main release dispatch of wave1-native-production.yaml until the main-follow driver is enabled (IRI-949)',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  mail: {
+    reason:
+      'Publishes by operator main release dispatch of wave1-native-production.yaml until the main-follow driver is enabled (IRI-949)',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
   // Admitted, but its first staged release behind calendar.tuturuuu.com runs
   // by manual wave1-native-production.yaml dispatch. Remove this record once
-  // that release is smoked and serving to let the planner publish it.
+  // that release is smoked and serving and the main-follow driver is enabled.
   calendar: {
     reason:
       'First staged release behind calendar.tuturuuu.com runs by manual dispatch before planner publication',

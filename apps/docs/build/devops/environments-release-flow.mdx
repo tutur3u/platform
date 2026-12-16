@@ -196,8 +196,9 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   of that importer: a change to `apps/calendar/messages/` reaches Mail and
   Apps through `packages/ui`. Regression coverage:
   `scripts/ci/production-shared-package-selection.test.mjs`.
-- Selected Mail and Apps publish in the same planner run through
-  `wave1-native-production.yaml`, the publisher every wave-1 app shares: a version upload with no
+- Mail and Apps publish through a main or release-tag release dispatch of
+  `wave1-native-production.yaml`, the publisher every wave-1 app shares; the
+  planner's calls into it never publish. Each release is a version upload with no
   traffic, a 0% staged deployment smoked signed-out through the version
   override header, a switch to 100% only after that smoke passes, then a
   public health gate that rolls back to the recorded deployment on failure.
@@ -222,11 +223,14 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   change is a reviewed edit. It also proves which apps removing the planner
   leaves uncovered, with the driver disabled and enabled. The owner is a GitHub login or an
   `@org/team` handle that can be notified, never a lane or role label. A
-  record holds its app from every automatic route, the planner and the
-  main-follow driver alike; an operator release dispatch does not read it.
-  The main-follow driver stays disabled
-  (`DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is `false`) until it skips apps
-  held this way. `scripts/ci/production-publication-coverage.test.mjs`
+  record counts as holding its app from every automatic route. The planner
+  honours it; the main-follow driver does not, so
+  `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` stays `false` until it does, and
+  a coverage test fails if the binding is enabled while an exempt app would
+  route through main-dispatch. An operator release dispatch does not read a
+  record. A planner call through `wave1-native-production.yaml` is no route:
+  a called run never publishes, so Apps and Mail carry records until the
+  driver is enabled. `scripts/ci/production-publication-coverage.test.mjs`
   runs in the Test workflow and fails for an excluded, held or
   publisher-less app without a record, or a record that is unowned, undated
   or malformed. It never depends on the current date. Remove the record in
