@@ -60,6 +60,11 @@ const mainExceptions = {
     'The migration job serializes exact-SHA marker evidence',
   'release-sdk-dev.yaml':
     'Dev publication retains its serial npm dist-tag lock',
+  ...Object.fromEntries(
+    serialized
+      .filter((file) => /^release-[a-z-]+-package\.yaml$/u.test(file))
+      .map((file) => [file, 'Package publication retains its serial npm lock'])
+  ),
   // PR revisions supersede; main never cancels an active staging upload.
   'calendar-cloudflare.yaml':
     'Staging publication consumes the durable attempt ledger',

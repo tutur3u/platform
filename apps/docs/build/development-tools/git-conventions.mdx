@@ -222,14 +222,14 @@ with installed packages blocked.
 The gate checks publishable Tuturuuu workspace dependency versions on npm once,
 dispatches missing dependency workflows, and exits green without occupying a
 runner while dependencies are pending. If the related dependency workflow for
-the same production SHA failed, completed successfully without npm visibility,
+the same main SHA failed, completed successfully without npm visibility,
 or cannot be inspected, the gate fails immediately. Publish jobs still wait for
 their own version to become visible after `npm publish`, then a separate
 non-OIDC job dispatches direct dependent package workflows. Workflow-published
 package manifests must carry
 provenance-compatible `repository` metadata for `tutur3u/platform`; otherwise
 npm rejects trusted publishes with `E422`. For example,
-`release-types-package.yaml` triggers from production changes to
+`release-types-package.yaml` triggers from main changes to
 `packages/types/package.json`:
 
 When bringing the generated release PR branch back to `main`, run
@@ -246,14 +246,14 @@ inside a manual merge, run
 ```yaml
 on:
   push:
-    branches: [production]
+    branches: [main]
     paths:
       - "packages/types/package.json"
   # ...
 
 jobs:
   check-version-bump:
-    if: github.ref == 'refs/heads/production' && needs.check-ci.outputs.should_run == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
     # ...
 ```
 

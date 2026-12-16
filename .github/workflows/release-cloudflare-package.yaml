@@ -2,7 +2,7 @@ name: Release @tuturuuu/cloudflare package
 
 on:
   push:
-    branches: [production]
+    branches: [main]
     paths:
       - "packages/cloudflare/package.json"
       - ".github/workflows/release-cloudflare-package.yaml"
@@ -65,14 +65,14 @@ jobs:
           console.log(`Verified ${TARGET_SHA} reachable from refs/heads/main.`);
           NODE
 
-  reject-non-production-ref:
-    if: github.ref != 'refs/heads/production'
+  reject-non-main-ref:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
-      - name: Reject non-production release ref
+      - name: Reject non-main release ref
         run: |
-          echo "::error::@tuturuuu/cloudflare releases can only run from refs/heads/production. Current ref: ${GITHUB_REF}."
+          echo "::error::@tuturuuu/cloudflare releases can only run from refs/heads/main. Current ref: ${GITHUB_REF}."
           exit 1
 
   check-ci:
@@ -80,14 +80,14 @@ jobs:
       actions: read
       contents: read
       deployments: read
-    if: github.ref == 'refs/heads/production'
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci-check.yml
     with:
       workflow_name: release-cloudflare-package.yaml
 
   check-version-bump:
     needs: [check-ci]
-    if: github.ref == 'refs/heads/production' && needs.check-ci.outputs.should_run == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
@@ -97,7 +97,7 @@ jobs:
 
   release-gate:
     needs: [check-version-bump]
-    if: github.ref == 'refs/heads/production' && needs.check-version-bump.outputs.should_release == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-version-bump.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     outputs:
       package_name: ${{ steps.gate.outputs.package_name }}
@@ -127,7 +127,7 @@ jobs:
 
   build:
     needs: release-gate
-    if: github.ref == 'refs/heads/production' && needs.release-gate.outputs.should_publish == 'true' && needs.release-gate.outputs.dependencies_ready == 'true'
+    if: github.ref == 'refs/heads/main' && needs.release-gate.outputs.should_publish == 'true' && needs.release-gate.outputs.dependencies_ready == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -160,7 +160,7 @@ jobs:
 
   prepare-publish-npm:
     needs: [build]
-    if: github.ref == 'refs/heads/production'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       package_version: ${{ steps.version-check.outputs.package_version }}
@@ -222,7 +222,7 @@ jobs:
 
   publish-npm:
     needs: [verify-main-reachability, prepare-publish-npm]
-    if: needs.verify-main-reachability.result == 'success' && github.ref == 'refs/heads/production' && needs.prepare-publish-npm.outputs.should_publish == 'true'
+    if: needs.verify-main-reachability.result == 'success' && github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
 
@@ -351,7 +351,7 @@ jobs:
 
   dispatch-dependent-releases:
     needs: [release-gate, publish-npm]
-    if: github.ref == 'refs/heads/production' && needs.publish-npm.result == 'success' && needs.release-gate.outputs.dependent_workflows != '[]'
+    if: github.ref == 'refs/heads/main' && needs.publish-npm.result == 'success' && needs.release-gate.outputs.dependent_workflows != '[]'
     runs-on: ubuntu-latest
     permissions:
       actions: write

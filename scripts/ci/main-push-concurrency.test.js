@@ -54,7 +54,10 @@ for (const [file, workflow] of Object.entries(readAllWorkflows())) {
   )
     continue;
   test(`${file} preserves main validation attempts`, () => {
-    if (file === 'release-sdk-dev.yaml') {
+    if (
+      file === 'release-sdk-dev.yaml' ||
+      /^release-[a-z-]+-package\.yaml$/u.test(file)
+    ) {
       // Publication holds the same FIFO lock from preparation through publish.
       assert.equal(workflow.concurrency.queue, 'max');
       assert.equal(workflow.concurrency['cancel-in-progress'], false);

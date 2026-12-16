@@ -132,10 +132,12 @@ for (const file of serialized) {
       workflows[file].concurrency;
     assert.equal(c['cancel-in-progress'], false);
     assert.equal(c.queue, 'max');
-    // Staging migrations, Cloudflare deploys and production E2E use main.
+    // Staging migrations, Cloudflare deploys, package releases and production E2E
+    // use main.
     const ref =
       file.endsWith('-cloudflare.yaml') ||
       file === 'supabase-staging.yaml' ||
+      /^release-[a-z-]+-package\.yaml$/u.test(file) ||
       [
         'release-sdk-dev.yaml',
         'upskii-production-e2e.yaml',

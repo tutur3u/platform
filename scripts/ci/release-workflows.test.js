@@ -602,7 +602,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/ai',
     packagePath: 'packages/ai',
     rejectMessagePattern:
-      /@tuturuuu\/ai releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/ai releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/ai/,
       /run: bun run test/,
@@ -616,7 +616,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/apis',
     packagePath: 'packages/apis',
     rejectMessagePattern:
-      /@tuturuuu\/apis releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/apis releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /bun run --filter @tuturuuu\/supabase build/,
@@ -634,7 +634,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/devbox',
     packagePath: 'packages/devbox',
     rejectMessagePattern:
-      /@tuturuuu\/devbox releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/devbox releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/devbox/,
       /run: bun run build/,
@@ -648,8 +648,7 @@ const packageReleaseWorkflows = [
     environment: 'editor-release-production',
     packageName: '@tuturuuu/editor',
     packagePath: 'packages/editor',
-    rejectMessagePattern:
-      /Editor releases can only run from refs\/heads\/production/,
+    rejectMessagePattern: /Editor releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /Build editor workspace dependencies/,
       /--filter=@tuturuuu\/editor/,
@@ -664,7 +663,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/google',
     packagePath: 'packages/google',
     rejectMessagePattern:
-      /@tuturuuu\/google releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/google releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/google/,
       /run: bun run type-check/,
@@ -678,7 +677,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/hooks',
     packagePath: 'packages/hooks',
     rejectMessagePattern:
-      /@tuturuuu\/hooks releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/hooks releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /working-directory: packages\/hooks/,
@@ -693,7 +692,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/icons',
     packagePath: 'packages/icons',
     rejectMessagePattern:
-      /@tuturuuu\/icons releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/icons releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/icons/,
       /run: bun run type-check/,
@@ -707,7 +706,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/internal-api',
     packagePath: 'packages/internal-api',
     rejectMessagePattern:
-      /@tuturuuu\/internal-api releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/internal-api releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /bun run --filter @tuturuuu\/supabase build/,
@@ -724,7 +723,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/supabase',
     packagePath: 'packages/supabase',
     rejectMessagePattern:
-      /@tuturuuu\/supabase releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/supabase releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /working-directory: packages\/supabase/,
@@ -739,7 +738,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/types',
     packagePath: 'packages/types',
     rejectMessagePattern:
-      /@tuturuuu\/types releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/types releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/types/,
       /run: bun run build/,
@@ -753,7 +752,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/typescript-config',
     packagePath: 'packages/typescript-config',
     rejectMessagePattern:
-      /@tuturuuu\/typescript-config releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/typescript-config releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/typescript-config/,
       /Validate package metadata/,
@@ -767,7 +766,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/ui',
     packagePath: 'packages/ui',
     rejectMessagePattern:
-      /@tuturuuu\/ui releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/ui releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /bun run --filter @tuturuuu\/supabase build/,
@@ -783,7 +782,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/utils',
     packagePath: 'packages/utils',
     rejectMessagePattern:
-      /@tuturuuu\/utils releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/utils releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /bun run --filter @tuturuuu\/types build/,
       /bun run --filter @tuturuuu\/supabase build/,
@@ -801,7 +800,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/realtime',
     packagePath: 'packages/realtime',
     rejectMessagePattern:
-      /@tuturuuu\/realtime releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/realtime releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/realtime/,
       /bun turbo:local run type-check --concurrency=4 --filter=@tuturuuu\/realtime/,
@@ -816,7 +815,7 @@ const packageReleaseWorkflows = [
     packageName: '@tuturuuu/cloudflare',
     packagePath: 'packages/cloudflare',
     rejectMessagePattern:
-      /@tuturuuu\/cloudflare releases can only run from refs\/heads\/production/,
+      /@tuturuuu\/cloudflare releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /working-directory: packages\/cloudflare/,
       /bun turbo:local run type-check --concurrency=4 --filter=@tuturuuu\/cloudflare/,
@@ -830,8 +829,7 @@ const packageReleaseWorkflows = [
     environment: 'sdk-release-production',
     packageName: 'tuturuuu',
     packagePath: 'packages/sdk',
-    rejectMessagePattern:
-      /SDK releases can only run from refs\/heads\/production/,
+    rejectMessagePattern: /SDK releases can only run from refs\/heads\/main/,
     requiredBuildPatterns: [
       /Build SDK workspace dependencies/,
       /bun run --filter @tuturuuu\/devbox build/,
@@ -909,7 +907,7 @@ test('package publish manifests expose provenance-compatible repository metadata
   }
 });
 
-test('package publish workflows release from production version bumps', () => {
+test('package publish workflows release from main version bumps', () => {
   for (const {
     packagePath,
     rejectMessagePattern,
@@ -919,10 +917,7 @@ test('package publish workflows release from production version bumps', () => {
       path.join(repoRoot, '.github', 'workflows', workflowName),
       'utf8'
     );
-    const rejectJob = readWorkflowJobBlock(
-      workflowName,
-      'reject-non-production-ref'
-    );
+    const rejectJob = readWorkflowJobBlock(workflowName, 'reject-non-main-ref');
     const checkCiJob = readWorkflowJobBlock(workflowName, 'check-ci');
     const checkVersionBumpJob = readWorkflowJobBlock(
       workflowName,
@@ -947,13 +942,13 @@ test('package publish workflows release from production version bumps', () => {
       'dispatch-dependent-releases': dispatchJob,
       'prepare-publish-npm': prepareJob,
       'publish-npm': publishJob,
-      'reject-non-production-ref': rejectJob,
+      'reject-non-main-ref': rejectJob,
       'release-gate': releaseGateJob,
     })) {
       assertNeedsReferencesAreDeclared({ jobBlock, jobName, workflowName });
     }
 
-    assert.match(workflow, /\n {2}push:\n {4}branches:\s*\[production\]/);
+    assert.match(workflow, /\n {2}push:\n {4}branches:\s*\[main\]/);
     assert.match(workflow, new RegExp(`"${packagePath}/package\\.json"`));
     assert.match(workflow, new RegExp(`"\\.github/workflows/${workflowName}"`));
     assert.match(
@@ -975,18 +970,18 @@ test('package publish workflows release from production version bumps', () => {
     assert.doesNotMatch(workflow, /secrets\.NPM_TOKEN/);
     assert.match(workflow, /publish-npm:/);
     assert.match(workflow, /registry-url: "https:\/\/registry\.npmjs\.org"/);
-    assert.match(rejectJob, /if: github\.ref != 'refs\/heads\/production'/);
+    assert.match(rejectJob, /if: github\.ref != 'refs\/heads\/main'/);
     assert.match(rejectJob, /permissions:\s*\{\}/);
     assert.match(rejectJob, rejectMessagePattern);
-    assert.match(checkCiJob, /if: github\.ref == 'refs\/heads\/production'/);
+    assert.match(checkCiJob, /if: github\.ref == 'refs\/heads\/main'/);
     assert.match(
       checkVersionBumpJob,
-      /if: github\.ref == 'refs\/heads\/production' && needs\.check-ci\.outputs\.should_run == 'true'/
+      /if: github\.ref == 'refs\/heads\/main' && needs\.check-ci\.outputs\.should_run == 'true'/
     );
     assert.match(releaseGateJob, /needs:\s*\[check-version-bump\]/);
     assert.match(
       releaseGateJob,
-      /if: github\.ref == 'refs\/heads\/production' && needs\.check-version-bump\.outputs\.should_release == 'true'/
+      /if: github\.ref == 'refs\/heads\/main' && needs\.check-version-bump\.outputs\.should_release == 'true'/
     );
     assert.match(releaseGateJob, /actions:\s*write/);
     assert.match(releaseGateJob, /contents:\s*read/);
@@ -1004,9 +999,9 @@ test('package publish workflows release from production version bumps', () => {
     assert.match(buildJob, /needs:\s*release-gate/);
     assert.match(
       buildJob,
-      /if: github\.ref == 'refs\/heads\/production' && needs\.release-gate\.outputs\.should_publish == 'true' && needs\.release-gate\.outputs\.dependencies_ready == 'true'/
+      /if: github\.ref == 'refs\/heads\/main' && needs\.release-gate\.outputs\.should_publish == 'true' && needs\.release-gate\.outputs\.dependencies_ready == 'true'/
     );
-    assert.match(prepareJob, /if: github\.ref == 'refs\/heads\/production'/);
+    assert.match(prepareJob, /if: github\.ref == 'refs\/heads\/main'/);
     assert.match(prepareJob, /contents:\s*read/);
     assert.doesNotMatch(prepareJob, /actions:\s*write/);
     assert.doesNotMatch(prepareJob, /GH_TOKEN: \$\{\{ github\.token \}\}/);
@@ -1024,7 +1019,7 @@ test('package publish workflows release from production version bumps', () => {
     assert.doesNotMatch(prepareJob, /id-token:\s*write/);
     assert.match(
       publishJob,
-      /if: (?:needs\.verify-main-reachability\.result == 'success' && )?github\.ref == 'refs\/heads\/production' && needs\.prepare-publish-npm\.outputs\.should_publish == 'true'/
+      /if: (?:needs\.verify-main-reachability\.result == 'success' && )?github\.ref == 'refs\/heads\/main' && needs\.prepare-publish-npm\.outputs\.should_publish == 'true'/
     );
     assert.match(dispatchJob, /needs:\s*\[release-gate, publish-npm\]/);
     assert.match(dispatchJob, /needs\.publish-npm\.result == 'success'/);
