@@ -1,6 +1,7 @@
 import { requestCarriesAppSessionCredential } from '@tuturuuu/auth/app-session';
 import {
   createCentralizedAuthProxy,
+  createMountedAppAuth,
   propagateAuthCookies,
 } from '@tuturuuu/auth/proxy';
 import { getSatelliteAppSessionUserFromRequest } from '@tuturuuu/satellite/auth-request';
@@ -61,11 +62,19 @@ import { getToolsAppOrigin } from './lib/tools-app-url';
 import { getTrackAppOrigin } from './lib/track-app-url';
 import { guardWorkspaceApiCsrf } from './lib/security/csrf';
 import {
+  AUTH_SHELL_BROWSER_CACHE_CONTROL,
+  AUTH_SHELL_CDN_CACHE_CONTROL,
+  CACHEABLE_AUTH_SHELL_PATHS,
   EMAIL_RATE_LIMIT_OVERRIDE_ROUTE_POLICY,
   EMAIL_RATE_LIMIT_OVERRIDE_SECRET_NAMES,
   EMAIL_ROUTE_WORKSPACE_PATTERN,
   parsePositiveIntEnv,
+  prependLocalePrefix,
+  RATE_LIMIT_DIAGNOSTIC_HEADER_NAMES,
   resolveConfiguredOrigin,
+  SCANNER_PATH_PATTERN,
+  STAFF_RATE_LIMIT_DEBUG_BYPASS,
+  STAFF_RATE_LIMIT_WARNING,
 } from './lib/security/proxy-policy';
 import { getWorkspaceDefaultWorkspace } from './lib/workspace';
 import { workspaceHomeRedirectUrl } from './lib/workspace-home-redirect';
@@ -100,35 +109,6 @@ const SUSPICIOUS_QUERY_PARAMS_MAX = parsePositiveIntEnv(
   'PROXY_SUSPICIOUS_QUERY_PARAMS_MAX',
   24
 );
-const SCANNER_PATH_PATTERN =
-  /(wp-admin|wp-login\.php|xmlrpc\.php|phpmyadmin|adminer|\.env|\.git|boaform|server-status|cgi-bin|vendor\/phpunit|actuator|jenkins|hudson|\/shell|\/debug)/i;
-const RATE_LIMIT_DIAGNOSTIC_HEADER_NAMES = [
-  'Retry-After',
-  'X-Proxy-Block-Reason',
-  'X-RateLimit-Caller-Class',
-  'X-RateLimit-Limit',
-  'X-RateLimit-Policy',
-  'X-RateLimit-Remaining',
-  'X-RateLimit-Reset',
-  'X-RateLimit-Window',
-  'X-Request-Id',
-  'X-Vercel-Id',
-  'CF-Ray',
-] as const;
-const STAFF_RATE_LIMIT_WARNING = 'staff-debug-bypass';
-const STAFF_RATE_LIMIT_DEBUG_BYPASS = 'tuturuuu-staff';
-const CACHEABLE_AUTH_SHELL_PATHS = new Set(['/add-account', '/login']);
-const AUTH_SHELL_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
-const AUTH_SHELL_CDN_CACHE_CONTROL =
-  'public, max-age=86400, stale-while-revalidate=604800';
-
-function prependLocalePrefix(path: string, localePrefix: string): string {
-  if (!localePrefix) {
-    return path;
-  }
-
-  return path === '/' ? localePrefix : `${localePrefix}${path}`;
-}
 
 function getLocaleAwarePathname(pathname: string) {
   const segments = pathname.split('/').filter(Boolean);
@@ -850,8 +830,16 @@ async function blockSuspiciousAnonymousApiRequest(
   return buildProxyBlockResponse(signal.status, signal.reason, { ipAddress });
 }
 
+const WORKSPACE_SUBDOMAIN_ORIGIN = 'https://workspace.tuturuuu.com';
+
+const mountedAuth = createMountedAppAuth({
+  targetApp: 'workspace',
+  publicPaths: ['/', ...PUBLIC_PATHS.filter((path) => path !== '/login')],
+  isPublicPath: isAuthProxyPublicPath,
+});
+
 const authProxy = createCentralizedAuthProxy({
-  canonicalOrigins: [BASE_URL],
+  canonicalOrigins: [WORKSPACE_SUBDOMAIN_ORIGIN, BASE_URL],
   webAppUrl: WEB_APP_URL,
   publicPaths: PUBLIC_PATHS,
   isPublicPath: isAuthProxyPublicPath,
@@ -1031,9 +1019,11 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
       return null;
     });
   }
-  const cacheableAuthShellResponse = handleCacheableAuthShellRoute(req);
-  if (cacheableAuthShellResponse) {
-    return cacheableAuthShellResponse;
+  if (!mountedAuth.isMounted(req)) {
+    const cacheableAuthShellResponse = handleCacheableAuthShellRoute(req);
+    if (cacheableAuthShellResponse) {
+      return cacheableAuthShellResponse;
+    }
   }
   const reservedRootRouteResponse = handleReservedRootRoute(req);
   if (reservedRootRouteResponse) {
@@ -1093,11 +1083,15 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
     return formsAppRedirectResponse;
   }
 
-  // Handle authentication and MFA with the centralized middleware
-  const authRes = await authProxy(req);
+  // Handle authentication and MFA with mounted shared-session auth on the apex
+  // mount (preserving /workspace in login and MFA step-up return URLs) and
+  // centralized auth proxy on the legacy subdomain.
+  const authRes = mountedAuth.isMounted(req)
+    ? await mountedAuth.auth(req)
+    : await authProxy(req);
 
-  // If the auth middleware returned a redirect response, return it
-  if (authRes.headers.has('Location')) {
+  // If the auth middleware returned a redirect or refusal response, return it.
+  if (authRes.status >= 400 || authRes.headers.has('Location')) {
     return authRes;
   }
 

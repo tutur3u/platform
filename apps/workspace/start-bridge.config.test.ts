@@ -339,4 +339,107 @@ describe('workspace start-bridge config', () => {
   it('rejects unknown hosts instead of serving the canonical root', () => {
     expect(config.mounts?.unknownHost).toBe('reject');
   });
+
+  it('declares mount cookie isolation and proxies all mounted paths', () => {
+    expect(config.mounts?.proxyAllMountedPaths).toBe(true);
+    expect(config.mounts?.isolation?.ownedCookies).toEqual(
+      expect.arrayContaining([
+        'NEXT_LOCALE',
+        'sidebar-collapsed',
+        'sidebar-behavior',
+        'sidebar-behavior-updated-at',
+        'sidebar-size',
+        'main-content-size',
+        'ws-setup-attempted',
+      ])
+    );
+  });
+
+  it('isolates mounted request cookies and scopes mounted Set-Cookie headers to /workspace', async () => {
+    const receivedCookies: Array<string | null> = [];
+    const fetcher = vi.fn<typeof fetch>(async () => new Response('upstream'));
+    vi.stubGlobal('fetch', fetcher);
+
+    const handler = createBridgeHandler<
+      { ASSETS: typeof assets } & WorkspaceApiEnv,
+      typeof worker
+    >({
+      mounts: {
+        app: 'workspace',
+        rootHosts: ['workspace.tuturuuu.com'],
+        mountHosts: ['tuturuuu.com'],
+        basePath: '/workspace',
+        ...config.mounts,
+      },
+      proxy: async (req) => {
+        receivedCookies.push(req.headers.get('cookie'));
+        const res = NextResponse.next();
+        res.headers.append(
+          'set-cookie',
+          'NEXT_LOCALE=vi; Path=/; Domain=tuturuuu.com; SameSite=Lax'
+        );
+        res.headers.append(
+          'set-cookie',
+          'ws-setup-attempted=ws-123; Path=/; HttpOnly; Max-Age=60; SameSite=Lax'
+        );
+        res.headers.append(
+          'set-cookie',
+          'ttr_mfa_mobile_approval=; Path=/; Max-Age=0'
+        );
+        res.headers.append(
+          'set-cookie',
+          'foreign_web_cookie=leak; Path=/; Secure'
+        );
+        return res;
+      },
+      start: { fetch: async () => new Response('page') },
+      apiOrigin: config.apiOrigin,
+      webApiOrigin: config.webApiOrigin,
+      assets: (env) => env.ASSETS,
+      centralApiOrigin: (env) => resolveWebApiOrigin(env),
+    });
+
+    const sessionPayload = Buffer.from(
+      JSON.stringify({
+        access_token: 'tok-access',
+        refresh_token: 'tok-refresh-secret',
+      })
+    ).toString('base64url');
+    const mountedRequest = new Request(
+      'https://tuturuuu.com/workspace/personal/settings',
+      {
+        headers: {
+          cookie: [
+            'NEXT_LOCALE=vi',
+            'NEXT_LOCALE=en',
+            'sidebar-collapsed=true',
+            'ws-setup-attempted=ws-123',
+            '__Host-ttr_session=opaque-gateway-handle',
+            'web_analytics=secret-tracking',
+            `sb-demo-auth-token=base64-${sessionPayload}`,
+          ].join('; '),
+        },
+      }
+    );
+
+    const response = await handler(mountedRequest, { ASSETS: assets }, worker);
+    expect(response.status).toBe(200);
+
+    expect(receivedCookies).toHaveLength(1);
+    const seen = receivedCookies[0] ?? '';
+    expect(seen).toContain('NEXT_LOCALE=vi');
+    expect(seen).not.toContain('NEXT_LOCALE=en');
+    expect(seen).toContain('sidebar-collapsed=true');
+    expect(seen).toContain('ws-setup-attempted=ws-123');
+    expect(seen).not.toContain('__Host-ttr_session');
+    expect(seen).not.toContain('web_analytics');
+    expect(seen).toContain('sb-demo-auth-token=base64-');
+    expect(seen).not.toContain('tok-refresh-secret');
+
+    const setCookies = response.headers.getSetCookie();
+    expect(setCookies).toEqual([
+      'NEXT_LOCALE=vi; SameSite=Lax; Path=/workspace; Secure',
+      'ws-setup-attempted=ws-123; HttpOnly; Max-Age=60; SameSite=Lax; Path=/workspace; Secure',
+    ]);
+  });
 });

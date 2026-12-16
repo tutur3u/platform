@@ -12,8 +12,8 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { cookies } from 'next/headers';
 import { isPolarWorkspaceSetupEnabled } from '@/lib/polar-config';
 import {
-  getWorkspaceSetupAttemptCookie,
   WORKSPACE_SETUP_ATTEMPT_COOKIE_MAX_AGE,
+  WORKSPACE_SETUP_ATTEMPT_COOKIE_NAME,
 } from './workspace-setup-cookie';
 
 export interface SetupWorkspaceResult {
@@ -60,7 +60,7 @@ export async function setupWorkspace(
   // provisioning stays degraded (workspace tier never resolves). Short-lived so
   // a genuine retry can still happen on a later visit.
   const cookieStore = await cookies();
-  cookieStore.set(getWorkspaceSetupAttemptCookie(wsId), '1', {
+  cookieStore.set(WORKSPACE_SETUP_ATTEMPT_COOKIE_NAME, wsId, {
     maxAge: WORKSPACE_SETUP_ATTEMPT_COOKIE_MAX_AGE,
     path: '/',
     sameSite: 'lax',

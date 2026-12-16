@@ -19,6 +19,11 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
 }));
 vi.mock('@tuturuuu/auth/proxy', () => ({
   createCentralizedAuthProxy: () => vi.fn(),
+  createMountedAppAuth: () => ({
+    isMounted: () => false,
+    resolveSession: vi.fn(),
+    auth: vi.fn(),
+  }),
   propagateAuthCookies: vi.fn(),
 }));
 vi.mock('@tuturuuu/satellite/auth-request', () => ({

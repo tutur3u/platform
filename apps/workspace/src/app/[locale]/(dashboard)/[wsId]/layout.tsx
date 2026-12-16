@@ -26,7 +26,10 @@ import {
   type DashboardLayoutWorkspace,
   getDashboardLayoutData,
 } from './layout-data';
-import { getWorkspaceSetupAttemptCookie } from './workspace-setup-cookie';
+import {
+  hasWorkspaceSetupAttempt,
+  WORKSPACE_SETUP_ATTEMPT_COOKIE_NAME,
+} from './workspace-setup-cookie';
 
 interface LayoutProps {
   params: Promise<{
@@ -189,8 +192,9 @@ export default async function Layout({ children, params }: LayoutProps) {
       cookies(),
     ]);
 
-    const setupAttempted = cookieStore.has(
-      getWorkspaceSetupAttemptCookie(workspace.id)
+    const setupAttempted = hasWorkspaceSetupAttempt(
+      cookieStore.get(WORKSPACE_SETUP_ATTEMPT_COOKIE_NAME)?.value,
+      workspace.id
     );
 
     if (!setupAttempted) {

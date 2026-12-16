@@ -64,3 +64,40 @@ export function parsePositiveIntEnv(name: string, fallback: number): number {
   const parsed = Number.parseInt(rawValue, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
+
+export const SCANNER_PATH_PATTERN =
+  /(wp-admin|wp-login\.php|xmlrpc\.php|phpmyadmin|adminer|\.env|\.git|boaform|server-status|cgi-bin|vendor\/phpunit|actuator|jenkins|hudson|\/shell|\/debug)/i;
+
+export const RATE_LIMIT_DIAGNOSTIC_HEADER_NAMES = [
+  'Retry-After',
+  'X-Proxy-Block-Reason',
+  'X-RateLimit-Caller-Class',
+  'X-RateLimit-Limit',
+  'X-RateLimit-Policy',
+  'X-RateLimit-Remaining',
+  'X-RateLimit-Reset',
+  'X-RateLimit-Window',
+  'X-Request-Id',
+  'X-Vercel-Id',
+  'CF-Ray',
+] as const;
+
+export const STAFF_RATE_LIMIT_WARNING = 'staff-debug-bypass';
+export const STAFF_RATE_LIMIT_DEBUG_BYPASS = 'tuturuuu-staff';
+
+export const CACHEABLE_AUTH_SHELL_PATHS = new Set(['/add-account', '/login']);
+export const AUTH_SHELL_BROWSER_CACHE_CONTROL =
+  'public, max-age=0, must-revalidate';
+export const AUTH_SHELL_CDN_CACHE_CONTROL =
+  'public, max-age=86400, stale-while-revalidate=604800';
+
+export function prependLocalePrefix(
+  path: string,
+  localePrefix: string
+): string {
+  if (!localePrefix) {
+    return path;
+  }
+
+  return path === '/' ? localePrefix : `${localePrefix}${path}`;
+}

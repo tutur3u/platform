@@ -1,11 +1,15 @@
 /**
- * Short-lived cookie that records a workspace setup attempt. The dashboard
- * layout reads it to avoid trapping the user on the "Preparing Workspace"
- * screen when Polar provisioning is degraded (the workspace still has no
- * resolved tier). Kept per-workspace so attempts don't leak across workspaces.
+ * Short-lived cookie that records the last workspace ID for which setup was
+ * attempted. Fixed name so mount cookie isolation can scope it to
+ * `Path=/workspace` on the shared apex without leaking across workspaces.
  */
-export function getWorkspaceSetupAttemptCookie(wsId: string) {
-  return `ws-setup-attempted-${wsId}`;
+export const WORKSPACE_SETUP_ATTEMPT_COOKIE_NAME = 'ws-setup-attempted';
+
+export function hasWorkspaceSetupAttempt(
+  cookieValue: string | undefined,
+  wsId: string
+) {
+  return cookieValue === wsId;
 }
 
 /** Lifetime of the attempt cookie. Short so a genuine retry can happen later. */

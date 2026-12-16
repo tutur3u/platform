@@ -95,7 +95,23 @@ export default defineBridgeAppConfig<WorkspaceApiEnv>({
   webApiOrigin: resolveWebApiOrigin,
   // Production serves Workspace at its own subdomain root and under the
   // tuturuuu.com/workspace mount; every other host gets the bridge's 404.
-  mounts: { unknownHost: 'reject' },
+  // Mount isolation scopes Workspace's own cookies to Path=/workspace and
+  // strips foreign apex cookies before app code runs.
+  mounts: {
+    unknownHost: 'reject',
+    isolation: {
+      ownedCookies: [
+        'NEXT_LOCALE',
+        'sidebar-collapsed',
+        'sidebar-behavior',
+        'sidebar-behavior-updated-at',
+        'sidebar-size',
+        'main-content-size',
+        'ws-setup-attempted',
+      ],
+    },
+    proxyAllMountedPaths: true,
+  },
   // Robots (the app's seo-policy.json allowlist on its canonical host),
   // framing, sniffing, referrer and private caching on every response; only
   // GET/HEAD static files keep their own caching.
