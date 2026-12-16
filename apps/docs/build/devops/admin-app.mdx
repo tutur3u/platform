@@ -142,7 +142,11 @@ the permission, before any upstream read.
   deployment whose version or commit matches a coordinator record or publish
   run adds its Worker version and live readback to that row: an exact version
   match first, else the newest same-commit record of that project that did not
-  fail. Workers named `-staging` or `-preview` are staging rows and never
+  fail and names no other version. A Worker stands for a project only when it
+  is that project's own Worker (`tuturuuu-calendar`) or a Web route-family
+  Worker named for it (`tuturuuu-web-vinext-dashboard` for `dashboard`), so a
+  sibling such as `tuturuuu-meet-realtime` is listed on its own and never
+  confirms `meet`. Workers named `-staging` or `-preview` are staging rows and never
   confirm a production record. Author e-mail domains are dropped.
 
 **Live means read back.** A deployed row turns **Live** only when it is the

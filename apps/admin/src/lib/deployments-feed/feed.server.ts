@@ -9,6 +9,7 @@ import {
 } from '@/lib/infrastructure/deploy-coordinator';
 import { createCloudflareReader, readCloudflareConfig } from './cloudflare';
 import { createCloudflareCache } from './cloudflare-cache';
+import { scriptBelongsTo } from './cloudflare-rows';
 import { buildDeploymentFeed } from './feed';
 import { createGitHubReader, type RawRun } from './github';
 import type { CommitFacts } from './model';
@@ -67,8 +68,7 @@ function rememberHotApps(feed: DeploymentFeed, now: number) {
 }
 
 const hotScript = (script: string) => {
-  for (const app of hotApps)
-    if (`-${script}-`.includes(`-${app}-`)) return true;
+  for (const app of hotApps) if (scriptBelongsTo(script, app)) return true;
   return false;
 };
 

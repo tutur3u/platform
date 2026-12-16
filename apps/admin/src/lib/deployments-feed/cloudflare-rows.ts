@@ -35,6 +35,18 @@ export interface CloudflareVersionInput {
 export const scriptApp = (script: string) =>
   script.replace(/^tuturuuu-/, '') || script;
 
+/**
+ * A Worker belongs to a project only when it is that project's own Worker
+ * (`tuturuuu-calendar` ~ `calendar`) or a Web route-family Worker named for it
+ * (`tuturuuu-web-vinext-dashboard` ~ `dashboard`). Sibling Workers such as
+ * `tuturuuu-meet-realtime` never stand for `meet`; an unmatched Worker is
+ * listed on its own instead of lending another project its readback.
+ */
+export const scriptBelongsTo = (script: string, project: string) => {
+  const app = scriptApp(script);
+  return app === project || app === `web-vinext-${project}`;
+};
+
 /** Staging and preview Workers never stand for a production deployment. */
 export const scriptEnvironment = (
   script: string

@@ -297,6 +297,52 @@ describe('mergeFeedRows', () => {
     ).toHaveLength(2);
   });
 
+  it('never lends a sibling Worker readback to another project', () => {
+    for (const [script, app] of [
+      ['tuturuuu-meet-realtime', 'meet'],
+      ['tuturuuu-web-vinext-dashboard', 'web'],
+      ['tuturuuu-web-public-docs', 'web'],
+      ['tuturuuu-mail-email-routing', 'mail'],
+    ] as const)
+      expect(
+        mergeFeedRows({
+          coordinator: coordinator.map((row) => ({ ...row, app })),
+          runs: [],
+          cloudflare: worker({ script }),
+        }),
+        `${script} vs ${app}`
+      ).toHaveLength(2);
+    expect(
+      mergeFeedRows({
+        coordinator: coordinator.map((row) => ({ ...row, app: 'calendar' })),
+        runs: [],
+        cloudflare: worker({ script: 'tuturuuu-calendar' }),
+      })
+    ).toHaveLength(1);
+  });
+
+  it('never marks a record live from another version of the same commit', () => {
+    const rows = mergeFeedRows({
+      coordinator: coordinator.map((row) => ({
+        ...row,
+        versionId: 'v-coord',
+        current: false,
+        confirmedLiveAt: null,
+      })),
+      runs: [],
+      cloudflare: worker({ versionId: 'v-other', versionPercent: 100 }),
+    });
+    expect(rows).toHaveLength(2);
+    const record = rows.find((row) => row.source === 'coordinator');
+    expect(record).toMatchObject({
+      versionId: 'v-coord',
+      confirmedLiveAt: null,
+    });
+    expect(rows.find((row) => row.source === 'cloudflare')).toMatchObject({
+      versionId: 'v-other',
+    });
+  });
+
   it('matches by artifact version regardless of time and name', () => {
     const rows = mergeFeedRows({
       coordinator: coordinator.map((row) => ({ ...row, versionId: 'v9' })),

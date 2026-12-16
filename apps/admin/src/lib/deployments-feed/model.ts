@@ -11,12 +11,14 @@ import type {
   DeploymentRowEnvironment,
   DeploymentRowStatus,
 } from '@tuturuuu/internal-api/infrastructure';
+import { scriptBelongsTo } from './cloudflare-rows';
 
 export {
   type CloudflareDeploymentInput,
   type CloudflareVersionInput,
   cloudflareRows,
   scriptApp,
+  scriptBelongsTo,
 } from './cloudflare-rows';
 
 export const MAX_FEED_ROWS = 400;
@@ -266,11 +268,6 @@ export function runRow(run: WorkflowRunInput): DeploymentRow {
   };
 }
 
-// A Worker belongs to a project when its name carries the project id as a
-// whole hyphen-separated part (`tuturuuu-web-vinext-dashboard` ~ `dashboard`).
-const scriptMatches = (script: string, project: string) =>
-  `-${script}-`.includes(`-${project}-`);
-
 /** Statuses a provider deployment can belong to when matched by SHA alone. */
 const SHA_MATCHABLE = new Set<DeploymentRowStatus>([
   'queued',
@@ -294,7 +291,9 @@ function samePublication(worker: DeploymentRow, record: DeploymentRow) {
     !!script &&
     !!worker.sha &&
     worker.sha === record.sha &&
-    scriptMatches(script, record.app) &&
+    // A record that names its own Worker version is matched by that version.
+    (!record.versionId || record.versionId === worker.versionId) &&
+    scriptBelongsTo(script, record.app) &&
     Math.abs(worker.createdAt - record.createdAt) <= SAME_PUBLICATION_MS
   );
 }
@@ -380,9 +379,11 @@ export function mergeFeedRows(input: {
   const published = rows
     .filter((row) => row.source !== 'cloudflare')
     .sort((a, b) => b.createdAt - a.createdAt);
+  const versionKey = (row: DeploymentRow) =>
+    `${row.environment}:${row.versionId}`;
   const serving = new Set(
     input.cloudflare.flatMap((worker) =>
-      worker.current && worker.versionId ? [worker.versionId] : []
+      worker.current && worker.versionId ? [versionKey(worker)] : []
     )
   );
   for (const worker of input.cloudflare) {
@@ -401,7 +402,7 @@ export function mergeFeedRows(input: {
     }
     absorb(match, worker);
     // The provider says this exact version serves nothing now.
-    if (byVersion && match.current && !serving.has(byVersion.versionId ?? ''))
+    if (byVersion && match.current && !serving.has(versionKey(byVersion)))
       match.current = false;
   }
   rows.sort(
