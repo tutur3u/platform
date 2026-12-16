@@ -107,6 +107,11 @@ NULL; END $$;`,
     `select 'nh${String.fromCodePoint(0xe9)};'; select 1;`,
     /multibyte client_encoding/u,
   ],
+  [
+    `do U&'begin perform ''a${String.fromCodePoint(0xc1)}z0027''; drop table public.users; perform '' -- ''\n; end;' uescape 'z';`,
+    /UESCAPE escape character/u,
+  ],
+  [`select U&'d!0061t!+000061' UESCAPE '!';`, /UESCAPE escape character/u],
 ]) {
   test(`refuses: ${sql.slice(0, 90)}`, () => {
     const found = refusal(sql);

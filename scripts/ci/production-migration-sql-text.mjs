@@ -59,9 +59,11 @@ export function charOffset(text, byteOffset) {
 // unless an odd run of backslashes meets a quote. A multibyte
 // client_encoding can read a non-ASCII byte and the next ASCII byte as one
 // character; of the bytes it can take that way, only this punctuation
-// changes how SQL is read.
+// changes how SQL is read, and any of them that UESCAPE makes the escape
+// character of a U&'...' string.
 const ESCAPED_QUOTE = /(?<!\\)(?:\\\\)*\\'/u;
 const SWALLOWED = /[^\x00-\x7F][:;<=>?@[\\\]^`{|}~]/u;
+const UESCAPE = /uescape/iu;
 
 // A migration can change standard_conforming_strings or client_encoding in
 // ways the guard cannot see (a routine it did not create), so text is read
@@ -75,6 +77,10 @@ export function lexicalCheck(text) {
   if (SWALLOWED.test(text))
     throw new SqlScanError(
       'punctuation after a non-ASCII character reads differently in a multibyte client_encoding'
+    );
+  if (UESCAPE.test(text))
+    throw new SqlScanError(
+      'a UESCAPE escape character reads differently in a multibyte client_encoding'
     );
 }
 

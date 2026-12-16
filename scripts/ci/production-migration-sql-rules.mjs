@@ -272,6 +272,9 @@ function readsQuery(select, scope, polarity, extra = []) {
       )
     );
   }
+  // Where how the condition follows the rows is unknown, a query that may
+  // return a grand total row decides it whatever its conditions read.
+  if (polarity === UNKNOWN && totals(select)) return false;
   const joins = joinConditions(select.fromClause, strict);
   // Relations whose rows such a condition depends on as they are.
   if (strict)
