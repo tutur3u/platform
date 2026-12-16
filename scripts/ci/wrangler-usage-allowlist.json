@@ -1492,21 +1492,21 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "00695585d4563648e92fa847bebdcc5bccef423983bc756aaf14da53e0f143c2",
+      "digest": "f6a7beed65e58190e000eba730cc247108b4364d198978a87f76ac8c312a851d",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/134724e6dfc362c1556008c5efc05296719d7845",
-        "reason": "Meet AI defaults MEET_AI_DISABLED to false for the paid and staff MEET_AI_RELEASE once Stop closes the session and its consent; a contained release still forces it to true at deploy. The digest covers the flag value with the existing bindings and Wrangler usage counts."
+        "decision": "https://github.com/tutur3u/platform/commit/4889c1ab9a53237002333b6fc00516344ad45e14",
+        "reason": "Meet Realtime turns the MEET_LIVE_ACTIVITIES switch on, so the MEET_LIVE_ACTIVITIES_ROOM_IDS allowlist secret alone decides which rooms run live activities; without it no room does. The digest covers the flag value with the existing bindings, MEET_AI_DISABLED unchanged and Wrangler usage counts unchanged."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "e3ec6659e406533e74ac7740f90bf5d55a8297d824fdc28c8edde5fd99886fda",
+      "digest": "131545b6feffbdcd382604235e7a43d3c08a036385a3fd1cbba63e2f53e83203",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/134724e6dfc362c1556008c5efc05296719d7845",
-        "reason": "Meet AI defaults MEET_AI_DISABLED to false for the paid and staff MEET_AI_RELEASE once Stop closes the session and its consent; a contained release still forces it to true at deploy. The digest covers the flag value with the existing bindings and Wrangler usage counts."
+        "decision": "https://github.com/tutur3u/platform/commit/4889c1ab9a53237002333b6fc00516344ad45e14",
+        "reason": "Meet Realtime turns the MEET_LIVE_ACTIVITIES switch on, so the MEET_LIVE_ACTIVITIES_ROOM_IDS allowlist secret alone decides which rooms run live activities; without it no room does. The digest covers the flag value with the existing bindings, MEET_AI_DISABLED unchanged and Wrangler usage counts unchanged."
       }
     },
     "apps/meet/.gitignore": {

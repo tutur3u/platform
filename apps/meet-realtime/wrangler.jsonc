@@ -27,6 +27,9 @@
     "MEET_MIRA_ATTENDEE_ENABLED": "false",
     "MEET_EVENT_ROOMS_POLICY_WEB_ORIGIN": "https://tuturuuu.com",
     "MEET_UPSKII_LIVE_ENABLED": "true",
+    // Live activities run only in rooms the MEET_LIVE_ACTIVITIES_ROOM_IDS
+    // secret lists (`*` lists every room); without it no room has them.
+    "MEET_LIVE_ACTIVITIES": "true",
   },
   "durable_objects": {
     "bindings": [

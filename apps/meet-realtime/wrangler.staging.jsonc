@@ -74,5 +74,8 @@
     "MEET_CLASS_TIMER_ENABLED": "true",
     "MEET_MEDIA_CLEANUP_DISABLED": "false",
     "MEET_WHITEBOARD_FLUSH_DISABLED": "false",
+    // Live activities run only in rooms the MEET_LIVE_ACTIVITIES_ROOM_IDS
+    // secret lists (`*` lists every room); without it no room has them.
+    "MEET_LIVE_ACTIVITIES": "true",
   },
 }
