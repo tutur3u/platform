@@ -5,10 +5,12 @@ import { tuturuuuThemeProviderProps } from '@tuturuuu/ui/custom/theme-provider-p
 import { Toaster } from '@tuturuuu/ui/sonner';
 import { ThemeProvider } from 'next-themes';
 import type { ReactNode } from 'react';
+import { getNovaAppSessionUserFromHeaders } from '@/lib/app-session';
 import { ClientProviders } from './client-providers';
 
-export function Providers({ children }: { children: ReactNode }) {
+export async function Providers({ children }: { children: ReactNode }) {
   const nonce = requestNonce();
+  const user = await getNovaAppSessionUserFromHeaders();
   return (
     <ThemeProvider
       {...tuturuuuThemeProviderProps}
@@ -17,7 +19,7 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <InstantThemeSwap nonce={nonce} />
       <SorbetPrePaintScript nonce={nonce} />
-      <ClientProviders>{children}</ClientProviders>
+      <ClientProviders actorId={user?.id}>{children}</ClientProviders>
       <Toaster />
     </ThemeProvider>
   );

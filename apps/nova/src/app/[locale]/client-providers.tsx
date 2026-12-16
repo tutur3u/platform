@@ -15,10 +15,17 @@ const queryClient = new QueryClient({
   },
 });
 
-export function ClientProviders({ children }: { children: ReactNode }) {
+export function ClientProviders({
+  children,
+  actorId,
+}: {
+  children: ReactNode;
+  actorId?: string;
+}) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ExperimentalUiSync />
+      {/* Account configs need a signed-in user; signed out they only return 401. */}
+      <ExperimentalUiSync account={Boolean(actorId)} />
       <TooltipProvider>
         {children}
         <GlobalCommandLauncher currentApp="nova" />

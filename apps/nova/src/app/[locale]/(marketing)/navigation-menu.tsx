@@ -13,6 +13,7 @@ import {
   navigationMenuTriggerStyle,
 } from '@tuturuuu/ui/navigation-menu';
 import { cn } from '@tuturuuu/utils/format';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import * as React from 'react';
 import { useNavigation } from './shared/navigation-config';
@@ -33,13 +34,13 @@ export function MainNavigationMenu() {
         {main.map((item) => (
           <NavigationMenuItem key={item.href}>
             <NavigationMenuLink
-              href={item.href}
+              asChild
               className={cn(
                 navigationMenuTriggerStyle(),
                 'bg-linear-to-r bg-transparent px-6 font-semibold transition-all duration-300 hover:bg-background/30'
               )}
             >
-              {item.label}
+              <Link href={item.href}>{item.label}</Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
         ))}
@@ -73,13 +74,15 @@ export function MainNavigationMenu() {
         {company.map((item) => (
           <NavigationMenuItem key={item.href}>
             <NavigationMenuLink
-              href={item.href}
+              asChild
               className={cn(
                 navigationMenuTriggerStyle(),
                 'bg-linear-to-r bg-transparent px-6 font-semibold transition-all duration-300 hover:bg-background/30'
               )}
             >
-              <span className="flex items-center gap-2">{item.label}</span>
+              <Link href={item.href}>
+                <span className="flex items-center gap-2">{item.label}</span>
+              </Link>
             </NavigationMenuLink>
           </NavigationMenuItem>
         ))}
@@ -90,7 +93,8 @@ export function MainNavigationMenu() {
 
 const ListItem = React.forwardRef<
   React.ComponentRef<'a'>,
-  React.ComponentPropsWithoutRef<'a'> & {
+  Omit<React.ComponentPropsWithoutRef<'a'>, 'href'> & {
+    href: string;
     title: string;
     icon: React.ReactNode;
     badge?: string;
@@ -100,7 +104,7 @@ const ListItem = React.forwardRef<
   return (
     <li>
       <NavigationMenuLink asChild>
-        <a
+        <Link
           ref={ref}
           className={cn(
             'group relative block h-full select-none space-y-1 rounded-md p-4 leading-none no-underline outline-hidden transition-all duration-300',
@@ -131,7 +135,7 @@ const ListItem = React.forwardRef<
               {children}
             </p>
           </div>
-        </a>
+        </Link>
       </NavigationMenuLink>
     </li>
   );
