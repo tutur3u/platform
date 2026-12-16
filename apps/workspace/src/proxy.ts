@@ -64,20 +64,28 @@ import { guardWorkspaceApiCsrf } from './lib/security/csrf';
 import {
   AUTH_SHELL_BROWSER_CACHE_CONTROL,
   AUTH_SHELL_CDN_CACHE_CONTROL,
+  BLOCKED_ROOT_SEGMENT_PREFIX,
+  BROWSER_STATE_RECOVERY_PATH,
   CACHEABLE_AUTH_SHELL_PATHS,
   EMAIL_RATE_LIMIT_OVERRIDE_ROUTE_POLICY,
   EMAIL_RATE_LIMIT_OVERRIDE_SECRET_NAMES,
   EMAIL_ROUTE_WORKSPACE_PATTERN,
+  isInternalTasksEntryPath,
+  OFFLINE_FALLBACK_PATH,
   parsePositiveIntEnv,
   prependLocalePrefix,
   RATE_LIMIT_DIAGNOSTIC_HEADER_NAMES,
+  RESERVED_ROOT_SEGMENT_PREFIX,
   resolveConfiguredOrigin,
   SCANNER_PATH_PATTERN,
   STAFF_RATE_LIMIT_DEBUG_BYPASS,
   STAFF_RATE_LIMIT_WARNING,
 } from './lib/security/proxy-policy';
 import { getWorkspaceDefaultWorkspace } from './lib/workspace';
-import { workspaceHomeRedirectUrl } from './lib/workspace-home-redirect';
+import {
+  buildAppRedirectUrl,
+  workspaceHomeRedirectUrl,
+} from './lib/workspace-home-redirect';
 import {
   getWorkspaceRoutePermissionRequirements,
   hasRequiredWorkspaceRoutePermission,
@@ -97,10 +105,6 @@ const WEB_APP_URL = isDev
     resolveConfiguredOrigin(process.env.COOLIFY_URL) ||
     resolveConfiguredOrigin(process.env.COOLIFY_FQDN) ||
     'https://tuturuuu.com';
-const OFFLINE_FALLBACK_PATH = '/~offline';
-const BROWSER_STATE_RECOVERY_PATH = '/~recover-browser-state';
-const RESERVED_ROOT_SEGMENT_PREFIX = '~';
-const BLOCKED_ROOT_SEGMENT_PREFIX = '.';
 const SUSPICIOUS_QUERY_LENGTH_MAX = parsePositiveIntEnv(
   'PROXY_SUSPICIOUS_QUERY_LENGTH_MAX',
   1024
@@ -126,23 +130,6 @@ function getLocaleAwarePathname(pathname: string) {
   };
 }
 
-function isInternalTasksEntryPath({
-  hasLocaleInPath,
-  pathSegments,
-}: {
-  hasLocaleInPath: boolean;
-  pathSegments: string[];
-}) {
-  const workspaceIndex = hasLocaleInPath ? 1 : 0;
-  const workspaceSlug = pathSegments[workspaceIndex]?.toLowerCase();
-
-  return (
-    workspaceSlug === INTERNAL_WORKSPACE_SLUG &&
-    pathSegments[workspaceIndex + 1] === 'tasks' &&
-    pathSegments.length === workspaceIndex + 2
-  );
-}
-
 function isAuthProxyPublicPath(pathname: string): boolean {
   const { locale, pathnameWithoutLocale } = getLocaleAwarePathname(pathname);
 
@@ -152,7 +139,7 @@ function isAuthProxyPublicPath(pathname: string): boolean {
 
   return (
     pathnameWithoutLocale === '/auth/recovery' ||
-    pathnameWithoutLocale.startsWith('/auth/recovery/')
+    pathnameWithoutLocale === '/auth/recovery/confirm'
   );
 }
 
@@ -1113,7 +1100,7 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
       pathSegments[1] === 'dashboard');
 
   if (isHomePath) {
-    const redirectUrl = new URL('/', req.nextUrl);
+    const redirectUrl = buildAppRedirectUrl(req.nextUrl, '/');
     redirectUrl.searchParams.set('no-redirect', '1');
     const homeRedirect = NextResponse.redirect(redirectUrl);
     propagateAuthCookies(authRes, homeRedirect);
@@ -1164,9 +1151,11 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
 
     if (newPathSegments[wsIdIndex] !== 'internal') {
       newPathSegments[wsIdIndex] = 'internal';
-      const redirectUrl = new URL(`/${newPathSegments.join('/')}`, req.nextUrl);
-      redirectUrl.search = req.nextUrl.search;
-
+      const redirectUrl = buildAppRedirectUrl(
+        req.nextUrl,
+        `/${newPathSegments.join('/')}`,
+        true
+      );
       const rootRedirect = NextResponse.redirect(redirectUrl);
       propagateAuthCookies(authRes, rootRedirect);
       return rootRedirect;
@@ -1174,7 +1163,11 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   }
 
   if (
-    isInternalTasksEntryPath({ hasLocaleInPath, pathSegments }) &&
+    isInternalTasksEntryPath({
+      hasLocaleInPath,
+      pathSegments,
+      internalSlug: INTERNAL_WORKSPACE_SLUG,
+    }) &&
     !req.nextUrl.searchParams.has('view')
   ) {
     const redirectUrl = new URL(req.nextUrl);
@@ -1198,13 +1191,11 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
           const wsIdIndex = hasLocaleInPath ? 1 : 0;
           newPathSegments[wsIdIndex] = 'personal';
 
-          const redirectUrl = new URL(
+          const redirectUrl = buildAppRedirectUrl(
+            req.nextUrl,
             `/${newPathSegments.join('/')}`,
-            req.nextUrl
+            true
           );
-          // Preserve query parameters
-          redirectUrl.search = req.nextUrl.search;
-
           const personalRedirect = NextResponse.redirect(redirectUrl);
           propagateAuthCookies(authRes, personalRedirect);
           return personalRedirect;
@@ -1363,8 +1354,11 @@ const handleReservedRootRoute = (req: NextRequest): NextResponse | null => {
         : localizedReservedSegment === BROWSER_STATE_RECOVERY_PATH.slice(1)
           ? BROWSER_STATE_RECOVERY_PATH
           : `/${segments.slice(1).join('/')}`;
-    const redirectUrl = new URL(canonicalReservedPath, req.nextUrl);
-    redirectUrl.search = req.nextUrl.search;
+    const redirectUrl = buildAppRedirectUrl(
+      req.nextUrl,
+      canonicalReservedPath,
+      true
+    );
     return NextResponse.redirect(redirectUrl);
   }
 

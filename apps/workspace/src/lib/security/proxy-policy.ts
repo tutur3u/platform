@@ -101,3 +101,27 @@ export function prependLocalePrefix(
 
   return path === '/' ? localePrefix : `${localePrefix}${path}`;
 }
+
+export const OFFLINE_FALLBACK_PATH = '/~offline';
+export const BROWSER_STATE_RECOVERY_PATH = '/~recover-browser-state';
+export const RESERVED_ROOT_SEGMENT_PREFIX = '~';
+export const BLOCKED_ROOT_SEGMENT_PREFIX = '.';
+
+export function isInternalTasksEntryPath({
+  hasLocaleInPath,
+  pathSegments,
+  internalSlug,
+}: {
+  hasLocaleInPath: boolean;
+  pathSegments: string[];
+  internalSlug: string;
+}) {
+  const workspaceIndex = hasLocaleInPath ? 1 : 0;
+  const workspaceSlug = pathSegments[workspaceIndex]?.toLowerCase();
+
+  return (
+    workspaceSlug === internalSlug &&
+    pathSegments[workspaceIndex + 1] === 'tasks' &&
+    pathSegments.length === workspaceIndex + 2
+  );
+}
