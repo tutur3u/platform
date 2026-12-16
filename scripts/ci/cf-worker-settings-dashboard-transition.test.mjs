@@ -223,32 +223,58 @@ test('a reviewed compatibility flag transition preserves unrelated settings', as
   );
 });
 
-test('coordinator transition adds exactly its declared recovery read token', () => {
-  const plan = settingsPlan(
-    JSON.parse(
-      readFileSync(
-        new URL(
-          './fixtures/cf-worker-parity/deploy-coordinator.json',
-          import.meta.url
-        ),
-        'utf8'
-      )
+test('coordinator transition adds only declared reviewed vars or secrets', () => {
+  const baseline = JSON.parse(
+    readFileSync(
+      new URL(
+        './fixtures/cf-worker-parity/deploy-coordinator.json',
+        import.meta.url
+      ),
+      'utf8'
     )
   );
+  // Verify current deploy-coordinator transition (vars-only, zero new secrets).
+  const currentPlan = settingsPlan(baseline);
+  compareTransition(
+    currentPlan,
+    {
+      transition: currentPlan.transition.decision,
+      stage: 'previous',
+      secrets: currentPlan.previous.secrets,
+    },
+    {
+      transition: currentPlan.transition.decision,
+      stage: 'target',
+      secrets: currentPlan.target.secrets,
+    }
+  );
+
+  // Verify secret-addition transition rejects unreviewed or dropped secret names.
+  const secretPlan = settingsPlan({
+    ...baseline,
+    previousIdentity: {
+      ...baseline.previousIdentity,
+      secrets: ['DEPLOY_COORDINATOR_OPERATOR_TOKEN'],
+    },
+    transition: {
+      decision: 'Add recovery read token.',
+      fields: ['vars', 'secrets'],
+    },
+  });
   const before = {
-    transition: plan.transition.decision,
+    transition: secretPlan.transition.decision,
     stage: 'previous',
-    secrets: plan.previous.secrets,
+    secrets: secretPlan.previous.secrets,
   };
   const after = {
-    transition: plan.transition.decision,
+    transition: secretPlan.transition.decision,
     stage: 'target',
-    secrets: plan.target.secrets,
+    secrets: secretPlan.target.secrets,
   };
-  compareTransition(plan, before, after);
+  compareTransition(secretPlan, before, after);
   assert.throws(
     () =>
-      compareTransition(plan, before, {
+      compareTransition(secretPlan, before, {
         ...after,
         secrets: [...after.secrets, 'UNREVIEWED'],
       }),
@@ -256,7 +282,7 @@ test('coordinator transition adds exactly its declared recovery read token', () 
   );
   assert.throws(
     () =>
-      compareTransition(plan, before, {
+      compareTransition(secretPlan, before, {
         ...after,
         secrets: after.secrets.slice(1),
       }),

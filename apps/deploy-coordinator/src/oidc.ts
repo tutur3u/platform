@@ -1,4 +1,8 @@
 import {
+  MAIN_FOLLOW_DRIVER_WORKFLOW,
+  REPOSITORY_OWNER_ID,
+} from './main-follow-types';
+import {
   allowedWorkflows,
   CI_REGISTRATION_WORKFLOW,
   type EnvironmentName,
@@ -28,6 +32,7 @@ export type GithubClaims = {
   workflow_ref: string;
   actor: string;
   environment?: string;
+  repository_owner_id?: string;
 };
 
 export type OidcFailure =
@@ -175,6 +180,10 @@ export async function verifyGithubToken(
     workflow_ref: payload.workflow_ref,
     actor: payload.actor,
     environment: payload.environment,
+    repository_owner_id:
+      payload.repository_owner_id !== undefined
+        ? String(payload.repository_owner_id)
+        : undefined,
   };
   if (
     !isString(claims.repository) ||
@@ -276,6 +285,32 @@ export function authorizeForCiRegistration(
   if (claims.event_name !== 'push') return 'BAD_EVENT';
   const expected = `${claims.repository}/.github/workflows/${CI_REGISTRATION_WORKFLOW}@${ref}`;
   if (claims.job_workflow_ref !== expected || claims.workflow_ref !== expected)
+    return 'BAD_WORKFLOW';
+  return null;
+}
+
+// LOW 1 + H3: Strict OIDC binding for main-follow PULL driver & release-tagger.
+export function authorizeForMainFollow(
+  claims: GithubClaims,
+  requireTaggerEnv: boolean
+): OidcFailure | null {
+  if (
+    claims.repository !== 'tutur3u/platform' ||
+    claims.repository_owner_id !== REPOSITORY_OWNER_ID
+  )
+    return 'BAD_REPOSITORY';
+  const ref = 'refs/heads/main';
+  if (claims.ref !== ref) return 'BAD_REF';
+  if (
+    claims.event_name !== 'workflow_run' &&
+    claims.event_name !== 'workflow_dispatch' &&
+    claims.event_name !== 'schedule'
+  )
+    return 'BAD_EVENT';
+  const expected = `tutur3u/platform/.github/workflows/${MAIN_FOLLOW_DRIVER_WORKFLOW}@${ref}`;
+  if (claims.job_workflow_ref !== expected || claims.workflow_ref !== expected)
+    return 'BAD_WORKFLOW';
+  if (requireTaggerEnv && claims.environment !== 'release-tagger')
     return 'BAD_WORKFLOW';
   return null;
 }

@@ -1,6 +1,7 @@
 import { CI_OBJECT } from './ci-registry';
 import { DeployEnvironment } from './environment-object';
 import { handle } from './http';
+import { MAIN_FOLLOW_OBJECT } from './main-follow-types';
 import { githubKeySource } from './oidc';
 
 export { DeployEnvironment };
@@ -8,6 +9,7 @@ export { DeployEnvironment };
 type Env = {
   DEPLOY_COORDINATOR_ENABLED?: string;
   DEPLOY_COORDINATOR_CI_ENABLED?: string;
+  DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED?: string;
   DEPLOY_COORDINATOR_UPSKII_ENABLED?: string;
   DEPLOY_COORDINATOR_OIDC_AUDIENCE: string;
   DEPLOY_COORDINATOR_REPOSITORY_ID: string;
@@ -31,9 +33,15 @@ const keys = githubKeySource(async (url) => {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
+      const mfStub = () =>
+        env.DEPLOY_ENVIRONMENTS.get(
+          env.DEPLOY_ENVIRONMENTS.idFromName(MAIN_FOLLOW_OBJECT)
+        );
       return await handle(request, {
         enabled: env.DEPLOY_COORDINATOR_ENABLED === 'true',
         ciEnabled: env.DEPLOY_COORDINATOR_CI_ENABLED === 'true',
+        mainFollowEnabled:
+          env.DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED === 'true',
         upskiiEnabled: env.DEPLOY_COORDINATOR_UPSKII_ENABLED === 'true',
         audience: env.DEPLOY_COORDINATOR_OIDC_AUDIENCE,
         repositoryId: env.DEPLOY_COORDINATOR_REPOSITORY_ID,
@@ -53,6 +61,8 @@ export default {
           env.DEPLOY_ENVIRONMENTS.get(
             env.DEPLOY_ENVIRONMENTS.idFromName(CI_OBJECT)
           ).ci(operation),
+        mainFollowCall: async (operation) => mfStub().mainFollow(operation),
+        mainFollowSchedule: async (at) => mfStub().mainFollowSchedule(at),
       });
     } catch (caught) {
       console.error('Deploy coordinator request failed', caught);

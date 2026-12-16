@@ -12,6 +12,7 @@ const serialized = [
   'devbox-control-cloudflare.yaml',
   'discord-modal-deploy.yml',
   'lettin-cloudflare.yaml',
+  'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
   'parley-cloudflare.yaml',

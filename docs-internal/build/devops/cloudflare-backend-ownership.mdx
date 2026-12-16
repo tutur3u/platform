@@ -128,6 +128,23 @@ round trip to run the same SQL in the same database. Each retained job carries i
 justification in the allowlist; jobs using `pg_net` are not exceptions. New
 exceptions are not admitted through the guard: schedule new work from Cloudflare.
 
+## Scoped GitHub Actions wake exception
+
+`.github/workflows/main-follow-driver.yaml` carries one narrowly scoped
+`schedule: '*/15 * * * *'` fallback wake alongside its primary event-driven
+triggers (`workflow_run` completions on main CI gates and production publishers,
+internal Durable Object notifications, and `workflow_dispatch`).
+
+This exception exists solely so the Cloudflare deploy coordinator Worker holds
+**zero** GitHub credentials (pull model with GitHub App custody isolated to the
+main-only `release-tagger` environment). The scheduled tick covers retries and
+resumes only: its `check-due` job runs before any repository checkout or runtime
+setup, makes a single zero-budget OIDC `GET /v1/main-follow/state` check, and
+exits in under 20 seconds whenever nothing is due. It is registered in
+`GITHUB_WORKFLOW_WAKE_EXCEPTIONS` in
+`scripts/ci/cloudflare-backend-ownership.js` and does not authorize general
+GitHub Actions cron jobs.
+
 ## Regression evidence
 
 The guard test covers the repository scan, allowlist metadata, the frozen baseline,

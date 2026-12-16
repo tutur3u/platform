@@ -335,11 +335,27 @@ test('main supersession lists no workflow with a publication path', () => {
     }
     const { name } = workflows[file];
     for (const [other, workflow] of Object.entries(workflows)) {
-      assert.equal(
-        events(workflow).workflow_run?.workflows?.includes(name) ?? false,
-        false,
-        `${other} runs after ${file}`
-      );
+      const listens =
+        events(workflow).workflow_run?.workflows?.includes(name) ?? false;
+      if (other === 'main-follow-driver.yaml' && listens) {
+        // main-follow-driver.yaml is the pull-model main-follow wake consumer;
+        // it never holds Cloudflare credentials, enforces push+main+repo gates,
+        // and isolates tag/dispatch inside the main-only release-tagger env.
+        const driverSrc = fs.readFileSync(
+          path.join(workflowRoot, other),
+          'utf8'
+        );
+        assert.doesNotMatch(driverSrc, /secrets\.(CLOUDFLARE|CF_)/, other);
+        assert.match(driverSrc, /workflow_run\.event == 'push'/, other);
+        assert.match(
+          driverSrc,
+          /head_repository\.full_name == github\.repository/,
+          other
+        );
+        assert.match(driverSrc, /environment:\s*release-tagger/, other);
+        continue;
+      }
+      assert.equal(listens, false, `${other} runs after ${file}`);
     }
   }
 });

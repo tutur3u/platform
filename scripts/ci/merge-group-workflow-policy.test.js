@@ -114,8 +114,17 @@ test('no workflow_run consumer can be chained from a merge group run', () => {
   );
   for (const [file, workflow] of Object.entries(workflows)) {
     const listened = triggers(workflow).workflow_run?.workflows ?? [];
-    for (const name of listened)
+    for (const name of listened) {
+      if (file === 'main-follow-driver.yaml' && names.has(name)) {
+        // main-follow-driver.yaml wakes on main push gate completions and
+        // explicitly excludes merge_group in its job conditions.
+        const planIf = String(workflow.jobs?.['plan-and-enqueue']?.if ?? '');
+        assert.match(planIf, /workflow_run\.event == 'push'/, file);
+        assert.doesNotMatch(planIf, /merge_group/, file);
+        continue;
+      }
       assert.equal(names.has(name), false, `${file} listens to ${name}`);
+    }
   }
 });
 

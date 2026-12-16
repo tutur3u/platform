@@ -51,6 +51,18 @@ const REQUEST_SCOPED_CONTINUATIONS = Object.freeze({
   }),
 });
 
+// Scoped GitHub-native wake exception: primary wake is event-driven via
+// workflow_run and Durable Object hooks; the 15-minute schedule covers retries
+// and resumes only via a <20s no-checkout GET /v1/main-follow/state fast-exit
+// so the Cloudflare deploy coordinator Worker holds zero GitHub credentials.
+const GITHUB_WORKFLOW_WAKE_EXCEPTIONS = Object.freeze({
+  '.github/workflows/main-follow-driver.yaml': Object.freeze({
+    schedule: '*/15 * * * *',
+    rationale:
+      'GitHub-native fast-exit wake for main-follow retries and resumes so the Cloudflare deploy coordinator Worker holds zero GitHub write credentials; primary wake is event-driven via workflow_run and DO hooks.',
+  }),
+});
+
 const MIGRATIONS_DIR = 'apps/database/supabase/migrations/';
 const SELF_FILES = new Set([
   'scripts/ci/cloudflare-backend-ownership.js',
@@ -450,6 +462,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  GITHUB_WORKFLOW_WAKE_EXCEPTIONS,
   MIGRATION_CUTOFF,
   REQUEST_SCOPED_CONTINUATIONS,
   checkRepository,

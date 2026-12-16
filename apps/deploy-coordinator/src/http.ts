@@ -19,6 +19,12 @@ import {
 import { handleCi, resetCiExhaustedForTests } from './ci-http';
 import type { CiOperation } from './ci-registry';
 import {
+  handleMainFollow,
+  resetMainFollowExhaustedForTests,
+} from './main-follow-http';
+import { findMainFollowTarget } from './main-follow-targets';
+import type { MainFollowOperation } from './main-follow-types';
+import {
   error,
   json,
   NOT_FOUND,
@@ -32,6 +38,8 @@ export type RouterEnv = {
   enabled: boolean;
   // Main-branch CI registration; off unless DEPLOY_COORDINATOR_CI_ENABLED.
   ciEnabled: boolean;
+  // Main-follow continuous rollout; off unless DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED.
+  mainFollowEnabled?: boolean;
   audience: string;
   repositoryId: string;
   upskiiEnabled?: boolean;
@@ -49,6 +57,8 @@ export type RouterEnv = {
     operation: Operation
   ) => Promise<Result<unknown>>;
   ciCall: (operation: CiOperation) => Promise<Result<unknown>>;
+  mainFollowCall?: (operation: MainFollowOperation) => Promise<Result<unknown>>;
+  mainFollowSchedule?: (at: number | null) => Promise<void>;
 };
 
 // Environments whose daily budget ran out, remembered per isolate until UTC
@@ -84,6 +94,8 @@ export async function handle(request: Request, env: RouterEnv) {
   if (parts.includes('')) return NOT_FOUND();
   if (parts[0] === 'v1' && parts[1] === 'ci')
     return handleCi(request, env, parts.slice(2));
+  if (parts[0] === 'v1' && parts[1] === 'main-follow')
+    return handleMainFollow(request, env, parts.slice(2));
   if (parts[0] !== 'v1' || parts[1] !== 'projects') return NOT_FOUND();
 
   try {
@@ -188,7 +200,48 @@ async function invoke(
     },
     operation
   );
-  if (result.ok) return json(result.value);
+  if (result.ok) {
+    // H4 + M4: Event-driven notifications to main-follow when a managed
+    // production environment completes, stops, or resumes.
+    if (
+      env.mainFollowEnabled &&
+      env.mainFollowCall &&
+      target.environment === 'production' &&
+      findMainFollowTarget(target.project.id)
+    ) {
+      if (operation.op === 'complete') {
+        const dep = result.value as Deployment;
+        if (dep.status === 'succeeded' || dep.status === 'failed') {
+          await env
+            .mainFollowCall({
+              op: 'notifyEnvEvent',
+              app: target.project.id,
+              kind: 'completed',
+              sha: dep.sha,
+              outcome: dep.status,
+            })
+            .catch(() => undefined);
+        }
+      } else if (operation.op === 'stop') {
+        await env
+          .mainFollowCall({
+            op: 'notifyEnvEvent',
+            app: target.project.id,
+            kind: 'env_stopped',
+          })
+          .catch(() => undefined);
+      } else if (operation.op === 'resume' || operation.op === 'releaseHold') {
+        await env
+          .mainFollowCall({
+            op: 'notifyEnvEvent',
+            app: target.project.id,
+            kind: 'env_resumed',
+          })
+          .catch(() => undefined);
+      }
+    }
+    return json(result.value);
+  }
   if (result.code === 'BUDGET_EXHAUSTED') exhausted.set(target.name, today);
   return error(STATUS[result.code], result.code, result.message);
 }
@@ -451,4 +504,5 @@ async function ciAction(
 export function resetExhaustedForTests() {
   exhausted.clear();
   resetCiExhaustedForTests();
+  resetMainFollowExhaustedForTests();
 }

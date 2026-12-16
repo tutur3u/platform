@@ -1,0 +1,177 @@
+name: Main-Follow Rollout Driver
+
+# Event-driven PULL driver for continuous production rollout of green main SHAs.
+# Zero GitHub write keys in the Cloudflare Worker (H3).
+# Primary wake: workflow_run completions on CI gates + publishers, and manual
+# workflow_dispatch on main. Secondary 15-minute schedule covers retries/resumes
+# only via a <20s no-checkout fast-exit GET /state (scoped wake exception).
+on:
+  workflow_run:
+    workflows:
+      - Test
+      - Security Checks
+      - TypeScript Type Check
+      - Serving Workers Production
+      - Satellite Workers Production
+      - Upload private wave-1 production Worker
+      - Tasks Cloudflare Production
+      - Mastermind Cloudflare Source
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: Optional exact 40-hex main SHA to evaluate (defaults to newest green main SHA)
+        type: string
+        default: ''
+  schedule:
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-follow-driver
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  # N3: Fast-exit gate for scheduled retries/resumes. Runs BEFORE any checkout
+  # or setup; single 0-budget OIDC GET /v1/main-follow/state exits in <20s when idle.
+  check-due:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      id-token: write
+    outputs:
+      due: ${{ steps.probe.outputs.due || 'false' }}
+    steps:
+      - id: probe
+        env:
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            (async () => {
+              const origin = (process.env.DEPLOY_COORDINATOR_ORIGIN || "").replace(/\/+$/, "");
+              const out = (v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${v}\n`);
+              if (!/^https:\/\/[^/]+$/.test(origin)) { out("false"); return; }
+              const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+              const bearer = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+              if (!url || !bearer) { out("false"); return; }
+              const sep = url.includes("?") ? "&" : "?";
+              const tokRes = await fetch(`${url}${sep}audience=tuturuuu-main-follow`, {
+                headers: { Authorization: `Bearer ${bearer}` },
+                signal: AbortSignal.timeout(10000),
+              });
+              if (!tokRes.ok) { out("false"); return; }
+              const tok = (await tokRes.json())?.value;
+              if (!tok) { out("false"); return; }
+              const stRes = await fetch(`${origin}/v1/main-follow/state`, {
+                headers: { Authorization: `Bearer ${tok}` },
+                signal: AbortSignal.timeout(10000),
+              });
+              if (!stRes.ok) { out("false"); return; }
+              const body = await stRes.json().catch(() => null);
+              const due = Boolean(body && body.hasDueWork && !(body.meta && body.meta.stopped));
+              console.log(`main-follow schedule probe: due=${due}`);
+              out(String(due));
+            })().catch(() => {
+              if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "due=false\n");
+            });
+          '
+
+  plan-and-enqueue:
+    needs: check-due
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'schedule' &&
+          needs.check-due.result == 'success' &&
+          needs.check-due.outputs.due == 'true') ||
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          (
+            (github.event.workflow_run.event == 'push' &&
+              github.event.workflow_run.head_branch == 'main') ||
+            (github.event.workflow_run.event == 'workflow_dispatch' &&
+              (github.event.workflow_run.head_branch == 'main' ||
+                startsWith(github.event.workflow_run.head_branch, 'release/')))
+          ))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    outputs:
+      has_work: ${{ steps.plan.outputs.has_work || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_SHA: ${{ inputs.target_sha || github.sha }}
+        run: node scripts/ci/main-follow-enqueue.mjs
+
+  # N5 + H3: Runs ONLY main head (`github.sha`), NO package installs (Node
+  # built-ins only), claim data via env/RUNNER_TEMP JSON, and private key
+  # scoped strictly to the isolated `mint-and-write` step.
+  tag-and-dispatch:
+    needs: plan-and-enqueue
+    if: >-
+      !cancelled() &&
+      needs.plan-and-enqueue.result == 'success' &&
+      needs.plan-and-enqueue.outputs.has_work == 'true' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-tagger
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+      - id: claim-and-plan
+        name: Claim and validate catalog dispatches (no private key)
+        env:
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
+        run: node scripts/ci/main-follow-tagger.mjs --step=claim
+      - id: mint-and-write
+        name: Mint per-call narrow tokens, verify stop/live, tag, and dispatch
+        env:
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
+          MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
+          RELEASE_TAGGER_APP_ID: ${{ secrets.RELEASE_TAGGER_APP_ID }}
+          RELEASE_TAGGER_INSTALLATION_ID: ${{ secrets.RELEASE_TAGGER_INSTALLATION_ID }}
+          RELEASE_TAGGER_PRIVATE_KEY: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY }}
+        run: node scripts/ci/main-follow-tagger.mjs --step=write
+      - id: confirm-or-fail
+        if: always() && steps.claim-and-plan.outcome == 'success'
+        name: Confirm or fail dispatches (no private key)
+        env:
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
+        run: node scripts/ci/main-follow-tagger.mjs --step=report

@@ -1,0 +1,525 @@
+// Job 1 (plan-and-enqueue) and Job 0 (schedule fast-exit) for
+// .github/workflows/main-follow-driver.yaml.
+// Runs WITHOUT any environment secrets (contents:read, actions:read, id-token:write).
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import {
+  computePerAppAffectedPlan,
+  MAIN_FOLLOW_ADMITTED_APPS,
+} from './main-follow-affected.mjs';
+
+const REPOSITORY = 'tutur3u/platform';
+const SHA = /^[0-9a-f]{40}$/u;
+const RUN_ID = /^[1-9][0-9]{0,19}$/u;
+export const MAIN_FOLLOW_AUDIENCE = 'tuturuuu-main-follow';
+
+export const REQUIRED_GATE_WORKFLOWS = Object.freeze([
+  'turbo-unit-tests.yaml',
+  'security-checks.yaml',
+  'type-check.yaml',
+]);
+
+const FINAL_STOP_ERRORS = new Set([
+  'MAIN_FOLLOW_OFF',
+  'COORDINATOR_OFF',
+  'STOPPED',
+]);
+
+const INFRA_CONCLUSIONS = new Set(['timed_out', 'stale', 'startup_failure']);
+const LOOKBACK_LIMIT = 30;
+
+export function defaultGh(args) {
+  return JSON.parse(
+    execFileSync('gh', args, {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 20_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+      env: {
+        PATH: process.env.PATH,
+        GH_TOKEN: process.env.GH_TOKEN || process.env.GITHUB_TOKEN,
+      },
+    })
+  );
+}
+
+export function defaultGit(rootDir) {
+  return (args) =>
+    execFileSync('git', ['-C', rootDir, ...args], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 30_000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+}
+
+function isMainPushSuccess(run, sha) {
+  return Boolean(
+    run &&
+    run.head_sha === sha &&
+    run.head_branch === 'main' &&
+    run.event === 'push' &&
+    run.repository?.full_name === REPOSITORY &&
+    run.head_repository?.full_name === REPOSITORY &&
+    RUN_ID.test(String(run.id)) &&
+    RUN_ID.test(String(run.run_attempt)) &&
+    run.status === 'completed' &&
+    run.conclusion === 'success'
+  );
+}
+
+export function checkExactShaGates({ sha, gh = defaultGh }) {
+  if (!SHA.test(sha ?? '')) {
+    return {
+      green: false,
+      missing: [...REQUIRED_GATE_WORKFLOWS],
+      evidence: {},
+    };
+  }
+  const missing = [];
+  const evidence = {};
+  for (const workflow of REQUIRED_GATE_WORKFLOWS) {
+    const payload = gh([
+      'api',
+      `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`,
+    ]);
+    const runs = Array.isArray(payload?.workflow_runs)
+      ? payload.workflow_runs
+      : [];
+    const match = runs
+      .filter((r) => isMainPushSuccess(r, sha))
+      .sort(
+        (a, b) =>
+          (b.run_number ?? 0) - (a.run_number ?? 0) ||
+          (b.run_attempt ?? 0) - (a.run_attempt ?? 0)
+      )
+      .at(0);
+    if (!match) {
+      missing.push(workflow);
+      continue;
+    }
+    if (workflow === 'turbo-unit-tests.yaml') {
+      const jobsPayload = gh([
+        'api',
+        `repos/${REPOSITORY}/actions/runs/${match.id}/attempts/${match.run_attempt}/jobs?per_page=100`,
+      ]);
+      const jobs = Array.isArray(jobsPayload?.jobs) ? jobsPayload.jobs : [];
+      const hasCoverageJob = jobs.some(
+        (job) =>
+          job.name === 'Run tests and collect coverage' &&
+          job.status === 'completed' &&
+          job.conclusion === 'success'
+      );
+      if (!hasCoverageJob) {
+        missing.push(workflow);
+        continue;
+      }
+    }
+    evidence[workflow] = { id: match.id, attempt: match.run_attempt };
+  }
+  return { green: missing.length === 0, missing, evidence };
+}
+
+/**
+ * N1 + M8 + S0b: Bounded look-back (<=30 main commits). Picks the newest main
+ * SHA where Test completed=success (cancelled strictly != green) AND Security
+ * Checks + Type Check also completed=success on that exact SHA. Re-checks up to
+ * 3 x 20s if the newest candidate is still settling.
+ */
+export async function findNewestGreenMainSha({
+  targetSha,
+  gh = defaultGh,
+  git = defaultGit(process.cwd()),
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  recheckAttempts = 3,
+  recheckDelayMs = 20_000,
+} = {}) {
+  const candidates = (() => {
+    try {
+      return git([
+        'rev-list',
+        '--first-parent',
+        '-n',
+        String(LOOKBACK_LIMIT),
+        'HEAD',
+      ])
+        .split(/\r?\n/u)
+        .filter((line) => SHA.test(line));
+    } catch {
+      return SHA.test(targetSha ?? '') ? [targetSha] : [];
+    }
+  })();
+  if (SHA.test(targetSha ?? '') && !candidates.includes(targetSha)) {
+    candidates.unshift(targetSha);
+  }
+  const bounded = candidates.slice(0, LOOKBACK_LIMIT);
+
+  for (let attempt = 1; attempt <= recheckAttempts; attempt += 1) {
+    const greenSets = REQUIRED_GATE_WORKFLOWS.map((workflow) => {
+      try {
+        const payload = gh([
+          'api',
+          `repos/${REPOSITORY}/actions/workflows/${workflow}/runs?branch=main&event=push&status=completed&per_page=${LOOKBACK_LIMIT}`,
+        ]);
+        const runs = Array.isArray(payload?.workflow_runs)
+          ? payload.workflow_runs
+          : [];
+        return new Set(
+          runs
+            .filter((r) => isMainPushSuccess(r, r.head_sha))
+            .map((r) => r.head_sha)
+        );
+      } catch {
+        return new Set();
+      }
+    });
+
+    for (const sha of bounded) {
+      if (!greenSets.every((set) => set.has(sha))) continue;
+      const verified = checkExactShaGates({ sha, gh });
+      if (verified.green) {
+        if (
+          !SHA.test(targetSha ?? '') ||
+          sha === targetSha ||
+          attempt === recheckAttempts
+        ) {
+          return sha;
+        }
+        break;
+      }
+    }
+    if (attempt < recheckAttempts) await sleep(recheckDelayMs);
+  }
+  return null;
+}
+
+/**
+ * H5: Unambiguously matches a dispatched run on shared workflows by requiring
+ * head_branch === `release/<app>/<sha12>` + event === `workflow_dispatch` +
+ * head_sha === sha + created_at >= dispatchedAt - 120s (2m clock skew).
+ */
+export function matchInFlightWorkflowRun(runs, { app, sha, dispatchedAt }) {
+  if (!Array.isArray(runs) || !SHA.test(sha ?? '')) return null;
+  const expectedTagBranch = `release/${app}/${sha.slice(0, 12)}`;
+  const minCreated = dispatchedAt - 120_000;
+  return (
+    runs
+      .filter(
+        (run) =>
+          run &&
+          run.event === 'workflow_dispatch' &&
+          run.head_sha === sha &&
+          run.head_branch === expectedTagBranch &&
+          run.repository?.full_name === REPOSITORY &&
+          typeof run.id === 'number' &&
+          typeof run.created_at === 'string' &&
+          Date.parse(run.created_at) >= minCreated
+      )
+      .sort(
+        (a, b) =>
+          Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id
+      )
+      .at(0) ?? null
+  );
+}
+
+function compareViaGitHub(base, head, gh) {
+  if (!base) return 'none';
+  if (base === head) return 'identical';
+  try {
+    const data = gh([
+      'api',
+      `repos/${REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`,
+    ]);
+    if (!data || typeof data !== 'object' || 'message' in data)
+      return 'diverged';
+    if (
+      data.status === 'identical' &&
+      data.ahead_by === 0 &&
+      data.behind_by === 0 &&
+      data.merge_base_commit?.sha === base
+    )
+      return 'identical';
+    if (
+      data.status === 'ahead' &&
+      data.ahead_by > 0 &&
+      data.behind_by === 0 &&
+      data.merge_base_commit?.sha === base
+    )
+      return 'ahead';
+    if (
+      data.status === 'behind' &&
+      data.ahead_by === 0 &&
+      data.behind_by > 0 &&
+      data.merge_base_commit?.sha === head
+    )
+      return 'behind';
+    return 'diverged';
+  } catch {
+    return 'diverged';
+  }
+}
+
+async function fetchOidcToken(env, fetchImpl) {
+  const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  const bearer = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+  if (!url || !bearer) return null;
+  const sep = url.includes('?') ? '&' : '?';
+  const res = await fetchImpl(`${url}${sep}audience=${MAIN_FOLLOW_AUDIENCE}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${bearer}` },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  return typeof data?.value === 'string' ? data.value : null;
+}
+
+async function coordCall(fetchImpl, origin, token, path, body) {
+  const res = await fetchImpl(`${origin}/v1/main-follow${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const parsed = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, body: parsed };
+}
+
+function writeOutput(env, key, value) {
+  if (env.GITHUB_OUTPUT) {
+    appendFileSync(env.GITHUB_OUTPUT, `${key}=${value}\n`);
+  }
+}
+
+/**
+ * N3: Fast-exit check for scheduled wakes — makes a single 0-budget OIDC
+ * GET /v1/main-follow/state before any checkout or setup, exiting cleanly
+ * whenever nothing is due, stopped, or MAIN_FOLLOW_OFF.
+ */
+export async function runScheduleFastExit({
+  env = process.env,
+  fetch: fetchImpl = globalThis.fetch,
+  log = console.log,
+} = {}) {
+  const origin = (env.DEPLOY_COORDINATOR_ORIGIN ?? '').replace(/\/+$/u, '');
+  if (!/^https:\/\/[^/]+$/u.test(origin)) {
+    writeOutput(env, 'due', 'false');
+    return { due: false, status: 'unconfigured' };
+  }
+  const token = await fetchOidcToken(env, fetchImpl);
+  if (!token) {
+    writeOutput(env, 'due', 'false');
+    return { due: false, status: 'no_oidc' };
+  }
+  const res = await coordCall(fetchImpl, origin, token, '/state');
+  if (!res.ok) {
+    const code = res.body?.error ?? `HTTP_${res.status}`;
+    log(`Schedule check answered ${res.status} ${code}`);
+    writeOutput(env, 'due', 'false');
+    return {
+      due: false,
+      status: FINAL_STOP_ERRORS.has(code) ? 'off' : 'error',
+    };
+  }
+  const due = Boolean(res.body?.hasDueWork && !res.body?.meta?.stopped);
+  writeOutput(env, 'due', String(due));
+  log(`Schedule check: due=${due}`);
+  return { due, status: 'ok' };
+}
+
+export async function runPlanAndEnqueue({
+  env = process.env,
+  fetch: fetchImpl = globalThis.fetch,
+  sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  gh = defaultGh,
+  git = defaultGit(process.cwd()),
+  rootDir = process.cwd(),
+  log = console.log,
+} = {}) {
+  const origin = (env.DEPLOY_COORDINATOR_ORIGIN ?? '').replace(/\/+$/u, '');
+  if (!/^https:\/\/[^/]+$/u.test(origin)) {
+    log('DEPLOY_COORDINATOR_ORIGIN is not an HTTPS origin.');
+    writeOutput(env, 'has_work', 'false');
+    return { status: 'unconfigured', hasWork: false };
+  }
+
+  const token = await fetchOidcToken(env, fetchImpl);
+  if (!token) {
+    log('OIDC token unavailable (id-token: write).');
+    writeOutput(env, 'has_work', 'false');
+    return { status: 'no_oidc', hasWork: false };
+  }
+
+  // 1. Hydrate authoritative <app>:production currentSha (N2) & check kill switch.
+  const stateRes = await coordCall(
+    fetchImpl,
+    origin,
+    token,
+    '/state?hydrate=true'
+  );
+  if (!stateRes.ok) {
+    const code = stateRes.body?.error ?? `HTTP_${stateRes.status}`;
+    log(`Main-follow state answered ${stateRes.status} ${code}`);
+    writeOutput(env, 'has_work', 'false');
+    if (FINAL_STOP_ERRORS.has(code)) {
+      return { status: 'off', hasWork: false };
+    }
+    return { status: 'error', hasWork: false };
+  }
+
+  const state = stateRes.body;
+  const appStates = Array.isArray(state?.apps) ? state.apps : [];
+
+  // 2. Reconcile in-flight runs via tag-ref matching (H5). Note N2: /report
+  //    decides slot release & retry/backoff ONLY; never mutates liveSha.
+  for (const entry of appStates) {
+    if (!entry.inFlight) continue;
+    const { workflow, sha, dispatchedAt, dispatchId } = entry.inFlight;
+    try {
+      const payload = gh([
+        'api',
+        `repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${sha}&event=workflow_dispatch&per_page=20`,
+      ]);
+      const match = matchInFlightWorkflowRun(payload?.workflow_runs, {
+        app: entry.app,
+        sha,
+        dispatchedAt,
+      });
+      if (!match) continue;
+      let outcome = 'running';
+      let reason = null;
+      if (match.status === 'completed') {
+        if (match.conclusion === 'success') outcome = 'succeeded';
+        else if (match.conclusion === 'cancelled') {
+          outcome = 'cancelled';
+          reason = 'RUN_CANCELLED';
+        } else if (INFRA_CONCLUSIONS.has(match.conclusion)) {
+          outcome = 'infra_failed';
+          reason = `RUN_${String(match.conclusion).toUpperCase()}`;
+        } else {
+          outcome = 'failed';
+          reason = `RUN_${String(match.conclusion ?? 'FAILED').toUpperCase()}`;
+        }
+      }
+      await coordCall(fetchImpl, origin, token, '/report', {
+        app: entry.app,
+        dispatchId,
+        outcome,
+        runId: match.id,
+        reason,
+      });
+    } catch (error) {
+      log(
+        `Reconcile lookup failed for ${entry.app}: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  // 3. Find newest green main SHA (N1 + M8 + S0b).
+  const targetSha = env.MAIN_FOLLOW_SHA || env.GITHUB_SHA || '';
+  const newestGreen = await findNewestGreenMainSha({
+    targetSha,
+    gh,
+    git,
+    sleep,
+  });
+
+  if (newestGreen) {
+    // 4. H1 per-app diff against each app's liveSha + dirty carry-forward.
+    const affectedApps = computePerAppAffectedPlan({
+      rootDir,
+      headSha: newestGreen,
+      appStates,
+    });
+    const byApp = new Map(appStates.map((a) => [a.app, a]));
+    const items = affectedApps.map((app) => {
+      const cur = byApp.get(app);
+      // N6: Check whether newestGreen directly affects an app that is in
+      // deterministic failure backoff since its lastFailedSha.
+      let affectedSinceLastFailure = true;
+      if (cur?.lastFailedSha && cur.lastFailedSha !== newestGreen) {
+        const sinceFailure = computePerAppAffectedPlan({
+          rootDir,
+          headSha: newestGreen,
+          appStates: [
+            {
+              app,
+              liveSha: cur.lastFailedSha,
+              dirty: false,
+            },
+          ],
+        });
+        affectedSinceLastFailure = sinceFailure.includes(app);
+      }
+      return {
+        app,
+        affectedSinceLastFailure,
+        ancestry: {
+          vsLive: compareViaGitHub(cur?.liveSha ?? null, newestGreen, gh),
+          vsInFlight: compareViaGitHub(
+            cur?.inFlight?.sha ?? null,
+            newestGreen,
+            gh
+          ),
+          vsQueued: compareViaGitHub(cur?.queued?.sha ?? null, newestGreen, gh),
+        },
+      };
+    });
+
+    if (items.length > 0) {
+      const enqRes = await coordCall(fetchImpl, origin, token, '/enqueue', {
+        sha: newestGreen,
+        items,
+      });
+      log(
+        `Enqueued ${items.length}/${MAIN_FOLLOW_ADMITTED_APPS.length} apps for ${newestGreen.slice(0, 12)}: status=${enqRes.status}`
+      );
+    }
+  } else {
+    // N1: Record no-green observation so coordinator tracks the 2h blocker.
+    await coordCall(fetchImpl, origin, token, '/enqueue', {
+      noGreenSha: true,
+    });
+    log('No green main SHA found within bounded look-back window.');
+  }
+
+  // 5. Re-read state (0 budget charge) to decide whether Job 2 has ready work.
+  const finalState = await coordCall(fetchImpl, origin, token, '/state');
+  const hasWork = Boolean(
+    finalState.ok &&
+    !finalState.body?.meta?.stopped &&
+    (finalState.body?.readyCount ?? 0) > 0
+  );
+  writeOutput(env, 'has_work', String(hasWork));
+  return { status: 'ok', hasWork, sha: newestGreen };
+}
+
+function invokedDirectly() {
+  try {
+    return (
+      import.meta.url ===
+      pathToFileURL(realpathSync(process.argv[1] ?? '')).href
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
+  try {
+    if (process.argv.includes('--schedule-check')) {
+      await runScheduleFastExit();
+    } else {
+      await runPlanAndEnqueue();
+    }
+  } catch (error) {
+    console.log(
+      `main-follow enqueue error: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+}

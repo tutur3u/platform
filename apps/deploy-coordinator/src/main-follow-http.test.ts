@@ -1,0 +1,341 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { runMainFollowOperation } from './main-follow-core';
+import {
+  handleMainFollow,
+  resetMainFollowExhaustedForTests,
+} from './main-follow-http';
+import { MemoryMainFollowStore } from './main-follow-store';
+import {
+  MAIN_FOLLOW_DRIVER_WORKFLOW,
+  MAIN_FOLLOW_OIDC_AUDIENCE,
+  REPOSITORY_OWNER_ID,
+  type MainFollowOperation,
+} from './main-follow-types';
+import type { RouterEnv } from './http';
+import { AUDIENCE, githubSigner, REPOSITORY_ID } from './test-support';
+
+const OPERATOR = 'operator-secret-'.repeat(4);
+const SHA1 = '1'.repeat(40);
+const SHA2 = '2'.repeat(40);
+const T0 = Date.now();
+
+let signer: Awaited<ReturnType<typeof githubSigner>>;
+let store: MemoryMainFollowStore;
+let mainFollowEnabled: boolean;
+let enabled: boolean;
+let alarmAt: number | null;
+let stoppedCascadeTargets: string[];
+
+function makeEnv(): RouterEnv {
+  return {
+    enabled,
+    ciEnabled: false,
+    mainFollowEnabled,
+    audience: AUDIENCE,
+    repositoryId: REPOSITORY_ID,
+    operatorToken: OPERATOR,
+    keys: async (kid) => (kid === signer.jwk.kid ? signer.jwk : null),
+    now: () => T0,
+    call: async (name, _context, operation) => {
+      if (operation.op === 'stop') stoppedCascadeTargets.push(name);
+      return { ok: true, value: { stopped: false, lanes: [] } };
+    },
+    ciCall: async () => {
+      throw new Error('unused');
+    },
+    mainFollowCall: async (op: MainFollowOperation) =>
+      runMainFollowOperation(store, (w) => w(), op, T0),
+    mainFollowSchedule: async (at: number | null) => {
+      alarmAt = at;
+    },
+  };
+}
+
+const driverToken = (overrides: Record<string, unknown> = {}) =>
+  signer.sign({
+    aud: MAIN_FOLLOW_OIDC_AUDIENCE,
+    repository: 'tutur3u/platform',
+    repository_id: REPOSITORY_ID,
+    repository_owner_id: REPOSITORY_OWNER_ID,
+    ref: 'refs/heads/main',
+    event_name: 'workflow_run',
+    job_workflow_ref: `tutur3u/platform/.github/workflows/${MAIN_FOLLOW_DRIVER_WORKFLOW}@refs/heads/main`,
+    workflow_ref: `tutur3u/platform/.github/workflows/${MAIN_FOLLOW_DRIVER_WORKFLOW}@refs/heads/main`,
+    ...overrides,
+  });
+
+const req = (
+  path: string,
+  init: { method?: string; token?: string; actor?: string; body?: unknown } = {}
+) =>
+  handleMainFollow(
+    new Request(`https://coordinator.test/v1/main-follow${path}`, {
+      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+      headers: {
+        ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
+        ...(init.actor ? { 'X-Deploy-Actor': init.actor } : {}),
+        'Content-Type': 'application/json',
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    }),
+    makeEnv(),
+    path.replace(/^\//, '').split('/').filter(Boolean)
+  );
+
+beforeAll(async () => {
+  signer = await githubSigner();
+});
+
+beforeEach(() => {
+  store = new MemoryMainFollowStore();
+  mainFollowEnabled = true;
+  enabled = true;
+  alarmAt = null;
+  stoppedCascadeTargets = [];
+  resetMainFollowExhaustedForTests();
+});
+
+describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', () => {
+  it('LOW 2 & H4: authenticates BEFORE checking kill switch so unauthenticated callers cannot probe flag or burn budget', async () => {
+    mainFollowEnabled = false;
+    // Unauthenticated caller gets 401, NOT 503 MAIN_FOLLOW_OFF!
+    const unauth = await req('/enqueue', {
+      method: 'POST',
+      body: {
+        sha: SHA1,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+    });
+    expect(unauth.status).toBe(401);
+
+    // Authenticated driver gets 503 MAIN_FOLLOW_OFF.
+    const authed = await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: {
+        sha: SHA1,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+    });
+    expect(authed.status).toBe(503);
+    expect(await authed.json()).toMatchObject({ error: 'MAIN_FOLLOW_OFF' });
+  });
+
+  it('LOW 1: binds OIDC strictly to dedicated audience, workflow_run/dispatch, refs/heads/main, main-follow-driver.yaml, repo_id and owner_id', async () => {
+    // Wrong audience (default coordinator audience) -> 401
+    const wrongAud = await req('/state', {
+      method: 'GET',
+      token: await driverToken({ aud: AUDIENCE }),
+    });
+    expect(wrongAud.status).toBe(401);
+
+    // Wrong owner_id -> 403
+    const wrongOwner = await req('/state', {
+      method: 'GET',
+      token: await driverToken({ repository_owner_id: '999999' }),
+    });
+    expect(wrongOwner.status).toBe(403);
+
+    // Wrong event (pull_request or push) -> 401/403
+    const wrongEvent = await req('/state', {
+      method: 'GET',
+      token: await driverToken({ event_name: 'push' }),
+    });
+    expect(wrongEvent.status).toBe(403);
+
+    // Wrong ref -> 403
+    const wrongRef = await req('/state', {
+      method: 'GET',
+      token: await driverToken({ ref: 'refs/heads/feature' }),
+    });
+    expect(wrongRef.status).toBe(403);
+
+    // Wrong workflow -> 403
+    const wrongWf = await req('/state', {
+      method: 'GET',
+      token: await driverToken({
+        job_workflow_ref:
+          'tutur3u/platform/.github/workflows/other.yaml@refs/heads/main',
+      }),
+    });
+    expect(wrongWf.status).toBe(403);
+
+    // Valid Job 1 token can read /state and POST /enqueue, but CANNOT /claim without environment=release-tagger!
+    const job1Token = await driverToken();
+    expect(
+      (await req('/state', { method: 'GET', token: job1Token })).status
+    ).toBe(200);
+    const forbiddenClaim = await req('/claim', {
+      method: 'POST',
+      token: job1Token,
+      body: { maxCount: 2 },
+    });
+    expect(forbiddenClaim.status).toBe(403);
+  });
+
+  it('H3 & M3: full PULL cycle (enqueue -> release-tagger claim -> verify-stop -> confirm -> report) and optional cascade stop', async () => {
+    const job1 = await driverToken();
+    const job2 = await driverToken({ environment: 'release-tagger' });
+
+    const enq = await req('/enqueue', {
+      method: 'POST',
+      token: job1,
+      body: {
+        sha: SHA2,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+    });
+    expect(enq.status).toBe(200);
+    expect(alarmAt).not.toBeNull();
+
+    // Job 2 in release-tagger environment claims dispatch with nonce.
+    const claimedRes = await req('/claim', {
+      method: 'POST',
+      token: job2,
+      body: { maxCount: 2 },
+    });
+    expect(claimedRes.status).toBe(200);
+    const claimed = (await claimedRes.json()) as {
+      decision: string;
+      claimed: Array<{
+        app: string;
+        sha: string;
+        dispatchId: string;
+        nonce: string;
+        stopRevision: number;
+        observedCurrentSha: string | null;
+      }>;
+    };
+    expect(claimed.decision).toBe('claimed');
+    expect(claimed.claimed[0]).toMatchObject({
+      app: 'calendar',
+      sha: SHA2,
+      observedCurrentSha: null,
+    });
+    expect('workflow' in claimed.claimed[0]!).toBe(false);
+    expect('inputs' in claimed.claimed[0]!).toBe(false);
+
+    // verify-stop allows before stop.
+    const okVerify = await req('/verify-stop', {
+      method: 'POST',
+      token: job2,
+      body: {
+        app: 'calendar',
+        dispatchId: claimed.claimed[0]!.dispatchId,
+        stopRevision: claimed.claimed[0]!.stopRevision,
+      },
+    });
+    expect(await okVerify.json()).toMatchObject({ allowed: true });
+
+    // Confirm dispatch with runId.
+    const conf = await req('/confirm', {
+      method: 'POST',
+      token: job2,
+      body: {
+        app: 'calendar',
+        dispatchId: claimed.claimed[0]!.dispatchId,
+        runId: 9001,
+      },
+    });
+    expect(conf.status).toBe(200);
+
+    // Operator stop with cascadeApps=true stops main-follow AND managed app DOs.
+    const stopRes = await req('/stop', {
+      method: 'POST',
+      token: OPERATOR,
+      actor: 'op-1',
+      body: { reason: 'emergency', cascadeApps: true },
+    });
+    expect(stopRes.status).toBe(200);
+    expect(alarmAt).toBeNull();
+    expect(stoppedCascadeTargets).toContain('calendar:production');
+    expect(stoppedCascadeTargets).toContain('tasks:production');
+  });
+
+  it('N10 + N3 + N2: rejects operator token on claim/verify-stop/confirm/fail (OIDC release-tagger ONLY), accepts schedule OIDC on /state with hasDueWork', async () => {
+    // N10: Operator token MUST be rejected on all four tagger routes!
+    for (const [path, body] of [
+      ['/claim', { maxCount: 1 }],
+      [
+        '/verify-stop',
+        {
+          app: 'calendar',
+          dispatchId: `calendar:${SHA1}:1:abcdef123456`,
+          stopRevision: 0,
+        },
+      ],
+      [
+        '/confirm',
+        {
+          app: 'calendar',
+          dispatchId: `calendar:${SHA1}:1:abcdef123456`,
+          runId: 123,
+        },
+      ],
+      [
+        '/fail',
+        {
+          app: 'calendar',
+          dispatchId: `calendar:${SHA1}:1:abcdef123456`,
+          reason: 'TEST',
+          ambiguous: false,
+          rateLimited: false,
+          authFailure: false,
+        },
+      ],
+    ] as const) {
+      const res = await req(path, {
+        method: 'POST',
+        token: OPERATOR,
+        actor: 'op-1',
+        body,
+      });
+      expect(res.status, `${path} must reject operator token`).toBe(401);
+    }
+
+    // N3: schedule OIDC token on refs/heads/main is accepted on GET /state and reports hasDueWork=false when idle
+    const scheduleToken = await driverToken({ event_name: 'schedule' });
+    const idleState = await req('/state', {
+      method: 'GET',
+      token: scheduleToken,
+    });
+    expect(idleState.status).toBe(200);
+    expect(await idleState.json()).toMatchObject({ hasDueWork: false });
+
+    // After enqueueing work, GET /state reports hasDueWork=true!
+    await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: {
+        sha: SHA1,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+    });
+    const busyState = await req('/state', {
+      method: 'GET',
+      token: scheduleToken,
+    });
+    expect(busyState.status).toBe(200);
+    expect(await busyState.json()).toMatchObject({ hasDueWork: true });
+  });
+});
