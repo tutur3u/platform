@@ -82,16 +82,27 @@ export function movesRunner(body) {
 export const routineRename = (body) =>
   ROUTINES.has(body.renameType) ? body.newname : undefined;
 
-// Column references of `node`, each with whether it lies outside subqueries.
-function columns(node, outer = true, found = []) {
-  if (Array.isArray(node)) for (const item of node) columns(item, outer, found);
-  else if (node && typeof node === 'object')
-    for (const [key, value] of Object.entries(node)) {
-      if (key === 'ColumnRef')
-        found.push({ fields: exact(value.fields), outer });
-      else columns(value, outer && key !== 'subselect', found);
-    }
-  return found;
+// True when evaluating `node` reads a column reference for which `own`
+// holds, given whether it lies outside subqueries: in some operand of most
+// expressions, but in every branch of an OR, wherever the OR appears. Under
+// NOT, an AND is such an OR (`negated`).
+function reads(node, own, outer = true, negated = false) {
+  if (Array.isArray(node))
+    return node.some((item) => reads(item, own, outer, negated));
+  if (!node || typeof node !== 'object') return false;
+  if (node.ColumnRef)
+    return own({ fields: exact(node.ColumnRef.fields), outer });
+  const { boolop, args } = node.BoolExpr ?? {};
+  if (boolop === 'NOT_EXPR') return reads(args, own, outer, !negated);
+  if (boolop === (negated ? 'AND_EXPR' : 'OR_EXPR'))
+    return args.every((arg) => reads(arg, own, outer, negated));
+  if (boolop) return args.some((arg) => reads(arg, own, outer, negated));
+  // A query nests as a SubLink's subselect or as a tagged SelectStmt, such
+  // as the query of JSON_ARRAY(SELECT ...). Other expressions keep no
+  // polarity.
+  return Object.entries(node).some(([key, value]) =>
+    reads(value, own, outer && key !== 'subselect' && key !== 'SelectStmt')
+  );
 }
 
 // FROM items whose range name PostgreSQL derives from their content.
@@ -119,8 +130,7 @@ function rangeNames(node, found = new Set()) {
 }
 
 // True when a DELETE's condition reads a column of the table it deletes
-// from in each OR branch, and in one conjunct of each AND, or the condition
-// is the literal false. A branch that reads none keeps every row or none,
+// from (see reads), or the condition is the literal false. A branch that reads none keeps every row or none,
 // and DELETE then empties the table as TRUNCATE does. Outside subqueries a
 // column counts when qualified by the table's name, or unqualified when no
 // USING list brings other columns into scope. Inside one it counts when
@@ -143,13 +153,7 @@ export function filtersRows(body, variables = new Set()) {
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  const reads = (node) => {
-    const { boolop, args } = node.BoolExpr ?? {};
-    if (boolop === 'OR_EXPR') return args.every(reads);
-    if (boolop === 'AND_EXPR') return args.some(reads);
-    return columns(node).some(own);
-  };
-  return reads(where);
+  return reads(where, own);
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action

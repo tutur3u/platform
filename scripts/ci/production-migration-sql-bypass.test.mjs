@@ -529,6 +529,62 @@ for (const sql of [
   });
 }
 
+// PostgreSQL folds only ASCII letters of unquoted names and keeps 63 bytes
+// of every name.
+const aliasDelete = (name, ref = name) =>
+  `DO $$\nDECLARE\n  r record := ROW(1);\n  ${name} ALIAS FOR r;\nBEGIN\n  DELETE FROM public.users AS ${ref} WHERE ${ref}.f1 = 1;\nEND $$;`;
+const long = `${'a'.repeat(63)}1`;
+
+for (const [sql, expected] of [
+  [
+    'DELETE FROM public.users WHERE JSON_ARRAY(SELECT x FROM (VALUES (1)) t(x)) IS NOT NULL;',
+    /delete-all/u,
+  ],
+  [
+    'DELETE FROM public.users USING (SELECT 1 AS y) u WHERE JSON_ARRAY(SELECT users.x FROM (VALUES (1)) users(x)) IS NOT NULL;',
+    /delete-all/u,
+  ],
+  [aliasDelete(long), /delete-all/u],
+  [aliasDelete(`"${long}"`), /delete-all/u],
+  [aliasDelete('é'.repeat(32)), /delete-all/u],
+  [aliasDelete('É'), /delete-all/u],
+  [aliasDelete('Users', 'users'), /delete-all/u],
+  ['SET search_path = DEFAULT;', /runner schema/u],
+  ['RESET search_path;', /runner schema/u],
+  ['ALTER FUNCTION public.f() RESET search_path;', /runner schema/u],
+  ['RESET ALL;', /RESET ALL/u],
+  ['ALTER ROLE ALL RESET ALL;', /RESET ALL/u],
+  ['DELETE FROM public.users WHERE (true OR id = 1)::bool;', /delete-all/u],
+  ['DELETE FROM public.users WHERE (true OR id = 1) IS TRUE;', /delete-all/u],
+  ['DELETE FROM public.users WHERE COALESCE(true OR id = 1);', /delete-all/u],
+  [
+    'DELETE FROM public.users WHERE (SELECT true OR users.id = 1);',
+    /delete-all/u,
+  ],
+  ['DELETE FROM public.users WHERE NOT (false AND id = 1);', /delete-all/u],
+]) {
+  test(`refuses: ${sql.slice(0, 90)}`, () => {
+    const found = refusal(sql);
+    assert.ok(
+      found.some((kind) => expected.test(kind)),
+      found.join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  aliasDelete('x_alias', 'u'),
+  'DELETE FROM public.users WHERE id IN (SELECT user_id FROM public.x WHERE x.a OR x.b);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM public.x WHERE x.u = users.id AND (x.a OR x.b));',
+  'DELETE FROM public.users WHERE NOT (id = 1 OR id = 2);',
+  'RESET role;',
+  "CREATE FUNCTION public.f() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;",
+]) {
+  test(`admits: ${sql.slice(0, 90)}`, () => {
+    assert.deepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
 const migration = (name) => `apps/database/supabase/migrations/${name}.sql`;
 
 function pendingRefusals(files) {

@@ -140,12 +140,24 @@ export function withBody(statement, location, source, body) {
   return `${statement.slice(0, found.start)}${dollarQuote(body)}${statement.slice(found.end)}`;
 }
 
+const NAMEDATALEN = 64;
+
+// An identifier token's name as PostgreSQL reads it: unquoted names fold
+// ASCII letters only, and every name keeps at most NAMEDATALEN - 1 bytes,
+// cut at a character boundary. Unicode-escaped names are not read.
 const identifier = (token) => {
   if (token?.tokenName !== 'IDENT' && !(token?.keywordKind > 0))
     return undefined;
-  return token.text.startsWith('"')
-    ? token.text.slice(1, -1).replaceAll('""', '"')
-    : token.text.toLowerCase();
+  const { text } = token;
+  if (/^u&/iu.test(text)) return undefined;
+  const name = text.startsWith('"')
+    ? text.slice(1, -1).replaceAll('""', '"')
+    : text.replace(/[A-Z]+/gu, (letters) => letters.toLowerCase());
+  const bytes = Buffer.from(name, 'utf8');
+  if (bytes.length < NAMEDATALEN) return name;
+  let end = NAMEDATALEN - 1;
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1;
+  return bytes.subarray(0, end).toString('utf8');
 };
 
 // Tokens after which PL/pgSQL can start a block with DECLARE.

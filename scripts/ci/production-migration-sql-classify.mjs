@@ -264,14 +264,18 @@ class Classifier {
         return;
       case 'VariableSetStmt': {
         const values = (body.args ?? []).map((arg) => stringConst(arg) ?? '');
-        if (LEXER_SETTINGS.has(body.name?.toLowerCase()))
+        // RESET ALL restores every setting, the lexer's included.
+        if (body.kind === 'VAR_RESET_ALL')
+          this.add('unknown (RESET ALL)', ctx.line);
+        else if (LEXER_SETTINGS.has(body.name?.toLowerCase()))
           this.add(`unknown (SET ${body.name})`, ctx.line);
         // standard_conforming_strings off would read a backslash as escape.
         else if (values.some((value) => value.includes('\\')))
           this.add('unknown (setting value with a backslash)', ctx.line);
+        // A default or reset search_path is one the guard cannot read.
         else if (
           body.name?.toLowerCase() === 'search_path' &&
-          (body.kind === 'VAR_SET_CURRENT' || runnerPath(values.join(',')))
+          (body.kind !== 'VAR_SET_VALUE' || runnerPath(values.join(',')))
         )
           this.add('unknown (search_path names a runner schema)', ctx.line);
         return;
