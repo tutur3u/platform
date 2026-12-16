@@ -1,7 +1,7 @@
 ---
 title: "Workspace on Start + Void"
-description: "Route groups carved from Web into the native Workspace app, the missing API guard, and the rollback to Vercel."
-updatedAt: "2026-11-22"
+description: "Route groups carved from Web into the native Workspace app, satellite auth, API guards, main-dispatch publication, and Cloudflare Worker rollback."
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
@@ -12,13 +12,15 @@ Next ports, request context, proxy and central API forwarding (see
 [Start bridge](/build/devops/start-bridge) and
 [native Start migration](/build/devops/native-start-migration)).
 
-Qualification stays on the staging Worker name. A dispatch-only job,
-`workspace-cutover-artifact`, seals a route-free production artifact named
-`tuturuuu-workspace` (`workers_dev: false`, `preview_urls: false`, no `routes`).
-`productionPublicationPolicy` in `tuturuuu.ci.ts` admits `workspace` for the
-`frontend` surface only: a route-free upload, no gateway routes, and no Vercel
-publisher. `apps/web` on Vercel keeps serving every live path until a release
-owner attaches a host after smoke. The job does not deploy.
+Qualification runs on both the staging profile and the route-free production
+profile (`tuturuuu-workspace`, `workers_dev: false`,
+`preview_urls: false`, no `routes`). `productionPublicationPolicy` in
+`tuturuuu.ci.ts` admits `workspace` for `frontend` publication through
+`satellite-workers-production.yaml` (main-dispatch with `release=true`,
+`source_sha`, `deploy-coordinator` lease, `cf` CLI version upload, 0% smoke,
+and pinned Worker-version rollback). `apps/web` serves uncarved apex paths via
+the Cloudflare gateway and OpenNext Workers; Vercel is never a serving origin
+or rollback target.
 
 ## Route groups
 
@@ -53,15 +55,27 @@ map (`src/start-bridge/page-modules.bridge.gen.ts`) is regenerated from the
 codemod's `pageModulesModule` template over the route inventory, so each new page
 gets its layout chain.
 
-## API guard and forward origin
+## Satellite actor resolution and API guard
 
-Web's `src/proxy.ts` runs an API cost guard and CSRF guard before an API request.
-Both import server-only modules that break the Start build, so Workspace's copy of
-the proxy does not run them. Every `/api` request the app does not own is
-forwarded to the central Web API, whose proxy runs the guard, so the abuse and
-CSRF checks stay in force for every API call. Do not point `/api` at a
-Workspace-local handler and do not add an `apiOrigin` that bypasses Web until the
-guard is restored in the portable package.
+Workspace resolves its server actor through `apps/workspace/src/lib/workspace.ts`
+(`getSatelliteAppSessionUser('workspace')` in pages/layouts and
+`getSatelliteAppSessionUserFromRequest` in `src/proxy.ts`), honoring the central
+logout fence and threading the verified actor into every `getWorkspace` and
+`getPermissions` call. `apps/workspace/src/components/workspace-wrapper.tsx` is
+an app-local wrapper that resolves workspaces through `getAppWorkspace`.
+`apps/workspace/src/lib/workspace-auth-boundary.test.ts` enforces zero
+`@tuturuuu/utils/user-helper` imports and zero actorless workspace or permission
+lookups across `apps/workspace/src`.
+
+Workspace owns only `GET /api/build-info` under `/api/*` (public build stamp
+reporting `appName: "workspace"` and the exact commit SHA with
+`Cache-Control: no-store`). `apps/workspace/src/proxy.ts` enforces
+`guardWorkspaceApiCsrf` (`@tuturuuu/auth/csrf`, no `server-only` imports),
+malformed-cookie and suspicious-request blocks, `guardBrowserApiSession`, and
+`guardApiProxyRequest` before forwarding every unowned `/api/*` request to the
+central Web API on Cloudflare, where Web's proxy also enforces the API cost
+guard and CSRF check. Do not point `/api` at a Workspace-local mutation handler
+and do not add an `apiOrigin` that bypasses Web.
 
 That protection holds only while the forward target runs Web's proxy.
 `start-bridge.config.ts` therefore resolves the origin through
@@ -103,10 +117,10 @@ no-forward and generic `500` outcome.
 
 ## CSRF mode and origins
 
-`TTR_CSRF_MODE` (`off` by default, then `report`, then `enforce`) is read by
-Web's proxy guard, `guardWebApiCsrf` in `apps/web/src/lib/security/csrf.ts`.
-Workspace does not read it: Workspace forwards `/api` to Web, so the check runs
-there, and Workspace's own server functions use TanStack Start's CSRF middleware.
+`TTR_CSRF_MODE` (`off` by default, then `report`, then `enforce`) is enforced by
+both `guardWorkspaceApiCsrf` in `apps/workspace/src/lib/security/csrf.ts` and
+Web's `guardWebApiCsrf` in `apps/web/src/lib/security/csrf.ts`. Workspace's own
+server functions also use TanStack Start's CSRF middleware.
 
 The guard accepts a cookie-authenticated mutation when `Sec-Fetch-Site` is
 `same-origin`, or, for a client that sends no Fetch Metadata, when `Origin` is in
@@ -154,14 +168,16 @@ Workspace holds copies of Web files. Re-compare the auth and account files with
   both.
 
 Intentional differences from Web: no roadmap proxy or `/roadmap` public path
-(Web owns the public roadmap), no API cost and CSRF guard in the proxy (see
-above), `lib/datasets/page-access.ts` redirects a `401` to the login, and the
+(Web owns the public roadmap), Workspace resolves actors via
+`getSatelliteAppSessionUser('workspace')` (`apps/workspace/src/lib/workspace.ts`),
+`lib/datasets/page-access.ts` redirects a `401` to the login, and the
 workspace settings page omits the newsletter sending-domain form, which depends
 on Web-only services. Coverage lives in `src/context`, `src/lib/auth`,
-`src/lib/sessions` and `src/lib/external-projects`; run it with
-`bunx vitest run` from `apps/workspace`.
+`src/lib/security`, `src/lib/sessions`, `src/lib/workspace.test.ts`,
+`src/lib/workspace-auth-boundary.test.ts` and `src/lib/external-projects`; run
+it with `bunx vitest run` from `apps/workspace`.
 
-## Hosts and Vercel
+## Hosts and Cloudflare Worker publication
 
 `start-bridge.config.ts` sets `mounts.unknownHost` to `reject`, so only
 `workspace.tuturuuu.com` and the `tuturuuu.com/workspace` mount are served and any
@@ -169,7 +185,9 @@ other host gets the bridge's `404`. Both deployment profiles emit
 `workers_dev: false` and `preview_urls: false`, and neither declares `routes`.
 `VITE_WORKSPACE_NATIVE_PROFILE=production` selects the name `tuturuuu-workspace`
 and `TUTURUUU_NOINDEX=0`; an unset profile keeps
-the staging Worker name and `TUTURUUU_NOINDEX=1`. GitHub Actions publishes the Worker.
+the staging Worker name and `TUTURUUU_NOINDEX=1`. GitHub Actions publishes the
+Worker from `main` through `satellite-workers-production.yaml` using the `cf` CLI
+(`scripts/ci/void-cf-publisher.mjs`).
 
 ## Local verification
 
@@ -209,7 +227,7 @@ build time:
 | `TUTURUUU_BASE_PATH` | optional; inlined as `import.meta.env.VITE_TUTURUUU_BASE_PATH` | unset, so one artifact serves the subdomain root and the `/workspace` mount |
 | `NEXT_PUBLIC_SUPABASE_URL` | client `define` (`process.env`, every `NEXT_PUBLIC_*`) | `PRODUCTION_SUPABASE_URL` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | client `define` | `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` |
-| `NEXT_PUBLIC_APP_URL` | client `define` | `https://workspace.tuturuuu.com` |
+| `NEXT_PUBLIC_APP_URL` | client `define` | `https://tuturuuu.com/workspace` |
 | `NEXT_PUBLIC_WEB_APP_URL` | client `define` | `https://tuturuuu.com` |
 
 `void.config.ts` emits the Worker var `TUTURUUU_NOINDEX` (`0` on the production
@@ -360,24 +378,34 @@ deployment recorded in the runbook.
 
 ## Rollback and cutover
 
-Rollback is a routing change, never a data change. `apps/web` is untouched and
-serves every path on Vercel. Removing the `workspace.tuturuuu.com` route
-returns that host to its previous origin. No database migration or write is
-part of this app.
+Rollback is a Cloudflare Worker version or routing change, never a data change
+and never a Vercel deployment. `apps/web` serves uncarved apex paths through
+`tuturuuu-gateway` and Cloudflare OpenNext Workers.
 
-Before any cutover the release owner records:
+- **Worker version rollback:** assign the captured prior `tuturuuu-workspace`
+  Cloudflare Worker version ID at 100% through `cf` / the coordinator recovery
+  path.
+- **Gateway mount rollback:** remove `/workspace,/workspace/*` and
+  `MOUNT_WORKSPACE` from `apps/gateway/wrangler.jsonc` and deploy the gateway
+  Worker.
+- **Legacy subdomain rollback:** remove `workspace` from
+  `SUBDOMAIN_REDIRECT_APPS` on `tuturuuu-apex-redirect` (or reattach
+  `workspace.tuturuuu.com` to `tuturuuu-workspace`) to restore direct subdomain
+  serving.
 
-1. The exact accepted `main` SHA (it contains `#7981`), the green required
-   workflows for that SHA, and the `workspace-cutover-<sha>` artifact from the
-   dispatch of `workspace-cutover-artifact`.
-2. The immutable prior Vercel deployment ID and URL for the Web project.
-   Capturing it is a provider read and belongs to the release owner, not to
-   this change.
+Before any cutover or promotion, record:
+
+1. The exact accepted `main` SHA, its green required workflows, and the sealed
+   `workspace-native-<sha>-production` artifact.
+2. The captured serving `tuturuuu-workspace` deployment ID, version ID, and
+   `workspace.tuturuuu.com` hostname attachment.
 3. The secret and variable names in Required Worker environment, with
-   `INTERNAL_WEB_API_ORIGIN` and `TUTURUUU_WEB_API_HOSTS` unset, and
-   `TTR_CSRF_MODE` left off `enforce` until Web ships `csrf.ts`.
-4. The gateway allowlist above, so deleting `workspace.tuturuuu.com` is ready
-   before the flip.
-5. A post-deploy watch with immediate rollback on any `5xx` or login regression.
+   `INTERNAL_WEB_API_ORIGIN` and `TUTURUUU_WEB_API_HOSTS` unset.
+4. Signed-in QA verification on `https://tuturuuu.com/workspace` with a `ttr`
+   QA account before moving `workspace.tuturuuu.com` from a `307` canary to
+   `301` (GET/HEAD navigations only, path and query preserved, machine paths
+   passthrough).
+5. A 30–60 minute post-deploy watch with immediate rollback on any `5xx` or
+   login regression.
 
 DNS, zone and routing changes need release-authority approval.

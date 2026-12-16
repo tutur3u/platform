@@ -294,12 +294,18 @@ export const productionPublicationPolicy = {
       'Apps native cutover with route-free upload, private smoke and Vercel alias rollback',
     surfaces: ['frontend'],
   },
-  // Admission opens the route-free upload only; a release owner attaches the
-  // host after smoke.
+  // Hosted satellite publisher: exact-SHA main dispatch with smoke and pinned
+  // Worker-version rollback.
   workspace: {
     state: 'admitted',
     reason:
-      'Workspace native Start route-free upload with smoke and no gateway routes; host attach only after smoke',
+      'Workspace native Start upload with smoke and pinned Worker-version rollback',
+    surfaces: ['frontend'],
+  },
+  marketing: {
+    state: 'admitted',
+    reason:
+      'Marketing native Start upload with smoke and pinned Worker-version rollback',
     surfaces: ['frontend'],
   },
   // Admission opens the manual route-free upload of the sealed artifact; a
@@ -569,9 +575,15 @@ export const productionPublicationExemptions = {
     source: 'none',
   },
   workspace: {
-    reason: 'Admitted for a manual route-free upload; no automatic publisher',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
-    approvedOn: '2026-11-25',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  marketing: {
+    reason: 'Hosted manual publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
     source: 'none',
   },
   shortener: {

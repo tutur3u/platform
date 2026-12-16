@@ -195,7 +195,7 @@ Measured on `main` at `cba0acd150` (2026-12-03). The columns are:
 | storefront | Next+bridge | manual slice | prepared (`/storefront`) | prepared | 24 / 5.5k | apex batch |
 | ai | Next+bridge | manual slice | prepared | prepared | 47 / 20k | exact-head CI |
 | inventory, pay | Next+bridge | admitted, manual publisher | prepared | prepared | 178 / 88k | path-scoped cookies |
-| workspace | Next+bridge | admitted, route-free | prepared | prepared | 54 / 123k | `user-helper` imports, API guard |
+| workspace | Start | admitted (satellite publisher) | prepared | prepared | 54 / 123k | apex mount cutover |
 | hive | Next+bridge | manual slice | prepared | prepared | 45 / 17k | Worlds consolidation |
 | track, mind | Next+bridge | excluded (dedicated owner) | prepared | prepared | 60 / 50k | owner handoff |
 | rewise | Next+bridge | manual slice | none (renamed to Mira) | prepared | 22 / 10k | Mira redirect only |
@@ -204,7 +204,7 @@ Measured on `main` at `cba0acd150` (2026-12-03). The columns are:
 | mastermind | Start | admitted behind Access | none | n/a | 0 / 21k | keeps its own host |
 | whiteboards, wiki, docs-app, sheets, slides | Start, Next+bridge | held (wave-1/2) | registry only | none | 43 / 16k | separate delivery lanes |
 | worlds | Start | excluded (signer rollout) | pending Web mount | n/a | 0 / 16k | coordination signer |
-| marketing | Next+bridge | manual slice | apex page groups | n/a | 50 / 28k | gateway marketing groups |
+| marketing | Start | admitted (satellite publisher) | apex page groups | n/a | 50 / 28k | gateway marketing groups |
 | web | Next on OpenNext/vinext + Start candidate | Web production | apex host | n/a | 1,389 / 775k | 12 of 1,005 routes native |
 
 Native services (API, gateway, cron control, coordination, ops hub, realtime

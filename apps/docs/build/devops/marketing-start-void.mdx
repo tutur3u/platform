@@ -1,13 +1,12 @@
 ---
 title: "Marketing on Start + Void"
-description: "Native Marketing runtime, emitted-Worker qualification, route ownership, and the cutover and rollback runbook."
-updatedAt: "2026-11-18"
+description: "Native Marketing runtime, emitted-Worker qualification, route ownership, main-dispatch publication, and Cloudflare Worker rollback."
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
-Marketing (`apps/marketing`) is part of the TTR D74 Cloudflare migration, moving
-public marketing and legal pages from Vercel to native Cloudflare Workers powered
-by TanStack Start, Vite+, and Void SDK.
+Marketing (`apps/marketing`) serves public marketing and legal pages on a native
+Cloudflare Worker powered by TanStack Start, Vite+, and Void SDK.
 
 Its request context, Next.js shims (`next/headers`, `next/navigation`,
 `next-intl/server`), Vite preset, and response policies come from
@@ -86,10 +85,11 @@ verified against workerd during CI qualification.
 | **Products & Solutions** | `/products`, `/products/tasks`, `/solutions/education` | `200` |
 | **Trust & Legal** | `/privacy`, `/terms`, `/security`, `/security/bug-bounty`, `/security/policy`, `/legal/dpa`, `/legal/sla`, `/legal/subprocessors`, `/legal/changes` | `200` |
 
-### Pass-through routes (retained in `apps/web` on Vercel)
+### Pass-through routes (retained in `apps/web` on Cloudflare)
 
-The following routes are intentionally **not** ported to the Worker and stay in
-`apps/web` on Vercel as gateway pass-through routes:
+The following routes are intentionally **not** ported to the Marketing Worker
+and stay on `apps/web` (served via `tuturuuu-gateway` and Cloudflare OpenNext
+family Workers) as gateway pass-through routes:
 
 - `/download`
 - `/models`
@@ -97,11 +97,15 @@ The following routes are intentionally **not** ported to the Worker and stay in
 
 **Rationale:** These surfaces rely directly on the Supabase admin client
 (`createAdminClient`) with `SUPABASE_SECRET_KEY`, and `/download` depends on
-per-request client detection headers. `apps/web` does not provide dedicated public
-APIs for these operations. Injecting service-role credentials into the public
-Cloudflare Worker is forbidden, and adding new backend endpoints would require
-modifying `apps/web` (which is kept strictly untouched during this migration).
-The gateway keeps these paths on the web origin.
+per-request client detection headers. Keeping service-role credentials off the
+public Marketing Worker isolates public pages from database admin credentials.
+The gateway keeps these paths on the Cloudflare Web family Workers.
+
+Marketing owns `GET /api/build-info` (`apps/marketing/src/app/api/build-info/route.ts`),
+returning `appName: "marketing"`, the exact commit SHA, `Cache-Control: no-store`,
+and `X-Robots-Tag: noindex, nofollow, nosnippet`. Probe
+`https://marketing.tuturuuu.com/api/build-info` to verify the serving Worker
+build. Every other `/api/*` path stays on Web.
 
 Through the gateway the Worker sees its own host (`marketing.tuturuuu.com`),
 so it always answers `noindex`. When `TUTURUUU_NOINDEX` is not `"1"` it adds
@@ -112,39 +116,23 @@ Marketing builds that predate the marker send the exact private value unmarked;
 the gateway variable `GATEWAY_MARKETING_LEGACY_ROBOTS="1"` releases that value
 on eligible canonical pages and is removed once the live Worker sends the marker.
 
-### Production Worker build
+### Production Worker build and publication
 
-`void.config.ts` reads `VITE_MARKETING_NATIVE_PROFILE`: unset or `staging`
-builds the `noindex` staging candidate CI qualifies; `production` builds
-`tuturuuu-marketing` with `TUTURUUU_NOINDEX="0"` and refuses a build environment
-that sets `TUTURUUU_NOINDEX=1`. `apps/marketing/production-indexing.test.ts`
-guards both profiles. Public values are inlined into the client bundle at build
-time, so build with production values only (names below; values come from the
-`PRODUCTION_SUPABASE_URL` and `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` repository
-variables and the web app's production `NEXT_PUBLIC_COOKIE_CONSENT_BANNER`):
+`void.config.ts` and `scripts/ci/marketing-native-artifact.py` read
+`VITE_MARKETING_NATIVE_PROFILE`: unset or `staging` builds the `noindex` staging
+candidate; `production` builds the route-free
+`tuturuuu-marketing` artifact with `workers_dev: false`, `preview_urls: false`,
+and `TUTURUUU_NOINDEX="0"`, refusing any build environment that sets
+`TUTURUUU_NOINDEX=1`. `apps/marketing/production-indexing.test.ts` and
+`scripts/ci/marketing-native-artifact.test.py` guard both profiles.
 
-```bash
-cd apps/marketing
-env -u TUTURUUU_NOINDEX \
-  VITE_MARKETING_NATIVE_PROFILE=production \
-  NEXT_PUBLIC_SUPABASE_URL="$PRODUCTION_SUPABASE_URL" \
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="$PRODUCTION_SUPABASE_PUBLISHABLE_KEY" \
-  NEXT_PUBLIC_APP_URL=https://marketing.tuturuuu.com \
-  NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com \
-  NEXT_PUBLIC_MARKETING_APP_URL=https://tuturuuu.com \
-  NEXT_PUBLIC_COOKIE_CONSENT_BANNER="$WEB_COOKIE_CONSENT_BANNER" \
-  bun run build:cloudflare
-# The emitted config (named by .wrangler/deploy/config.json) must say
-# "name": "tuturuuu-marketing" and "TUTURUUU_NOINDEX": "0".
-bunx wrangler deployments list --name tuturuuu-marketing   # record PRIOR_VERSION_ID
-bunx wrangler versions upload --message "marketing: production profile"
-bunx wrangler versions deploy <NEW_VERSION_ID>@100 --name tuturuuu-marketing --yes
-```
-
-`versions upload` and `versions deploy` change neither routes nor custom
-domains. Roll back with
-`bunx wrangler rollback <PRIOR_VERSION_ID> --name tuturuuu-marketing`. Purge
-the public marketing paths afterwards, as described above.
+Production releases publish from `main` via `satellite-workers-production.yaml`
+(`app=marketing`, `release=true`, `source_sha=<exact main SHA>`), using the
+`satellite-marketing-production` environment, a `deploy-coordinator` lease, and
+`scripts/ci/void-cf-publisher.mjs` (`cf` CLI) with 0% smoke, strict binding
+verification, and a recorded prior Cloudflare Worker version ID for one-step
+rollback. Purge `/`, `/vi`, and public marketing paths from edge cache after a
+release when headers or assets change.
 
 ## Build and local verification
 
@@ -174,11 +162,12 @@ bun run type-check:cloudflare
 
 ### Prerequisites
 
-1. **Vercel deployment ID:** The prior Vercel deployment ID is **not** recorded in
-   the repository. Rex must capture and record the active immutable Vercel
-   deployment ID and domain configuration before the first group is enabled.
-2. **Untouched origin:** `apps/web` remains deployed and functional on Vercel; no
-   destructive changes or deletions are performed on the Vercel origin.
+1. **Prior Cloudflare Worker version:** Capture and record the serving
+   `tuturuuu-marketing` deployment ID and version ID before any promotion (the
+   satellite publisher records both automatically in its receipt).
+2. **Cloudflare Web fallback:** `apps/web` serves on Cloudflare through
+   `tuturuuu-gateway` and OpenNext family Workers; Vercel is never a serving
+   origin or rollback target.
 
 ### Traffic cutover
 
@@ -222,10 +211,12 @@ All status codes must return `200`, and `x-tuturuuu-runtime` must equal `native`
 
 ### Rollback procedure
 
-- **Mechanism:** remove the group's name from `GATEWAY_MARKETING_GROUPS` and
-  redeploy the gateway variables. Clearing the variable returns every group to
-  the web origin.
-- **Behavior:** `apps/web` on Vercel stays deployed and untouched, so the
-  removed group is served by it again without a code rebuild. Cached pages from
-  the marketing origin are keyed separately and expire within one stale period.
+- **Worker version rollback:** assign the captured prior `tuturuuu-marketing`
+  Cloudflare Worker version ID at 100% without changing routes or DNS.
+- **Gateway group rollback:** remove a group's name from
+  `GATEWAY_MARKETING_GROUPS` in `apps/gateway/wrangler.jsonc` and redeploy the
+  gateway Worker. Clearing the variable returns every group to the Cloudflare
+  Web family Workers (`apps/web` OpenNext) without a code rebuild. Cached pages
+  from the marketing origin are keyed separately and expire within one stale
+  period.
 - **Assets:** `/assets/*` follows `MARKETING_ORIGIN`, not a group name.

@@ -118,6 +118,16 @@ export const PRODUCTION_FLEET = {
     site('tuturuuu.com/sheets'),
     'sheets-cloudflare.yaml'
   ),
+  workspace: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('workspace.tuturuuu.com'),
+    'workspace-cloudflare.yaml'
+  ),
+  marketing: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('marketing.tuturuuu.com'),
+    'marketing-cloudflare.yaml'
+  ),
   research: researchFleetEntry(),
 
   admin: manual('S1', S1),
@@ -177,8 +187,6 @@ export const PRODUCTION_FLEET = {
   hive: manual('S6', S6),
   playground: manual('S6', S6),
   external: manual('S6', S6),
-  workspace: manual('S6', S6),
-  marketing: manual('S6', S6),
   'abuse-guard': manual('S6', S6),
   'mastermind-store': manual('S6', S6),
   'chat-realtime': manual('S6', S6),

@@ -41,6 +41,7 @@ const protectedSurfaces = {
   'docs-app': ['frontend'],
   slides: ['frontend'],
   sheets: ['frontend'],
+  marketing: ['frontend'],
 } as const;
 
 type ProtectedApp = keyof typeof protectedSurfaces;
