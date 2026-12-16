@@ -149,9 +149,9 @@ test('LOW 1 & LOW 3: requests dedicated tuturuuu-main-follow OIDC audience and e
         : { workflow_runs: [makeRun(SHA_C)] },
     git: () => `${SHA_C}\n`,
     fetch: async (url) => {
-      const u = String(url);
-      if (u.startsWith('https://oidc.test')) {
-        requestedAud = new URL(u).searchParams.get('audience') ?? '';
+      const parsed = new URL(String(url));
+      if (parsed.origin === 'https://oidc.test') {
+        requestedAud = parsed.searchParams.get('audience') ?? '';
         return Response.json({ value: 'jwt-token' }, { status: 200 });
       }
       postCount += 1;
@@ -220,12 +220,12 @@ test('N3: schedule fast-exit makes a single OIDC GET /state and returns due=fals
       ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'oidc-bearer',
     },
     fetch: async (url) => {
-      const u = String(url);
-      if (u.startsWith('https://oidc.test')) {
+      const parsed = new URL(String(url));
+      if (parsed.origin === 'https://oidc.test') {
         return Response.json({ value: 'jwt-token' }, { status: 200 });
       }
       stateCalls += 1;
-      assert.ok(u.endsWith('/v1/main-follow/state'));
+      assert.ok(parsed.pathname.endsWith('/v1/main-follow/state'));
       return Response.json({ hasDueWork: false, meta: { stopped: false } });
     },
     log: () => {},
