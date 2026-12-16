@@ -26,6 +26,16 @@ on:
       - 'tuturuuu.ci.ts'
   workflow_dispatch:
     inputs:
+      release:
+        description: 'Publish from the protected main tip (production environments allow only main)'
+        required: false
+        default: false
+        type: boolean
+      source_sha:
+        description: 'Full main SHA to release (release=true); must be the dispatch SHA and the current main head'
+        required: false
+        default: ''
+        type: string
       family:
         description: 'Enabled family id to build and deploy; empty builds every enabled family'
         required: false
@@ -64,10 +74,42 @@ jobs:
       deployments: read
     with:
       workflow_name: web-opennext.yaml
+  # A main release publishes only the reviewed main tip named in source_sha,
+  # and only when the checks covering apps/web and apps/gateway passed for it.
+  release-admission:
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && inputs['api-identity-seal-sha'] == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.22.0
+      - name: Admit the exact main dispatch, Web and gateway checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          requireAppReleaseCi({ appDir: 'apps/web', source: process.env.SOURCE_SHA });
+          requireAppReleaseCi({ appDir: 'apps/gateway', source: process.env.SOURCE_SHA });
+          JS
   plan:
-    needs: check-ci
+    needs: [check-ci, release-admission]
     if: >-
-      needs.check-ci.outputs.should_run == 'true' && github.ref == 'refs/heads/production' &&
+      !cancelled() && needs.check-ci.result == 'success' &&
+      needs.check-ci.outputs.should_run == 'true' &&
+      ((github.ref == 'refs/heads/production' && inputs.release != true) ||
+      ((github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && needs.release-admission.result == 'success')) &&
       inputs['api-identity-seal-sha'] == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -201,7 +243,7 @@ jobs:
           retention-days: 14
   family:
     needs: plan
-    if: github.ref == 'refs/heads/production' && needs.plan.outputs.families != '[]'
+    if: ${{ !cancelled() && needs.plan.result == 'success' && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && needs.plan.outputs.families != '[]' }}
     name: family (${{ matrix.family }})
     runs-on: ubuntu-latest
     timeout-minutes: 115
@@ -305,6 +347,9 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: web-${{ matrix.family }}
           environment: production
+      - name: Verify the release still belongs to the authorized ref
+        if: steps.coordinator.outputs.publish != 'false' && inputs.release == true
+        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -353,7 +398,7 @@ jobs:
     needs: [plan, family]
     # Runs after every family deploy succeeded, or when no family was built.
     if: >-
-      always() && github.ref == 'refs/heads/production' &&
+      !cancelled() && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) &&
       needs.plan.result == 'success' &&
       (needs.family.result == 'success' || needs.family.result == 'skipped') &&
       (github.event_name != 'workflow_dispatch' || inputs.gateway)
@@ -456,6 +501,9 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: gateway
           environment: production
+      - name: Verify the release still belongs to the authorized ref
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
+        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -485,6 +533,9 @@ jobs:
       # CI uploads and moves gateway traffic only when GATEWAY_CF_VERSION_UPLOAD_LIVE
       # is set. An upload that is never served would become the Worker's latest
       # version and block or ride along with later secret writes.
+      - name: Verify the release still belongs to the authorized ref before traffic moves
+        if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
+        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator

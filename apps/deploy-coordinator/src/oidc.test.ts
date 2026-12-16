@@ -306,6 +306,60 @@ describe('environment authorization', () => {
   });
 });
 
+it('admits Mastermind and Web OpenNext main releases only in their environment', async () => {
+  for (const [id, file, environment] of [
+    ['mastermind', 'mastermind-cloudflare.yaml', 'mastermind-production'],
+    ['gateway', 'web-opennext.yaml', 'colab-production'],
+    ['web-public-docs', 'web-opennext.yaml', 'colab-production'],
+  ] as const) {
+    const project = findProject(id);
+    if (!project) throw new Error(`missing project ${id}`);
+    const workflow = `tutur3u/platform/.github/workflows/${file}@refs/heads/main`;
+    const result = await verify(
+      await signer.sign({
+        ref: 'refs/heads/main',
+        job_workflow_ref: workflow,
+        workflow_ref: workflow,
+        event_name: 'workflow_dispatch',
+        environment,
+      })
+    );
+    if (!result.ok) throw new Error(result.reason);
+    const { claims } = result;
+    expect(
+      authorizeForEnvironment(claims, project, 'production'),
+      id
+    ).toBeNull();
+    expect(
+      authorizeForEnvironment(
+        { ...claims, environment: 'tasks-production' },
+        project,
+        'production'
+      ),
+      id
+    ).toBe('BAD_WORKFLOW');
+    expect(
+      authorizeForEnvironment(
+        { ...claims, environment: undefined },
+        project,
+        'production'
+      ),
+      id
+    ).toBe('BAD_WORKFLOW');
+    expect(
+      authorizeForEnvironment(
+        { ...claims, event_name: 'push' },
+        project,
+        'production'
+      ),
+      id
+    ).toBe('BAD_REF');
+    expect(authorizeForEnvironment(claims, project, 'staging'), id).toBe(
+      'BAD_WORKFLOW'
+    );
+  }
+});
+
 it('binds the satellite lease to the dispatch and app environment', async () => {
   const workflow =
     'tutur3u/platform/.github/workflows/satellite-workers-production.yaml@refs/heads/production';

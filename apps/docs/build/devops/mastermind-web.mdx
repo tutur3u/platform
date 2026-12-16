@@ -512,13 +512,17 @@ Coverage: `packages/offline/src/worker/create-offline-worker.strict.test.ts`,
 
 `productionPublicationPolicy.mastermind` admits the `tuturuuu-mastermind`
 Worker for `mastermind.tuturuuu.com` only; `workers_dev` and preview URLs
-stay off and the source declares no routes. A production sync that touches
-the app (or the shared fleet contract) calls `mastermind-cloudflare.yaml` on
-the `production` ref:
+stay off and the source declares no routes. The `mastermind-production`
+environment allows only `main`, so a release is a main dispatch of the
+protected tip:
+`gh workflow run mastermind-cloudflare.yaml --ref main -f release=true -f source_sha=<main tip>`.
+It runs only while the deployment coordinator is in `enforce`:
 
 1. `artifact` builds once, seals the archive and runs the emitted-Worker
    acceptance for that exact commit.
-2. `production-policy` evaluates the publication policy; deleting or
+2. `production-policy` requires `source_sha` to equal the dispatch SHA and
+   the current `main` head, requires passing checks for the app's inputs
+   (`requireAppReleaseCi`) and evaluates the publication policy; deleting or
    holding the entry stops every later write.
 3. `deploy` (GitHub environment `mastermind-production`, secret
    `MASTERMIND_CLOUDFLARE_API_TOKEN`) restores and re-verifies the sealed
@@ -526,7 +530,8 @@ the `production` ref:
    Worker secret names `MASTERMIND_OWNER_EMAIL`, `OWNER_IDS` and
    `TUTURUUU_APP_COORDINATION_SECRET`.
    Holding the deploy slot, it publishes only when the run's commit is still
-   the `production` head, so a rerun of an older run publishes nothing. It
+   the head of the release ref (`RELEASE_REF`, `main` for a release), so a
+   rerun of an older run publishes nothing. It
    captures the serving version, uploads the new one, records its id, checks
    the head again, and moves traffic only while the captured version still
    serves; a run overtaken during upload leaves its version without traffic. The first
@@ -543,10 +548,9 @@ the `production` ref:
    recorded only for an existing, configured Worker whose host check passed;
    the owner's signed-in acceptance on the live host stays a manual gate.
 
-The planner calls the workflow (`deploy-mastermind-cloudflare`) when a
-production sync changes its inputs, and looks up its marker like the other
-Cloudflare targets. Until the first marker exists, release explicitly with
-`gh workflow run mastermind-cloudflare.yaml --ref production`.
+The planner calls the workflow (`deploy-mastermind-cloudflare`) on the
+`production` ref when a production sync changes its inputs; the environment
+refuses that deploy job.
 
 Traffic changes are serialized by the deploy concurrency group, and each
 assignment re-reads the serving version first (`--expect-current`). Run a

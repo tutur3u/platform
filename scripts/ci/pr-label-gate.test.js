@@ -35,6 +35,7 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // Test gains workflow_dispatch so a release candidate can dispatch it.
 // CodeQL starts on every protected push. Its PR path filter is independent;
 // the nightly security-checks.yaml schedule is the complete scan.
+// Mastermind gains release/source_sha dispatch inputs for main releases.
 const PROTECTED_TRIGGERS = {
   'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
   'rewise-cloudflare.yaml': 'dcf35ec256ec440b',
@@ -82,7 +83,7 @@ const PROTECTED_TRIGGERS = {
   'mail-calendar-tasks-builds.yaml': 'bce0b212329cf7d9',
   'mail-cloudflare.yaml': 'dd965acde3d1fd0a',
   'mail-profile-runtime-contract.yaml': '44136fa355b3678a',
-  'mastermind-cloudflare.yaml': 'd1f8275025d3586a',
+  'mastermind-cloudflare.yaml': '5680e0636bd7785d',
   'meet-cloudflare.yaml': '8d6bfc721f550ffa',
   'mobile-build-android.yaml': 'ef27f9c72cee2485',
   'mobile-build-ios.yaml': '1223a8396111881f',

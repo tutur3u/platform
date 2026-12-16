@@ -6,13 +6,25 @@ name: Cloudflare Web Production Marker
 # database migrations. See apps/docs/build/devops/web-vinext-families.mdx.
 on:
   workflow_call:
+  # Production environments allow only main: a main dispatch proves the
+  # serving Workers match its own commit. Only the production planner records
+  # the marker; a direct dispatch on production never runs.
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact main SHA that production Web should serve (must equal the dispatch SHA)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   Verify-Production:
-    if: github.ref == 'refs/heads/production'
+    if: >-
+      github.repository == 'tutur3u/platform' && (
+      (github.ref == 'refs/heads/production' && !endsWith(github.workflow_ref, '/.github/workflows/web-cloudflare-production.yaml@refs/heads/production')) ||
+      (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     timeout-minutes: 50
     # Holds the Web Cloudflare token; this job only reads with it.
@@ -21,6 +33,12 @@ jobs:
       contents: read
       deployments: write
     steps:
+      - name: Require the requested main SHA
+        if: github.ref == 'refs/heads/main'
+        env:
+          REQUESTED_SHA: ${{ inputs.sha }}
+        run: test "$REQUESTED_SHA" = "$GITHUB_SHA"
+
       - name: Check out production revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +67,7 @@ jobs:
         run: node scripts/ci/verify-cloudflare-web-production.mjs
 
       - name: Record successful Cloudflare Web deployment marker
+        if: github.ref == 'refs/heads/production'
         env:
           DEPLOYMENT_MARKER_ENVIRONMENT: cloudflare-production-web
           DEPLOYMENT_MARKER_REF_NAME: production

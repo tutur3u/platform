@@ -151,8 +151,13 @@ const worker = (id: string, workflow: WorkflowRule): ProjectEntry => ({
   workflows: { production: [workflow], staging: [], preview: [] },
 });
 
-const controlWorker = (id: string): ProjectEntry => {
-  const workflow = `${id}-cloudflare.yaml`;
+// A production publisher whose GitHub environment allows only main also
+// reports from a main dispatch of the same workflow in that environment.
+const mainDispatchWorker = (
+  id: string,
+  workflow: string,
+  deploymentEnvironment: string
+): ProjectEntry => {
   const project = worker(id, workflow);
   return {
     ...project,
@@ -163,13 +168,16 @@ const controlWorker = (id: string): ProjectEntry => {
         {
           reusable: workflow,
           caller: workflow,
-          deploymentEnvironment: `${id}-production`,
+          deploymentEnvironment,
           allowMainDispatch: true,
         },
       ],
     },
   };
 };
+
+const controlWorker = (id: string): ProjectEntry =>
+  mainDispatchWorker(id, `${id}-cloudflare.yaml`, `${id}-production`);
 
 // Staging is listed only where a workflow publishes it and the token's `sha`
 // is the published commit. `wave1-web-staging.yaml` publishes a dispatched
@@ -228,7 +236,11 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('track'),
   worker('roadmap', SERVING_RULE),
   worker('lms', SERVING_RULE),
-  worker('mastermind', 'mastermind-cloudflare.yaml'),
+  mainDispatchWorker(
+    'mastermind',
+    'mastermind-cloudflare.yaml',
+    'mastermind-production'
+  ),
   worker('colab', 'colab-cloudflare.yaml'),
   controlWorker('coordination'),
   controlWorker('cron-control'),
@@ -253,8 +265,10 @@ export const PROJECTS: readonly ProjectEntry[] = [
     },
   ]),
   // The tuturuuu.com gateway Worker, published by the Web OpenNext workflow.
-  worker('gateway', 'web-opennext.yaml'),
-  ...WEB_FAMILIES.map((family) => worker(`web-${family}`, 'web-opennext.yaml')),
+  mainDispatchWorker('gateway', 'web-opennext.yaml', 'colab-production'),
+  ...WEB_FAMILIES.map((family) =>
+    mainDispatchWorker(`web-${family}`, 'web-opennext.yaml', 'colab-production')
+  ),
   {
     id: 'discord-modal',
     provider: 'modal',

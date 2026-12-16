@@ -55,12 +55,22 @@ Lettin keep their patched 1.20.6.
 
 ## Deploying
 
-`.github/workflows/web-opennext.yaml` runs on every `production` push that
-touches `apps/web`, `apps/gateway`, `packages` or the lockfile, and on dispatch
-from `production` (one `family`, and whether to deploy the gateway). Both
-deploy jobs run only on `refs/heads/production`, in the `colab-production`
-environment that holds the account deployment token, so the production
-promotion is the human gate. The token is the environment secret
+`.github/workflows/web-opennext.yaml` publishes through the
+`colab-production` environment, which holds the account deployment token and
+allows only `main`. A release is a main dispatch with `release=true` and the
+reviewed tip in `source_sha`, optionally limited to one `family` and with or
+without the gateway:
+`gh workflow run web-opennext.yaml --ref main -f release=true -f source_sha=<main tip> -f family=<id>`.
+`release-admission` requires `source_sha` to equal the dispatch SHA and the
+current `main` head, with passing checks for `apps/web` and `apps/gateway`.
+Each family deploy, the gateway version upload and the gateway traffic move
+check the `main` head again right before their coordinator lease check and
+stop once `main` has moved. A stop before the traffic move leaves the uploaded
+gateway version as the Worker's latest version without traffic; release the
+new `main` tip before any gateway secret write so a served version supersedes
+it. Main releases run only while the deployment coordinator is in `enforce`.
+Runs from `production` pushes and production-ref dispatches reach the same
+jobs, and the environment refuses them. The token is the environment secret
 `WEB_OPENNEXT_CLOUDFLARE_API_TOKEN`, used only by this workflow, with Workers
 Scripts edit on the Tuturuuu account; it creates the family Workers and
 reads and versions `tuturuuu-gateway`:

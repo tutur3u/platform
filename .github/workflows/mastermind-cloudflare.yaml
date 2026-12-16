@@ -2,6 +2,15 @@ name: Mastermind Cloudflare Source
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish Mastermind from the protected main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA
+        type: string
+        default: ''
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
@@ -226,10 +235,11 @@ jobs:
         run: bun run test:runtime
   production-policy:
     needs: affected-gate
-    if: (github.ref == 'refs/heads/production' && !cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && !cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
     outputs:
       allowed: ${{ steps.policy.outputs.allowed }}
@@ -238,9 +248,23 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.release && '0' || '1' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      # Production environments allow only main, so a release is a main
+      # dispatch pinned to the tip with passing checks for the app's inputs.
+      - name: Admit the exact main dispatch and Mastermind checks
+        if: inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          requireAppReleaseCi({ appDir: 'apps/mastermind', source: process.env.SOURCE_SHA });
+          JS
       - id: policy
         run: node scripts/ci/production-publication-policy.ts mastermind-cloudflare.yaml "$GITHUB_STEP_SUMMARY"
   # Publishes the sealed artifact this run built and accepted, for
@@ -248,7 +272,7 @@ jobs:
   # captured serving version is still serving; any later failure restores it.
   deploy:
     needs: [artifact, production-policy]
-    if: (!cancelled() && needs.artifact.result == 'success' && needs.production-policy.result == 'success' && github.ref == 'refs/heads/production' && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.artifact.result == 'success' && needs.production-policy.result == 'success' && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     # Includes up to 5 minutes waiting for the coordinator's lane.
     timeout-minutes: 85
@@ -262,6 +286,8 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.sha }}
       MASTERMIND_SOURCE_SHA: ${{ github.sha }}
+      # The branch whose tip must equal SOURCE_SHA until traffic moves.
+      RELEASE_REF: ${{ inputs.release == true && 'refs/heads/main' || 'refs/heads/production' }}
       CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
       CF_SEND_TELEMETRY: 'false'
       WRANGLER_SEND_METRICS: 'false'
@@ -360,18 +386,18 @@ jobs:
           }
           process.stdout.write("exists=true\n");
           EOF
-      # A rerun keeps its original ref and SHA; only the current production
+      # A rerun keeps its original ref and SHA; only the current release-ref
       # head may publish, checked after this job holds the deploy slot.
-      - name: Admit only the current production head
+      - name: Admit only the current release head
         id: admission
         if: steps.coordinator.outputs.publish != 'false'
         run: |
-          head=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/production | cut -f1)
-          test -n "$head" || { echo 'Cannot read the production head'; exit 1; }
+          head=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)
+          test -n "$head" || { echo "Cannot read the $RELEASE_REF head"; exit 1; }
           if [ "$head" = "$SOURCE_SHA" ]; then
             echo 'superseded=false' >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::$SOURCE_SHA is superseded by production $head; nothing is published"
+            echo "::notice::$SOURCE_SHA is superseded by $RELEASE_REF $head; nothing is published"
             echo 'superseded=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Capture the serving version for rollback
@@ -395,10 +421,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
           EXISTS: ${{ steps.secrets.outputs.exists }}
         run: |
-          # Production can advance while this job captures and uploads; the
+          # The release ref can advance while this job captures and uploads; the
           # head is checked again right before traffic moves.
           still_head() {
-            [ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/production | cut -f1)" = "$SOURCE_SHA" ]
+            [ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)" = "$SOURCE_SHA" ]
           }
           if [ "$EXISTS" = true ]; then
             baseline=$(jq -er .versionId "$RUNNER_TEMP/mastermind-rollback.json")
@@ -408,7 +434,7 @@ jobs:
             # reconciled against the serving version.
             echo "version=$version" >> "$GITHUB_OUTPUT"
             if ! still_head; then
-              echo "::notice::production advanced past $SOURCE_SHA; version $version stays without traffic"
+              echo "::notice::$RELEASE_REF advanced past $SOURCE_SHA; version $version stays without traffic"
               exit 0
             fi
             node scripts/ci/void-cf-publisher.mjs assign --worker tuturuuu-mastermind --version "$version" --expect-current "$baseline" > "$RUNNER_TEMP/mastermind-assign.json"
@@ -417,7 +443,7 @@ jobs:
             # CLI creates it from the identical Build Output.
             node scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/mastermind-cf"
             if ! still_head; then
-              echo "::notice::production advanced past $SOURCE_SHA; nothing is created"
+              echo "::notice::$RELEASE_REF advanced past $SOURCE_SHA; nothing is created"
               exit 0
             fi
             node --input-type=module -e "

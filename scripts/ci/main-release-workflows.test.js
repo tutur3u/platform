@@ -1,0 +1,150 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readWorkflow } = require('./workflow-yaml-test-helper.js');
+
+// Production environments allow only main, so these workflows publish from a
+// main dispatch that the deployment coordinator admits in enforce mode.
+const MAIN_RELEASE =
+  "(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')";
+const PRODUCTION =
+  "(github.ref == 'refs/heads/production' && inputs.release != true)";
+const MAIN_FENCE =
+  'test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"';
+
+test('Web OpenNext admits only a pinned main tip with Web and gateway checks', () => {
+  const workflow = readWorkflow('web-opennext.yaml');
+  assert.equal(workflow.on.workflow_dispatch.inputs.source_sha.type, 'string');
+  const admission = workflow.jobs['release-admission'];
+  assert.equal(
+    admission.if,
+    `${MAIN_RELEASE} && inputs['api-identity-seal-sha'] == ''`
+  );
+  const step = admission.steps.find(({ run }) =>
+    run?.includes('requireMainDispatchPin')
+  );
+  assert.equal(step.env.SOURCE_SHA, '$' + '{{ inputs.source_sha }}');
+  assert.match(
+    step.run,
+    /requireMainDispatchPin\(process\.env, process\.env\.SOURCE_SHA\)/
+  );
+  for (const appDir of ['apps/web', 'apps/gateway']) {
+    assert.ok(
+      step.run.includes(
+        `requireAppReleaseCi({ appDir: '${appDir}', source: process.env.SOURCE_SHA })`
+      ),
+      appDir
+    );
+  }
+
+  const { plan, family, gateway } = workflow.jobs;
+  assert.deepEqual(plan.needs, ['check-ci', 'release-admission']);
+  assert.ok(
+    plan.if.includes(
+      `${MAIN_RELEASE} && needs.release-admission.result == 'success'`
+    )
+  );
+  assert.ok(plan.if.includes("needs.check-ci.result == 'success'"));
+  assert.deepEqual(gateway.needs, ['plan', 'family']);
+  for (const [name, job] of Object.entries({ plan, family, gateway })) {
+    const condition = job.if.replace(/^\$\{\{\s*/, '');
+    assert.ok(condition.startsWith('!cancelled() && '), name);
+    assert.ok(!condition.includes('always()'), name);
+    assert.ok(condition.includes(PRODUCTION), name);
+    assert.ok(condition.includes(MAIN_RELEASE), name);
+    if (name !== 'plan') {
+      assert.ok(condition.includes("needs.plan.result == 'success'"), name);
+    }
+  }
+});
+
+test('every Web OpenNext lease check before a write rechecks the main head', () => {
+  const { family, gateway } = readWorkflow('web-opennext.yaml').jobs;
+  for (const [name, job, expected] of [
+    ['family', family, 1],
+    ['gateway', gateway, 2],
+  ]) {
+    const leases = job.steps
+      .map((step, index) => ({ step, index }))
+      .filter(
+        ({ step }) => step.name === 'Check the deployment coordinator lease'
+      );
+    assert.equal(leases.length, expected, name);
+    for (const { index } of leases) {
+      const fence = job.steps[index - 1];
+      assert.match(
+        fence.name,
+        /^Verify the release still belongs to the authorized ref/
+      );
+      assert.ok(fence.if.endsWith('inputs.release == true'), name);
+      assert.equal(fence.run, MAIN_FENCE);
+    }
+  }
+});
+
+test('Mastermind admits only a pinned main tip and fences on the release ref', () => {
+  const workflow = readWorkflow('mastermind-cloudflare.yaml');
+  const policy = workflow.jobs['production-policy'];
+  const deploy = workflow.jobs.deploy;
+  for (const job of [policy, deploy]) {
+    assert.ok(job.if.includes(MAIN_RELEASE));
+    assert.ok(job.if.includes('!cancelled()'));
+    assert.ok(!job.if.includes('always()'));
+  }
+  const admit = policy.steps.find(
+    ({ name }) => name === 'Admit the exact main dispatch and Mastermind checks'
+  );
+  assert.equal(admit.if, 'inputs.release == true');
+  assert.match(
+    admit.run,
+    /requireMainDispatchPin\(process\.env, process\.env\.SOURCE_SHA\)/
+  );
+  assert.ok(policy.if.includes(`${PRODUCTION} || ${MAIN_RELEASE}`));
+  assert.ok(deploy.if.includes(`${PRODUCTION} || ${MAIN_RELEASE}`));
+  assert.ok(deploy.if.includes("needs.production-policy.result == 'success'"));
+  assert.equal(admit.env.SOURCE_SHA, '$' + '{{ inputs.source_sha }}');
+  assert.ok(
+    admit.run.includes(
+      "requireAppReleaseCi({ appDir: 'apps/mastermind', source: process.env.SOURCE_SHA })"
+    )
+  );
+  assert.equal(
+    deploy.env.RELEASE_REF,
+    '$' +
+      "{{ inputs.release == true && 'refs/heads/main' || 'refs/heads/production' }}"
+  );
+  const scripts = deploy.steps.map(({ run }) => run ?? '').join('\n');
+  assert.ok(!scripts.includes('refs/heads/production'));
+  const position = (name) => {
+    const index = deploy.steps.findIndex((step) => step.name === name);
+    assert.ok(index >= 0, name);
+    return index;
+  };
+  const admitHead = position('Admit only the current release head');
+  assert.ok(admitHead < position('Capture the serving version for rollback'));
+  assert.ok(admitHead < position('Publish the exact artifact'));
+  assert.match(
+    deploy.steps[admitHead].run,
+    /git ls-remote "https:\/\/github\.com\/\$GITHUB_REPOSITORY" "\$RELEASE_REF"/
+  );
+  // Traffic moves and the first create happen only while the release ref
+  // still points at the published commit.
+  const publish = deploy.steps[position('Publish the exact artifact')].run;
+  assert.match(
+    publish,
+    /still_head\(\) \{\n\s+\[ "\$\(git ls-remote "https:\/\/github\.com\/\$GITHUB_REPOSITORY" "\$RELEASE_REF"/
+  );
+  const guarded = (write) =>
+    new RegExp(
+      `if ! still_head; then\\n[^\\n]*\\n\\s+exit 0\\n\\s+fi\\n\\s+${write}`
+    );
+  assert.match(
+    publish,
+    guarded('node scripts/ci/void-cf-publisher\\.mjs assign ')
+  );
+  assert.match(
+    publish,
+    guarded(
+      `node --input-type=module -e "\\n(?:[^\\n]*\\n){0,3}[^\\n]*'deploy', '--prebuilt'`
+    )
+  );
+});

@@ -872,7 +872,17 @@ A client published ahead of that route receives a 404 and shows
 "Access unavailable" for workspace-scoped entries. The planner workflow test
 covers the dependency and keeps independent Worker jobs eligible in parallel.
 
-The job records `cloudflare-production-web` with `GITHUB_TOKEN`, binding the
+The same proof also runs on `main`, where the `colab-production` environment
+allows it. After a hosted publish from `main`, dispatch it for the published
+tip with `gh workflow run web-cloudflare-production.yaml --ref main -f sha=<main tip>`.
+The run fails at its first step when `sha` is not the dispatch SHA. A main run
+proves serving only and records no marker. A direct dispatch on `production`
+does not run.
+
+The planner's production-branch call runs in `colab-production`, which
+allows only `main`, so the environment refuses it and no
+`cloudflare-production-web` marker is recorded; the production migration gate
+stays closed. A recorded `cloudflare-production-web` marker is written with `GITHUB_TOKEN` and binds the
 marker to the exact production SHA and planner attempt. The database workflow
 checks the pinned caller, reusable workflow, verifier and recorder blobs,
 the successful marker step, and the existing successful staging marker.
