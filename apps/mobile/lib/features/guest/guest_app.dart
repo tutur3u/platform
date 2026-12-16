@@ -3,11 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/startup/launch_mode.dart';
 import 'package:mobile/core/startup/stored_session.dart';
-import 'package:mobile/core/theme/appearance/appearance_settings.dart';
 import 'package:mobile/core/theme/appearance/appearance_theme.dart';
 import 'package:mobile/core/ui/ui.dart';
-import 'package:mobile/core/widgets/shadcn_localizations_fallback.dart';
-import 'package:mobile/core/widgets/shadcn_material_bridge.dart';
 import 'package:mobile/features/assistant/local/model_transfer_inspection.dart';
 import 'package:mobile/features/guest/guest_product.dart';
 import 'package:mobile/features/guest/guest_product_page.dart';
@@ -15,7 +12,6 @@ import 'package:mobile/features/guest/guest_sidebar.dart';
 import 'package:mobile/features/guest/guest_store.dart';
 import 'package:mobile/features/guest/products/guest_library.dart';
 import 'package:mobile/l10n/l10n.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 /// Opens the account app when this device keeps a sign-in and offline device
 /// mode otherwise, without asking. The account composition stays unreachable
@@ -73,24 +69,8 @@ class GuestApp extends StatelessWidget {
   static Future<void> _save(LaunchMode mode) => mode.save();
 
   @override
-  Widget build(BuildContext context) => shad.ShadcnApp(
-    debugShowCheckedModeBanner: false,
-    theme: AppearanceTheme.shadTheme(
-      const AppearanceSettings(),
-      Brightness.light,
-    ),
-    darkTheme: AppearanceTheme.shadTheme(
-      const AppearanceSettings(),
-      Brightness.dark,
-    ),
-    localizationsDelegates: const [
-      ...AppLocalizations.localizationsDelegates,
-      AppShadcnLocalizationsDelegate(),
-    ],
-    supportedLocales: AppLocalizations.supportedLocales,
-    builder: ShadcnMaterialBridge.appBuilder,
-    home: _GuestHome(app: this),
-  );
+  Widget build(BuildContext context) =>
+      AppearanceTheme.defaultApp(home: _GuestHome(app: this));
 }
 
 class _GuestHome extends StatefulWidget {

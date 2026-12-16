@@ -12,6 +12,9 @@ import 'package:mobile/core/theme/sorbet/sorbet_theme.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_tokens.dart';
 import 'package:mobile/core/ui/tokens/app_color_tokens.dart';
 import 'package:mobile/core/ui/tokens/app_typography.dart';
+import 'package:mobile/core/widgets/shadcn_localizations_fallback.dart';
+import 'package:mobile/core/widgets/shadcn_material_bridge.dart';
+import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
 /// Derives app-wide shad and Material themes from [AppearanceSettings].
@@ -42,6 +45,21 @@ abstract final class AppearanceTheme {
       !settings.hasAmbientBackground &&
       AppearancePalettes.effectiveAccentId(settings) ==
           AppearanceAccentId.neutral;
+
+  /// An app root at the default appearance with the Material bridge, for
+  /// surfaces that run before account settings load, such as device mode.
+  static Widget defaultApp({required Widget home}) => shad.ShadcnApp(
+    debugShowCheckedModeBanner: false,
+    theme: shadTheme(const AppearanceSettings(), Brightness.light),
+    darkTheme: shadTheme(const AppearanceSettings(), Brightness.dark),
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      AppShadcnLocalizationsDelegate(),
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: ShadcnMaterialBridge.appBuilder,
+    home: home,
+  );
 
   static shad.ThemeData shadTheme(AppearanceSettings settings, Brightness b) {
     final base = b == Brightness.dark
