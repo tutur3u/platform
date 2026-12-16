@@ -272,7 +272,14 @@ Each scheduled GitHub call emits one `roadmap.github.rate_limit` console
 event for Worker tail capture. The event records the expected and observed
 resource bucket, HTTP status, numeric limit, remaining count and reset epoch,
 and the Worker observation time. Missing or invalid fields are null. The
-event omits request URLs, bodies, credentials and unrelated headers.
+event omits request URLs, bodies, credentials and unrelated headers. A walk
+that stops at its page budget or on low quota before it reaches main logs
+`roadmap.refresh.walk_incomplete` and publishes no snapshot.
+
+`apps/roadmap/void.config.ts` declares Workers Logs at full sampling with
+invocation logs off. Observability is a script setting, which a version upload
+does not apply: read it back from the Worker's `script-settings` before relying
+on stored events.
 
 Prepare the switch-off recovery artifact from the hosted, sealed primary
 artifact on a qualified Linux host. Run
@@ -299,10 +306,13 @@ ancestry from the verified production SHA. Missing ancestry is null.
 The release train groups the build artifact's public app observations by SHA.
 Each production marker uses the earliest observed build time and the distinct
 app count. Across refreshes it retains the highest observed app count for each
-SHA. The scheduled refresh does not read Web's build-info: a Worker's `fetch` of
-its own zone skips Workers Routes and reaches the zone origin, which does not
-serve Web. The response records a null production SHA, and recent commits carry
-no live mark, until a service binding supplies that read.
+SHA. The activity walk reads GitHub only, so its record keeps a null production
+SHA and recent commits carry no live mark. The header and the release train take
+Web's commit from the hourly stack probe or the build's probe, whichever is newer
+(`apps/roadmap/src/pulse/pulse-production.ts`). The header shows when it was last
+verified. Neither calls it live when that check is over three hours old or a
+newer probe missed Web. The probe sends a `User-Agent` because Web's API answers
+400 without one.
 
 To stop the job, remove the cron trigger and set `ROADMAP_REFRESH_ENABLED` to
 `false` in the Worker configuration. This also stops snapshot reads and returns
@@ -342,8 +352,8 @@ cards use scoped counts and derive roadmap progress from the curated tracks.
 Commit subjects remain in English in both locales. The release train hides
 environments without observations, and narrow screens use a vertical rail and
 the last 14 days of the heatmap. Until a scheduled snapshot is available, the
-page labels its build-time activity and leaves the active production SHA
-unavailable. The detailed roadmap tabs remain available below Pulse.
+page labels its build-time activity and takes the production commit from the
+build's probe. The detailed roadmap tabs remain available below Pulse.
 
 The Pulse layout renders store listings and WebP galleries from
 `apps/mobile/store/metadata` and `apps/mobile/store/screenshots`. Public

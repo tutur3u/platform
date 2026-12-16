@@ -26,7 +26,8 @@ Build-time observations land in the untracked `packages/roadmap-core/.generated/
 
 ## Page layout and tabs
 
-A compact summary (the live production commit, when the public data was read,
+A compact summary (Web's production commit and when the newer of the hourly and
+build-time stack probes last verified it, when the public data was read,
 labelled Snapshot, Live or Snapshot only for the data on screen, and four
 headline figures) sits above six tabs, the shared `@tuturuuu/ui` Tabs:
 **Overview** (status bar, every track at a glance, coming soon, the latest

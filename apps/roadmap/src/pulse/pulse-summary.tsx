@@ -15,6 +15,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Card } from '@tuturuuu/ui/card';
 import type { ReactNode } from 'react';
 import type { RoadmapSnapshot } from '../roadmap-snapshot';
+import type { ProductionVersion } from './pulse-production';
 
 function Stat({
   label,
@@ -51,6 +52,7 @@ export function PulseSummary({
   lang,
   view,
   snapshot,
+  production,
   sampled,
   now,
 }: {
@@ -58,6 +60,7 @@ export function PulseSummary({
   lang: Lang;
   view: RoadmapView;
   snapshot: RoadmapSnapshot | null;
+  production: ProductionVersion | null;
   sampled: boolean;
   now: number;
 }) {
@@ -75,21 +78,36 @@ export function PulseSummary({
   return (
     <section className="grid gap-5" aria-labelledby="page-title">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-        {snapshot?.productionSha ? (
-          <Badge variant="outline" asChild>
-            <a
-              href={`${REPO_URL}/commit/${snapshot.productionSha}`}
-              className="gap-1.5"
+        {production ? (
+          <>
+            <Badge variant="outline" asChild>
+              <a
+                href={`${REPO_URL}/commit/${production.sha}`}
+                className="gap-1.5"
+              >
+                {production.fresh && (
+                  <span
+                    className="size-2 rounded-full bg-dynamic-green"
+                    aria-hidden="true"
+                  />
+                )}
+                {production.fresh
+                  ? copy.production
+                  : copy.environments.production}
+                <GitCommitHorizontal aria-hidden="true" />
+                <code>{production.sha.slice(0, 7)}</code>
+              </a>
+            </Badge>
+            <time
+              className="text-muted-foreground"
+              dateTime={production.checkedAt}
+              title={formatDate(production.checkedAt, lang, true)}
             >
-              <span
-                className="size-2 rounded-full bg-dynamic-green"
-                aria-hidden="true"
-              />
-              {copy.production}
-              <GitCommitHorizontal aria-hidden="true" />
-              <code>{snapshot.productionSha.slice(0, 7)}</code>
-            </a>
-          </Badge>
+              {fill(t.techStack.lastVerified, {
+                age: formatDuration(production.ageMs, t, lang),
+              })}
+            </time>
+          </>
         ) : (
           <Badge variant="outline">{copy.productionUnknown}</Badge>
         )}

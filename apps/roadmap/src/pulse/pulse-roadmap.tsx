@@ -10,6 +10,7 @@ import type { loadActivity } from '../activity-loader';
 import { ProductHeatmap, ReleaseTrain } from './pulse-activity';
 import { buildPulseFallback } from './pulse-data';
 import { PulseProducts } from './pulse-products';
+import { productionVersion } from './pulse-production';
 import { PulseSummary } from './pulse-summary';
 import { PulseTechStack } from './pulse-tech-stack';
 
@@ -34,6 +35,10 @@ export function PulseRoadmap({
     scheduled && (!fallback || scheduled.generatedAt >= fallback.generatedAt)
   );
   const snapshot = sampled ? (scheduled ?? fallback) : fallback;
+  const runtimeStack = observation?.stack
+    ? parseStackObservation(observation.stack)
+    : null;
+  const production = productionVersion(runtimeStack, now);
   return (
     <RoadmapPage
       lang={lang}
@@ -44,6 +49,7 @@ export function PulseRoadmap({
           lang={lang}
           view={view}
           snapshot={snapshot}
+          production={production}
           sampled={sampled}
           now={now}
         />
@@ -61,16 +67,19 @@ export function PulseRoadmap({
             lang={lang}
             snapshot={snapshot}
           />
-          <ReleaseTrain copy={t.pulseRoadmap} lang={lang} snapshot={snapshot} />
+          <ReleaseTrain
+            copy={t.pulseRoadmap}
+            lang={lang}
+            snapshot={snapshot}
+            production={production}
+          />
         </>
       )}
       stackLead={
         <PulseTechStack
           apps={BUILD_TECH_STACK}
           lang={lang}
-          runtimeStack={
-            observation?.stack ? parseStackObservation(observation.stack) : null
-          }
+          runtimeStack={runtimeStack}
           now={now}
         />
       }

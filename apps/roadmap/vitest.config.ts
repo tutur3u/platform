@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: [
+      'src/pulse/pulse-production.test.tsx',
       'src/pulse/pulse-releases.test.tsx',
       'src/pulse/pulse-tech-stack.test.tsx',
       'src/pulse/day-plan-journey.test.tsx',

@@ -235,7 +235,7 @@ test('the compact lead labels the rendered source in a fixed slot', () => {
   const pulse = source('../../../apps/roadmap/src/pulse/pulse-summary.tsx');
   assert.match(
     pulse,
-    /snapshot\?\.productionSha \? \([\s\S]+?\{copy\.production\}[\s\S]+?\{copy\.productionUnknown\}/
+    /\{production \? \([\s\S]+?\? copy\.production\s+: copy\.environments\.production\}[\s\S]+?\{copy\.productionUnknown\}/
   );
   assert.match(
     pulse,

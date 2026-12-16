@@ -20,6 +20,7 @@ import { Card, CardContent } from '@tuturuuu/ui/card';
 import type { RoadmapSnapshot } from '../roadmap-snapshot';
 import { calendarDays, PRODUCT_KEYS } from './pulse-data';
 import { ProductIcon } from './pulse-icons';
+import type { ProductionVersion } from './pulse-production';
 
 const environments = ['production', 'database', 'staging'] as const;
 
@@ -28,10 +29,12 @@ export function ReleaseTrain({
   copy,
   lang,
   snapshot,
+  production,
 }: {
   copy: Messages['pulseRoadmap'];
   lang: Lang;
   snapshot: RoadmapSnapshot | null;
+  production: ProductionVersion | null;
 }) {
   const deployments = [...(snapshot?.deploys ?? [])].sort((a, b) =>
     b.at.localeCompare(a.at)
@@ -70,7 +73,7 @@ export function ReleaseTrain({
                           {formatDate(at, lang, true)}
                         </time>
                         <span className="ml-auto flex items-center gap-2 text-muted-foreground">
-                          {sha === snapshot?.productionSha && (
+                          {production?.fresh && sha === production.sha && (
                             <Badge variant="success">{copy.live}</Badge>
                           )}
                           {fill(copy.appCount, {

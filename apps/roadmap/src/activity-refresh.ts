@@ -91,7 +91,10 @@ export async function observeActivity(
     since,
     budget
   );
-  if (!complete) return null;
+  if (!complete) {
+    console.info(JSON.stringify({ event: 'roadmap.refresh.walk_incomplete' }));
+    return null;
+  }
   const fromDay = localDay(since);
   pruneLedger(ledger.store, fromDay);
   const { facts, parentsBySha } = readLedger(ledger.store, fromDay);
@@ -132,9 +135,8 @@ export async function observeActivity(
       window,
       facts,
       prs,
-      // A Worker's fetch of its own zone skips Workers Routes, so Web's
-      // build-info is unreachable from here without a service binding. The
-      // production SHA stays unknown rather than read from the zone origin.
+      // This walk reads GitHub only. The page takes Web's production commit
+      // from the hourly stack probe (src/pulse/pulse-production.ts).
       deployed: null,
       previousDeploys: previousDeploys ?? [],
       buildDeploys: BUILD_ACTIVITY.deploys,

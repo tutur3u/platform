@@ -255,6 +255,55 @@ describe('stack prober classification and cost fence', () => {
     });
   });
 
+  it("reads Web's commit, which Web's API gives only to a named client", async () => {
+    const result = await probeStack(
+      [
+        {
+          id: 'web',
+          status: 'held',
+          current: {
+            framework: 'next',
+            bundler: 'next',
+            hosting: 'openNext',
+            deployCli: null,
+            url: 'https://tuturuuu.com',
+          },
+          targetUrl: 'https://tuturuuu.com',
+        },
+      ],
+      {
+        fetcher: (async (_url: string, init?: RequestInit) =>
+          new Headers(init?.headers).get('user-agent')
+            ? new Response(
+                JSON.stringify({ appName: 'web', commitHash: SHA_LIVE }),
+                {
+                  status: 200,
+                  headers: {
+                    ...json,
+                    server: 'cloudflare',
+                    'x-gateway-family': 'api-core',
+                  },
+                }
+              )
+            : new Response(JSON.stringify({ error: 'Bad Request' }), {
+                status: 400,
+                headers: { ...json, server: 'cloudflare' },
+              })) as typeof fetch,
+        now: NOW,
+        source: 'runtime',
+        main: null,
+      }
+    );
+    expect(result.apps).toMatchObject([
+      {
+        id: 'web',
+        platform: 'workers',
+        commit: SHA_LIVE,
+        endpoint: 'target',
+      },
+    ]);
+  });
+
   it('enforces one request per URL, hard URL cap, manual redirects, no retries, and no self-fetch', async () => {
     const apps: AppTechStack[] = [
       {

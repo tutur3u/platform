@@ -28,6 +28,8 @@ import {
 
 export { classifyStackBuildInfo, type SingleProbeClassification };
 
+/** A Worker's fetch sends no User-Agent, and Web's API answers 400 without one. */
+const STACK_PROBE_USER_AGENT = 'tuturuuu-roadmap/1.0';
 export const STACK_PROBE_TIMEOUT_MS = 4_000;
 export const STACK_PROBE_CONCURRENCY = 8;
 export const MAX_STACK_PROBE_URLS = 100;
@@ -112,7 +114,10 @@ async function fetchRawProbe(
     const response = await fetcher(url, {
       method: isApexRoot ? 'HEAD' : 'GET',
       redirect: 'manual',
-      headers: isApexRoot ? {} : { accept: 'application/json' },
+      headers: {
+        'user-agent': STACK_PROBE_USER_AGENT,
+        ...(isApexRoot ? {} : { accept: 'application/json' }),
+      },
       signal: AbortSignal.timeout(timeoutMs),
     });
     const body = isApexRoot ? '' : await readBounded(response).catch(() => '');

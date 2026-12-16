@@ -34,6 +34,15 @@ export default defineConfig({
         'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan',
     },
     triggers: { crons: ['17 * * * *'] },
+    // Workers Logs for the refresh events and uncaught errors. Invocation
+    // logs are off because they carry request URLs and headers. Traces keep
+    // their default, off: scripts/ci/void-cf-config-guard.mjs rejects the key.
+    // This is a script setting, which a version upload does not apply.
+    observability: {
+      enabled: true,
+      head_sampling_rate: 1,
+      logs: { enabled: true, head_sampling_rate: 1, invocation_logs: false },
+    },
     durable_objects: {
       bindings: [{ name: 'ROADMAP_ACTIVITY', class_name: 'RoadmapActivity' }],
     },
