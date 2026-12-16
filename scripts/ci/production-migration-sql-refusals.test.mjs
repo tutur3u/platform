@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyMigrationSql } from './production-migration-sql-classify.mjs';
 import {
+  codeWordCount,
   plDeclarations,
   retypeAsRecord,
 } from './production-migration-sql-text.mjs';
@@ -536,4 +537,162 @@ test('an ALIAS declaration reads only as `name ALIAS FOR variable;`', () => {
       !body.includes('"end"'),
       body
     );
+});
+
+test('SQL text that names something declare refuses', () => {
+  assert.ok(
+    findings(
+      'DO $$ DECLARE r record; BEGIN PERFORM 1 AS declare; END $$;'
+    ).includes('unreadable-body (declaration)')
+  );
+  assert.deepEqual(
+    findings('DO $$ DECLARE r record; BEGIN PERFORM 1 AS "declare"; END $$;'),
+    []
+  );
+});
+
+for (const [sql, kind] of [
+  [
+    "DO $$ DECLARE sqlstate record := ROW(cron.schedule('* * * * *', 'DROP TABLE public.users')); BEGIN END $$;",
+    'drop-table',
+  ],
+  [
+    "DO $$ DECLARE sqlerrm record := ROW(cron.schedule('* * * * *', 'DROP TABLE public.users')); BEGIN END $$;",
+    'drop-table',
+  ],
+  [
+    "DO $$ DECLARE r record := ROW(cron.schedule('* * * * *', 'DROP TABLE public.users')); BEGIN FOR r IN 1..1 LOOP END LOOP; END $$;",
+    'drop-table',
+  ],
+]) {
+  test(`a record initializer is read: ${sql.slice(0, 50)}`, () => {
+    assert.ok(findings(sql).includes(kind), findings(sql).join(' | '));
+  });
+}
+
+test('cursor arguments and exception handlers admit', () => {
+  for (const sql of [
+    'DO $$ DECLARE c CURSOR (a int, b record) FOR SELECT a; r record := ROW(1); BEGIN OPEN c(1, r); END $$;',
+    "DO $$ DECLARE r record; BEGIN BEGIN NULL; EXCEPTION WHEN others THEN RAISE NOTICE '%', sqlstate; END; END $$;",
+    'DO $$ DECLARE sqlstate int; r record; BEGIN END $$;',
+  ])
+    assert.deepEqual(findings(sql), [], sql);
+});
+
+// Datums a statement declares itself stand for no declaration the text
+// reader finds, matched by datum number and kind.
+test('declared-by-statement datums match no declaration', () => {
+  const block = (body) => ({ PLpgSQL_stmt_block: { lineno: 1, body } });
+  const loopVar = { PLpgSQL_var: { refname: 'i', lineno: 1 } };
+  const handler = {
+    PLpgSQL_var: { refname: 'sqlstate', lineno: 1, isconst: true },
+  };
+  const func = (datums, body = []) => ({
+    PLpgSQL_function: { datums, action: block(body) },
+  });
+  const loop = [{ PLpgSQL_stmt_fori: { lineno: 1, var: loopVar } }];
+  assert.equal(
+    plDeclarations(
+      'DECLARE i int; a ALIAS FOR i; BEGIN END',
+      func([loopVar], loop)
+    ),
+    'declaration'
+  );
+  assert.deepEqual(
+    plDeclarations(
+      'DECLARE i int; a ALIAS FOR i; BEGIN END',
+      func([loopVar, loopVar], loop)
+    ),
+    { aliases: ['i', 'a'], records: [] }
+  );
+  assert.equal(
+    plDeclarations(
+      'DECLARE sqlstate int; a ALIAS FOR x; BEGIN END',
+      func([handler])
+    ),
+    'declaration'
+  );
+  assert.equal(
+    plDeclarations(
+      'DECLARE i int; a ALIAS FOR i; BEGIN END',
+      func([loopVar, loopVar], [...loop, ...loop])
+    ),
+    'declaration'
+  );
+  assert.equal(
+    plDeclarations(
+      'DECLARE i int; a ALIAS FOR i; BEGIN DECLARE i int; BEGIN END; END',
+      func([{ PLpgSQL_var: { refname: 'i', lineno: 1 } }], [block([])])
+    ),
+    'declaration'
+  );
+  assert.equal(
+    plDeclarations(
+      'DECLARE "(unnamed row)" int; a ALIAS FOR x; BEGIN END',
+      func([{ PLpgSQL_row: { refname: '(unnamed row)', lineno: 1 } }])
+    ),
+    'declaration'
+  );
+  assert.deepEqual(
+    plDeclarations(
+      'DECLARE sqlstate record; BEGIN END',
+      func([{ PLpgSQL_rec: { refname: 'sqlstate', lineno: 1, isconst: true } }])
+    ),
+    { aliases: [], records: [{ name: 'sqlstate', line: 1, initializer: null }] }
+  );
+  assert.equal(
+    plDeclarations(
+      'DECLARE c CURSOR (i int) FOR SELECT 1; i int; a ALIAS FOR x; BEGIN END',
+      func([
+        { PLpgSQL_var: { refname: 'i', lineno: 1 } },
+        {
+          PLpgSQL_row: {
+            refname: '(unnamed row)',
+            lineno: 1,
+            fields: [{ name: 'i', varno: 0 }],
+          },
+        },
+        { PLpgSQL_var: { refname: 'c', lineno: 1, cursor_explicit_argrow: 1 } },
+      ])
+    ),
+    'declaration'
+  );
+});
+
+test('an ALIAS name is not a keyword SQL reserves anywhere', () => {
+  const func = {
+    PLpgSQL_function: {
+      datums: [],
+      action: { PLpgSQL_stmt_block: { lineno: 1 } },
+    },
+  };
+  assert.equal(
+    plDeclarations('DECLARE notnull ALIAS FOR x; BEGIN END', func),
+    'declaration'
+  );
+  assert.deepEqual(
+    plDeclarations('DECLARE escape ALIAS FOR x; BEGIN END', func),
+    {
+      aliases: ['escape'],
+      records: [],
+    }
+  );
+});
+
+test('a type name with a column alias does not retype', () => {
+  const message = '"v.f" is not a known variable';
+  assert.equal(
+    retypeAsRecord('DECLARE v x y; BEGIN v.f := 1; END', message),
+    null
+  );
+  assert.equal(
+    retypeAsRecord('DECLARE v x; BEGIN v.f := 1; END', message),
+    'DECLARE v  record ; BEGIN v.f := 1; END'
+  );
+});
+
+test('a number or parameter before a dollar quote leaves the quote whole', () => {
+  assert.equal(codeWordCount('1$a$ x $a$; BEGIN; $a$ y $a$', 'begin'), 1);
+  assert.equal(codeWordCount('$1$$ x $$ begin $$ y $$', 'begin'), 1);
+  assert.equal(codeWordCount('x$a$ begin', 'begin'), 1);
 });

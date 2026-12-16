@@ -187,7 +187,7 @@ BEGIN
     assert.relname := 'x';
   END;
 END $$;`,
-    /dblink_exec runs SQL text/u,
+    /dblink_exec runs SQL text|unreadable-body \(declaration\)/u,
   ],
   [
     inDo(
@@ -344,7 +344,10 @@ for (const [sql, expected] of [
     "SELECT cron.schedule('j', '* * * * *', 'DELETE FROM public.users WHERE id = 1'::name);",
     /not a constant/u,
   ],
-  [fakeSection('1 >> declare', 'SET search_path = cron'), /search_path/u],
+  [
+    fakeSection('1 >> declare', 'SET search_path = cron'),
+    /search_path|unreadable-body \(declaration\)/u,
+  ],
   [
     fakeSection(
       'CASE WHEN true THEN declare ELSE 1 END',

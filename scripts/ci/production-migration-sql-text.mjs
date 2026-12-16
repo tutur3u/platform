@@ -83,6 +83,8 @@ const LINE_END = /[\r\n]/gu;
 // after a letter, digit, `_` or `$` continues a name, so the text after it
 // is read as code; any doubt reads more text as code.
 const NAME = /(?:[\w$]|[^\x00-\x7F])+/uy;
+// A number or parameter ends before a `$`, which may open a dollar quote.
+const NUMBER = /\$?\d\w*/uy;
 const TAG = /\$(?:(?:[A-Za-z_]|[^\x00-\x7F])(?:\w|[^\x00-\x7F])*)?\$/uy;
 function* codeWords(text) {
   const end = (index) => (index === -1 ? text.length : index);
@@ -108,10 +110,12 @@ function* codeWords(text) {
       TAG.lastIndex = i;
       NAME.lastIndex = i;
       const tag = TAG.exec(text)?.[0];
+      NUMBER.lastIndex = i;
+      const number = tag ? undefined : NUMBER.exec(text)?.[0];
       const name = tag ? undefined : NAME.exec(text)?.[0];
       if (tag ?? name) yield tag ?? name;
       if (tag) i = end(text.indexOf(tag, i + tag.length)) + tag.length;
-      else i += name ? name.length : 1;
+      else i += (number ?? name)?.length ?? 1;
     }
   }
 }
@@ -302,7 +306,8 @@ function isTypeName(text) {
   const select = tree.stmts?.length === 1 && tree.stmts[0].stmt.SelectStmt;
   const cast = select?.targetList?.length === 1 && select.targetList[0];
   const typeName = cast?.ResTarget?.val?.TypeCast?.typeName;
-  if (!typeName || Object.keys(select).length !== 3) return false;
+  if (!typeName || cast.ResTarget.name || Object.keys(select).length !== 3)
+    return false;
   let plain = true;
   JSON.stringify(typeName, (key, value) => {
     if (key !== '' && Number.isNaN(Number(key)) && !TYPE_NAME_KEYS.has(key))
@@ -332,12 +337,14 @@ function declarations(body, tokens) {
     const kind = tokens[j]?.text.toLowerCase();
     if (NOT_VARIABLE.has(kind)) {
       const alias = kind === 'alias';
-      // `name ALIAS FOR variable;`: the variable may be a parameter, and a
-      // reserved word cannot be the name.
+      // `name ALIAS FOR variable;`: the variable may be a parameter, and the
+      // name is not a keyword SQL reserves in any place.
       if (
         alias &&
         !(
-          tokens[i].keywordName !== 'RESERVED_KEYWORD' &&
+          ['NO_KEYWORD', 'UNRESERVED_KEYWORD'].includes(
+            tokens[i].keywordName
+          ) &&
           tokens[j + 1]?.text.toLowerCase() === 'for' &&
           (identifier(tokens[j + 2]) !== undefined ||
             tokens[j + 2]?.tokenName === 'PARAM') &&
@@ -444,40 +451,55 @@ export function retypeAsRecord(body, message) {
 // declares itself.
 export function plDeclarations(body, func) {
   const key = (name, line) => `${line} ${name}`;
+  const all = func.PLpgSQL_function?.datums ?? [];
   let blocks = 0;
-  // Datums a statement declares itself: FOR loop variables and records.
-  const implicit = [];
+  const queries = [];
+  // The numbers of the datums a statement or cursor declares itself: FOR
+  // loop variables and records, and cursor arguments.
+  const implicit = new Set();
   JSON.stringify(func, (field, value) => {
     // A block PL/pgSQL adds around the routine's own has no line.
     if (field === 'PLpgSQL_stmt_block' && value.lineno !== undefined)
       blocks += 1;
-    if (field === 'PLpgSQL_stmt_fori' || field === 'PLpgSQL_stmt_forc') {
-      const { refname, lineno } = Object.values(value.var ?? {})[0] ?? {};
-      implicit.push(key(refname, lineno));
+    if (field === 'PLpgSQL_expr') queries.push(value.query ?? '');
+    if (field === 'PLpgSQL_stmt_forc')
+      implicit.add(value.var?.PLpgSQL_rec?.dno);
+    if (field === 'PLpgSQL_stmt_fori') {
+      const loop = JSON.stringify(value.var);
+      implicit.add(
+        all.findIndex((d, i) => !implicit.has(i) && JSON.stringify(d) === loop)
+      );
     }
+    if (field === 'PLpgSQL_var' && value.cursor_explicit_argrow !== undefined)
+      for (const { varno } of all[value.cursor_explicit_argrow]?.PLpgSQL_row
+        ?.fields ?? [])
+        implicit.add(varno);
     return value;
   });
   const datums = new Map();
   const records = [];
-  for (const datum of func.PLpgSQL_function?.datums ?? []) {
-    const [[kind, { refname, lineno }]] = Object.entries(datum);
-    // An exception handler declares SQLSTATE and SQLERRM, and a row stands
-    // for a list of INTO or FOR targets.
+  all.forEach((datum, dno) => {
+    const [[kind, { refname, lineno, isconst }]] = Object.entries(datum);
+    // An exception handler declares the constants SQLSTATE and SQLERRM, and
+    // a row stands for a list of INTO or FOR targets.
     if (
       lineno === undefined ||
+      implicit.has(dno) ||
       kind === 'PLpgSQL_row' ||
-      ['sqlstate', 'sqlerrm'].includes(refname)
+      (kind === 'PLpgSQL_var' &&
+        isconst &&
+        ['sqlstate', 'sqlerrm'].includes(refname))
     )
-      continue;
+      return;
     const at = key(refname, lineno);
-    const index = implicit.indexOf(at);
-    if (index !== -1) implicit.splice(index, 1);
-    else {
-      datums.set(at, (datums.get(at) ?? 0) + 1);
-      if (kind === 'PLpgSQL_rec') records.push(at);
-    }
-  }
+    datums.set(at, (datums.get(at) ?? 0) + 1);
+    if (kind === 'PLpgSQL_rec') records.push(at);
+  });
   if (codeWordCount(body, 'begin') !== blocks) return 'block';
+  // DECLARE is reserved in PL/pgSQL, so SQL text that names something
+  // `declare` could start a DECLARE section to the reader.
+  if (queries.some((query) => codeWordCount(query, 'declare') > 0))
+    return 'declaration';
   const aliased = codeWordCount(body, 'alias') > 0;
   if (!aliased && records.length === 0) return { aliases: [], records: [] };
   const tokens = scan(body).filter((token) => !isComment(token));
