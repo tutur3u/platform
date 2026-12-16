@@ -231,6 +231,9 @@ test('Office satellites use apex mount after C2 and validated workers.dev or pre
     for (const badOrigin of [
       `http://tuturuuu-${app}.tuturuuu-prod.workers.dev`,
       `https://tuturuuu-other.tuturuuu-prod.workers.dev`,
+      `https://evil-tuturuuu-${app}.tuturuuu-prod.workers.dev`,
+      `https://tuturuuu-${app}.extra.tuturuuu-prod.workers.dev`,
+      `https://tuturuuu-${app}.tuturuuu-prod.workers.dev.evil.example`,
       `https://tuturuuu-${app}.tuturuuu-prod.workers.dev/extra`,
       `https://tuturuuu-${app}.tuturuuu-prod.workers.dev?foo=1`,
       `https://evil.example`,

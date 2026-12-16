@@ -18,6 +18,7 @@ import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
 const SHA = /^[0-9a-f]{40}$/u;
+const PREVIEW_HEX_PREFIX = /^[0-9a-f]{8}$/u;
 const WORKERS_DEV_SUBDOMAIN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
 // [artifactPrefix, archive, profile, options?]
@@ -65,11 +66,14 @@ function validateWorkersDevProbeOrigin(raw, worker) {
   } catch {
     throw new Error(`Invalid SATELLITE_PROBE_ORIGIN for ${worker}`);
   }
-  const escapedWorker = worker.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-  const hostPattern = new RegExp(
-    `^(?:[0-9a-f]{8}-)?${escapedWorker}\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.workers\\.dev$`,
-    'u'
-  );
+  const labels = url.hostname.split('.');
+  const workerLabel = labels[0] ?? '';
+  const subdomain = labels[1] ?? '';
+  const suffix = `-${worker}`;
+  const matchesWorker =
+    workerLabel === worker ||
+    (workerLabel.endsWith(suffix) &&
+      PREVIEW_HEX_PREFIX.test(workerLabel.slice(0, -suffix.length)));
   if (
     url.protocol !== 'https:' ||
     url.username ||
@@ -78,7 +82,11 @@ function validateWorkersDevProbeOrigin(raw, worker) {
     url.pathname !== '/' ||
     url.search ||
     url.hash ||
-    !hostPattern.test(url.hostname)
+    labels.length !== 4 ||
+    labels[2] !== 'workers' ||
+    labels[3] !== 'dev' ||
+    !WORKERS_DEV_SUBDOMAIN.test(subdomain) ||
+    !matchesWorker
   ) {
     throw new Error(
       `SATELLITE_PROBE_ORIGIN must be the HTTPS workers.dev or version-preview origin for ${worker}`
