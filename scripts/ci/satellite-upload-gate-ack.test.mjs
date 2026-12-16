@@ -230,7 +230,14 @@ test('a second rewrite in the same gate run is refused', async () => {
   assert.deepEqual(result.reads, []);
 });
 
-test('without a step summary for the audit, the flag stays and nothing is read', async () => {
+test('without a step summary for the audit, the flag stays and nothing is read', async (t) => {
+  // CI sets GITHUB_STEP_SUMMARY, which is the parameter's default.
+  const saved = process.env.GITHUB_STEP_SUMMARY;
+  delete process.env.GITHUB_STEP_SUMMARY;
+  t.after(() => {
+    if (saved === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = saved;
+  });
   for (const summaryPath of [undefined, '']) {
     const result = await inspect(state(), { summaryPath });
     unchanged(result, 'no step summary for the audit');
