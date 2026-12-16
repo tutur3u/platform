@@ -23,7 +23,10 @@ import {
   readOwnerBaseline,
 } from './wave1-native-history-baseline.mjs';
 import { historyConcurrency } from './wave1-native-history-transport.mjs';
-import { isResolvedFailedNoWrite } from './wave1-native-production-resolution.mjs';
+import {
+  isResolvedFailedNoWrite,
+  uploadStepName,
+} from './wave1-native-production-resolution.mjs';
 import {
   isMinimizedReceipt,
   receiptMatchesSplit,
@@ -33,9 +36,8 @@ import {
 
 import { publicationReceipt } from './wave1-native-receipt-download.mjs';
 
-export { publicationReceipt };
+export { publicationReceipt, uploadStepName };
 
-export const uploadStepName = 'Upload once without attaching serving topology';
 const confirmedRestore = Symbol('confirmed restore without source proof');
 
 // Production uploads come from manual dispatches of the publisher and from

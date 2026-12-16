@@ -24,6 +24,23 @@ const resolutions = JSON.parse(
   )
 );
 
+/** The only publish step that holds the production write credential. */
+export const uploadStepName = 'Upload once without attaching serving topology';
+const resolvedNoWriteOutcomes = new Set([
+  'failed-no-write',
+  'refused-before-write',
+]);
+// A pre-write refusal leaves the minimized receipt with its identity only.
+const refusedBeforeWriteReceiptKeys = [
+  'app',
+  'runAttempt',
+  'runId',
+  'schema',
+  'sha',
+  'state',
+  'worker',
+];
+
 /**
  * Match one reviewed record without trusting agreement between external objects.
  * `receiptBaseline*` must equal the baseline the receipt captured; `currentBaseline*`
@@ -85,10 +102,52 @@ export function matchesFailedNoWriteResolution(
   );
 }
 
+/**
+ * Match one reviewed upload attempt that the pre-write fence refused. The
+ * fence runs before the receipt leaves `preflight` and before any provider
+ * write, so the minimized receipt must hold exactly its identity and that
+ * state: any digest or version evidence means the upload went further.
+ */
+export function matchesRefusedBeforeWriteResolution(
+  resolution,
+  { env, app, worker, run, job, receipt }
+) {
+  const uploadSteps = Array.isArray(job.steps)
+    ? job.steps.filter((step) => step?.name === uploadStepName)
+    : [];
+  return (
+    resolution.outcome === 'refused-before-write' &&
+    env.GITHUB_REPOSITORY === resolution.repository &&
+    env.GITHUB_RUN_ID !== resolution.runId &&
+    app === resolution.app &&
+    receipt.app === app &&
+    worker === resolution.worker &&
+    receipt.worker === worker &&
+    String(run.id) === resolution.runId &&
+    String(job.run_id) === resolution.runId &&
+    receipt.runId === resolution.runId &&
+    String(job.run_attempt) === resolution.runAttempt &&
+    receipt.runAttempt === resolution.runAttempt &&
+    run.head_sha === resolution.sha &&
+    receipt.sha === resolution.sha &&
+    isMinimizedReceipt(receipt) &&
+    isDeepStrictEqual(
+      Object.keys(receipt).sort(),
+      refusedBeforeWriteReceiptKeys
+    ) &&
+    receipt.state === 'preflight' &&
+    uploadSteps.length === 1 &&
+    uploadSteps[0]?.conclusion === 'failure' &&
+    /^[a-f0-9]{64}$/u.test(resolution.digest ?? '')
+  );
+}
+
 /** Reviewed append-only resolutions apply to one immutable receipt, never a run range. */
 export function isResolvedFailedNoWrite(context) {
-  return resolutions.some((resolution) =>
-    matchesFailedNoWriteResolution(resolution, context)
+  return resolutions.some(
+    (resolution) =>
+      matchesFailedNoWriteResolution(resolution, context) ||
+      matchesRefusedBeforeWriteResolution(resolution, context)
   );
 }
 
@@ -102,7 +161,10 @@ export function isResolvedFailedNoWrite(context) {
  */
 export function assertResolvedVersionsAbsent({ app, versions }) {
   for (const resolution of resolutions) {
-    if (resolution.outcome !== 'failed-no-write' || resolution.app !== app)
+    if (
+      !resolvedNoWriteOutcomes.has(resolution.outcome) ||
+      resolution.app !== app
+    )
       continue;
     for (const version of versions)
       assert.ok(

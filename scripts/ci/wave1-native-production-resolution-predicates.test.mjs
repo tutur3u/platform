@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import {
   assertResolvedVersionsAbsent,
   isResolvedFailedNoWrite,
   matchesFailedNoWriteResolution,
+  matchesRefusedBeforeWriteResolution,
+  uploadStepName,
 } from './wave1-native-production-resolution.mjs';
 
 const RECEIPT_BASELINE = {
@@ -384,4 +387,297 @@ test('R8: receipt and live baselines accept mixed-case UUIDs', () => {
       baseline.versions[0].version_id.toUpperCase();
   }
   assert.equal(matchesFailedNoWriteResolution(resolution, context), true);
+});
+
+// Finance run 49717240784 attempt 1: the pre-write fence refused before the
+// receipt left `preflight`, so the retained receipt carries identity only.
+const REFUSED = {
+  repository: 'tutur3u/platform',
+  app: 'finance',
+  worker: 'tuturuuu-finance',
+  runId: '49717240784',
+  runAttempt: '1',
+  sha: '52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf',
+  digest: 'de35227a4eeab3b94603ba6c1d1bd1e17a36c642254583222c5dc5c90fa00e79',
+};
+const refusedRecords = reviewedRecords.filter(
+  (r) => r.outcome === 'refused-before-write'
+);
+
+function refusedFixture() {
+  const [resolution] = refusedRecords.map((record) => structuredClone(record));
+  // Each external object is independent, as the history walk reads them.
+  const context = {
+    env: {
+      GITHUB_REPOSITORY: 'tutur3u/platform',
+      GITHUB_RUN_ID: '49717240790',
+    },
+    app: 'finance',
+    worker: 'tuturuuu-finance',
+    run: { id: 49717240784, head_sha: REFUSED.sha },
+    job: {
+      run_id: 49717240784,
+      run_attempt: 1,
+      steps: [
+        { name: 'Read-only production preflight', conclusion: 'success' },
+        { name: uploadStepName, status: 'completed', conclusion: 'failure' },
+      ],
+    },
+    receipt: {
+      schema: 2,
+      app: 'finance',
+      worker: 'tuturuuu-finance',
+      sha: REFUSED.sha,
+      runId: '49717240784',
+      runAttempt: '1',
+      state: 'preflight',
+    },
+  };
+  return { resolution, context };
+}
+const uploadStep = (c) => c.job.steps.find((s) => s.name === uploadStepName);
+
+test('refused-before-write: one reviewed record pins the exact finance run', () => {
+  assert.equal(refusedRecords.length, 1);
+  const [record] = refusedRecords;
+  for (const [key, value] of Object.entries(REFUSED))
+    assert.equal(record[key], value, key);
+  assert.equal(record.refusal, 'Production ref changed before write');
+  assert.ok(!Object.keys(record).some((key) => key.startsWith('baseline')));
+});
+
+test('refused-before-write: the exact retained receipt and context match', () => {
+  const { resolution, context } = refusedFixture();
+  assert.equal(matchesRefusedBeforeWriteResolution(resolution, context), true);
+  assert.equal(isResolvedFailedNoWrite(context), true);
+  assert.equal(matchesFailedNoWriteResolution(resolution, context), false);
+});
+
+// Indexed in the predicate's conjunct order; the mutation harness relies on it.
+const refusedCases = [
+  [
+    'outcome',
+    ({ resolution: r }) => {
+      r.outcome = 'failed-no-write';
+    },
+  ],
+  [
+    'repository',
+    ({ context: c }) => {
+      c.env.GITHUB_REPOSITORY = 'other/repo';
+    },
+  ],
+  [
+    'original-run exclusion',
+    ({ context: c }) => {
+      c.env.GITHUB_RUN_ID = REFUSED.runId;
+    },
+  ],
+  [
+    'requested app',
+    ({ context: c }) => {
+      c.app = 'mail';
+      c.receipt.app = 'mail';
+    },
+  ],
+  [
+    'receipt app',
+    ({ context: c }) => {
+      c.receipt.app = 'mail';
+    },
+  ],
+  [
+    'requested Worker',
+    ({ context: c }) => {
+      c.worker = 'tuturuuu-mail';
+      c.receipt.worker = 'tuturuuu-mail';
+    },
+  ],
+  [
+    'receipt Worker',
+    ({ context: c }) => {
+      c.receipt.worker = 'tuturuuu-mail';
+    },
+  ],
+  [
+    'run id',
+    ({ context: c }) => {
+      c.run.id = 49717240783;
+    },
+  ],
+  [
+    'job run id',
+    ({ context: c }) => {
+      c.job.run_id = 49717240783;
+    },
+  ],
+  [
+    'receipt run id',
+    ({ context: c }) => {
+      c.receipt.runId = '49717240783';
+    },
+  ],
+  [
+    'job attempt',
+    ({ context: c }) => {
+      c.job.run_attempt = 2;
+    },
+  ],
+  [
+    'receipt attempt',
+    ({ context: c }) => {
+      c.receipt.runAttempt = '2';
+    },
+  ],
+  [
+    'run SHA',
+    ({ context: c }) => {
+      c.run.head_sha = 'b'.repeat(40);
+    },
+  ],
+  [
+    'receipt SHA',
+    ({ context: c }) => {
+      c.receipt.sha = 'b'.repeat(40);
+    },
+  ],
+  [
+    'schema 1 receipt',
+    ({ context: c }) => {
+      c.receipt.schema = 1;
+    },
+  ],
+  [
+    'receipt digest key',
+    ({ context: c }) => {
+      c.receipt.digest = REFUSED.digest;
+    },
+  ],
+  [
+    'pending state',
+    ({ context: c }) => {
+      c.receipt.state = 'pending';
+    },
+  ],
+  [
+    'second upload step',
+    ({ context: c }) => {
+      c.job.steps.push({ name: uploadStepName, conclusion: 'success' });
+    },
+  ],
+  [
+    'successful upload step',
+    ({ context: c }) => {
+      uploadStep(c).conclusion = 'success';
+    },
+  ],
+  [
+    'record without a hosted-version digest',
+    ({ resolution: r }) => {
+      delete r.digest;
+    },
+  ],
+];
+for (const [index, [name, mutate]] of refusedCases.entries())
+  test(`refused-before-write predicate ${String(index + 1).padStart(2, '0')}: ${name} refuses`, () => {
+    const p = refusedFixture();
+    mutate(p);
+    assert.equal(
+      matchesRefusedBeforeWriteResolution(p.resolution, p.context),
+      false
+    );
+    // A mutated record is not the reviewed one; only context mutations reach it.
+    if (isDeepStrictEqual(p.resolution, refusedRecords[0]))
+      assert.equal(isResolvedFailedNoWrite(p.context), false);
+  });
+
+for (const [name, mutate] of [
+  ['receipt versionRecorded', (c) => (c.receipt.versionRecorded = false)],
+  ['receipt versionFingerprint', (c) => (c.receipt.versionFingerprint = 'x')],
+  ['receipt rollbackFingerprint', (c) => (c.receipt.rollbackFingerprint = 'x')],
+  ['receipt servingSha', (c) => (c.receipt.servingSha = REFUSED.sha)],
+  ['receipt without schema', (c) => delete c.receipt.schema],
+  ['receipt without state', (c) => delete c.receipt.state],
+  ['superseded state', (c) => (c.receipt.state = 'superseded')],
+  ['unknown state', (c) => (c.receipt.state = 'unknown')],
+  ['accepted-private state', (c) => (c.receipt.state = 'accepted-private')],
+  ['cancelled upload step', (c) => (uploadStep(c).conclusion = 'cancelled')],
+  ['timed-out upload step', (c) => (uploadStep(c).conclusion = 'timed_out')],
+  ['skipped upload step', (c) => (uploadStep(c).conclusion = 'skipped')],
+  ['unfinished upload step', (c) => (uploadStep(c).conclusion = null)],
+  [
+    'missing upload step',
+    (c) => (c.job.steps = c.job.steps.filter((s) => s.name !== uploadStepName)),
+  ],
+  ['no job steps', (c) => delete c.job.steps],
+  ['run id of another run', (c) => (c.run.id = 49717240785)],
+])
+  test(`refused-before-write: ${name} refuses`, () => {
+    const p = refusedFixture();
+    mutate(p.context);
+    assert.equal(
+      matchesRefusedBeforeWriteResolution(p.resolution, p.context),
+      false
+    );
+    assert.equal(isResolvedFailedNoWrite(p.context), false);
+  });
+
+test('refused-before-write: no failed-no-write record matches the finance receipt', () => {
+  const { context } = refusedFixture();
+  for (const record of reviewedRecords)
+    assert.equal(matchesFailedNoWriteResolution(record, context), false);
+  for (const record of reviewedRecords.filter(
+    (r) => r.outcome !== 'refused-before-write'
+  ))
+    assert.equal(matchesRefusedBeforeWriteResolution(record, context), false);
+});
+
+test('refused-before-write: the calendar no-write receipts gain no new match', () => {
+  for (const fixture of [originalFixture, replayFixture]) {
+    const { context } = fixture();
+    for (const record of reviewedRecords)
+      assert.equal(matchesRefusedBeforeWriteResolution(record, context), false);
+  }
+});
+
+for (const [kind, annotation] of [
+  ['SHA', { 'workers/message': REFUSED.sha }],
+  ['digest', { 'workers/tag': REFUSED.digest }],
+]) {
+  test(`hosted version carrying a resolved refused-before-write ${kind} refuses (finance)`, () => {
+    assert.throws(
+      () =>
+        assertResolvedVersionsAbsent({
+          app: 'finance',
+          versions: [{ annotations: annotation }],
+        }),
+      /owner reconciliation required/u
+    );
+  });
+
+  test(`refused-before-write ${kind} binds only the finance app`, () => {
+    for (const app of ['calendar', 'mail', 'drive'])
+      assert.doesNotThrow(() =>
+        assertResolvedVersionsAbsent({
+          app,
+          versions: [{ annotations: annotation }],
+        })
+      );
+  });
+}
+
+test('an unrelated finance version is not a resolved identity', () => {
+  assert.doesNotThrow(() =>
+    assertResolvedVersionsAbsent({
+      app: 'finance',
+      versions: [
+        {
+          annotations: {
+            'workers/message': 'a'.repeat(40),
+            'workers/tag': 'b'.repeat(64),
+          },
+        },
+      ],
+    })
+  );
 });

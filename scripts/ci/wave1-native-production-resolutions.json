@@ -76,5 +76,23 @@
       "Live-pre capture 2026-11-28T01:22:34Z (read-only): tuturuuu-calendar deployment eb610155-8e35-4fea-89df-3ec80c1be5c6, version 808c2f3b-9979-4ccc-92a3-879043f25163 at 100%, version message fc1b211e61584277daa83895ab3a61718e091a19 (neither the resolved SHA nor digest)",
       "Records 1 and 2 are retained unchanged as history; their legacy baseline keys cannot match the split-baseline predicate"
     ]
+  },
+  {
+    "repository": "tutur3u/platform",
+    "app": "finance",
+    "worker": "tuturuuu-finance",
+    "runId": "49717240784",
+    "runAttempt": "1",
+    "sha": "52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf",
+    "digest": "de35227a4eeab3b94603ba6c1d1bd1e17a36c642254583222c5dc5c90fa00e79",
+    "refusal": "Production ref changed before write",
+    "outcome": "refused-before-write",
+    "authority": "Iris release authority, IRI-804, 16 December 2026; Security Desk R2 path",
+    "evidence": [
+      "scripts/ci/wave1-native-production.mjs upload mode runs the pre-write fence revalidate() before record.state = 'pending' and save(), and uploadArtifact only after that save; a fence refusal leaves the receipt in state preflight",
+      "Run 49717240784 attempt 1, job publish-finance, step 'Upload once without attaching serving topology' concluded failure with log line: uploadFailure=upload-refused; refusal=\"Production ref changed before write\"",
+      "Retained receipt artifact wave1-finance-production-publication-52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf-49717240784-1 (sha256:2f418063ac160bdd4e79c47de5c3bb5ad0e0f5f821c8a1e62d41650cd18b47e0) holds exactly {schema 2, app finance, worker tuturuuu-finance, sha, runId 49717240784, runAttempt 1, state preflight}; recovery returns a preflight receipt unchanged",
+      "Digest is artifactDigest(receipt) of build artifact wave1-finance-production-52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf (artifact 16962202302, sha256:011881b0d3ff90e056ffc65b28605bb21e295e722aa3e4dbcc3575ed7f27d634), restored with wave1-native-archive.py at the source SHA and accepted by verify()"
+    ]
   }
 ]

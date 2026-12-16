@@ -19,30 +19,72 @@ const root = dirname(fileURLToPath(import.meta.url));
 const moduleName = 'wave1-native-production-resolution.mjs';
 const testName = 'wave1-native-production-resolution-predicates.test.mjs';
 const source = readFileSync(join(root, moduleName), 'utf8');
-const resolvedRunIds = [
+const records = JSON.parse(
+  readFileSync(join(root, 'wave1-native-production-resolutions.json'), 'utf8')
+);
+const runIdsFor = (outcome) => [
   ...new Set(
-    JSON.parse(
-      readFileSync(
-        join(root, 'wave1-native-production-resolutions.json'),
-        'utf8'
-      )
-    ).map((record) => record.runId)
+    records
+      .filter((record) => record.outcome === outcome)
+      .map((record) => record.runId)
   ),
 ];
-const start = source.indexOf(
-  '  return (',
-  source.indexOf('export function matchesFailedNoWriteResolution')
+const resolvedRunIds = runIdsFor('failed-no-write');
+assert.ok(
+  runIdsFor('refused-before-write').length > 0,
+  'The refused-before-write inventory must not be empty'
 );
-const end = source.indexOf('\n  );', start);
-assert.ok(start > 0 && end > start);
-const predicates = source
-  .slice(start + '  return ('.length, end)
-  .trim()
-  .split(/\s+&&\s+/u);
+// Split a predicate's return expression at its top-level `&&` only, so a
+// conditional with its own `&&` stays one conjunct.
+function conjunctsOf(name) {
+  const fnStart = source.indexOf(`export function ${name}(`);
+  const start = source.indexOf('  return (', fnStart);
+  const end = source.indexOf('\n  );', start);
+  assert.ok(
+    fnStart > 0 && start > fnStart && end > start,
+    `${name} must exist`
+  );
+  const body = source.slice(start + '  return ('.length, end);
+  const parts = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    if ('([{'.includes(body[i])) depth += 1;
+    else if (')]}'.includes(body[i])) depth -= 1;
+    else if (depth === 0 && body.startsWith('&&', i)) {
+      parts.push(body.slice(from, i).trim());
+      from = i + 2;
+      i += 1;
+    }
+  }
+  parts.push(body.slice(from).trim());
+  assert.equal(depth, 0, `${name} return expression is unbalanced`);
+  const mutant = (index) =>
+    `${source.slice(0, start)}  return (\n    ${parts
+      .map((part, i) => (i === index ? 'true' : part))
+      .join(' &&\n    ')}${source.slice(end)}`;
+  return { parts, mutant };
+}
+// Each conjunct of matchesFailedNoWriteResolution, in source order, and the
+// numbered predicate-suite cases that refuse it alone.
+const failedNoWriteKillers = [
+  ...Array.from({ length: 18 }, (_, i) => [i + 1]),
+  [20],
+  [19, 21],
+  [22],
+];
+const failedNoWrite = conjunctsOf('matchesFailedNoWriteResolution');
+const predicates = failedNoWrite.parts;
 assert.equal(
   predicates.length,
-  22,
+  failedNoWriteKillers.length,
   'Update the explicit mutation inventory when the fence changes'
+);
+const refusedBeforeWrite = conjunctsOf('matchesRefusedBeforeWriteResolution');
+assert.equal(
+  refusedBeforeWrite.parts.length,
+  20,
+  'Update the refused-before-write mutation inventory when the fence changes'
 );
 const scratch = mkdtempSync(join(tmpdir(), 'wave1-fence-mutations-'));
 try {
@@ -52,19 +94,55 @@ try {
     'wave1-production-deployments.mjs',
   ])
     cpSync(join(root, name), join(scratch, name));
+  // Tests run in place so every real import resolves; a load hook serves the
+  // scratch copy of each module under mutation without touching tracked files.
+  const guardsModule = 'wave1-native-production-guards.mjs';
+  const moduleHook = join(scratch, 'module-hook.mjs');
+  writeFileSync(
+    moduleHook,
+    [
+      "import { readFileSync } from 'node:fs';",
+      "import { registerHooks } from 'node:module';",
+      'const targets = JSON.parse(process.env.WAVE1_MUTATION_TARGETS);',
+      'registerHooks({',
+      '  load(url, context, nextLoad) {',
+      '    if (Object.hasOwn(targets, url))',
+      "      return { format: 'module', shortCircuit: true, source: readFileSync(targets[url], 'utf8') };",
+      '    return nextLoad(url, context);',
+      '  },',
+      '});',
+      '',
+    ].join('\n')
+  );
+  const mutationTargets = Object.fromEntries(
+    [moduleName, guardsModule].map((name) => {
+      writeFileSync(
+        join(scratch, name),
+        readFileSync(join(root, name), 'utf8')
+      );
+      return [pathToFileURL(join(root, name)).href, join(scratch, name)];
+    })
+  );
   const runTest = (file) =>
     spawnSync(
       process.execPath,
-      ['--test', '--test-reporter=tap', join(scratch, file)],
+      [
+        '--import',
+        pathToFileURL(moduleHook).href,
+        '--test',
+        '--test-reporter=tap',
+        join(root, file),
+      ],
       {
         cwd: scratch,
         env: {
           HOME: scratch,
           TMPDIR: scratch,
           PATH: dirname(process.execPath),
+          WAVE1_MUTATION_TARGETS: JSON.stringify(mutationTargets),
         },
-        timeout: 10000,
-        maxBuffer: 1024 * 1024,
+        timeout: 30000,
+        maxBuffer: 2 * 1024 * 1024,
         encoding: 'utf8',
       }
     );
@@ -78,13 +156,7 @@ try {
   );
   const rows = [];
   for (const [index, predicate] of predicates.entries()) {
-    const replacement = predicates
-      .map((part, i) => (i === index ? 'true' : part))
-      .join(' &&\n    ');
-    writeFileSync(
-      join(scratch, moduleName),
-      `${source.slice(0, start)}  return (\n    ${replacement}${source.slice(end)}`
-    );
+    writeFileSync(join(scratch, moduleName), failedNoWrite.mutant(index));
     const result = run();
     assert.equal(
       result.error,
@@ -94,12 +166,16 @@ try {
     const failures = [...result.stdout.matchAll(/^not ok \d+ - (.+)$/gmu)].map(
       (m) => m[1]
     );
-    const expected = `predicate ${String(index + 1).padStart(2, '0')}:`;
+    const expected = failedNoWriteKillers[index].map(
+      (number) => `predicate ${String(number).padStart(2, '0')}:`
+    );
     for (const runId of resolvedRunIds)
       assert.ok(
         result.status !== 0 &&
           failures.some(
-            (name) => name.startsWith(expected) && name.endsWith(`(${runId})`)
+            (name) =>
+              expected.some((prefix) => name.startsWith(prefix)) &&
+              name.endsWith(`(${runId})`)
           ),
         `Mutation ${index + 1} survived for resolved run ${runId}: ${predicate}`
       );
@@ -110,6 +186,63 @@ try {
       matchedEntries: resolvedRunIds,
       failedTests: failures,
     });
+  }
+  // Each refused-before-write conjunct must be refused by its own numbered case.
+  const killedBy = (result, prefix) =>
+    result.error === undefined &&
+    result.status !== 0 &&
+    [...result.stdout.matchAll(/^not ok \d+ - (.+)$/gmu)].some((m) =>
+      m[1].startsWith(prefix)
+    );
+  for (const [index, predicate] of refusedBeforeWrite.parts.entries()) {
+    writeFileSync(join(scratch, moduleName), refusedBeforeWrite.mutant(index));
+    const prefix = `refused-before-write predicate ${String(index + 1).padStart(2, '0')}:`;
+    assert.ok(
+      killedBy(run(), prefix),
+      `Refused-before-write mutation ${index + 1} survived: ${predicate}`
+    );
+    rows.push({
+      refusedBeforeWritePredicate: index + 1,
+      expression: predicate.replace(/\s+/gu, ' '),
+      result: 'killed',
+    });
+  }
+  const refusedStart = source.indexOf(
+    'export function matchesRefusedBeforeWriteResolution('
+  );
+  const refusedEnd = source.indexOf('\n}\n', refusedStart) + 3;
+  for (const [label, prefix, mutated] of [
+    [
+      'refused-before-write predicate always matches',
+      'refused-before-write predicate',
+      `${source.slice(0, refusedStart)}export function matchesRefusedBeforeWriteResolution() {\n  return true;\n}\n${source.slice(refusedEnd)}`,
+    ],
+    [
+      'refused-before-write predicate never matches',
+      'refused-before-write: the exact retained receipt',
+      `${source.slice(0, refusedStart)}export function matchesRefusedBeforeWriteResolution() {\n  return false;\n}\n${source.slice(refusedEnd)}`,
+    ],
+    [
+      'refused-before-write predicate dropped from isResolvedFailedNoWrite',
+      'refused-before-write: the exact retained receipt',
+      source.replace(
+        ' ||\n      matchesRefusedBeforeWriteResolution(resolution, context)',
+        ''
+      ),
+    ],
+    [
+      'refused-before-write records skipped by assertResolvedVersionsAbsent',
+      'hosted version carrying a resolved refused-before-write',
+      source.replace(
+        '!resolvedNoWriteOutcomes.has(resolution.outcome)',
+        "resolution.outcome !== 'failed-no-write'"
+      ),
+    ],
+  ]) {
+    assert.notEqual(mutated, source, `Mutator had no effect: ${label}`);
+    writeFileSync(join(scratch, moduleName), mutated);
+    assert.ok(killedBy(run(), prefix), `Mutation survived: ${label}`);
+    rows.push({ guard: label, result: 'killed' });
   }
   // Neutralizing the hosted-version guard must be caught by its own predicate-suite tests.
   const guardStart = source.indexOf(
@@ -147,7 +280,6 @@ try {
   writeFileSync(join(scratch, moduleName), source);
 
   // Guard mutants for F1 (complete version inventory pagination) and F2 (pre-upload live rollback check).
-  const guardsModule = 'wave1-native-production-guards.mjs';
   const guardsTest = 'wave1-native-production-guards.test.mjs';
   const deploymentHistoryTest =
     'wave1-native-production-deployment-history.test.mjs';
@@ -506,11 +638,7 @@ try {
       'call-site F2 assertLiveRollbackUnchanged removed',
       'wave1-native-production-fence.test.mjs',
       'F2:',
-      (s) =>
-        s.replace(
-          /await assertLiveRollbackUnchanged\([\s\S]*?\);/u,
-          '/* mutated */'
-        ),
+      (s) => s.replace(/await verifyDeployment\(\);/u, '/* mutated */'),
     ],
   ]) {
     const mutated = mutator(prodSource);
