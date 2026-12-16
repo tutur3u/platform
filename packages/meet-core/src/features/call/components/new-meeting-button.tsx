@@ -1,5 +1,5 @@
 'use client';
-import { Plus } from '@tuturuuu/icons';
+import { Loader2, Plus } from '@tuturuuu/icons';
 import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
 import { Button, type ButtonProps } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { encodeRoomCode } from '../lib/room-code';
+import { useHydrated } from '../prejoin/use-hydrated';
 
 /**
  * Starts an instant meeting in the same workspace. The create route checks
@@ -31,6 +32,9 @@ export function NewMeetingButton({
   const t = useTranslations('meet');
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Busy until hydration, so a press on the server HTML is never dropped.
+  const hydrated = useHydrated();
+  const pending = busy || !hydrated;
   const start = async () => {
     if (busy) return;
     setBusy(true);
@@ -54,11 +58,19 @@ export function NewMeetingButton({
       variant={variant}
       size={size}
       className={className}
-      aria-busy={busy}
-      disabled={disabled || busy}
+      aria-busy={pending}
+      data-hydrated={hydrated ? 'true' : 'false'}
+      disabled={disabled || pending}
       onClick={() => void start()}
     >
-      <Plus className="size-4" />
+      {pending ? (
+        <Loader2
+          aria-hidden
+          className="size-4 animate-spin motion-reduce:animate-none"
+        />
+      ) : (
+        <Plus className="size-4" />
+      )}
       {t('call.new_meeting')}
     </Button>
   );

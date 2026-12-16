@@ -10,6 +10,7 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
 import type { Ref } from 'react';
+import { useHydrated } from '../prejoin/use-hydrated';
 
 /**
  * One split control for creating meetings: the main half starts an instant
@@ -38,22 +39,27 @@ export function NewMeetingSplitButton({
   startRef?: Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations('meet.meetings');
+  // Server HTML shows both halves before their handlers exist; they stay
+  // busy until hydration so a press is never silently dropped.
+  const hydrated = useHydrated();
+  const pending = busy || !hydrated;
   return (
     <div
       className="inline-flex items-center *:first:rounded-r-none *:last:rounded-l-none *:last:border-primary-foreground/20 *:last:border-l"
       data-slot="split-button"
     >
       <Button
-        aria-busy={busy}
+        aria-busy={pending}
         className="focus-visible:z-10 max-sm:h-11"
-        disabled={busy}
+        data-hydrated={hydrated ? 'true' : 'false'}
+        disabled={pending}
         onClick={onStart}
         onFocus={onIntent}
         onPointerEnter={onIntent}
         ref={startRef}
         size="sm"
       >
-        {busy ? (
+        {pending ? (
           <Loader2
             aria-hidden
             className="size-4 animate-spin motion-reduce:animate-none"
@@ -69,7 +75,7 @@ export function NewMeetingSplitButton({
             aria-label={t('create_options')}
             ref={optionsRef}
             className="w-8 focus-visible:z-10 max-sm:h-11 max-sm:w-11"
-            disabled={busy}
+            disabled={pending}
             size="sm"
           >
             <ChevronDown aria-hidden className="size-4" />
