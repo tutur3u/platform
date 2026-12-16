@@ -7158,7 +7158,8 @@
           "failed": "Không tải được các mục",
           "forbidden": "Bạn không thể chia sẻ mục từ ứng dụng này",
           "rate_limited": "Quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
-          "unavailable": "Chưa thể chia sẻ từ ứng dụng này"
+          "unavailable": "Chưa thể chia sẻ từ ứng dụng này",
+          "unavailable_apps": "Chưa thể chia sẻ từ {apps}"
         },
         "generic_title": "Một mục trong không gian làm việc đã được chia sẻ",
         "kinds": {

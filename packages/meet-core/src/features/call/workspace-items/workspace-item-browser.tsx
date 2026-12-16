@@ -6,7 +6,7 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { Input } from '@tuturuuu/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { WorkspaceItemAdapter } from './adapters';
 import {
@@ -18,11 +18,13 @@ import { WorkspaceItemList } from './workspace-item-list';
 /**
  * One tab per app, a search and the app's items from the meeting's
  * workspace. Choosing an item shares it with the room. `toolbar` renders
- * beside the search for the selected app, and `children` below it.
+ * beside the search for the selected app, and `children` below it. Apps in
+ * `unavailable` have no tab; one line under the tabs names them.
  */
 export function WorkspaceItemBrowser({
   meetingId,
   adapters,
+  unavailable = [],
   initialApp,
   onShared,
   toolbar,
@@ -31,12 +33,15 @@ export function WorkspaceItemBrowser({
   meetingId: string;
   /** The apps the meeting's workspace offers, in tab order. */
   adapters: readonly WorkspaceItemAdapter[];
+  /** Registered apps switched off for the meeting's workspace. */
+  unavailable?: readonly WorkspaceItemAdapter[];
   initialApp?: string;
   onShared?: () => void;
   toolbar?: (adapter: WorkspaceItemAdapter) => ReactNode;
   children?: (adapter: WorkspaceItemAdapter) => ReactNode;
 }) {
   const t = useTranslations('meet.call.workspace_items');
+  const format = useFormatter();
   const [app, setApp] = useState(initialApp ?? adapters[0]?.app ?? '');
   const [search, setSearch] = useState('');
   const [q] = useDebounce(search, 250);
@@ -65,6 +70,16 @@ export function WorkspaceItemBrowser({
           ))}
         </TabsList>
       </Tabs>
+      {unavailable.length > 0 && (
+        <p className="text-muted-foreground text-sm">
+          {t('errors.unavailable_apps', {
+            apps: format.list(
+              unavailable.map((entry) => t(`apps.${entry.labelKey}`)),
+              { type: 'conjunction' }
+            ),
+          })}
+        </p>
+      )}
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <Input

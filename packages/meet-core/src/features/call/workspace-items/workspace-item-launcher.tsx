@@ -27,7 +27,8 @@ export function WorkspaceItemLauncher({
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const id = useId();
-  const adapters = useAvailableWorkspaceItemAdapters(meetingId, registered);
+  const { available: adapters, unavailable } =
+    useAvailableWorkspaceItemAdapters(meetingId, registered);
   const creatable = creatableWorkspaceItemApps(adapters);
   const [creating, setCreating] = useState<CreatableWorkspaceItemApp | null>(
     null
@@ -95,6 +96,7 @@ export function WorkspaceItemLauncher({
         <WorkspaceItemBrowser
           meetingId={meetingId}
           adapters={adapters}
+          unavailable={unavailable}
           initialApp={registered[0]?.app}
         />
       </section>

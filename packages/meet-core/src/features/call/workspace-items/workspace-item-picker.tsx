@@ -36,7 +36,8 @@ export function WorkspaceItemPicker({
   adapters?: readonly WorkspaceItemAdapter[];
 }) {
   const t = useTranslations('meet.call.workspace_items');
-  const adapters = useAvailableWorkspaceItemAdapters(meetingId, registered);
+  const { available: adapters, unavailable } =
+    useAvailableWorkspaceItemAdapters(meetingId, registered);
   const [creating, setCreating] = useState<CreatableWorkspaceItemApp | null>(
     null
   );
@@ -52,6 +53,7 @@ export function WorkspaceItemPicker({
       <WorkspaceItemBrowser
         meetingId={meetingId}
         adapters={adapters}
+        unavailable={unavailable}
         initialApp={registered[0]?.app}
         onShared={onShared}
         toolbar={(adapter) =>

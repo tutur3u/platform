@@ -6419,6 +6419,7 @@
         "load_more": "Load more",
         "errors": {
           "unavailable": "Sharing from this app is not available yet",
+          "unavailable_apps": "Sharing from {apps} is not available yet",
           "forbidden": "You can't share items from this app",
           "rate_limited": "Too many requests. Wait a moment, then try again.",
           "failed": "Couldn't load items"

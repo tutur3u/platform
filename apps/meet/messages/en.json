@@ -7158,7 +7158,8 @@
           "failed": "Couldn't load items",
           "forbidden": "You can't share items from this app",
           "rate_limited": "Too many requests. Wait a moment, then try again.",
-          "unavailable": "Sharing from this app is not available yet"
+          "unavailable": "Sharing from this app is not available yet",
+          "unavailable_apps": "Sharing from {apps} is not available yet"
         },
         "generic_title": "A workspace item was shared",
         "kinds": {

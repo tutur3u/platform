@@ -123,7 +123,8 @@ export function useShareWorkspaceItem(meetingId: string) {
 /**
  * The apps the picker offers: each app's first page is asked for once, and an
  * app the route answers with `workspace_item_unavailable` (switched off for
- * the meeting's workspace) loses its tab. Apps still loading keep theirs.
+ * the meeting's workspace) moves from `available` to `unavailable`, so the
+ * picker can say why its tab is missing. Apps still loading keep their tab.
  */
 export function useAvailableWorkspaceItemAdapters(
   meetingId: string,
@@ -138,12 +139,15 @@ export function useAvailableWorkspaceItemAdapters(
         adapter.list({ meetingId, q: '', signal }),
     })),
   });
-  return adapters.filter((_, index) => {
+  const available: WorkspaceItemAdapter[] = [];
+  const unavailable: WorkspaceItemAdapter[] = [];
+  adapters.forEach((adapter, index) => {
     const probe = probes[index];
-    return !(
-      probe?.isError && workspaceItemFailure(probe.error) === 'unavailable'
-    );
+    const off =
+      probe?.isError && workspaceItemFailure(probe.error) === 'unavailable';
+    (off ? unavailable : available).push(adapter);
   });
+  return { available, unavailable };
 }
 
 /**
