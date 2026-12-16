@@ -30,6 +30,17 @@ on:
       - 'tuturuuu.ts'
       - '.github/workflows/colab-cloudflare.yaml'
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish Colab from the protected main tip
+        required: false
+        default: false
+        type: boolean
+      source_sha:
+        description: Full main SHA to release (release=true); must equal the dispatch SHA
+        required: false
+        default: ''
+        type: string
   workflow_call:
 
 permissions:
@@ -130,10 +141,41 @@ jobs:
           path: apps/colab/dist
           retention-days: 7
           if-no-files-found: error
-  deploy:
-    needs: validate
-    if: (!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+  release-admission:
+    needs: affected-gate
+    if: >-
+      (!cancelled() &&
+      ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.release == true) &&
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
+      actions: read
+      contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - id: admit
+        name: Admit exact main dispatch and Colab release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/colab --require-explicit-source
+  deploy:
+    needs: [validate, release-admission]
+    if: (!cancelled() && needs.validate.result == 'success' && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && inputs.source_sha == github.sha && needs.release-admission.result == 'success'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      actions: read
       contents: read
       deployments: write
       # GitHub OIDC for the deployment coordinator steps, which run only when
@@ -149,13 +191,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - name: Admit exact main dispatch and Colab release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/colab --require-explicit-source
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
       - name: Register with the deployment coordinator
         id: coordinator
         if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'

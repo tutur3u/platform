@@ -59,7 +59,7 @@ const PROTECTED_TRIGGERS = {
   // cms-renderer.yaml accepts workflow_call and watches its artifact sealer.
   'cms-renderer.yaml': 'd4d0d05adc5a69a0',
   'codeql.yml': '4a4a1b519370f1bc',
-  'colab-cloudflare.yaml': 'dce28d216351f5af',
+  'colab-cloudflare.yaml': '411499efe9d2f3b2',
   'connected-mail-accounts-contract.yaml': '00f2b7ae20f86fe8',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',

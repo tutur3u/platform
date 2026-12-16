@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: false
+      source_sha:
+        description: Full main SHA to admit (defaults to dispatch SHA; must equal the dispatch SHA)
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -21,16 +26,71 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  control:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+  release-admission:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
+      contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: admit
+        name: Admit exact main dispatch and Playground release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          ENABLED: ${{ inputs.enabled }}
+        run: |
+          if [ "$ENABLED" = true ]; then
+            node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+          else
+            # Emergency pause is the durable stop fence: pin to main without requiring green CI.
+            node scripts/ci/workflow-release-admission.mjs apps/playground-execution --pin-only
+          fi
+
+  control:
+    needs: release-admission
+    if: ${{ !cancelled() && needs.release-admission.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
       contents: read
     environment: playground-production
     env:
       PLAYGROUND_INGRESS_HOST: playground-execution.tuturuuu.com
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Admit exact main dispatch and Playground release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+          ENABLED: ${{ inputs.enabled }}
+        run: |
+          if [ "$ENABLED" = true ]; then
+            node scripts/ci/workflow-release-admission.mjs apps/playground-execution
+          else
+            # Emergency pause is the durable stop fence: pin to main without requiring green CI.
+            node scripts/ci/workflow-release-admission.mjs apps/playground-execution --pin-only
+          fi
       - name: Set Playground execution admission state
         env:
           PLAYGROUND_OPERATOR_SECRET: ${{ secrets.PLAYGROUND_PRODUCTION_OPERATOR_SECRET }}

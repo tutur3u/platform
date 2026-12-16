@@ -61,6 +61,32 @@ jobs:
     with:
       workflow_name: mobile-deploy-stores.yaml
 
+  release-admission:
+    name: Admit main dispatch and Mobile release CI
+    needs: [check-ci]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: admit
+        name: Admit exact main dispatch and Mobile release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
+
   mobile-store-publish-gate:
     permissions:
       actions: read
@@ -148,8 +174,8 @@ jobs:
       deployments: read
       id-token: write
     name: Check mobile deployment credentials
-    needs: [check-ci, mobile-store-publish-gate, allocate-app-version]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.allocate-app-version.outputs.superseded == 'false'
+    needs: [check-ci, release-admission, mobile-store-publish-gate, allocate-app-version]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.allocate-app-version.outputs.superseded == 'false'
     runs-on: ubuntu-latest
     environment: mobile-store-beta
     outputs:
@@ -167,6 +193,14 @@ jobs:
 
       - name: Require main
         run: test "$GITHUB_REF" = refs/heads/main
+
+      - name: Admit exact main dispatch and Mobile release CI
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
       - name: Check mobile deployment CI token
         id: credentials
@@ -270,8 +304,8 @@ jobs:
       deployments: read
       id-token: write
     name: Publish Android to Google Play internal
-    needs: [check-ci, mobile-store-publish-gate, mobile-credentials-preflight]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'release' && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
+    needs: [check-ci, release-admission, mobile-store-publish-gate, mobile-credentials-preflight]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'release' && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: mobile-store-beta
@@ -282,7 +316,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Admit exact main dispatch and Mobile release CI
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -470,8 +513,8 @@ jobs:
       deployments: read
       id-token: write
     name: Upload iOS to TestFlight
-    needs: [check-ci, mobile-store-publish-gate, mobile-credentials-preflight]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
+    needs: [check-ci, release-admission, mobile-store-publish-gate, mobile-credentials-preflight]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
     runs-on: xcode-27
     timeout-minutes: 120
     environment: mobile-store-beta
@@ -487,7 +530,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Admit exact main dispatch and Mobile release CI
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -819,11 +871,11 @@ jobs:
       deployments: read
       id-token: write
     name: Upload macOS to the Mac App Store
-    needs: [check-ci, mobile-store-publish-gate, mobile-credentials-preflight]
+    needs: [check-ci, release-admission, mobile-store-publish-gate, mobile-credentials-preflight]
     # Off until MAC_APP_STORE_ENABLED is true. MAC_SIGNING_MODE=cloud signs
     # with Xcode cloud signing; manual needs the installer certificate and
     # profile in the deployment bundle.
-    if: vars.MAC_APP_STORE_ENABLED == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'release' && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
+    if: vars.MAC_APP_STORE_ENABLED == 'true' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'release' && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'
     runs-on: macos-latest
     timeout-minutes: 120
     environment: mobile-store-beta
@@ -835,7 +887,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Admit exact main dispatch and Mobile release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -923,7 +983,7 @@ jobs:
       contents: read
       id-token: write
     name: Prepare the macOS App Store listing
-    needs: [check-ci]
+    needs: [check-ci, release-admission]
     # Writes listing metadata and attaches a build. It cannot submit for review:
     # scripts/app-store-connect/mac-listing-writes.mjs bounds every request.
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'macos_listing' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
@@ -935,6 +995,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Re-verify exact main dispatch pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile --pin-only
 
       - name: Prepare the listing and attach the build
         env:
@@ -1132,8 +1199,8 @@ jobs:
       deployments: read
       id-token: write
     name: Retry latest eligible TestFlight review
-    needs: [check-ci]
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    needs: [check-ci, release-admission]
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success'
     runs-on: ubuntu-latest
     environment: mobile-store-beta
     timeout-minutes: 15
@@ -1143,7 +1210,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Admit exact main dispatch and Mobile release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
       - name: Fetch iOS deployment credentials
         shell: bash

@@ -101,6 +101,7 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
     const job = parsed.jobs[jobId];
     assert.deepEqual(job.needs, [
       'check-ci',
+      'release-admission',
       'mobile-store-publish-gate',
       'mobile-credentials-preflight',
     ]);
@@ -110,7 +111,7 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
         : "inputs.mode == 'release'";
     assert.equal(
       job.if,
-      `github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ${mode} && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'`
+      `github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ${mode} && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'`
     );
     assert.equal(job.environment, 'mobile-store-beta');
     assert.equal(job.defaults.run['working-directory'], 'apps/mobile');
@@ -228,7 +229,7 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
   assert.equal(retry.environment, 'mobile-store-beta');
   assert.equal(
     retry.if,
-    "github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'"
+    "github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success'"
   );
   assert.match(
     step(retry, 'Retry newest eligible build').run,
@@ -432,6 +433,7 @@ test('mobile store event guards separate new releases from review retries', () =
   const evaluate = (job, context) => {
     const expression = parsed.jobs[job].if
       .replaceAll('needs.check-ci', "needs['check-ci']")
+      .replaceAll('needs.release-admission', "needs['release-admission']")
       .replaceAll(
         'needs.mobile-store-publish-gate',
         "needs['mobile-store-publish-gate']"
@@ -464,6 +466,7 @@ test('mobile store event guards separate new releases from review retries', () =
     inputs: { mode: queuedMode },
     needs: {
       'check-ci': { outputs: { should_run: 'true' } },
+      'release-admission': { result: 'success' },
       'mobile-store-publish-gate': { outputs: { publish: 'false' } },
       'mobile-credentials-preflight': { result: 'success' },
       'allocate-app-version': { outputs: { superseded: 'false' } },
@@ -511,6 +514,7 @@ test('mobile store event guards separate new releases from review retries', () =
               inputs: { mode },
               needs: {
                 'check-ci': { outputs: { should_run: enabled } },
+                'release-admission': { result: 'success' },
                 'mobile-store-publish-gate': {
                   outputs: { publish: 'true' },
                 },

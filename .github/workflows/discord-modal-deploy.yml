@@ -31,9 +31,13 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       head_sha: ${{ steps.trigger.outputs.head_sha }}
       trusted: ${{ steps.trigger.outputs.trusted }}
+      main_head: ${{ steps.admit.outputs.main_head }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -140,12 +144,34 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Trusted trigger: $head_sha on $branch"
 
+      - name: Checkout admitted source
+        if: steps.trigger.outputs.trusted == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.trigger.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.trigger.outputs.trusted == 'true'
+        with:
+          node-version: 24
+
+      - name: Admit main release pin and Discord release CI
+        id: admit
+        if: steps.trigger.outputs.trusted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.trigger.outputs.head_sha }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/discord --allow-workflow-run
+
   deploy:
     name: Deploy to Modal
     needs: trigger
     # Manual deploys run from main only; the environment lets admins add a
     # main-only branch policy and environment-scoped Modal secrets.
     permissions:
+      actions: read
       contents: read
       id-token: write
     environment: discord-production
@@ -272,6 +298,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.trigger.outputs.head_sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Require coordinated main source
@@ -289,6 +316,20 @@ jobs:
           test "$(git rev-parse HEAD)" = "$TARGET"
           test "$MODE" = enforce
           test "$ORIGIN" = https://deploy.tuturuuu.com
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        if: steps.trigger.outputs.trusted == 'true'
+        with:
+          node-version: 24
+
+      - name: Admit main release pin and Discord release CI
+        if: steps.trigger.outputs.trusted == 'true'
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.trigger.outputs.head_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.trigger.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/discord --allow-workflow-run
 
       # Discord stays held under coordinator-observe-stop, whatever the
       # repository coordinator mode. Remove only with an incident-specific
