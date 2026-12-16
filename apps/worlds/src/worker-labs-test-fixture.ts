@@ -142,6 +142,15 @@ export function createLabsRuntimeFixture() {
             script,
             compatibilityDate: '2026-10-19',
             compatibilityFlags: ['nodejs_compat'],
+            outboundService(request: Request) {
+              if (
+                request.url ===
+                  `${ORIGIN}/api/v1/workspaces/team/worlds/dashboard` &&
+                request.headers.get('cookie') === '__Host-ttr_session=fixture'
+              )
+                return Response.json({ wsId: SERVER });
+              return new Response(null, { status: 403 });
+            },
             durableObjects: {
               WORLDS_LABS_ROOMS: { className: 'LabsRoom', useSQLite: true },
             },

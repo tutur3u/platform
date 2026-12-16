@@ -218,6 +218,22 @@ describe('Labs Worker and Durable Object on workerd', () => {
   }, 20_000);
   afterAll(() => fixture?.dispose());
 
+  test('follows a verified workspace shortcut on workerd', async () => {
+    await fixture.withRuntime(async (runtime) => {
+      const response = await runtime.dispatchFetch(
+        'https://tuturuuu.com/worlds/team',
+        {
+          headers: { cookie: '__Host-ttr_session=fixture' },
+          redirect: 'manual',
+        }
+      );
+      expect(response.status).toBe(307);
+      expect(response.headers.get('location')).toBe(
+        '/00000000-0000-4000-8000-000000000001/worlds'
+      );
+    });
+  });
+
   test(
     'closes the Labs socket and preserves the stop fence across restart',
     { timeout: 30_000 },
