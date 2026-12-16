@@ -165,9 +165,12 @@ concurrency, deduplication, retry delays and the unlock gate.
 
 ## Use this device without an account
 
-Choose **Use without an account** on the first launch, including the first
-launch after upgrading from a version without a saved choice. Tuturuuu
-remembers the choice on this device. Anyone who can open the app on the
+Tuturuuu opens without asking. A device that keeps a sign-in opens the account
+app; any other device opens offline mode on this device, with **Sign in** in
+the sidebar on desktop and in the top bar on phones. An explicit offline choice
+from Settings holds until **Sign in** is chosen, even with a sign-in stored.
+When the keychain cannot be read, the app opens the mode it last admitted.
+Anyone who can open the app on the
 device can access these local records. They use their own encrypted storage,
 separate from account caches, workspace data and pending account changes.
 Removing app data or losing the device key can permanently lose these records.
@@ -190,10 +193,10 @@ Fully close and reopen Tuturuuu to switch. The current process stays online
 until closed. The device workspace does not open or edit
 a signed-in workspace's cached data.
 
-Choose **Connect to an account** and confirm **Connect and sync** to allow
-network access on this and future launches. A saved account can resume through
-its normal sign-in and verification checks and sync pending account changes.
-Connecting never uploads device records. Return to offline mode on the same
+Choose **Sign in** to allow network access on this and future launches. A
+saved account resumes through its normal sign-in and verification checks and
+syncs pending account changes. Signing out returns the next launch to offline
+mode. Signing in never uploads device records. Return to offline mode on the same
 device to reopen the originals.
 
 ### Copy device records to an account
@@ -266,6 +269,8 @@ system transfers and notifications require separate device verification.
 Copy limits, retries and consent are covered by `guest_copy_validation_test.dart`,
 `guest_delivery_test.dart`, `guest_sync_test.dart` and `guest_sync_view_test.dart`
 under `apps/mobile/test/features/guest/`.
+The launch rule is covered by `launch_resolution_test.dart` under
+`apps/mobile/test/core/startup/` and `guest_launch_test.dart`.
 Startup regression coverage lives in `apps/mobile/test/features/guest/` and
 `apps/mobile/test/features/assistant/local/assistant_model_downloads_test.dart`
 with passive inspection covered by `model_transfer_inspection_test.dart`.
@@ -320,6 +325,21 @@ Every screen uses the same page gutters, section spacing, and wide-screen max
 widths. Only calendar, board, conversation, call, and media/map canvases run
 full-bleed. See the [mobile design system](/build/development-tools/mobile-design-system).
 
+Toasts float over the page like web's Sonner and never take layout height.
+On tablets and desktops they stack at the bottom right, 356dp wide and 16dp
+from the edges, raised above a page's composer when the page asks for it. On
+phones they sit full width above the dock. Up to three stack, newest in front;
+hovering expands the stack and holds every timer. Swipe one away or use its
+close button (shown on hover or focus, always on touch). Mail's Undo after
+archive, delete or move uses the same toast. Coverage:
+`apps/mobile/test/core/ui/app_toast_stack_test.dart`.
+
+On tablets and desktops Mail follows web Mail's layout: one sidebar with
+Compose, the account, folders and labels; search at the top of the list
+panel; the list filling its resizable panel; and the reading pane edge to
+edge without a card. Coverage: `mail_desktop_workspace_test.dart` and
+`mail_desktop_render_test.dart` under `apps/mobile/test/features/mail/`.
+
 Apps keeps Search above the launcher list when there is room, including while
 the list scrolls. Pinned apps stay out of Recents. Contacts keeps the `crm` launcher ID and
 accepts `/crm` as a route alias so pinned apps and deep links continue to open.
@@ -354,16 +374,28 @@ acknowledgement of queued edits. Regression coverage:
 
 The Flutter app shows the sidebar on wider layouts, including portrait tablets.
 
-- **Layout.** The logo opens Home. The app name opens the searchable Apps
-  screen. Root pages list visible apps by category with pinned apps first.
-  The rail shows all available groups even when their labels are collapsed
-  in the panel. Nested pages keep Back above the scrolling destinations.
-  Settings, sidebar modes and the account stay at the bottom. Tasks labels
-  its local destination **Task settings** to distinguish it from Settings.
+- **Layout.** One sidebar, as on web. The logo opens Home. The app name opens
+  the apps switcher: a near-fullscreen dialog with search, pinned, recent and
+  categorised apps, as web's switcher. Collapsed to icons, the logo opens
+  the switcher instead, since Home keeps its own row. Root pages list Home and Mira; Apps
+  and Notifications are not rows (Notifications is in the account menu, and
+  its unread dot sits on the account avatar). Inside an app such as Mail the
+  sidebar becomes that app's navigation and actions (Compose as the primary
+  button, then folders and labels) below Back, with no second column.
+  Settings and the account stay at the bottom. Tasks labels its local
+  destination **Task settings** to distinguish it from Settings.
   Launching an app checks its current permissions, account, workspace and
-  visibility. Refreshing another app's access leaves it usable.
+  visibility at the tap. Refreshing another app's access leaves it usable.
   Icons share one column across both widths. Desktop rows are 36dp high
   with a 2dp gap. Touch platforms retain 48dp navigation targets.
+- **Resizing.** Drag the sidebar's edge on any screen. Widths run from 208dp
+  to 40% of the window (at most 400dp) and snap to 256dp and 320dp within
+  16dp; below 152dp it collapses to the icon rail and keeps the last width.
+  Double-click the edge to return to 256dp. With the edge focused, arrow keys
+  step 16dp (Shift: 64dp) without snapping, Home collapses, End widens fully
+  and Enter resets. The width is kept per device. Web's sidebar does not
+  resize; this is a desktop-app addition. Coverage: `sidebar_resize_test.dart`
+  under `apps/mobile/test/features/shell/`.
 - **Modes.** Expanded, Collapsed, Expand on hover and Minimal, as on web.
   Default: Expanded from 1280dp, Collapsed (icon rail) below. The choice syncs
   per account. With a keyboard, Ctrl/Cmd+B toggles Expanded and Collapsed and
@@ -395,8 +427,8 @@ The Flutter app shows the sidebar on wider layouts, including portrait tablets.
   The name and email open Profile, Home shortcuts (Timeline and Customize),
   Switch workspace, Switch account and Add account. The main list shows
   Settings, Sidebar, Language, Theme, Current plan, Feedback, Notifications,
-  Manage accounts and Log out, in that order. Sidebar shares the rail's
-  mode preference. Current plan displays the active workspace tier without
+  Manage accounts and Log out, in that order. Sidebar holds the sidebar
+  modes; there is no separate mode button. Current plan displays the active workspace tier without
   a billing action. Desktop menu rows start at 32dp and tablet targets at
   48dp. Larger text can expand the menu. Arrow keys move through items and
   submenus. Escape and Back dismiss the menu.
@@ -417,7 +449,8 @@ Regression coverage:
 (English and Vietnamese, both widths, menu focus and dismissal, nested
 navigation and touch targets),
 `apps/mobile/test/features/shell/view/shell_sidebar_guard_test.dart`
-(Mail compose, workspace creation and app permissions),
+(Mail compose, workspace creation and app permissions at the tap in the
+apps switcher), `apps/mobile/test/features/apps/apps_picker_dialog_test.dart`,
 `apps/mobile/test/features/shell/view/shell_sidebar_web_parity_test.dart`
 (menu order, Settings, Theme, Feedback, Notifications, Log out confirmation, workspace search, collapse
 and expand, navigation on phones),

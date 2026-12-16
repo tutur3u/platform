@@ -45,7 +45,9 @@ void main() {
       final geist = FontLoader('packages/shadcn_flutter/GeistSans');
       for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
         geist.addFont(
-          rootBundle.load('packages/shadcn_flutter/lib/fonts/Geist-$weight.otf'),
+          rootBundle.load(
+            'packages/shadcn_flutter/lib/fonts/Geist-$weight.otf',
+          ),
         );
       }
       await geist.load();
@@ -161,6 +163,25 @@ void main() {
       await settleMail(tester);
       expect(tester.takeException(), isNull);
       await DesignRender.capture(tester, 'mail-desktop/$name-archived');
+
+      // The one sidebar resizes with snapping and collapses to icons.
+      final handle = find.byKey(const ValueKey('sidebar-resize-handle'));
+      expect(handle, findsOneWidget);
+      await tester.drag(handle, const Offset(64, 0));
+      await settleMail(tester);
+      await DesignRender.capture(tester, 'mail-desktop/$name-sidebar-wide');
+      await tester.drag(handle, const Offset(-400, 0));
+      await settleMail(tester);
+      expect(find.text('Compose'), findsNothing);
+      await DesignRender.capture(tester, 'mail-desktop/$name-sidebar-icons');
+
+      // Collapsed to icons, the logo opens the apps switcher over the page.
+      await tester.tap(find.byKey(const ValueKey('sidebar-brand-home')));
+      await settleMail(tester);
+      expect(find.byKey(const ValueKey('apps-picker-dialog')), findsOneWidget);
+      await DesignRender.capture(tester, 'mail-desktop/$name-apps-dialog');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settleMail(tester);
 
       await drain(tester);
       await tabs.close();

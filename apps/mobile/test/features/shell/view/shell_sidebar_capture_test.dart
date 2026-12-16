@@ -100,10 +100,17 @@ Finder _appTile(String id) => find.descendant(
   ),
 );
 
-/// Opens [id] through the brand's apps dialog.
+/// Opens [id] through the brand's apps dialog: the app name when the
+/// sidebar is extended, the logo when it is collapsed to icons.
 Future<void> _openApp(WidgetTester tester, String id) async {
-  await tester.tap(find.byKey(const ValueKey('sidebar-app-launcher')));
+  final launcher = find.byKey(const ValueKey('sidebar-app-launcher'));
+  await tester.tap(
+    launcher.evaluate().isEmpty
+        ? find.byKey(const ValueKey('sidebar-brand-home'))
+        : launcher,
+  );
   await settleShell(tester);
+  expect(find.byKey(const ValueKey('apps-picker-dialog')), findsOneWidget);
   await tester.tap(_appTile(id).first);
   await settleShell(tester);
 }

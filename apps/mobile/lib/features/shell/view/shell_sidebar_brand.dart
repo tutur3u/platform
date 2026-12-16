@@ -24,6 +24,9 @@ class ShellSidebarBrand extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = AppTokens.of(context);
     final colors = tokens.colorScheme;
+    // Collapsed to icons, the logo is the only way into the apps switcher;
+    // Home stays reachable from its own row.
+    final launch = !extended && onReveal == null ? onLaunch : null;
     return SizedBox(
       height: 60,
       child: Row(
@@ -32,12 +35,14 @@ class ShellSidebarBrand extends StatelessWidget {
             width: shellNavigationRailExtent - 1,
             child: Center(
               child: AppTooltip(
-                message: onReveal == null
-                    ? l10n.appTitle
-                    : l10n.appearanceSidebarOpen,
+                message: onReveal != null
+                    ? l10n.appearanceSidebarOpen
+                    : launch != null
+                    ? l10n.appsHubSearchHint
+                    : l10n.appTitle,
                 child: InkWell(
                   key: const ValueKey('sidebar-brand-home'),
-                  onTap: onReveal ?? onHome,
+                  onTap: onReveal ?? launch ?? onHome,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   child: Padding(
                     padding: const EdgeInsets.all(10),
