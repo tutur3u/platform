@@ -648,6 +648,20 @@ test('a table SELECT INTO makes in one pending file refuses a DELETE it decides 
   );
 });
 
+test('a routine made in one pending file refuses a DELETE that calls it as a column in another', () => {
+  assert.deepEqual(
+    pendingRefusals({
+      [migration('20990101000000_routine')]:
+        'CREATE FUNCTION public.empty_srf(pg_catalog.pg_class) RETURNS SETOF int LANGUAGE sql AS $$ SELECT 1 WHERE false $$;',
+      [migration('20990101000001_delete')]:
+        'DELETE FROM public.users WHERE id NOT IN (SELECT c.empty_srf FROM pg_catalog.pg_class c);',
+    }),
+    [
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE filtered by a routine a pending migration makes)`,
+    ]
+  );
+});
+
 test('pending files without joint effects keep their own findings', () => {
   assert.deepEqual(
     pendingRefusals({

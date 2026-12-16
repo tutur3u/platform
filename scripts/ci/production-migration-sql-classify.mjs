@@ -127,15 +127,24 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table, relation, unseen }), lines of ALTER
-  // TABLE statements that add a cascading foreign key (see
+  // DELETE statements ({ line, table, relation, unseen, calls }), lines of
+  // ALTER TABLE statements that add a cascading foreign key (see
   // addsCascadingKey), new names of renamed routines, names of views made or
-  // relations renamed, and names of every relation made or renamed.
+  // relations renamed, names of every relation made or renamed (CTEs and
+  // transition tables too), and names of routines made.
   deletes = [];
   cascades = [];
   renames = [];
   views = [];
   relations = [];
+  routines = [];
+
+  // What inspectMigrationSql returns.
+  inspection() {
+    const { findings, deletes, cascades, renames, views } = this;
+    const { relations, routines } = this;
+    return { findings, deletes, cascades, renames, views, relations, routines };
+  }
 
   // Runs `read` with `names` added to the variable qualifiers.
   withVariables(names, read) {
@@ -258,12 +267,13 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt': {
-        const { filters, unseen } = deleteFilter(body, this.variables);
+        const { filters, unseen, calls } = deleteFilter(body, this.variables);
         this.deletes.push({
           line: ctx.line,
           table: deleteName(body),
           relation: body.relation?.relname,
           unseen,
+          calls,
         });
         if (!filters) this.add('delete-all', ctx.line);
         return;
@@ -301,10 +311,15 @@ class Classifier {
       case 'CreateTableAsStmt':
         this.relations.push(body.into?.rel?.relname);
         return;
-      case 'SelectStmt':
-        // SELECT ... INTO makes a table.
-        if (body.intoClause) this.relations.push(body.intoClause.rel?.relname);
+      case 'SelectStmt': {
+        // SELECT ... INTO makes a table, also from the first branch of a set
+        // operation.
+        let first = body;
+        while (first.larg) first = first.larg;
+        if (first.intoClause)
+          this.relations.push(first.intoClause.rel?.relname);
         return;
+      }
       case 'CreateTrigStmt':
         // A transition table holds the rows the triggering statement changed.
         for (const { TriggerTransition: item } of body.transitionRels ?? [])
@@ -370,6 +385,7 @@ class Classifier {
         this.doBlock(body, ctx);
         return false;
       case 'CreateFunctionStmt':
+        this.routines.push(body.funcname?.at(-1)?.String?.sval);
         return this.routine(body, ctx);
       default:
         if (!ADMITTED.has(type)) this.add(`unknown (${type})`, ctx.line);
@@ -622,22 +638,14 @@ function shape(node) {
 
 /**
  * Reads one migration file: { findings, deletes, cascades, renames, views,
- * relations }, where
+ * relations, routines }, where
  * findings are [{ kind, line }] for each statement in `source` that is
  * destructive or of a kind the guard does not admit, and the rest feed
  * jointFindings. Throws SqlScanError when the SQL cannot be read as
  * PostgreSQL and the Supabase CLI would read it.
  */
 export function inspectMigrationSql(source) {
-  if (!source.trim())
-    return {
-      findings: [],
-      deletes: [],
-      cascades: [],
-      renames: [],
-      views: [],
-      relations: [],
-    };
+  if (!source.trim()) return new Classifier().inspection();
   const whole = readSql(source);
   const pieces = splitLikeSupabase(source);
   const classifier = new Classifier();
@@ -668,8 +676,7 @@ export function inspectMigrationSql(source) {
     throw new SqlScanError(
       'the Supabase CLI splits this file into statements other than those PostgreSQL reads'
     );
-  const { findings, deletes, cascades, renames, views, relations } = classifier;
-  return { findings, deletes, cascades, renames, views, relations };
+  return classifier.inspection();
 }
 
 /**

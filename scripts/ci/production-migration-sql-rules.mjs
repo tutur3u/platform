@@ -155,24 +155,44 @@ function joinConditions(items, strict, found = []) {
 const holds = (node, kind) =>
   JSON.stringify(node ?? null).includes(`"${kind}"`);
 
-// True when query `select` returns a row whatever its WHERE clause and join
-// conditions read: one that groups into a grand total (GROUP BY (), ROLLUP,
-// CUBE or GROUPING SETS), or has no GROUP BY but a HAVING clause or a call,
-// which may be an aggregate, outside its FROM and WHERE clauses.
+// Names that values in `node` may call as functions of a row: PostgreSQL
+// reads c.f and (c).f as f(c) when c has no column f.
+function attributes(node) {
+  const found = [];
+  JSON.stringify(node ?? null, (key, value) => {
+    const last = key === 'ColumnRef' ? value.fields?.at(-1)?.String : null;
+    if (last && value.fields.length > 1) found.push(last.sval);
+    if (key === 'A_Indirection')
+      for (const item of value.indirection ?? [])
+        if (item.String) found.push(item.String.sval);
+    return value;
+  });
+  return found;
+}
+
+// The parts of query `select` that compute its values: its target list and
+// its ORDER BY, DISTINCT ON and window clauses.
+const valueClauses = (select) => [
+  select.targetList,
+  select.sortClause,
+  select.distinctClause,
+  select.windowClause,
+];
+
+// True when query `select` may return a row whatever its WHERE clause and
+// join conditions read: one that groups into a grand total (GROUP BY (),
+// ROLLUP, CUBE or GROUPING SETS), or has no GROUP BY but a HAVING clause or
+// a value that may aggregate: a call, an SQL/JSON aggregate or a function of
+// a row (see attributes).
 function totals(select) {
   if (holds(select.groupClause, 'GroupingSet')) return true;
   if ((select.groupClause ?? []).length > 0) return false;
+  const values = valueClauses(select);
   return (
     Boolean(select.havingClause) ||
-    holds(
-      [
-        select.targetList,
-        select.sortClause,
-        select.distinctClause,
-        select.windowClause,
-      ],
-      'FuncCall'
-    )
+    holds(values, 'FuncCall') ||
+    /"Json\w*Agg"/u.test(JSON.stringify(values)) ||
+    attributes(values).length > 0
   );
 }
 
@@ -186,14 +206,25 @@ const limited = (select) =>
     (select.lockingClause ?? []).length > 0
   );
 
-// True when every value query `select` returns is a column or a constant: a
-// set-returning call there can return no rows whatever its conditions read.
-const plainValues = (select) =>
-  (select.targetList ?? []).every((target) => {
-    let value = target.ResTarget?.val;
-    while (value?.TypeCast) value = value.TypeCast.arg;
-    return Boolean(value?.ColumnRef || value?.A_Const);
-  });
+// True when every value query `select` computes or groups by is a column or
+// a constant: a set-returning call there can return no rows whatever its
+// conditions read. Functions of a row that look like columns (see
+// attributes) are checked against routines pending migrations make.
+function plainValues(select, scope) {
+  const clauses = [...valueClauses(select), select.groupClause];
+  scope.calls.push(...attributes(clauses));
+  const plain = (node) => {
+    while (node?.TypeCast) node = node.TypeCast.arg;
+    return Boolean(node?.ColumnRef || node?.A_Const);
+  };
+  return clauses.every((list) =>
+    (list ?? []).every((item) => {
+      if (item.ResTarget) return plain(item.ResTarget.val);
+      if (item.SortBy) return plain(item.SortBy.node);
+      return Object.keys(item).length === 0 || plain(item);
+    })
+  );
+}
 
 // Whether one of `checks` passes, keeping the unseen relations (see
 // deleteFilter) of the passing check with the fewest: the others need not
@@ -248,9 +279,10 @@ function readsQuery(select, scope, polarity, extra = []) {
       if (key === 'RangeVar') scope.unseen.push(value.relname);
       return value;
     });
-  const own = totals(select)
-    ? []
-    : [select.whereClause, select.havingClause, ...(joins ?? [])];
+  const own =
+    !strict && totals(select)
+      ? []
+      : [select.whereClause, select.havingClause, ...(joins ?? [])];
   const parts = [
     ...own
       .filter(Boolean)
@@ -258,7 +290,7 @@ function readsQuery(select, scope, polarity, extra = []) {
     ...extra.map((part) => () => part(select)),
   ];
   if (!strict) return anyOf(scope, parts);
-  const known = joins && !limited(select) && plainValues(select);
+  const known = joins && !limited(select) && plainValues(select, scope);
   return Boolean(known) && parts.length > 0 && allOf(parts);
 }
 
@@ -350,22 +382,24 @@ export const deleteName = (body) =>
 
 //
 // `unseen` lists the relations a query reads where the condition holds when
-// that query returns no rows: an empty one there matches every row.
+// that query returns no rows: an empty one there matches every row. `calls`
+// lists the names such a query may call as functions of a row.
 export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
   const unseen = [];
+  const calls = [];
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
-    return { filters: true, unseen };
-  if (!where) return { filters: false, unseen };
+    return { filters: true, unseen, calls };
+  if (!where) return { filters: false, unseen, calls };
   const table = deleteName(body);
-  if (variables.has(table)) return { filters: false, unseen };
+  if (variables.has(table)) return { filters: false, unseen, calls };
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
   const using = (body.usingClause ?? []).length > 0;
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  return { filters: reads(where, { own, unseen }), unseen };
+  return { filters: reads(where, { own, unseen, calls }), unseen, calls };
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
@@ -403,16 +437,22 @@ export function jointFindings(inspections) {
   const renamed = all('renames');
   const views = all('views');
   const created = all('relations');
+  const routines = new Set([...renamed, ...all('routines')]);
   return inspections.map(({ deletes }) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
-    for (const { line, table, relation, unseen } of deletes) {
+    for (const { line, table, relation, unseen, calls } of deletes) {
       if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
         add('delete-all (routine renamed to the table)', line);
       if (views.has(relation))
         add(
           'delete-all (DELETE through a view a pending migration makes)',
+          line
+        );
+      if (calls.some((name) => routines.has(name)))
+        add(
+          'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
       if (unseen.some((name) => created.has(name)))
