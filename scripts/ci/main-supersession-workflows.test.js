@@ -9,6 +9,7 @@ const {
 const {
   context,
   events,
+  extraBoundedMainWorkflows,
   mainBoundedQueue,
   mainSupersession,
   pushesMain,
@@ -624,6 +625,47 @@ test('main supersession lists no workflow with a publication path', () => {
         continue;
       }
       assert.equal(listens, false, `${other} runs after ${file}`);
+    }
+  }
+});
+
+test('non-evidence E2E and mobile build workflows bound main pushes under main-ci-<slug>', () => {
+  assert.deepEqual(extraBoundedMainWorkflows, [
+    'e2e-tests.yaml',
+    'mobile-build-android.yaml',
+    'mobile-build-linux.yaml',
+  ]);
+  for (const file of extraBoundedMainWorkflows) {
+    const workflow = workflows[file];
+    assert.ok(workflow, file);
+    const first = {
+      ...context('refs/heads/main', 'a'.repeat(40), 11),
+      workflow: workflow.name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+    };
+    assertMainBoundedQueue(file, workflow.concurrency, first, workflow);
+    if (Object.hasOwn(events(workflow), 'workflow_dispatch')) {
+      const dispatch = concurrencyRun(workflow.concurrency, {
+        ...first,
+        event_name: 'workflow_dispatch',
+      });
+      assert.equal(dispatch.cancel, false, file);
+      assert.notEqual(dispatch.group, mainGroupFor(file), file);
+    }
+    if (Object.hasOwn(events(workflow), 'pull_request')) {
+      const unadmittedRerun = concurrencyRun(workflow.concurrency, {
+        ...context(
+          'refs/pull/42/merge',
+          'a'.repeat(40),
+          11,
+          'pull_request',
+          42
+        ),
+        workflow: workflow.name,
+        run_attempt: 2,
+      });
+      assert.equal(unadmittedRerun.cancel, false, file);
+      assert.ok(unadmittedRerun.group.endsWith('-unadmitted'), file);
     }
   }
 });

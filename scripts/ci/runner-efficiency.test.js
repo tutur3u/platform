@@ -124,11 +124,13 @@ test('superseded PR runs cancel, production release evidence does not', () => {
     );
     assert.equal(
       concurrency.group,
-      // Reusable callees carry a workflow prefix so their groups cannot collide
-      // with the caller's group.
-      (name === 'i18n-check.yaml' ? 'i18n-check-' : '') +
-        "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}" +
-        (name === 'i18n-check.yaml' ? UNADMITTED_GROUP_SUFFIX : '')
+      name === 'e2e-tests.yaml'
+        ? "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1) && 'main-ci-e2e-tests' || format('{0}-{1}-{2}-{3}', github.workflow, github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest') }}"
+        : // Reusable callees carry a workflow prefix so their groups cannot collide
+          // with the caller's group.
+          'i18n-check-' +
+            "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}" +
+            UNADMITTED_GROUP_SUFFIX
     );
   }
 });

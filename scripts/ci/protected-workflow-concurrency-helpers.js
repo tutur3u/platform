@@ -102,9 +102,15 @@ const releaseEvidencePerSha = new Set([
   'security-checks.yaml',
   'type-check.yaml',
 ]);
-const mainBoundedQueue = mainSupersession.filter(
-  (file) => !releaseEvidencePerSha.has(file)
-);
+const extraBoundedMainWorkflows = [
+  'e2e-tests.yaml',
+  'mobile-build-android.yaml',
+  'mobile-build-linux.yaml',
+];
+const mainBoundedQueue = [
+  ...mainSupersession.filter((file) => !releaseEvidencePerSha.has(file)),
+  ...extraBoundedMainWorkflows,
+];
 
 function mainRunCancels(file) {
   return !queuedMainBaselines.has(file) && !boundedMainProducers.has(file);
@@ -294,6 +300,7 @@ const cloudflareDeployLocks = [
 module.exports = {
   mainSupersession,
   releaseEvidencePerSha,
+  extraBoundedMainWorkflows,
   mainBoundedQueue,
   mainSupersedeAllowed,
   cloudflareDeployLocks,
