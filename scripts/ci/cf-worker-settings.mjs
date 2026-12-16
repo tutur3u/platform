@@ -388,6 +388,14 @@ function verifySettings(
   const secrets = raw.secrets.map((entry) => entry.name).sort();
   for (const name of identity.secrets)
     assert.ok(secrets.includes(name), `missing declared secret ${name}`);
+  // A secrets transition tells its stages apart by the exact set of names, so
+  // operator-installed extras are not tolerated while it is open. The message
+  // never quotes server names.
+  if (transitionFields.includes('secrets'))
+    assert.ok(
+      isDeepStrictEqual(secrets, [...new Set(identity.secrets)].sort()),
+      'live secrets differ from the declared set'
+    );
   const { routes, domains } = verifyPublicRoutes(raw, identity);
   const rollback = raw.deployments;
   assert.ok(
@@ -534,7 +542,8 @@ export function settingsPlan(baseline) {
 /**
  * Verify live settings before publication. During a transition the live Worker
  * must match exactly one recorded stage: `previous` (first publication) or
- * `target` (already transitioned, e.g. a later or retried deployment).
+ * `target` (already transitioned, e.g. a later or retried deployment). Both
+ * stages are checked; matching both or neither fails closed.
  */
 export async function captureBefore({ plan, ...credentials }) {
   if (!plan.previous)
@@ -545,17 +554,23 @@ export async function captureBefore({ plan, ...credentials }) {
     });
   const raw = await readSettings({ identity: plan.target, ...credentials });
   const failures = [];
+  const matches = [];
   for (const [stage, identity] of [
     ['previous', plan.previous],
     ['target', plan.target],
   ]) {
     try {
-      return transitionSnapshot(raw, plan, stage, identity);
+      matches.push(transitionSnapshot(raw, plan, stage, identity));
     } catch (error) {
       if (!(error instanceof assert.AssertionError)) throw error;
       failures.push(`${stage}: ${error.message}`);
     }
   }
+  assert.ok(
+    matches.length < 2,
+    'live settings match more than one recorded transition stage'
+  );
+  if (matches.length === 1) return matches[0];
   assert.fail(
     `live settings match no recorded transition stage (${failures.join('; ')})`
   );
