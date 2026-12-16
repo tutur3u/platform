@@ -43692,6 +43692,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reset key slots'**
   String get lumenResetKeySlotsAction;
+
+  /// No description provided for @shellSidebarResize.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize sidebar'**
+  String get shellSidebarResize;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

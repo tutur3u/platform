@@ -15,6 +15,7 @@ class ShellDockNavIcon extends StatelessWidget {
     this.expanded = true,
     this.count,
     this.dotColor,
+    this.primary = false,
     super.key,
   });
 
@@ -36,6 +37,9 @@ class ShellDockNavIcon extends StatelessWidget {
 
   /// A colour dot drawn in place of [icon].
   final Color? dotColor;
+
+  /// The app's main action, drawn as a filled sidebar button.
+  final bool primary;
 
   @override
   Widget build(BuildContext context) => Semantics(

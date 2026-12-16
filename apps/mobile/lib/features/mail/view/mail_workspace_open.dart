@@ -301,7 +301,6 @@ extension _MailWorkspaceOpen on _MailWorkspaceState {
       onClose: pane ? _closeSelection : null,
       onActionClose: (action) => _continueReading(selection, action),
       adaptiveActions: true,
-      actionFeedback: pane ? null : _buildWideFeedback(bottomClearance: 0),
       pushRoute: pane ? _pushChild : null,
       // Bodies shown from memory or the encrypted snapshot are revalidated
       // once on open; the reader also revalidates a snapshot it hydrates.

@@ -356,10 +356,6 @@ extension _MailWorkspaceSwipes on _MailWorkspaceState {
     _activeFeedback = feedback;
     if (usesMailActionBar(context)) {
       _wideFeedback.value = feedback;
-      _feedbackTimeout = Timer(
-        const Duration(seconds: 3),
-        _dismissSwipeFeedback,
-      );
       return;
     }
     final width = MediaQuery.sizeOf(context).width;
@@ -404,39 +400,23 @@ extension _MailWorkspaceSwipes on _MailWorkspaceState {
     );
   }
 
-  Widget _buildWideFeedback({double? bottomClearance}) {
-    return ValueListenableBuilder(
-      valueListenable: _wideFeedback,
-      builder: (context, feedback, _) {
-        if (feedback == null) return const SizedBox.shrink();
-        final undo = context.l10n.mailSwipeUndo;
-        return MailActionBar(
-          label: feedback.message,
-          bottomClearance: bottomClearance,
-          liveRegion: true,
-          children: [
-            ExcludeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                child: Text(feedback.message, softWrap: false),
-              ),
-            ),
-            if (feedback.inverse != null)
-              MailBarButton(
-                icon: Icons.undo,
-                label: undo,
-                onPressed: () {
-                  if (!identical(_activeFeedback, feedback)) return;
-                  _activeFeedback = null;
-                  _dismissSwipeFeedback();
-                  unawaited(_undoMailFeedback(feedback));
-                },
-              ),
-          ],
-        );
-      },
-    );
-  }
+  /// The wide layouts' confirmation, as a floating toast that takes no
+  /// layout space. Its timer, swipe or close button commits the change.
+  Widget _buildWideFeedback() => MailFeedbackToast<_PendingMailFeedback>(
+    feedback: _wideFeedback,
+    message: (feedback) => feedback.message,
+    undoLabel: context.l10n.mailSwipeUndo,
+    canUndo: (feedback) => feedback.inverse != null,
+    onUndo: (feedback) {
+      if (!identical(_activeFeedback, feedback)) return;
+      _activeFeedback = null;
+      _dismissSwipeFeedback();
+      unawaited(_undoMailFeedback(feedback));
+    },
+    onDismissed: (feedback) {
+      if (identical(_wideFeedback.value, feedback)) _dismissSwipeFeedback();
+    },
+  );
 
   Future<void> _undoMailFeedback(_PendingMailFeedback feedback) async {
     if (feedback.commit != null) {

@@ -48,12 +48,16 @@ class ShellSidebarRow extends StatelessWidget {
     this.selected = false,
     this.trailing,
     this.value,
+    this.primary = false,
     super.key,
   });
 
   final bool extended;
   final Widget glyph;
   final String label;
+
+  /// A filled button for the app's main action, such as Compose.
+  final bool primary;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final bool selected;
@@ -64,8 +68,24 @@ class ShellSidebarRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = ShellChromeStyle.of(context);
     final tokens = AppTokens.of(context);
-    final ink = selected ? style.navSelectedInk : style.foreground;
+    final colors = tokens.colorScheme;
+    final ink = primary
+        ? colors.primaryForeground
+        : selected
+        ? style.navSelectedInk
+        : style.foreground;
     final height = sidebarTargetHeight();
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: tokens.typography.ui.copyWith(
+        height: 20 / 14,
+        fontSize: 14,
+        color: ink,
+        fontWeight: FontWeight.w500,
+      ),
+    );
     final radius = BorderRadius.circular(6);
     final row = Semantics(
       container: true,
@@ -78,14 +98,22 @@ class ShellSidebarRow extends StatelessWidget {
       onLongPress: onLongPress,
       excludeSemantics: true,
       child: Material(
-        color: selected ? style.navSelectedFill : Colors.transparent,
+        color: primary
+            ? colors.primary
+            : selected
+            ? style.navSelectedFill
+            : Colors.transparent,
         borderRadius: radius,
         animationDuration: style.motion(context, style.fast),
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
-          hoverColor: style.navSelectedFill,
-          focusColor: style.borderStrong,
+          hoverColor: primary
+              ? colors.primaryForeground.withValues(alpha: 0.1)
+              : style.navSelectedFill,
+          focusColor: primary
+              ? colors.primaryForeground.withValues(alpha: 0.2)
+              : style.borderStrong,
           borderRadius: radius,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: height),
@@ -95,22 +123,21 @@ class ShellSidebarRow extends StatelessWidget {
                 opacity: onTap == null ? 0.5 : 1,
                 child: IconTheme.merge(
                   data: IconThemeData(size: 16, color: ink),
-                  child: ShellSidebarLine(
-                    extended: extended,
-                    glyph: glyph,
-                    label: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tokens.typography.ui.copyWith(
-                        height: 20 / 14,
-                        fontSize: 14,
-                        color: ink,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    trailing: trailing,
-                  ),
+                  child: primary && extended
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            glyph,
+                            Flexible(child: text),
+                          ],
+                        )
+                      : ShellSidebarLine(
+                          extended: extended,
+                          glyph: glyph,
+                          label: text,
+                          trailing: trailing,
+                        ),
                 ),
               ),
             ),

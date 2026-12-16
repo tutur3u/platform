@@ -16,13 +16,11 @@ void main() {
       final modes = <LaunchMode>[];
       await tester.pumpWidget(
         GuestApp(
-          mode: LaunchMode.choose,
           open: () async => store,
           save: (mode) async => modes.add(mode),
           onAccount: () => fail('Account services must stay dormant'),
         ),
       );
-      await tester.tap(find.text('Use without an account'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
@@ -56,7 +54,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(store.entries('tasks'), isEmpty);
-      expect(modes, [LaunchMode.guest]);
+      expect(modes, isEmpty);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await store.close();

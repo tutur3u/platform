@@ -17,6 +17,7 @@ class ShellMiniNavItemSpec extends Equatable {
     this.expanded = true,
     this.count,
     this.dotColor,
+    this.primary = false,
   });
 
   final String id;
@@ -44,6 +45,10 @@ class ShellMiniNavItemSpec extends Equatable {
   /// A colour dot shown in place of the icon, such as a label's colour.
   final Color? dotColor;
 
+  /// The app's main action, such as Compose: the sidebar draws it as a
+  /// filled button above the app's destinations, as web apps do.
+  final bool primary;
+
   @override
   List<Object?> get props => [
     id,
@@ -62,6 +67,7 @@ class ShellMiniNavItemSpec extends Equatable {
     expanded,
     count,
     dotColor,
+    primary,
   ];
 }
 

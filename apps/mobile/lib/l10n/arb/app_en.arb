@@ -12103,5 +12103,6 @@
   },
   "lumenNewConversationTitle": "New conversation",
   "lumenKeySlotsDamagedNotice": "Key slot metadata in the OS keychain is damaged. Saved keys are disabled until you reset key slots.",
-  "lumenResetKeySlotsAction": "Reset key slots"
+  "lumenResetKeySlotsAction": "Reset key slots",
+  "shellSidebarResize": "Resize sidebar"
 }

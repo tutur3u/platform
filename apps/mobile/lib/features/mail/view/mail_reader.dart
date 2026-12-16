@@ -61,7 +61,6 @@ class MailReader extends StatefulWidget {
     this.onClose,
     this.onActionClose,
     this.adaptiveActions = false,
-    this.actionFeedback,
     this.pushRoute,
     this.renderedDocuments,
     this.refreshOnOpen = false,
@@ -113,7 +112,6 @@ class MailReader extends StatefulWidget {
   final VoidCallback? onClose;
   final bool Function(String action)? onActionClose;
   final bool adaptiveActions;
-  final Widget? actionFeedback;
 
   /// Pushes reader child routes through the owner, so its chrome yields.
   final Future<void> Function(Route<void> route)? pushRoute;
@@ -506,7 +504,6 @@ class _MailReaderState extends State<MailReader> {
                       ),
                 ),
               ),
-              if (widget.actionFeedback case final feedback?) feedback,
               if (wideActions)
                 _wideReaderActions(bottomClearance: readerBottomClearance)
               else if (phoneReply)
@@ -527,15 +524,22 @@ class _MailReaderState extends State<MailReader> {
     required double bottom,
     required bool wide,
   }) {
+    // Wide readers fill the pane edge to edge, as web Mail's thread view
+    // (`p-2 md:p-3`); phones keep the reading measure.
+    if (wide) {
+      return EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        bottom + AppLayout.scrollEndGap,
+      );
+    }
     final insets = AppPageInsets.of(
       context,
-      width: wide ? width.clamp(0.0, 800.0) : width,
-      kind: wide ? AppPageKind.root : AppPageKind.reading,
+      width: width,
+      kind: AppPageKind.reading,
     );
-    final centre = wide && width > 800 ? (width - 800) / 2 : 0.0;
     return insets.copyWith(
-      left: insets.left + centre,
-      right: insets.right + centre,
       top: AppSpacing.sm,
       bottom: bottom + AppLayout.scrollEndGap,
     );

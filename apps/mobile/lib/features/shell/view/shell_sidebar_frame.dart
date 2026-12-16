@@ -9,17 +9,18 @@ import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 import 'package:mobile/features/shell/cubit/sidebar_behavior_cubit.dart';
 import 'package:mobile/features/shell/cubit/sidebar_preferences.dart';
+import 'package:mobile/features/shell/cubit/sidebar_width.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_edge.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_mode_menu.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_resize_handle.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_shortcuts.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 
 typedef SidebarRailBuilder =
     Widget Function(
       bool extended,
-      Widget modeMenu,
       VoidCallback dismiss, {
       VoidCallback? onBrandTap,
     });
@@ -41,6 +42,11 @@ class ShellSidebarFrame extends StatelessWidget {
   @visibleForTesting
   static SidebarPreferences Function() preferencesFactory =
       SidebarPreferences.new;
+
+  /// Where the device keeps the labelled sidebar width.
+  @visibleForTesting
+  static SidebarWidthPreference widthPreference =
+      const SidebarWidthPreference();
 
   @override
   Widget build(BuildContext context) {
@@ -147,6 +153,26 @@ class _SidebarFrameState extends State<_SidebarFrame>
   bool _pointerInside = false;
   bool _deferredDismiss = false;
 
+  /// The labelled width this device keeps, and the raw width of a drag in
+  /// progress.
+  double _width = sidebarDefaultWidth;
+  double? _dragWidth;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      ShellSidebarFrame.widthPreference.read().then((width) {
+        if (mounted && _dragWidth == null) setState(() => _width = width);
+      }),
+    );
+  }
+
+  void _storeWidth(double width) {
+    setState(() => _width = width);
+    unawaited(ShellSidebarFrame.widthPreference.write(width));
+  }
+
   void _onAnimationStatus(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && !_open && _showPanel) {
       setState(() => _showPanel = false);
@@ -248,25 +274,75 @@ class _SidebarFrameState extends State<_SidebarFrame>
       unawaited(cubit.setBehavior(value));
     }
 
+    final maxWidth = sidebarMaxWidthFor(MediaQuery.sizeOf(context).width);
+    final width = _width.clamp(sidebarMinWidth, maxWidth);
+    final drag = switch (_dragWidth) {
+      null => null,
+      final raw => snapSidebarWidth(raw, previous: width, maxWidth: maxWidth),
+    };
+    final expanded = drag == null
+        ? behavior == SidebarBehavior.expanded
+        : !drag.collapsed;
+
+    void land(SidebarSnap snap) {
+      if (!snap.collapsed && snap.width != _width) _storeWidth(snap.width);
+      final next = snap.collapsed
+          ? SidebarBehavior.collapsed
+          : SidebarBehavior.expanded;
+      if (canSelect) select(next);
+    }
+
+    final resize = ShellSidebarResize(
+      width: width,
+      collapsed: behavior != SidebarBehavior.expanded,
+      maxWidth: maxWidth,
+      onStart: () => setState(
+        () => _dragWidth = behavior == SidebarBehavior.expanded
+            ? width
+            : shellNavigationRailExtent,
+      ),
+      onUpdate: (delta) {
+        final raw = _dragWidth;
+        if (raw != null) setState(() => _dragWidth = raw + delta);
+      },
+      onEnd: () {
+        final snap = drag ?? SidebarSnap(collapsed: !expanded, width: width);
+        final raw = _dragWidth;
+        setState(() => _dragWidth = null);
+        land(
+          raw == null
+              ? snap
+              : snapSidebarWidth(raw, previous: width, maxWidth: maxWidth),
+        );
+      },
+      onSet: (raw) => land(
+        snapSidebarWidth(
+          raw,
+          previous: width,
+          maxWidth: maxWidth,
+          magnetic: false,
+        ),
+      ),
+      onReset: () =>
+          land(const SidebarSnap(collapsed: false, width: sidebarDefaultWidth)),
+    );
+
     Widget rail(bool extended) => buildRail!(
       extended,
-      ShellSidebarModeMenu(
-        extended: extended,
-        behavior: behavior,
-        onSelected: canSelect ? select : null,
-      ),
       _dismiss,
       onBrandTap: behavior == SidebarBehavior.hover && !extended
           ? () => _reveal(transferFocus: true)
           : null,
     );
 
-    final restExtent = switch (behavior) {
-      SidebarBehavior.expanded => shellNavigationSidebarExtent,
-      SidebarBehavior.minimal => shellSidebarMinimalExtent,
-      SidebarBehavior.collapsed ||
-      SidebarBehavior.hover => shellNavigationRailExtent,
-    };
+    final restExtent = drag != null
+        ? (drag.collapsed ? shellNavigationRailExtent : drag.width)
+        : switch (behavior) {
+            SidebarBehavior.expanded => width,
+            SidebarBehavior.minimal => shellSidebarMinimalExtent,
+            SidebarBehavior.collapsed ||
+            SidebarBehavior.hover => shellNavigationRailExtent,
+          };
     final overlay = buildRail != null && behavior.opensAsOverlay;
     final showPanel = overlay && _showPanel;
     return ShellSidebarShortcuts(
@@ -277,8 +353,7 @@ class _SidebarFrameState extends State<_SidebarFrame>
       child: AdaptiveShellFrame(
         railExtent: restExtent,
         railPaintExtent: showPanel
-            ? shellNavigationSidebarExtent +
-                  (behavior == SidebarBehavior.minimal ? 8 : 0)
+            ? width + (behavior == SidebarBehavior.minimal ? 8 : 0)
             : overlay
             ? null
             : restExtent + ShellSidebarEdge.overhang,
@@ -292,9 +367,10 @@ class _SidebarFrameState extends State<_SidebarFrame>
             : overlay
             ? _overlayRail(context, restExtent, rail, showPanel: showPanel)
             : ShellSidebarEdge(
-                expanded: behavior == SidebarBehavior.expanded,
+                expanded: expanded,
                 onToggle: canSelect ? () => select(behavior.toggled) : null,
-                child: rail(behavior == SidebarBehavior.expanded),
+                resize: canSelect ? resize : null,
+                child: rail(expanded),
               ),
       ),
     );

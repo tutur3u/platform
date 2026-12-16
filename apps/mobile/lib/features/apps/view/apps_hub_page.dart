@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/interaction/app_haptics.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
+import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
 import 'package:mobile/features/apps/models/app_category.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
@@ -226,7 +227,22 @@ class _AppsSection extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppSectionHeader(title: title),
+        // Wide windows label groups with web's muted caption.
+        if (appLauncherCompact(context))
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: AppTokens.of(context).typography.caption.copyWith(
+                  color: AppTokens.of(context).colorScheme.mutedForeground,
+                ),
+              ),
+            ),
+          )
+        else
+          AppSectionHeader(title: title),
         child,
       ],
     ),

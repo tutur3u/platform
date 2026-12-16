@@ -9,6 +9,7 @@ import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/workspace_repository.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
+import 'package:mobile/features/apps/widgets/app_launcher_tile.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/cms/cubit/cms_access_cubit.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
@@ -77,6 +78,25 @@ Future<RailShell> _pump(
   );
 }
 
+/// Opens the desktop apps dialog from the sidebar brand and finds the tile
+/// for [id] in it.
+Future<Finder> _openAppTile(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(const ValueKey('sidebar-app-launcher')));
+  await settleShell(tester);
+  return find
+      .descendant(
+        of: find.byKey(const ValueKey('apps-picker-dialog')),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppLauncherTile && widget.module.id == id,
+        ),
+      )
+      .first;
+}
+
+Finder _appTiles(String id) => find.byWidgetPredicate(
+  (widget) => widget is AppLauncherTile && widget.module.id == id,
+);
+
 void main() {
   useFakeSidebarPreferences();
   setUpAll(() => registerFallbackValue(() {}));
@@ -132,10 +152,10 @@ void main() {
   });
 
   testWidgets(
-    'visibility revoked before a rebuild blocks a stale sidebar row',
+    'visibility revoked before a rebuild blocks a stale app tile',
     (tester) async {
       final shell = await _pump(tester);
-      final row = find.byKey(const ValueKey('sidebar-app-tasks'));
+      final row = await _openAppTile(tester, 'tasks');
       final tabs = tester.element(row).read<AppTabCubit>();
       final workspace = tester.element(row).read<WorkspaceCubit>();
       when(() => workspace.state).thenReturn(
@@ -163,8 +183,9 @@ void main() {
     );
     await settleShell(tester);
     expect(cms.state.isUnavailable, isTrue);
-    expect(find.byKey(const ValueKey('sidebar-app-cms')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('sidebar-app-tasks')));
+    final tasks = await _openAppTile(tester, 'tasks');
+    expect(_appTiles('cms'), findsNothing);
+    await tester.tap(tasks);
     await settleShell(tester);
     expect(shell.path, Routes.tasks);
   });
@@ -183,7 +204,7 @@ void main() {
       ),
     );
     final shell = await _pump(tester, cms: cms);
-    final row = find.byKey(const ValueKey('sidebar-app-cms'));
+    final row = await _openAppTile(tester, 'cms');
     final tabs = tester.element(row).read<AppTabCubit>();
     when(() => cms.state).thenReturn(
       const CmsAccessState(status: CmsAccessStatus.loaded, wsId: 'studio'),

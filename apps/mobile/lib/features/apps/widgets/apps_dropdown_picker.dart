@@ -12,10 +12,12 @@ import 'package:mobile/features/apps/cubit/app_tab_state.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/features/apps/view/apps_hub_page.dart';
 import 'package:mobile/features/apps/view/apps_hub_results.dart';
+import 'package:mobile/features/apps/widgets/apps_picker_dialog.dart';
 import 'package:mobile/features/apps/widgets/apps_picker_editor.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/shell_brand_title.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:mobile/widgets/order_editor_sheet.dart';
 
@@ -43,12 +45,18 @@ class AppsDropdownPicker extends StatelessWidget {
   );
 }
 
-/// Opens the persistent Apps screen through the shared shell.
+/// Opens the app switcher: a near-fullscreen dialog beside the desktop
+/// sidebar, or the persistent Apps screen through the shared shell on phones.
 Future<void> showAppsPicker(
   BuildContext context, {
   bool searchInitially = false,
 }) async {
   if (DraftRouteGuard.instance.hasBlockingRoute) return;
+  if (shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
+      ShellNavigationMode.rail) {
+    await showAppsPickerDialog(context);
+    return;
+  }
   final tabs = context.read<AppTabCubit>();
   if (searchInitially) {
     await tabs.openWithSearch();

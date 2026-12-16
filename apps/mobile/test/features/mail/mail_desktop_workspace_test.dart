@@ -44,15 +44,16 @@ void main() {
     final emptyReader = tester.getRect(find.text('Select a conversation'));
     expect(sidebar.width, greaterThanOrEqualTo(160));
     expect(sidebar.right, lessThan(list.left));
-    // The resize handle takes its own width, and card padding insets the list.
+    // The resize handle takes its own width; the list fills its panel edge to
+    // edge, as web's resizable list panel.
     final split = tester.getRect(find.byType(AppMasterDetail));
     final handle = tester.getRect(find.byType(AppMasterDetailSplitHandle));
     expect(
       handle.left - split.left,
       closeTo((split.width - handle.width) * 0.38, 0.01),
     );
-    expect(list.left, closeTo(split.left + AppSpacing.sm, 0.01));
-    expect(list.right, closeTo(handle.left - AppSpacing.sm, 0.01));
+    expect(list.left, closeTo(split.left, 0.01));
+    expect(list.right, closeTo(handle.left, 0.01));
     expect(list.right, lessThan(emptyReader.left));
 
     await tester.tap(find.text('Synthetic subject 1'));

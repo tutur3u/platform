@@ -28,28 +28,30 @@ extension _MailShellActions on _MailWorkspaceState {
             callbackToken: (_mailboxId, _mutating),
             onPressed: _compose,
           ),
-        ShellActionSpec.search(
-          id: 'mail-search',
-          active: _searchVisible,
-          tooltip: l10n.mailSearch,
-          controller: _search,
-          searchHint: l10n.mailSearch,
-          onSearchChanged: (_) {
-            _searchDebounce?.cancel();
-            _searchDebounce = Timer(
-              const Duration(milliseconds: 300),
-              () => unawaited(_load(forceRefresh: false)),
-            );
-          },
-          onCloseSearch: _closeShellSearch,
-          onPressed: () {
-            if (_searchVisible) {
-              _closeShellSearch();
-            } else {
-              _updateState(() => _searchVisible = true);
-            }
-          },
-        ),
+        // Wide layouts search from the list's own field, as web Mail does.
+        if (!wide)
+          ShellActionSpec.search(
+            id: 'mail-search',
+            active: _searchVisible,
+            tooltip: l10n.mailSearch,
+            controller: _search,
+            searchHint: l10n.mailSearch,
+            onSearchChanged: (_) {
+              _searchDebounce?.cancel();
+              _searchDebounce = Timer(
+                const Duration(milliseconds: 300),
+                () => unawaited(_load(forceRefresh: false)),
+              );
+            },
+            onCloseSearch: _closeShellSearch,
+            onPressed: () {
+              if (_searchVisible) {
+                _closeShellSearch();
+              } else {
+                _updateState(() => _searchVisible = true);
+              }
+            },
+          ),
         if (_mailboxId != null)
           ShellActionSpec(
             id: 'mail-settings',

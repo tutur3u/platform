@@ -10,10 +10,10 @@ import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/startup/foreground_refresh.dart';
-import 'package:mobile/core/ui/components/app_card.dart';
 import 'package:mobile/core/ui/components/app_tooltip.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
-import 'package:mobile/core/ui/ui.dart' show AppButton, AppTokens, LucideIcons;
+import 'package:mobile/core/ui/ui.dart'
+    show AppButton, AppSearchField, AppTokens, LucideIcons;
 import 'package:mobile/data/repositories/notifications_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
@@ -27,6 +27,7 @@ import 'package:mobile/features/mail/view/mail_action_bar.dart';
 import 'package:mobile/features/mail/view/mail_appearance_control.dart';
 import 'package:mobile/features/mail/view/mail_composer.dart';
 import 'package:mobile/features/mail/view/mail_document_request.dart';
+import 'package:mobile/features/mail/view/mail_feedback_toast.dart';
 import 'package:mobile/features/mail/view/mail_image_preference.dart';
 import 'package:mobile/features/mail/view/mail_keyboard.dart';
 import 'package:mobile/features/mail/view/mail_list_header.dart';
@@ -185,10 +186,8 @@ class _MailWorkspaceState extends State<MailWorkspace> {
   Timer? _prefetchDebounce;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _swipeFeedback;
   final _wideFeedback = ValueNotifier<_PendingMailFeedback?>(null);
-  Timer? _feedbackTimeout;
 
   void _dismissSwipeFeedback() {
-    _feedbackTimeout?.cancel();
     if (_disposing) return;
     _swipeFeedback?.close();
     _swipeFeedback = null;
@@ -359,7 +358,6 @@ class _MailWorkspaceState extends State<MailWorkspace> {
     _repository.accessRevoked?.removeListener(_onCacheAccessRevoked);
     _flushAllDeferredFeedback();
     _swipeFeedback = null;
-    _feedbackTimeout?.cancel();
     _wideFeedback.dispose();
     _routeSelection.dispose();
     _conversationScroll.dispose();

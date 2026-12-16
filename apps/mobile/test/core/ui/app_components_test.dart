@@ -143,7 +143,7 @@ void main() {
     });
   }
 
-  testWidgets('toast stays above the dock clearance and replaces the last', (
+  testWidgets('toast stays above the dock clearance and stacks the last', (
     tester,
   ) async {
     late BuildContext host;
@@ -167,12 +167,17 @@ void main() {
     showAppToast(host, message: 'First');
     final second = showAppToast(host, message: 'Saved');
     await tester.pump();
-    expect(find.text('First'), findsNothing);
-    expect(find.text('Saved'), findsOneWidget);
-    expect(tester.getRect(find.byType(AppAlert)).bottom, lessThan(844 - 96));
+    final front = find.byKey(const ValueKey('app-toast'));
+    expect(
+      find.descendant(of: front, matching: find.text('Saved')),
+      findsOneWidget,
+    );
+    expect(find.text('First'), findsOneWidget);
+    expect(tester.getRect(front).bottom, lessThan(844 - 96));
     second.close();
     await tester.pump();
     expect(find.text('Saved'), findsNothing);
+    expect(find.text('First'), findsOneWidget);
   });
 
   testWidgets('buttons keep their visuals but expose 48dp tap targets', (

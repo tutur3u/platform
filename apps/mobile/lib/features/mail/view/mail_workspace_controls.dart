@@ -3,9 +3,40 @@ part of 'mail_page.dart';
 extension _MailWorkspaceControls on _MailWorkspaceState {
   void _startMailSearch() {
     _updateState(() => _searchVisible = true);
-    if (lookupShellTitleOverrideCubit(context) == null) {
+    if (lookupShellTitleOverrideCubit(context) == null || _mailInlineSearch) {
       _searchFocus.requestFocus();
     }
+  }
+
+  /// Wide layouts in the shell keep web Mail's search field above the list.
+  bool get _mailInlineSearch =>
+      usesMailActionBar(context) &&
+      lookupShellTitleOverrideCubit(context) != null;
+
+  Widget _buildMailInlineSearch() {
+    final l10n = context.l10n;
+    return AppSearchField(
+      key: const ValueKey('mail-inline-search'),
+      controller: _search,
+      focusNode: _searchFocus,
+      placeholder: l10n.mailSearch,
+      clearTooltip: l10n.commonCancel,
+      onChanged: (_) {
+        _searchDebounce?.cancel();
+        _searchDebounce = Timer(
+          const Duration(milliseconds: 300),
+          () => unawaited(_load(forceRefresh: false)),
+        );
+      },
+      onSubmitted: (_) {
+        _searchDebounce?.cancel();
+        unawaited(_load());
+      },
+      onClear: () {
+        _searchFocus.unfocus();
+        _closeShellSearch();
+      },
+    );
   }
 
   Future<String?> _chooseMailOption(

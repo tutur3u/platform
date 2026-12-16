@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/theme/appearance/appearance_contrast.dart';
 import 'package:mobile/core/ui/kit/app_event_block.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/l10n/l10n.dart';
+
+/// Wide windows use web's denser launcher rows; phones keep touch-sized tiles.
+bool appLauncherCompact(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= Breakpoints.mediumMin;
 
 class AppLauncherTile extends StatelessWidget {
   const AppLauncherTile({
@@ -18,6 +23,7 @@ class AppLauncherTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = AppTokens.of(context);
+    final compact = appLauncherCompact(context);
     return AppLauncherButton(
       radius: tokens.shapes.card,
       identifier: 'app-launcher-${module.id}',
@@ -26,13 +32,15 @@ class AppLauncherTile extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Row(
           children: [
-            AppProductIcon(module: module),
+            AppProductIcon(module: module, size: compact ? 32 : 44),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
                 module.label(context.l10n),
+                maxLines: compact ? 1 : null,
+                overflow: compact ? TextOverflow.ellipsis : null,
                 style: tokens.typography.ui.copyWith(
-                  fontWeight: FontWeight.w700,
+                  fontWeight: compact ? FontWeight.w500 : FontWeight.w700,
                   color: tokens.colorScheme.cardForeground,
                 ),
               ),

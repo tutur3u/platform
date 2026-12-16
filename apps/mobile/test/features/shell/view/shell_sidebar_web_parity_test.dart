@@ -300,31 +300,27 @@ void main() {
     final l10n = shellL10n(tester);
     final rail = find.byKey(const ValueKey('shell-navigation-rail'));
     final expandedWidth = tester.getSize(rail).width;
-    expect(_inRail(find.text(l10n.navApps)), findsOneWidget);
+    expect(_inRail(find.text(l10n.navMira)), findsOneWidget);
+    // The account menu's Sidebar submenu holds the modes, as on web.
+    expect(_inRail(find.byTooltip(l10n.appearanceSidebarTitle)), findsNothing);
 
     Future<void> choose(String mode) async {
-      await tester.tap(_inRail(find.byTooltip(l10n.appearanceSidebarTitle)));
+      await _openAccountMenu(tester);
+      await tester.tap(find.text(l10n.appearanceSidebarTitle));
       await settleShell(tester);
-      await tester.tap(
-        find.ancestor(
-          of: find.text(mode).last,
-          matching: find.byWidgetPredicate(
-            (widget) => widget is CheckedPopupMenuItem,
-          ),
-        ),
-      );
+      await tester.tap(find.text(mode).last);
       await settleShell(tester);
     }
 
     await choose(l10n.appearanceSidebarCollapsed);
     expect(tester.getSize(rail).width, lessThan(expandedWidth));
-    expect(_inRail(find.text(l10n.navApps)), findsNothing);
+    expect(_inRail(find.text(l10n.navMira)), findsNothing);
     expect(_inRail(find.text('Design Studio')), findsNothing);
     expect(_inRail(find.byKey(shellSidebarWorkspaceSwitcherKey)), findsOne);
 
     await choose(l10n.appearanceSidebarExpanded);
     expect(tester.getSize(rail).width, expandedWidth);
-    expect(_inRail(find.text(l10n.navApps)), findsOneWidget);
+    expect(_inRail(find.text(l10n.navMira)), findsOneWidget);
   });
 
   testWidgets('a phone shows no sidebar, toggle or drawer', (tester) async {

@@ -39,10 +39,23 @@ void main() {
     () async {
       await LaunchMode.account.save();
       final previous = HttpOverrides.current;
-      await awaitAccountLaunch(open: () async => fail('unexpected guest read'));
+      await awaitAccountLaunch(
+        open: () async => fail('unexpected guest read'),
+        hasSession: () async => null,
+      );
       expect(HttpOverrides.current, same(previous));
     },
   );
+
+  test('a stored sign-in opens the account app without asking', () async {
+    final previous = HttpOverrides.current;
+    await awaitAccountLaunch(
+      open: () async => fail('unexpected guest read'),
+      hasSession: () async => true,
+    );
+    expect(HttpOverrides.current, same(previous));
+    expect(await LaunchMode.read(), LaunchMode.account);
+  });
 
   test('HTTP and both TCP constructors fail before connecting', () async {
     final barrier = LaunchBarrier()..block();
@@ -58,78 +71,70 @@ void main() {
     );
   });
 
-  for (final mode in [LaunchMode.choose, LaunchMode.guest]) {
-    testWidgets('guest entry checks native recovery on every try: $mode', (
-      tester,
-    ) async {
-      var checks = 0;
-      var writes = 0;
-      var opens = 0;
-      final store = await GuestStore.inMemory();
-      try {
-        await tester.pumpWidget(
-          GuestApp(
-            mode: mode,
-            transfersIdle: () async {
-              checks++;
-              if (checks == 2) throw StateError('inspection failed');
-              return checks == 3;
-            },
-            onAccount: () => fail('account startup'),
-            save: (_) async {
-              writes++;
-            },
-            open: () async {
-              opens++;
-              return store;
-            },
-          ),
-        );
-        final start = find.text('Use without an account');
-        if (mode == LaunchMode.choose) await tester.tap(start);
-        await tester.pumpAndSettle();
-        expect(find.textContaining('Finish or cancel model'), findsOneWidget);
-        expect((checks, opens, writes), (1, 0, 0));
-        await tester.tap(start);
-        await tester.pumpAndSettle();
-        expect(find.textContaining('Could not open or save'), findsOneWidget);
-        expect((checks, opens, writes), (2, 0, 0));
-        await tester.tap(start);
-        await tester.pumpAndSettle();
-        expect(
-          (checks, opens, writes),
-          (3, 1, mode == LaunchMode.choose ? 1 : 0),
-        );
-        expect(find.text('Offline mode'), findsOneWidget);
-      } finally {
-        // Drain the store's pending futures while the widget test still pumps.
-        await tester.pumpWidget(const SizedBox.shrink());
-        await store.close();
-      }
-    });
-  }
-
-  testWidgets('cold launch blocks until confirmed, including after cancel', (
+  testWidgets('guest entry checks native recovery on every try', (
     tester,
   ) async {
+    var checks = 0;
+    var writes = 0;
+    var opens = 0;
+    final store = await GuestStore.inMemory();
+    try {
+      await tester.pumpWidget(
+        GuestApp(
+          transfersIdle: () async {
+            checks++;
+            if (checks == 2) throw StateError('inspection failed');
+            return checks == 3;
+          },
+          onAccount: () => fail('account startup'),
+          save: (_) async {
+            writes++;
+          },
+          open: () async {
+            opens++;
+            return store;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Finish or cancel model'), findsOneWidget);
+      expect((checks, opens, writes), (1, 0, 0));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Could not open or save'), findsOneWidget);
+      expect((checks, opens, writes), (2, 0, 0));
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect((checks, opens, writes), (3, 1, 0));
+      expect(find.text('Offline mode'), findsOneWidget);
+      expect(find.text('Tasks'), findsOneWidget);
+    } finally {
+      // Drain the store's pending futures while the widget test still pumps.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await store.close();
+    }
+  });
+
+  testWidgets('without a sign-in, cold launch opens offline mode directly', (
+    tester,
+  ) async {
+    // runApp's warm-up frame needs the test clock's frame timeline started.
+    await tester.pumpWidget(const SizedBox.shrink());
     final previous = HttpOverrides.current;
     final cleanup = LaunchBarrier();
     addTearDown(cleanup.restore);
     var admitted = false;
-    final launch = awaitAccountLaunch().then((_) => admitted = true);
+    final launch = awaitAccountLaunch(
+      open: GuestStore.inMemory,
+      hasSession: () async => false,
+    ).then((_) => admitted = true);
     await tester.pumpAndSettle();
-    expect(find.text('Use without an account'), findsOneWidget);
+    expect(find.text('Offline mode'), findsOneWidget);
+    expect(find.text('Use without an account'), findsNothing);
     expect(admitted, isFalse);
     expect(HttpClient.new, throwsA(isA<SocketException>()));
-    await tester.tap(find.text('Connect to an account'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(admitted, isFalse);
     expect(await LaunchMode.read(), LaunchMode.choose);
-    await tester.tap(find.text('Connect to an account'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Connect and sync'));
+    await tester.tap(find.byKey(const ValueKey('guest-sign-in')));
     await tester.pump();
     await tester.pump();
     await launch;
@@ -173,6 +178,7 @@ void main() {
       var admitted = false;
       final launch = awaitAccountLaunch(
         open: GuestStore.inMemory,
+        hasSession: () async => true,
       ).then((_) => admitted = true);
       await tester.pumpAndSettle();
       expect(find.text('Chế độ ngoại tuyến'), findsOneWidget);
@@ -181,12 +187,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(admitted, isFalse);
       expect(HttpClient.new, throwsA(isA<SocketException>()));
-      final connect = find.text('Kết nối tài khoản');
-      await tester.scrollUntilVisible(connect, 240);
-      await tester.pumpAndSettle();
-      await tester.tap(connect);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kết nối và đồng bộ'));
+      await tester.tap(find.text('Đăng nhập'));
       await tester.pump();
       await tester.pump();
       await launch;
@@ -203,7 +204,6 @@ void main() {
       final store = await GuestStore.inMemory();
       await tester.pumpWidget(
         GuestApp(
-          mode: LaunchMode.guest,
           open: () async => store,
           save: (_) async => throw StateError('disk unavailable'),
           onAccount: () => admitted = true,
@@ -211,12 +211,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Offline mode'), findsOneWidget);
-      final connect = find.text('Connect to an account');
-      await tester.scrollUntilVisible(connect, 240);
-      await tester.pumpAndSettle();
-      await tester.tap(connect);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Connect and sync'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       expect(admitted, isFalse);
       expect(find.textContaining('Could not open or save'), findsOneWidget);

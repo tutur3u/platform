@@ -23679,4 +23679,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get lumenResetKeySlotsAction => 'Đặt lại vị trí khóa';
+
+  @override
+  String get shellSidebarResize => 'Đổi kích thước thanh bên';
 }

@@ -9795,5 +9795,6 @@
   "lumenLocalProviderLabel": "{name} (cục bộ)",
   "lumenNewConversationTitle": "Cuộc trò chuyện mới",
   "lumenKeySlotsDamagedNotice": "Dữ liệu vị trí khóa trong keychain hệ thống bị hỏng. Các khóa đã lưu tạm bị tắt cho đến khi bạn đặt lại vị trí khóa.",
-  "lumenResetKeySlotsAction": "Đặt lại vị trí khóa"
+  "lumenResetKeySlotsAction": "Đặt lại vị trí khóa",
+  "shellSidebarResize": "Đổi kích thước thanh bên"
 }

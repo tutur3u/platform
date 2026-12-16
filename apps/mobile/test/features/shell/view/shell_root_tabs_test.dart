@@ -22,6 +22,7 @@ import 'package:mobile/features/shell/view/shell_dock_bar.dart';
 import 'package:mobile/features/shell/view/shell_dock_overflow.dart';
 import 'package:mobile/features/shell/view/shell_mini_nav.dart';
 import 'package:mobile/features/shell/view/shell_page.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_account.dart';
 import 'package:mobile/features/shell/view/shell_workspace_picker.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -171,7 +172,16 @@ void main() {
       final count = ValueNotifier(0);
       addTearDown(count.dispose);
       await _pumpShell(tester, size: size, badgeCount: count);
-      final alerts = find.byKey(ShellRootTab.notifications.key);
+      // The sidebar has no Notifications row: the account avatar, whose
+      // menu opens Notifications, carries the unread dot.
+      final alerts = size.width < 768
+          ? find.byKey(ShellRootTab.notifications.key)
+          : find
+                .ancestor(
+                  of: find.byType(ShellSidebarAccount),
+                  matching: find.byType(Stack),
+                )
+                .first;
       final badge = find.descendant(
         of: alerts,
         matching: find.byKey(const ValueKey('notifications-unread-badge')),

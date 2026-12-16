@@ -10,6 +10,7 @@ import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 import 'package:mobile/features/shell/view/persistent_shell_dock.dart';
 import 'package:mobile/features/shell/view/shell_dock_surface.dart';
 import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_mode_menu.dart';
 
 import 'shell_rail_harness.dart';
 
@@ -147,23 +148,20 @@ void main() {
     useShellWindow(tester, _desktop);
     await pumpRailShell(tester, Routes.inventorySales, page: _page);
     final l10n = shellL10n(tester);
-    await tester.tap(find.byTooltip(l10n.appearanceSidebarTitle));
+    // The modes live in the account menu's Sidebar submenu, as on web.
+    expect(find.byTooltip(l10n.appearanceSidebarTitle), findsNothing);
+    await tester.tap(find.byType(ShellSidebarAccount));
     await settleShell(tester);
-    final items = tester.widgetList<CheckedPopupMenuItem<SidebarBehavior>>(
-      find.byType(CheckedPopupMenuItem<SidebarBehavior>),
+    await tester.tap(find.text(l10n.appearanceSidebarTitle));
+    await settleShell(tester);
+    String label(SidebarBehavior behavior) => sidebarBehaviorLabel(
+      tester.element(find.byType(ShellSidebarAccount)),
+      behavior,
     );
-    expect(items.map((item) => item.value), SidebarBehavior.values);
-    expect(
-      items.singleWhere((item) => item.checked).value,
-      SidebarBehavior.expanded,
-    );
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CheckedPopupMenuItem<SidebarBehavior> &&
-            widget.value == SidebarBehavior.hover,
-      ),
-    );
+    for (final behavior in SidebarBehavior.values) {
+      expect(find.text(label(behavior)), findsWidgets);
+    }
+    await tester.tap(find.text(label(SidebarBehavior.hover)).last);
     await settleShell(tester);
     expect(_bodyRect(tester).left, shellNavigationRailExtent);
   });

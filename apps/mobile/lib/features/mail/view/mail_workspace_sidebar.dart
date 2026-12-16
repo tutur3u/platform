@@ -50,6 +50,7 @@ extension _MailWorkspaceSidebar on _MailWorkspaceState {
           id: 'compose',
           label: l10n.mailCompose,
           icon: Icons.edit_outlined,
+          primary: true,
           enabled: enabled,
           onPressed: _compose,
         ),

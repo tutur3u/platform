@@ -23956,4 +23956,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get lumenResetKeySlotsAction => 'Reset key slots';
+
+  @override
+  String get shellSidebarResize => 'Resize sidebar';
 }

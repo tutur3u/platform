@@ -258,7 +258,6 @@ extension _ShellPageLayout on _ShellPageState {
           : isMiniAppRoute
           ? activeModule?.label(l10n)
           : null,
-      showApps: _isRootTabLocation(widget.matchedLocation) && !isMiniAppRoute,
       onHome: () => _onItemTapped(Routes.home, context),
       onLaunch: () {
         if (!canLaunchFromSidebar()) return;
@@ -277,8 +276,15 @@ extension _ShellPageLayout on _ShellPageState {
           ? _compactFooter(navigationBar)
           : null,
       back: dockBack,
+      unread: widget.badgeCount,
       items: destinations
-          .where((item) => item.key != ShellRootTab.profile.key)
+          .where(
+            (item) => !const {
+              ShellRootTab.profile,
+              ShellRootTab.apps,
+              ShellRootTab.notifications,
+            }.any((tab) => tab.key == item.key),
+          )
           .toList(),
       selectedKey: selectedKey,
       onSelected: (key) {

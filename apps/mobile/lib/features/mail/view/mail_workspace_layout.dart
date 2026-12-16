@@ -23,8 +23,13 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
     final rail =
         shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
         ShellNavigationMode.rail;
-    final sidebarWidth = wide ? _mailSidebarWidth(bodyWidth) : 0.0;
-    final shellSidebar = rail && sharedShell && sidebarWidth == 0;
+    // Inside the shell, Mail's navigation lives in the one main sidebar (or
+    // the dock on phones), as web Mail's does. Only a standalone Mail view
+    // draws its own folder column.
+    final sidebarWidth = wide && !sharedShell
+        ? _mailSidebarWidth(bodyWidth)
+        : 0.0;
+    final shellSidebar = rail && sharedShell;
     final hasSidebar = sidebarWidth > 0;
     final folderPicker = _pickerButton(
       label: folders[_folder] ?? l10n.mailFolders,
@@ -156,10 +161,10 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
                       ],
                     ),
                   ),
-                  _buildWideFeedback(),
                 ],
               ),
             ),
+            _buildWideFeedback(),
           ],
         ),
       ),
@@ -213,12 +218,7 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
         ),
         master: master!,
       ),
-      child: wide && hasSidebar
-          ? Padding(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              child: AppCard(padding: EdgeInsets.zero, child: list),
-            )
-          : list,
+      child: list,
     );
   }
 
@@ -244,6 +244,11 @@ extension _MailWorkspaceLayout on _MailWorkspaceState {
             sliver: SliverToBoxAdapter(
               child: Column(
                 children: [
+                  if (_mailInlineSearch)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _buildMailInlineSearch(),
+                    ),
                   _buildMailListHeader(showTitle: wide || !sharedShell),
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.sm),

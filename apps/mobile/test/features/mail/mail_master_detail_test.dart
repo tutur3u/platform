@@ -310,7 +310,9 @@ void main() {
     final ids = actions.state
         .resolveForLocation(Routes.mail)
         .map((action) => action.id);
-    expect(ids, contains('mail-search'));
+    // Wide Mail searches from the list panel, as on web, not the shell.
+    expect(ids, isNot(contains('mail-search')));
+    expect(find.byKey(const ValueKey('mail-inline-search')), findsOneWidget);
     expect(ids, isNot(contains('mail-compose')));
     expect(find.byKey(const ValueKey('mail-sidebar-compose')), findsOneWidget);
     expect(ids, isNot(contains('mail-primary-action')));

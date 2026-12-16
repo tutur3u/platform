@@ -12,10 +12,10 @@ import 'package:mobile/core/ui/overlays/show_app_sheet.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/apps/cubit/app_tab_cubit.dart';
+import 'package:mobile/features/apps/widgets/app_launcher_tile.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/settings/cubit/locale_cubit.dart';
 import 'package:mobile/features/settings/cubit/theme_cubit.dart';
-import 'package:mobile/features/shell/cubit/sidebar_behavior.dart';
 import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -91,6 +91,21 @@ Future<RailShell> _pump(
             builder: (context) => Center(child: Text(context.l10n.navTasks)),
           ),
   );
+}
+
+Finder _appTile(String id) => find.descendant(
+  of: find.byKey(const ValueKey('apps-picker-dialog')),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is AppLauncherTile && widget.module.id == id,
+  ),
+);
+
+/// Opens [id] through the brand's apps dialog.
+Future<void> _openApp(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(const ValueKey('sidebar-app-launcher')));
+  await settleShell(tester);
+  await tester.tap(_appTile(id).first);
+  await settleShell(tester);
 }
 
 void main() {
@@ -201,32 +216,8 @@ void main() {
       await dismiss();
       expect(current, findsNothing);
 
-      final mode = find.byTooltip(l10n.appearanceSidebarTitle);
-      final options = find.byType(CheckedPopupMenuItem<SidebarBehavior>);
-      final modeRect = tester.getRect(mode);
-      final modeFocus = Focus.of(
-        tester.element(_inRail(find.byIcon(LucideIcons.panelLeft))),
-      );
-      if (!tablet) {
-        modeFocus.requestFocus();
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await settleShell(tester);
-      } else {
-        await tap(mode);
-      }
-      expect(options, findsNWidgets(4));
-      withinWindow(options.first);
-      withinWindow(options.last);
-      final menu = tester
-          .getRect(options.first)
-          .expandToInclude(tester.getRect(options.last));
-      expect(menu.left, closeTo(rail.right, 1));
-      expect(menu.bottom, closeTo(modeRect.bottom, 8));
-      await capture('mode');
-      await dismiss();
-      expect(options, findsNothing);
-      if (!tablet) expect(modeFocus.hasFocus, isTrue);
+      // Sidebar modes live in the account menu, as on web.
+      expect(find.byTooltip(l10n.appearanceSidebarTitle), findsNothing);
 
       final account = _inRail(find.byTooltip(l10n.authAccountsTitle));
       final header = find.byKey(shellAccountMenuHeaderKey);
@@ -297,12 +288,12 @@ void main() {
       await tap(railItem(l10n.navBack));
       // A cold start in a peer section returns to Home.
       expect(shell.path, Routes.home);
-      await tap(find.byKey(const ValueKey('sidebar-app-tasks')));
-      expect(shell.path, Routes.tasks);
+      // The brand opens the apps dialog over the page, as web's switcher.
       await tap(find.byKey(const ValueKey('sidebar-app-launcher')));
-      expect(shell.path, Routes.apps);
+      expect(shell.path, Routes.home);
+      expect(find.byKey(const ValueKey('apps-picker-dialog')), findsOneWidget);
       final search = find.descendant(
-        of: find.byKey(const ValueKey('apps-search-field')),
+        of: find.byKey(const ValueKey('apps-picker-search')),
         matching: find.byType(EditableText),
       );
       expect(tester.widget<EditableText>(search).focusNode.hasFocus, isTrue);
@@ -312,6 +303,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await settleShell(tester);
       expect(shell.path, Routes.tasks);
+      expect(find.byKey(const ValueKey('apps-picker-dialog')), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -362,12 +354,7 @@ void main() {
           if (tablet) {
             for (final target in [
               find.byKey(shellSidebarWorkspaceSwitcherKey),
-              find.byTooltip(l10n.appearanceSidebarTitle),
-              if (expanded)
-                find.ancestor(
-                  of: _inRail(find.text(l10n.appsCategoryWork.toUpperCase())),
-                  matching: find.byType(InkWell),
-                ),
+              find.byKey(const ValueKey('sidebar-settings')),
             ]) {
               final size = tester.getSize(target);
               expect(
@@ -384,19 +371,7 @@ void main() {
           }
           await precacheVisibleImages(tester);
           await captureRailShell(tester, name);
-          if (!expanded) {
-            final modeButton = find.byTooltip(l10n.appearanceSidebarTitle);
-            await tester.tap(modeButton);
-            await settleShell(tester);
-            final choices = find.byType(CheckedPopupMenuItem<SidebarBehavior>);
-            expect(tester.getTopLeft(choices.first).dx, closeTo(64, 1));
-            await tester.tapAt(const Offset(590, 160));
-            await settleShell(tester);
-            expect(choices, findsNothing);
-            expect(shell.path, Routes.apps);
-          }
-          await tester.tap(find.byKey(const ValueKey('sidebar-app-tasks')));
-          await settleShell(tester);
+          await _openApp(tester, 'tasks');
           expect(shell.path, Routes.tasks);
           expect(railItem(l10n.navBack), findsOneWidget);
           expect(railItem(l10n.taskSettingsTitle), findsOneWidget);
@@ -405,10 +380,8 @@ void main() {
             _inRail(find.byKey(shellSidebarWorkspaceSwitcherKey)),
             findsOneWidget,
           );
-          expect(
-            _inRail(find.text(l10n.navTasks.toUpperCase())),
-            expanded ? findsOneWidget : findsNothing,
-          );
+          // The open app's rows follow Back without a second heading.
+          expect(_inRail(find.text(l10n.navTasks.toUpperCase())), findsNothing);
           await precacheVisibleImages(tester);
           await captureRailShell(tester, '${name}_nested');
           await tester.tap(railItem(l10n.navBack));
@@ -454,30 +427,32 @@ void main() {
     },
   );
 
-  testWidgets('groups, live visibility, logo and launcher use native routing', (
+  testWidgets('logo, launcher, live visibility and Settings route natively', (
     tester,
   ) async {
     final shell = await _pump(tester);
     final l10n = shellL10n(tester);
-    final group = _inRail(find.text(l10n.appsCategoryWork.toUpperCase()));
-    final tasks = find.byKey(const ValueKey('sidebar-app-tasks'));
-    await tester.tap(group);
+    // Home and Mira only: apps open from the brand switcher, as on web.
+    expect(
+      _inRail(find.text(l10n.appsCategoryWork.toUpperCase())),
+      findsNothing,
+    );
+    expect(_inRail(find.text(l10n.navApps)), findsNothing);
+    expect(_inRail(find.text(l10n.notificationsTitle)), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('sidebar-app-launcher')));
     await settleShell(tester);
-    expect(tasks, findsNothing);
-    await tester.tap(group);
-    await settleShell(tester);
-    expect(tasks, findsOneWidget);
-    final tabs = tester.element(tasks).read<AppTabCubit>();
-    expect(find.byKey(const ValueKey('sidebar-app-timer')), findsOneWidget);
+    final timer = _appTile('timer');
+    expect(timer, findsWidgets);
+    final tabs = tester.element(timer.first).read<AppTabCubit>();
     await tabs.setAppHidden('timer', hidden: true);
     await settleShell(tester);
-    expect(find.byKey(const ValueKey('sidebar-app-timer')), findsNothing);
+    expect(timer, findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleShell(tester);
+    expect(find.byKey(const ValueKey('apps-picker-dialog')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('sidebar-brand-home')));
     await settleShell(tester);
     expect(shell.path, Routes.home);
-    await tester.tap(find.byKey(const ValueKey('sidebar-app-launcher')));
-    await settleShell(tester);
-    expect(shell.path, Routes.apps);
     await tester.tap(find.byKey(const ValueKey('sidebar-settings')));
     await settleShell(tester);
     expect(find.text(Routes.settings), findsOneWidget);

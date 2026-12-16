@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_resize_handle.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// The edge control straddles the divider without consuming body width.
@@ -10,6 +11,7 @@ class ShellSidebarEdge extends StatefulWidget {
     required this.expanded,
     required this.onToggle,
     required this.child,
+    this.resize,
     super.key,
   });
 
@@ -17,6 +19,9 @@ class ShellSidebarEdge extends StatefulWidget {
   final bool expanded;
   final VoidCallback? onToggle;
   final Widget child;
+
+  /// Makes the divider a resize handle with smart snapping.
+  final ShellSidebarResize? resize;
 
   @override
   State<ShellSidebarEdge> createState() => _ShellSidebarEdgeState();
@@ -44,6 +49,16 @@ class _ShellSidebarEdgeState extends State<ShellSidebarEdge> {
             ),
             child: widget.child,
           ),
+          if (widget.resize case final resize?)
+            PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              end:
+                  ShellSidebarEdge.overhang -
+                  ShellSidebarResizeHandle.extent / 2,
+              width: ShellSidebarResizeHandle.extent,
+              child: ShellSidebarResizeHandle(resize: resize),
+            ),
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Focus(

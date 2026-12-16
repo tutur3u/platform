@@ -47,6 +47,7 @@ extension _ShellPageNavigation on _ShellPageState {
     expanded: spec?.expanded ?? true,
     count: spec?.count,
     dotColor: spec?.dotColor,
+    primary: spec?.primary ?? false,
   );
 
   List<shad.NavigationItem> _buildMiniAppNavItems(

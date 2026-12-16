@@ -1,24 +1,25 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/interaction/app_haptics.dart';
 import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/core/router/draft_route_guard.dart';
 import 'package:mobile/core/theme/appearance/appearance_scope.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
-import 'package:mobile/core/ui/tokens/app_tokens.dart';
 import 'package:mobile/features/shell/view/custom_navigation_bar.dart';
 import 'package:mobile/features/shell/view/shell_chrome_style.dart';
 import 'package:mobile/features/shell/view/shell_dock_bar.dart';
 import 'package:mobile/features/shell/view/shell_dock_nav_icon.dart';
 import 'package:mobile/features/shell/view/shell_rail_sections.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_account.dart';
-import 'package:mobile/features/shell/view/shell_sidebar_apps.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_brand.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_dock_layout.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_frame.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_icons.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_row.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
+import 'package:mobile/features/shell/view/shell_top_bar_button.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
@@ -128,35 +129,6 @@ class ShellNavigationRail extends StatelessWidget {
                       padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 7, 8),
                       child: back,
                     ),
-                    if (extended && moduleTitle != null)
-                      Padding(
-                        padding: const EdgeInsetsDirectional.fromSTEB(
-                          16,
-                          0,
-                          16,
-                          4,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              moduleTitle!.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTokens.of(context).typography.ui
-                                  .copyWith(
-                                    fontSize: 14,
-                                    height: 20 / 14,
-                                    letterSpacing: .7,
-                                    color: style.mutedForeground,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Divider(height: 1, color: style.border),
-                          ],
-                        ),
-                      ),
                   ],
                   Expanded(
                     child: SingleChildScrollView(
@@ -280,8 +252,10 @@ class _RailDestination extends StatelessWidget {
       ),
       _ => Icon(shellSidebarIcon(icon.icon)),
     };
-    return ShellSidebarRow(
+    final primary = icon?.primary ?? false;
+    final row = ShellSidebarRow(
       extended: extended,
+      primary: primary,
       glyph: counted && !extended ? Badge(child: glyph) : glyph,
       label: label ?? '',
       value: counted ? '$count' : null,
@@ -292,6 +266,11 @@ class _RailDestination extends StatelessWidget {
           : icon?.dropdown == true
           ? const Icon(LucideIcons.chevronDown)
           : null,
+    );
+    if (!primary) return row;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: row,
     );
   }
 }
@@ -317,7 +296,6 @@ class ShellSidebarScaffold extends StatelessWidget {
     required this.onSettings,
     required this.settingsSelected,
     required this.moduleTitle,
-    required this.showApps,
     required this.items,
     required this.selectedKey,
     required this.onSelected,
@@ -325,6 +303,7 @@ class ShellSidebarScaffold extends StatelessWidget {
     required this.body,
     this.compactFooter,
     this.back,
+    this.unread,
     super.key,
   });
 
@@ -336,7 +315,6 @@ class ShellSidebarScaffold extends StatelessWidget {
   final VoidCallback onSettings;
   final bool settingsSelected;
   final String? moduleTitle;
-  final bool showApps;
   final List<shad.NavigationItem> items;
   final Key? selectedKey;
   final ValueChanged<Key?> onSelected;
@@ -344,6 +322,10 @@ class ShellSidebarScaffold extends StatelessWidget {
   final Widget body;
   final Widget? compactFooter;
   final ShellDockBackZone? back;
+
+  /// Unread notifications. The sidebar has no Notifications row, so the
+  /// account avatar, whose menu opens Notifications, carries the dot.
+  final ValueListenable<int>? unread;
 
   @override
   Widget build(BuildContext context) => shad.Scaffold(
@@ -359,7 +341,6 @@ class ShellSidebarScaffold extends StatelessWidget {
 
   Widget _buildRail(
     bool extended,
-    Widget modeMenu,
     VoidCallback dismiss, {
     VoidCallback? onBrandTap,
   }) {
@@ -377,9 +358,6 @@ class ShellSidebarScaffold extends StatelessWidget {
       onSettings: navigate(onSettings),
       settingsSelected: settingsSelected,
       moduleTitle: moduleTitle,
-      apps: showApps
-          ? ShellSidebarApps(extended: extended, onNavigate: dismiss)
-          : null,
       workspaceSwitcher: includeWorkspacePicker
           ? ShellSidebarWorkspaceSwitcher(extended: extended)
           : null,
@@ -404,7 +382,6 @@ class ShellSidebarScaffold extends StatelessWidget {
                   ? navigate(back.onLongPress!)
                   : null,
             ),
-      modeMenu: showSidebar ? modeMenu : null,
       onBrandTap: onBrandTap,
       items: items,
       selectedKey: selectedKey,
@@ -417,12 +394,46 @@ class ShellSidebarScaffold extends StatelessWidget {
         onSelected(key);
       },
       extended: extended,
-      footer: ShellSidebarAccount(
-        extended: extended,
-        matchedLocation: location,
-        includeWorkspacePicker: includeWorkspacePicker,
-        onNavigate: dismiss,
-        onProfileSelected: navigate(onProfileSelected),
+      footer: _UnreadAccount(
+        unread: unread,
+        child: ShellSidebarAccount(
+          extended: extended,
+          matchedLocation: location,
+          includeWorkspacePicker: includeWorkspacePicker,
+          onNavigate: dismiss,
+          onProfileSelected: navigate(onProfileSelected),
+        ),
+      ),
+    );
+  }
+}
+
+/// Rings the account avatar's top corner with the unread dot.
+class _UnreadAccount extends StatelessWidget {
+  const _UnreadAccount({required this.unread, required this.child});
+
+  final ValueListenable<int>? unread;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final unread = this.unread;
+    if (unread == null) return child;
+    return ValueListenableBuilder<int>(
+      valueListenable: unread,
+      child: child,
+      builder: (context, count, child) => Stack(
+        clipBehavior: Clip.none,
+        children: [
+          child!,
+          if (count > 0)
+            const PositionedDirectional(
+              // The 32dp avatar starts 8dp in and is centred in a 44dp row.
+              start: 30,
+              top: 2,
+              child: IgnorePointer(child: ShellUnreadDot()),
+            ),
+        ],
       ),
     );
   }

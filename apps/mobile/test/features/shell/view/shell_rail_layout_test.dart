@@ -272,12 +272,9 @@ void main() {
     );
     expect(
       tester.widget<ShellNavigationRail>(rail).items.map((item) => item.key),
-      [
-        const ValueKey('home'),
-        const ValueKey('apps'),
-        const ValueKey('assistant'),
-        const ValueKey('notifications'),
-      ],
+      // Apps opens from the brand switcher and Notifications from the
+      // account menu, as on web.
+      [const ValueKey('home'), const ValueKey('assistant')],
     );
   });
 
