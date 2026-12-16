@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
@@ -12,6 +11,8 @@ import 'package:mobile/data/models/documents/workspace_document.dart';
 import 'package:mobile/data/repositories/document_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/documents/documents_labels.dart';
+import 'package:mobile/features/documents/view/document_list_row.dart';
+import 'package:mobile/features/office/office_list_view.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
 import 'package:mobile/features/shell/view/shell_mini_nav.dart';
@@ -48,6 +49,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
   int _requestToken = 0;
   DocumentVisibilityFilter _visibility = DocumentVisibilityFilter.all;
   DocumentSort _sort = DocumentSort.edited;
+  DocumentOwnershipFilter _ownership = DocumentOwnershipFilter.all;
 
   String? get _wsId =>
       context.read<WorkspaceCubit>().state.currentWorkspace?.id;
@@ -205,6 +207,7 @@ class _DocumentsPageState extends State<DocumentsPage> {
   List<WorkspaceDocument> _visible(String locale) {
     final filtered =
         _documents.where((document) {
+          if (!documentMatchesOwnership(document, _ownership)) return false;
           return switch (_visibility) {
             DocumentVisibilityFilter.all => true,
             DocumentVisibilityFilter.privateOnly => !document.isPublic,
@@ -236,6 +239,59 @@ class _DocumentsPageState extends State<DocumentsPage> {
     return filtered;
   }
 
+  /// Recency groups for the edited sort, as on the web Docs list; the title
+  /// sort stays one alphabetical list.
+  List<(OfficeDateGroup?, List<WorkspaceDocument>)> _grouped(
+    List<WorkspaceDocument> visible,
+  ) {
+    if (_sort == DocumentSort.title) return [(null, visible)];
+    final now = DateTime.now();
+    final groups = <OfficeDateGroup, List<WorkspaceDocument>>{};
+    for (final document in visible) {
+      final group = officeDateGroup(
+        documentEditedAt(document.editedAtRaw),
+        now,
+      );
+      groups.putIfAbsent(group, () => []).add(document);
+    }
+    return [
+      for (final group in OfficeDateGroup.values)
+        if (groups[group] case final rows?) (group, rows),
+    ];
+  }
+
+  String _groupLabel(AppLocalizations l10n, OfficeDateGroup group) =>
+      switch (group) {
+        OfficeDateGroup.today => l10n.officeGroupToday,
+        OfficeDateGroup.yesterday => l10n.officeGroupYesterday,
+        OfficeDateGroup.week => l10n.officeGroupWeek,
+        OfficeDateGroup.earlier => l10n.officeGroupEarlier,
+      };
+
+  IconData _ownershipIcon(DocumentOwnershipFilter filter) => switch (filter) {
+    DocumentOwnershipFilter.all => LucideIcons.fileText,
+    DocumentOwnershipFilter.mine => LucideIcons.user,
+    DocumentOwnershipFilter.shared => LucideIcons.users,
+    DocumentOwnershipFilter.meetings => LucideIcons.video,
+  };
+
+  String _ownershipLabel(
+    AppLocalizations l10n,
+    DocumentOwnershipFilter filter,
+  ) => switch (filter) {
+    DocumentOwnershipFilter.all => l10n.documentsFilterAll,
+    DocumentOwnershipFilter.mine => l10n.documentsFilterMine,
+    DocumentOwnershipFilter.shared => l10n.documentsFilterShared,
+    DocumentOwnershipFilter.meetings => l10n.documentsFilterMeetings,
+  };
+
+  String _emptyTitle(AppLocalizations l10n) => switch (_ownership) {
+    DocumentOwnershipFilter.all => l10n.documentsTitle,
+    DocumentOwnershipFilter.mine => l10n.documentsEmptyMine,
+    DocumentOwnershipFilter.shared => l10n.documentsEmptyShared,
+    DocumentOwnershipFilter.meetings => l10n.documentsEmptyMeetings,
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -259,14 +315,24 @@ class _DocumentsPageState extends State<DocumentsPage> {
               deepLinkBackRoute: Routes.apps,
               items: [
                 ShellMiniNavItemSpec(
-                  id: 'documents-home',
-                  icon: LucideIcons.fileText,
-                  label: l10n.documentsTitle,
-                  callbackToken: true,
-                  selected: true,
-                  enabled: hasWorkspace,
-                  onPressed: () {},
+                  id: 'compose',
+                  icon: LucideIcons.plus,
+                  label: l10n.documentsNewDocument,
+                  callbackToken: _isCreating,
+                  enabled: hasWorkspace && !_isCreating,
+                  onPressed: _createDocument,
                 ),
+                for (final filter in DocumentOwnershipFilter.values)
+                  ShellMiniNavItemSpec(
+                    id: 'documents-${filter.name}',
+                    icon: _ownershipIcon(filter),
+                    label: _ownershipLabel(l10n, filter),
+                    callbackToken: (filter, _ownership),
+                    selected: _ownership == filter,
+                    enabled: hasWorkspace,
+                    onPressed: () => setState(() => _ownership = filter),
+                    onReselect: _reload,
+                  ),
               ],
             ),
             ShellChromeActions(
@@ -355,30 +421,34 @@ class _DocumentsPageState extends State<DocumentsPage> {
                     )
                   else if (visible.isEmpty)
                     AppStateMessage(
-                      icon: LucideIcons.fileText,
-                      title: l10n.documentsTitle,
+                      icon: _ownershipIcon(_ownership),
+                      title: _emptyTitle(l10n),
                       message: _documents.isEmpty
                           ? l10n.documentsEmptyDescription
                           : l10n.documentsEmptyFiltered,
                     )
                   else
-                    AppGroupedCard(
-                      children: [
-                        for (final document in visible)
-                          PendingSyncFrame(
-                            workspaceId: _wsId ?? '',
-                            feature: 'documents',
-                            entityId: document.id,
-                            child: _DocumentRow(
-                              document: document,
-                              owner: documentOwnerLabel(document, l10n),
-                              locale: locale,
-                              onTap: () =>
-                                  unawaited(_openDocument(document.id)),
+                    for (final (group, documents) in _grouped(visible))
+                      AppGroupedSection.spaced(
+                        caption: group == null
+                            ? null
+                            : _groupLabel(l10n, group),
+                        children: [
+                          for (final document in documents)
+                            PendingSyncFrame(
+                              workspaceId: _wsId ?? '',
+                              feature: 'documents',
+                              entityId: document.id,
+                              child: DocumentListRow(
+                                document: document,
+                                owner: documentOwnerLabel(document, l10n),
+                                locale: locale,
+                                onTap: () =>
+                                    unawaited(_openDocument(document.id)),
+                              ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      ),
                   if (_hasMore) ...[
                     const SizedBox(height: AppSpacing.sm),
                     Center(
@@ -396,55 +466,6 @@ class _DocumentsPageState extends State<DocumentsPage> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _DocumentRow extends StatelessWidget {
-  const _DocumentRow({
-    required this.document,
-    required this.owner,
-    required this.locale,
-    required this.onTap,
-  });
-
-  final WorkspaceDocument document;
-  final String owner;
-  final String locale;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final editedAt = documentEditedAt(document.editedAtRaw);
-    final title = documentDisplayTitle(
-      name: document.name,
-      untitled: l10n.documentsUntitled,
-      editedAt: editedAt,
-      locale: locale,
-    );
-    final edited = editedAt == null
-        ? null
-        : DateFormat.MMMd(locale).format(editedAt.toLocal());
-    final visibility = document.isPublic
-        ? l10n.documentsVisibilityPublic
-        : l10n.documentsVisibilityPrivate;
-    return AppRichRow(
-      title: title,
-      leading: const AppIconTile(
-        icon: LucideIcons.fileText,
-        tone: AppTone.primary,
-      ),
-      meta: [
-        if (edited != null) AppMetaItem(icon: LucideIcons.clock, label: edited),
-        AppMetaItem(icon: LucideIcons.user, label: owner),
-      ],
-      trailing: Icon(
-        document.isPublic ? LucideIcons.globe : LucideIcons.lock,
-        size: 16,
-      ),
-      semanticLabel: '$title, $owner, $visibility',
-      onTap: onTap,
     );
   }
 }

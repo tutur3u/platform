@@ -22915,4 +22915,267 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get calendarGuestFailed => 'Could not complete the request';
+
+  @override
+  String get officeSlidesTitle => 'Slides';
+
+  @override
+  String get officeSheetsTitle => 'Sheets';
+
+  @override
+  String get officeSlidesNew => 'New deck';
+
+  @override
+  String get officeSheetsNew => 'New workbook';
+
+  @override
+  String get officeSlidesAll => 'All decks';
+
+  @override
+  String get officeSheetsAll => 'All workbooks';
+
+  @override
+  String get officeSlidesEmptyTitle => 'No decks yet';
+
+  @override
+  String get officeSlidesEmptyDescription => 'Create a deck to get started.';
+
+  @override
+  String get officeSheetsEmptyTitle => 'No workbooks yet';
+
+  @override
+  String get officeSheetsEmptyDescription => 'Create a workbook to get started.';
+
+  @override
+  String get officeSlidesMore => 'More decks';
+
+  @override
+  String get officeSheetsMore => 'More workbooks';
+
+  @override
+  String get officeSlidesSearchHint => 'Search decks';
+
+  @override
+  String get officeSheetsSearchHint => 'Search workbooks';
+
+  @override
+  String get officeSearchEmpty => 'Nothing matches your search.';
+
+  @override
+  String get officeUnavailableTitle => 'Not available in this workspace';
+
+  @override
+  String get officeUnavailableDescription => 'A workspace admin can turn this app on.';
+
+  @override
+  String get officeTitleLabel => 'Title';
+
+  @override
+  String get officeSlidesTitlePlaceholder => 'Enter a deck title';
+
+  @override
+  String get officeSheetsTitlePlaceholder => 'Enter a workbook title';
+
+  @override
+  String get officeCreate => 'Create';
+
+  @override
+  String get officeRename => 'Rename';
+
+  @override
+  String get officeArchive => 'Archive';
+
+  @override
+  String officeArchiveTitle(String title) {
+    return 'Archive \"$title\"?';
+  }
+
+  @override
+  String get officeArchiveMessage => 'It leaves this list for everyone in the workspace.';
+
+  @override
+  String get officeItemActions => 'More actions';
+
+  @override
+  String get officeReadOnly => 'Read only';
+
+  @override
+  String get officeSave => 'Save';
+
+  @override
+  String get officeSaved => 'Saved';
+
+  @override
+  String get officeSaving => 'Saving…';
+
+  @override
+  String get officeUnsaved => 'Unsaved changes';
+
+  @override
+  String get officeSaveFailed => 'Could not save';
+
+  @override
+  String get officeConflictTitle => 'A newer version is available';
+
+  @override
+  String get officeConflictDescription => 'Your draft is still here. Open the latest version before saving again.';
+
+  @override
+  String get officeConflictOpenLatest => 'Open latest version';
+
+  @override
+  String get officeDiscardTitle => 'Discard unsaved changes?';
+
+  @override
+  String get officeDiscardMessage => 'Your edits since the last save will be lost.';
+
+  @override
+  String get officeDiscard => 'Discard';
+
+  @override
+  String get officeUnsupportedTitle => 'This file cannot be opened';
+
+  @override
+  String get officeUnsupportedDescription => 'The editor does not support this content version.';
+
+  @override
+  String get officeLoadErrorTitle => 'Couldn\'t load this page';
+
+  @override
+  String get slidesSlides => 'Slides';
+
+  @override
+  String get slidesSlidesEmptyTitle => 'No slides yet';
+
+  @override
+  String get slidesSlidesEmptyDescription => 'Add Markdown to create a slide.';
+
+  @override
+  String get slidesSource => 'Markdown source';
+
+  @override
+  String get slidesSourcePlaceholder => 'Write your slides in Markdown';
+
+  @override
+  String get slidesPreview => 'Preview';
+
+  @override
+  String get slidesPreviewEmpty => 'No slide to preview';
+
+  @override
+  String get slidesNotes => 'Speaker notes';
+
+  @override
+  String get slidesNotesEmpty => 'No speaker notes';
+
+  @override
+  String slidesPosition(int position, int total) {
+    return 'Slide $position of $total';
+  }
+
+  @override
+  String get slidesPresent => 'Present';
+
+  @override
+  String get slidesPresentEmptyTitle => 'No slides to present';
+
+  @override
+  String get slidesPresentEmptyDescription => 'Add slides to the deck to present it.';
+
+  @override
+  String get slidesPresentExit => 'Exit presentation';
+
+  @override
+  String get slidesPrevious => 'Previous slide';
+
+  @override
+  String get slidesNext => 'Next slide';
+
+  @override
+  String get slidesAddSlide => 'Add slide';
+
+  @override
+  String get slidesEditTab => 'Edit';
+
+  @override
+  String slidesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count slides',
+      one: '1 slide',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sheetsFormula => 'Cell contents';
+
+  @override
+  String get sheetsFormulaPlaceholder => 'Enter a value or formula';
+
+  @override
+  String get sheetsNameBox => 'Cell reference';
+
+  @override
+  String get sheetsAddSheet => 'Add sheet';
+
+  @override
+  String get sheetsTabList => 'Sheets';
+
+  @override
+  String sheetsNewSheetName(int position) {
+    return 'Sheet $position';
+  }
+
+  @override
+  String get sheetsCellEditor => 'Edit cell';
+
+  @override
+  String get sheetsFormulaWebOnly => 'Calculated on the web';
+
+  @override
+  String get officeGroupToday => 'Today';
+
+  @override
+  String get officeGroupYesterday => 'Yesterday';
+
+  @override
+  String get officeGroupWeek => 'Previous 7 days';
+
+  @override
+  String get officeGroupEarlier => 'Earlier';
+
+  @override
+  String get officeSortEdited => 'Last edited';
+
+  @override
+  String get officeSortTitle => 'Title';
+
+  @override
+  String get officeSort => 'Sort';
+
+  @override
+  String get documentsFilterMine => 'Mine';
+
+  @override
+  String get documentsFilterShared => 'From others';
+
+  @override
+  String get documentsFilterMeetings => 'Meetings';
+
+  @override
+  String get documentsEmptyMine => 'You don\'t own any docs yet';
+
+  @override
+  String get documentsEmptyShared => 'No docs from other members yet';
+
+  @override
+  String get documentsEmptyMeetings => 'No meeting docs yet';
+
+  @override
+  String get appsHubSlidesDescription => 'Write Markdown decks and present them.';
+
+  @override
+  String get appsHubSheetsDescription => 'Build spreadsheets with formulas and multiple sheets.';
 }

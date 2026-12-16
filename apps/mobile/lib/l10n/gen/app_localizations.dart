@@ -41814,6 +41814,504 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not complete the request'**
   String get calendarGuestFailed;
+
+  /// No description provided for @officeSlidesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Slides'**
+  String get officeSlidesTitle;
+
+  /// No description provided for @officeSheetsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sheets'**
+  String get officeSheetsTitle;
+
+  /// No description provided for @officeSlidesNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New deck'**
+  String get officeSlidesNew;
+
+  /// No description provided for @officeSheetsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New workbook'**
+  String get officeSheetsNew;
+
+  /// No description provided for @officeSlidesAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All decks'**
+  String get officeSlidesAll;
+
+  /// No description provided for @officeSheetsAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All workbooks'**
+  String get officeSheetsAll;
+
+  /// No description provided for @officeSlidesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No decks yet'**
+  String get officeSlidesEmptyTitle;
+
+  /// No description provided for @officeSlidesEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a deck to get started.'**
+  String get officeSlidesEmptyDescription;
+
+  /// No description provided for @officeSheetsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No workbooks yet'**
+  String get officeSheetsEmptyTitle;
+
+  /// No description provided for @officeSheetsEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a workbook to get started.'**
+  String get officeSheetsEmptyDescription;
+
+  /// No description provided for @officeSlidesMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More decks'**
+  String get officeSlidesMore;
+
+  /// No description provided for @officeSheetsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More workbooks'**
+  String get officeSheetsMore;
+
+  /// No description provided for @officeSlidesSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search decks'**
+  String get officeSlidesSearchHint;
+
+  /// No description provided for @officeSheetsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search workbooks'**
+  String get officeSheetsSearchHint;
+
+  /// No description provided for @officeSearchEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches your search.'**
+  String get officeSearchEmpty;
+
+  /// No description provided for @officeUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available in this workspace'**
+  String get officeUnavailableTitle;
+
+  /// No description provided for @officeUnavailableDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'A workspace admin can turn this app on.'**
+  String get officeUnavailableDescription;
+
+  /// No description provided for @officeTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get officeTitleLabel;
+
+  /// No description provided for @officeSlidesTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a deck title'**
+  String get officeSlidesTitlePlaceholder;
+
+  /// No description provided for @officeSheetsTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a workbook title'**
+  String get officeSheetsTitlePlaceholder;
+
+  /// No description provided for @officeCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get officeCreate;
+
+  /// No description provided for @officeRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get officeRename;
+
+  /// No description provided for @officeArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get officeArchive;
+
+  /// No description provided for @officeArchiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive \"{title}\"?'**
+  String officeArchiveTitle(String title);
+
+  /// No description provided for @officeArchiveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'It leaves this list for everyone in the workspace.'**
+  String get officeArchiveMessage;
+
+  /// No description provided for @officeItemActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get officeItemActions;
+
+  /// No description provided for @officeReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Read only'**
+  String get officeReadOnly;
+
+  /// No description provided for @officeSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get officeSave;
+
+  /// No description provided for @officeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get officeSaved;
+
+  /// No description provided for @officeSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get officeSaving;
+
+  /// No description provided for @officeUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get officeUnsaved;
+
+  /// No description provided for @officeSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save'**
+  String get officeSaveFailed;
+
+  /// No description provided for @officeConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A newer version is available'**
+  String get officeConflictTitle;
+
+  /// No description provided for @officeConflictDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your draft is still here. Open the latest version before saving again.'**
+  String get officeConflictDescription;
+
+  /// No description provided for @officeConflictOpenLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Open latest version'**
+  String get officeConflictOpenLatest;
+
+  /// No description provided for @officeDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get officeDiscardTitle;
+
+  /// No description provided for @officeDiscardMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your edits since the last save will be lost.'**
+  String get officeDiscardMessage;
+
+  /// No description provided for @officeDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get officeDiscard;
+
+  /// No description provided for @officeUnsupportedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This file cannot be opened'**
+  String get officeUnsupportedTitle;
+
+  /// No description provided for @officeUnsupportedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The editor does not support this content version.'**
+  String get officeUnsupportedDescription;
+
+  /// No description provided for @officeLoadErrorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this page'**
+  String get officeLoadErrorTitle;
+
+  /// No description provided for @slidesSlides.
+  ///
+  /// In en, this message translates to:
+  /// **'Slides'**
+  String get slidesSlides;
+
+  /// No description provided for @slidesSlidesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No slides yet'**
+  String get slidesSlidesEmptyTitle;
+
+  /// No description provided for @slidesSlidesEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Markdown to create a slide.'**
+  String get slidesSlidesEmptyDescription;
+
+  /// No description provided for @slidesSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Markdown source'**
+  String get slidesSource;
+
+  /// No description provided for @slidesSourcePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Write your slides in Markdown'**
+  String get slidesSourcePlaceholder;
+
+  /// No description provided for @slidesPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get slidesPreview;
+
+  /// No description provided for @slidesPreviewEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No slide to preview'**
+  String get slidesPreviewEmpty;
+
+  /// No description provided for @slidesNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker notes'**
+  String get slidesNotes;
+
+  /// No description provided for @slidesNotesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No speaker notes'**
+  String get slidesNotesEmpty;
+
+  /// No description provided for @slidesPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide {position} of {total}'**
+  String slidesPosition(int position, int total);
+
+  /// No description provided for @slidesPresent.
+  ///
+  /// In en, this message translates to:
+  /// **'Present'**
+  String get slidesPresent;
+
+  /// No description provided for @slidesPresentEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No slides to present'**
+  String get slidesPresentEmptyTitle;
+
+  /// No description provided for @slidesPresentEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add slides to the deck to present it.'**
+  String get slidesPresentEmptyDescription;
+
+  /// No description provided for @slidesPresentExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit presentation'**
+  String get slidesPresentExit;
+
+  /// No description provided for @slidesPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous slide'**
+  String get slidesPrevious;
+
+  /// No description provided for @slidesNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next slide'**
+  String get slidesNext;
+
+  /// No description provided for @slidesAddSlide.
+  ///
+  /// In en, this message translates to:
+  /// **'Add slide'**
+  String get slidesAddSlide;
+
+  /// No description provided for @slidesEditTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get slidesEditTab;
+
+  /// No description provided for @slidesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 slide} other{{count} slides}}'**
+  String slidesCount(int count);
+
+  /// No description provided for @sheetsFormula.
+  ///
+  /// In en, this message translates to:
+  /// **'Cell contents'**
+  String get sheetsFormula;
+
+  /// No description provided for @sheetsFormulaPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a value or formula'**
+  String get sheetsFormulaPlaceholder;
+
+  /// No description provided for @sheetsNameBox.
+  ///
+  /// In en, this message translates to:
+  /// **'Cell reference'**
+  String get sheetsNameBox;
+
+  /// No description provided for @sheetsAddSheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Add sheet'**
+  String get sheetsAddSheet;
+
+  /// No description provided for @sheetsTabList.
+  ///
+  /// In en, this message translates to:
+  /// **'Sheets'**
+  String get sheetsTabList;
+
+  /// No description provided for @sheetsNewSheetName.
+  ///
+  /// In en, this message translates to:
+  /// **'Sheet {position}'**
+  String sheetsNewSheetName(int position);
+
+  /// No description provided for @sheetsCellEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit cell'**
+  String get sheetsCellEditor;
+
+  /// No description provided for @sheetsFormulaWebOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Calculated on the web'**
+  String get sheetsFormulaWebOnly;
+
+  /// No description provided for @officeGroupToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get officeGroupToday;
+
+  /// No description provided for @officeGroupYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get officeGroupYesterday;
+
+  /// No description provided for @officeGroupWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous 7 days'**
+  String get officeGroupWeek;
+
+  /// No description provided for @officeGroupEarlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get officeGroupEarlier;
+
+  /// No description provided for @officeSortEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Last edited'**
+  String get officeSortEdited;
+
+  /// No description provided for @officeSortTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get officeSortTitle;
+
+  /// No description provided for @officeSort.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort'**
+  String get officeSort;
+
+  /// No description provided for @documentsFilterMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Mine'**
+  String get documentsFilterMine;
+
+  /// No description provided for @documentsFilterShared.
+  ///
+  /// In en, this message translates to:
+  /// **'From others'**
+  String get documentsFilterShared;
+
+  /// No description provided for @documentsFilterMeetings.
+  ///
+  /// In en, this message translates to:
+  /// **'Meetings'**
+  String get documentsFilterMeetings;
+
+  /// No description provided for @documentsEmptyMine.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t own any docs yet'**
+  String get documentsEmptyMine;
+
+  /// No description provided for @documentsEmptyShared.
+  ///
+  /// In en, this message translates to:
+  /// **'No docs from other members yet'**
+  String get documentsEmptyShared;
+
+  /// No description provided for @documentsEmptyMeetings.
+  ///
+  /// In en, this message translates to:
+  /// **'No meeting docs yet'**
+  String get documentsEmptyMeetings;
+
+  /// No description provided for @appsHubSlidesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Write Markdown decks and present them.'**
+  String get appsHubSlidesDescription;
+
+  /// No description provided for @appsHubSheetsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Build spreadsheets with formulas and multiple sheets.'**
+  String get appsHubSheetsDescription;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

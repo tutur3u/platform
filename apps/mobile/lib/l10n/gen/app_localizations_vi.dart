@@ -22656,4 +22656,261 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get calendarGuestFailed => 'Không thể hoàn tất yêu cầu';
+
+  @override
+  String get officeSlidesTitle => 'Bài trình chiếu';
+
+  @override
+  String get officeSheetsTitle => 'Bảng tính';
+
+  @override
+  String get officeSlidesNew => 'Bài trình chiếu mới';
+
+  @override
+  String get officeSheetsNew => 'Bảng tính mới';
+
+  @override
+  String get officeSlidesAll => 'Tất cả bài trình chiếu';
+
+  @override
+  String get officeSheetsAll => 'Tất cả bảng tính';
+
+  @override
+  String get officeSlidesEmptyTitle => 'Chưa có bài trình chiếu';
+
+  @override
+  String get officeSlidesEmptyDescription => 'Tạo một bài trình chiếu để bắt đầu.';
+
+  @override
+  String get officeSheetsEmptyTitle => 'Chưa có bảng tính';
+
+  @override
+  String get officeSheetsEmptyDescription => 'Tạo một bảng tính để bắt đầu.';
+
+  @override
+  String get officeSlidesMore => 'Xem thêm bài trình chiếu';
+
+  @override
+  String get officeSheetsMore => 'Xem thêm bảng tính';
+
+  @override
+  String get officeSlidesSearchHint => 'Tìm bài trình chiếu';
+
+  @override
+  String get officeSheetsSearchHint => 'Tìm bảng tính';
+
+  @override
+  String get officeSearchEmpty => 'Không có kết quả phù hợp.';
+
+  @override
+  String get officeUnavailableTitle => 'Không khả dụng trong không gian làm việc này';
+
+  @override
+  String get officeUnavailableDescription => 'Quản trị viên không gian làm việc có thể bật ứng dụng này.';
+
+  @override
+  String get officeTitleLabel => 'Tiêu đề';
+
+  @override
+  String get officeSlidesTitlePlaceholder => 'Nhập tiêu đề bài trình chiếu';
+
+  @override
+  String get officeSheetsTitlePlaceholder => 'Nhập tiêu đề bảng tính';
+
+  @override
+  String get officeCreate => 'Tạo';
+
+  @override
+  String get officeRename => 'Đổi tên';
+
+  @override
+  String get officeArchive => 'Lưu trữ';
+
+  @override
+  String officeArchiveTitle(String title) {
+    return 'Lưu trữ \"$title\"?';
+  }
+
+  @override
+  String get officeArchiveMessage => 'Mục này sẽ bị ẩn khỏi danh sách với mọi người trong không gian làm việc.';
+
+  @override
+  String get officeItemActions => 'Thao tác khác';
+
+  @override
+  String get officeReadOnly => 'Chỉ đọc';
+
+  @override
+  String get officeSave => 'Lưu';
+
+  @override
+  String get officeSaved => 'Đã lưu';
+
+  @override
+  String get officeSaving => 'Đang lưu…';
+
+  @override
+  String get officeUnsaved => 'Thay đổi chưa lưu';
+
+  @override
+  String get officeSaveFailed => 'Không thể lưu';
+
+  @override
+  String get officeConflictTitle => 'Đã có phiên bản mới hơn';
+
+  @override
+  String get officeConflictDescription => 'Bản nháp vẫn còn ở đây. Hãy mở phiên bản mới nhất trước khi lưu lại.';
+
+  @override
+  String get officeConflictOpenLatest => 'Mở phiên bản mới nhất';
+
+  @override
+  String get officeDiscardTitle => 'Bỏ các thay đổi chưa lưu?';
+
+  @override
+  String get officeDiscardMessage => 'Các chỉnh sửa từ lần lưu gần nhất sẽ bị mất.';
+
+  @override
+  String get officeDiscard => 'Bỏ thay đổi';
+
+  @override
+  String get officeUnsupportedTitle => 'Không thể mở tệp này';
+
+  @override
+  String get officeUnsupportedDescription => 'Trình chỉnh sửa chưa hỗ trợ phiên bản nội dung này.';
+
+  @override
+  String get officeLoadErrorTitle => 'Không thể tải trang này';
+
+  @override
+  String get slidesSlides => 'Trang chiếu';
+
+  @override
+  String get slidesSlidesEmptyTitle => 'Chưa có trang chiếu';
+
+  @override
+  String get slidesSlidesEmptyDescription => 'Thêm Markdown để tạo trang chiếu.';
+
+  @override
+  String get slidesSource => 'Nguồn Markdown';
+
+  @override
+  String get slidesSourcePlaceholder => 'Viết nội dung trình chiếu bằng Markdown';
+
+  @override
+  String get slidesPreview => 'Xem trước';
+
+  @override
+  String get slidesPreviewEmpty => 'Không có trang chiếu để xem trước';
+
+  @override
+  String get slidesNotes => 'Ghi chú thuyết trình';
+
+  @override
+  String get slidesNotesEmpty => 'Không có ghi chú thuyết trình';
+
+  @override
+  String slidesPosition(int position, int total) {
+    return 'Trang chiếu $position/$total';
+  }
+
+  @override
+  String get slidesPresent => 'Trình chiếu';
+
+  @override
+  String get slidesPresentEmptyTitle => 'Chưa có trang nào để trình chiếu';
+
+  @override
+  String get slidesPresentEmptyDescription => 'Thêm trang vào bài để trình chiếu.';
+
+  @override
+  String get slidesPresentExit => 'Thoát trình chiếu';
+
+  @override
+  String get slidesPrevious => 'Trang trước';
+
+  @override
+  String get slidesNext => 'Trang tiếp theo';
+
+  @override
+  String get slidesAddSlide => 'Thêm trang chiếu';
+
+  @override
+  String get slidesEditTab => 'Chỉnh sửa';
+
+  @override
+  String slidesCount(int count) {
+    return '$count trang chiếu';
+  }
+
+  @override
+  String get sheetsFormula => 'Nội dung ô';
+
+  @override
+  String get sheetsFormulaPlaceholder => 'Nhập giá trị hoặc công thức';
+
+  @override
+  String get sheetsNameBox => 'Tham chiếu ô';
+
+  @override
+  String get sheetsAddSheet => 'Thêm trang tính';
+
+  @override
+  String get sheetsTabList => 'Trang tính';
+
+  @override
+  String sheetsNewSheetName(int position) {
+    return 'Trang tính $position';
+  }
+
+  @override
+  String get sheetsCellEditor => 'Chỉnh sửa ô';
+
+  @override
+  String get sheetsFormulaWebOnly => 'Được tính trên web';
+
+  @override
+  String get officeGroupToday => 'Hôm nay';
+
+  @override
+  String get officeGroupYesterday => 'Hôm qua';
+
+  @override
+  String get officeGroupWeek => '7 ngày trước';
+
+  @override
+  String get officeGroupEarlier => 'Trước đó';
+
+  @override
+  String get officeSortEdited => 'Chỉnh sửa gần nhất';
+
+  @override
+  String get officeSortTitle => 'Tiêu đề';
+
+  @override
+  String get officeSort => 'Sắp xếp';
+
+  @override
+  String get documentsFilterMine => 'Của tôi';
+
+  @override
+  String get documentsFilterShared => 'Của người khác';
+
+  @override
+  String get documentsFilterMeetings => 'Cuộc họp';
+
+  @override
+  String get documentsEmptyMine => 'Bạn chưa sở hữu tài liệu nào';
+
+  @override
+  String get documentsEmptyShared => 'Chưa có tài liệu nào từ thành viên khác';
+
+  @override
+  String get documentsEmptyMeetings => 'Chưa có tài liệu cuộc họp nào';
+
+  @override
+  String get appsHubSlidesDescription => 'Soạn bài trình chiếu bằng Markdown và trình bày.';
+
+  @override
+  String get appsHubSheetsDescription => 'Tạo bảng tính với công thức và nhiều trang tính.';
 }

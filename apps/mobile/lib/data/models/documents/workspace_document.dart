@@ -46,6 +46,7 @@ class WorkspaceDocument extends Equatable {
     this.ownerId,
     this.ownerName,
     this.ownerIsViewer = false,
+    this.source,
   });
 
   factory WorkspaceDocument.fromJson(Map<String, dynamic> json) {
@@ -56,11 +57,19 @@ class WorkspaceDocument extends Equatable {
       isPublic: _boolValue(json['is_public'] ?? json['isPublic']),
       createdAt: _stringValue(json['created_at'] ?? json['createdAt']),
       updatedAt: _stringValue(json['updated_at'] ?? json['updatedAt']),
-      ownerId: _optionalString(json['owner_id'] ?? json['ownerId']),
+      ownerId: _optionalString(
+        json['owner_id'] ??
+            json['ownerId'] ??
+            switch (json['owner']) {
+              final Map<String, dynamic> owner => owner['user_id'],
+              _ => null,
+            },
+      ),
       ownerName: _ownerName(json),
       ownerIsViewer: _boolValue(
         json['owner_is_viewer'] ?? json['ownerIsViewer'],
       ),
+      source: _optionalString(json['source']),
     );
   }
 
@@ -73,6 +82,11 @@ class WorkspaceDocument extends Equatable {
   final String? ownerId;
   final String? ownerName;
   final bool ownerIsViewer;
+
+  /// `meeting` for notes a meeting created, otherwise null.
+  final String? source;
+
+  bool get isMeetingDocument => source == 'meeting';
 
   /// Last edit when the API recorded one, otherwise the create time.
   String get editedAtRaw => updatedAt.trim().isNotEmpty ? updatedAt : createdAt;
@@ -87,6 +101,7 @@ class WorkspaceDocument extends Equatable {
     String? ownerId,
     String? ownerName,
     bool? ownerIsViewer,
+    String? source,
   }) {
     return WorkspaceDocument(
       id: id ?? this.id,
@@ -98,6 +113,7 @@ class WorkspaceDocument extends Equatable {
       ownerId: ownerId ?? this.ownerId,
       ownerName: ownerName ?? this.ownerName,
       ownerIsViewer: ownerIsViewer ?? this.ownerIsViewer,
+      source: source ?? this.source,
     );
   }
 
@@ -112,6 +128,7 @@ class WorkspaceDocument extends Equatable {
     ownerId,
     ownerName,
     ownerIsViewer,
+    source,
   ];
 }
 

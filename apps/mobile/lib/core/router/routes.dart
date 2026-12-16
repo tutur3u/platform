@@ -51,6 +51,12 @@ abstract final class Routes {
   static const drive = '/drive';
   static const documents = '/documents';
   static const notes = '/documents/notes';
+  static const slides = '/slides';
+  static const slideDeck = '/slides/:itemId';
+  static String slideDeckPath(String itemId) => '/slides/$itemId';
+  static const sheets = '/sheets';
+  static const sheetWorkbook = '/sheets/:itemId';
+  static String sheetWorkbookPath(String itemId) => '/sheets/$itemId';
   static const legacyNotes = '/notes';
   static String notesViewLocation(Uri uri) => Uri(
     path: notes,
@@ -348,6 +354,12 @@ abstract final class Routes {
     }
     if (normalized == legacyNotes) {
       return documents;
+    }
+    if (normalized == slides || normalized.startsWith('$slides/')) {
+      return slides;
+    }
+    if (normalized == sheets || normalized.startsWith('$sheets/')) {
+      return sheets;
     }
     if (normalized == cms || normalized.startsWith('$cms/')) {
       return cms;

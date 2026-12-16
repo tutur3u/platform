@@ -10,6 +10,21 @@ String documentOwnerLabel(WorkspaceDocument document, AppLocalizations l10n) {
 
 enum DocumentVisibilityFilter { all, privateOnly, publicOnly }
 
+/// The web Docs list filters: every doc, docs the viewer owns, docs another
+/// member owns, and notes a meeting created.
+enum DocumentOwnershipFilter { all, mine, shared, meetings }
+
+bool documentMatchesOwnership(
+  WorkspaceDocument document,
+  DocumentOwnershipFilter filter,
+) => switch (filter) {
+  DocumentOwnershipFilter.all => true,
+  DocumentOwnershipFilter.mine => document.ownerIsViewer,
+  DocumentOwnershipFilter.shared =>
+    document.ownerId != null && !document.ownerIsViewer,
+  DocumentOwnershipFilter.meetings => document.isMeetingDocument,
+};
+
 enum DocumentSort { edited, title }
 
 bool documentNameIsUntitled(String name) {

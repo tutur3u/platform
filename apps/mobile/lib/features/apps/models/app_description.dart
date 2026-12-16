@@ -13,6 +13,8 @@ String appDescription(BuildContext context, String moduleId) {
     'drive' => context.l10n.appsHubDriveDescription,
     'documents' => context.l10n.appsHubDocumentsDescription,
     'notes' => context.l10n.appsHubNotesDescription,
+    'slides' => context.l10n.appsHubSlidesDescription,
+    'sheets' => context.l10n.appsHubSheetsDescription,
     'education' => context.l10n.appsHubEducationDescription,
     'crm' => context.l10n.appsHubCrmDescription,
     'mastermind' => context.l10n.appsHubMastermindDescription,

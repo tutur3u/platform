@@ -17,6 +17,8 @@ List<AppModule> arrangeApps(List<AppModule> modules, AppTabCubit cubit) {
     'calendar',
     'drive',
     'documents',
+    'slides',
+    'sheets',
     'timer',
     'crm',
     'cms',

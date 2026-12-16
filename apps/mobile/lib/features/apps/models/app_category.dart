@@ -12,6 +12,8 @@ enum AppCategory {
     'calendar' ||
     'drive' ||
     'documents' ||
+    'slides' ||
+    'sheets' ||
     'notes' ||
     'crm' ||
     'cms' ||

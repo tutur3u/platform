@@ -95,12 +95,12 @@ class AppProductIcon extends StatelessWidget {
     final colors = AppTokens.of(context).colorScheme;
     final tone = switch (module.id) {
       'tasks' || 'meet' || 'mastermind' => 'blue',
-      'finance' || 'timer' || 'habits' => 'green',
+      'finance' || 'timer' || 'habits' || 'sheets' => 'green',
       'calendar' => 'orange',
       'documents' || 'education' || 'mail' || 'cms' => 'purple',
       'chat' => 'pink',
       'crm' || 'drive' || 'inventory' || 'fleet_access' => 'teal',
-      'notes' => 'yellow',
+      'notes' || 'slides' => 'yellow',
       _ => null,
     };
     final tint = tone == null

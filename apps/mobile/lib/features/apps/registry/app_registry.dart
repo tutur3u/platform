@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/router/office_routes.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
@@ -23,6 +24,7 @@ import 'package:mobile/features/mastermind/fleet_access/fleet_access_module.dart
 import 'package:mobile/features/mastermind/mastermind_module.dart';
 import 'package:mobile/features/meet/view/meet_portal_page.dart';
 import 'package:mobile/features/notes/notes_page.dart';
+import 'package:mobile/features/office/office_module.dart';
 import 'package:mobile/features/settings/view/settings_page.dart';
 import 'package:mobile/features/tasks/view/task_list_page.dart';
 import 'package:mobile/features/tasks_boards/view/task_boards_page.dart';
@@ -59,6 +61,7 @@ class AppRegistry {
       onExit: (_, _) async =>
           await notesPageKey.currentState?.savePending() ?? true,
     ),
+    ...officeRoutes(),
   ];
 
   static const Set<String> coreModuleIds = {'tasks', 'calendar', 'finance'};
@@ -118,6 +121,8 @@ class AppRegistry {
       miniAppNavItems: _documentsMiniNav,
       isVisible: _showDocumentsModule,
     ),
+    slidesModule,
+    sheetsModule,
     AppModule(
       id: 'cms',
       route: Routes.cms,

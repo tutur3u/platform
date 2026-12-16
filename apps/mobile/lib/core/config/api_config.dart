@@ -1,5 +1,6 @@
 export 'api_base_config.dart' show ApiConfig;
 export 'meet_endpoints.dart' show MeetEndpoints;
+export 'office_endpoints.dart' show OfficeEndpoints;
 export 'profile_endpoints.dart' show ProfileEndpoints;
 
 /// Auth endpoint paths (called via the mobile auth API on the web backend).
