@@ -14,12 +14,12 @@ import { forgetGuestMedia, guestMediaRequest } from './guest-prejoin-media';
 import { PrejoinNameField } from './prejoin-name-field';
 import {
   usePrejoinInfo,
-  usePrejoinInstant,
   usePrejoinJoinIntent,
+  usePrejoinTitle,
 } from './prejoin-context';
 import { PrejoinParticipants } from './prejoin-participants';
 import { PrejoinStage, type PrejoinPhase } from './prejoin-stage';
-import { PrejoinTitle, PrejoinTitlePending } from './prejoin-title';
+import { PrejoinTitle } from './prejoin-title';
 import type { PrejoinCapture } from './use-prejoin-capture';
 import { roomSettingsKnown } from '../lib/presence-transport';
 import { useEarlyJoin } from './use-early-join';
@@ -88,7 +88,8 @@ export function ConnectedPrejoin({
     : connectionStatus === 'closed' || connectionStatus === 'error' || error
       ? t('join_error_hint')
       : null;
-  const meetingId = usePrejoinInfo()?.meetingId ?? miraMeetingId;
+  const info = usePrejoinInfo();
+  const meetingId = info?.meetingId ?? miraMeetingId;
   const { handedOff, reset, finish } = capture;
   // A dropped connection leaves the devices with the room; take them back for the
   // retry. A resource refusal can clear and admit the person, so it does not.
@@ -119,7 +120,19 @@ export function ConnectedPrejoin({
     capture.videoPermissionPending;
   const started = useRef(false);
   const joinIntent = usePrejoinJoinIntent();
-  const instant = usePrejoinInstant();
+  const title = usePrejoinTitle();
+  const { role, title: roomTitle } = room.state;
+  useEffect(() => {
+    if (roomTitle) title?.receive(roomTitle);
+  }, [roomTitle, title]);
+  const { renameMeeting } = room;
+  const hosting = role === 'host';
+  useEffect(
+    () => (hosting ? title?.onSaved(renameMeeting) : undefined),
+    [hosting, renameMeeting, title]
+  );
+  // The room's role decides once it is known.
+  const canRename = hosting || (role === null && !!info?.canRename);
   // Members may press Join while the room still connects; guests keep their
   // own admission flow, which joins on its own.
   const early = !guestRequest && joinIntent !== null;
@@ -145,6 +158,8 @@ export function ConnectedPrejoin({
     if (guestRequest && limit === 'none' && (audioPending || videoPending))
       return;
     started.current = true;
+    // The stage ends here, even for a title still being typed.
+    title?.commit();
     if (guestRequest && meetingId) forgetGuestMedia(meetingId);
     const media = capture.handOff();
     onOutputDeviceChange(media.outputDeviceId);
@@ -186,6 +201,7 @@ export function ConnectedPrejoin({
     runMediaAction,
     sendDisplayName,
     t,
+    title,
     trimmed,
     videoPending,
   ]);
@@ -353,17 +369,9 @@ export function ConnectedPrejoin({
           waiting={waiting}
         />
       }
-      title={room.state.title ?? meetingName}
+      title={roomTitle ?? meetingName}
       titleEditor={
-        room.state.role === 'host' && meetingId ? (
-          <PrejoinTitle
-            meetingId={meetingId}
-            onSaved={room.renameMeeting}
-            title={room.state.title ?? meetingName}
-          />
-        ) : instant && room.state.role === null ? (
-          <PrejoinTitlePending title={room.state.title ?? meetingName} />
-        ) : undefined
+        canRename && title ? <PrejoinTitle control={title} /> : undefined
       }
       viewer={viewer}
     />

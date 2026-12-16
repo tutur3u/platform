@@ -905,7 +905,15 @@ otherwise, and stays "Untitled meeting" when neither exists. The title is stored
 as the meeting name like any other, so calendar events, notes and transcripts show
 it unchanged. The untitled label is rendered per viewer, see
 [Default meeting names](#default-meeting-names). The host
-can rename it inline on the pre-join stage. The host or a co-host can rename it
+can rename it inline on the pre-join stage, from the New meeting click and
+whenever they open the room before Join. The room reports a role only after
+Join, so the stage takes "hosts this meeting" from the page
+(`canRename`, the server's `isHost`) and the title route still decides each
+save. A title confirmed before the meeting exists is saved once it does, also
+after **Back**, and a retried create uses it. Text still being typed keeps its
+caret and focus while the stage changes hands, and a failed save puts the
+stored title back with a message. Guests and other members see a heading.
+The host or a co-host can rename it
 from the in-call title, a meetings list, or the meeting detail page. See
 [Renaming a meeting](#renaming-a-meeting). The ended
 screen's New meeting button gets the saved name too. The meeting name is
@@ -915,7 +923,8 @@ meeting form in web and workspace keeps its own pending label and its two-field
 form.
 
 Regression coverage: `meeting-entry.test.tsx`,
-`meeting-entry-instant.test.tsx`, `early-join.test.tsx`,
+`meeting-entry-instant.test.tsx`, `prejoin-title-before-join.test.tsx`,
+`meeting-title-control.test.ts`, `early-join.test.tsx`,
 `preview-handoff.test.tsx`, `preview-handoff-strict.test.tsx` (stream
 ownership under StrictMode), `device-session-gate.test.tsx`,
 `prejoin-stage.test.tsx`, `leave-call.test.ts`,

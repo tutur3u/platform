@@ -3,6 +3,10 @@
 import type { AbstractIntlMessages } from 'next-intl';
 import { useSyncExternalStore } from 'react';
 import { stopMediaStream } from '../lib/lobby-media';
+import {
+  createMeetingTitle,
+  type MeetingTitleControl,
+} from './meeting-title-control';
 import type { PrejoinStartingMedia } from './use-prejoin-capture';
 
 /**
@@ -15,7 +19,8 @@ import type { PrejoinStartingMedia } from './use-prejoin-capture';
 export type OptimisticMeeting = {
   /** Distinguishes attempts, so a late reply never updates a newer one. */
   attempt: number;
-  title: string;
+  /** Editable from the first frame; saved once the meeting exists. */
+  title: MeetingTitleControl;
   displayName: string;
   avatarUrl?: string;
   /** Where Back returns to once the room route has taken over. */
@@ -83,13 +88,14 @@ export const optimisticMeetings = {
   begin(
     info: Pick<
       OptimisticMeeting,
-      'title' | 'displayName' | 'avatarUrl' | 'leaveHref' | 'intl'
-    >
+      'displayName' | 'avatarUrl' | 'leaveHref' | 'intl'
+    > & { title: string }
   ) {
     dropParked();
     attempts += 1;
     current = {
       ...info,
+      title: createMeetingTitle(info.title),
       attempt: attempts,
       status: { kind: 'creating' },
       joinRequested: false,

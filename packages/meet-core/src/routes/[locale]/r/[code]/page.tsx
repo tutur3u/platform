@@ -269,6 +269,7 @@ export default async function RoomPage({
           sameRoomAudioEnabled={sameRoomAudioEnabled}
           formsTurnstileSiteKey={turnstileSiteKey}
           meetUxV2={meetUxV2}
+          canRename={isHost}
           nameSetup={nameSetup}
           accountId={user.id}
           defaultDisplayName={displayName}

@@ -48,13 +48,21 @@ type CallShellProps = Omit<
 export type CallShellNameSetup = { initialName: string; siteKey?: string };
 
 export function CallShell({
+  canRename,
   meetUxV2 = false,
   nameSetup,
   ...props
-}: CallShellProps & { meetUxV2?: boolean; nameSetup?: CallShellNameSetup }) {
+}: CallShellProps & {
+  /** The viewer hosts this meeting; the server still checks each rename. */
+  canRename?: boolean;
+  meetUxV2?: boolean;
+  nameSetup?: CallShellNameSetup;
+}) {
   if (!meetUxV2) return <DeviceSessionGate {...props} />;
   return (
     <PrejoinProvider
+      // The title, preview and Join request belong to this one meeting.
+      key={props.meetingId}
       info={{
         meetingId: props.meetingId,
         meetingName: props.meetingName,
@@ -62,6 +70,7 @@ export function CallShell({
         avatarUrl: props.defaultAvatarUrl,
         leaveHref: props.leaveHref,
         guest: props.requiresAccount,
+        canRename: canRename && !props.requiresAccount,
       }}
     >
       <DeviceSessionGate {...props} nameSetup={nameSetup} prejoin />
@@ -132,7 +141,8 @@ function DeviceSessionGate({
       resumeCapture?.();
     }
   }, [finishCapture, resumeCapture, terminal]);
-  const leaveHref = usePrejoinInfo()?.leaveHref ?? props.leaveHref;
+  // A title saved on the stage is newer than the one this page loaded with.
+  const { leaveHref, meetingName } = usePrejoinInfo() ?? props;
   if (nameSetup) return <NameSetupPrejoin {...nameSetup} />;
   // The call shell opens the realtime session. That session is what the room
   // puts on the roster and announces as a join, so a member stays on the
@@ -152,6 +162,7 @@ function DeviceSessionGate({
       <Shell
         {...props}
         leaveHref={leaveHref}
+        meetingName={meetingName}
         token={session.data.token}
         realtimeUrl={session.data.realtimeUrl}
         deviceId={deviceId ?? undefined}
@@ -172,7 +183,7 @@ function DeviceSessionGate({
     );
   return (
     <CallPreparation
-      meetingName={props.meetingName}
+      meetingName={meetingName}
       leaveHref={leaveHref}
       busy={session.isFetching}
       onRetry={retry}

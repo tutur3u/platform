@@ -170,6 +170,7 @@ it('renders the invited call for a non-member after sign-in', async () => {
   });
   expect(mocks.session).not.toHaveBeenCalled();
   expect(result.props.defaultDisplayName).toBe('Guest Display Name');
+  expect(result.props.canRename).toBe(false);
 });
 
 it('keeps meeting AI settings off in the shared page that Parley renders', async () => {
@@ -196,6 +197,7 @@ it('leaves a personal workspace call through its canonical URL', async () => {
     })
   );
   expect(result.props.leaveHref).toBe(`/personal/meetings/${id}?view=details`);
+  expect(result.props.canRename).toBe(true);
 });
 
 it.each(['en', 'vi'])(

@@ -170,6 +170,17 @@ test('keeps the separate name step while the redesigned join flow is off', () =>
   expect(findByType(view, mocks.shell)).toHaveLength(0);
 });
 
+test.each([true, false])(
+  'lets only the host rename before joining (host: %s)',
+  (isHost) => {
+    const [shell] = findByType(
+      RoomView({ model: model({ ended: false }, isHost) }),
+      mocks.shell
+    );
+    expect(shell?.props).toMatchObject({ canRename: isHost });
+  }
+);
+
 test('asks for the name on the pre-join stage when the redesigned flow is on', () => {
   const view = RoomView({ model: needingName(true) });
   expect(findByType(view, mocks.nameForm)).toHaveLength(0);

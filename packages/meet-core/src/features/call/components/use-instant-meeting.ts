@@ -9,6 +9,8 @@ import {
   optimisticMeetings,
   useOptimisticMeeting,
 } from '../prejoin/optimistic-meeting';
+import type { MeetingTitleControl } from '../prejoin/meeting-title-control';
+import { useMeetingTitleFailure } from '../prejoin/prejoin-title';
 import { preloadCallShell } from './device-session-gate';
 
 type CreatedMeeting = { meeting: { id: string } };
@@ -37,6 +39,9 @@ export function useInstantMeeting({
   const entry = useOptimisticMeeting();
   const [ownAttempt, setOwnAttempt] = useState<number | null>(null);
   const ownAttemptRef = useRef<number | null>(null);
+  // After Back the stage is gone, and its title may still be saving.
+  const [ownTitle, setOwnTitle] = useState<MeetingTitleControl | null>(null);
+  useMeetingTitleFailure(ownTitle);
   // Leaving the page ends an attempt that has no room yet, so a late reply
   // cannot pull the person back into a meeting.
   useEffect(
@@ -68,14 +73,17 @@ export function useInstantMeeting({
     optimisticMeetings.clear(own.attempt);
   }, [own, pathname]);
 
-  const create = async (attempt: number) => {
+  const create = async (attempt: number, control: MeetingTitleControl) => {
     optimisticMeetings.update(attempt, { status: { kind: 'creating' } });
+    const name = control.read().title;
     try {
       const response = await createWorkspaceMeeting<CreatedMeeting>(wsId, {
-        name: title,
+        name,
         time: new Date().toISOString(),
       });
       onCreated();
+      // Also after Back, so the listed meeting gets a title confirmed meanwhile.
+      control.attach(response.meeting.id, name);
       // Back was pressed meanwhile: the meeting stays listed, nothing opens.
       if (optimisticMeetings.read()?.attempt !== attempt) return;
       const code = encodeRoomCode(response.meeting.id);
@@ -110,7 +118,12 @@ export function useInstantMeeting({
       });
       ownAttemptRef.current = attempt;
       setOwnAttempt(attempt);
-      void create(attempt);
+      const control = optimisticMeetings.read()?.title;
+      if (!control) return;
+      setOwnTitle(control);
+      // The meetings list shows each title saved from the stage.
+      control.onSaved(onCreated);
+      void create(attempt, control);
     },
     back: () => {
       if (!own) return;
@@ -121,7 +134,7 @@ export function useInstantMeeting({
       if (opening) router.push(own.leaveHref);
     },
     retry: () => {
-      if (own) void create(own.attempt);
+      if (own) void create(own.attempt, own.title);
     },
   };
 }

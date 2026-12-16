@@ -342,12 +342,12 @@ it('waits for the host with the cancel action and the guest upgrade slot', () =>
 });
 
 it('lets the host rename the meeting inline and saves on blur', async () => {
-  const { controller } = show({ role: 'host', miraMeetingId: 'm-1' });
+  const { controller } = show({ role: 'host', meetingIdFromProvider: true });
   const field = screen.getByRole('textbox', { name: call.meeting_title });
   fireEvent.change(field, { target: { value: 'Planning' } });
   fireEvent.blur(field);
   await vi.waitFor(() =>
-    expect(rename).toHaveBeenCalledWith('m-1', 'Planning')
+    expect(rename).toHaveBeenCalledWith('m-9', 'Planning')
   );
   await vi.waitFor(() =>
     expect(controller.renameMeeting).toHaveBeenCalledWith('Planning')
@@ -363,12 +363,22 @@ it('shows the title as a plain heading to everyone else', () => {
 });
 
 it('draws the host title as plain heading text at rest', () => {
-  show({ role: 'host', miraMeetingId: 'm-1' });
+  show({ role: 'host', meetingIdFromProvider: true });
   const field = screen.getByRole('textbox', { name: call.meeting_title });
   expect(field.className).toContain('[--field-stroke:transparent]');
   expect(field.className).toContain('hover:[--field-stroke:var(--border)]');
   expect(field.className).toContain(
     'focus-visible:[--field-stroke:var(--border)]'
+  );
+});
+
+it('saves a title still being typed when the room takes the Join', async () => {
+  show({ role: 'host', meetingIdFromProvider: true });
+  const field = screen.getByRole('textbox', { name: call.meeting_title });
+  fireEvent.change(field, { target: { value: 'Planning' } });
+  fireEvent.click(screen.getByRole('button', { name: call.join_now }));
+  await vi.waitFor(() =>
+    expect(rename).toHaveBeenCalledWith('m-9', 'Planning')
   );
 });
 

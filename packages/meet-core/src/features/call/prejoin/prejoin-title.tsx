@@ -1,86 +1,92 @@
 'use client';
 
-import { renameMeetCall } from '@tuturuuu/internal-api';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { type ComponentProps, useState } from 'react';
+import {
+  type SyntheticEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
+import { MEETING_NAME_MAX_LENGTH } from '../lib/meeting-display-name';
+import type { MeetingTitleControl } from './meeting-title-control';
 
 const TITLE_FIELD =
   '-mx-3 h-auto w-auto bg-transparent px-3 py-1 font-semibold text-xl tracking-tight shadow-none [--field-stroke:transparent] hover:bg-muted/60 hover:[--field-stroke:var(--border)] focus-visible:bg-background focus-visible:[--field-stroke:var(--border)] md:text-xl';
 
-/** The one title box both states render, so they cannot drift apart. */
-function TitleField(props: ComponentProps<typeof Input>) {
+/** The confirmed title; keystrokes in the field do not re-render its readers. */
+export function useMeetingTitle(control: MeetingTitleControl) {
+  const title = () => control.read().title;
+  return useSyncExternalStore(control.subscribe, title, title);
+}
+
+const subscribeToNothing = () => () => {};
+
+/** Reports a failed save once, whichever stage is showing by then. */
+export function useMeetingTitleFailure(control: MeetingTitleControl | null) {
   const t = useTranslations('meet.call');
+  const shown = useSyncExternalStore(
+    control?.subscribe ?? subscribeToNothing,
+    () => control?.read().failed ?? false,
+    () => false
+  );
+  useEffect(() => {
+    if (!shown || !control?.read().failed) return;
+    control.acknowledgeFailure();
+    toast.error(t('title_save_failed'));
+  }, [control, shown, t]);
+}
+
+/**
+ * The meeting title as an inline field for the host, so a new meeting can be
+ * named before anyone joins. It is editable from the New meeting click: the
+ * room is reached only after Join, so the field cannot wait for it. Leaving
+ * the field or pressing Enter confirms the title. The server decides who may
+ * rename.
+ */
+export function PrejoinTitle({ control }: { control: MeetingTitleControl }) {
+  const t = useTranslations('meet.call');
+  const { subscribe, read } = control;
+  const { title, edit } = useSyncExternalStore(subscribe, read, read);
+  const field = useRef<HTMLInputElement>(null);
+  // The next stage continues an edit where the last one left it.
+  useLayoutEffect(() => {
+    const { edit: continued } = control.read();
+    if (!continued || !field.current) return;
+    field.current.focus({ preventScroll: true });
+    field.current.setSelectionRange(...continued.selection);
+    // Focusing reported the field's own caret; the next stage needs this one.
+    control.edit(continued);
+  }, [control]);
+  const track = ({ currentTarget }: SyntheticEvent<HTMLInputElement>) => {
+    const { value, selectionStart, selectionEnd } = currentTarget;
+    control.edit({
+      text: value,
+      selection: [selectionStart ?? value.length, selectionEnd ?? value.length],
+    });
+  };
   return (
     <Input
       aria-label={t('meeting_title')}
       className={TITLE_FIELD}
       id="prejoin-title"
-      placeholder={t('meeting_title_placeholder')}
-      {...props}
-    />
-  );
-}
-
-/**
- * The host's title field before the room can save a rename: same box, read
- * only, so the stage does not move when the editable field replaces it.
- */
-export function PrejoinTitlePending({ title }: { title: string }) {
-  return <TitleField readOnly value={title} />;
-}
-
-/**
- * The meeting title as an inline field for the host, so a new meeting can be
- * named before anyone joins. It saves when the field loses focus or Enter is
- * pressed, and a failed save puts the saved title back.
- */
-export function PrejoinTitle({
-  meetingId,
-  title,
-  onSaved,
-}: {
-  meetingId: string;
-  title: string;
-  onSaved: (title: string) => void;
-}) {
-  const t = useTranslations('meet.call');
-  const [draft, setDraft] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const value = draft ?? title;
-  const save = async () => {
-    const next = value.trim();
-    if (busy || draft === null) return;
-    if (!next || next === title) {
-      setDraft(null);
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await renameMeetCall(meetingId, next);
-      onSaved(result.name);
-    } catch {
-      toast.error(t('title_save_failed'));
-    } finally {
-      setDraft(null);
-      setBusy(false);
-    }
-  };
-  return (
-    <TitleField
-      disabled={busy}
-      maxLength={255}
-      onBlur={() => void save()}
-      onChange={(event) => setDraft(event.target.value)}
+      maxLength={MEETING_NAME_MAX_LENGTH}
+      onBlur={control.commit}
+      onChange={track}
+      onFocus={track}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault();
           event.currentTarget.blur();
         }
-        if (event.key === 'Escape') setDraft(null);
+        if (event.key === 'Escape') control.edit(null);
       }}
-      value={value}
+      onSelect={track}
+      placeholder={t('meeting_title_placeholder')}
+      ref={field}
+      value={edit?.text ?? title}
     />
   );
 }

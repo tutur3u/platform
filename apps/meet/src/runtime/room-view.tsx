@@ -152,6 +152,7 @@ export function RoomView({
             leaveHref={leaveHref}
             canReadWorkspace={canReadWorkspace}
             requiresAccount={requiresAccount}
+            canRename={isHost}
             formsEnabled={model.formsEnabled}
             meetingAiSettings
             meetUxV2={model.meetUxV2}

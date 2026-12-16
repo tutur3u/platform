@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => {
         })
     ),
     settle: () => settle,
+    rename: vi.fn(async (_id: string, name: string) => ({ name })),
     push: vi.fn(),
     preload: vi.fn(),
     pathname: '/ws/meetings',
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => {
 });
 vi.mock('@tuturuuu/internal-api', () => ({
   createWorkspaceMeeting: mocks.create,
+  renameMeetCall: mocks.rename,
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
@@ -40,6 +42,7 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
 
+import { toast } from '@tuturuuu/ui/sonner';
 import { encodeRoomCode } from '../lib/room-code';
 import { optimisticMeetings } from '../prejoin/optimistic-meeting';
 import { MeetingEntry } from './meeting-entry';
@@ -239,4 +242,112 @@ it.each([
     mocks.settle().resolve({ meeting: { id: MEETING } });
   });
   expect(mocks.push).toHaveBeenCalledTimes(paths.length > 1 ? 1 : 0);
+});
+
+function nameIt(title: string) {
+  const field = screen.getByRole('textbox', { name: call.meeting_title });
+  fireEvent.change(field, { target: { value: title } });
+  fireEvent.blur(field);
+  return field;
+}
+
+it('keeps a title typed before the meeting exists and saves it once it does', async () => {
+  const { onCreated } = show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  expect(nameIt('Planning')).toHaveProperty('value', 'Planning');
+  expect(screen.getByRole('dialog', { name: 'Planning' })).toBeTruthy();
+  expect(mocks.rename).not.toHaveBeenCalled();
+  await act(async () => {
+    mocks.settle().resolve({ meeting: { id: MEETING } });
+  });
+  expect(mocks.rename).toHaveBeenCalledExactlyOnceWith(MEETING, 'Planning');
+  // Once for the new meeting and once for its title.
+  expect(onCreated).toHaveBeenCalledTimes(2);
+  expect(
+    screen.getByRole('textbox', { name: call.meeting_title })
+  ).toHaveProperty('value', 'Planning');
+});
+
+it('does not save a title nobody changed', async () => {
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  nameIt('   ');
+  await act(async () => {
+    mocks.settle().resolve({ meeting: { id: MEETING } });
+  });
+  expect(mocks.rename).not.toHaveBeenCalled();
+});
+
+it('saves the title of a meeting left with Back before it existed', async () => {
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  nameIt('Planning');
+  fireEvent.click(screen.getByRole('button', { name: call.prejoin.back }));
+  await act(async () => {
+    mocks.settle().resolve({ meeting: { id: MEETING } });
+  });
+  expect(mocks.rename).toHaveBeenCalledExactlyOnceWith(MEETING, 'Planning');
+  expect(mocks.push).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['on the stage', false],
+  ['after Back', true],
+])('says once that a title was not saved %s', async (_case, back) => {
+  mocks.rename.mockRejectedValueOnce(new Error('offline'));
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  nameIt('Planning');
+  if (back)
+    fireEvent.click(screen.getByRole('button', { name: call.prejoin.back }));
+  await act(async () => {
+    mocks.settle().resolve({ meeting: { id: MEETING } });
+  });
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(call.title_save_failed);
+});
+
+it('creates with the typed title when the first attempt failed', async () => {
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  nameIt('Planning');
+  await act(async () => {
+    mocks.settle().reject(new Error('offline'));
+  });
+  fireEvent.click(screen.getByRole('button', { name: call.join_retry }));
+  expect(mocks.create).toHaveBeenLastCalledWith(
+    'ws',
+    expect.objectContaining({ name: 'Planning' })
+  );
+  await act(async () => {
+    mocks.settle().resolve({ meeting: { id: MEETING } });
+  });
+  expect(mocks.rename).not.toHaveBeenCalled();
+});
+
+it('drops typed title text on Escape before it closes the stage', async () => {
+  show();
+  fireEvent.click(screen.getByRole('button', { name: m.create }));
+  const field = screen.getByRole('textbox', { name: call.meeting_title });
+  fireEvent.change(field, { target: { value: 'Plan' } });
+  fireEvent.keyDown(field, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(field).toHaveProperty('value', "Minh Anh's meeting");
+  fireEvent.keyDown(field, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+it('leaves the focus alone when the room takes over a title being typed', async () => {
+  show();
+  const create = screen.getByRole('button', { name: m.create });
+  fireEvent.click(create);
+  const field = screen.getByRole('textbox', { name: call.meeting_title });
+  act(() => field.focus());
+  fireEvent.change(field, { target: { value: 'Plan' } });
+  const control = optimisticMeetings.read()?.title;
+  // The room's stage adopts the entry and ends it.
+  act(() => optimisticMeetings.clear());
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).not.toBe(create);
+  expect(control?.read().edit?.text).toBe('Plan');
 });

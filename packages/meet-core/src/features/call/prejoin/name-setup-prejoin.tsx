@@ -7,8 +7,9 @@ import { useProfileNameSave } from '../hooks/use-profile-name-save';
 import { prepareParticipantName } from '../lib/participant-name';
 import { ParticipantNameCheck } from '../components/participant-name-check';
 import { PrejoinNameField } from './prejoin-name-field';
-import { usePrejoin, usePrejoinInfo } from './prejoin-context';
+import { usePrejoin, usePrejoinInfo, usePrejoinTitle } from './prejoin-context';
 import { PrejoinStage, type PrejoinPhase } from './prejoin-stage';
+import { PrejoinTitle } from './prejoin-title';
 
 /**
  * The pre-join stage for an account with no display name yet. The name is
@@ -27,6 +28,7 @@ export function NameSetupPrejoin({
   const router = useRouter();
   const capture = usePrejoin();
   const info = usePrejoinInfo();
+  const title = usePrejoinTitle();
   const defaultName = prepareParticipantName(initialName);
   const [name, setName] = useState(defaultName);
   const nameInput = useRef<HTMLInputElement | null>(null);
@@ -43,7 +45,7 @@ export function NameSetupPrejoin({
   const { state, save } = nameSave;
   const saving = state.kind === 'saving' || refreshing;
   const trimmed = name.trim();
-  if (!capture || !info) return null;
+  if (!capture || !info || !title) return null;
   const phase: PrejoinPhase = saving
     ? { kind: 'saving', label: t('save_name_continue') }
     : {
@@ -113,6 +115,9 @@ export function NameSetupPrejoin({
       }}
       phase={phase}
       title={info.meetingName}
+      titleEditor={
+        info.canRename ? <PrejoinTitle control={title} /> : undefined
+      }
     />
   );
 }

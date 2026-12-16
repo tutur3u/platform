@@ -10,7 +10,12 @@ import {
   useState,
 } from 'react';
 import { guestMediaRequest } from './guest-prejoin-media';
+import {
+  createMeetingTitle,
+  type MeetingTitleControl,
+} from './meeting-title-control';
 import { optimisticMeetings } from './optimistic-meeting';
+import { useMeetingTitle, useMeetingTitleFailure } from './prejoin-title';
 import { type PrejoinCapture, usePrejoinCapture } from './use-prejoin-capture';
 
 /** What the pre-join stage shows before the room has reported anything. */
@@ -21,6 +26,8 @@ export type PrejoinInfo = {
   avatarUrl?: string;
   leaveHref: string;
   guest?: boolean;
+  /** The viewer hosts this meeting, so its title is editable before Join. */
+  canRename?: boolean;
 };
 
 /**
@@ -37,8 +44,7 @@ type PrejoinValue = {
   capture: PrejoinCapture;
   info: PrejoinInfo;
   joinIntent: PrejoinJoinIntent;
-  /** Started from New meeting on this device, so the viewer is its host. */
-  instant: boolean;
+  title: MeetingTitleControl;
 };
 
 const PrejoinContext = createContext<PrejoinValue | null>(null);
@@ -47,7 +53,8 @@ const PrejoinContext = createContext<PrejoinValue | null>(null);
  * Keeps one local preview alive from the first connecting frame through the
  * ready and waiting states, so the camera and microphone choices survive the
  * switch from the device gate to the connected room. A meeting started from
- * the Meetings page hands over its media choices and any early Join press.
+ * the Meetings page hands over its title, its media choices and any early Join
+ * press.
  */
 export function PrejoinProvider({
   info,
@@ -59,6 +66,11 @@ export function PrejoinProvider({
   const [handoff] = useState(() =>
     info.guest ? null : optimisticMeetings.forMeeting(info.meetingId)
   );
+  const [title] = useState(
+    () => handoff?.title ?? createMeetingTitle(info.meetingName, info.meetingId)
+  );
+  const meetingName = useMeetingTitle(title);
+  useMeetingTitleFailure(title);
   const capture = usePrejoinCapture(
     info.guest
       ? (guestMediaRequest(info.meetingId)?.preferences ?? {
@@ -86,11 +98,13 @@ export function PrejoinProvider({
     [cancel, request, requested]
   );
   // A meeting started from the Meetings page goes back there, not to the
-  // meeting's details.
-  const value = handoff ? { ...info, leaveHref: handoff.leaveHref } : info;
+  // meeting's details. Whoever started it hosts it.
+  const value = handoff
+    ? { ...info, meetingName, leaveHref: handoff.leaveHref, canRename: true }
+    : { ...info, meetingName };
   return (
     <PrejoinContext.Provider
-      value={{ capture, info: value, instant: handoff !== null, joinIntent }}
+      value={{ capture, info: value, joinIntent, title }}
     >
       {children}
     </PrejoinContext.Provider>
@@ -106,9 +120,8 @@ export function usePrejoinInfo() {
   return useContext(PrejoinContext)?.info ?? null;
 }
 
-/** True for a meeting this device just started, before the room confirms the host. */
-export function usePrejoinInstant() {
-  return useContext(PrejoinContext)?.instant ?? false;
+export function usePrejoinTitle() {
+  return useContext(PrejoinContext)?.title ?? null;
 }
 
 export function usePrejoinJoinIntent() {

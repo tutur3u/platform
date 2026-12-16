@@ -5,12 +5,12 @@ import { useTranslations } from 'next-intl';
 import {
   usePrejoin,
   usePrejoinInfo,
-  usePrejoinInstant,
   usePrejoinJoinIntent,
+  usePrejoinTitle,
 } from './prejoin-context';
 import { PrejoinParticipantsPending } from './prejoin-participants';
 import { PrejoinStage } from './prejoin-stage';
-import { PrejoinTitlePending } from './prejoin-title';
+import { PrejoinTitle } from './prejoin-title';
 
 /**
  * The pre-join layout while the device session and the call shell load. It is
@@ -31,8 +31,8 @@ export function PrejoinConnecting({
   const capture = usePrejoin();
   const info = usePrejoinInfo();
   const joinIntent = usePrejoinJoinIntent();
-  const instant = usePrejoinInstant();
-  if (!capture || !info || !joinIntent) return null;
+  const title = usePrejoinTitle();
+  if (!capture || !info || !joinIntent || !title) return null;
   // Members reach the room only after Join, so before it nothing can fill the
   // participants line; the row stays empty at its height so Join does not move.
   const roomPending = joinIntent.requested || info.guest;
@@ -72,7 +72,7 @@ export function PrejoinConnecting({
       }
       title={info.meetingName}
       titleEditor={
-        instant ? <PrejoinTitlePending title={info.meetingName} /> : undefined
+        info.canRename ? <PrejoinTitle control={title} /> : undefined
       }
     />
   );

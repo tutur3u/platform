@@ -1,4 +1,5 @@
 import { ConnectedPrejoin } from '../../../meet-core/src/features/call/prejoin/connected-prejoin';
+import { createMeetingTitle } from '../../../meet-core/src/features/call/prejoin/meeting-title-control';
 import { OptimisticMeetingLobby } from '../../../meet-core/src/features/call/prejoin/optimistic-meeting-lobby';
 import { PrejoinConnecting } from '../../../meet-core/src/features/call/prejoin/prejoin-connecting';
 import {
@@ -36,6 +37,7 @@ const room = {
 } as unknown as MeetRoomController;
 
 const identity = { title: 'Untitled meeting', displayName: 'Minh Anh' };
+const pendingTitle = createMeetingTitle(identity.title);
 
 const PEOPLE = [
   { userId: 'a', displayName: 'Lan Pham' },
@@ -96,7 +98,8 @@ export function LobbyFixture({ state }: { state: string | null }) {
     <OptimisticMeetingLobby
       entry={{
         attempt: 1,
-        ...identity,
+        title: pendingTitle,
+        displayName: identity.displayName,
         leaveHref: '/',
         status: { kind: state === 'failed' ? 'failed' : 'creating' },
         joinRequested: state === 'pending',

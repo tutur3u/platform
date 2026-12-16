@@ -9,14 +9,18 @@ import {
 } from './optimistic-meeting';
 import { PrejoinParticipantsPending } from './prejoin-participants';
 import { type PrejoinPhase, PrejoinStage } from './prejoin-stage';
-import { PrejoinTitlePending } from './prejoin-title';
+import {
+  PrejoinTitle,
+  useMeetingTitle,
+  useMeetingTitleFailure,
+} from './prejoin-title';
 import { usePrejoinCapture } from './use-prejoin-capture';
 
 /**
  * The room's pre-join stage for a meeting that is still being created or
  * whose room page is still rendering. Everything known on this device shows
- * at once (title, name, avatar, the local preview); only the participant line
- * waits. Join records the request, and the room joins as soon as it can.
+ * at once (title, name, avatar, the local preview) and the title can already
+ * be changed; only the participant line waits. Join records the request, and the room joins as soon as it can.
  * `overlay` covers the Meetings page, as a full-screen dialog, until the room
  * route takes over.
  */
@@ -40,6 +44,8 @@ export function OptimisticMeetingLobby({
   const t = useTranslations('meet.call');
   const meetingsT = useTranslations('meet.meetings');
   const { attempt } = entry;
+  const title = useMeetingTitle(entry.title);
+  useMeetingTitleFailure(entry.title);
   const capture = usePrejoinCapture(entry.media, (kind) =>
     optimisticMeetings.adopt(attempt, kind)
   );
@@ -88,6 +94,7 @@ export function OptimisticMeetingLobby({
   ]);
 
   const back = () => {
+    entry.title.commit();
     capture.release();
     onBack();
   };
@@ -129,8 +136,8 @@ export function OptimisticMeetingLobby({
       }
       phase={phase}
       summary={failed || roomError ? undefined : <PrejoinParticipantsPending />}
-      title={entry.title}
-      titleEditor={<PrejoinTitlePending title={entry.title} />}
+      title={title}
+      titleEditor={<PrejoinTitle control={entry.title} />}
     />
   );
   if (!overlay) return stage;
@@ -143,15 +150,25 @@ export function OptimisticMeetingLobby({
         className="block overflow-y-auto"
         data-testid="optimistic-meeting-lobby"
         onCloseAutoFocus={(event) => {
+          // The room's stage took over a title still being typed.
+          if (entry.title.read().edit) {
+            event.preventDefault();
+            return;
+          }
           const target = returnFocusTo?.();
           if (!target) return;
           event.preventDefault();
           target.focus();
         }}
+        onEscapeKeyDown={(event) => {
+          // Escape first drops typed title text; pressed again, it goes back.
+          const { title: confirmed, edit } = entry.title.read();
+          if (edit && edit.text !== confirmed) event.preventDefault();
+        }}
         presentation="fullscreen"
         showCloseButton={false}
       >
-        <DialogTitle className="sr-only">{entry.title}</DialogTitle>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
         {stage}
       </DialogContent>
     </Dialog>
