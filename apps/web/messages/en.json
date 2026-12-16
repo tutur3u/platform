@@ -9488,6 +9488,7 @@
     "accent": "curious minds.",
     "bus": "Book the bus",
     "classroom": "Field biology",
+    "closing": "Your next field trip starts here.",
     "collect": "Turn field notes into a story.",
     "collectCopy": "Write up observations together in Docs. Compare samples in Sheets, then use Slides to show what you found.",
     "contact": "Contact",
@@ -9527,7 +9528,7 @@
     "tour": "Explore the apps",
     "trip": "Lake survey",
     "worlds": "Explore Worlds",
-    "worldsCopy": "Map ideas on a shared board or walk through a virtual exhibition together in Worlds."
+    "worldsCopy": "Want to go further? Map ideas on a shared board or walk through a virtual exhibition together in Worlds."
   },
   "flashcard-data-table": {
     "back": "Back",

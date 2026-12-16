@@ -45,6 +45,11 @@ describe('field guide landing document', () => {
       expect(document.querySelector('main a')?.getAttribute('href')).toBe(
         '/login'
       );
+      expect(
+        [...document.querySelectorAll('main .pill')].map((a) =>
+          a.getAttribute('href')
+        )
+      ).toEqual(['/login', '/login']);
       for (const a of document.querySelectorAll<HTMLAnchorElement>(
         'a[href^="#"]'
       )) {

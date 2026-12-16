@@ -9488,6 +9488,7 @@
     "accent": "trí tò mò.",
     "bus": "Đặt xe",
     "classroom": "Sinh học thực địa",
+    "closing": "Chuyến đi tiếp theo bắt đầu từ đây.",
     "collect": "Biến ghi chép thành câu chuyện.",
     "collectCopy": "Cùng ghi lại quan sát trong Docs. So sánh các mẫu trong Sheets, rồi dùng Slides để trình bày kết quả.",
     "contact": "Liên hệ",
@@ -9527,7 +9528,7 @@
     "tour": "Khám phá ứng dụng",
     "trip": "Khảo sát hồ",
     "worlds": "Khám phá Worlds",
-    "worldsCopy": "Cùng sắp xếp ý tưởng trên bảng chung hoặc dạo quanh triển lãm ảo trong Worlds."
+    "worldsCopy": "Muốn đi xa hơn? Cùng sắp xếp ý tưởng trên bảng chung hoặc dạo quanh triển lãm ảo trong Worlds."
   },
   "flashcard-data-table": {
     "back": "Mặt sau",

@@ -128,14 +128,14 @@ ${preload(latin)}${locale === 'vi' ? preload(vietnamese) : ''}
   ${valley}
 </section>
   <section class="tour" id="tour">
-    <a href="/products">${t.tour} ${arrow}</a>
     <h2>${t.story}</h2>
+    <a href="/products">${t.tour} ${arrow}</a>
   </section>
   ${chapters(t)}
   <section class="end">
-    <h2>Worlds</h2>
-    <p>${t.worldsCopy}</p>
-    <a href="/worlds" class="pill">${t.worlds} ${arrow}</a>
+    <h2>${t.closing}</h2>
+    <a href="/login" class="pill">${t.start} ${arrow}</a>
+    <p>${t.worldsCopy} <a href="/worlds">${t.worlds} ${arrow}</a></p>
   </section>
 </main>
 <footer>

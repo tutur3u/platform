@@ -94,9 +94,9 @@ h1 {font-size:clamp(2rem,10.2vw,4.5rem)}
 :lang(vi) h1 {line-height:1.16}
 :lang(vi) em {line-height:1.23}
 :lang(vi) .intro p {max-width:40rem}
-.tour {background:var(--front);color:var(--background);padding:4rem 5vw 6rem;text-align:center}
+.tour {background:var(--front);color:var(--background);padding:5rem 5vw;text-align:center}
 .tour a,.chapter a {display:inline-flex;align-items:center;gap:.75rem;min-height:3rem;font-weight:650}
-.tour a {margin-bottom:3rem}
+.tour a {margin-top:2rem}
 .tour a:focus-visible {outline-color:currentColor}
 h2 {font-size:clamp(2.25rem,4.6vw,5rem);line-height:1.13;text-wrap:balance}
 .tour h2 {max-width:19ch;margin:auto}
@@ -126,14 +126,16 @@ figure {background:var(--wash);padding:10%;border-radius:var(--xl)}
 .plan {--wash:var(--purple-calm)}
 .notes {--wash:var(--blue-calm)}
 .lesson {--wash:var(--orange-calm)}
-.end {text-align:center;padding:6rem 5%}
-.end p {max-width:32rem;text-wrap:balance;margin:0 auto 2rem}
+.end {text-align:center;padding:clamp(5rem,10vw,9rem) 5%}
+.end h2 {max-width:16ch;margin:0 auto 2.5rem}
+.end p {max-width:34rem;text-wrap:balance;margin:3rem auto 0}
+.end p a {color:var(--emphasis);font-weight:650;white-space:nowrap}
 footer {border-top:1px solid var(--border);padding-block:2rem;flex-wrap:wrap}
 footer nav {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 @media(max-width:46rem){
   .chapter {grid-template-columns:1fr;gap:2rem}
   .chapter:nth-child(even) figure {order:0}
-  .tour {padding-block:2rem 4rem}
+  .tour {padding-block:3.5rem}
   figure {padding:7%}
   .window {font-size:.9375rem}
 }
