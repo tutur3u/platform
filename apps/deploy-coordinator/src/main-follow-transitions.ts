@@ -13,6 +13,64 @@ import {
 
 export { claim, confirm, enqueue, verifyStop } from './main-follow-enqueue';
 
+// HIGH-1: Returns true when liveSha has moved to a different SHA since this
+// in-flight deploy was claimed. Never re-queue inFlight.sha when true — Job 1
+// will re-enqueue with fresh ancestry if still needed.
+function hasLiveChangedSinceClaim(entry: AppQueueState): boolean {
+  return (
+    entry.inFlight !== null &&
+    entry.liveSha !== null &&
+    entry.liveSha !== entry.inFlight.observedCurrentSha
+  );
+}
+
+function supersedeByLiveAdvance(
+  entry: AppQueueState,
+  now: number,
+  runId: number | null
+): AppQueueState {
+  const sha = entry.inFlight!.sha;
+  const reachedLive = entry.liveSha === sha;
+  const stillDirty =
+    entry.queued !== null ||
+    (entry.dirty &&
+      entry.wantedSha !== null &&
+      entry.wantedSha !== entry.liveSha);
+  return {
+    ...entry,
+    dirty: stillDirty,
+    wantedSha:
+      !stillDirty && entry.liveSha !== null ? entry.liveSha : entry.wantedSha,
+    deterministicFailureCount: reachedLive
+      ? 0
+      : entry.deterministicFailureCount,
+    lastFailedSha: reachedLive ? null : entry.lastFailedSha,
+    workflowPermissionRefusedSha: reachedLive
+      ? null
+      : entry.workflowPermissionRefusedSha,
+    inFlight: null,
+    lastOutcome: {
+      sha,
+      outcome: reachedLive ? 'succeeded' : 'superseded',
+      reason: reachedLive ? null : 'LIVE_ADVANCED_SINCE_CLAIM',
+      runId: runId ?? entry.inFlight!.runId,
+      finishedAt: now,
+    },
+    updatedAt: now,
+  };
+}
+
+const PAUSE_FAIL_REASONS = new Set([
+  'STOPPED',
+  'STOP_REVISION_CHANGED',
+  'STOPPED_BEFORE_TAG',
+  'STOPPED_BEFORE_DISPATCH',
+  'APP_HELD',
+  'ENV_STOPPED',
+  'LIVE_DIVERGED',
+  'ENV_SNAPSHOT_UNAVAILABLE',
+]);
+
 // M2 + H5 + H2 + N9: Handles dispatch failure — ambiguous enters 10m confirming
 // window; rate-limited backs off without stopping; workflowPermissionRefused
 // backs off ONLY that app without touching auth counter; staleLive releases slot;
@@ -76,19 +134,8 @@ export function failDispatch(
 
   const sha = entry.inFlight.sha;
 
-  if (op.staleLive) {
-    store.writeApp({
-      ...entry,
-      inFlight: null,
-      lastOutcome: {
-        sha,
-        outcome: 'superseded',
-        reason: op.reason,
-        runId: null,
-        finishedAt: now,
-      },
-      updatedAt: now,
-    });
+  if (op.staleLive || hasLiveChangedSinceClaim(entry)) {
+    store.writeApp(supersedeByLiveAdvance(entry, now, null));
     return { applied: true, terminal: true, stopped: false };
   }
 
@@ -140,12 +187,30 @@ export function failDispatch(
     return { applied: true, terminal: true, stopped: trippedStop };
   }
 
+  if (PAUSE_FAIL_REASONS.has(op.reason)) {
+    store.writeApp({
+      ...entry,
+      inFlight: null,
+      queued: {
+        sha,
+        enqueuedAt: entry.inFlight.dispatchedAt,
+        attempts: Math.max(0, attemptNum - 1),
+        infraRetries: entry.inFlight.infraRetries,
+        nextAttemptAt: now,
+        lastError: op.reason,
+      },
+      updatedAt: now,
+    });
+    return { applied: true, terminal: false, stopped: trippedStop };
+  }
+
   if (!op.rateLimited && attemptNum >= MAIN_FOLLOW_LIMITS.maxRetries) {
     store.writeApp({
       ...entry,
       inFlight: null,
       queued: null,
       dirty: true,
+      exhaustedSha: sha,
       lastOutcome: {
         sha,
         outcome: 'failed',
@@ -213,6 +278,13 @@ export function report(
   const sha = entry.inFlight.sha;
   const attemptNum = Number(op.dispatchId.split(':')[2] ?? '1');
 
+  // HIGH-1: If liveSha changed since this dispatch was claimed (e.g. a newer
+  // manual deploy went live), NEVER re-queue inFlight.sha under any outcome.
+  if (hasLiveChangedSinceClaim(entry)) {
+    store.writeApp(supersedeByLiveAdvance(entry, now, op.runId));
+    return { applied: true };
+  }
+
   if (op.outcome === 'succeeded') {
     const alreadyLive = entry.liveSha === sha;
     const nextDetCount = alreadyLive ? 0 : entry.deterministicFailureCount + 1;
@@ -257,6 +329,7 @@ export function report(
     store.writeApp({
       ...entry,
       dirty: true,
+      exhaustedSha: !canRetry && entry.queued === null ? sha : null,
       inFlight: null,
       queued: canRetry
         ? {
@@ -287,6 +360,7 @@ export function report(
     store.writeApp({
       ...entry,
       dirty: true,
+      exhaustedSha: !canRetry && entry.queued === null ? sha : null,
       inFlight: null,
       queued: canRetry
         ? {
@@ -358,13 +432,18 @@ export function notifyEnvEvent(
     if (!meta.pendingWake) {
       store.writeMeta({ ...meta, pendingWake: true, updatedAt: now });
     }
-    if (!entry.blockedByEnv && entry.deterministicFailureCount === 0) {
+    if (
+      !entry.blockedByEnv &&
+      entry.deterministicFailureCount === 0 &&
+      entry.exhaustedSha == null
+    ) {
       return { applied: false };
     }
     store.writeApp({
       ...entry,
       blockedByEnv: false,
       deterministicFailureCount: 0,
+      exhaustedSha: null,
       queued: entry.queued
         ? {
             ...entry.queued,
@@ -379,19 +458,25 @@ export function notifyEnvEvent(
     const matchesInFlight =
       entry.inFlight !== null && entry.inFlight.sha === op.sha;
     if (op.outcome === 'succeeded') {
-      const queuedCovered =
-        entry.queued !== null && entry.queued.sha === op.sha;
-      const remainingQueued = queuedCovered ? null : entry.queued;
+      const liveChanged = op.sha !== entry.liveSha;
+      // H1: On any liveSha change, clear queued unconditionally so an older
+      // queued SHA never survives a live advance to Y != X.
+      const remainingQueued =
+        liveChanged || (entry.queued !== null && entry.queued.sha === op.sha)
+          ? null
+          : entry.queued;
       const stillDirty =
         remainingQueued !== null ||
-        (entry.wantedSha !== null && entry.wantedSha !== op.sha);
+        (entry.dirty && entry.wantedSha !== null && entry.wantedSha !== op.sha);
       store.writeApp({
         ...entry,
         liveSha: op.sha,
+        wantedSha: !stillDirty ? op.sha : entry.wantedSha,
         liveDiverged: false,
         dirty: stillDirty,
         deterministicFailureCount: 0,
         lastFailedSha: null,
+        exhaustedSha: null,
         workflowPermissionRefusedSha: null,
         inFlight: matchesInFlight ? null : entry.inFlight,
         queued: remainingQueued,
@@ -409,6 +494,12 @@ export function notifyEnvEvent(
       return { applied: true };
     }
     if (matchesInFlight) {
+      if (hasLiveChangedSinceClaim(entry)) {
+        store.writeApp(
+          supersedeByLiveAdvance(entry, now, entry.inFlight!.runId)
+        );
+        return { applied: true };
+      }
       const nextDetCount = entry.deterministicFailureCount + 1;
       const delay = computeDeterministicBackoffMs(nextDetCount);
       store.writeApp({
@@ -457,12 +548,17 @@ export function settleTimeouts(store: MainFollowStore, now: number) {
     ) {
       if (now >= inFlight.confirmUntil) {
         timedOut.push(entry.app);
+        if (hasLiveChangedSinceClaim(entry)) {
+          dirtyUpdates.push(supersedeByLiveAdvance(entry, now, inFlight.runId));
+          continue;
+        }
         const attemptNum = Number(inFlight.dispatchId.split(':')[2] ?? '1');
         const requeue =
           entry.queued === null && attemptNum < MAIN_FOLLOW_LIMITS.maxRetries;
         dirtyUpdates.push({
           ...entry,
           dirty: true,
+          exhaustedSha: !requeue && entry.queued === null ? inFlight.sha : null,
           inFlight: null,
           queued: requeue
             ? {
@@ -489,9 +585,14 @@ export function settleTimeouts(store: MainFollowStore, now: number) {
 
     if (now >= inFlight.deadlineAt) {
       timedOut.push(entry.app);
+      if (hasLiveChangedSinceClaim(entry)) {
+        dirtyUpdates.push(supersedeByLiveAdvance(entry, now, inFlight.runId));
+        continue;
+      }
       dirtyUpdates.push({
         ...entry,
         dirty: true,
+        exhaustedSha: entry.queued === null ? inFlight.sha : null,
         inFlight: null,
         lastOutcome: {
           sha: inFlight.sha,

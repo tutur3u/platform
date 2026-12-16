@@ -1,11 +1,11 @@
 // Authentication, key-import, narrowed installation token minting, and HTTP
 // error classification for Job 2 (release-tagger) using Node.js built-ins only.
-// - H3 + Condition (3) + LOW 5: imports PKCS#8 private key non-extractable,
-//   enforces narrow permission self-check (no `workflows`, no extra perms),
-//   mints per-call 1h tokens (`contents:write` OR `actions:write` ONLY) scoped
-//   strictly to `repositories: ['platform']`.
-// - N9: distinguishes GitHub 403 refusal for `.github/workflows` commits
-//   without `workflows` permission from auth failures so fleet stop never trips.
+// - Imports PKCS#8 private key non-extractable, enforces narrow permission
+//   self-check (no `workflows`, no extra perms), mints per-call 1h tokens
+//   (`contents:write` OR `actions:write` ONLY) scoped to `platform`.
+// - Classifies GitHub 403 secondary rate limits and workflow-file refusals
+//   separately from explicit auth/permission errors so non-auth failures never
+//   trip the fleet stop fence.
 import assert from 'node:assert/strict';
 
 export const GITHUB_API = 'https://api.github.com';
@@ -13,6 +13,24 @@ export const REPO_NAME = 'platform';
 export const MAIN_FOLLOW_AUDIENCE = 'tuturuuu-main-follow';
 
 const ALLOWED_PERMISSIONS = new Set(['contents', 'actions', 'metadata']);
+const SECONDARY_RATE_LIMIT_RE =
+  /secondary rate limit|rate limit exceeded|abuse detection/iu;
+const EXPLICIT_AUTH_DENIED_RE =
+  /resource not accessible by integration|must have .* permission|bad credentials|not authorized|forbidden by integration|integration not allowed/iu;
+
+export class TokenMintError extends Error {
+  constructor(
+    message,
+    { status = 0, rateLimited = false, retryAfterMs, authFailure = false } = {}
+  ) {
+    super(message);
+    this.name = 'TokenMintError';
+    this.status = status;
+    this.rateLimited = rateLimited;
+    this.retryAfterMs = retryAfterMs;
+    this.authFailure = authFailure;
+  }
+}
 
 function derLength(length) {
   if (length < 0x80) return new Uint8Array([length]);
@@ -97,7 +115,6 @@ export async function signAppJwt(appId, privateKeyPem, nowSeconds) {
     )
   );
   const pkcs8 = pemToPkcs8Der(privateKeyPem);
-  // LOW 5: import non-extractable.
   const key = await crypto.subtle.importKey(
     'pkcs8',
     pkcs8,
@@ -135,6 +152,41 @@ export function assertNarrowInstallationPermissions(permissions) {
   }
 }
 
+export function isWorkflowPermissionRefusal(status, parsed) {
+  if (status !== 403 && status !== 422) return false;
+  const msg = String(parsed?.message ?? '').toLowerCase();
+  return (
+    msg.includes('workflows') &&
+    (msg.includes('permission') || msg.includes('.github/workflows'))
+  );
+}
+
+export function isRateLimitedResponse(status, headers, parsed) {
+  if (status === 429) return true;
+  if (status !== 403) return false;
+  const remaining = headers?.get?.('x-ratelimit-remaining');
+  const retryAfter = headers?.get?.('retry-after');
+  if (remaining === '0' || Boolean(retryAfter)) return true;
+  return SECONDARY_RATE_LIMIT_RE.test(String(parsed?.message ?? ''));
+}
+
+export function isExplicitPermissionDenied(status, parsed) {
+  if (status !== 403) return false;
+  if (isWorkflowPermissionRefusal(status, parsed)) return false;
+  const msg = String(parsed?.message ?? '');
+  if (SECONDARY_RATE_LIMIT_RE.test(msg)) return false;
+  return EXPLICIT_AUTH_DENIED_RE.test(msg);
+}
+
+export function parseRetryAfterMs(headers) {
+  const raw = headers?.get?.('retry-after');
+  if (!raw) return 180_000;
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(15 * 60_000, Math.max(60_000, seconds * 1000))
+    : 180_000;
+}
+
 export async function mintNarrowToken({
   appId,
   installationId,
@@ -154,9 +206,11 @@ export async function mintNarrowToken({
       ? { contents: 'write' }
       : scope === 'dispatch'
         ? { actions: 'write' }
-        : scope === 'read'
-          ? { contents: 'read' }
-          : null;
+        : scope === 'actions-read'
+          ? { actions: 'read' }
+          : scope === 'read'
+            ? { contents: 'read' }
+            : null;
   assert.ok(permissions, `Unknown token scope: ${scope}`);
 
   const jwt = await signAppJwt(
@@ -164,62 +218,51 @@ export async function mintNarrowToken({
     privateKeyPem,
     Math.floor(now() / 1000)
   );
-  const res = await fetchImpl(
-    `${GITHUB_API}/app/installations/${String(installationId).trim()}/access_tokens`,
-    {
-      method: 'POST',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${jwt}`,
-        'Content-Type': 'application/json',
-        'User-Agent': 'tuturuuu-release-tagger',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      body: JSON.stringify({
-        repositories: [REPO_NAME],
-        permissions,
-      }),
-      signal: AbortSignal.timeout(15_000),
-    }
-  );
-  if (!res.ok) {
-    throw new Error(`TOKEN_MINT_HTTP_${res.status}`);
+  let res;
+  try {
+    res = await fetchImpl(
+      `${GITHUB_API}/app/installations/${String(installationId).trim()}/access_tokens`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${jwt}`,
+          'Content-Type': 'application/json',
+          'User-Agent': 'tuturuuu-release-tagger',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        body: JSON.stringify({
+          repositories: [REPO_NAME],
+          permissions,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      }
+    );
+  } catch {
+    throw new TokenMintError('TOKEN_MINT_NETWORK_ERROR', {
+      status: 0,
+      rateLimited: false,
+      authFailure: false,
+    });
   }
-  const data = await res.json();
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const rateLimited = isRateLimitedResponse(res.status, res.headers, data);
+    const authFailure =
+      res.status === 401 || isExplicitPermissionDenied(res.status, data);
+    throw new TokenMintError(`TOKEN_MINT_HTTP_${res.status}`, {
+      status: res.status,
+      rateLimited,
+      retryAfterMs: rateLimited ? parseRetryAfterMs(res.headers) : undefined,
+      authFailure,
+    });
+  }
   if (data?.permissions) assertNarrowInstallationPermissions(data.permissions);
   assert.ok(
     typeof data?.token === 'string' && data.token.length > 0,
     'Empty minted token'
   );
   return data.token;
-}
-
-export function isRateLimitedResponse(status, headers) {
-  if (status === 429) return true;
-  if (status !== 403) return false;
-  const remaining = headers?.get?.('x-ratelimit-remaining');
-  const retryAfter = headers?.get?.('retry-after');
-  return remaining === '0' || Boolean(retryAfter);
-}
-
-export function parseRetryAfterMs(headers) {
-  const raw = headers?.get?.('retry-after');
-  if (!raw) return 120_000;
-  const seconds = Number(raw);
-  return Number.isFinite(seconds) && seconds > 0
-    ? Math.min(10 * 60_000, seconds * 1000)
-    : 120_000;
-}
-
-// N9: Detects GitHub refusal when tagging a commit that touched
-// `.github/workflows` without the `workflows` permission.
-export function isWorkflowPermissionRefusal(status, parsed) {
-  if (status !== 403 && status !== 422) return false;
-  const msg = String(parsed?.message ?? '').toLowerCase();
-  return (
-    msg.includes('workflows') &&
-    (msg.includes('permission') || msg.includes('.github/workflows'))
-  );
 }
 
 export async function fetchOidcToken(env, fetchImpl = globalThis.fetch) {

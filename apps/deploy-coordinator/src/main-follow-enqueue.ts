@@ -50,7 +50,36 @@ export function enqueue(
       continue;
     }
     const current = store.readApp(target.app) ?? defaultAppState(target, now);
-    const { vsLive, vsInFlight, vsQueued } = item.ancestry;
+    const {
+      vsLive,
+      vsInFlight,
+      vsQueued,
+      expectedLiveSha,
+      expectedInFlightSha,
+      expectedQueuedSha,
+    } = item.ancestry;
+
+    // MED-2: Compare errors return 'unknown' — skip safely, never mark diverged.
+    if (
+      vsLive === 'unknown' ||
+      vsInFlight === 'unknown' ||
+      vsQueued === 'unknown'
+    ) {
+      results.push({ app: target.app, action: 'ignored_unknown_ancestry' });
+      continue;
+    }
+
+    // HIGH-1: Bind ancestry relations to the exact SHAs they were computed against.
+    if (
+      (expectedLiveSha !== undefined && expectedLiveSha !== current.liveSha) ||
+      (expectedInFlightSha !== undefined &&
+        expectedInFlightSha !== (current.inFlight?.sha ?? null)) ||
+      (expectedQueuedSha !== undefined &&
+        expectedQueuedSha !== (current.queued?.sha ?? null))
+    ) {
+      results.push({ app: target.app, action: 'ignored_stale_ancestry_basis' });
+      continue;
+    }
 
     if (vsLive === 'diverged') {
       if (current.liveSha !== null && !current.liveDiverged) {
@@ -60,24 +89,53 @@ export function enqueue(
       continue;
     }
 
-    if (
-      current.liveSha !== null &&
-      (vsLive === 'identical' || vsLive === 'behind')
-    ) {
-      results.push({ app: target.app, action: 'ignored_older_or_equal_live' });
+    // M1: Strict allowlist — non-null liveSha/inFlight/queued MUST prove 'ahead';
+    // null basis MUST send 'none'.
+    if (current.liveSha !== null) {
+      if (vsLive !== 'ahead') {
+        if (
+          (vsLive === 'identical' || vsLive === 'behind') &&
+          current.dirty &&
+          current.queued === null &&
+          current.inFlight === null
+        ) {
+          updates.push({
+            ...current,
+            dirty: false,
+            wantedSha: current.liveSha,
+            deterministicFailureCount: 0,
+            lastFailedSha: null,
+            exhaustedSha: null,
+            updatedAt: now,
+          });
+        }
+        results.push({
+          app: target.app,
+          action: 'ignored_older_or_equal_live',
+        });
+        continue;
+      }
+    } else if (vsLive !== 'none') {
+      results.push({ app: target.app, action: 'ignored_stale_ancestry_basis' });
       continue;
     }
 
-    if (
-      current.inFlight !== null &&
-      (vsInFlight === 'identical' ||
-        vsInFlight === 'behind' ||
-        vsInFlight === 'diverged')
-    ) {
-      results.push({
-        app: target.app,
-        action: 'ignored_covered_by_in_flight',
-      });
+    if (current.inFlight !== null) {
+      if (vsInFlight !== 'ahead') {
+        results.push({
+          app: target.app,
+          action: 'ignored_covered_by_in_flight',
+        });
+        continue;
+      }
+    } else if (vsInFlight !== 'none') {
+      results.push({ app: target.app, action: 'ignored_stale_ancestry_basis' });
+      continue;
+    }
+
+    // H3: Never re-enqueue a SHA that already hit a terminal retry exhaustion fence.
+    if (current.exhaustedSha != null && current.exhaustedSha === sha) {
+      results.push({ app: target.app, action: 'ignored_exhausted' });
       continue;
     }
 
@@ -107,6 +165,7 @@ export function enqueue(
         liveDiverged: false,
         deterministicFailureCount: nextDetCount,
         lastFailedSha: resetBackoff ? null : current.lastFailedSha,
+        exhaustedSha: null,
         workflowPermissionRefusedSha:
           current.workflowPermissionRefusedSha === sha
             ? current.workflowPermissionRefusedSha
@@ -129,12 +188,18 @@ export function enqueue(
       continue;
     }
 
+    if (vsQueued !== 'none') {
+      results.push({ app: target.app, action: 'ignored_stale_ancestry_basis' });
+      continue;
+    }
+
     updates.push({
       ...current,
       priority: target.priorityRank,
       dirty: true,
       wantedSha: sha,
       liveDiverged: false,
+      exhaustedSha: null,
       deterministicFailureCount:
         item.affectedSinceLastFailure === true
           ? 0
@@ -157,9 +222,12 @@ export function enqueue(
 
   // N4: Zero SQLite writes & zero budget charge when nothing changed.
   if (updates.length > 0) {
+    const enqueuedAny = results.some(
+      (r) => r.action === 'enqueued' || r.action === 'superseded_queued'
+    );
     let nextMeta: MainFollowMeta = {
       ...meta,
-      lastEnqueuedSha: sha,
+      lastEnqueuedSha: enqueuedAny ? sha : meta.lastEnqueuedSha,
       lastGreenShaAt: now,
       noGreenShaSince: null,
       updatedAt: now,
@@ -188,7 +256,12 @@ export function enqueue(
 // H5 + M1 + N4 + N5 + H2: Atomically reserves ready dispatches in priority
 // order, charges ops + separate 400/day GitHub write cap, and returns ONLY
 // minimal validated coordinates (Job 2 builds workflow/ref/inputs from catalog).
-export function claim(store: MainFollowStore, maxCount: number, now: number) {
+export function claim(
+  store: MainFollowStore,
+  maxCount: number,
+  now: number,
+  excludeApps?: string[]
+) {
   const meta = store.readMeta();
   if (meta.stopped) {
     return {
@@ -206,7 +279,8 @@ export function claim(store: MainFollowStore, maxCount: number, now: number) {
     apps,
     now,
     MAIN_FOLLOW_LIMITS.maxConcurrentDispatches,
-    MAIN_FOLLOW_LIMITS.reservedP0Slots
+    MAIN_FOLLOW_LIMITS.reservedP0Slots,
+    excludeApps?.length ? new Set(excludeApps) : undefined
   ).slice(0, limit);
 
   if (candidates.length === 0) {
@@ -264,6 +338,7 @@ export function claim(store: MainFollowStore, maxCount: number, now: number) {
         runId: null,
         deadlineAt: now + MAIN_FOLLOW_LIMITS.inFlightDeadlineMs,
         stopRevision: meta.stopRevision,
+        observedCurrentSha: entry.liveSha,
         infraRetries: entry.queued.infraRetries,
       },
       queued: null,
@@ -308,6 +383,37 @@ export function verifyStop(
     return {
       allowed: false,
       reason: 'DISPATCH_NOT_ACTIVE',
+      stopRevision: meta.stopRevision,
+    };
+  }
+  if (entry.held) {
+    return {
+      allowed: false,
+      reason: 'APP_HELD',
+      stopRevision: meta.stopRevision,
+    };
+  }
+  if (entry.blockedByEnv) {
+    return {
+      allowed: false,
+      reason: 'ENV_STOPPED',
+      stopRevision: meta.stopRevision,
+    };
+  }
+  if (entry.liveDiverged) {
+    return {
+      allowed: false,
+      reason: 'LIVE_DIVERGED',
+      stopRevision: meta.stopRevision,
+    };
+  }
+  if (
+    entry.liveSha !== null &&
+    entry.liveSha !== entry.inFlight.observedCurrentSha
+  ) {
+    return {
+      allowed: false,
+      reason: 'LIVE_ADVANCED_SINCE_CLAIM',
       stopRevision: meta.stopRevision,
     };
   }

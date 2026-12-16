@@ -3,36 +3,61 @@
  */
 import { type ConstructedHistory, oracleProperty } from '@tanstack/oracles';
 import fc from 'fast-check';
+import { driver, reached } from './main-follow-oracle-driver';
 import {
   APPS,
   type CompletionEvent,
   check,
   type DispatchEvent,
-  driver,
+  type FailMode,
   type History,
   model,
   type OracleApp,
-  reached,
+  type ReportOutcome,
   type SnapshotObs,
   type Step,
 } from './main-follow-oracle-model';
 
 const stepArb: fc.Arbitrary<Step> = fc.oneof(
   {
-    weight: 5,
+    weight: 7,
     arbitrary: fc.record({
       kind: fc.constant('enqueue' as const),
       app: fc.constantFrom(...APPS),
-      rev: fc.integer({ min: 0, max: 8 }),
+      rev: fc.integer({ min: 0, max: 6 }),
       affecting: fc.boolean(),
     }),
   },
   {
-    weight: 4,
-    arbitrary: fc.record({ kind: fc.constant('claim' as const) }),
+    weight: 5,
+    arbitrary: fc.record({
+      kind: fc.constant('claim' as const),
+      confirm: fc.boolean(),
+    }),
   },
   {
     weight: 3,
+    arbitrary: fc.record({
+      kind: fc.constant('fail' as const),
+      app: fc.constantFrom(...APPS),
+      mode: fc.constantFrom<FailMode>('transient', 'rate_limited', 'ambiguous'),
+    }),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      kind: fc.constant('report' as const),
+      app: fc.constantFrom(...APPS),
+      outcome: fc.constantFrom<ReportOutcome>(
+        'succeeded',
+        'failed',
+        'cancelled',
+        'infra_failed'
+      ),
+    }),
+  },
+  {
+    weight: 4,
     arbitrary: fc.record({
       kind: fc.constant('complete' as const),
       app: fc.constantFrom(...APPS),
@@ -48,6 +73,34 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
     }),
   },
   {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('live_advance' as const),
+      app: fc.constantFrom(...APPS),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      kind: fc.constant('env_stop' as const),
+      app: fc.constantFrom(...APPS),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('env_sync_resume' as const),
+      app: fc.constantFrom(...APPS),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('settle_timeouts' as const),
+      advanceMs: fc.constantFrom(60_000, 11 * 60_000, 96 * 60_000),
+    }),
+  },
+  {
     weight: 1,
     arbitrary: fc.record({ kind: fc.constant('stop' as const) }),
   },
@@ -58,7 +111,7 @@ const stepArb: fc.Arbitrary<Step> = fc.oneof(
 );
 
 const historiesArb: fc.Arbitrary<History> = fc.record({
-  steps: fc.array(stepArb, { minLength: 1, maxLength: 25 }),
+  steps: fc.array(stepArb, { minLength: 1, maxLength: 35 }),
 });
 
 const constructed: ReadonlyArray<ConstructedHistory<History>> = [
@@ -73,16 +126,15 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
     build: () => ({
       steps: [
         { kind: 'enqueue', app: 'calendar', rev: 1, affecting: true },
-        { kind: 'claim' },
+        { kind: 'claim', confirm: true },
         { kind: 'enqueue', app: 'calendar', rev: 2, affecting: true },
         { kind: 'enqueue', app: 'calendar', rev: 4, affecting: true },
         { kind: 'enqueue', app: 'calendar', rev: 3, affecting: true },
         { kind: 'complete', app: 'calendar', outcome: 'succeeded' },
         { kind: 'duplicate_complete', app: 'calendar', outcome: 'succeeded' },
         { kind: 'enqueue', app: 'calendar', rev: 1, affecting: true },
-        { kind: 'claim' },
+        { kind: 'claim', confirm: true },
         { kind: 'complete', app: 'calendar', outcome: 'succeeded' },
-        // After rev 4 is live with queued=null & inFlight=null, older rev 2 MUST be rejected by vsLive!
         { kind: 'enqueue', app: 'calendar', rev: 2, affecting: true },
         { kind: 'enqueue', app: 'calendar', rev: 4, affecting: true },
       ],
@@ -102,12 +154,65 @@ const constructed: ReadonlyArray<ConstructedHistory<History>> = [
         { kind: 'enqueue', app: 'tasks', rev: 1, affecting: true },
         { kind: 'enqueue', app: 'roadmap', rev: 1, affecting: true },
         { kind: 'enqueue', app: 'roadmap', rev: 1, affecting: true },
-        { kind: 'claim' },
+        { kind: 'claim', confirm: true },
         { kind: 'stop' },
         { kind: 'enqueue', app: 'apps', rev: 2, affecting: true },
-        { kind: 'claim' },
+        { kind: 'claim', confirm: true },
         { kind: 'resume' },
-        { kind: 'claim' },
+        { kind: 'claim', confirm: true },
+      ],
+    }),
+  },
+  {
+    name: 'fail_report_timeouts_and_external_live_advance',
+    enters: [
+      'fail_transient',
+      'fail_rate_limited',
+      'fail_ambiguous',
+      'report_succeeded',
+      'report_failed',
+      'report_cancelled',
+      'report_infra_failed',
+      'live advance blocked stale requeue',
+      'timeout settled',
+      'env unblock reconciled',
+    ],
+    build: () => ({
+      steps: [
+        // Fail transient + rate_limited + ambiguous + confirm timeout
+        { kind: 'enqueue', app: 'calendar', rev: 1, affecting: true },
+        { kind: 'claim', confirm: false },
+        { kind: 'fail', app: 'calendar', mode: 'transient' },
+        { kind: 'settle_timeouts', advanceMs: 60_000 },
+        { kind: 'claim', confirm: false },
+        { kind: 'fail', app: 'calendar', mode: 'rate_limited' },
+        { kind: 'settle_timeouts', advanceMs: 11 * 60_000 },
+        { kind: 'claim', confirm: false },
+        { kind: 'fail', app: 'calendar', mode: 'ambiguous' },
+        { kind: 'settle_timeouts', advanceMs: 11 * 60_000 },
+        // All 4 report outcomes
+        { kind: 'claim', confirm: true },
+        { kind: 'report', app: 'calendar', outcome: 'cancelled' },
+        { kind: 'settle_timeouts', advanceMs: 11 * 60_000 },
+        { kind: 'claim', confirm: true },
+        { kind: 'report', app: 'calendar', outcome: 'infra_failed' },
+        { kind: 'settle_timeouts', advanceMs: 11 * 60_000 },
+        { kind: 'claim', confirm: true },
+        { kind: 'report', app: 'calendar', outcome: 'failed' },
+        { kind: 'enqueue', app: 'calendar', rev: 2, affecting: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'report', app: 'calendar', outcome: 'succeeded' },
+        // HIGH-1: external live advance mid-flight prevents stale requeue
+        { kind: 'enqueue', app: 'tasks', rev: 1, affecting: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'live_advance', app: 'tasks' },
+        { kind: 'report', app: 'tasks', outcome: 'failed' },
+        // HIGH-2: env_stop blocks dispatch; env_sync_resume unblocks
+        { kind: 'env_stop', app: 'roadmap' },
+        { kind: 'enqueue', app: 'roadmap', rev: 1, affecting: true },
+        { kind: 'claim', confirm: true },
+        { kind: 'env_sync_resume', app: 'roadmap' },
+        { kind: 'claim', confirm: true },
       ],
     }),
   },
@@ -117,12 +222,13 @@ oracleProperty({
   id: 'main-follow-queue-laws',
   owns: [
     'src/main-follow-core.ts',
+    'src/main-follow-enqueue.ts',
     'src/main-follow-scheduling.ts',
     'src/main-follow-transitions.ts',
   ],
   law: {
     statement:
-      'For every app on main, newest SHA by main ancestry supersedes older queued SHAs; no SHA older than, equal to, or diverged from live is ever enqueued or dispatched; running deploys are never preempted; at most one deploy is in flight per app and at most 4 globally with 1 slot reserved for P0; duplicate enqueue and completion deliveries complete at most once; ready dispatches run in strict P0 > P1 > P2 order; deterministic failures back off until an affecting SHA arrives; and an active stop fence halts new claims while still recording enqueues.',
+      'For every app on main, newest SHA by main ancestry supersedes older queued SHAs; no SHA older than, equal to, or diverged from live is ever enqueued, dispatched, or re-queued after live advances; running deploys are never preempted; at most one deploy is in flight per app and at most 4 globally with 1 slot reserved for P0; duplicate deliveries complete at most once; ready dispatches run in effective P0 > P1 > P2 order; fail/report/timeout transitions preserve bounded retries and backoff; blocked environments halt dispatches until reconciled; and an active stop fence halts new claims while still recording enqueues.',
     authority:
       'Main-Follow continuous production rollout specification (apps/deploy-coordinator)',
     limits:
@@ -130,7 +236,7 @@ oracleProperty({
   },
   histories: {
     arbitrary: historiesArb,
-    runs: 200,
+    runs: 400,
     fixedSeeds: [20_261_216],
     constructed,
     states: [
@@ -142,6 +248,16 @@ oracleProperty({
       'duplicate completion ignored',
       'stop fence activated',
       'P0 dispatched ahead of lower priority',
+      'fail_transient',
+      'fail_rate_limited',
+      'fail_ambiguous',
+      'report_succeeded',
+      'report_failed',
+      'report_cancelled',
+      'report_infra_failed',
+      'live advance blocked stale requeue',
+      'timeout settled',
+      'env unblock reconciled',
     ],
   },
   model,
@@ -159,6 +275,58 @@ oracleProperty({
             ? {
                 ...obs,
                 value: { ...(obs.value as DispatchEvent), liveBefore: 99 },
+              }
+            : obs
+        ),
+    },
+    {
+      name: 'rejects_requeue_older_than_live',
+      law: 'never requeue older than live',
+      history: {
+        constructed: 'fail_report_timeouts_and_external_live_advance',
+      },
+      corrupt: (trace) => {
+        let patched = false;
+        return trace.map((obs) => {
+          if (obs.checkpoint === 'snapshot' && !patched) {
+            const snap = obs.value as SnapshotObs;
+            if (
+              snap.apps.tasks.liveRev >= 2 &&
+              snap.apps.tasks.inFlightRev === null
+            ) {
+              patched = true;
+              return {
+                ...obs,
+                value: {
+                  ...snap,
+                  apps: {
+                    ...snap.apps,
+                    tasks: { ...snap.apps.tasks, queuedRev: 1 },
+                  },
+                },
+              };
+            }
+          }
+          return obs;
+        });
+      },
+    },
+    {
+      name: 'rejects_dispatch_while_env_stopped',
+      law: 'blocked environment halts dispatches',
+      history: {
+        constructed: 'fail_report_timeouts_and_external_live_advance',
+      },
+      corrupt: (trace) =>
+        trace.map((obs) =>
+          obs.checkpoint === 'dispatch' &&
+          (obs.value as DispatchEvent).app === 'roadmap'
+            ? {
+                ...obs,
+                value: {
+                  ...(obs.value as DispatchEvent),
+                  blockedByEnvBefore: true,
+                },
               }
             : obs
         ),

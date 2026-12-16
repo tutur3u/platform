@@ -1,7 +1,12 @@
 // Main-pinned dispatch catalog and strict allowlist validator for Job 2
-// (release-tagger). Uses Node.js built-ins only (N5).
+// (release-tagger). Uses Node.js built-ins only.
 // Held apps (`web`, `deploy-coordinator`) are intentionally excluded.
+// Agreed S2 CAS contract: once publishers declare optional input
+// `observed_current_sha` (default ''), buildCatalogDispatch passes
+// `observedCurrentSha ?? ''` so <app>:production grants enforce atomic CAS.
 import assert from 'node:assert/strict';
+
+export const S2_OBSERVED_CURRENT_SHA_INPUT = 'observed_current_sha';
 
 const APP_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const SHA = /^[0-9a-f]{40}$/u;

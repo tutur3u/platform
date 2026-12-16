@@ -1,10 +1,15 @@
 name: Main-Follow Rollout Driver
 
 # Event-driven PULL driver for continuous production rollout of green main SHAs.
-# Zero GitHub write keys in the Cloudflare Worker (H3).
-# Primary wake: workflow_run completions on CI gates + publishers, and manual
-# workflow_dispatch on main. Secondary 15-minute schedule covers retries/resumes
-# only via a <20s no-checkout fast-exit GET /state (scoped wake exception).
+# Zero GitHub write keys in the Cloudflare Worker.
+# Primary wake: workflow_run completions on main-branch CI gates + main-branch
+# manual publisher runs, and manual workflow_dispatch on main. Tag-dispatched
+# publisher runs (`refs/tags/release/<app>/<sha12>`) report live completion
+# directly via `<app>:production` `notifyEnvEvent`, and any non-live publisher
+# outcomes (failed/cancelled) are drained by the 15-minute schedule wake (scoped
+# wake exception; <20s no-checkout fast-exit GET /state when idle).
+# Every job requires vars.MAIN_FOLLOW_DRIVER == 'enabled' in its job-level if:
+# so zero runners boot while disabled.
 on:
   workflow_run:
     workflows:
@@ -36,11 +41,12 @@ concurrency:
   queue: max
 
 jobs:
-  # Canonical trigger trust gate + N3 fast-exit gate for scheduled retries/resumes.
+  # Canonical trigger trust gate + fast-exit gate for scheduled retries/resumes.
   # Runs BEFORE any checkout or setup; single 0-budget OIDC GET /v1/main-follow/state
   # exits in <20s when idle on schedule.
   check-due:
     if: >-
+      vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
       github.repository == 'tutur3u/platform' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
@@ -173,12 +179,18 @@ jobs:
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           EVENT_NAME: ${{ github.event_name }}
+          MAIN_FOLLOW_DRIVER: ${{ vars.MAIN_FOLLOW_DRIVER }}
           TRUSTED: ${{ steps.trigger.outputs.trusted }}
         run: |
           node -e '
             const fs = require("node:fs");
             const out = (k, v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
             (async () => {
+              if (process.env.MAIN_FOLLOW_DRIVER !== "enabled") {
+                out("due", "false");
+                out("trusted", "false");
+                return;
+              }
               if (process.env.EVENT_NAME !== "schedule") {
                 const ok = process.env.TRUSTED === "true";
                 out("trusted", String(ok));
@@ -217,6 +229,7 @@ jobs:
   plan-and-enqueue:
     needs: check-due
     if: >-
+      vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
       needs.check-due.outputs.trusted == 'true' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
@@ -230,6 +243,7 @@ jobs:
       id-token: write
     outputs:
       has_work: ${{ steps.plan.outputs.has_work || 'false' }}
+      newest_green_sha: ${{ steps.plan.outputs.newest_green_sha || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -244,16 +258,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          MAIN_FOLLOW_SHA: ${{ inputs.target_sha || github.sha }}
+          MAIN_FOLLOW_INPUT_SHA: ${{ inputs.target_sha }}
         run: node scripts/ci/main-follow-enqueue.mjs
 
-  # N5 + H3: Runs ONLY main head (`github.sha`), NO package installs (Node
-  # built-ins only), claim data via env/RUNNER_TEMP JSON, and private key
-  # scoped strictly to the isolated `mint-and-write` step.
+  # Runs ONLY main head (`github.sha`), NO package installs (Node built-ins only),
+  # claim data via env/RUNNER_TEMP JSON, and private key scoped strictly to the
+  # isolated `mint-and-write` step.
   tag-and-dispatch:
     needs: [check-due, plan-and-enqueue]
     if: >-
       !cancelled() &&
+      vars.MAIN_FOLLOW_DRIVER == 'enabled' &&
       needs.check-due.outputs.trusted == 'true' &&
       needs.plan-and-enqueue.result == 'success' &&
       needs.plan-and-enqueue.outputs.has_work == 'true' &&
@@ -280,11 +295,13 @@ jobs:
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
         run: node scripts/ci/main-follow-tagger.mjs --step=claim
       - id: mint-and-write
-        name: Mint per-call narrow tokens, verify stop/live, tag, and dispatch
+        name: Mint per-call narrow tokens, verify gates/stop/live, tag, and dispatch
         env:
+          GH_TOKEN: ${{ github.token }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
+          MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
           RELEASE_TAGGER_APP_ID: ${{ secrets.RELEASE_TAGGER_APP_ID }}
           RELEASE_TAGGER_INSTALLATION_ID: ${{ secrets.RELEASE_TAGGER_INSTALLATION_ID }}
           RELEASE_TAGGER_PRIVATE_KEY: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY }}

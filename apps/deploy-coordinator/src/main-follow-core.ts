@@ -97,7 +97,7 @@ function releaseApp(store: MainFollowStore, app: string, now: number) {
   const target = findMainFollowTarget(app);
   if (!target) fail('NOT_FOUND', 'Unknown main-follow app');
   const entry = store.readApp(app) ?? defaultAppState(target, now);
-  if (!entry.held) return entry;
+  if (!entry.held && entry.exhaustedSha == null) return entry;
   const meta = store.readMeta();
   if (!meta.pendingWake) {
     store.writeMeta({ ...meta, pendingWake: true, updatedAt: now });
@@ -106,36 +106,57 @@ function releaseApp(store: MainFollowStore, app: string, now: number) {
     ...entry,
     held: false,
     holdReason: null,
+    exhaustedSha: null,
     updatedAt: now,
   };
   store.writeApp(next);
   return next;
 }
 
-// N2: Authoritative <app>:production currentSha sync. Clears dirty/queued when
-// liveSha reaches wantedSha.
+// N2 + HIGH-2: Authoritative <app>:production snapshot sync. Updates liveSha
+// and reconciles blockedByEnv from meta.stopped so dropped hooks never latch.
 function syncLive(
   store: MainFollowStore,
   app: string,
-  liveSha: string,
+  liveSha: string | null,
+  envStopped: boolean | undefined,
   now: number
 ) {
   const target = findMainFollowTarget(app);
   if (!target) fail('NOT_FOUND', 'Unknown main-follow app');
   const entry = store.readApp(app) ?? defaultAppState(target, now);
-  if (entry.liveSha === liveSha) return entry;
-  const queuedCovered = entry.queued !== null && entry.queued.sha === liveSha;
-  const remainingQueued = queuedCovered ? null : entry.queued;
-  const caughtUp =
-    remainingQueued === null &&
-    (entry.wantedSha === null || entry.wantedSha === liveSha);
+  const nextLiveSha = liveSha ?? entry.liveSha;
+  const nextBlocked =
+    envStopped === undefined ? entry.blockedByEnv : envStopped;
+  if (entry.liveSha === nextLiveSha && entry.blockedByEnv === nextBlocked)
+    return entry;
+  const unblocked = entry.blockedByEnv && !nextBlocked;
+  if (unblocked) {
+    const meta = store.readMeta();
+    if (!meta.pendingWake) {
+      store.writeMeta({ ...meta, pendingWake: true, updatedAt: now });
+    }
+  }
+  const liveChanged = nextLiveSha !== null && nextLiveSha !== entry.liveSha;
+  // Clear queued unconditionally on any liveSha change so an older queued SHA
+  // never survives a live advance. Never flip a clean app (dirty === false) to
+  // dirty: true on out-of-band live advance; advance wantedSha when clean.
+  const remainingQueued = liveChanged ? null : entry.queued;
+  const stillDirty = liveChanged
+    ? entry.dirty && entry.wantedSha !== null && entry.wantedSha !== nextLiveSha
+    : entry.dirty;
+  const caughtUp = liveChanged && !stillDirty;
   const next: AppQueueState = {
     ...entry,
-    liveSha,
-    liveDiverged: false,
-    dirty: caughtUp ? false : entry.dirty,
+    liveSha: nextLiveSha,
+    wantedSha: liveChanged && !stillDirty ? nextLiveSha : entry.wantedSha,
+    blockedByEnv: nextBlocked,
+    liveDiverged: liveChanged ? false : entry.liveDiverged,
+    dirty: stillDirty,
     deterministicFailureCount: caughtUp ? 0 : entry.deterministicFailureCount,
     lastFailedSha: caughtUp ? null : entry.lastFailedSha,
+    exhaustedSha:
+      liveChanged || unblocked ? null : (entry.exhaustedSha ?? null),
     queued: remainingQueued,
     updatedAt: now,
   };
@@ -174,8 +195,20 @@ function dispatch(
       } satisfies MainFollowStatus;
     }
     case 'state': {
+      let apps = store.listApps();
+      // LOW-7: Settle any expired in-flight timers on /state (0 writes when none expired).
+      const hasExpired = apps.some(
+        (entry) =>
+          entry.inFlight !== null &&
+          (now >= entry.inFlight.deadlineAt ||
+            (entry.inFlight.phase !== 'running' &&
+              now >= entry.inFlight.confirmUntil))
+      );
+      if (hasExpired) {
+        settleTimeouts(store, now);
+        apps = store.listApps();
+      }
       const meta = store.readMeta();
-      const apps = store.listApps();
       const budget = budgetSummary(store, now);
       const githubWriteBudget = githubWriteBudgetSummary(store, now);
       const readyCount = meta.stopped
@@ -206,7 +239,13 @@ function dispatch(
     case 'releaseApp':
       return releaseApp(store, operation.app, now);
     case 'syncLive':
-      return syncLive(store, operation.app, operation.liveSha, now);
+      return syncLive(
+        store,
+        operation.app,
+        operation.liveSha,
+        operation.envStopped,
+        now
+      );
     case 'observeNoGreenSha':
       return observeNoGreenSha(store, now);
     case 'enqueue':
@@ -215,7 +254,8 @@ function dispatch(
       return claim(
         store,
         operation.maxCount ?? MAIN_FOLLOW_LIMITS.maxDispatchesPerClaim,
-        now
+        now,
+        operation.excludeApps
       );
     case 'verifyStop':
       return verifyStop(

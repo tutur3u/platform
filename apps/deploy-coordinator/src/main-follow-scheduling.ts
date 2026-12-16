@@ -31,6 +31,7 @@ export function defaultAppState(
     liveDiverged: false,
     deterministicFailureCount: 0,
     lastFailedSha: null,
+    exhaustedSha: null,
     workflowPermissionRefusedSha: null,
     inFlight: null,
     queued: null,
@@ -75,7 +76,8 @@ export function selectDispatchCandidates(
   apps: readonly AppQueueState[],
   now: number,
   maxConcurrent: number = MAIN_FOLLOW_LIMITS.maxConcurrentDispatches,
-  reservedP0Slots: number = MAIN_FOLLOW_LIMITS.reservedP0Slots
+  reservedP0Slots: number = MAIN_FOLLOW_LIMITS.reservedP0Slots,
+  excludeApps?: ReadonlySet<string>
 ): AppQueueState[] {
   const inFlight = apps.filter((entry) => entry.inFlight !== null);
   let totalRemaining = Math.max(0, maxConcurrent - inFlight.length);
@@ -86,7 +88,10 @@ export function selectDispatchCandidates(
   let nonP0Remaining = Math.max(0, nonP0Cap - nonP0InFlight);
 
   const sorted = apps
-    .filter((entry) => isEligibleToDispatch(entry, now))
+    .filter(
+      (entry) =>
+        isEligibleToDispatch(entry, now) && !excludeApps?.has(entry.app)
+    )
     .sort(
       (left, right) =>
         effectivePriority(left, now) - effectivePriority(right, now) ||
@@ -119,8 +124,9 @@ export function computeDeterministicBackoffMs(failureCount: number): number {
 }
 
 /**
- * H4: Terminal-state slow fallback DO alarm (10m) only while work is active;
- * returns null when stopped or completely idle (zero idle alarms).
+ * H4 + M2: Terminal-state slow fallback DO alarm (10m) ONLY while at least one
+ * deploy is in flight (alarm only settles in-flight timers). Returns null when
+ * stopped or when no app is in flight (zero no-op alarms).
  */
 export function computeNextAlarmAt(
   meta: MainFollowMeta,
@@ -130,27 +136,14 @@ export function computeNextAlarmAt(
   if (meta.stopped) return null;
   let earliest: number | null = null;
   for (const entry of apps) {
-    if (entry.inFlight !== null) {
-      const next = Math.min(
-        now + MAIN_FOLLOW_LIMITS.fallbackPollMs,
-        entry.inFlight.phase === 'confirming'
-          ? entry.inFlight.confirmUntil
-          : entry.inFlight.deadlineAt
-      );
-      earliest = earliest === null ? next : Math.min(earliest, next);
-    } else if (
-      !entry.held &&
-      !entry.blockedByEnv &&
-      !entry.liveDiverged &&
-      entry.queued !== null &&
-      entry.queued.attempts < MAIN_FOLLOW_LIMITS.maxRetries
-    ) {
-      const next =
-        entry.queued.nextAttemptAt > now
-          ? entry.queued.nextAttemptAt
-          : now + MAIN_FOLLOW_LIMITS.fallbackPollMs;
-      earliest = earliest === null ? next : Math.min(earliest, next);
-    }
+    if (entry.inFlight === null) continue;
+    const next = Math.min(
+      now + MAIN_FOLLOW_LIMITS.fallbackPollMs,
+      entry.inFlight.phase === 'confirming'
+        ? entry.inFlight.confirmUntil
+        : entry.inFlight.deadlineAt
+    );
+    earliest = earliest === null ? next : Math.min(earliest, next);
   }
   return earliest;
 }
@@ -288,7 +281,24 @@ export function computeHasDueWork(
     return false;
   }
   if (selectDispatchCandidates(apps, now).length > 0) return true;
-  return meta.pendingWake && apps.some((entry) => entry.dirty);
+  // MED-3 + H3: Dirty apps with nothing queued/inFlight count as due work for
+  // scheduled catch-up ONLY when their current wanted SHA has not hit a terminal
+  // retry exhaustion fence.
+  const isUnexhaustedDirty = (entry: AppQueueState) =>
+    !entry.held &&
+    !entry.blockedByEnv &&
+    !entry.liveDiverged &&
+    entry.dirty &&
+    (entry.exhaustedSha == null ||
+      (entry.wantedSha !== null && entry.wantedSha !== entry.exhaustedSha));
+  const hasDirtyUnqueued = apps.some(
+    (entry) =>
+      isUnexhaustedDirty(entry) &&
+      entry.inFlight === null &&
+      entry.queued === null
+  );
+  if (hasDirtyUnqueued) return true;
+  return meta.pendingWake && apps.some(isUnexhaustedDirty);
 }
 
 /**
@@ -314,6 +324,14 @@ export function collectBlockerAlerts(
     if (entry.liveDiverged) {
       alerts.push({
         code: 'LIVE_DIVERGED',
+        app: entry.app,
+        sha: entry.liveSha,
+        since: entry.updatedAt,
+      });
+    }
+    if (entry.blockedByEnv) {
+      alerts.push({
+        code: 'ENV_STOPPED',
         app: entry.app,
         sha: entry.liveSha,
         since: entry.updatedAt,

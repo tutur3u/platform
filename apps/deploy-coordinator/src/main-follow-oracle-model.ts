@@ -1,18 +1,11 @@
 /**
- * Independent reference model, driver, law checker, and state coverage
- * tracker for the Main-Follow queue state machine.
+ * Independent reference model, law checker, and state coverage tracker for the
+ * Main-Follow queue state machine.
  *
  * Zero production logic is imported into the reference model: commits on `main`
  * form a totally ordered linear ancestry chain 1 < 2 < ... < N plus diverged 0.
  */
 import { type Observation, pass, violation } from '@tanstack/oracles';
-import { runMainFollowOperation } from './main-follow-core';
-import { MemoryMainFollowStore } from './main-follow-store';
-import type {
-  AncestryRelation,
-  AppQueueState,
-  MainFollowOperation,
-} from './main-follow-types';
 
 export const APPS = [
   'roadmap',
@@ -31,21 +24,46 @@ export const INDEPENDENT_PRIORITY: Record<OracleApp, number> = {
   mastermind: 2,
 };
 
-const MAX_CONCURRENT = 4;
-const RESERVED_P0_SLOTS = 1;
-const DET_BACKOFF_BASE_MS = 15 * 60_000;
-const DET_BACKOFF_MAX_MS = 6 * 60 * 60_000;
-const BASE_TIME = Date.UTC(2026, 11, 16, 12, 0, 0);
+export const ORACLE_CONSTANTS = {
+  maxConcurrent: 4,
+  reservedP0Slots: 1,
+  p2AgingMs: 30 * 60_000,
+  maxRetries: 5,
+  maxInfraRetries: 2,
+  retryDelaysMs: [
+    30_000, 60_000, 120_000, 240_000, 480_000,
+  ] as readonly number[],
+  infraRetryDelayMs: 5 * 60_000,
+  rateLimitDelayMs: 120_000,
+  detBackoffBaseMs: 15 * 60_000,
+  detBackoffMaxMs: 6 * 60 * 60_000,
+  confirmWindowMs: 10 * 60_000,
+  inFlightDeadlineMs: 95 * 60_000,
+  baseTime: Date.UTC(2026, 11, 16, 12, 0, 0),
+} as const;
+
+export type ReportOutcome =
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'infra_failed';
+export type FailMode = 'transient' | 'rate_limited' | 'ambiguous';
 
 export type Step =
-  | { kind: 'enqueue'; app: OracleApp; rev: number; affecting?: boolean }
-  | { kind: 'claim' }
+  | { kind: 'enqueue'; app: OracleApp; rev: number; affecting: boolean }
+  | { kind: 'claim'; confirm: boolean }
+  | { kind: 'fail'; app: OracleApp; mode: FailMode }
+  | { kind: 'report'; app: OracleApp; outcome: ReportOutcome }
   | { kind: 'complete'; app: OracleApp; outcome: 'succeeded' | 'failed' }
   | {
       kind: 'duplicate_complete';
       app: OracleApp;
       outcome: 'succeeded' | 'failed';
     }
+  | { kind: 'live_advance'; app: OracleApp }
+  | { kind: 'env_stop'; app: OracleApp }
+  | { kind: 'env_sync_resume'; app: OracleApp }
+  | { kind: 'settle_timeouts'; advanceMs: number }
   | { kind: 'stop' }
   | { kind: 'resume' };
 
@@ -59,15 +77,16 @@ export interface DispatchEvent {
   rev: number;
   liveBefore: number;
   inFlightAppsBefore: OracleApp[];
-  readyBefore: Array<{ app: OracleApp; priority: number }>;
+  readyBefore: Array<{ app: OracleApp; effectivePriority: number }>;
   stoppedBefore: boolean;
+  blockedByEnvBefore: boolean;
 }
 
 export interface CompletionEvent {
   step: number;
   app: OracleApp;
   rev: number;
-  outcome: 'succeeded' | 'failed';
+  outcome: ReportOutcome;
   applied: boolean;
 }
 
@@ -80,65 +99,107 @@ export interface SnapshotObs {
       liveRev: number;
       inFlightRev: number | null;
       queuedRev: number | null;
+      blockedByEnv: boolean;
     }
   >;
 }
 
-const revToSha = (rev: number) =>
-  rev === 0 ? 'd'.repeat(40) : rev.toString(16).padStart(40, '0');
+interface ModelQueued {
+  rev: number;
+  enqueuedAt: number;
+  attempts: number;
+  infraRetries: number;
+  nextAttemptAt: number;
+}
 
-const shaToRev = (sha: string | null): number => {
-  if (!sha) return 0;
-  if (sha === 'd'.repeat(40)) return -1;
-  return Number.parseInt(sha, 16);
-};
-
-function compareRevs(baseRev: number, candidateRev: number): AncestryRelation {
-  if (candidateRev <= 0) return 'diverged';
-  if (baseRev === 0) return 'none';
-  if (baseRev < 0) return 'diverged';
-  if (candidateRev === baseRev) return 'identical';
-  return candidateRev > baseRev ? 'ahead' : 'behind';
+interface ModelInFlight {
+  rev: number;
+  observedLive: number;
+  phase: 'dispatching' | 'confirming' | 'running';
+  attemptNum: number;
+  infraRetries: number;
+  dispatchedAt: number;
+  confirmUntil: number;
+  deadlineAt: number;
 }
 
 interface ModelApp {
   live: number;
-  inFlight: number | null;
-  inFlightStartedAt: number;
-  queued: number | null;
-  enqueuedAt: number;
-  nextAttemptAt: number;
+  blockedByEnv: boolean;
+  inFlight: ModelInFlight | null;
+  queued: ModelQueued | null;
   detFailures: number;
+  exhaustedRev: number | null;
 }
 
 export interface ExpectedModel {
   dispatches: Array<{ step: number; app: OracleApp; rev: number }>;
   finalApps: Record<
     OracleApp,
-    { live: number; inFlight: number | null; queued: number | null }
+    {
+      live: number;
+      inFlight: number | null;
+      queued: number | null;
+      blockedByEnv: boolean;
+    }
   >;
+}
+
+function detBackoffMs(count: number): number {
+  return Math.min(
+    ORACLE_CONSTANTS.detBackoffMaxMs,
+    ORACLE_CONSTANTS.detBackoffBaseMs * 2 ** Math.max(0, count - 1)
+  );
+}
+
+function retryDelayMs(attemptNum: number): number {
+  return (
+    ORACLE_CONSTANTS.retryDelaysMs[attemptNum - 1] ??
+    ORACLE_CONSTANTS.retryDelaysMs.at(-1)!
+  );
+}
+
+function effPriority(app: OracleApp, entry: ModelApp, now: number): number {
+  const base = INDEPENDENT_PRIORITY[app];
+  if (
+    base === 2 &&
+    entry.queued !== null &&
+    now - entry.queued.enqueuedAt >= ORACLE_CONSTANTS.p2AgingMs
+  ) {
+    return 1;
+  }
+  return base;
+}
+
+function liveMovedSinceClaim(entry: ModelApp): boolean {
+  return (
+    entry.inFlight !== null &&
+    entry.live > 0 &&
+    entry.live !== entry.inFlight.observedLive
+  );
 }
 
 export function model(history: History): ExpectedModel {
   let stopped = false;
+  let now = ORACLE_CONSTANTS.baseTime;
   const state: Record<OracleApp, ModelApp> = Object.fromEntries(
     APPS.map((app) => [
       app,
       {
         live: 0,
+        blockedByEnv: false,
         inFlight: null,
-        inFlightStartedAt: 0,
         queued: null,
-        enqueuedAt: 0,
-        nextAttemptAt: 0,
         detFailures: 0,
+        exhaustedRev: null,
       },
     ])
   ) as Record<OracleApp, ModelApp>;
   const dispatches: Array<{ step: number; app: OracleApp; rev: number }> = [];
 
   for (const [stepIdx, step] of history.steps.entries()) {
-    const now = BASE_TIME + stepIdx * 1000;
+    now += step.kind === 'settle_timeouts' ? step.advanceMs : 1000;
+
     if (step.kind === 'stop') {
       stopped = true;
       continue;
@@ -147,79 +208,275 @@ export function model(history: History): ExpectedModel {
       stopped = false;
       continue;
     }
+    if (step.kind === 'env_stop') {
+      state[step.app].blockedByEnv = true;
+      continue;
+    }
+    if (step.kind === 'env_sync_resume') {
+      if (state[step.app].blockedByEnv) {
+        state[step.app].exhaustedRev = null;
+      }
+      state[step.app].blockedByEnv = false;
+      continue;
+    }
+    if (step.kind === 'live_advance') {
+      const a = state[step.app];
+      // H1: Advance strictly past live, inFlight, AND queued; clear queued unconditionally.
+      a.live = Math.max(a.live, a.inFlight?.rev ?? 0, a.queued?.rev ?? 0) + 1;
+      a.queued = null;
+      a.detFailures = 0;
+      a.exhaustedRev = null;
+      continue;
+    }
     if (step.kind === 'enqueue') {
       const a = state[step.app];
       if (step.rev <= 0) continue;
       if (a.live > 0 && step.rev <= a.live) continue;
-      if (a.inFlight !== null && step.rev <= a.inFlight) continue;
-      if (a.queued !== null && step.rev <= a.queued) continue;
+      if (a.inFlight !== null && step.rev <= a.inFlight.rev) continue;
+      if (a.exhaustedRev !== null && step.rev === a.exhaustedRev) continue;
+      if (a.queued !== null && step.rev <= a.queued.rev) continue;
       const hasBackoff =
-        a.detFailures > 0 && a.queued !== null && a.nextAttemptAt > now;
-      const resetBackoff = step.affecting === true || !hasBackoff;
-      a.queued = step.rev;
-      if (resetBackoff) {
-        a.enqueuedAt = now;
-        a.nextAttemptAt = now;
-        a.detFailures = 0;
+        a.detFailures > 0 && a.queued !== null && a.queued.nextAttemptAt > now;
+      const resetBackoff = step.affecting || !hasBackoff;
+      a.queued = {
+        rev: step.rev,
+        enqueuedAt: a.queued && !resetBackoff ? a.queued.enqueuedAt : now,
+        attempts: 0,
+        infraRetries: 0,
+        nextAttemptAt: a.queued && !resetBackoff ? a.queued.nextAttemptAt : now,
+      };
+      a.exhaustedRev = null;
+      if (step.affecting || !hasBackoff) {
+        if (a.queued && resetBackoff) a.detFailures = 0;
       }
       continue;
     }
     if (step.kind === 'claim') {
       if (stopped) continue;
       const inFlightApps = APPS.filter((app) => state[app].inFlight !== null);
-      if (inFlightApps.length >= MAX_CONCURRENT) continue;
+      if (inFlightApps.length >= ORACLE_CONSTANTS.maxConcurrent) continue;
       const nonP0InFlight = inFlightApps.filter(
         (app) => INDEPENDENT_PRIORITY[app] > 0
       ).length;
-      const nonP0Allowed = nonP0InFlight < MAX_CONCURRENT - RESERVED_P0_SLOTS;
-      const ready = APPS.filter(
-        (app) =>
-          state[app].inFlight === null &&
-          state[app].queued !== null &&
-          state[app].nextAttemptAt <= now &&
+      const nonP0Allowed =
+        nonP0InFlight <
+        ORACLE_CONSTANTS.maxConcurrent - ORACLE_CONSTANTS.reservedP0Slots;
+      const ready = APPS.filter((app) => {
+        const a = state[app];
+        return (
+          !a.blockedByEnv &&
+          a.inFlight === null &&
+          a.queued !== null &&
+          a.queued.attempts < ORACLE_CONSTANTS.maxRetries &&
+          a.queued.nextAttemptAt <= now &&
           (INDEPENDENT_PRIORITY[app] === 0 || nonP0Allowed)
-      ).sort(
+        );
+      }).sort(
         (a, b) =>
-          INDEPENDENT_PRIORITY[a] - INDEPENDENT_PRIORITY[b] ||
-          state[a].enqueuedAt - state[b].enqueuedAt ||
+          effPriority(a, state[a], now) - effPriority(b, state[b], now) ||
+          (state[a].queued?.enqueuedAt ?? 0) -
+            (state[b].queued?.enqueuedAt ?? 0) ||
           a.localeCompare(b)
       );
       const chosen = ready[0];
       if (!chosen) continue;
       const a = state[chosen];
-      const rev = a.queued!;
-      if (a.live > 0 && rev <= a.live) {
-        a.queued = null;
+      const q = a.queued!;
+      a.inFlight = {
+        rev: q.rev,
+        observedLive: a.live,
+        phase: step.confirm ? 'running' : 'dispatching',
+        attemptNum: q.attempts + 1,
+        infraRetries: q.infraRetries,
+        dispatchedAt: now,
+        confirmUntil: now + ORACLE_CONSTANTS.confirmWindowMs,
+        deadlineAt: now + ORACLE_CONSTANTS.inFlightDeadlineMs,
+      };
+      a.queued = null;
+      dispatches.push({ step: stepIdx, app: chosen, rev: q.rev });
+      continue;
+    }
+    if (step.kind === 'fail') {
+      const a = state[step.app];
+      const inf = a.inFlight;
+      if (!inf) continue;
+      if (step.mode === 'ambiguous') {
+        inf.phase = 'confirming';
+        inf.confirmUntil = inf.dispatchedAt + ORACLE_CONSTANTS.confirmWindowMs;
         continue;
       }
-      a.inFlight = rev;
-      a.inFlightStartedAt = now;
-      a.queued = null;
-      dispatches.push({ step: stepIdx, app: chosen, rev });
+      if (liveMovedSinceClaim(a)) {
+        a.inFlight = null;
+        continue;
+      }
+      if (a.queued !== null) {
+        a.inFlight = null;
+        continue;
+      }
+      const rateLimited = step.mode === 'rate_limited';
+      if (!rateLimited && inf.attemptNum >= ORACLE_CONSTANTS.maxRetries) {
+        a.inFlight = null;
+        a.queued = null;
+        a.exhaustedRev = inf.rev;
+        continue;
+      }
+      const delay = rateLimited
+        ? ORACLE_CONSTANTS.rateLimitDelayMs
+        : retryDelayMs(inf.attemptNum);
+      a.inFlight = null;
+      a.queued = {
+        rev: inf.rev,
+        enqueuedAt: inf.dispatchedAt,
+        attempts: rateLimited
+          ? Math.max(0, inf.attemptNum - 1)
+          : inf.attemptNum,
+        infraRetries: inf.infraRetries,
+        nextAttemptAt: now + delay,
+      };
+      continue;
+    }
+    if (step.kind === 'report') {
+      const a = state[step.app];
+      const inf = a.inFlight;
+      if (!inf) continue;
+      if (liveMovedSinceClaim(a)) {
+        a.inFlight = null;
+        continue;
+      }
+      a.inFlight = null;
+      if (step.outcome === 'succeeded') {
+        const alreadyLive = a.live === inf.rev;
+        if (alreadyLive) {
+          a.detFailures = 0;
+        } else {
+          a.detFailures += 1;
+          if (a.queued === null) {
+            a.queued = {
+              rev: inf.rev,
+              enqueuedAt: inf.dispatchedAt,
+              attempts: 0,
+              infraRetries: 0,
+              nextAttemptAt: now + detBackoffMs(a.detFailures),
+            };
+          }
+        }
+      } else if (step.outcome === 'cancelled') {
+        if (a.queued === null && inf.attemptNum < ORACLE_CONSTANTS.maxRetries) {
+          a.queued = {
+            rev: inf.rev,
+            enqueuedAt: inf.dispatchedAt,
+            attempts: inf.attemptNum,
+            infraRetries: inf.infraRetries,
+            nextAttemptAt: now + retryDelayMs(inf.attemptNum),
+          };
+          a.exhaustedRev = null;
+        } else if (a.queued === null) {
+          a.exhaustedRev = inf.rev;
+        }
+      } else if (step.outcome === 'infra_failed') {
+        const nextInfra = inf.infraRetries + 1;
+        if (
+          a.queued === null &&
+          nextInfra <= ORACLE_CONSTANTS.maxInfraRetries
+        ) {
+          a.queued = {
+            rev: inf.rev,
+            enqueuedAt: inf.dispatchedAt,
+            attempts: 0,
+            infraRetries: nextInfra,
+            nextAttemptAt: now + ORACLE_CONSTANTS.infraRetryDelayMs,
+          };
+          a.exhaustedRev = null;
+        } else if (a.queued === null) {
+          a.exhaustedRev = inf.rev;
+        }
+      } else {
+        a.detFailures += 1;
+        if (a.queued === null) {
+          a.queued = {
+            rev: inf.rev,
+            enqueuedAt: inf.dispatchedAt,
+            attempts: 0,
+            infraRetries: 0,
+            nextAttemptAt: now + detBackoffMs(a.detFailures),
+          };
+        }
+      }
       continue;
     }
     if (step.kind === 'complete') {
       const a = state[step.app];
-      if (a.inFlight === null) continue;
-      const rev = a.inFlight;
-      a.inFlight = null;
+      const inf = a.inFlight;
+      if (!inf) continue;
       if (step.outcome === 'succeeded') {
-        a.live = rev;
+        const liveChanged = inf.rev !== a.live;
+        a.live = inf.rev;
+        a.inFlight = null;
         a.detFailures = 0;
-        if (a.queued === rev) a.queued = null;
+        a.exhaustedRev = null;
+        if (liveChanged || a.queued?.rev === inf.rev) a.queued = null;
       } else {
+        if (liveMovedSinceClaim(a)) {
+          a.inFlight = null;
+          continue;
+        }
         a.detFailures += 1;
-        const delay = Math.min(
-          DET_BACKOFF_MAX_MS,
-          DET_BACKOFF_BASE_MS * 2 ** (a.detFailures - 1)
-        );
+        a.inFlight = null;
         if (a.queued === null) {
-          a.queued = rev;
-          a.enqueuedAt = a.inFlightStartedAt;
-          a.nextAttemptAt = now + delay;
+          a.queued = {
+            rev: inf.rev,
+            enqueuedAt: inf.dispatchedAt,
+            attempts: 0,
+            infraRetries: 0,
+            nextAttemptAt: now + detBackoffMs(a.detFailures),
+          };
         }
       }
       continue;
+    }
+    if (step.kind === 'settle_timeouts') {
+      for (const app of APPS) {
+        const a = state[app];
+        const inf = a.inFlight;
+        if (!inf) continue;
+        if (
+          (inf.phase === 'dispatching' && now > inf.dispatchedAt) ||
+          inf.phase === 'confirming'
+        ) {
+          if (now >= inf.confirmUntil) {
+            if (liveMovedSinceClaim(a)) {
+              a.inFlight = null;
+              continue;
+            }
+            const requeue =
+              a.queued === null && inf.attemptNum < ORACLE_CONSTANTS.maxRetries;
+            a.inFlight = null;
+            if (requeue) {
+              a.queued = {
+                rev: inf.rev,
+                enqueuedAt: inf.dispatchedAt,
+                attempts: inf.attemptNum,
+                infraRetries: inf.infraRetries,
+                nextAttemptAt: now,
+              };
+              a.exhaustedRev = null;
+            } else if (a.queued === null) {
+              a.exhaustedRev = inf.rev;
+            }
+          } else if (inf.phase === 'dispatching') {
+            inf.phase = 'confirming';
+          }
+          continue;
+        }
+        if (now >= inf.deadlineAt) {
+          if (liveMovedSinceClaim(a)) {
+            a.inFlight = null;
+            continue;
+          }
+          a.inFlight = null;
+          if (a.queued === null) a.exhaustedRev = inf.rev;
+        }
+      }
     }
   }
 
@@ -230,181 +487,13 @@ export function model(history: History): ExpectedModel {
         app,
         {
           live: state[app].live,
-          inFlight: state[app].inFlight,
-          queued: state[app].queued,
+          inFlight: state[app].inFlight?.rev ?? null,
+          queued: state[app].queued?.rev ?? null,
+          blockedByEnv: state[app].blockedByEnv,
         },
       ])
     ) as ExpectedModel['finalApps'],
   };
-}
-
-export function driver(
-  history: History,
-  observe: (checkpoint: string, value: unknown) => void
-) {
-  const store = new MemoryMainFollowStore();
-  const activeDispatch = new Map<OracleApp, { id: string; rev: number }>();
-  const lastCompleted = new Map<OracleApp, { id: string; rev: number }>();
-
-  const call = (op: MainFollowOperation, now: number) =>
-    runMainFollowOperation(store, (w) => w(), op, now);
-
-  const snapshot = (now: number) => {
-    const res = call({ op: 'status' }, now);
-    if (!res.ok) throw new Error(res.code);
-    return res.value as { meta: { stopped: boolean }; apps: AppQueueState[] };
-  };
-
-  for (const [stepIdx, step] of history.steps.entries()) {
-    const now = BASE_TIME + stepIdx * 1000;
-    const before = snapshot(now);
-    const byApp = new Map(before.apps.map((e) => [e.app, e]));
-
-    if (step.kind === 'stop') {
-      call({ op: 'stop', actor: 'oracle', reason: 'stop' }, now);
-    } else if (step.kind === 'resume') {
-      call({ op: 'resume' }, now);
-    } else if (step.kind === 'enqueue') {
-      const entry = byApp.get(step.app);
-      const liveRev = shaToRev(entry?.liveSha ?? null);
-      const inFlightRev = shaToRev(entry?.inFlight?.sha ?? null);
-      const queuedRev = shaToRev(entry?.queued?.sha ?? null);
-      const rev = step.rev;
-      call(
-        {
-          op: 'enqueue',
-          sha: revToSha(rev),
-          items: [
-            {
-              app: step.app,
-              affectedSinceLastFailure: step.affecting === true,
-              ancestry: {
-                vsLive: compareRevs(liveRev, rev),
-                vsInFlight: compareRevs(inFlightRev, rev),
-                vsQueued: compareRevs(queuedRev, rev),
-              },
-            },
-          ],
-        },
-        now
-      );
-    } else if (step.kind === 'claim') {
-      const readyBefore = before.apps
-        .filter(
-          (a) =>
-            a.inFlight === null &&
-            a.queued !== null &&
-            a.queued.nextAttemptAt <= now
-        )
-        .map((a) => ({ app: a.app as OracleApp, priority: a.priority }));
-      const claimedRes = call({ op: 'claim', maxCount: 1 }, now);
-      if (claimedRes.ok) {
-        const val = claimedRes.value as {
-          decision: string;
-          claimed: Array<{ app: OracleApp; sha: string; dispatchId: string }>;
-        };
-        const first = val.claimed[0];
-        if (val.decision === 'claimed' && first) {
-          call(
-            {
-              op: 'confirm',
-              app: first.app,
-              dispatchId: first.dispatchId,
-              runId: 1000 + stepIdx,
-            },
-            now
-          );
-          const rev = shaToRev(first.sha);
-          activeDispatch.set(first.app, { id: first.dispatchId, rev });
-          observe('dispatch', {
-            step: stepIdx,
-            app: first.app,
-            rev,
-            liveBefore: shaToRev(byApp.get(first.app)?.liveSha ?? null),
-            inFlightAppsBefore: before.apps
-              .filter((a) => a.inFlight !== null)
-              .map((a) => a.app as OracleApp),
-            readyBefore,
-            stoppedBefore: before.meta.stopped,
-          } satisfies DispatchEvent);
-        }
-      }
-    } else if (step.kind === 'complete') {
-      const active = activeDispatch.get(step.app);
-      if (active) {
-        // N2: Authoritative <app>:production completion sets liveSha; failed triggers N6 backoff.
-        const res = call(
-          {
-            op: 'notifyEnvEvent',
-            app: step.app,
-            kind: 'completed',
-            sha: revToSha(active.rev),
-            outcome: step.outcome,
-          },
-          now
-        );
-        const applied =
-          res.ok && Boolean((res.value as { applied?: boolean }).applied);
-        if (applied) {
-          activeDispatch.delete(step.app);
-          lastCompleted.set(step.app, active);
-        }
-        observe('complete', {
-          step: stepIdx,
-          app: step.app,
-          rev: active.rev,
-          outcome: step.outcome,
-          applied,
-        } satisfies CompletionEvent);
-      }
-    } else if (step.kind === 'duplicate_complete') {
-      const prev = lastCompleted.get(step.app);
-      if (prev) {
-        const res = call(
-          {
-            op: 'report',
-            app: step.app,
-            dispatchId: prev.id,
-            outcome: step.outcome,
-            runId: 1000 + stepIdx,
-            reason: null,
-          },
-          now
-        );
-        const applied =
-          res.ok && Boolean((res.value as { applied?: boolean }).applied);
-        observe('complete', {
-          step: stepIdx,
-          app: step.app,
-          rev: prev.rev,
-          outcome: step.outcome,
-          applied,
-        } satisfies CompletionEvent);
-      }
-    }
-
-    const after = snapshot(now);
-    const afterByApp = new Map(after.apps.map((e) => [e.app, e]));
-    observe('snapshot', {
-      step: stepIdx,
-      stopped: after.meta.stopped,
-      apps: Object.fromEntries(
-        APPS.map((app) => {
-          const entry = afterByApp.get(app);
-          return [
-            app,
-            {
-              liveRev: shaToRev(entry?.liveSha ?? null),
-              inFlightRev: entry?.inFlight
-                ? shaToRev(entry.inFlight.sha)
-                : null,
-              queuedRev: entry?.queued ? shaToRev(entry.queued.sha) : null,
-            },
-          ];
-        })
-      ) as SnapshotObs['apps'],
-    } satisfies SnapshotObs);
-  }
 }
 
 export function check(
@@ -429,6 +518,12 @@ export function check(
         `dispatched ${d.app} rev ${d.rev} while stopped`,
         'stop fence halts dispatches'
       );
+    if (d.blockedByEnvBefore)
+      return violation(
+        'dispatch',
+        `dispatched ${d.app} rev ${d.rev} while blockedByEnv`,
+        'blocked environment halts dispatches'
+      );
     if (d.rev <= 0 || (d.liveBefore > 0 && d.rev <= d.liveBefore))
       return violation(
         'dispatch',
@@ -441,19 +536,18 @@ export function check(
         `dispatched ${d.app} while already in flight`,
         'at most one in flight per app'
       );
-    if (d.inFlightAppsBefore.length >= MAX_CONCURRENT)
+    if (d.inFlightAppsBefore.length >= ORACLE_CONSTANTS.maxConcurrent)
       return violation(
         'dispatch',
-        `dispatched ${d.app} above cap ${MAX_CONCURRENT}`,
+        `dispatched ${d.app} above cap ${ORACLE_CONSTANTS.maxConcurrent}`,
         'bounded global concurrency'
       );
-    const minPrio = Math.min(
-      ...d.readyBefore.map((r) => INDEPENDENT_PRIORITY[r.app])
-    );
-    if (INDEPENDENT_PRIORITY[d.app] > minPrio)
+    const chosenEntry = d.readyBefore.find((r) => r.app === d.app);
+    const minPrio = Math.min(...d.readyBefore.map((r) => r.effectivePriority));
+    if (chosenEntry && chosenEntry.effectivePriority > minPrio)
       return violation(
         'dispatch',
-        `dispatched P${INDEPENDENT_PRIORITY[d.app]} ${d.app} ahead of ready P${minPrio}`,
+        `dispatched P${chosenEntry.effectivePriority} ${d.app} ahead of ready P${minPrio}`,
         'priority P0 > P1 > P2'
       );
   }
@@ -462,13 +556,28 @@ export function check(
     const prev = snapshots[i - 1]!;
     const curr = snapshots[i]!;
     for (const app of APPS) {
-      const p = prev.apps[app].inFlightRev;
-      const c = curr.apps[app].inFlightRev;
-      if (p !== null && c !== null && p !== c)
+      const p = prev.apps[app];
+      const c = curr.apps[app];
+      if (
+        p.inFlightRev !== null &&
+        c.inFlightRev !== null &&
+        p.inFlightRev !== c.inFlightRev
+      )
         return violation(
           'snapshot',
-          `${app} inFlight changed directly from ${p} to ${c}`,
+          `${app} inFlight changed directly from ${p.inFlightRev} to ${c.inFlightRev}`,
           'no preemption'
+        );
+      if (
+        c.queuedRev !== null &&
+        c.queuedRev !== p.queuedRev &&
+        c.liveRev > 0 &&
+        c.queuedRev <= c.liveRev
+      )
+        return violation(
+          'snapshot',
+          `${app} newly queued rev ${c.queuedRev} <= live ${c.liveRev}`,
+          'never requeue older than live'
         );
     }
   }
@@ -509,7 +618,8 @@ export function check(
       if (
         obs.liveRev !== exp.live ||
         obs.inFlightRev !== exp.inFlight ||
-        obs.queuedRev !== exp.queued
+        obs.queuedRev !== exp.queued ||
+        obs.blockedByEnv !== exp.blockedByEnv
       )
         return violation(
           'snapshot',
@@ -521,60 +631,4 @@ export function check(
   }
 
   return pass;
-}
-
-export function reached(
-  history: History,
-  trace: ReadonlyArray<Observation>
-): Set<string> {
-  const states = new Set<string>();
-  const dispatches = trace
-    .filter((o) => o.checkpoint === 'dispatch')
-    .map((o) => o.value as DispatchEvent);
-  const completions = trace
-    .filter((o) => o.checkpoint === 'complete')
-    .map((o) => o.value as CompletionEvent);
-  const snapshots = trace
-    .filter((o) => o.checkpoint === 'snapshot')
-    .map((o) => o.value as SnapshotObs);
-
-  for (const [idx, step] of history.steps.entries()) {
-    const prev = idx > 0 ? snapshots[idx - 1] : undefined;
-    const curr = snapshots[idx];
-    if (step.kind === 'enqueue' && prev && curr) {
-      const p = prev.apps[step.app];
-      const c = curr.apps[step.app];
-      if (
-        p.queuedRev !== null &&
-        c.queuedRev !== null &&
-        c.queuedRev > p.queuedRev
-      )
-        states.add('newest superseded queued');
-      if (
-        p.inFlightRev !== null &&
-        c.inFlightRev === p.inFlightRev &&
-        c.queuedRev !== null
-      )
-        states.add('queued behind in-flight without preemption');
-      if (p.liveRev > 0 && step.rev <= p.liveRev && c.queuedRev === p.queuedRev)
-        states.add('rejected older than live');
-      if (p.queuedRev === step.rev) states.add('duplicate enqueue ignored');
-      if (prev.stopped && c.queuedRev === step.rev && step.rev > 0)
-        states.add('enqueued while stopped without dropping');
-    }
-    if (step.kind === 'duplicate_complete') {
-      const ev = completions.find((c) => c.step === idx);
-      if (ev && !ev.applied) states.add('duplicate completion ignored');
-    }
-    if (step.kind === 'stop') states.add('stop fence activated');
-  }
-  if (
-    dispatches.some(
-      (d) =>
-        INDEPENDENT_PRIORITY[d.app] === 0 &&
-        d.readyBefore.some((r) => INDEPENDENT_PRIORITY[r.app] > 0)
-    )
-  )
-    states.add('P0 dispatched ahead of lower priority');
-  return states;
 }

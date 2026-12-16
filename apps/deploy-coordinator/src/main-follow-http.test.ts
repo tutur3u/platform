@@ -38,7 +38,10 @@ function makeEnv(): RouterEnv {
     now: () => T0,
     call: async (name, _context, operation) => {
       if (operation.op === 'stop') stoppedCascadeTargets.push(name);
-      return { ok: true, value: { stopped: false, lanes: [] } };
+      return {
+        ok: true,
+        value: { meta: { stopped: false }, current: null, lanes: [] },
+      };
     },
     ciCall: async () => {
       throw new Error('unused');
@@ -79,7 +82,7 @@ const req = (
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     }),
     makeEnv(),
-    path.replace(/^\//, '').split('/').filter(Boolean)
+    (path.split('?')[0] ?? '').replace(/^\//, '').split('/').filter(Boolean)
   );
 
 beforeAll(async () => {
@@ -129,6 +132,16 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
     });
     expect(authed.status).toBe(503);
     expect(await authed.json()).toMatchObject({ error: 'MAIN_FOLLOW_OFF' });
+
+    // /live/:app also authenticates BEFORE kill switch and returns 503 MAIN_FOLLOW_OFF when off.
+    const unauthLive = await req('/live/calendar', { method: 'GET' });
+    expect(unauthLive.status).toBe(401);
+    const offLive = await req('/live/calendar', {
+      method: 'GET',
+      token: await driverToken(),
+    });
+    expect(offLive.status).toBe(503);
+    expect(await offLive.json()).toMatchObject({ error: 'MAIN_FOLLOW_OFF' });
   });
 
   it('LOW 1: binds OIDC strictly to dedicated audience, workflow_run/dispatch, refs/heads/main, main-follow-driver.yaml, repo_id and owner_id', async () => {
@@ -195,13 +208,21 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
         items: [
           {
             app: 'calendar',
-            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
           },
         ],
       },
     });
     expect(enq.status).toBe(200);
-    expect(alarmAt).not.toBeNull();
+    // M2: Queued with inFlight === null arms zero DO alarms.
+    expect(alarmAt).toBeNull();
 
     // Job 2 in release-tagger environment claims dispatch with nonce.
     const claimedRes = await req('/claim', {
@@ -222,6 +243,7 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
       }>;
     };
     expect(claimed.decision).toBe('claimed');
+    expect(alarmAt).not.toBeNull();
     expect(claimed.claimed[0]).toMatchObject({
       app: 'calendar',
       sha: SHA2,
@@ -326,7 +348,14 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
         items: [
           {
             app: 'calendar',
-            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
           },
         ],
       },
@@ -337,5 +366,129 @@ describe('main-follow HTTP API (PULL model auth, kill switch, and stop fence)', 
     });
     expect(busyState.status).toBe(200);
     expect(await busyState.json()).toMatchObject({ hasDueWork: true });
+
+    // HIGH-2: GET /state?hydrate=true reconciles blockedByEnv from <app>:production snapshot meta.stopped!
+    runMainFollowOperation(
+      store,
+      (w) => w(),
+      { op: 'notifyEnvEvent', app: 'calendar', kind: 'env_stopped' },
+      T0
+    );
+    const hydrated = await req('/state?hydrate=true', {
+      method: 'GET',
+      token: await driverToken(),
+    });
+    expect(hydrated.status).toBe(200);
+    const hydratedBody = (await hydrated.json()) as {
+      apps: Array<{ app: string; blockedByEnv: boolean }>;
+    };
+    expect(
+      hydratedBody.apps.find((a) => a.app === 'calendar')?.blockedByEnv
+    ).toBe(false);
+  });
+
+  it('H2 + M1 HTTP: rejects missing expected*Sha on /enqueue, excludes snapshot-failed apps from /claim, and re-hydrates /verify-stop', async () => {
+    const missingBasis = await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: {
+        sha: SHA1,
+        items: [
+          {
+            app: 'calendar',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+    });
+    expect(missingBasis.status).toBe(400);
+
+    // Enqueue with explicit basis SHAs succeeds
+    const okEnq = await req('/enqueue', {
+      method: 'POST',
+      token: await driverToken(),
+      body: {
+        sha: SHA1,
+        items: [
+          {
+            app: 'tasks',
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+    });
+    expect(okEnq.status).toBe(200);
+
+    // When <app>:production snapshot fails transiently, POST /claim MUST exclude that app!
+    const failEnv: RouterEnv = {
+      ...makeEnv(),
+      call: async () => ({
+        ok: false,
+        code: 'BUDGET_EXHAUSTED',
+        message: 'snapshot failed',
+      }),
+    };
+    const tagTok = await driverToken({ environment: 'release-tagger' });
+    const claimOnErr = await handleMainFollow(
+      new Request('https://coordinator.test/v1/main-follow/claim', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tagTok}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ maxCount: 1 }),
+      }),
+      failEnv,
+      ['claim']
+    );
+    expect(claimOnErr.status).toBe(200);
+    const claimErrBody = (await claimOnErr.json()) as { claimed: unknown[] };
+    expect(claimErrBody.claimed).toHaveLength(0);
+
+    // Claim when healthy, then verify-stop refuses if <app>:production snapshot reports stopped!
+    const claimed = await req('/claim', {
+      method: 'POST',
+      token: tagTok,
+      body: { maxCount: 1 },
+    });
+    const claimBody = (await claimed.json()) as {
+      claimed: Array<{ dispatchId: string; stopRevision: number }>;
+    };
+    expect(claimBody.claimed).toHaveLength(1);
+    const stoppedEnv: RouterEnv = {
+      ...makeEnv(),
+      call: async () => ({
+        ok: true,
+        value: { meta: { stopped: true }, lanes: [] },
+      }),
+    };
+    const verifyRes = await handleMainFollow(
+      new Request('https://coordinator.test/v1/main-follow/verify-stop', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${tagTok}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          app: 'tasks',
+          dispatchId: claimBody.claimed[0]!.dispatchId,
+          stopRevision: claimBody.claimed[0]!.stopRevision,
+        }),
+      }),
+      stoppedEnv,
+      ['verify-stop']
+    );
+    expect(verifyRes.status).toBe(200);
+    expect(await verifyRes.json()).toMatchObject({
+      allowed: false,
+      reason: 'ENV_STOPPED',
+    });
   });
 });

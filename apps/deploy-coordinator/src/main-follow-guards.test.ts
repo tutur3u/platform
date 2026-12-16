@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { runMainFollowOperation } from './main-follow-core';
-import { MemoryMainFollowStore } from './main-follow-store';
+import { MemoryMainFollowStore, SqlMainFollowStore } from './main-follow-store';
 import type { AppQueueState, MainFollowOperation } from './main-follow-types';
+import { nodeSql } from './test-support';
 
 const T0 = Date.UTC(2026, 11, 16, 12, 0, 0);
 const sha = (n: number) => n.toString(16).padStart(40, '0');
 
-function harness(store: MemoryMainFollowStore) {
+function harness(store: MemoryMainFollowStore | SqlMainFollowStore) {
   const transact = <T>(work: () => T) => work();
   const call = (op: MainFollowOperation, now = T0) => {
     const res = runMainFollowOperation(store, transact, op, now);
@@ -266,5 +267,247 @@ describe('main-follow production safety guards (liveSha authority, backoff, bloc
       const t = st.apps.find((a: AppQueueState) => a.app === 'tasks');
       now = t.queued.nextAttemptAt + 1;
     }
+  });
+
+  // HIGH-1 reproducer (all 6 store x outcome combinations + fail retry + confirm expiry):
+  for (const outcome of [
+    'succeeded',
+    'cancelled',
+    'infra_failed',
+    'failed',
+  ] as const) {
+    for (const [name, mk] of [
+      ['memory', () => new MemoryMainFollowStore()],
+      ['sqlite', () => new SqlMainFollowStore(nodeSql())],
+    ] as const) {
+      it(`HIGH-1 [${name}] report(${outcome}) NEVER re-queues SHA older than live after live advanced mid-flight`, () => {
+        const L = sha(1);
+        const X = sha(5);
+        const Y = sha(9);
+        const { call } = harness(mk());
+        call({ op: 'syncLive', app: 'calendar', liveSha: L }, T0);
+        call(
+          {
+            op: 'enqueue',
+            sha: X,
+            items: [
+              {
+                app: 'calendar',
+                ancestry: {
+                  vsLive: 'ahead',
+                  vsInFlight: 'none',
+                  vsQueued: 'none',
+                  expectedLiveSha: L,
+                  expectedInFlightSha: null,
+                  expectedQueuedSha: null,
+                },
+              },
+            ],
+          },
+          T0 + 1
+        );
+        const c1 = call({ op: 'claim', maxCount: 1 }, T0 + 2);
+        const id = c1.claimed[0].dispatchId;
+        call(
+          { op: 'confirm', app: 'calendar', dispatchId: id, runId: 100 },
+          T0 + 3
+        );
+        // External deploy of newer Y completes while X is in flight.
+        call(
+          {
+            op: 'notifyEnvEvent',
+            app: 'calendar',
+            kind: 'completed',
+            sha: Y,
+            outcome: 'succeeded',
+          },
+          T0 + 4
+        );
+        // X's superseded/cancelled/failed run reports back.
+        call(
+          {
+            op: 'report',
+            app: 'calendar',
+            dispatchId: id,
+            outcome,
+            runId: 100,
+            reason: null,
+          },
+          T0 + 5
+        );
+        const st = call({ op: 'state' }, T0 + 6);
+        const app = st.apps.find((a: AppQueueState) => a.app === 'calendar');
+        expect(app.liveSha).toBe(Y);
+        expect(app.queued).toBeNull();
+        expect(app.inFlight).toBeNull();
+        // Even after backoff, X is NEVER handed out again.
+        const later = T0 + 7 * 60 * 60_000;
+        expect(call({ op: 'claim', maxCount: 1 }, later).claimed).toHaveLength(
+          0
+        );
+      });
+    }
+  }
+
+  it('HIGH-1: rejects enqueue whose ancestry basis SHAs no longer match current state', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call({ op: 'syncLive', app: 'calendar', liveSha: sha(9) }, T0);
+    const res = call(
+      {
+        op: 'enqueue',
+        sha: sha(5),
+        items: [
+          {
+            app: 'calendar',
+            ancestry: {
+              vsLive: 'ahead',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: sha(1), // stale basis!
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+      T0 + 1
+    );
+    expect(res.changed).toBe(0);
+    expect(res.results[0].action).toBe('ignored_stale_ancestry_basis');
+  });
+
+  it('HIGH-2: syncLive reconciles blockedByEnv from envStopped and surfaces ENV_STOPPED blocker alert', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call({ op: 'syncLive', app: 'calendar', liveSha: sha(1) }, T0);
+    call(
+      { op: 'notifyEnvEvent', app: 'calendar', kind: 'env_stopped' },
+      T0 + 1
+    );
+    const stoppedStatus = call({ op: 'status' }, T0 + 2);
+    expect(stoppedStatus.blockerAlerts).toContainEqual(
+      expect.objectContaining({ code: 'ENV_STOPPED', app: 'calendar' })
+    );
+    // Hydrate/sync observes production DO is no longer stopped -> clears blockedByEnv!
+    call(
+      { op: 'syncLive', app: 'calendar', liveSha: sha(2), envStopped: false },
+      T0 + 3
+    );
+    const cleared = call({ op: 'status' }, T0 + 4);
+    const cal = cleared.apps.find((a: AppQueueState) => a.app === 'calendar');
+    expect(cal.blockedByEnv).toBe(false);
+    expect(
+      cleared.blockerAlerts.filter(
+        (b: { code: string; app?: string }) =>
+          b.code === 'ENV_STOPPED' && b.app === 'calendar'
+      )
+    ).toHaveLength(0);
+  });
+
+  it('MED-3 + LOW-7: dirty app with nothing queued counts as due work, and /state settles expired confirm timers', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call(
+      {
+        op: 'enqueue',
+        sha: sha(1),
+        items: [
+          {
+            app: 'tasks',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+      T0
+    );
+    const c = call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+    call(
+      { op: 'confirm', app: 'tasks', dispatchId: c.dispatchId, runId: 505 },
+      T0 + 2
+    );
+    // Expire the 95m in-flight deadline -> /state settles it to dirty=true, queued=null, inFlight=null, exhaustedSha=sha(1)
+    const afterDeadline = T0 + 96 * 60_000;
+    const st = call({ op: 'state' }, afterDeadline);
+    const t = st.apps.find((a: AppQueueState) => a.app === 'tasks');
+    expect(t.inFlight).toBeNull();
+    expect(t.dirty).toBe(true);
+    expect(t.queued).toBeNull();
+    expect(t.exhaustedSha).toBe(sha(1));
+    // H3: Exhausted SHA does NOT wake the cron in an infinite loop.
+    expect(st.hasDueWork).toBe(false);
+    expect(c.app).toBe('tasks');
+
+    // MED-3: An unexhausted dirty app with queued=null (e.g. wantedSha=sha(3) after syncLive(sha(2)) cleared queued) STILL reports hasDueWork=true!
+    call(
+      {
+        op: 'enqueue',
+        sha: sha(3),
+        items: [
+          {
+            app: 'calendar',
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+      afterDeadline + 1
+    );
+    call(
+      { op: 'syncLive', app: 'calendar', liveSha: sha(2) },
+      afterDeadline + 2
+    );
+    const st2 = call({ op: 'state' }, afterDeadline + 3);
+    const cal = st2.apps.find((a: AppQueueState) => a.app === 'calendar');
+    expect(cal.dirty).toBe(true);
+    expect(cal.queued).toBeNull();
+    expect(cal.exhaustedSha).toBeNull();
+    expect(st2.hasDueWork).toBe(true);
+  });
+
+  it('treats failed run report as succeeded without backoff when liveSha already equals dispatched SHA', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call(
+      {
+        op: 'enqueue',
+        sha: sha(1),
+        items: [
+          {
+            app: 'tools',
+            ancestry: { vsLive: 'none', vsInFlight: 'none', vsQueued: 'none' },
+          },
+        ],
+      },
+      T0
+    );
+    const c = call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+    call(
+      { op: 'confirm', app: 'tools', dispatchId: c.dispatchId, runId: 601 },
+      T0 + 2
+    );
+    // Live production snapshot already reflects sha(1) (e.g. tools published, then an unrelated summary job failed).
+    call({ op: 'syncLive', app: 'tools', liveSha: sha(1) }, T0 + 5000);
+    call(
+      {
+        op: 'report',
+        app: 'tools',
+        dispatchId: c.dispatchId,
+        outcome: 'failed',
+        runId: 601,
+        reason: 'RUN_FAILURE',
+      },
+      T0 + 6000
+    );
+    const st = call({ op: 'status' }, T0 + 7000);
+    const tools = st.apps.find((a: AppQueueState) => a.app === 'tools');
+    expect(tools.inFlight).toBeNull();
+    expect(tools.queued).toBeNull();
+    expect(tools.dirty).toBe(false);
+    expect(tools.deterministicFailureCount).toBe(0);
+    expect(tools.lastOutcome?.outcome).toBe('succeeded');
+    expect(tools.lastOutcome?.reason).toBeNull();
   });
 });

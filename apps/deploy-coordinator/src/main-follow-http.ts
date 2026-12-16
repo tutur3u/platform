@@ -39,7 +39,15 @@ const ANCESTRY = new Set<AncestryRelation>([
   'behind',
   'diverged',
   'none',
+  'unknown',
 ]);
+
+function parseBasisSha(value: unknown, field: string): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string' || !/^[0-9a-f]{40}$/u.test(value))
+    throw new v.InvalidInput(`Invalid or missing ${field}`);
+  return value;
+}
 
 let exhaustedDay: string | null = null;
 
@@ -112,12 +120,12 @@ async function authenticate(
   return { kind: 'oidc', actor: `github:${verified.claims.actor}` };
 }
 
-// N2 + H2: Reads authoritative currentSha from <app>:production DO snapshot
-// (exempt read, 0 budget) and syncs into main-follow:main only if changed.
-async function readProductionCurrentSha(
+// N2 + H2 + HIGH-2: Reads authoritative currentSha AND meta.stopped from
+// <app>:production DO snapshot (exempt read, 0 budget).
+async function readProductionEnvState(
   env: RouterEnv,
   app: string
-): Promise<string | null> {
+): Promise<{ currentSha: string | null; envStopped: boolean } | null> {
   const target = findMainFollowTarget(app);
   if (!target) return null;
   try {
@@ -130,26 +138,34 @@ async function readProductionCurrentSha(
     const snap = res.value as EnvironmentSnapshot;
     const defaultLane = snap?.lanes?.find((l) => l.lane === 'default');
     const sha = defaultLane?.current?.sha;
-    return typeof sha === 'string' && /^[0-9a-f]{40}$/u.test(sha) ? sha : null;
+    const currentSha =
+      typeof sha === 'string' && /^[0-9a-f]{40}$/u.test(sha) ? sha : null;
+    const envStopped = Boolean(snap?.meta?.stopped);
+    return { currentSha, envStopped };
   } catch {
     return null;
   }
 }
 
-async function hydrateAllLiveShas(env: RouterEnv) {
-  if (!env.mainFollowCall) return;
+async function hydrateAllEnvStates(env: RouterEnv): Promise<string[]> {
+  if (!env.mainFollowCall) return [];
+  const unavailableApps: string[] = [];
   await Promise.all(
     autoDispatchTargets().map(async (target) => {
-      const liveSha = await readProductionCurrentSha(env, target.app);
-      if (liveSha) {
+      const envState = await readProductionEnvState(env, target.app);
+      if (envState) {
         await env.mainFollowCall!({
           op: 'syncLive',
           app: target.app,
-          liveSha,
+          liveSha: envState.currentSha,
+          envStopped: envState.envStopped,
         });
+      } else {
+        unavailableApps.push(target.app);
       }
     })
   );
+  return unavailableApps;
 }
 
 async function syncAlarm(env: RouterEnv) {
@@ -197,8 +213,13 @@ export async function handleMainFollow(
       if (!env.mainFollowEnabled) return error(503, 'MAIN_FOLLOW_OFF');
       const app = rest[1] ?? '';
       if (!findMainFollowTarget(app)) return NOT_FOUND();
-      const currentSha = await readProductionCurrentSha(env, app);
-      return json({ app, currentSha });
+      const envState = await readProductionEnvState(env, app);
+      if (!envState) return error(503, 'ENV_SNAPSHOT_UNAVAILABLE');
+      return json({
+        app,
+        currentSha: envState.currentSha,
+        envStopped: envState.envStopped,
+      });
     }
 
     // Driver + Tagger routes — auth ALWAYS checked BEFORE kill switch!
@@ -230,7 +251,7 @@ export async function handleMainFollow(
       if (route === 'state') {
         const url = new URL(request.url);
         if (url.searchParams.get('hydrate') === 'true') {
-          await hydrateAllLiveShas(env);
+          await hydrateAllEnvStates(env);
         }
         return invokeOp(env, { op: 'state' });
       }
@@ -264,6 +285,18 @@ export async function handleMainFollow(
               vsLive: parseRelation(anc.vsLive, 'ancestry.vsLive'),
               vsInFlight: parseRelation(anc.vsInFlight, 'ancestry.vsInFlight'),
               vsQueued: parseRelation(anc.vsQueued, 'ancestry.vsQueued'),
+              expectedLiveSha: parseBasisSha(
+                anc.expectedLiveSha,
+                'ancestry.expectedLiveSha'
+              ),
+              expectedInFlightSha: parseBasisSha(
+                anc.expectedInFlightSha,
+                'ancestry.expectedInFlightSha'
+              ),
+              expectedQueuedSha: parseBasisSha(
+                anc.expectedQueuedSha,
+                'ancestry.expectedQueuedSha'
+              ),
             },
           };
         });
@@ -286,31 +319,25 @@ export async function handleMainFollow(
                   throw new v.InvalidInput('Invalid maxCount');
                 })();
         if (!env.mainFollowCall) return error(503, 'MAIN_FOLLOW_UNCONFIGURED');
-        const result = await env.mainFollowCall({ op: 'claim', maxCount });
+        // HIGH-2: Refresh blockedByEnv & liveSha before claiming and exclude any
+        // app whose <app>:production snapshot failed to load (fail closed).
+        const unavailableApps = await hydrateAllEnvStates(env);
+        const result = await env.mainFollowCall({
+          op: 'claim',
+          maxCount,
+          excludeApps: unavailableApps,
+        });
         if (!result.ok) {
           if (result.code === 'BUDGET_EXHAUSTED')
             exhaustedDay = utcDay(env.now());
           return error(STATUS[result.code], result.code, result.message);
         }
-        // H2 + N2: Hydrate freshest authoritative <app>:production currentSha
-        // on the <=2 claimed apps so Job 2 has exact observedCurrentSha.
         const val = result.value as {
           decision: string;
           stopRevision: number;
           claimed: ClaimedDispatch[];
         };
         if (val.claimed.length > 0) {
-          for (const item of val.claimed) {
-            const liveSha = await readProductionCurrentSha(env, item.app);
-            if (liveSha) {
-              item.observedCurrentSha = liveSha;
-              await env.mainFollowCall({
-                op: 'syncLive',
-                app: item.app,
-                liveSha,
-              });
-            }
-          }
           await syncAlarm(env);
         }
         return json(val);
@@ -327,6 +354,23 @@ export async function handleMainFollow(
           stopRevision < 0
         )
           throw new v.InvalidInput('Invalid stopRevision');
+        if (!env.mainFollowCall) return error(503, 'MAIN_FOLLOW_UNCONFIGURED');
+        // H2: Re-read authoritative <app>:production snapshot before approving
+        // external write; fail closed if unavailable.
+        const envState = await readProductionEnvState(env, app);
+        if (!envState) {
+          return json({
+            allowed: false,
+            reason: 'ENV_SNAPSHOT_UNAVAILABLE',
+            stopRevision,
+          });
+        }
+        await env.mainFollowCall({
+          op: 'syncLive',
+          app,
+          liveSha: envState.currentSha,
+          envStopped: envState.envStopped,
+        });
         return invokeOp(env, {
           op: 'verifyStop',
           app,

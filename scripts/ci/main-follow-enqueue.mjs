@@ -129,11 +129,12 @@ export function checkExactShaGates({ sha, gh = defaultGh }) {
  */
 export async function findNewestGreenMainSha({
   targetSha,
+  explicitDispatch = false,
   gh = defaultGh,
   git = defaultGit(process.cwd()),
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
-  recheckAttempts = 3,
-  recheckDelayMs = 20_000,
+  recheckAttempts = 1,
+  recheckDelayMs = 60_000,
 } = {}) {
   const candidates = (() => {
     try {
@@ -150,7 +151,11 @@ export async function findNewestGreenMainSha({
       return SHA.test(targetSha ?? '') ? [targetSha] : [];
     }
   })();
-  if (SHA.test(targetSha ?? '') && !candidates.includes(targetSha)) {
+  if (
+    explicitDispatch &&
+    SHA.test(targetSha ?? '') &&
+    !candidates.includes(targetSha)
+  ) {
     candidates.unshift(targetSha);
   }
   const bounded = candidates.slice(0, LOOKBACK_LIMIT);
@@ -224,7 +229,9 @@ export function matchInFlightWorkflowRun(runs, { app, sha, dispatchedAt }) {
   );
 }
 
-function compareViaGitHub(base, head, gh) {
+// Compare errors return 'unknown' so transient API failures skip the item
+// instead of raising a spurious LIVE_DIVERGED blocker.
+export function compareViaGitHub(base, head, gh) {
   if (!base) return 'none';
   if (base === head) return 'identical';
   try {
@@ -233,7 +240,7 @@ function compareViaGitHub(base, head, gh) {
       `repos/${REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`,
     ]);
     if (!data || typeof data !== 'object' || 'message' in data)
-      return 'diverged';
+      return 'unknown';
     if (
       data.status === 'identical' &&
       data.ahead_by === 0 &&
@@ -255,9 +262,10 @@ function compareViaGitHub(base, head, gh) {
       data.merge_base_commit?.sha === head
     )
       return 'behind';
-    return 'diverged';
+    if (data.status === 'diverged') return 'diverged';
+    return 'unknown';
   } catch {
-    return 'diverged';
+    return 'unknown';
   }
 }
 
@@ -373,10 +381,11 @@ export async function runPlanAndEnqueue({
   }
 
   const state = stateRes.body;
-  const appStates = Array.isArray(state?.apps) ? state.apps : [];
+  let appStates = Array.isArray(state?.apps) ? state.apps : [];
 
   // 2. Reconcile in-flight runs via tag-ref matching (H5). Note N2: /report
   //    decides slot release & retry/backoff ONLY; never mutates liveSha.
+  let reportedAny = false;
   for (const entry of appStates) {
     if (!entry.inFlight) continue;
     const { workflow, sha, dispatchedAt, dispatchId } = entry.inFlight;
@@ -406,13 +415,16 @@ export async function runPlanAndEnqueue({
           reason = `RUN_${String(match.conclusion ?? 'FAILED').toUpperCase()}`;
         }
       }
-      await coordCall(fetchImpl, origin, token, '/report', {
+      const reportRes = await coordCall(fetchImpl, origin, token, '/report', {
         app: entry.app,
         dispatchId,
         outcome,
         runId: match.id,
         reason,
       });
+      if (reportRes.ok && reportRes.body?.applied !== false) {
+        reportedAny = true;
+      }
     } catch (error) {
       log(
         `Reconcile lookup failed for ${entry.app}: ${error instanceof Error ? error.message : String(error)}`
@@ -420,27 +432,55 @@ export async function runPlanAndEnqueue({
     }
   }
 
-  // 3. Find newest green main SHA (N1 + M8 + S0b).
-  const targetSha = env.MAIN_FOLLOW_SHA || env.GITHUB_SHA || '';
+  // Refresh 0-budget state after any applied /report so Step 4 computes
+  // ancestry against the updated inFlight/queued/lastFailedSha snapshot.
+  if (reportedAny) {
+    const refreshed = await coordCall(fetchImpl, origin, token, '/state');
+    if (refreshed.ok && Array.isArray(refreshed.body?.apps)) {
+      appStates = refreshed.body.apps;
+    }
+  }
+
+  // 3. Find newest green main SHA (single pass, no tight retry loop).
+  const explicitDispatch =
+    env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    SHA.test(env.MAIN_FOLLOW_INPUT_SHA ?? '');
+  const targetSha = explicitDispatch
+    ? env.MAIN_FOLLOW_INPUT_SHA
+    : env.MAIN_FOLLOW_SHA || env.GITHUB_SHA || '';
   const newestGreen = await findNewestGreenMainSha({
     targetSha,
+    explicitDispatch,
     gh,
     git,
     sleep,
   });
 
   if (newestGreen) {
-    // 4. H1 per-app diff against each app's liveSha + dirty carry-forward.
+    // 4. Per-app diff against each app's liveSha + dirty carry-forward.
     const affectedApps = computePerAppAffectedPlan({
       rootDir,
       headSha: newestGreen,
       appStates,
     });
     const byApp = new Map(appStates.map((a) => [a.app, a]));
-    const items = affectedApps.map((app) => {
+    const items = [];
+    for (const app of affectedApps) {
       const cur = byApp.get(app);
-      // N6: Check whether newestGreen directly affects an app that is in
-      // deterministic failure backoff since its lastFailedSha.
+      const expectedLiveSha = cur?.liveSha ?? null;
+      const expectedInFlightSha = cur?.inFlight?.sha ?? null;
+      const expectedQueuedSha = cur?.queued?.sha ?? null;
+      const vsLive = compareViaGitHub(expectedLiveSha, newestGreen, gh);
+      const vsInFlight = compareViaGitHub(expectedInFlightSha, newestGreen, gh);
+      const vsQueued = compareViaGitHub(expectedQueuedSha, newestGreen, gh);
+      if (
+        vsLive === 'unknown' ||
+        vsInFlight === 'unknown' ||
+        vsQueued === 'unknown'
+      ) {
+        log(`Skipping ${app}: compare API returned unknown ancestry.`);
+        continue;
+      }
       let affectedSinceLastFailure = true;
       if (cur?.lastFailedSha && cur.lastFailedSha !== newestGreen) {
         const sinceFailure = computePerAppAffectedPlan({
@@ -456,20 +496,19 @@ export async function runPlanAndEnqueue({
         });
         affectedSinceLastFailure = sinceFailure.includes(app);
       }
-      return {
+      items.push({
         app,
         affectedSinceLastFailure,
         ancestry: {
-          vsLive: compareViaGitHub(cur?.liveSha ?? null, newestGreen, gh),
-          vsInFlight: compareViaGitHub(
-            cur?.inFlight?.sha ?? null,
-            newestGreen,
-            gh
-          ),
-          vsQueued: compareViaGitHub(cur?.queued?.sha ?? null, newestGreen, gh),
+          vsLive,
+          vsInFlight,
+          vsQueued,
+          expectedLiveSha,
+          expectedInFlightSha,
+          expectedQueuedSha,
         },
-      };
-    });
+      });
+    }
 
     if (items.length > 0) {
       const enqRes = await coordCall(fetchImpl, origin, token, '/enqueue', {
@@ -481,7 +520,6 @@ export async function runPlanAndEnqueue({
       );
     }
   } else {
-    // N1: Record no-green observation so coordinator tracks the 2h blocker.
     await coordCall(fetchImpl, origin, token, '/enqueue', {
       noGreenSha: true,
     });
@@ -496,6 +534,7 @@ export async function runPlanAndEnqueue({
     (finalState.body?.readyCount ?? 0) > 0
   );
   writeOutput(env, 'has_work', String(hasWork));
+  writeOutput(env, 'newest_green_sha', newestGreen ?? '');
   return { status: 'ok', hasWork, sha: newestGreen };
 }
 

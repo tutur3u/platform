@@ -20,7 +20,10 @@ import { SqlEnvironmentStore } from './sql-store';
 // object holds only the tables it serves. All RPCs run synchronously against
 // SQLite with zero outbound I/O, so requests never interleave and idle objects
 // hibernate cleanly.
-export class DeployEnvironment extends DurableObject<unknown> {
+export class DeployEnvironment extends DurableObject<{
+  DEPLOY_COORDINATOR_ENABLED?: string;
+  DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED?: string;
+}> {
   #store: SqlEnvironmentStore | undefined;
   #ciStore: SqlCiStore | undefined;
   #mfStore: SqlMainFollowStore | undefined;
@@ -68,10 +71,16 @@ export class DeployEnvironment extends DurableObject<unknown> {
     }
   }
 
-  // Idempotent slow fallback alarm (10m) for `main-follow:main`: settles
-  // expired dispatching/confirming/running leases and stops scheduling when
-  // idle or stopped.
+  // Idempotent slow fallback alarm (10m) for `main-follow:main`: gated on the
+  // kill-switch flags (MED-5) so turning the flag off immediately stops alarms.
   override async alarm() {
+    if (
+      this.env?.DEPLOY_COORDINATOR_ENABLED !== 'true' ||
+      this.env?.DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED !== 'true'
+    ) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
     this.#mfStore ??= new SqlMainFollowStore(this.ctx.storage.sql);
     const now = Date.now();
     runMainFollowOperation(

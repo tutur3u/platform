@@ -1,0 +1,126 @@
+---
+title: "Main-Follow continuous rollout"
+description: "Operate, pause, resume, hold, and troubleshoot the pull-model continuous production rollout driver."
+updatedAt: '2026-12-16'
+---
+
+## Architecture and kill switches
+
+Main-Follow rolls out every green `main` commit (`Test`, `Security Checks`, and
+`TypeScript Type Check` all completed with `success`) continuously in priority
+order (`P0 > P1 > P2`) without skipping apps or preempting running uploads.
+
+The Cloudflare Worker (`tuturuuu-deploy-coordinator`, object `main-follow:main`)
+holds **zero** GitHub credentials. All release tagging and workflow dispatches
+execute inside `.github/workflows/main-follow-driver.yaml` under the `main`-only
+`release-tagger` GitHub environment.
+
+Two independent switches gate execution (both default off):
+
+1. **Worker kill switch:** `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` in
+   `apps/deploy-coordinator/cloudflare.config.ts` (`'false'` by default). When
+   off, authenticated driver/tagger routes answer `503 MAIN_FOLLOW_OFF` and DO
+   fallback alarms delete themselves immediately.
+2. **Driver workflow gate:** repository variable `MAIN_FOLLOW_DRIVER` must equal
+   `'enabled'` in every job-level `if:` (`check-due`, `plan-and-enqueue`,
+   `tag-and-dispatch`) — and the workflow must be enabled in GitHub Actions — so
+   zero runners boot while disabled.
+
+## Completion and drain flow
+
+- `workflow_run` wakes cover `main`-branch CI gates (`Test`, `Security Checks`,
+  `TypeScript Type Check`) and manual `main`-branch publisher runs.
+- Tag-dispatched publisher runs (`refs/tags/release/<app>/<sha12>`) report
+  authoritative live completion directly through `<app>:production`
+  `POST /v1/deployments/:id/complete` (`notifyEnvEvent`). Non-live tag publisher
+  conclusions (`failed`, `cancelled`) and retries are drained by the 15-minute
+  `schedule` wake and manual `workflow_dispatch` on `main`.
+- When a SHA hits a terminal retry fence (`MAX_RETRIES_EXHAUSTED`,
+  `INFRA_FAILED` past cap, `IN_FLIGHT_TIMEOUT`, or repeated `CANCELLED`), the
+  coordinator records `exhaustedSha` for that app and refuses to re-enqueue the
+  same SHA until a strictly newer SHA lands on `main`, live advances, an
+  operator calls `POST /v1/main-follow/apps/<app>/release`, or the
+  `<app>:production` environment is resumed.
+
+## Operator commands
+
+All operator routes authenticate with `Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN`
+and `X-Deploy-Actor: <operator-handle>` against `https://deploy.tuturuuu.com`.
+
+### Inspect status, budgets, and blockers
+
+```bash
+curl -sS https://deploy.tuturuuu.com/v1/main-follow/status \
+  -H "Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN" \
+  -H "X-Deploy-Actor: $USER" | jq
+```
+
+Review:
+- `meta.stopped` and `meta.stopReason`
+- `budget` (daily mutating DO ops cap: `6000/day`, alerts at 50% and 80%; reads and no-op enqueues charge `0`)
+- `githubWriteBudget` (daily GitHub writes cap: `400/day` = `200` dispatches/day, alerts at 50% and 80%)
+- `blockerAlerts`:
+  - `LIVE_DIVERGED` — app live SHA diverged from `main`
+  - `NO_GREEN_SHA_OVER_2H` — no `main` commit passed all three gates in > 2 hours
+  - `ENV_STOPPED` — `<app>:production` Durable Object is stopped (reconciled on every hydrate and claim)
+  - `WORKFLOW_TAG_PERMISSION_REFUSED` — GitHub refused creating a tag for a commit touching `.github/workflows` without `workflows` permission (backs off that app only; never trips fleet stop)
+
+### Stop (durable stop fence)
+
+Halts new dispatches synchronously before the next tag or dispatch write without
+cancelling already-running uploads. Enqueues continue recording newest SHAs so
+no app is skipped when resumed.
+
+```bash
+curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/stop \
+  -H "Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN" \
+  -H "X-Deploy-Actor: $USER" \
+  -H "Content-Type: application/json" \
+  -d '{"reason":"incident pause","cascadeApps":false}'
+```
+
+Set `"cascadeApps": true` to also stop every managed `<app>:production` Durable Object.
+
+### Resume
+
+Clears the stop fence, resets the consecutive auth-failure counter, marks a
+pending wake for the next driver tick, and re-arms the fallback alarm:
+
+```bash
+curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/resume \
+  -H "Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN" \
+  -H "X-Deploy-Actor: $USER" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+### Hold or release a single app
+
+Pause one app without affecting other apps:
+
+```bash
+curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/hold \
+  -H "Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN" \
+  -H "X-Deploy-Actor: $USER" \
+  -H "Content-Type: application/json" \
+  -d '{"reason":"investigating smoke check"}'
+
+curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/release \
+  -H "Authorization: Bearer $DEPLOY_COORDINATOR_OPERATOR_TOKEN" \
+  -H "X-Deploy-Actor: $USER" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+## Safety boundaries and CAS contract
+
+- Only `<app>:production`'s authoritative `currentSha` advances `liveSha`; a
+  publisher run's exit code never sets `liveSha`.
+- `claim`, `verify-stop`, `confirm`, and `fail` accept GitHub OIDC tokens bound
+  to `main-follow-driver.yaml@refs/heads/main` and `environment: release-tagger`
+  only (operator tokens are rejected).
+- Publishers accept optional `observed_current_sha` input (`default: ''`) for
+  atomic compare-and-set grants in `<app>:production`.
+- Concurrency on `main-follow-driver.yaml` uses `cancel-in-progress: false` and
+  `queue: max` per repository serialized-consumer policy; scheduled wakes exit in
+  under 20 seconds via a single no-checkout `GET /v1/main-follow/state` when idle.

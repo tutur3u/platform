@@ -220,12 +220,43 @@ async function invoke(
       if (operation.op === 'complete') {
         const dep = result.value as Deployment;
         if (dep.status === 'succeeded' || dep.status === 'failed') {
+          // LOW-3: Use authoritative <app>:production current.sha on success so
+          // a late re-complete of an older deployment never regresses liveSha.
+          let authoritativeSha = dep.sha;
+          if (dep.status === 'succeeded') {
+            const snapRes = await env
+              .call(
+                target.name,
+                {
+                  project: target.project.id,
+                  environment: target.environment,
+                },
+                { op: 'snapshot' }
+              )
+              .catch(() => null);
+            const defaultLane = snapRes?.ok
+              ? (
+                  snapRes.value as {
+                    lanes?: Array<{
+                      lane: string;
+                      current?: { sha?: string } | null;
+                    }>;
+                  }
+                )?.lanes?.find((l) => l.lane === 'default')
+              : undefined;
+            if (
+              typeof defaultLane?.current?.sha === 'string' &&
+              /^[0-9a-f]{40}$/u.test(defaultLane.current.sha)
+            ) {
+              authoritativeSha = defaultLane.current.sha;
+            }
+          }
           await env
             .mainFollowCall({
               op: 'notifyEnvEvent',
               app: target.project.id,
               kind: 'completed',
-              sha: dep.sha,
+              sha: authoritativeSha,
               outcome: dep.status,
             })
             .catch(() => undefined);

@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
+import { compareViaGitHub } from './main-follow-enqueue.mjs';
 import {
   assertAllowedDispatchTarget,
   assertNarrowInstallationPermissions,
   buildCatalogDispatch,
   createTaggerClient,
+  executePlannedItems,
   mintNarrowToken,
   pemToPkcs8Der,
   runTaggerCycle,
+  S1_FLOOR_SHA,
 } from './main-follow-tagger.mjs';
 
 const SHA1 = '1'.repeat(40);
@@ -417,4 +421,221 @@ test('H2 + N9: Job 2 re-checks live currentSha before dispatch (staleLive) and c
   assert.equal(wfRefused.workflowPermissionRefused, true);
   assert.equal(wfRefused.authFailure, false);
   assert.equal(wfRefused.rateLimited, false);
+});
+
+test('HIGH-1 repro: verifyLiveNotAdvanced FAILS CLOSED when /live is unavailable and compares against observedCurrentSha', async () => {
+  const calls = [];
+  const tagger = createTaggerClient({
+    appId: '12345',
+    installationId: '67890',
+    privateKeyPem: PKCS8_PEM,
+    s1FloorSha: FLOOR,
+    fetch: async (url, init = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${url}`);
+      if (url.endsWith('/access_tokens')) {
+        return Response.json(
+          { token: 'ghs_x', permissions: { contents: 'write' } },
+          { status: 201 }
+        );
+      }
+      if (url.includes('/compare/')) {
+        return Response.json({
+          status: 'behind',
+          ahead_by: 0,
+          behind_by: 4,
+          base_commit: { sha: SHA2 },
+          merge_base_commit: { sha: SHA1 },
+        });
+      }
+      return Response.json({}, { status: 201 });
+    },
+    readLiveSha: async () => ({ ok: false, code: 'HTTP_503' }),
+  });
+  const res = await executePlannedItems({
+    planned: [
+      {
+        app: 'calendar',
+        sha: SHA1,
+        dispatchId: `calendar:${SHA1}:1:abcdefabcdef`,
+        observedCurrentSha: SHA2,
+        stopRevision: 0,
+      },
+    ],
+    coordinator: {
+      verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+    },
+    tagger,
+    log: () => {},
+  });
+  assert.equal(res.dispatched, 0);
+  assert.equal(
+    calls.some(
+      (c) =>
+        c.startsWith('POST ') &&
+        (c.includes('/git/refs') || c.includes('/dispatches'))
+    ),
+    false
+  );
+  assert.equal(res.outcomes[0].kind, 'fail');
+
+  // Legacy null response from /live MUST also fail closed!
+  const nullLiveTagger = createTaggerClient({
+    appId: '12345',
+    installationId: '67890',
+    privateKeyPem: PKCS8_PEM,
+    s1FloorSha: FLOOR,
+    fetch: async (url) =>
+      url.endsWith('/access_tokens')
+        ? Response.json(
+            { token: 'ghs_x', permissions: { contents: 'read' } },
+            { status: 201 }
+          )
+        : Response.json({
+            status: 'ahead',
+            ahead_by: 1,
+            behind_by: 0,
+            base_commit: { sha: FLOOR },
+            merge_base_commit: { sha: FLOOR },
+          }),
+    readLiveSha: async () => null,
+  });
+  const nullRes = await nullLiveTagger.verifyLiveNotAdvanced({
+    app: 'calendar',
+    sha: SHA2,
+    observedCurrentSha: null,
+  });
+  assert.equal(nullRes.ok, false);
+  assert.equal(nullRes.code, 'LIVE_CHECK_UNAVAILABLE');
+
+  // Throwing /live reader MUST also fail closed!
+  const throwLiveTagger = createTaggerClient({
+    appId: '12345',
+    installationId: '67890',
+    privateKeyPem: PKCS8_PEM,
+    s1FloorSha: FLOOR,
+    fetch: async () => {
+      throw new Error('should not fetch');
+    },
+    readLiveSha: async () => {
+      throw new Error('socket hangup');
+    },
+  });
+  const throwRes = await throwLiveTagger.verifyLiveNotAdvanced({
+    app: 'calendar',
+    sha: SHA2,
+    observedCurrentSha: null,
+  });
+  assert.equal(throwRes.ok, false);
+  assert.equal(throwRes.code, 'LIVE_CHECK_UNAVAILABLE');
+});
+
+test('MED-1 + secondary rate limit: mint network error, 5xx, and 403 secondary rate limit NEVER count as authFailure', async () => {
+  // Network error during mint -> authFailure MUST be false!
+  const netTagger = createTaggerClient({
+    appId: '12345',
+    installationId: '67890',
+    privateKeyPem: PKCS8_PEM,
+    s1FloorSha: FLOOR,
+    fetch: async () => {
+      throw new TypeError('fetch failed');
+    },
+  });
+  const netRes = await netTagger.dispatchWorkflow({
+    app: 'calendar',
+    workflow: 'wave1-native-production.yaml',
+    ref: `refs/tags/release/calendar/${SHA1.slice(0, 12)}`,
+    sha: SHA1,
+    inputs: { release: true, source_sha: SHA1, app: 'calendar' },
+  });
+  assert.equal(netRes.ok, false);
+  assert.equal(netRes.authFailure, false);
+
+  // 403 secondary rate limit WITHOUT rate-limit headers -> rateLimited: true, authFailure: false!
+  const secRlTagger = createTaggerClient({
+    appId: '12345',
+    installationId: '67890',
+    privateKeyPem: PKCS8_PEM,
+    s1FloorSha: FLOOR,
+    fetch: async (url) => {
+      if (url.endsWith('/access_tokens')) {
+        return Response.json(
+          { token: 'ghs_x', permissions: { actions: 'write' } },
+          { status: 201 }
+        );
+      }
+      return Response.json(
+        {
+          message:
+            'You have exceeded a secondary rate limit. Please wait a few minutes.',
+        },
+        { status: 403 }
+      );
+    },
+  });
+  const rlRes = await secRlTagger.dispatchWorkflow({
+    app: 'calendar',
+    workflow: 'wave1-native-production.yaml',
+    ref: `refs/tags/release/calendar/${SHA1.slice(0, 12)}`,
+    sha: SHA1,
+    inputs: { release: true, source_sha: SHA1, app: 'calendar' },
+  });
+  assert.equal(rlRes.ok, false);
+  assert.equal(rlRes.rateLimited, true);
+  assert.equal(rlRes.authFailure, false);
+});
+
+test('MED-4 + MED-6: Job 2 rejects non-green SHA and S1_FLOOR_SHA is a real main commit (no placeholder)', async () => {
+  // MED-6: S1_FLOOR_SHA is a real commit reachable from HEAD (not a zero-padded stub).
+  assert.match(S1_FLOOR_SHA, /^[0-9a-f]{40}$/u);
+  assert.doesNotMatch(S1_FLOOR_SHA, /000000000000$/u);
+  const type = execFileSync('git', ['cat-file', '-t', S1_FLOOR_SHA], {
+    encoding: 'utf8',
+  }).trim();
+  assert.equal(type, 'commit');
+
+  // MED-4: Job 2 rejects a SHA that fails verifyGreenSha!
+  const res = await executePlannedItems({
+    planned: [
+      {
+        app: 'tasks',
+        sha: SHA1,
+        dispatchId: `tasks:${SHA1}:1:abcdefabcdef`,
+        observedCurrentSha: null,
+        stopRevision: 0,
+      },
+    ],
+    newestGreenSha: SHA2,
+    coordinator: {
+      verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+    },
+    tagger: {
+      verifyLiveNotAdvanced: async () => ({ ok: true }),
+      verifyGreenSha: async () => ({ ok: false, code: 'SHA_NOT_GREEN' }),
+      createReleaseTag: async () => {
+        throw new Error('must not tag unverified SHA');
+      },
+      dispatchWorkflow: async () => {
+        throw new Error('must not dispatch unverified SHA');
+      },
+    },
+    log: () => {},
+  });
+  assert.equal(res.dispatched, 0);
+  assert.equal(res.outcomes[0].payload.reason, 'SHA_NOT_GREEN');
+});
+
+test('MED-2: compareViaGitHub returns unknown (never diverged) on API/network/403 errors', () => {
+  const errGh = () => {
+    throw new Error('HTTP 403 secondary rate limit');
+  };
+  assert.equal(compareViaGitHub(SHA1, SHA2, errGh), 'unknown');
+  const msgGh = () => ({ message: 'Not Found' });
+  assert.equal(compareViaGitHub(SHA1, SHA2, msgGh), 'unknown');
+  const divGh = () => ({
+    status: 'diverged',
+    ahead_by: 1,
+    behind_by: 1,
+    merge_base_commit: { sha: FLOOR },
+  });
+  assert.equal(compareViaGitHub(SHA1, SHA2, divGh), 'diverged');
 });

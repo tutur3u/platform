@@ -116,3 +116,69 @@ test('N3 ownership docs and guard record the scoped main-follow-driver.yaml wake
   assert.match(guard, /GITHUB_WORKFLOW_WAKE_EXCEPTIONS/u);
   assert.match(guard, /main-follow-driver\.yaml/u);
 });
+
+test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, canonical workflow_run trust gate, newest_green_sha wired, runbook exists, and parity fixture matches live', () => {
+  const yaml = readWorkflow(DRIVER_FILE);
+
+  // Every job checks vars.MAIN_FOLLOW_DRIVER == 'enabled' in its job-level if: (0 runners when disabled)
+  const checkDueIf = yaml.slice(
+    yaml.indexOf('  check-due:'),
+    yaml.indexOf('    runs-on:', yaml.indexOf('  check-due:'))
+  );
+  const planIf = yaml.slice(
+    yaml.indexOf('  plan-and-enqueue:'),
+    yaml.indexOf('    runs-on:', yaml.indexOf('  plan-and-enqueue:'))
+  );
+  const tagIf = yaml.slice(
+    yaml.indexOf('  tag-and-dispatch:'),
+    yaml.indexOf('    runs-on:', yaml.indexOf('  tag-and-dispatch:'))
+  );
+  assert.match(checkDueIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
+  assert.match(planIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
+  assert.match(tagIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
+  assert.match(yaml, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
+
+  // on.workflow_run stays pinned to branches: [main] to align with Verify trusted trigger
+  const onSection = yaml.slice(0, yaml.indexOf('\njobs:'));
+  assert.match(onSection, /^\s+branches:\s*\[main\]/mu);
+
+  // MED-4: Job 1 outputs newest_green_sha and passes it via env into Job 2
+  assert.match(yaml, /newest_green_sha:\s*\$\{\{/u);
+  assert.match(yaml, /MAIN_FOLLOW_NEWEST_GREEN_SHA:/u);
+
+  // LOW-8: operator runbook exists and is in apps/docs/docs.json
+  const runbookPath = path.join(
+    ROOT,
+    'apps/docs/build/devops/main-follow-rollout.mdx'
+  );
+  assert.ok(
+    fs.existsSync(runbookPath),
+    'Missing apps/docs main-follow runbook'
+  );
+  const docsJson = fs.readFileSync(
+    path.join(ROOT, 'apps/docs/docs.json'),
+    'utf8'
+  );
+  assert.match(docsJson, /build\/devops\/main-follow-rollout/u);
+
+  // Config item 7: previousIdentity has 3 live secrets + 6 vars; target has 3 secrets + 7 vars; fields: ["vars"]
+  const fixture = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        ROOT,
+        'scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json'
+      ),
+      'utf8'
+    )
+  );
+  assert.equal(fixture.previousIdentity.secrets.length, 3);
+  assert.equal(fixture.identity.secrets.length, 3);
+  assert.deepEqual(fixture.previousIdentity.secrets, fixture.identity.secrets);
+  assert.equal(Object.keys(fixture.previousIdentity.vars).length, 6);
+  assert.equal(Object.keys(fixture.identity.vars).length, 7);
+  assert.equal(
+    fixture.identity.vars.DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED,
+    'false'
+  );
+  assert.deepEqual(fixture.transition.fields, ['vars']);
+});

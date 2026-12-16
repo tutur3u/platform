@@ -80,7 +80,8 @@
     },
     "secrets": [
       "DEPLOY_COORDINATOR_OPERATOR_TOKEN",
-      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN"
+      "DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN",
+      "DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN"
     ],
     "durableObjects": {
       "DEPLOY_ENVIRONMENTS": {
@@ -93,8 +94,8 @@
     "unmapped": {}
   },
   "transition": {
-    "decision": "DEPLOY-COORDINATOR-SHORTENER-READBACK-1 + MAIN-FOLLOW-1: add read-only shortener Cloudflare API token and default-off DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED var without changing serving topology.",
-    "fields": ["vars", "secrets"]
+    "decision": "MAIN-FOLLOW-1: add default-off DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED var without changing secrets or serving topology.",
+    "fields": ["vars"]
   },
   "settingsDecision": "DEPLOY-COORDINATOR-1: first publication; the deploy job verifies live settings against this identity after publishing, and against it before every later publication."
 }

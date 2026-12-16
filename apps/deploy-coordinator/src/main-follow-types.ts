@@ -48,12 +48,16 @@ export type AncestryRelation =
   | 'identical'
   | 'behind'
   | 'diverged'
-  | 'none';
+  | 'none'
+  | 'unknown';
 
 export type EnqueueAncestry = {
   vsLive: AncestryRelation;
   vsInFlight: AncestryRelation;
   vsQueued: AncestryRelation;
+  expectedLiveSha?: string | null;
+  expectedInFlightSha?: string | null;
+  expectedQueuedSha?: string | null;
 };
 
 export type BudgetAlertLevel = 'none' | 'warn_50' | 'warn_80' | 'exhausted';
@@ -70,7 +74,8 @@ export type BlockerAlert = {
   code:
     | 'LIVE_DIVERGED'
     | 'NO_GREEN_SHA_OVER_2H'
-    | 'WORKFLOW_TAG_PERMISSION_REFUSED';
+    | 'WORKFLOW_TAG_PERMISSION_REFUSED'
+    | 'ENV_STOPPED';
   app?: string;
   sha?: string | null;
   since: number;
@@ -103,6 +108,7 @@ export type InFlightDeploy = {
   runId: number | null;
   deadlineAt: number;
   stopRevision: number;
+  observedCurrentSha: string | null;
   infraRetries: number;
 };
 
@@ -135,6 +141,7 @@ export type AppQueueState = {
   liveDiverged: boolean;
   deterministicFailureCount: number;
   lastFailedSha: string | null;
+  exhaustedSha?: string | null;
   workflowPermissionRefusedSha: string | null;
   inFlight: InFlightDeploy | null;
   queued: QueuedDeploy | null;
@@ -158,6 +165,9 @@ export type EnqueueItemResult = {
     | 'ignored_live_diverged'
     | 'ignored_covered_by_in_flight'
     | 'ignored_older_than_queued'
+    | 'ignored_stale_ancestry_basis'
+    | 'ignored_unknown_ancestry'
+    | 'ignored_exhausted'
     | 'ignored_unknown_or_disabled';
   supersededSha?: string;
 };
@@ -181,10 +191,15 @@ export type MainFollowOperation =
   | { op: 'resume' }
   | { op: 'holdApp'; app: string; reason: string }
   | { op: 'releaseApp'; app: string }
-  | { op: 'syncLive'; app: string; liveSha: string }
+  | {
+      op: 'syncLive';
+      app: string;
+      liveSha: string | null;
+      envStopped?: boolean;
+    }
   | { op: 'observeNoGreenSha' }
   | { op: 'enqueue'; sha: string; items: EnqueueItem[] }
-  | { op: 'claim'; maxCount?: number }
+  | { op: 'claim'; maxCount?: number; excludeApps?: string[] }
   | {
       op: 'verifyStop';
       app: string;

@@ -354,6 +354,7 @@
                   "build/devops/observability-analytics",
                   "build/devops/fleet-blocker-recovery",
                   "build/devops/github-actions-runbook",
+                  "build/devops/main-follow-rollout",
                   "build/devops/codeql-promotion-rule",
                   "build/devops/route-permission-inventory",
                   "build/devops/ci-reconciler",
