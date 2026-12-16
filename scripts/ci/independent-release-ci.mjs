@@ -95,7 +95,8 @@ export const githubApi = (args, exec = execFileSync) =>
     })
   );
 
-function latestRun(payload, source) {
+/** Newest run and attempt of a main push at `source`, as release admission reads it. */
+export function latestRun(payload, source) {
   assert.ok(Array.isArray(payload?.workflow_runs), 'Invalid workflow response');
   return payload.workflow_runs
     .filter(
@@ -112,7 +113,8 @@ function latestRun(payload, source) {
     .at(0);
 }
 
-function succeeded(run) {
+/** Whether a run's current attempt completed successfully. */
+export function succeeded(run) {
   return (
     RUN_ID.test(String(run?.id)) &&
     RUN_ID.test(String(run?.run_attempt)) &&
