@@ -1,6 +1,7 @@
 // App-owned start-bridge Worker options for track: the codemod created this
 // file and never overwrites it. See "Worker options" in
 // apps/docs/build/devops/start-bridge-codemod.mdx.
+import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
 import { defineBridgeAppConfig } from '@tuturuuu/start-bridge/start/app-config';
 
 /** Production serves Track at its own subdomain root only (subdomain-first). */
@@ -86,6 +87,27 @@ export function denyFraming(csp: string | null) {
 }
 
 /**
+ * Resolves the app-relative path so static-asset caching and framable-path
+ * policy match identically on `track.tuturuuu.com` and `tuturuuu.com/track`.
+ */
+function requestAppPath(request: Request): string {
+  const url = new URL(request.url);
+  const resolved = resolveAppBase(url, {
+    app: 'track',
+    ...trackMounts({
+      TUTURUUU_STAGING_HOSTS: process.env.TUTURUUU_STAGING_HOSTS,
+    }),
+  });
+  if (resolved?.mode === 'mounted' && resolved.basePath) {
+    if (url.pathname === resolved.basePath) return '/';
+    if (url.pathname.startsWith(`${resolved.basePath}/`)) {
+      return url.pathname.slice(resolved.basePath.length);
+    }
+  }
+  return url.pathname;
+}
+
+/**
  * Production parity with the Next build (robots per the Track SEO policy,
  * anti-framing, HSTS) plus `nosniff` and a referrer policy. Every dynamic
  * response is personalized, so none is stored by any cache, whatever its
@@ -97,7 +119,7 @@ export async function decorateTrackResponse(
 ) {
   const decorated = new Response(response.body, response);
   const { headers } = decorated;
-  const path = new URL(request.url).pathname;
+  const path = requestAppPath(request);
   headers.set('X-Robots-Tag', ROBOTS);
   if (!FRAMABLE.test(path)) {
     headers.set(

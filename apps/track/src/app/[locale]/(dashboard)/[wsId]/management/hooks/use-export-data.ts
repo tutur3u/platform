@@ -4,6 +4,7 @@ import type { TimeTrackingSession } from '@tuturuuu/types';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import dayjs from 'dayjs';
 import { useCallback, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import {
   type ExportDataRow,
   serializeTimeTrackingCsv,
@@ -165,7 +166,7 @@ export function useExportData(params: ExportParams) {
       if (startDate) initialParams.set('startDate', startDate);
       if (endDate) initialParams.set('endDate', endDate);
 
-      const initialResponse = await fetch(
+      const initialResponse = await mountedFetch(
         `/api/time-tracking/export?${initialParams}`
       );
 
@@ -225,7 +226,9 @@ export function useExportData(params: ExportParams) {
         if (startDate) params.set('startDate', startDate);
         if (endDate) params.set('endDate', endDate);
 
-        const response = await fetch(`/api/time-tracking/export?${params}`);
+        const response = await mountedFetch(
+          `/api/time-tracking/export?${params}`
+        );
 
         if (!response.ok) {
           throw new Error(`Failed to fetch page ${page}`);

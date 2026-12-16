@@ -13,6 +13,7 @@ import utc from 'dayjs/plugin/utc';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { SessionWithRelations } from '../../types';
 import {
   optimisticallyRemoveTimeTrackingSession,
@@ -179,7 +180,7 @@ export function useSessionActions({
 
       setActionStates((prev) => ({ ...prev, [`resume-${session.id}`]: true }));
       try {
-        const response = await fetch(
+        const response = await mountedFetch(
           `/api/v1/workspaces/${wsId}/time-tracking/sessions/${session.id}`,
           { method: 'PATCH', body: JSON.stringify({ action: 'resume' }) }
         );
@@ -379,7 +380,7 @@ export function useSessionActions({
         return;
       }
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions/${sessionToEdit.id}`,
         {
           method: 'PATCH',
@@ -431,7 +432,7 @@ export function useSessionActions({
         wsId,
         sessionToDelete.id
       );
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions/${sessionToDelete.id}`,
         { method: 'DELETE' }
       );
@@ -489,7 +490,7 @@ export function useSessionActions({
 
       setIsMoving(true);
       try {
-        const response = await fetch(
+        const response = await mountedFetch(
           `/api/v1/workspaces/${wsId}/time-tracking/sessions/${sessionToMove.id}/move`,
           {
             method: 'POST',

@@ -16,6 +16,7 @@ import { useWorkspaceConfig } from '@tuturuuu/ui/hooks/use-workspace-config';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import { ActionButtons } from './components/action-buttons';
 import { ActivityTimeline } from './components/activity-timeline';
 import { ApprovalStatusCard } from './components/approval-status-card';
@@ -104,7 +105,7 @@ export function RequestDetailModal({
         page: String(activityPage),
         limit: String(activityItemsPerPage),
       });
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${request.id}/activity?${params}`,
         { cache: 'no-store' }
       );

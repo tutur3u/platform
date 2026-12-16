@@ -121,7 +121,7 @@ const PROTECTED_TRIGGERS = {
   'time-tracker-control-contract.yaml': '25ad429ead647fb8',
   'tools-cloudflare.yaml': '0aa3bb23bcef775a',
   'topic-delivery-foundation-contract.yaml': '6880af5bb579ac39',
-  'track-cloudflare.yaml': '720b202ce2c58683',
+  'track-cloudflare.yaml': 'cb20237cc8c40cf7',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
   'turbo-cache-cloudflare.yaml': '68a12787010633bf',
   'turbo-unit-tests.yaml': 'b8549f1768b0ff2e',

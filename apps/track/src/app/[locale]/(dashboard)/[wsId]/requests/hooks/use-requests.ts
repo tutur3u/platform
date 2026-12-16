@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { ExtendedTimeTrackingRequest } from '../page';
 
 interface UseRequestsParams {
@@ -35,7 +36,7 @@ export function useRequests({
         params.set('userId', userId);
       }
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests?${params.toString()}`,
         { cache: 'no-store' }
       );
@@ -70,7 +71,7 @@ export function useAvailableUsers({
   return useQuery<User[]>({
     queryKey: ['time-tracking-requests-users', wsId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/users`,
         { cache: 'no-store' }
       );
@@ -101,7 +102,7 @@ export function useRequestDetail({
   return useQuery<ExtendedTimeTrackingRequest>({
     queryKey: ['time-tracking-request', wsId, requestId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         { cache: 'no-store' }
       );

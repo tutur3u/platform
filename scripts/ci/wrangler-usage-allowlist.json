@@ -459,16 +459,6 @@
       },
       "digest": "1beb88e2772be3324b55b9f33dcfe4b0c818fa7898de666878c61b1d0080214f"
     },
-    ".github/workflows/track-cloudflare.yaml": {
-      "lines": 5,
-      "uses": 6,
-      "gap": "void-wave1-publication",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7645",
-        "reason": "REV-7645: cutover artifact writes the emitted wrangler.json for an operator. No wrangler command is added. The void-wave1 publication gap and its removal condition remain."
-      },
-      "digest": "3076d6bae5cbe568450a5ae440c193c50a50d7611fee76af034112302bf1986e"
-    },
     ".github/workflows/wave1-native-app.yaml": {
       "lines": 4,
       "uses": 4,

@@ -27,6 +27,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import * as z from 'zod';
+import { mountedFetch } from '@/lib/mounted-api';
 
 interface TimeTrackerRequestsSettingsProps {
   wsId: string;
@@ -108,7 +109,7 @@ export function TimeTrackerRequestsSettings({
       threshold: number | null;
       statusChangeGracePeriodMinutes: number;
     }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/threshold`,
         {
           method: 'PUT',

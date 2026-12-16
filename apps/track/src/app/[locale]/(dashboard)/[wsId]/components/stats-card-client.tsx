@@ -28,6 +28,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useTranslations } from 'next-intl';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { DailyActivity } from '@/lib/time-tracking-helper';
 import type { TimeTrackingGoal } from '../types';
 
@@ -71,7 +72,7 @@ export function StatsCardClient({
       'summary',
     ],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${workspaceId}/time-tracking/stats/summary?userId=${userId}&timezone=${userTimezone}&summaryOnly=true`,
         { cache: 'no-store' }
       );
@@ -87,7 +88,7 @@ export function StatsCardClient({
   const { data: goals, isLoading: isLoadingGoals } = useQuery({
     queryKey: ['time-tracking-goals', workspaceId, userId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${workspaceId}/time-tracking/goals?userId=${userId}`,
         { cache: 'no-store' }
       );

@@ -27,6 +27,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 
 interface CopyFromWorkspaceDialogProps {
   wsId: string;
@@ -123,7 +124,7 @@ export function CopyFromWorkspaceDialog({
       sourceWorkspaceId: string;
       categoryIds: string[];
     }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/categories/copy`,
         {
           method: 'POST',

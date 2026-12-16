@@ -50,6 +50,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import { CopyFromWorkspaceDialog } from './copy-from-workspace-dialog';
 
 interface TimeTrackerCategoriesSettingsProps {
@@ -133,7 +134,7 @@ export function TimeTrackerCategoriesSettings({
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/categories`,
         {
           method: 'POST',
@@ -164,7 +165,7 @@ export function TimeTrackerCategoriesSettings({
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!categoryToEdit) return;
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/categories/${categoryToEdit.id}`,
         {
           method: 'PATCH',
@@ -196,7 +197,7 @@ export function TimeTrackerCategoriesSettings({
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!categoryToDelete) return;
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/categories/${categoryToDelete.id}`,
         {
           method: 'DELETE',

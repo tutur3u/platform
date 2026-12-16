@@ -10,6 +10,7 @@ import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { SessionWithRelations, TimeTrackerData } from '../types';
 import { SimpleTimerControls } from './simple-timer-controls';
 import { TimeTrackerSkeleton } from './time-tracker-skeleton';
@@ -37,7 +38,7 @@ export default function SimpleTimeTrackerContent({
   const { data: runningSessionFromQuery } = useQuery({
     queryKey: ['running-time-session', wsId, currentUser?.id],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions?type=running`,
         { cache: 'no-store' }
       );
@@ -58,7 +59,7 @@ export default function SimpleTimeTrackerContent({
     queryFn: async () => {
       if (!currentUser)
         return { todayTime: 0, weekTime: 0, monthTime: 0, streak: 0 };
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions?type=stats&userId=${currentUser.id}`,
         { cache: 'no-store' }
       );
@@ -120,7 +121,7 @@ export default function SimpleTimeTrackerContent({
   const apiCall = useCallback(
     async (url: string, options: RequestInit = {}) => {
       try {
-        const response = await fetch(url, {
+        const response = await mountedFetch(url, {
           headers: {
             'Content-Type': 'application/json',
             ...options.headers,

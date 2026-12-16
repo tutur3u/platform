@@ -7,7 +7,7 @@ import type { Workspace } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import type { TimeTrackerData } from '../types';
@@ -26,6 +26,7 @@ export default function TimeTrackerWrapper({
   workspace,
 }: TimeTrackerWrapperProps) {
   const searchParams = useSearchParams();
+  const pathname = usePathname();
   const router = useRouter();
   const t = useTranslations('time-tracker.modes');
 
@@ -71,9 +72,9 @@ export default function TimeTrackerWrapper({
   const switchToAdvanced = () => {
     setIsAdvancedMode(true);
     // Update URL without causing navigation
-    const url = new URL(window.location.href);
-    url.searchParams.set('mode', 'advanced');
-    router.replace(url.pathname + url.search, { scroll: false });
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('mode', 'advanced');
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
 
     toast.success(t('switchedToAdvanced'), {
       description: t('advancedToastDescription'),
@@ -84,9 +85,9 @@ export default function TimeTrackerWrapper({
   const switchToSimple = () => {
     setIsAdvancedMode(false);
     // Update URL without causing navigation
-    const url = new URL(window.location.href);
-    url.searchParams.set('mode', 'simple');
-    router.replace(url.pathname + url.search, { scroll: false });
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('mode', 'simple');
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
 
     toast.success(t('switchedToSimple'), {
       description: t('simpleToastDescription'),

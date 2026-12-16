@@ -40,6 +40,7 @@ import utc from 'dayjs/plugin/utc';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import type {
   ExtendedWorkspaceTask,
   SessionWithRelations,
@@ -98,7 +99,7 @@ export default function TimeTrackerContent({
   const { data: runningSessionFromQuery } = useQuery({
     queryKey: ['running-time-session', wsId, currentUserId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions?type=running`,
         { cache: 'no-store' }
       );
@@ -156,18 +157,13 @@ export default function TimeTrackerContent({
     initialData.tasks || []
   );
 
-  // Quick actions state
   const [showContinueConfirm, setShowContinueConfirm] = useState(false);
   const [showTaskSelector, setShowTaskSelector] = useState(false);
   const [availableTasks, setAvailableTasks] = useState<ExtendedWorkspaceTask[]>(
     []
   );
-
-  // Enhanced loading and error states
   const [isLoading, setIsLoading] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-
-  // Refs for cleanup
   const timerIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const refreshIntervalRef = useRef<ReturnType<typeof setInterval> | null>(
     null
@@ -180,7 +176,7 @@ export default function TimeTrackerContent({
       const controller = new AbortController();
 
       try {
-        const response = await fetch(url, {
+        const response = await mountedFetch(url, {
           headers: {
             'Content-Type': 'application/json',
             ...options.headers,

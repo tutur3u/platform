@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { mountedFetch } from '@/lib/mounted-api';
 
 export interface TimeTrackingRequestComment {
   id: string;
@@ -22,7 +23,7 @@ export function useRequestComments(
   return useQuery<TimeTrackingRequestComment[]>({
     queryKey: ['time-tracking-request-comments', wsId, requestId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}/comments`,
         { cache: 'no-store' }
       );

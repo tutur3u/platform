@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
+import { mountedFetch } from '@/lib/mounted-api';
 
 interface ApproveRequestParams {
   wsId: string;
@@ -13,7 +14,7 @@ export function useApproveRequest() {
 
   return useMutation({
     mutationFn: async ({ wsId, requestId }: ApproveRequestParams) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         {
           method: 'PATCH',
@@ -66,7 +67,7 @@ export function useRejectRequest() {
         throw new Error(t('detail.rejectionReasonRequired'));
       }
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         {
           method: 'PATCH',
@@ -122,7 +123,7 @@ export function useRequestMoreInfo() {
         throw new Error(t('detail.needsInfoReasonRequired'));
       }
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         {
           method: 'PATCH',
@@ -169,7 +170,7 @@ export function useResubmitRequest() {
 
   return useMutation({
     mutationFn: async ({ wsId, requestId }: ResubmitRequestParams) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         {
           method: 'PATCH',
@@ -246,7 +247,7 @@ export function useUpdateRequest() {
         formData.append(`image_${index}`, image);
       });
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}`,
         {
           method: 'PUT',
@@ -290,7 +291,7 @@ export function useAddComment() {
 
   return useMutation({
     mutationFn: async ({ requestId, wsId, content }: AddCommentParams) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}/comments`,
         {
           method: 'POST',
@@ -338,7 +339,7 @@ export function useUpdateComment() {
       commentId,
       content,
     }: UpdateCommentParams) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}/comments/${commentId}`,
         {
           method: 'PATCH',
@@ -380,7 +381,7 @@ export function useDeleteComment() {
 
   return useMutation({
     mutationFn: async ({ wsId, requestId, commentId }: DeleteCommentParams) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/requests/${requestId}/comments/${commentId}`,
         {
           method: 'DELETE',

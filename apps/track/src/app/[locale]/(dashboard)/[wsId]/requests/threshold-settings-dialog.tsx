@@ -19,6 +19,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { z } from 'zod';
+import { mountedFetch } from '@/lib/mounted-api';
 
 interface ThresholdSettingsDialogProps {
   wsId: string;
@@ -100,7 +101,7 @@ export function ThresholdSettingsDialog({
     setValidationError(null);
 
     try {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/threshold`,
         {
           method: 'PUT',

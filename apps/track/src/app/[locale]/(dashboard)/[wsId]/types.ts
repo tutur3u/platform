@@ -2,7 +2,7 @@ import type {
   TimeTrackingCategory,
   TimeTrackingSession,
   WorkspaceTask,
-} from '@tuturuuu/types';
+} from '@tuturuuu/types/db';
 
 // Main timer statistics interface
 export interface TimerStats {

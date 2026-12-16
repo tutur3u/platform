@@ -26,7 +26,8 @@ import { effectiveWorkerConfig } from '../../../scripts/start-bridge-codemod/wor
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
-const WORKER = 'tuturuuu-track-vite-staging';
+const production = process.env.VITE_TRACK_NATIVE_PROFILE === 'production';
+const WORKER = production ? 'tuturuuu-track' : 'tuturuuu-track-vite-staging';
 const PUBLIC_FILES = [
   'android-chrome-192x192.png',
   'android-chrome-512x512.png',
@@ -130,7 +131,9 @@ test(
       WORKER_CONFIG.compatibilityFlags
     );
     assert.equal(config.workers_dev, WORKER_CONFIG.workersDev);
-    assert.equal(config.vars?.TUTURUUU_NOINDEX, '1');
+    assert.equal(config.preview_urls, false);
+    assert.equal(config.routes, undefined);
+    assert.equal(config.vars?.TUTURUUU_NOINDEX, production ? '0' : '1');
     for (const name of PUBLIC_FILES)
       assert.equal(
         await sha256(join(app, 'dist/client', name)),
@@ -213,6 +216,7 @@ test(
               resolve({
                 status: response.statusCode ?? 0,
                 location: response.headers.location ?? null,
+                headers: response.headers,
                 body: Buffer.concat(chunks).toString('utf8'),
               });
             });
@@ -224,20 +228,36 @@ test(
     const ROOT_HOST = MOUNTS.rootHosts[0];
     const get = (path) => call(path, ROOT_HOST);
 
-    await t.test('build identity is the exact compiled source', async () => {
-      // A public deploy-verification endpoint, read anonymously as production
-      // smoke does (packages/utils/src/build-info-route.ts).
-      const response = await get('/api/build-info');
-      assert.notEqual(
-        response.status,
-        401,
-        'app proxy must admit GET /api/build-info (public deploy verification)'
-      );
-      assert.equal(response.status, 200, `/api/build-info: ${response.status}`);
-      const info = JSON.parse(response.body);
-      assert.equal(info.appName, 'track');
-      assert.equal(info.commitHash, source);
-    });
+    await t.test(
+      'build identity is the exact compiled source at both origins',
+      async () => {
+        // A public deploy-verification endpoint, read anonymously as production
+        // smoke does (packages/utils/src/build-info-route.ts).
+        const probes = [[ROOT_HOST, '/api/build-info']];
+        if (MOUNTED) probes.push([APEX, mountedPath(BASE, '/api/build-info')]);
+        for (const [host, path] of probes) {
+          const response = await call(path, host);
+          assert.notEqual(
+            response.status,
+            401,
+            'app proxy must admit GET /api/build-info (public deploy verification)'
+          );
+          assert.equal(
+            response.status,
+            200,
+            `${host}${path}: ${response.status}`
+          );
+          assert.match(
+            response.headers['cache-control'] ?? '',
+            /\bno-store\b/u
+          );
+          assert.match(response.headers['x-robots-tag'] ?? '', /\bnoindex\b/u);
+          const info = JSON.parse(response.body);
+          assert.equal(info.appName, 'track');
+          assert.equal(info.commitHash, source);
+        }
+      }
+    );
 
     await t.test(
       'public pages answer as start-bridge.routes.json expects',

@@ -7,6 +7,7 @@ import { Button } from '@tuturuuu/ui/button';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { SessionWithRelations } from '../types';
 import { SimpleTimerControls } from './simple-timer-controls';
 
@@ -31,7 +32,7 @@ export default function OverviewTimer({
   const { data: currentSession } = useQuery<SessionWithRelations | null>({
     queryKey: ['running-time-session', wsId, userId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/sessions?type=running`,
         { cache: 'no-store' }
       );
@@ -94,7 +95,7 @@ export default function OverviewTimer({
     async (url: string, options: RequestInit = {}) => {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 seconds timeout
-      const response = await fetch(url, {
+      const response = await mountedFetch(url, {
         headers: {
           'Content-Type': 'application/json',
           ...options.headers,

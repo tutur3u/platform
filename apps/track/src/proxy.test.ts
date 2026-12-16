@@ -188,4 +188,22 @@ describe('Track proxy API admission', () => {
       expect(request.headers.has('authorization')).toBe(refreshes);
     }
   );
+
+  it('admits mounted GET /api/build-info without session refresh or ambient identity', async () => {
+    const request = new NextRequest(
+      'https://tuturuuu.com/track/api/build-info',
+      {
+        method: 'GET',
+        headers: { authorization: 'Bearer x', cookie: 'sb-x=1' },
+        nextConfig: { basePath: '/track' },
+      }
+    );
+    await proxy(request);
+
+    expect(mocks.resolveMountedSharedSession).not.toHaveBeenCalled();
+    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
+    expect(mocks.guardApiProxyRequest).toHaveBeenCalled();
+    expect(request.headers.has('cookie')).toBe(false);
+    expect(request.headers.has('authorization')).toBe(false);
+  });
 });

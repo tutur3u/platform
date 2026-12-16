@@ -19,6 +19,13 @@ export default defineConfig({
         replacement: resolve(__dirname, './src/test/server-only-stub.ts'),
       },
       {
+        find: '#secret-env',
+        replacement: resolve(
+          __dirname,
+          '../../packages/supabase/src/next/secret-env.ts'
+        ),
+      },
+      {
         find: '@tuturuuu/supabase/next/user',
         replacement: resolve(
           __dirname,
@@ -30,6 +37,13 @@ export default defineConfig({
         replacement: resolve(
           __dirname,
           '../../packages/supabase/src/next/server.ts'
+        ),
+      },
+      {
+        find: /^@tuturuuu\/internal-api$/,
+        replacement: resolve(
+          __dirname,
+          '../../packages/internal-api/src/index.ts'
         ),
       },
       {

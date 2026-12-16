@@ -1236,6 +1236,7 @@
     "scripts/ci/resolve-changed-files-core.ts",
     "scripts/ci/resolve-changed-files.ts",
     "scripts/ci/track-native-artifact.py",
+    "scripts/ci/track-native-artifact.test.py",
     "scripts/ci/workflow-config-core.ts",
     "scripts/ci/workspace-dependency-closure.ts",
     "scripts/start-bridge-codemod/runtime-outcome.mjs",

@@ -60,6 +60,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 
 interface TimeTrackerGoalsSettingsProps {
   wsId: string;
@@ -81,7 +82,7 @@ export function TimeTrackerGoalsSettings({
   const { data: goals, isLoading: isLoadingGoals } = useQuery({
     queryKey: ['time-tracking-goals', wsId],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/goals`
       );
       if (!response.ok) throw new Error('Failed to fetch goals');
@@ -126,7 +127,7 @@ export function TimeTrackerGoalsSettings({
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/goals`,
         {
           method: 'POST',
@@ -158,7 +159,7 @@ export function TimeTrackerGoalsSettings({
   const updateMutation = useMutation({
     mutationFn: async () => {
       if (!goalToEdit) return;
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/goals/${goalToEdit.id}`,
         {
           method: 'PATCH',
@@ -191,7 +192,7 @@ export function TimeTrackerGoalsSettings({
   const deleteMutation = useMutation({
     mutationFn: async () => {
       if (!goalToDelete) return;
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/goals/${goalToDelete.id}`,
         {
           method: 'DELETE',

@@ -87,15 +87,20 @@ describe('Track Worker response policy', () => {
   );
 
   it.each(['/assets/index-abc.js', '/favicon.ico', '/media/logos/light.png'])(
-    'keeps asset caching: %s',
+    'keeps asset caching on both root and mounted origins: %s',
     async (path) => {
-      const response = await decorate(`https://track.tuturuuu.com${path}`, {
-        'cache-control': 'public, max-age=31536000, immutable',
-      });
+      for (const url of [
+        `https://track.tuturuuu.com${path}`,
+        `https://tuturuuu.com/track${path}`,
+      ]) {
+        const response = await decorate(url, {
+          'cache-control': 'public, max-age=31536000, immutable',
+        });
 
-      expect(response.headers.get('cache-control')).toBe(
-        'public, max-age=31536000, immutable'
-      );
+        expect(response.headers.get('cache-control')).toBe(
+          'public, max-age=31536000, immutable'
+        );
+      }
     }
   );
 
@@ -156,16 +161,20 @@ describe('Track Worker response policy', () => {
     expect(denyFraming(' ; , ')).toBe("frame-ancestors 'none'");
   });
 
-  it('leaves the framable WebGL path frameable', async () => {
-    const webgl = await decorate(
+  it('leaves the framable WebGL path frameable on both root and mounted origins', async () => {
+    for (const url of [
       'https://track.tuturuuu.com/api/v1/workspaces/ws/external-projects/assets/a/webgl',
-      { 'content-security-policy': "default-src 'self'" }
-    );
+      'https://tuturuuu.com/track/api/v1/workspaces/ws/external-projects/assets/a/webgl',
+    ]) {
+      const webgl = await decorate(url, {
+        'content-security-policy': "default-src 'self'",
+      });
 
-    expect(webgl.headers.has('x-frame-options')).toBe(false);
-    expect(webgl.headers.get('content-security-policy')).toBe(
-      "default-src 'self'"
-    );
-    expect(webgl.headers.get('x-robots-tag')).toBe(PRIVATE_ROBOTS_HEADER);
+      expect(webgl.headers.has('x-frame-options')).toBe(false);
+      expect(webgl.headers.get('content-security-policy')).toBe(
+        "default-src 'self'"
+      );
+      expect(webgl.headers.get('x-robots-tag')).toBe(PRIVATE_ROBOTS_HEADER);
+    }
   });
 });

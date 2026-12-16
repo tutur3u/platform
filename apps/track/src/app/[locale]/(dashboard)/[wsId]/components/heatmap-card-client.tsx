@@ -5,6 +5,7 @@ import { Card, CardContent } from '@tuturuuu/ui/card';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
+import { mountedFetch } from '@/lib/mounted-api';
 import type { DailyActivity } from '@/lib/time-tracking-helper';
 import { ActivityHeatmap } from './activity-heatmap';
 
@@ -22,7 +23,7 @@ export function HeatmapCardClient({ wsId, userId }: HeatmapCardClientProps) {
   const { data: stats, isLoading: statsLoading } = useQuery({
     queryKey: ['time-tracker-stats', wsId, userId, userTimezone, 'heatmap'],
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/time-tracking/stats/summary?userId=${userId}&timezone=${userTimezone}&daysBack=365`,
         { cache: 'no-store' }
       );
