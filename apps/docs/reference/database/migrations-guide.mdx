@@ -227,6 +227,13 @@ migration on its base branch, and names the offending files and the base
 timestamp. Run it locally (or through `bun check:changed`) to compare against
 your local `origin/main`.
 
+Every version must also be unique. Supabase records one `schema_migrations` row
+per 14-digit version, so two files that share a version collide even when each
+branch passed on its own. The same script fails when any two files in the
+migrations directory share a version and names them, on pull requests, on main
+pushes and in `bun check:changed` whenever a migration changes. Rebase before
+you push, and rename your file to an unused timestamp if it collides.
+
 ### File Template
 
 ```sql

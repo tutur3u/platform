@@ -12,6 +12,11 @@
  * The 14-digit timestamp prefix represents when the migration was created.
  * Future-dated migrations can cause ordering issues and confusion.
  *
+ * Every version must be unique. Supabase keys `schema_migrations` on the
+ * 14-digit version alone, so two files that share it collide: one is skipped
+ * or the push fails. This check covers every file in the directory, so a
+ * collision fails on the head that brings the second file, wherever it runs.
+ *
  * IMPORTANT: All migration timestamps are interpreted as GMT+7 (Asia/Ho_Chi_Minh)
  * to ensure consistent behavior across different CI/local environments.
  *
@@ -34,7 +39,8 @@
  *
  * Exit codes:
  *   0 - All migrations have valid timestamps
- *   1 - A migration is future-dated, unparseable, or out of order
+ *   1 - A migration is future-dated, unparseable, out of order, or shares
+ *       its version with another migration
  */
 
 const fs = require('node:fs');
@@ -158,6 +164,23 @@ function checkMigration(file, now) {
     timestamp,
     migrationDate,
   };
+}
+
+/**
+ * Versions used by more than one migration file, given filenames. Returns
+ * [{ version, filenames }] sorted by version, each with its sorted filenames.
+ */
+function findDuplicateVersions(filenames) {
+  const byVersion = new Map();
+  for (const filename of filenames) {
+    const version = extractTimestamp(filename);
+    if (!version) continue;
+    byVersion.set(version, [...(byVersion.get(version) ?? []), filename]);
+  }
+  return [...byVersion]
+    .filter(([, names]) => names.length > 1)
+    .map(([version, names]) => ({ version, filenames: names.sort() }))
+    .sort((a, b) => a.version.localeCompare(b.version));
 }
 
 // Reviewed out-of-order migration versions. Matching is exact string equality
@@ -415,6 +438,20 @@ function main() {
     process.exit(1);
   }
 
+  const duplicates = findDuplicateVersions(files.map((file) => file.filename));
+  if (duplicates.length > 0) {
+    console.error(
+      'The following migration versions are used more than once:\n'
+    );
+    for (const { version, filenames } of duplicates) {
+      console.error(`   ${version}: ${filenames.join(', ')}`);
+    }
+    console.error(
+      '\nSupabase records one row per version in schema_migrations. Rename all but one of each set to an unused timestamp after the newest migration.'
+    );
+    process.exit(1);
+  }
+
   // PRs judge only introduced migration paths; inherited dates remain facts.
   let order;
   if (process.env.GITHUB_BASE_REF) {
@@ -460,6 +497,7 @@ if (require.main === module) {
 module.exports = {
   ORDER_EXEMPT_VERSIONS,
   checkMigrationOrder,
+  findDuplicateVersions,
   findNewestMigration,
   findOutOfOrderMigrations,
   parseAddedMigrations,

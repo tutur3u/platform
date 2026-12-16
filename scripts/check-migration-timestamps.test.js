@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const {
   ORDER_EXEMPT_VERSIONS,
   checkMigrationOrder,
+  findDuplicateVersions,
   findNewestMigration,
   findOutOfOrderMigrations,
   parseAddedMigrations,
@@ -308,4 +309,130 @@ test('CLI still rejects a new migration below the latest base version', (t) => {
   const result = runPrChecker(repo);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /do not sort after/);
+});
+
+// The CLI outside a pull request: every file is checked, the order check skips.
+function runCli(repo) {
+  const env = { ...process.env, CI: 'true' };
+  delete env.GITHUB_BASE_REF;
+  return spawnSync('node', [SCRIPT], { cwd: repo, encoding: 'utf8', env });
+}
+
+test('two migrations sharing a version fail and are both named', (t) => {
+  const repo = setupRepo(t);
+  writeMigration(repo, '20260106000000_alpha.sql');
+  writeMigration(repo, '20260106000000_beta.sql');
+
+  const result = runCli(repo);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(
+    result.stderr,
+    /20260106000000: 20260106000000_alpha\.sql, 20260106000000_beta\.sql/u
+  );
+});
+
+test('every colliding set is named, before the future-date check', (t) => {
+  const repo = setupRepo(t);
+  writeMigration(repo, '20260106000000_alpha.sql');
+  writeMigration(repo, '20260106000000_beta.sql');
+  writeMigration(repo, '20990101000000_later.sql');
+  writeMigration(repo, '20990101000000_later_too.sql');
+
+  const result = runCli(repo);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /20260106000000: /u);
+  assert.match(
+    result.stderr,
+    /20990101000000: 20990101000000_later\.sql, 20990101000000_later_too\.sql/u
+  );
+  assert.doesNotMatch(result.stderr, /future timestamps/u);
+});
+
+test('a version shared with an existing base migration fails', (t) => {
+  const repo = setupRepo(t);
+  writeMigration(repo, `${BASE_MIGRATIONS[1].slice(0, 14)}_again.sql`);
+
+  const result = runCli(repo);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /20260105000000: .*_again\.sql/u);
+});
+
+test('a pull request adding a colliding version fails', (t) => {
+  const repo = setupRepo(t);
+  writeMigration(repo, '20260106000000_alpha.sql');
+  writeMigration(repo, '20260106000000_beta.sql');
+  // The order exemption never exempts a version from being unique.
+  const [exempt] = ORDER_EXEMPT_VERSIONS;
+  writeMigration(repo, `${exempt}_quarantine.sql`);
+  writeMigration(repo, `${exempt}_clash.sql`);
+  commitAll(repo, 'collision');
+
+  const result = spawnSync('node', [SCRIPT], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: { ...process.env, ...PR_ENV },
+  });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(
+    result.stderr,
+    /20260106000000: 20260106000000_alpha\.sql, 20260106000000_beta\.sql/u
+  );
+  assert.match(
+    result.stderr,
+    new RegExp(
+      `${exempt}: ${exempt}_clash\\.sql, ${exempt}_quarantine\\.sql`,
+      'u'
+    )
+  );
+});
+
+test('unique versions pass', (t) => {
+  const repo = setupRepo(t);
+  writeMigration(repo, '20260106000000_alpha.sql');
+  writeMigration(repo, '20260106000001_beta.sql');
+
+  const result = runCli(repo);
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('duplicate versions are grouped exactly by the 14-digit version', () => {
+  assert.deepEqual(
+    findDuplicateVersions([
+      '20260107000000_d.sql',
+      '20260106000000_b.sql',
+      '20260106000000_a.sql',
+      '20260106000000_notes.md',
+      '20260106000001_a.sql',
+      '20260107000000_c.sql',
+      '20260107000000_c_copy.sql',
+      'README.md',
+    ]),
+    [
+      {
+        version: '20260106000000',
+        filenames: ['20260106000000_a.sql', '20260106000000_b.sql'],
+      },
+      {
+        version: '20260107000000',
+        filenames: [
+          '20260107000000_c.sql',
+          '20260107000000_c_copy.sql',
+          '20260107000000_d.sql',
+        ],
+      },
+    ]
+  );
+  assert.deepEqual(
+    findDuplicateVersions(['20260106000000_a.sql', '20260106000001_a.sql']),
+    []
+  );
+});
+
+test('check:changed runs this check whenever a migration is touched', () => {
+  const { selectLocalChecks } = require('./ci/check-map.js');
+  for (const file of [
+    `${MIGRATIONS_DIR}/20260106000000_alpha.sql`,
+    `${MIGRATIONS_DIR}/20260106000000_beta.sql`,
+  ])
+    assert.ok(selectLocalChecks([file]).has('migration-timestamps'), file);
 });
