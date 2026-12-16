@@ -140,6 +140,176 @@ for (const sql of [
   });
 }
 
+// Runs `dblink_exec` from wherever `slot` puts it in a DO body.
+const runner = "ROW(dblink_exec('c', 'x'))";
+const inDo = (slot) => `DO $$ ${slot} $$;`;
+
+for (const [sql, expected] of [
+  [
+    String.raw`DO $$
+DECLARE
+  x bigint;
+BEGIN
+  x -- = 1 /*
+  := cron.schedule('* * * * *', 'DROP TABLE public.users -- */ -- ')
+  ;
+END $$;`,
+    /drop-table/u,
+  ],
+  [
+    String.raw`DO $$
+DECLARE
+  r record;
+BEGIN
+  DECLARE
+    a int := (SELECT 1 AS begin);
+    r record := ROW(dblink_exec('c', 'x'));
+  BEGIN
+  END;
+END $$;`,
+    /dblink_exec runs SQL text/u,
+  ],
+  [
+    String.raw`DO $$
+DECLARE
+  assert pg_catalog.pg_class%rowtype;
+  record boolean := true;
+BEGIN
+  PERFORM 1 AS declare;
+  ASSERT (SELECT dblink_exec('c', 'x') IS NULL OR true);
+  BEGIN
+    assert.relname := 'x';
+  END;
+END $$;`,
+    /dblink_exec runs SQL text/u,
+  ],
+  [
+    inDo(
+      `DECLARE r record; BEGIN DECLARE r record := ${runner}; BEGIN END; END`
+    ),
+    /dblink_exec/u,
+  ],
+  [
+    inDo(`BEGIN <<l>> DECLARE r record := ${runner}; BEGIN END; END`),
+    /dblink_exec/u,
+  ],
+  [
+    inDo(
+      `BEGIN CASE WHEN true THEN DECLARE r record := ${runner}; BEGIN END; END CASE; END`
+    ),
+    /dblink_exec/u,
+  ],
+  [inDo(`DECLARE r record NOT NULL := ${runner}; BEGIN END`), /dblink_exec/u],
+  [
+    inDo(`DECLARE "R" CONSTANT record DEFAULT ${runner}; BEGIN END`),
+    /dblink_exec/u,
+  ],
+  [
+    inDo(
+      `DECLARE v public.t; BEGIN DECLARE v public.t := ${runner}; BEGIN v.id := 1; END; END`
+    ),
+    /dblink_exec/u,
+  ],
+  [
+    "DO $$ DECLARE x int[]; BEGIN x[(SELECT dblink_exec('c', 'x'))] := 1; END $$;",
+    /dblink_exec/u,
+  ],
+  [
+    String.raw`DO 'BEGIN --\nDROP TABLE public.users;
+END;';`,
+    /must be dollar-quoted/u,
+  ],
+  [
+    String.raw`CREATE FUNCTION pg_temp.f() RETURNS int LANGUAGE sql AS '--\nDROP TABLE public.users;
+SELECT 1';`,
+    /must be dollar-quoted/u,
+  ],
+  [
+    String.raw`DO $$ BEGIN EXECUTE '--\nDROP TABLE public.users;
+SELECT 1'; END $$;`,
+    /must be dollar-quoted/u,
+  ],
+  [
+    String.raw`SELECT set_config('search_path', 'cr\x6fn', false);`,
+    /backslash/u,
+  ],
+  [String.raw`SET search_path = 'cr\x6fn';`, /backslash/u],
+  ['ALTER SCHEMA cron RENAME TO harmless;', /RenameStmt of a SQL runner/u],
+  [
+    'ALTER FUNCTION cron.schedule(text, text) SET SCHEMA public;',
+    /AlterObjectSchemaStmt of a SQL runner/u,
+  ],
+  [
+    'ALTER FUNCTION public.dblink_exec(text, text) RENAME TO f;',
+    /RenameStmt of a SQL runner/u,
+  ],
+  [
+    'ALTER FUNCTION graphql.resolve(text, jsonb, text, jsonb) SET SCHEMA public;',
+    /SQL runner/u,
+  ],
+  ['ALTER EXTENSION pg_graphql SET SCHEMA public;', /SQL runner/u],
+  [
+    'DELETE FROM public.users USING (SELECT 1 AS x) s WHERE s.x = 1;',
+    /delete-all/u,
+  ],
+  [
+    'DELETE FROM public.users WHERE EXISTS (SELECT x FROM (VALUES (1)) t(x));',
+    /delete-all/u,
+  ],
+  ['DELETE FROM public.users WHERE true OR id = 1;', /delete-all/u],
+  [
+    'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM public.t AS users WHERE users.id = 1);',
+    /delete-all/u,
+  ],
+  ['CREATE EXTENSION IF NOT EXISTS pgtap;', /CREATE EXTENSION pgtap/u],
+  ['CREATE EXTENSION pg_trgm CASCADE;', /CREATE EXTENSION pg_trgm/u],
+  ["SELECT lives_ok('DROP TABLE public.users');", /lives_ok runs SQL text/u],
+  [
+    "SELECT pgtle.install_extension('e', '1', 'd', 'DROP TABLE public.users;');",
+    /install_extension runs SQL text/u,
+  ],
+  [
+    "SELECT pg_background_launch('DROP TABLE public.users');",
+    /pg_background_launch runs SQL text/u,
+  ],
+  ['REFRESH MATERIALIZED VIEW public.mv WITH NO DATA;', /WITH NO DATA/u],
+  ['ALTER ROLE ALL SET search_path FROM CURRENT;', /search_path/u],
+  [
+    'CREATE TYPE pg_temp.r AS RANGE (SUBTYPE = text, SUBTYPE_DIFF = cron.schedule);',
+    /range type function/u,
+  ],
+  ["UPDATE pg_settings SET setting = 'off' WHERE name = 'x';", /pg_settings/u],
+]) {
+  test(`refuses: ${sql.slice(0, 90)}`, () => {
+    const found = refusal(sql);
+    assert.ok(
+      found.some((kind) => expected.test(kind)),
+      found.join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  'DO $$\nDECLARE\n  x int;\nBEGIN\n  x -- x = 1\n  := 1;\nEND $$;',
+  'DO $$ DECLARE x int; BEGIN x := count(*) FROM public.t WHERE a = 1; END $$;',
+  'DO $$ DECLARE v public.t%rowtype; w public.t; BEGIN v.id := 1; w.id := 2; END $$;',
+  'DO $$ DECLARE r record; c CURSOR FOR SELECT 1 WHERE NOT false; BEGIN SELECT 1 AS a INTO r; END $$;',
+  'DO $$\n#variable_conflict use_column\nDECLARE\n  v public.t%rowtype;\nBEGIN\n  v.id := 1;\nEND $$;',
+  "SELECT setting FROM pg_settings WHERE name = 'server_version_num';",
+  "DELETE FROM cron.job_run_details WHERE end_time < now() - interval '7 days';",
+  'DELETE FROM public.t WHERE id IN (SELECT id FROM public.t WHERE a < 1);',
+  'DELETE FROM public.t AS x USING public.u AS y WHERE x.id = y.id;',
+  'DELETE FROM public.t x WHERE EXISTS (SELECT 1 FROM public.u y WHERE y.id = x.id);',
+  'REFRESH MATERIALIZED VIEW CONCURRENTLY public.mv;',
+  'CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;',
+  'ALTER FUNCTION public.f(int) RENAME TO g;',
+  'ALTER TABLE public.a RENAME TO b;',
+]) {
+  test(`admits: ${sql.slice(0, 90)}`, () => {
+    assert.deepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
 test('the scanner refuses output that does not match the text', () => {
   assert.equal(scanSql("select 'a' -- c").length, 3);
   assert.throws(() => scanSql(`select '${'x'.repeat(5000)}'`), SqlParseError);

@@ -148,35 +148,140 @@ const identifier = (token) => {
     : token.text.toLowerCase();
 };
 
-// Indexes of the tokens that start a declaration: the first token after
-// DECLARE or after a `;` in a DECLARE section, which ends at BEGIN.
+// Tokens after which PL/pgSQL can start a block with DECLARE.
+const BLOCK_OPENERS = new Set([';', '>>', 'begin', 'then', 'else', 'loop']);
+
+// Indexes of the tokens that start a declaration, or null when the nesting
+// cannot be read. PL/pgSQL reserves DECLARE and BEGIN, so only at a
+// statement start outside parentheses do they open and close a DECLARE
+// section; a declaration starts after DECLARE or a `;` inside one. The body
+// may open with compiler options, such as `#variable_conflict use_column`.
 function declarationStarts(tokens) {
   const starts = [];
   let section = false;
-  for (let i = 0; i < tokens.length; i += 1) {
+  let depth = 0;
+  let first = 0;
+  while (tokens[first]?.text === '#') first += 3;
+  for (let i = first; i < tokens.length; i += 1) {
     const text = tokens[i].text.toLowerCase();
-    if (text === 'declare') section = true;
-    else if (text === 'begin') section = false;
-    else if (
-      section &&
-      i > 0 &&
-      ['declare', ';'].includes(tokens[i - 1].text.toLowerCase())
-    )
+    const previous = i > first ? tokens[i - 1].text.toLowerCase() : ';';
+    if (text === '(' || text === '[') depth += 1;
+    else if (text === ')' || text === ']') depth -= 1;
+    if (depth < 0) return null;
+    if (depth > 0) continue;
+    if (text === 'declare' && BLOCK_OPENERS.has(previous)) section = true;
+    else if (section && text === 'begin') {
+      if (previous !== ';' && previous !== 'declare') return null;
+      section = false;
+    } else if (section && (previous === 'declare' || previous === ';'))
       starts.push(i);
   }
-  return starts;
+  return depth === 0 && !section ? starts : null;
 }
 
 const DECLARATION_END = new Set([';', ':=', '=', 'default', 'not', 'collate']);
+const NOT_VARIABLE = new Set(['alias', 'cursor', 'no', 'scroll']);
 const TYPE_PUNCTUATION = new Set(['.', '%', '[', ']', '(', ')', ',']);
 const UNKNOWN_FIELD = /^"([^".]+)\.[^"]+" is not a known variable/u;
+const TYPE_NAME_KEYS = new Set([
+  'A_Const',
+  'arrayBounds',
+  'Integer',
+  'ival',
+  'location',
+  'names',
+  'sval',
+  'String',
+  'typemod',
+  'typmods',
+]);
+
+// True when `text` is a type name, as PL/pgSQL declares a variable with it:
+// SQL type syntax with constant modifiers, or a name with %TYPE or %ROWTYPE.
+function isTypeName(text) {
+  const base = text.replace(/\s*%\s*(?:row)?type\s*$/iu, '');
+  let tree;
+  try {
+    lexicalCheck(base);
+    tree = parseSql(`SELECT NULL::${base}`);
+  } catch (error) {
+    if (error instanceof SqlParseError || error instanceof SqlScanError)
+      return false;
+    throw error;
+  }
+  const select = tree.stmts?.length === 1 && tree.stmts[0].stmt.SelectStmt;
+  const cast = select?.targetList?.length === 1 && select.targetList[0];
+  const typeName = cast?.ResTarget?.val?.TypeCast?.typeName;
+  if (!typeName || Object.keys(select).length !== 3) return false;
+  let plain = true;
+  JSON.stringify(typeName, (key, value) => {
+    if (key !== '' && Number.isNaN(Number(key)) && !TYPE_NAME_KEYS.has(key))
+      plain = false;
+    return value;
+  });
+  return plain;
+}
+
+// Each declaration in the DECLARE sections of `body`: its name, body line
+// (as PL/pgSQL counts it), type span and initializer span. Null when a
+// declaration cannot be read.
+function declarations(body, tokens) {
+  const starts = declarationStarts(tokens);
+  if (!starts) return null;
+  const buffer = Buffer.from(body, 'utf8');
+  const found = [];
+  for (const i of starts) {
+    const name = identifier(tokens[i]);
+    if (name === undefined) return null;
+    let j = i + 1;
+    if (tokens[j]?.text.toLowerCase() === 'constant') j += 1;
+    const line = lineOf(body, charOffset(body, tokens[i].start));
+    // Aliases and cursors hold no value of their own; their text runs to
+    // the `;` that declarationStarts found.
+    if (NOT_VARIABLE.has(tokens[j]?.text.toLowerCase())) {
+      found.push({ name, line, type: null, initializer: null });
+      continue;
+    }
+    const first = j;
+    while (
+      j < tokens.length &&
+      !DECLARATION_END.has(tokens[j].text.toLowerCase())
+    )
+      j += 1;
+    const typeEnd = j;
+    const type =
+      j > first ? { start: tokens[first].start, end: tokens[j - 1].end } : null;
+    if (tokens[j]?.text.toLowerCase() === 'not') {
+      if (tokens[j + 1]?.text.toLowerCase() !== 'null') return null;
+      j += 2;
+    }
+    if (tokens[j]?.text.toLowerCase() === 'collate') j += 2;
+    const end = tokens[j]?.text.toLowerCase();
+    let initializer = null;
+    if (end !== ';') {
+      if (end !== ':=' && end !== '=' && end !== 'default') return null;
+      let depth = 0;
+      let k = j + 1;
+      for (; k < tokens.length; k += 1) {
+        const text = tokens[k].text;
+        if (text === '(' || text === '[') depth += 1;
+        else if (text === ')' || text === ']') depth -= 1;
+        else if (text === ';' && depth === 0) break;
+      }
+      if (k === tokens.length) return null;
+      initializer = sliceBytes(buffer, tokens[j].end, tokens[k].start);
+    }
+    found.push({ name, line, type, initializer, typeIndex: [first, typeEnd] });
+  }
+  return found;
+}
 
 // The parser has no catalog, so it cannot see the fields of a variable
 // declared with a table's row type and rejects assignments to them. Declaring
 // that variable as `record`, whose fields resolve at run time, changes no
-// statement: only the type tokens of each declaration of that name in a
-// DECLARE section (up to its `;`, `:=`, `=`, DEFAULT, NOT NULL or COLLATE)
-// are replaced, and a span holding anything but type tokens is not touched.
+// statement: only the type of each declaration of that name in a DECLARE
+// section is replaced, and only when it is a type name with no comment in it.
+// The caller checks that each `record` declaration is one the parser reads.
 // Returns the new body, or null when no declaration can be retyped.
 export function retypeAsRecord(body, message) {
   const word = UNKNOWN_FIELD.exec(message)?.[1];
@@ -184,29 +289,26 @@ export function retypeAsRecord(body, message) {
   const all = scan(body);
   const comments = all.filter(isComment);
   const tokens = all.filter((token) => !isComment(token));
-  const spans = [];
-  for (const i of declarationStarts(tokens)) {
-    const name = identifier(tokens[i]);
-    if (name !== word && name !== word.toLowerCase()) continue;
-    let j = i + 1;
-    if (tokens[j]?.text.toLowerCase() === 'constant') j += 1;
-    const first = j;
-    while (
-      j < tokens.length &&
-      !DECLARATION_END.has(tokens[j].text.toLowerCase()) &&
-      (identifier(tokens[j]) !== undefined ||
-        TYPE_PUNCTUATION.has(tokens[j].text) ||
-        tokens[j].tokenName === 'ICONST')
-    )
-      j += 1;
-    if (j === first || !DECLARATION_END.has(tokens[j]?.text.toLowerCase()))
-      return null;
-    const span = { start: tokens[first].start, end: tokens[j - 1].end };
-    if (comments.some((c) => c.start >= span.start && c.start < span.end))
-      return null;
-    spans.push(span);
-  }
+  const found = declarations(body, tokens);
+  if (!found) return null;
   const buffer = Buffer.from(body, 'utf8');
+  const spans = [];
+  for (const { name, type, typeIndex } of found) {
+    if (name !== word && name !== word.toLowerCase()) continue;
+    if (!type) return null;
+    const [first, end] = typeIndex;
+    for (let j = first; j < end; j += 1)
+      if (
+        identifier(tokens[j]) === undefined &&
+        !TYPE_PUNCTUATION.has(tokens[j].text) &&
+        tokens[j].tokenName !== 'ICONST'
+      )
+        return null;
+    if (comments.some((c) => c.start >= type.start && c.start < type.end))
+      return null;
+    if (!isTypeName(sliceBytes(buffer, type.start, type.end))) return null;
+    spans.push(type);
+  }
   if (spans.every((s) => /^record$/iu.test(sliceBytes(buffer, s.start, s.end))))
     return null;
   let result = '';
@@ -219,40 +321,18 @@ export function retypeAsRecord(body, message) {
 }
 
 // The parser drops the initializer of a variable declared `record`. Returns
-// the initializer text of every declaration of the `names` given, or null
-// when a declaration of one cannot be read.
-export function recordInitializers(body, names) {
-  const buffer = Buffer.from(body, 'utf8');
+// the declarations of type `record` in `body`, as [{ name, line,
+// initializer }], or null when the declarations cannot be read.
+export function recordDeclarations(body) {
   const tokens = scan(body).filter((token) => !isComment(token));
-  const found = new Set();
-  const initializers = [];
-  for (const i of declarationStarts(tokens)) {
-    const name = identifier(tokens[i]);
-    if (!names.has(name)) continue;
-    found.add(name);
-    let j = i + 1;
-    while (
-      j < tokens.length &&
-      !DECLARATION_END.has(tokens[j].text.toLowerCase())
+  const found = declarations(body, tokens);
+  if (!found) return null;
+  const buffer = Buffer.from(body, 'utf8');
+  return found
+    .filter(
+      ({ type }) =>
+        type &&
+        sliceBytes(buffer, type.start, type.end).toLowerCase() === 'record'
     )
-      j += 1;
-    if (tokens[j]?.text.toLowerCase() === 'not') {
-      if (tokens[j + 1]?.text.toLowerCase() !== 'null') return null;
-      j += 2;
-    }
-    const end = tokens[j]?.text.toLowerCase();
-    if (end === ';') continue;
-    if (end !== ':=' && end !== '=' && end !== 'default') return null;
-    let depth = 0;
-    let k = j + 1;
-    for (; k < tokens.length; k += 1) {
-      const text = tokens[k].text;
-      if (text === '(' || text === '[') depth += 1;
-      else if (text === ')' || text === ']') depth -= 1;
-      else if (text === ';' && depth === 0) break;
-    }
-    if (k === tokens.length) return null;
-    initializers.push(sliceBytes(buffer, tokens[j].end, tokens[k].start));
-  }
-  return found.size === names.size ? initializers : null;
+    .map(({ name, line, initializer }) => ({ name, line, initializer }));
 }

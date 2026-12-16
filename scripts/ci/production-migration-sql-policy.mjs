@@ -8,7 +8,6 @@ export const ADMITTED = new Set([
   'AlterDefaultPrivilegesStmt',
   'AlterEnumStmt',
   'AlterFunctionStmt',
-  'AlterObjectSchemaStmt',
   'AlterOwnerStmt',
   'AlterPolicyStmt',
   'AlterPublicationStmt',
@@ -22,13 +21,11 @@ export const ADMITTED = new Set([
   'DeallocateStmt',
   'CreateDomainStmt',
   'CreateEnumStmt',
-  'CreateExtensionStmt',
   'CreatePolicyStmt',
   'CreatePublicationStmt',
   'CreateRoleStmt',
   'CreateSchemaStmt',
   'CreateSeqStmt',
-  'CreateRangeStmt',
   'CreateStatsStmt',
   'CreateStmt',
   'CreateTableAsStmt',
@@ -40,14 +37,32 @@ export const ADMITTED = new Set([
   'LockStmt',
   'NotifyStmt',
   'PrepareStmt',
-  'RefreshMatViewStmt',
   'ReindexStmt',
-  'RenameStmt',
   'ReturnStmt',
   'SelectStmt',
   'TransactionStmt',
   'VariableShowStmt',
   'ViewStmt',
+]);
+
+// Extensions that install no function running SQL or jobs given as text.
+export const ADMITTED_EXTENSIONS = new Set([
+  'btree_gin',
+  'btree_gist',
+  'citext',
+  'fuzzystrmatch',
+  'hstore',
+  'ltree',
+  'pg_net',
+  'pg_stat_statements',
+  'pg_trgm',
+  'pgcrypto',
+  'pgjwt',
+  'pgsodium',
+  'unaccent',
+  'uuid-ossp',
+  'vector',
+  'wrappers',
 ]);
 
 // ALTER TABLE actions that keep stored data. AT_DropColumn and
@@ -130,11 +145,20 @@ export const ADMITTED_DEFINE = new Set([
 
 // Schemas whose objects run SQL or jobs; a search_path naming one lets an
 // unqualified name reach them.
-export const RUNNER_SCHEMAS = new Set(['cron', 'graphql', 'graphql_public']);
+export const RUNNER_SCHEMAS = new Set([
+  'cron',
+  'graphql',
+  'graphql_public',
+  'pgtle',
+]);
 
 // Functions that run SQL passed to them as text, by name, and by schema for
-// names too common to refuse alone.
+// names too common to refuse alone. pgTAP's assertions run their arguments.
 export const SQL_RUNNERS = new Set([
+  'bag_eq',
+  'bag_has',
+  'bag_hasnt',
+  'bag_ne',
   'connectby',
   'crosstab',
   'crosstab2',
@@ -144,15 +168,39 @@ export const SQL_RUNNERS = new Set([
   'dblink_exec',
   'dblink_open',
   'dblink_send_query',
+  'is_empty',
+  'isnt_empty',
+  'lives_ok',
+  'performs_ok',
+  'performs_within',
+  'pg_background_launch',
   'query_to_xml',
   'query_to_xml_and_xmlschema',
   'query_to_xmlschema',
+  'results_eq',
+  'results_ne',
+  'row_eq',
+  'runtests',
+  'set_eq',
+  'set_has',
+  'set_hasnt',
+  'set_ne',
+  'throws_ilike',
+  'throws_imatching',
+  'throws_like',
+  'throws_matching',
+  'throws_ok',
   'ts_stat',
   'xpath_table',
 ]);
 export const SCHEMA_SQL_RUNNERS = {
   graphql: new Set(['resolve']),
   graphql_public: new Set(['graphql']),
+  pgtle: new Set([
+    'install_extension',
+    'install_extension_version_sql',
+    'install_update_path',
+  ]),
 };
 // pg_cron functions and the position of their command argument.
 export const CRON_COMMAND = {

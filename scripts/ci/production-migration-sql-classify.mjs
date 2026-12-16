@@ -13,15 +13,13 @@ import {
   ADMITTED,
   ADMITTED_ALTER_TABLE,
   ADMITTED_DEFINE,
+  ADMITTED_EXTENSIONS,
   CRON_COMMAND,
   DROP_ANY,
   DROP_DESTRUCTIVE,
   DROP_RESTRICT_ONLY,
   DYNAMIC_SQL,
   LEXER_SETTINGS,
-  RUNNER_SCHEMAS,
-  SCHEMA_SQL_RUNNERS,
-  SQL_RUNNERS,
 } from './production-migration-sql-policy.mjs';
 import {
   charOffset,
@@ -30,22 +28,26 @@ import {
   lexicalCheck,
   lineOf,
   readSql,
-  recordInitializers,
+  recordDeclarations,
   retypeAsRecord,
   SqlScanError,
   stringAt,
   withBody,
 } from './production-migration-sql-text.mjs';
+import {
+  constant,
+  filtersRows,
+  isSqlRunner,
+  movesRunner,
+  names,
+  runnerPath,
+  stringConst,
+} from './production-migration-sql-rules.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
 
 export { SqlScanError };
 
 const MAX_DEPTH = 8;
-
-const names = (list) =>
-  (list ?? []).map((item) => item.String?.sval?.toLowerCase() ?? '');
-const constant = (node) => (node?.TypeCast ? node.TypeCast.arg : node)?.A_Const;
-const stringConst = (node) => constant(node)?.sval?.sval;
 
 // Reads the AS and LANGUAGE options of a DO block or routine. The server
 // refuses either one repeated, so such a list is not read (returns null).
@@ -57,21 +59,6 @@ function optionReader(list = []) {
     options.set(option.defname, option);
   }
   return (name) => options.get(name) ?? {};
-}
-
-// A search_path that names a schema of SQL or job runners, or that the
-// guard cannot read.
-function runnerPath(value) {
-  if (value === undefined) return true;
-  return value
-    .split(',')
-    .map((part) =>
-      part
-        .trim()
-        .replace(/^"(.*)"$/su, '$1')
-        .toLowerCase()
-    )
-    .some((schema) => RUNNER_SCHEMAS.has(schema));
 }
 
 // The single target of `SELECT <expr>` when the query has no other clause.
@@ -87,38 +74,46 @@ function soleTarget(tree) {
   return select.targetList[0].ResTarget?.val;
 }
 
-// Code taken from a string: with a backslash and a quote, its value depends
-// on standard_conforming_strings unless it was dollar-quoted. `location` is
-// the string's UTF-8 byte offset in `text` (its AS keyword when `afterAs`).
+// Code taken from a string: with a backslash, its value depends on
+// standard_conforming_strings unless it was dollar-quoted. `location` is the
+// string's UTF-8 byte offset in `text` (its AS keyword when `afterAs`).
 function quotedSafely(value, text, location, afterAs = false) {
-  if (!value.includes('\\') || !value.includes("'")) return true;
+  if (!value.includes('\\')) return true;
   if (!Number.isInteger(location) || location < 0) return false;
   const found = stringAt(text, location, afterAs);
   return found?.dollar === true && found.value === value;
 }
 
-// Splits a PL/pgSQL assignment at the first `:=` or `=` whose left side reads
-// as a variable reference, or returns null. Both sides are then classified,
-// so subscripts in the target are read as well.
-function splitAssignment(query) {
+// PL/pgSQL reads an assignment as `target := query`, where the query may
+// carry FROM and other clauses. With one `:=` or `=` replaced by a comma the
+// text is a SELECT list that the parser lexes as PL/pgSQL does, so all of it
+// is classified: the first operator after which the text parses with a
+// variable reference first is the split. Returns that SELECT, or null.
+function assignmentAsSelect(query) {
   for (let i = query.indexOf('='); i !== -1; i = query.indexOf('=', i + 1)) {
-    const target = query.slice(0, query[i - 1] === ':' ? i - 1 : i);
+    const at = query[i - 1] === ':' ? i - 1 : i;
+    const select = `SELECT ${query.slice(0, at)} , ${query.slice(i + 1)}`;
     let tree;
     try {
-      tree = parseSql(`SELECT ${target}`);
+      tree = readSql(select);
     } catch (error) {
-      if (error instanceof SqlParseError) continue;
+      if (error instanceof SqlScanError) continue;
       throw error;
     }
-    const value = soleTarget(tree);
-    if ((value?.A_Indirection?.arg ?? value)?.ColumnRef)
-      return { target, expression: query.slice(i + 1) };
+    const stmts = tree.stmts ?? [];
+    const targets = stmts.length === 1 && stmts[0].stmt.SelectStmt?.targetList;
+    const first = targets?.[0]?.ResTarget;
+    if (
+      targets.length >= 2 &&
+      first.name === undefined &&
+      (first.val?.A_Indirection?.arg ?? first.val)?.ColumnRef
+    )
+      return select;
   }
   return null;
 }
 
-const ESCAPED_CODE =
-  'unknown (code with a backslash and a quote must be dollar-quoted)';
+const ESCAPED_CODE = 'unknown (code with a backslash must be dollar-quoted)';
 
 class Classifier {
   findings = [];
@@ -192,11 +187,16 @@ class Classifier {
 
   relation(range, ctx) {
     const name = range?.relname?.toLowerCase();
-    if (name === 'pg_settings') this.add('unknown (pg_settings)', ctx.line);
-    // pg_cron runs the commands stored in its tables: only plain reads.
+    const read = ctx.stmt === 'SelectStmt' && !ctx.view;
+    // Writing pg_settings sets a setting, as set_config does.
+    if (name === 'pg_settings' && !read)
+      this.add('unknown (pg_settings outside a read)', ctx.line);
+    // pg_cron runs the commands stored in its tables (its run log aside):
+    // only plain reads.
     if (
       range?.schemaname?.toLowerCase() === 'cron' &&
-      (ctx.stmt !== 'SelectStmt' || ctx.view)
+      name !== 'job_run_details' &&
+      !read
     )
       this.add(`unknown (cron.${name} outside a read)`, ctx.line);
   }
@@ -207,15 +207,9 @@ class Classifier {
       case 'TruncateStmt':
         this.add('truncate', ctx.line);
         return;
-      case 'DeleteStmt': {
-        // A condition on no column keeps every row or none: unless it is
-        // the literal false, DELETE then empties the table as TRUNCATE does.
-        const where = body.whereClause;
-        const none = where?.A_Const?.boolval && !where.A_Const.boolval.boolval;
-        if (!none && !JSON.stringify(where ?? null).includes('"ColumnRef"'))
-          this.add('delete-all', ctx.line);
+      case 'DeleteStmt':
+        if (!filtersRows(body)) this.add('delete-all', ctx.line);
         return;
-      }
       case 'DropStmt':
         return this.drop(body, ctx);
       case 'AlterTableStmt':
@@ -233,18 +227,45 @@ class Classifier {
       case 'InsertStmt':
       case 'UpdateStmt':
         return;
-      case 'VariableSetStmt':
+      case 'VariableSetStmt': {
+        const values = (body.args ?? []).map((arg) => stringConst(arg) ?? '');
         if (LEXER_SETTINGS.has(body.name?.toLowerCase()))
           this.add(`unknown (SET ${body.name})`, ctx.line);
+        // standard_conforming_strings off would read a backslash as escape.
+        else if (values.some((value) => value.includes('\\')))
+          this.add('unknown (setting value with a backslash)', ctx.line);
         else if (
           body.name?.toLowerCase() === 'search_path' &&
-          runnerPath(
-            (body.args ?? [])
-              .map((arg) => arg.A_Const?.sval?.sval ?? '')
-              .join(',')
-          )
+          (body.kind === 'VAR_SET_CURRENT' || runnerPath(values.join(',')))
         )
           this.add('unknown (search_path names a runner schema)', ctx.line);
+        return;
+      }
+      case 'RenameStmt':
+      case 'AlterObjectSchemaStmt':
+        if (movesRunner(body))
+          this.add(`unknown (${type} of a SQL runner)`, ctx.line);
+        return;
+      case 'CreateExtensionStmt': {
+        const cascade = (body.options ?? []).some(
+          (option) => option.DefElem?.defname === 'cascade'
+        );
+        if (cascade || !ADMITTED_EXTENSIONS.has(body.extname))
+          this.add(`unknown (CREATE EXTENSION ${body.extname})`, ctx.line);
+        return;
+      }
+      case 'RefreshMatViewStmt':
+        if (body.skipData)
+          this.add('unknown (REFRESH ... WITH NO DATA)', ctx.line);
+        return;
+      case 'CreateRangeStmt':
+        // A range's canonical and subtype_diff functions run unnamed.
+        if (
+          (body.params ?? []).some((param) =>
+            ['canonical', 'subtype_diff'].includes(param.DefElem?.defname)
+          )
+        )
+          this.add('unknown (range type function)', ctx.line);
         return;
       case 'VacuumStmt':
         if (body.is_vacuumcmd) this.add('unknown (VACUUM)', ctx.line);
@@ -281,12 +302,19 @@ class Classifier {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
       if (setting === undefined || LEXER_SETTINGS.has(setting))
         this.add('unknown (set_config needs a plain setting name)', ctx.line);
+      // standard_conforming_strings off would read a backslash as escape.
+      else if (
+        [setting, stringConst(args[1]?.arg) ?? ''].some((value) =>
+          value.includes('\\')
+        )
+      )
+        this.add('unknown (setting value with a backslash)', ctx.line);
       else if (
         setting === 'search_path' &&
         runnerPath(stringConst(args[1]?.arg))
       )
         this.add('unknown (search_path names a runner schema)', ctx.line);
-    } else if (SQL_RUNNERS.has(name) || SCHEMA_SQL_RUNNERS[schema]?.has(name)) {
+    } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (
       Object.hasOwn(CRON_COMMAND, name) &&
@@ -389,23 +417,33 @@ class Classifier {
     const functions = tree.plpgsql_funcs ?? [];
     if (functions.length !== 1)
       return this.add('unreadable-body (no PL/pgSQL routine)', line);
-    const records = new Set(
-      (functions[0].PLpgSQL_function?.datums ?? [])
-        .map((datum) => datum.PLpgSQL_rec)
-        .filter((record) => record?.lineno !== undefined)
-        .map((record) => record.refname)
-    );
-    if (records.size > 0) {
-      let initializers;
+    // The parser drops record initializers: read them from the declarations,
+    // which must be exactly the record variables the parser found.
+    const key = (name, lineno) => `${lineno} ${name}`;
+    const records = (functions[0].PLpgSQL_function?.datums ?? [])
+      .map((datum) => datum.PLpgSQL_rec)
+      .filter((record) => record?.lineno !== undefined)
+      .map((record) => key(record.refname, record.lineno));
+    if (records.length > 0) {
+      let declared;
       try {
-        initializers = recordInitializers(body, records);
+        declared = recordDeclarations(body);
       } catch (error) {
         if (!(error instanceof SqlScanError)) throw error;
       }
-      if (!initializers)
+      const same = (a, b) =>
+        JSON.stringify(a.sort()) === JSON.stringify(b.sort());
+      if (
+        !declared ||
+        !same(
+          records,
+          declared.map(({ name, line: at }) => key(name, at))
+        )
+      )
         return this.add('unreadable-body (record declaration)', line);
-      for (const expression of initializers)
-        this.sqlText(`SELECT ${expression}`, line, depth);
+      for (const { initializer, line: at } of declared)
+        if (initializer !== null)
+          this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
     }
     this.plWalk(functions[0], line, line, depth);
   }
@@ -431,14 +469,12 @@ class Classifier {
     if (parseMode === 0 && !dynamic) return this.sqlText(query, line, depth);
     let expression = query;
     if (parseMode >= 3) {
-      const parts = splitAssignment(query);
-      if (!parts)
-        return this.add(
-          `unreadable-body (assignment ${query.slice(0, 40)})`,
-          line
-        );
-      this.sqlText(`SELECT ${parts.target}`, line, depth);
-      expression = parts.expression;
+      const select = assignmentAsSelect(query);
+      if (select) return this.sqlText(select, line, depth);
+      return this.add(
+        `unreadable-body (assignment ${query.slice(0, 40)})`,
+        line
+      );
     }
     const select = `SELECT ${expression}`;
     if (!dynamic) return this.sqlText(select, line, depth);
