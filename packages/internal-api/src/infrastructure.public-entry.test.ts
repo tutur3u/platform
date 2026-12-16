@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
+  listAdminAccessGrants,
   type DesktopVaultMutation,
   type DesktopVaultPlatform,
   type DesktopVaultState,
@@ -66,5 +68,27 @@ describe('Infrastructure package public entry', () => {
       throw new Error('Expected multipart upload body');
     expect(request.body.get('file')).toBe(file);
     expect(request.body.get('revision')).toBe('7');
+  });
+  it('ships every infrastructure module through the file barrel', () => {
+    const read = (file: string) =>
+      readFileSync(new URL(file, import.meta.url), 'utf8');
+    const modules = [
+      ...read('./infrastructure/index.ts').matchAll(/from '\.\/([^']+)'/g),
+    ].map((match) => match[1]);
+    const barrel = read('./infrastructure.ts');
+    expect(modules).toContain('admin-access');
+    for (const name of modules) {
+      expect(barrel, name).toContain(`'./infrastructure/${name}'`);
+    }
+  });
+  it('lists admin access grants through the public helper', async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ grants: [] }));
+    await listAdminAccessGrants({ fetch, baseUrl: 'https://infra.example' });
+    expect(fetch).toHaveBeenCalledWith(
+      'https://infra.example/api/v1/infrastructure/admin-access',
+      expect.objectContaining({ cache: 'no-store' })
+    );
   });
 });
