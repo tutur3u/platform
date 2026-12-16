@@ -63,8 +63,9 @@ settings outside their sections.
   signed-in browser sessions. A request whose `Authorization` header is
   anything other than a valid, signed Admin app session, such as a provider
   token, API key or another app's session, never falls back to a grant.
-- Grant management reads the caller's Admin session and accepts root
-  administrators only.
+- Grant management reads the caller's Admin session, accepts root
+  administrators only, and refuses any `Authorization` header other than a
+  signed Admin app session.
 - Data lives in `private.admin_panel_access_grants` and
   `private.admin_panel_access_audit`. Both deny `anon` and `authenticated`;
   only service-role functions read or write them. Grants are revoked, never

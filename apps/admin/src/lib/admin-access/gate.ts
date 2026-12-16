@@ -9,6 +9,7 @@ import {
   type AdminAccessMode,
   type AdminAccessSectionId,
   findAdminAccessGrant,
+  isAdminAccessGrantActive,
 } from './sections';
 import { loadActiveAdminAccessGrants, recordAdminAccessEvent } from './store';
 
@@ -80,7 +81,10 @@ export async function authorizeAdminSection<Root extends RootAuthorization>({
 
   if (mode !== 'write' || grants.length === 0) return denial;
   const readGrant = findAdminAccessGrant(grants, section, 'read');
-  const cited = readGrant ?? grants[0];
+  const cited =
+    readGrant ??
+    grants.find((candidate) => isAdminAccessGrantActive(candidate));
+  if (!cited) return denial;
   await recordAdminAccessEvent({
     action: 'write_denied',
     actorId: userId,
@@ -125,7 +129,8 @@ export async function recordGranteeWriteRefusal({
   if (!actorId) return;
   const grants = await loadActiveAdminAccessGrants(actorId);
   const grant =
-    (section && findAdminAccessGrant(grants, section, 'read')) || grants[0];
+    (section && findAdminAccessGrant(grants, section, 'read')) ||
+    grants.find((candidate) => isAdminAccessGrantActive(candidate));
   if (!grant) return;
   await recordAdminAccessEvent({
     action: 'write_denied',

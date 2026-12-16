@@ -69,7 +69,11 @@ const ENTRY = {
   title: 'New thing',
 };
 
-function grantee(role: 'auditor' | 'staff', canWrite: boolean) {
+function grantee(
+  role: 'auditor' | 'staff',
+  canWrite: boolean,
+  sections: string[] = ['changelog']
+) {
   mocks.loadGrants.mockResolvedValue([
     {
       canWrite,
@@ -78,7 +82,7 @@ function grantee(role: 'auditor' | 'staff', canWrite: boolean) {
       id: 'grant-1',
       revokedAt: null,
       role,
-      sections: ['changelog'],
+      sections,
     },
   ]);
 }
@@ -118,6 +122,22 @@ describe('changelog writes through an access grant', () => {
         action: 'write_denied',
         actorId: 'grantee-1',
         path: '/api/v1/infrastructure/changelog',
+        section: 'changelog',
+      })
+    );
+  });
+
+  it('records a refused write by a grantee without the changelog section', async () => {
+    grantee('auditor', false, ['deployments', 'audit_logs', 'billing']);
+    expect((await create()).status).toBe(403);
+    expect((await edit()).status).toBe(403);
+    expect(mocks.inserts).toHaveLength(0);
+    expect(mocks.updates).toHaveLength(0);
+    expect(mocks.record).toHaveBeenCalledTimes(2);
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'write_denied',
+        grantId: 'grant-1',
         section: 'changelog',
       })
     );

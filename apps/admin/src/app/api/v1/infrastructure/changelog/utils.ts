@@ -14,6 +14,7 @@ import {
 import {
   type AdminAccessMode,
   findAdminAccessGrant,
+  isAdminAccessGrantActive,
 } from '../../../../../lib/admin-access/sections';
 import {
   loadActiveAdminAccessGrants,
@@ -94,14 +95,19 @@ export async function checkChangelogAccess(
   if (findAdminAccessGrant(grants, 'changelog', mode)) {
     return { authorized: true, user: result.user, via: 'grant' };
   }
-  const readGrant =
-    mode === 'write' ? findAdminAccessGrant(grants, 'changelog', 'read') : null;
-  if (readGrant) {
+  // A refused write cites the changelog grant, or any active grant when the
+  // account holds none for this section.
+  const cited =
+    mode === 'write'
+      ? (findAdminAccessGrant(grants, 'changelog', 'read') ??
+        grants.find((grant) => isAdminAccessGrantActive(grant)))
+      : undefined;
+  if (cited) {
     await recordAdminAccessEvent({
       action: 'write_denied',
       actorId: result.user.id,
-      details: { role: readGrant.role },
-      grantId: readGrant.id,
+      details: { role: cited.role },
+      grantId: cited.id,
       path: path ?? null,
       section: 'changelog',
     });

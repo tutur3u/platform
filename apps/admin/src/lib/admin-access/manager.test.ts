@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
@@ -12,14 +12,26 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@/lib/infrastructure-admin-access', () => ({
   authorizeInfrastructureAdminRequest: mocks.authorize,
 }));
-vi.mock('./gate', () => ({
+vi.mock('./gate', async (importOriginal) => ({
+  carriesClientCredential: (await importOriginal<typeof import('./gate')>())
+    .carriesClientCredential,
   recordGranteeWriteRefusal: mocks.recordRefusal,
 }));
+vi.mock('./store', () => ({
+  loadActiveAdminAccessGrants: vi.fn(),
+  recordAdminAccessEvent: vi.fn(),
+}));
 
-import { authorizeAdminAccessChange } from './manager';
+import { createAppSessionToken } from '@tuturuuu/auth/app-session';
+import {
+  authorizeAdminAccessChange,
+  authorizeAdminAccessManager,
+} from './manager';
 
-const request = () =>
-  new Request('https://tuturuuu.com/admin/api/v1/infrastructure/admin-access', {
+const URL_ = 'https://tuturuuu.com/admin/api/v1/infrastructure/admin-access';
+const request = (authorization?: string) =>
+  new Request(URL_, {
+    headers: authorization ? { authorization } : {},
     method: 'POST',
   });
 const denied = (status: number) => ({
@@ -54,5 +66,51 @@ describe('authorizeAdminAccessChange', () => {
     mocks.authorize.mockResolvedValue(denied(401));
     await authorizeAdminAccessChange(request());
     expect(mocks.recordRefusal).not.toHaveBeenCalled();
+  });
+});
+
+describe('authorizeAdminAccessManager', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv(
+      'TUTURUUU_APP_COORDINATION_SECRET',
+      'synthetic-admin-access-manager-fixture'
+    );
+    mocks.authorize.mockResolvedValue({ ok: true });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['a workspace API key', 'Bearer ttr_dummy'],
+    ['a forged app session', 'Bearer ttr_app_forged'],
+    ['a provider token', 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.signature'],
+    ['Basic credentials', 'Basic dXNlcjpwYXNz'],
+    ['an empty header', ''],
+  ])('refuses %s before reading the session', async (_name, authorization) => {
+    const req = new Request(URL_, { headers: { authorization } });
+    const access = await authorizeAdminAccessManager(req);
+    expect(access.ok).toBe(false);
+    if (!access.ok) expect(access.response.status).toBe(401);
+    expect(mocks.authorize).not.toHaveBeenCalled();
+  });
+
+  it('refuses a client credential on grant changes without auditing', async () => {
+    const access = await authorizeAdminAccessChange(
+      request('Bearer ttr_dummy')
+    );
+    expect(access.ok).toBe(false);
+    expect(mocks.authorize).not.toHaveBeenCalled();
+    expect(mocks.recordRefusal).not.toHaveBeenCalled();
+  });
+
+  it('accepts the signed Admin session the proxy forwards', async () => {
+    const { token } = createAppSessionToken(
+      { expiresInSeconds: 300, targetApp: 'infra', userId: 'root-1' },
+      { secret: 'synthetic-admin-access-manager-fixture' }
+    );
+    expect(
+      await authorizeAdminAccessManager(request(`Bearer ${token}`))
+    ).toEqual({ ok: true });
+    expect(mocks.authorize).toHaveBeenCalledWith('admin', true);
   });
 });

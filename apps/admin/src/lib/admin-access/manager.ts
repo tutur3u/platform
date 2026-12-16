@@ -2,21 +2,31 @@ import 'server-only';
 
 import type { PermissionId } from '@tuturuuu/types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { NextResponse } from 'next/server';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
-import { recordGranteeWriteRefusal } from './gate';
+import { carriesClientCredential, recordGranteeWriteRefusal } from './gate';
 
 /**
  * Who may grant and revoke Admin access: root workspace members with the
  * `admin` permission, signed in through the Admin session. Grantees never
- * qualify, whatever their sections.
+ * qualify, whatever their sections. Route handlers pass their request: an
+ * `Authorization` header other than a signed Admin app session is refused,
+ * because a bearer makes the legacy-host proxy skip the session refresh and
+ * its assurance checks.
  */
-export function authorizeAdminAccessManager() {
+export async function authorizeAdminAccessManager(request?: Request) {
+  if (request && carriesClientCredential(request)) {
+    return {
+      ok: false as const,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
   return authorizeInfrastructureAdminRequest('admin' as PermissionId, true);
 }
 
 /** `authorizeAdminAccessManager` for grant and revoke, auditing a grantee's refusal. */
 export async function authorizeAdminAccessChange(request: Request) {
-  const access = await authorizeAdminAccessManager();
+  const access = await authorizeAdminAccessManager(request);
   if (!access.ok && access.response.status === 403) {
     await recordGranteeWriteRefusal({
       path: new URL(request.url).pathname,
