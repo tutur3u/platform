@@ -261,12 +261,12 @@ function findMissingSessionRequestBoundary(filePath, rawSource) {
   }
 
   if (
-    !/import\s*\{[^}]*\bconnection\b[^}]*\}\s*from\s*['"]next\/server['"]/su.test(
+    !/import\s*\{[^}]*\bconnection\b[^}]*\}\s*from\s*['"](?:@tuturuuu\/start-bridge\/)?next\/server['"]/su.test(
       source
     )
   ) {
     return [
-      'Workspace layouts that call await connection() must import connection from next/server.',
+      'Workspace layouts that call await connection() must import connection from next/server or @tuturuuu/start-bridge/next/server.',
     ];
   }
 

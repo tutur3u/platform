@@ -15,7 +15,11 @@ const { resolveModule } = require('./security-route-source');
 const NAMED_REFUSAL =
   /(?<![\w$.]|\bfunction\s)((?:[\w$]*(?:ErrorResponse|DeniedResponse))|errorResponse|jsonError|forbidden|unauthorized|notFound|respond|fail|json)\s*(?:<[^()]*>)?\(/g;
 // These only throw.
-const FRAMEWORK_MODULES = new Set(['next/navigation']);
+const FRAMEWORK_MODULES = new Set([
+  'next/navigation',
+  '@tuturuuu/start-bridge/next/navigation',
+  '@tuturuuu/start-bridge/rsc/navigation',
+]);
 const DOES_ASYNC_WORK = /\b(?:async|await)\b|\.then\s*\(/;
 
 // Whether each declaration of `name` in the module is a synchronous function:

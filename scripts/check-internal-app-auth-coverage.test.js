@@ -113,8 +113,8 @@ test('satellite session layouts keep auth behind a request-time boundary', () =>
         );
         assert.match(
           source,
-          /import\s*\{[^}]*\bconnection\b[^}]*\}\s*from\s*['"]next\/server['"]/su,
-          `${path.relative(ROOT, entryPath)} must import connection from next/server`
+          /import\s*\{[^}]*\bconnection\b[^}]*\}\s*from\s*['"](?:@tuturuuu\/start-bridge\/)?next\/server['"]/su,
+          `${path.relative(ROOT, entryPath)} must import connection from next/server or @tuturuuu/start-bridge/next/server`
         );
       }
     }
@@ -157,4 +157,35 @@ test('shared-origin session apps are scanned and resolve their own app actor', (
       new RegExp(`getSatelliteAppSessionUser\\('${app}'\\)`, 'u')
     );
   }
+});
+
+test('connection() boundary check accepts next/server and @tuturuuu/start-bridge/next/server only', () => {
+  const guardSource = read('scripts/check-internal-app-auth.js');
+  const patternMatch = guardSource.match(
+    /!(\/import[^\n]*connection[^\n]*\/su)\.test\(/u
+  );
+  assert.ok(
+    patternMatch,
+    'connection() import pattern must remain discoverable in check-internal-app-auth.js'
+  );
+  const pattern = new RegExp(
+    patternMatch[1].slice(1, patternMatch[1].lastIndexOf('/')),
+    'su'
+  );
+
+  assert.equal(pattern.test("import { connection } from 'next/server';"), true);
+  assert.equal(
+    pattern.test(
+      "import { connection } from '@tuturuuu/start-bridge/next/server';"
+    ),
+    true
+  );
+  assert.equal(
+    pattern.test("import { connection } from '@tuturuuu/other/next/server';"),
+    false
+  );
+  assert.equal(
+    pattern.test("import { connection } from './fake-connection';"),
+    false
+  );
 });
