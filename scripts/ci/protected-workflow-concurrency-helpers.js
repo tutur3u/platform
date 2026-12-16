@@ -14,7 +14,6 @@ const serialized = [
   'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
-  'parley-cloudflare.yaml',
   'planner-held-app-alert.yaml',
   'playground-runtime-acceptance.yaml',
   'release-ai-package.yaml',
@@ -292,7 +291,6 @@ const cloudflareDeployLocks = [
   'deploy-coordinator-cloudflare.yaml',
   'devbox-control-cloudflare.yaml',
   'meet-cloudflare.yaml',
-  'parley-cloudflare.yaml',
 ];
 
 module.exports = {

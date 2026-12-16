@@ -48,7 +48,7 @@ const heavy = {
   'meet-cloudflare.yaml': ['validate', 'restored-artifact'],
   'mobile-e2e-framework-report-only.yaml': ['mobile-e2e'],
   'mobile.yaml': ['tests', 'realtime-parity', 'build'],
-  'parley-cloudflare.yaml': ['validate'],
+  'parley-cloudflare.yaml': ['native', 'mounted-artifact'],
   'periodic-report-delivery-contract.yaml': ['contract'],
   'playground-runtime-acceptance.yaml': ['acceptance'],
   'programming-database-contract.yaml': ['contract'],

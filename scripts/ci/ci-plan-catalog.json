@@ -831,10 +831,27 @@
     "apps/ops-hub/**"
   ],
   "parley": [
+    ".github/actions/run-with-turbo-remote-cache/action.yml",
+    ".github/actions/setup-bun-with-retry/action.yml",
+    ".github/workflows/native-start-app.yaml",
     ".github/workflows/parley-cloudflare.yaml",
     "apps/parley/",
     "apps/parley/**",
-    "patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch"
+    "scripts/ci/apps-native-artifact.py",
+    "scripts/ci/apps-native-runtime-pointer.mjs",
+    "scripts/ci/check-workflow-config.ts",
+    "scripts/ci/generate-build-metadata.ts",
+    "scripts/ci/native-config-default-probe.mjs",
+    "scripts/ci/native-emitted-config-receipt.mjs",
+    "scripts/ci/native-receipt-layout.mjs",
+    "scripts/ci/parley-native-artifact.py",
+    "scripts/ci/production-publication-policy.ts",
+    "scripts/ci/resolve-changed-files-core.ts",
+    "scripts/ci/resolve-changed-files.ts",
+    "scripts/ci/workflow-config-core.ts",
+    "scripts/ci/workspace-dependency-closure.ts",
+    "scripts/start-bridge-codemod/runtime-outcome.mjs",
+    "scripts/start-bridge-codemod/worker-config.mjs"
   ],
   "pay": [
     ".github/actions/install-native-runtime-prerequisites/**",

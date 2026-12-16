@@ -6,6 +6,8 @@ import {
 import type { AnchorHTMLAttributes } from 'react';
 import { appRelativePathname, withAppBase } from '../start/base-path';
 
+export { RedirectType, unstable_rethrow } from '../rsc/navigation';
+
 /**
  * `next/navigation` + `next/link` for apps whose navigation is deliberately
  * document-level (full page loads), e.g. a gateway whose links leave the app.

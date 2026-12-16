@@ -158,12 +158,13 @@ Host, local bindings and blocked outbound fetch. Preserve artifact provenance an
 require exact-commit CI and hosted health after this causal check. See the linked
 runbook for replay boundaries.
 
-Run the actual installed Next AST compatibility tests before the
-CI build; moved source shapes must fail closed. After CI builds, use the isolated
-`apps/parley/test-fixtures/built-worker` harness with canonical URL/Host, local
-bindings and blocked outbound fetch. Require exact source SHA and complete bilingual
-pages across sequential and concurrent requests. This tests the anonymous built-page
-boundary, not authenticated product flows or hosted recovery. See the
+After CI builds, use the isolated Workerd acceptance harness in
+`apps/parley/cloudflare/emitted-worker.fixture.mjs` and
+`apps/parley/cloudflare/native-built-worker.runtime.mjs` with canonical URL/Host,
+local bindings and blocked outbound fetch. Require exact source SHA and complete
+bilingual pages across sequential and concurrent requests. This tests the
+anonymous built-page and `/live-connect` boundary, not authenticated product
+flows or hosted recovery. See the
 [Cloudflare validation runbook](/build/devops/github-actions-runbook#meet-lettin-and-parley-cloudflare-validation).
 
 ## Offline programming checkpoint retries

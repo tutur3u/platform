@@ -7,15 +7,20 @@ import {
 
 export const MEET_CANONICAL_ORIGIN = SHARED_APP_ORIGIN;
 export const MEET_BASE_PATH = ONE_ORIGIN_APP_BASE_PATHS.meet;
+export const PARLEY_BASE_PATH = ONE_ORIGIN_APP_BASE_PATHS.parley;
 export const MEET_LEGACY_ORIGIN = 'https://meet.tuturuuu.com';
+
+const MEETING_APP_BASE_PATHS = [MEET_BASE_PATH, PARLEY_BASE_PATH] as const;
 
 export function meetPathForRequest(path: string, requestUrl: string | URL) {
   const url = new URL(requestUrl);
-  return url.origin === MEET_CANONICAL_ORIGIN &&
-    (url.pathname === MEET_BASE_PATH ||
-      url.pathname.startsWith(`${MEET_BASE_PATH}/`))
-    ? `${MEET_BASE_PATH}${path}`
-    : path;
+  if (url.origin !== MEET_CANONICAL_ORIGIN) return path;
+  for (const basePath of MEETING_APP_BASE_PATHS) {
+    if (url.pathname === basePath || url.pathname.startsWith(`${basePath}/`)) {
+      return `${basePath}${path}`;
+    }
+  }
+  return path;
 }
 
 export function meetBrowserPath(path: string) {

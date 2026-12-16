@@ -10,6 +10,8 @@ import { createContext, useContext, useMemo } from 'react';
 import { bridgeRedirect } from '../start/absolute-redirect';
 import { appRelativePathname, withAppBase } from '../start/base-path';
 
+export { RedirectType, unstable_rethrow } from '../rsc/navigation';
+
 /** Logical App Router params supplied by a catch-all page view. */
 export const BridgeParamsContext = createContext<Record<string, string>>({});
 

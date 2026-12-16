@@ -24,7 +24,7 @@
   "mobile-build-linux.yaml": "Path-filtered Linux build evidence coalesces pending main pushes under main-ci-mobile-build-linux and has no dispatch entry point.",
   "mobile.yaml": "Path-filtered Flutter validation has no dispatch entry point.",
   "oxc-check.yaml": "The main-push cleanup job closes PRs and deletes branches under a serialized mutation lock.",
-  "parley-cloudflare.yaml": "Production deployment shares the workflow.",
+  "parley-cloudflare.yaml": "Native and mounted artifact qualification retains exact-push evidence.",
   "public-schema-guard.yaml": "The schema audit checks the individual push against its original base.",
   "release-sdk-dev.yaml": "The npm dev channel publishes under an ordered release lock.",
   "rust-backend.yml": "The paused Rust and TanStack workflow contains Cloudflare deployment.",

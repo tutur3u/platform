@@ -145,7 +145,7 @@ test('Cloudflare Source and docs preserve every main push', () => {
     .sort();
   assert.ok(files.includes('finance-cloudflare.yaml'));
   assert.ok(files.includes('nova-cloudflare.yaml'));
-  assert.equal(files.length, 30);
+  assert.equal(files.length, 31);
   files.push('docs-seo-check.yaml');
   for (const file of files) {
     const policy = workflows[file].concurrency;

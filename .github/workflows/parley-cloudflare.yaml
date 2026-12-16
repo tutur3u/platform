@@ -1,22 +1,76 @@
-name: Parley Cloudflare
+name: Parley Cloudflare Source
 on:
+  workflow_call:
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
-    paths: ['apps/parley/**', 'packages/**', 'bun.lock', '.github/workflows/parley-cloudflare.yaml', 'tuturuuu.ci.ts', 'patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch']
+    paths:
+      [
+        'apps/parley/**',
+        'packages/**',
+        'scripts/ci/parley-native-artifact.py',
+        '.github/workflows/parley-cloudflare.yaml',
+        'scripts/ci/apps-native-artifact.py',
+        'scripts/ci/apps-native-runtime-pointer.mjs',
+        'scripts/ci/native-emitted-config-receipt.mjs',
+        'scripts/ci/native-config-default-probe.mjs',
+        'scripts/ci/native-receipt-layout.mjs',
+        'scripts/ci/production-publication-policy.ts',
+        'scripts/start-bridge-codemod/runtime-outcome.mjs',
+        'scripts/start-bridge-codemod/worker-config.mjs',
+        'bun.lock',
+        '.github/workflows/native-start-app.yaml',
+        '.github/workflows/ci-check.yml',
+        '.github/actions/setup-bun-with-retry/action.yml',
+        '.github/actions/run-with-turbo-remote-cache/action.yml',
+        'scripts/ci/generate-build-metadata.ts',
+        'scripts/ci/check-workflow-config.ts',
+        'scripts/ci/workflow-config-core.ts',
+        'scripts/ci/workspace-dependency-closure.ts',
+        'scripts/ci/resolve-changed-files-core.ts',
+        'scripts/ci/resolve-changed-files.ts',
+        'package.json',
+        'turbo.json',
+        'tuturuuu.ts',
+        'tuturuuu.ci.ts',
+      ]
   push:
     branches: [main]
-    paths: ['apps/parley/**', 'packages/**', 'bun.lock', '.github/workflows/parley-cloudflare.yaml', 'tuturuuu.ci.ts', 'patches/@opennextjs%2Fcloudflare@https%3A%2F%2Fregistry.npmjs.org%2F@opennextjs%2Fcloudflare%2F-%2Fcloudflare-1.20.6.tgz.patch']
-  workflow_dispatch:
-  workflow_call:
+    paths:
+      [
+        'apps/parley/**',
+        'packages/**',
+        'scripts/ci/parley-native-artifact.py',
+        '.github/workflows/parley-cloudflare.yaml',
+        'scripts/ci/apps-native-artifact.py',
+        'scripts/ci/apps-native-runtime-pointer.mjs',
+        'scripts/ci/native-emitted-config-receipt.mjs',
+        'scripts/ci/native-config-default-probe.mjs',
+        'scripts/ci/native-receipt-layout.mjs',
+        'scripts/ci/production-publication-policy.ts',
+        'scripts/start-bridge-codemod/runtime-outcome.mjs',
+        'scripts/start-bridge-codemod/worker-config.mjs',
+        'bun.lock',
+        '.github/workflows/native-start-app.yaml',
+        '.github/workflows/ci-check.yml',
+        '.github/actions/setup-bun-with-retry/action.yml',
+        '.github/actions/run-with-turbo-remote-cache/action.yml',
+        'scripts/ci/generate-build-metadata.ts',
+        'scripts/ci/check-workflow-config.ts',
+        'scripts/ci/workflow-config-core.ts',
+        'scripts/ci/workspace-dependency-closure.ts',
+        'scripts/ci/resolve-changed-files-core.ts',
+        'scripts/ci/resolve-changed-files.ts',
+        'package.json',
+        'turbo.json',
+        'tuturuuu.ts',
+        'tuturuuu.ci.ts',
+      ]
 permissions:
   contents: read
-  deployments: read
-# Validation runs supersede per PR or branch; production and manual runs stay
-# unique. The literal prefix keeps workflow_call runs from one planner apart.
-# Only the deploy job serializes production with a non-cancelling queue.
 concurrency:
-  group: parley-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
-  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
+  group: parley-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/feat/') || startsWith(github.ref, 'refs/heads/fix/') || startsWith(github.ref, 'refs/heads/chore/') || startsWith(github.ref, 'refs/heads/main-')))) }}
 jobs:
   affected-gate:
     if: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -64,167 +118,53 @@ jobs:
       deployments: read
     with:
       workflow_name: parley-cloudflare.yaml
-      check_pr_release_only: true
-  validate:
+  # Qualification only: production publication goes through the admitted main cf publisher.
+  native:
     needs: [check-ci, affected-gate]
-    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-      - name: Generate shared build metadata
-        env:
-          PLATFORM_BUILD_ENVIRONMENT: ${{ github.ref == 'refs/heads/production' && 'production' || 'preview' }}
-          PLATFORM_BUILD_REF_NAME: ${{ github.ref_name }}
-          PLATFORM_BUILD_COMMIT_HASH: ${{ github.sha }}
-        run: bun run --silent scripts/ci/generate-build-metadata.ts
-      - run: bun x --no-install turbo run build --filter='@tuturuuu/parley^...' --concurrency=2
-      - run: bun run --cwd packages/meet-core test
-      - run: bun run --cwd apps/parley test
-      - run: node --test apps/parley/scripts/opennext-candidate.test.mjs
-      - name: Build Parley for Workers
-        id: parley-build
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        env:
-          NEXT_PUBLIC_MEETING_APP: parley
-          NEXT_PUBLIC_APP_URL: https://parley.tuturuuu.com
-          NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
-          NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name == 'pull_request' && 'https://parley-ci.supabase.invalid' || vars.PRODUCTION_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'pull_request' && 'sb_publishable_parley_ci_placeholder' || vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
-        with:
-          command: cd apps/parley && bun run build:cloudflare
-          token: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ vars.TURBO_TEAM || secrets.TURBO_TEAM }}
-      - name: Verify complete CI-built Parley responses locally
-        working-directory: apps/parley/test-fixtures/built-worker
-        timeout-minutes: 5
-        env:
-          WRANGLER_SEND_METRICS: 'false'
-        run: node --test diagnostic.test.mjs verify.mjs
-      - run: bun run --cwd apps/parley cf:typecheck
-      - run: bun x --no-install wrangler deploy --dry-run -c apps/parley/wrangler.jsonc
-      - if: always() && steps.parley-build.outcome == 'success'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: parley-worker-${{ github.sha }}
-          path: apps/parley/.open-next
-          include-hidden-files: true
-          retention-days: 7
-          if-no-files-found: error
-  deploy:
-    needs: validate
-    if: (!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    uses: ./.github/workflows/native-start-app.yaml
     permissions:
       contents: read
-      deployments: write
-      id-token: write
-    runs-on: ubuntu-latest
-    environment: meet-production
-    timeout-minutes: 95
-    env:
-      CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
-      CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_CLOUDFLARE_API_TOKEN }}
-    concurrency:
-      group: parley-cloudflare-production-deploy
-      cancel-in-progress: false
-      queue: max
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Register with the deployment coordinator
-        id: coordinator
-        if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: begin
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: parley
-          environment: production
-      - uses: ./.github/actions/setup-bun-with-retry
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          node-version: 24
-      - run: bun install --frozen-lockfile
-        if: steps.coordinator.outputs.publish != 'false'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        if: steps.coordinator.outputs.publish != 'false'
-        with:
-          name: parley-worker-${{ github.sha }}
-          path: apps/parley/.open-next
-      - name: Wait for production Parley schema
-        if: steps.coordinator.outputs.publish != 'false'
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
-        run: bun packages/meet-core/scripts/verify-schema.ts
-      # MEET_REALTIME_TOKEN_SECRET is published with the code below, so only the
-      # names this workflow does not supply must already exist.
-      - name: Verify required runtime secret names
-        if: steps.coordinator.outputs.publish != 'false'
-        run: |
-          bun x --no-install wrangler secret list --name tuturuuu-parley --format json > "$RUNNER_TEMP/parley-secrets.json"
-          jq -e --argjson required '["NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY","SUPABASE_SECRET_KEY"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/parley-secrets.json" > /dev/null
-      - name: Wait for shared provider runtime
-        if: steps.coordinator.outputs.publish != 'false'
-        run: bun apps/parley/scripts/verify-provider.ts
-      # Code and the realtime signing identity publish as ONE version. A separate
-      # secret write first would deploy a secret-only version of the previous
-      # code that stays live if the code upload then fails.
-      - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: check
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: parley
-          environment: production
-      - name: Deploy verified Worker
-        if: steps.coordinator.outputs.publish != 'false'
-        working-directory: apps/parley
-        env:
-          MEET_REALTIME_TOKEN_SECRET: ${{ secrets.MEET_REALTIME_TOKEN_SECRET }}
-        run: |
-          secrets_file="$RUNNER_TEMP/parley-secrets-upload.json"
-          trap 'rm -f "$secrets_file"' EXIT
-          node ../../scripts/ci/write-worker-secrets-file.mjs "$secrets_file" MEET_REALTIME_TOKEN_SECRET
-          bun run deploy:cloudflare -- --cacheChunkSize 1 --message "$GITHUB_SHA" --secrets-file "$secrets_file"
-      - name: Verify rendered canonical route
-        if: steps.coordinator.outputs.publish != 'false'
-        run: |
-          route_status=$(curl --fail --retry 5 --retry-delay 5 --max-time 30 \
-            --write-out '%{http_code}' --output /dev/null \
-            https://parley.tuturuuu.com/access-denied)
-          test "$route_status" = 200
-      - name: Record successful Cloudflare deployment
-        if: steps.coordinator.outputs.publish != 'false'
-        continue-on-error: true
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
-          DEPLOYMENT_MARKER_WORKFLOW_NAME: parley-cloudflare.yaml
-        run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
-      - name: Report to the deployment coordinator
-        if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
-        uses: ./.github/actions/deploy-coordinator
-        with:
-          phase: finish
-          mode: ${{ vars.DEPLOY_COORDINATOR_MODE }}
-          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
-          project: parley
-          environment: production
-          job-status: ${{ job.status }}
+    with:
+      app: parley
+      package: '@tuturuuu/parley'
+      strip-server-source-maps: true
+      profile-env: VITE_PARLEY_NATIVE_PROFILE=staging
+      artifact-suffix: staging
+      artifact-script: scripts/ci/parley-native-artifact.py
+      env-interface: ParleyGeneratedEnv
+      worker-environment-type: ParleyEnvironment
+      public-env: |
+        NEXT_PUBLIC_MEETING_APP=parley
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.STAGING_SUPABASE_URL || 'https://parley-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.STAGING_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_parley_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://parley.tutur3u.com
+        NEXT_PUBLIC_WEB_APP_URL=https://web.tutur3u.com
+        TUTURUUU_NOINDEX=1
+      format-paths: >-
+        apps/parley/src/start-bridge apps/parley/src/routes apps/parley/src/router.tsx apps/parley/src/start.ts apps/parley/cloudflare apps/parley/vite.config.mts apps/parley/void.config.ts apps/parley/tsconfig.json apps/parley/tsconfig.cloudflare.json apps/parley/package.json apps/parley/start-bridge.routes.json
+  mounted-artifact:
+    needs: [check-ci, affected-gate]
+    if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    uses: ./.github/workflows/native-start-app.yaml
+    permissions:
+      contents: read
+    with:
+      app: parley
+      package: '@tuturuuu/parley'
+      strip-server-source-maps: true
+      profile-env: VITE_PARLEY_NATIVE_PROFILE=production
+      artifact-suffix: production
+      build-environment: production
+      artifact-script: scripts/ci/parley-native-artifact.py
+      env-interface: ParleyGeneratedEnv
+      worker-environment-type: ParleyEnvironment
+      public-env: |
+        NEXT_PUBLIC_MEETING_APP=parley
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://parley-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_parley_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://parley.tuturuuu.com
+        NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+        TUTURUUU_NOINDEX=1
+      format-paths: >-
+        apps/parley/src/start-bridge apps/parley/src/routes apps/parley/src/router.tsx apps/parley/src/start.ts apps/parley/cloudflare apps/parley/vite.config.mts apps/parley/void.config.ts apps/parley/tsconfig.json apps/parley/tsconfig.cloudflare.json apps/parley/package.json apps/parley/start-bridge.routes.json

@@ -328,16 +328,6 @@
       },
       "digest": "e01f01c14a39baafd11ce96344336a5efc01e6fea94632cae0c1d93d87a5997a"
     },
-    ".github/workflows/parley-cloudflare.yaml": {
-      "lines": 3,
-      "uses": 4,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "9277cfdb4d2c575212c57c3969b41d019932f379df4a9e677f27a655e310fb5a"
-    },
     ".github/workflows/pay-cloudflare.yaml": {
       "lines": 6,
       "uses": 6,
@@ -1660,66 +1650,6 @@
         "reason": "Nova native candidate (#6771) on Start + Void publishes the Void-emitted Worker config with Wrangler until the Void publication gap closes."
       },
       "digest": "1f6fc0c17236885fd25a391298f3d3c48d869ec8d057a0c47692394f921ace4b"
-    },
-    "apps/parley/.gitignore": {
-      "lines": 1,
-      "uses": 1,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "fb576a0a285ec483f842c79f48d22e695b41ec7df3f3f3afc9ab5e01b846a24d"
-    },
-    "apps/parley/cloudflare-env.d.ts": {
-      "lines": 1,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "a26960e633bf187a9c77cfff0150ba5664027eb4d2e2ca7ae384530c328c068b"
-    },
-    "apps/parley/package.json": {
-      "lines": 2,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7785",
-        "reason": "Atomic Oxfmt formatting and replacement of trailing formatter commands. Wrangler targets, flags, bindings and invocation counts are preserved."
-      },
-      "digest": "c30a371f8a83a533219e7896e4c4ddfb612820564130e0ea7be9df68ae75e332"
-    },
-    "apps/parley/test-fixtures/built-worker/verify.mjs": {
-      "lines": 2,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7785",
-        "reason": "Atomic Oxfmt formatting and replacement of trailing formatter commands. Wrangler targets, flags, bindings and invocation counts are preserved."
-      },
-      "digest": "a59a1fffc1b79c6413d42bbdaeb8a76fbc8e5118ab76f98444b967cc82b3b715"
-    },
-    "apps/parley/test-fixtures/built-worker/wrangler.jsonc": {
-      "lines": 1,
-      "uses": 1,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7785",
-        "reason": "Atomic Oxfmt formatting and replacement of trailing formatter commands. Wrangler targets, flags, bindings and invocation counts are preserved."
-      },
-      "digest": "d600eac5fb3215dcc566bc34f0859ee75644aa1aef708c968447109dbf0511ce"
-    },
-    "apps/parley/wrangler.jsonc": {
-      "lines": 2,
-      "uses": 2,
-      "digest": "4b9f9f9008e612c75b120cb1cdeb04303f18a5938940405a8363797a3b8785e6",
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/03c2c12af601f2bd50ae21f83b2f8ba6209b6e9f",
-        "reason": "The committed class timer flag changes from false to true. The existing tool, target and number of occurrences are unchanged."
-      }
     },
     "apps/pay/.gitignore": {
       "lines": 1,
@@ -4076,7 +4006,6 @@
     "apps/colab/package.json": 1,
     "apps/lettin/package.json": 1,
     "apps/meet/package.json": 1,
-    "apps/parley/package.json": 1,
     "apps/tanstack-web/package.json": 1,
     "scripts/ci/meet-release-operations.sh": 1,
     "scripts/ci/web-vinext-hosted-provider.mjs": 1

@@ -14,7 +14,7 @@ const SHARED_TOKENS = [
 ];
 
 const meetDeploy = readWorkflow('meet-cloudflare.yaml').jobs.deploy;
-const parleyDeploy = readWorkflow('parley-cloudflare.yaml').jobs.deploy;
+const parleyWorkflow = readWorkflow('parley-cloudflare.yaml');
 const compact = (value) => String(value).replace(/\s+/gu, ' ').trim();
 
 test('Meet deploy selects its dedicated environment only when marked ready', () => {
@@ -24,10 +24,10 @@ test('Meet deploy selects its dedicated environment only when marked ready', () 
   );
 });
 
-test('Parley keeps the shared environment the Meet bot is never granted', () => {
-  assert.equal(parleyDeploy.environment, 'meet-production');
+test('Parley qualification workflow never uses Meet dedicated production credentials', () => {
+  assert.equal(parleyWorkflow.jobs.deploy, undefined);
   assert.doesNotMatch(
-    JSON.stringify(parleyDeploy),
+    JSON.stringify(parleyWorkflow),
     /MEET_DEDICATED_|meet-cloudflare-production/u
   );
 });

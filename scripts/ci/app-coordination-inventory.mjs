@@ -45,7 +45,7 @@ export const COORDINATION_SATELLITES = Object.freeze({
   mastermind: profile('mastermind', 'void.config.ts'),
   meet: profile('meet', 'void.config.ts'),
   nova: profile('nova'),
-  parley: entry('tuturuuu-parley', '.github/workflows/parley-cloudflare.yaml'),
+  parley: profile('parley', 'cloudflare/profile.ts'),
   pay: profile('pay', 'cloudflare/native-profiles.json'),
   playground: profile('playground', 'cloudflare/deployment-profile.mjs'),
   rewise: profile('rewise', 'native-profile.ts'),

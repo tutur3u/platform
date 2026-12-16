@@ -68,9 +68,9 @@ export default async function Session(props: {
             <p className="whitespace-pre-wrap text-sm">{scenario.briefing}</p>
             <p className="text-muted-foreground text-xs">{t('ai_hint')}</p>
             <p className="text-muted-foreground text-xs">{t('consent')}</p>
-            <a className="text-sm underline" href="/">
+            <Link className="text-sm underline" href="/">
               {t('library')}
-            </a>
+            </Link>
             {access.isHost && (
               <Button asChild variant="outline">
                 <Link href={`/sessions/${id}`}>{t('review')}</Link>

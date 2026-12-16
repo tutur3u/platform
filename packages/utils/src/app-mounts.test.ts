@@ -22,6 +22,7 @@ describe('app mount registry', () => {
     expect(getAppBasePath('storefront')).toBe('/storefront');
     expect(getAppBasePath('tasks')).toBe('/tasks');
     expect(getAppBasePath('lettin')).toBe('/lettin');
+    expect(getAppBasePath('parley')).toBe('/parley');
     expect(getAppBasePath('worlds')).toBe('/worlds');
     expect(getAppBasePath('mind')).toBe('/mind');
     expect(getAppBasePath('hive')).toBe('/hive');

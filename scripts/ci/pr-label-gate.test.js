@@ -102,7 +102,7 @@ const PROTECTED_TRIGGERS = {
   'mobile.yaml': 'dfb0b568ae9f5a22',
   'nova-cloudflare.yaml': '5e9ce3c6b686961b',
   'ops-hub-cloudflare.yaml': '0a3cc2c97958f5cd',
-  'parley-cloudflare.yaml': 'f1777123fb48e37c',
+  'parley-cloudflare.yaml': '72a5ccbff67a48ee',
   'pay-cloudflare.yaml': '2e3d39db101a32a8',
   'periodic-report-delivery-contract.yaml': '7c41532e2d9cad7d',
   'playground-cloudflare.yaml': '7c22fc6d616e6d01',

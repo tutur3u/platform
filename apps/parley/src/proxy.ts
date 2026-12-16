@@ -1,14 +1,16 @@
 import { hasAppLogoutFence } from '@tuturuuu/auth/app-session-core';
 import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
 import {
+  appSessionFailureResponse,
   createCentralizedAuthProxy,
+  createMountedAppAuth,
   getRequestHeadersWithResponseCookies,
   propagateAuthCookies,
 } from '@tuturuuu/auth/proxy';
 import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
 import { BASE_URL, TTR_URL } from '@tuturuuu/meet-core/constants/common';
-import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { meetChatFileProxyLimit } from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
+import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -18,6 +20,11 @@ import {
   parleyMeetRedirectEnabled,
   parleyMeetRedirectUrl,
 } from './meet-redirect';
+
+const mountedAuth = createMountedAppAuth({
+  targetApp: 'parley',
+  publicPaths: ['/access-denied'],
+});
 
 const auth = createCentralizedAuthProxy({
   canonicalOrigins: [BASE_URL],
@@ -38,6 +45,103 @@ const auth = createCentralizedAuthProxy({
   mfa: { enabled: true, excludedPaths: ['/login'] },
 });
 const intl = createIntlMiddleware(routing);
+
+async function verifyParleyEligibility(
+  request: NextRequest,
+  requestHeaders: Headers,
+  path: string,
+  finish: (result: NextResponse) => NextResponse
+): Promise<NextResponse | null> {
+  const { user } = await resolveSupabaseSessionRequest({
+    headers: requestHeaders,
+    url: request.url,
+  });
+  const basePath = request.nextUrl.basePath;
+  if (!user)
+    return finish(
+      path.startsWith('/api/')
+        ? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+        : NextResponse.redirect(
+            new URL(
+              `${basePath}/login?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`,
+              request.url
+            )
+          )
+    );
+  try {
+    if (!(await hasParleyAccess(user.id)))
+      return finish(
+        path.startsWith('/api/')
+          ? NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+          : NextResponse.redirect(
+              new URL(`${basePath}/access-denied`, request.url)
+            )
+      );
+  } catch {
+    return finish(
+      NextResponse.json(
+        { error: 'Access verification unavailable' },
+        { status: 503 }
+      )
+    );
+  }
+  return null;
+}
+
+function withRequestHeaders(request: NextRequest, headers: Headers) {
+  return new NextRequest(request, {
+    headers,
+    nextConfig: request.nextUrl.basePath
+      ? { basePath: request.nextUrl.basePath }
+      : undefined,
+  });
+}
+
+async function handleMountedProxy(request: NextRequest, path: string) {
+  const identity = (result: NextResponse) => result;
+  if (path.startsWith('/api/')) {
+    const session = await mountedAuth.resolveSession(request);
+    if (!session.ok) {
+      return appSessionFailureResponse(
+        request,
+        session.error,
+        session.response
+      );
+    }
+    const requestHeaders = session.response
+      ? getRequestHeadersWithResponseCookies(request, session.response)
+      : new Headers(request.headers);
+    const denied = await verifyParleyEligibility(
+      request,
+      requestHeaders,
+      path,
+      identity
+    );
+    if (denied) return denied;
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
+  const response = await mountedAuth.auth(request);
+  if (response.status >= 400 || response.headers.get('location')) {
+    return response;
+  }
+  const requestHeaders = getRequestHeadersWithResponseCookies(
+    request,
+    response
+  );
+  if (path === '/access-denied') {
+    return intl(withRequestHeaders(request, requestHeaders));
+  }
+  const denied = await verifyParleyEligibility(
+    request,
+    requestHeaders,
+    path,
+    identity
+  );
+  if (denied) return denied;
+  return intl(withRequestHeaders(request, requestHeaders));
+}
+
 async function handleProxy(request: NextRequest) {
   // Retiring Parley: pages move to Meet before any Parley authentication.
   if (parleyMeetRedirectEnabled()) {
@@ -56,15 +160,22 @@ async function handleProxy(request: NextRequest) {
   }
   const path =
     request.nextUrl.pathname.replace(/^\/(en|vi)(?=\/|$)/u, '') || '/';
-  if (
-    [
-      '/api/auth/verify-app-token',
-      '/api/auth/refresh-app-session',
-      '/api/auth/logout',
-      '/api/build-info',
-    ].includes(path)
-  )
+  const mounted = mountedAuth.isMounted(request);
+  if (path === '/api/build-info' || path === '/api/auth/logout') {
     return NextResponse.next();
+  }
+  if (
+    path === '/api/auth/verify-app-token' ||
+    path === '/api/auth/refresh-app-session'
+  ) {
+    // Local session writers are available only on the app's subdomain.
+    return mounted
+      ? new NextResponse(null, { status: 404 })
+      : NextResponse.next();
+  }
+  if (mounted) {
+    return handleMountedProxy(request, path);
+  }
   if (hasAppLogoutFence(request) && path !== '/verify-token')
     return auth(request);
   if (['/login', '/verify-token', '/access-denied'].includes(path))
@@ -91,39 +202,16 @@ async function handleProxy(request: NextRequest) {
   // host-only cleanup from Set-Cookie would erase same-name shared cookies.
   const providerCookie = response.headers.get('x-middleware-request-cookie');
   if (providerCookie !== null) requestHeaders.set('cookie', providerCookie);
-  const { user } = await resolveSupabaseSessionRequest({
-    headers: requestHeaders,
-    url: request.url,
-  });
-  if (!user)
-    return finish(
-      path.startsWith('/api/')
-        ? NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-        : NextResponse.redirect(
-            new URL(
-              `/login?next=${encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search)}`,
-              request.url
-            )
-          )
-    );
-  try {
-    if (!(await hasParleyAccess(user.id)))
-      return finish(
-        path.startsWith('/api/')
-          ? NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-          : NextResponse.redirect(new URL('/access-denied', request.url))
-      );
-  } catch {
-    return finish(
-      NextResponse.json(
-        { error: 'Access verification unavailable' },
-        { status: 503 }
-      )
-    );
-  }
+  const denied = await verifyParleyEligibility(
+    request,
+    requestHeaders,
+    path,
+    finish
+  );
+  if (denied) return denied;
   const result = path.startsWith('/api/')
     ? NextResponse.next({ request: { headers: requestHeaders } })
-    : intl(new NextRequest(request, { headers: requestHeaders }));
+    : intl(withRequestHeaders(request, requestHeaders));
 
   return finish(result);
 }
@@ -133,13 +221,16 @@ const LOCALE_COOKIE_ORIGINS = {
   webAppUrl: TTR_URL,
 };
 
-const proxy = withCanonicalLocaleCookie(handleProxy, LOCALE_COOKIE_ORIGINS);
+export const proxy = withCanonicalLocaleCookie(
+  handleProxy,
+  LOCALE_COOKIE_ORIGINS
+);
 export default proxy;
 
 export const config = {
   matcher: [
     // Asset extensions skip the proxy only at the root and inside public
     // asset folders, so protected routes can never bypass it via a suffix.
-    '/((?!(?:_next/static|_next/image)(?:/|$)|(?:favicon\\.ico|meet-live-processor\\.js)$|(?:media)/.+\\.(?:svg|png|jpg|jpeg|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!(?:assets|_next/static|_next/image)(?:/|$)|(?:favicon\\.ico|robots\\.txt|site\\.webmanifest|meet-live-processor\\.js|meet-audio-processor\\.js|meet-self-audio-processor\\.js)$|(?:media)/.+\\.(?:svg|png|jpg|jpeg|gif|webp)$|[^/]+\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

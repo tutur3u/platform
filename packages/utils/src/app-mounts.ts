@@ -48,6 +48,7 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   meet: '/meet',
   mind: '/mind',
   nova: '/nova',
+  parley: '/parley',
   pay: '/pay',
   playground: '/playground',
   storefront: '/storefront',

@@ -3,6 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
   auth: vi.fn(),
+  mountedIsMounted: vi.fn(),
+  mountedAuth: vi.fn(),
+  mountedResolveSession: vi.fn(),
+  appSessionFailureResponse: vi.fn(),
   session: vi.fn(),
   access: vi.fn(),
   propagate: vi.fn(),
@@ -17,7 +21,13 @@ vi.mock('@tuturuuu/auth/supabase-session-user', () => ({
   resolveSupabaseSessionRequest: f.session,
 }));
 vi.mock('@tuturuuu/auth/proxy', () => ({
+  appSessionFailureResponse: f.appSessionFailureResponse,
   createCentralizedAuthProxy: () => f.auth,
+  createMountedAppAuth: () => ({
+    isMounted: f.mountedIsMounted,
+    auth: f.mountedAuth,
+    resolveSession: f.mountedResolveSession,
+  }),
   getRequestHeadersWithResponseCookies: f.headers,
   propagateAuthCookies: f.propagate,
 }));
@@ -46,6 +56,19 @@ const request = (path: string) =>
   new NextRequest(`http://localhost:7834${path}`);
 beforeEach(() => {
   vi.resetAllMocks();
+  f.mountedIsMounted.mockReturnValue(false);
+  f.mountedAuth.mockResolvedValue(NextResponse.next());
+  f.mountedResolveSession.mockResolvedValue({
+    ok: true,
+    response: NextResponse.next(),
+  });
+  f.appSessionFailureResponse.mockImplementation(
+    (_req: NextRequest, error: string) =>
+      NextResponse.json(
+        { error },
+        { status: error === 'Account assurance unavailable' ? 503 : 401 }
+      )
+  );
   f.auth.mockResolvedValue(NextResponse.next());
   f.headers.mockImplementation((request: Request) => request.headers);
   f.intl.mockReturnValue(NextResponse.next());
@@ -190,4 +213,60 @@ it('sends pages to Meet with a 308 before authentication when on', async () => {
   expect(
     (await proxy(request('/api/meet-call/room/token'))).headers.get('location')
   ).toBeNull();
+});
+
+it('disables subdomain session writers and enforces Parley eligibility when mounted on /parley', async () => {
+  f.mountedIsMounted.mockReturnValue(true);
+  const mountedRequest = (path: string) =>
+    new NextRequest(`https://tuturuuu.com/parley${path}`, {
+      nextConfig: { basePath: '/parley' },
+    });
+
+  const verifyResp = await proxy(mountedRequest('/api/auth/verify-app-token'));
+  expect(verifyResp.status).toBe(404);
+  expect(verifyResp.headers.getSetCookie()).toEqual([]);
+
+  const refreshResp = await proxy(
+    mountedRequest('/api/auth/refresh-app-session')
+  );
+  expect(refreshResp.status).toBe(404);
+  expect(refreshResp.headers.getSetCookie()).toEqual([]);
+
+  const buildInfoResp = await proxy(mountedRequest('/api/build-info'));
+  expect(buildInfoResp.status).toBe(200);
+  expect(buildInfoResp.headers.getSetCookie()).toEqual([]);
+
+  // Mounted signed-out access-denied renders without eligibility check or cookies.
+  const deniedRender = await proxy(mountedRequest('/access-denied'));
+  expect(deniedRender.status).toBe(200);
+  expect(deniedRender.headers.getSetCookie()).toEqual([]);
+  expect(f.access).not.toHaveBeenCalled();
+
+  // Mounted protected page enforces Parley eligibility, preserves /parley basePath, and writes no cookies.
+  f.access.mockResolvedValue(false);
+  const deniedPage = await proxy(mountedRequest('/sessions'));
+  expect(deniedPage.headers.get('location')).toBe(
+    'https://tuturuuu.com/parley/access-denied'
+  );
+  expect(deniedPage.headers.getSetCookie()).toEqual([]);
+  expect(f.propagate).not.toHaveBeenCalled();
+
+  // Mounted eligibility lookup error fails closed with 503 and writes no cookies.
+  f.access.mockRejectedValueOnce(new Error('database unavailable'));
+  const outagePage = await proxy(mountedRequest('/sessions'));
+  expect(outagePage.status).toBe(503);
+  expect(outagePage.headers.getSetCookie()).toEqual([]);
+
+  // Mounted API enforces mounted session + Parley eligibility with zero cookies.
+  const deniedApi = await proxy(mountedRequest('/api/meet-call/room/token'));
+  expect(deniedApi.status).toBe(403);
+  expect(deniedApi.headers.getSetCookie()).toEqual([]);
+
+  f.mountedResolveSession.mockResolvedValue({
+    ok: false,
+    error: 'Authentication required',
+  });
+  const unauthApi = await proxy(mountedRequest('/api/meet-call/room/token'));
+  expect(unauthApi.status).toBe(401);
+  expect(unauthApi.headers.getSetCookie()).toEqual([]);
 });
