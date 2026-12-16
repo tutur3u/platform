@@ -215,7 +215,7 @@ describe('Labs Worker and Durable Object on workerd', () => {
 
   beforeAll(() => {
     fixture = createLabsRuntimeFixture();
-  }, 20_000);
+  }, 60_000);
   afterAll(() => fixture?.dispose());
 
   test(

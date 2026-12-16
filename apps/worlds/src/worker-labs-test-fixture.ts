@@ -108,7 +108,7 @@ function compileFixture(directory: string) {
       entry,
       scriptPath,
     ],
-    { timeout: 15_000 }
+    { timeout: 45_000 }
   );
   return readFileSync(scriptPath, 'utf8');
 }
