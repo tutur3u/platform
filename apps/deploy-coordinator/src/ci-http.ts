@@ -41,7 +41,11 @@ export async function handleCi(
   try {
     if (rest[0] === 'registrations' && rest.length === 1 && method === 'POST')
       return await register(request, env);
-    const actor = await operator(request, env.operatorToken);
+    const actor = await operator(
+      request,
+      env.operatorToken,
+      env.operatorTokenNext
+    );
     if (actor instanceof Response) return actor;
     if (rest.length === 0 && method === 'GET')
       return await call(env, { op: 'status' });

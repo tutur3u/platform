@@ -15,6 +15,9 @@ type Env = {
   DEPLOY_COORDINATOR_OIDC_AUDIENCE: string;
   DEPLOY_COORDINATOR_REPOSITORY_ID: string;
   DEPLOY_COORDINATOR_OPERATOR_TOKEN?: string;
+  // Accept-only rotation slot: verifies operator requests during zero-downtime
+  // rotation without being declared as a required deploy binding.
+  DEPLOY_COORDINATOR_OPERATOR_TOKEN_NEXT?: string;
   DEPLOY_COORDINATOR_SATELLITE_CF_ACCOUNT_ID?: string;
   DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN?: string;
   DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN?: string;
@@ -52,6 +55,7 @@ export default {
           shortenerToken: env.DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN,
         },
         operatorToken: env.DEPLOY_COORDINATOR_OPERATOR_TOKEN,
+        operatorTokenNext: env.DEPLOY_COORDINATOR_OPERATOR_TOKEN_NEXT,
         keys,
         now: Date.now,
         call: async (name, context, operation) =>

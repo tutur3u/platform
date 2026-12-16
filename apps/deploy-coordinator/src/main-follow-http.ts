@@ -1,6 +1,13 @@
 import { utcDay } from './core';
 import type { RouterEnv } from './http';
-import { error, json, NOT_FOUND, operator, STATUS } from './http-shared';
+import {
+  error,
+  json,
+  matchesOperatorToken,
+  NOT_FOUND,
+  operator,
+  STATUS,
+} from './http-shared';
 import { computeNextAlarmAt } from './main-follow-core';
 import {
   autoDispatchTargets,
@@ -91,8 +98,11 @@ async function authenticate(
 
   if (
     options.allowOperator &&
-    env.operatorToken &&
-    (await v.secretEquals(rawToken, env.operatorToken))
+    (await matchesOperatorToken(
+      rawToken,
+      env.operatorToken,
+      env.operatorTokenNext
+    ))
   ) {
     try {
       return {
@@ -448,7 +458,11 @@ export async function handleMainFollow(
     }
 
     // Operator-only management routes
-    const actor = await operator(request, env.operatorToken);
+    const actor = await operator(
+      request,
+      env.operatorToken,
+      env.operatorTokenNext
+    );
     if (actor instanceof Response) return actor;
 
     if (

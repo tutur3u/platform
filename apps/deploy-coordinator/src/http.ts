@@ -58,6 +58,7 @@ export type RouterEnv = {
     shortenerToken?: string;
   };
   operatorToken: string | undefined;
+  operatorTokenNext?: string;
   keys: KeySource;
   now: () => number;
   call: (
@@ -294,7 +295,7 @@ async function invoke(
 }
 
 export function operator(request: Request, env: RouterEnv) {
-  return operatorActor(request, env.operatorToken);
+  return operatorActor(request, env.operatorToken, env.operatorTokenNext);
 }
 
 async function operatorCall(
