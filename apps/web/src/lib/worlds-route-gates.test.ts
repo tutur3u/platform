@@ -169,7 +169,12 @@ describe('Web Worlds consolidation redirect gates', () => {
 describe('Web Worlds workspace API actor gating', () => {
   type ActorCase = {
     label: string;
-    user: { id: string; email?: string } | null;
+    user: {
+      id: string;
+      email?: string;
+      email_confirmed_at?: string;
+      identities?: { provider: string }[];
+    } | null;
     permissions: {
       wsId: string;
       containsPermission: (permission: string) => boolean;
@@ -198,13 +203,23 @@ describe('Web Worlds workspace API actor gating', () => {
     },
     {
       label: 'staff without workspace manage_workspace_settings',
-      user: { id: 'user-staff', email: 'staff@tuturuuu.com' },
+      user: {
+        id: 'user-staff',
+        email: 'staff@tuturuuu.com',
+        email_confirmed_at: '2026-01-01T00:00:00Z',
+        identities: [{ provider: 'email' }],
+      },
       permissions: { wsId: WORKSPACE_ID, containsPermission: () => false },
       expectedStatus: 403,
     },
     {
-      label: 'authorized workspace admin with manage_workspace_settings',
-      user: { id: 'user-admin', email: 'admin@example.com' },
+      label: 'verified staff admin with manage_workspace_settings',
+      user: {
+        id: 'user-admin',
+        email: 'admin@tuturuuu.com',
+        email_confirmed_at: '2026-01-01T00:00:00Z',
+        identities: [{ provider: 'email' }],
+      },
       permissions: {
         wsId: WORKSPACE_ID,
         containsPermission: (permission) =>

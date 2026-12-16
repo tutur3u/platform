@@ -3,7 +3,8 @@ import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET, PUT } from './route';
 
-const { permissions, admin, transport } = vi.hoisted(() => ({
+const { permissions, admin, transport, session } = vi.hoisted(() => ({
+  session: vi.fn(),
   permissions: vi.fn(),
   admin: vi.fn(),
   transport: vi.fn(),
@@ -15,9 +16,19 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: permissions,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createClient: vi.fn(),
   createAdminClient: admin,
 }));
+vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
+  resolveAuthenticatedSessionUser: session,
+}));
 
+const staff = {
+  id: 'manager',
+  email: 'manager@tuturuuu.com',
+  email_confirmed_at: '2026-01-01T00:00:00Z',
+  identities: [{ provider: 'email' }],
+};
 const workspaceId = '9dbb090f-e716-4836-82fe-1414174edd83';
 const context = { params: Promise.resolve({ wsId: 'personal' }) };
 const route = 'https://example.test/api/v1/workspaces/personal/worlds/draft';
@@ -41,6 +52,7 @@ function query(index: number) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  session.mockResolvedValue({ user: staff });
   permissions.mockResolvedValue({
     wsId: workspaceId,
     containsPermission: (permission: string) =>
@@ -55,6 +67,16 @@ beforeEach(() => {
 });
 
 describe('workspace Worlds draft API', () => {
+  it('denies an external manager before checking the workspace', async () => {
+    session.mockResolvedValue({
+      user: { ...staff, email: 'manager@example.com' },
+    });
+    expect((await GET(new Request(route), context)).status).toBe(403);
+    expect((await save(0)).status).toBe(403);
+    expect(permissions).not.toHaveBeenCalled();
+    expect(admin).not.toHaveBeenCalled();
+  });
+
   it('denies read and write before accessing storage', async () => {
     permissions.mockResolvedValueOnce(null).mockResolvedValueOnce({
       wsId: workspaceId,
@@ -69,7 +91,7 @@ describe('workspace Worlds draft API', () => {
     transport.mockResolvedValueOnce(Response.json([]));
     const request = new Request(route);
     const response = await GET(request, context);
-    expect(permissions).toHaveBeenCalledWith({ wsId: 'personal', request });
+    expect(permissions).toHaveBeenCalledWith({ wsId: 'personal', user: staff });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({
       status: 'ok',
