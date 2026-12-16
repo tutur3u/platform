@@ -16,15 +16,16 @@ SPEC.loader.exec_module(MOD)
 
 def make_fixture(root: Path, *, worker: str, overrides: dict | None = None):
     app = root / "apps" / "cms-renderer"
+    base = MOD.load_module("production" if worker == "tuturuuu-cms-renderer" else "staging")
     dist_server = app / "dist" / "server"
     dist_client = app / "dist" / "client"
-    (app / ".wrangler" / "deploy").mkdir(parents=True)
+    (app / Path(base.REDIRECT).parent).mkdir(parents=True)
     dist_server.mkdir(parents=True)
     dist_client.mkdir(parents=True)
     (dist_server / "index.js").write_text("export default { fetch() { return new Response('ok'); } };\n")
     (dist_client / "app.js").write_text("console.log('ok');\n")
-    void_config = str((app / ".void-wrangler.jsonc").resolve())
-    base = MOD.load_module("production" if worker == "tuturuuu-cms-renderer" else "staging")
+    producer_tool = Path(base.REDIRECT).parts[0].lstrip(".")
+    void_config = str((app / f".void-{producer_tool}.jsonc").resolve())
     config = {
         **base.IDENTITY,
         **base.NORMALIZED_DEFAULTS,
@@ -39,9 +40,9 @@ def make_fixture(root: Path, *, worker: str, overrides: dict | None = None):
         },
         **(overrides or {}),
     }
-    (dist_server / "wrangler.json").write_text(json.dumps(config, indent=2) + "\n")
-    (app / ".wrangler" / "deploy" / "config.json").write_text(
-        json.dumps({"configPath": "../../dist/server/wrangler.json", "auxiliaryWorkers": []}) + "\n"
+    (dist_server / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+    (app / base.REDIRECT).write_text(
+        json.dumps({"configPath": "../../dist/server/config.json", "auxiliaryWorkers": []}) + "\n"
     )
     return app
 
@@ -56,7 +57,7 @@ class CmsRendererNativeArtifactTests(unittest.TestCase):
                 app = make_fixture(Path(tmp), worker=worker)
                 module = MOD.load_module(profile)
                 result = module.validate_output(app)
-                self.assertEqual(result["config"], (app / "dist/server/wrangler.json").resolve())
+                self.assertEqual(result["config"], (app / "dist/server/config.json").resolve())
 
     def test_rejects_unknown_profile(self):
         with self.assertRaisesRegex(ValueError, "Unknown CMS renderer native profile"):
