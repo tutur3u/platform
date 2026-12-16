@@ -31,9 +31,13 @@ jobs:
           set -euo pipefail
           uname -r
           cat /sys/kernel/security/lsm || true
+      # The base image is public. An empty Docker config pulls it anonymously, so
+      # the build does not depend on the runner's preinstalled registry login.
       - name: Build the amd64 image
         run: |
           set -euo pipefail
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker-config.XXXXXX")"
+          export DOCKER_CONFIG
           docker build --platform linux/amd64 --pull \
             --iidfile "$RUNNER_TEMP/image-id" \
             apps/playground-execution/container
