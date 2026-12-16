@@ -359,8 +359,8 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   additive, including routine bodies, `DO` blocks and constant dynamic SQL
   ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)).
   It refuses dropped tables, schemas, columns and extensions, `TRUNCATE`,
-  column rewrites, `CASCADE` drops of routines and types, statements outside
-  its allowlist and `EXECUTE` of computed strings. The workflow then
+  column type changes, `CASCADE` drops of routines and types, statements
+  outside its allowlist and `EXECUTE` of computed strings. The workflow then
   waits for the `supabase-production-migrations` reviewer and takes the
   coordinator's `database` production lease. Old app code must keep working
   against the new schema, because apps and the migration ship from the same

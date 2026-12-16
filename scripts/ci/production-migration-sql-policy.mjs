@@ -48,13 +48,12 @@ export const ADMITTED = new Set([
   'ViewStmt',
 ]);
 
-// ALTER TABLE actions that keep stored data. AT_DropColumn is destructive;
-// any other action is unknown.
+// ALTER TABLE actions that keep stored data. AT_DropColumn and
+// AT_AlterColumnType are destructive; any other action is unknown.
 export const ADMITTED_ALTER_TABLE = new Set([
   'AT_AddColumn',
   'AT_AddConstraint',
   'AT_AddIdentity',
-  'AT_AlterColumnType',
   'AT_AttachPartition',
   'AT_ChangeOwner',
   'AT_ColumnDefault',

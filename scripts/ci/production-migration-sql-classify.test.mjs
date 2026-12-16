@@ -94,9 +94,18 @@ for (const [sql, expected] of [
   ['prepare q as delete from t; execute q;', ['delete-all']],
   [
     'alter table t alter column e type vector(3) using null;',
-    ['rewrite-column'],
+    ['alter-column-type'],
   ],
-  ['alter table t alter column e type int using 0;', ['rewrite-column']],
+  ['alter table t alter column e type int using e * 0;', ['alter-column-type']],
+  [
+    'alter table t alter column e type int using e::int;',
+    ['alter-column-type'],
+  ],
+  ['alter table t alter column e type numeric(10, 0);', ['alter-column-type']],
+  [
+    "alter table t alter column p type text using case p when 'a' then 'b' end;",
+    ['alter-column-type'],
+  ],
   [
     'create function f() returns int language sql begin atomic truncate t; end;',
     ['truncate'],
@@ -124,6 +133,8 @@ for (const sql of [
   "copy t from program 'true';",
   'create rule r as on insert to t do instead nothing;',
   'alter system set fsync = off;',
+  'alter role postgres set standard_conforming_strings = off;',
+  'alter role r in database d set client_encoding = sjis;',
   'alter table t set tablespace other;',
   'drop sequence s;',
   'drop owned by r;',
@@ -154,8 +165,6 @@ for (const sql of [
 
 for (const sql of [
   'delete from t where id = 1;',
-  'alter table t alter column e type int using e::int;',
-  "alter table t alter column p type text using case p when 'a' then 'b' end;",
   'drop function f();',
   'drop type t;',
   'alter publication supabase_realtime drop table public.t;',

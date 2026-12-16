@@ -45,24 +45,6 @@ function optionReader(list = []) {
   return (name) => options.get(name);
 }
 
-// ALTER COLUMN ... TYPE ... USING an expression that never reads the column
-// replaces its stored values (USING NULL clears it).
-function rewritesColumn(cmd) {
-  if (cmd?.subtype !== 'AT_AlterColumnType') return false;
-  const using = cmd.def?.ColumnDef?.raw_default;
-  if (!using) return false;
-  let reads = false;
-  JSON.stringify(using, (key, value) => {
-    if (
-      key === 'ColumnRef' &&
-      names(value.fields).at(-1) === cmd.name.toLowerCase()
-    )
-      reads = true;
-    return value;
-  });
-  return !reads;
-}
-
 function lineOf(text, index) {
   return text.slice(0, index).split(/\r\n?|\n/u).length;
 }
@@ -153,6 +135,9 @@ class Classifier {
         this.walk(value.over, ctx);
         this.walk(value.agg_order, ctx);
         continue;
+      } else if (key === 'setstmt') {
+        // ALTER ROLE/DATABASE ... SET carries an untagged VariableSetStmt.
+        this.rule('VariableSetStmt', value, ctx);
       } else if (key === 'RangeVar' || key === 'relation') {
         if (value?.relname?.toLowerCase() === 'pg_settings')
           this.add('unknown (pg_settings)', ctx.line);
@@ -182,7 +167,10 @@ class Classifier {
         for (const { AlterTableCmd: cmd } of body.cmds ?? []) {
           if (cmd?.subtype === 'AT_DropColumn')
             this.add('drop-column', ctx.line);
-          else if (rewritesColumn(cmd)) this.add('rewrite-column', ctx.line);
+          // A type change converts every stored value and can lose
+          // precision, range or content, whatever its USING expression.
+          else if (cmd?.subtype === 'AT_AlterColumnType')
+            this.add('alter-column-type', ctx.line);
           else if (!ADMITTED_ALTER_TABLE.has(cmd?.subtype))
             this.add(`unknown (ALTER TABLE ${cmd?.subtype})`, ctx.line);
         }
