@@ -169,6 +169,8 @@ test('private files never follow a symlink or block on a planted FIFO', () => {
   // A group-readable file is not private.
   const loose = path.join(dir, 'loose.json');
   fs.writeFileSync(loose, 'x', { mode: 0o640 });
+  // The process umask may strip group bits at creation; set them explicitly.
+  fs.chmodSync(loose, 0o640);
   assert.equal(readPrivateFile(loose), null);
   assert.equal(readPrivateFile(loose, { privateMode: false }), 'x');
   assert.throws(() => appendPrivateLine(loose, 'y'), {

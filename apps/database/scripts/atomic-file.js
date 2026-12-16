@@ -31,6 +31,9 @@ export async function writeFileAtomically(
       mode
     );
     try {
+      // open() applies the process umask; set the intended mode exactly so the
+      // replacement keeps the target's permissions under any umask.
+      await file.chmod(mode);
       await file.writeFile(contents, writeOptions.encoding);
     } finally {
       await file.close();

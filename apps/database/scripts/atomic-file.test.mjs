@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  chmod,
   mkdtemp,
   readFile,
   rm,
@@ -25,6 +26,8 @@ test('replaces a regular file atomically and retains its permissions', async () 
   withDirectory(async (directory) => {
     const target = path.join(directory, 'target.json');
     await writeFile(target, 'before', { mode: 0o640 });
+    // The process umask may strip group bits at creation; set them explicitly.
+    await chmod(target, 0o640);
 
     await writeFileAtomically(target, 'after');
 

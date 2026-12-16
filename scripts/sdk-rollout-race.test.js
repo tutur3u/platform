@@ -67,6 +67,8 @@ for (const boundary of [
       [replacement, 0o755],
     ]) {
       fs.mkdirSync(name, { mode });
+      // The process umask may strip bits at creation; set the mode explicitly.
+      fs.chmodSync(name, mode);
       fs.writeFileSync(path.join(name, 'child'), 'identical bytes', {
         mode: 0o600,
       });
