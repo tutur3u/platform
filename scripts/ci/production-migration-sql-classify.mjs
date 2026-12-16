@@ -511,11 +511,11 @@ class Classifier {
           tree = parsePlpgsql(text);
         } catch (error) {
           if (!(error instanceof SqlParseError)) throw error;
-          const retyped =
+          const next =
             attempt < MAX_RETYPES && retypeAsRecord(body, error.message);
-          if (!retyped)
+          if (!next)
             return this.add(`unreadable-body (${error.message})`, line);
-          body = retyped;
+          body = next;
         }
       }
     } catch (error) {

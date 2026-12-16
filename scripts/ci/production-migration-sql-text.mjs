@@ -332,6 +332,19 @@ function declarations(body, tokens) {
     const kind = tokens[j]?.text.toLowerCase();
     if (NOT_VARIABLE.has(kind)) {
       const alias = kind === 'alias';
+      // `name ALIAS FOR variable;`: the variable may be a parameter, and a
+      // reserved word cannot be the name.
+      if (
+        alias &&
+        !(
+          tokens[i].keywordName !== 'RESERVED_KEYWORD' &&
+          tokens[j + 1]?.text.toLowerCase() === 'for' &&
+          (identifier(tokens[j + 2]) !== undefined ||
+            tokens[j + 2]?.tokenName === 'PARAM') &&
+          tokens[j + 3]?.text === ';'
+        )
+      )
+        return null;
       found.push({ name, line, type: null, initializer: null, alias });
       continue;
     }
@@ -406,8 +419,9 @@ export function retypeAsRecord(body, message) {
     return null;
   let result = '';
   let at = 0;
+  // Spaces keep the type from joining a neighbouring word into one name.
   for (const { start, end } of spans) {
-    result += `${sliceBytes(buffer, at, start)}record`;
+    result += `${sliceBytes(buffer, at, start)} record `;
     at = end;
   }
   return result + sliceBytes(buffer, at);
@@ -429,24 +443,39 @@ export function retypeAsRecord(body, message) {
 // exactly the parser's records, but for those a FOR loop over a bound cursor
 // declares itself.
 export function plDeclarations(body, func) {
+  const key = (name, line) => `${line} ${name}`;
   let blocks = 0;
-  const loops = new Set();
+  // Datums a statement declares itself: FOR loop variables and records.
+  const implicit = [];
   JSON.stringify(func, (field, value) => {
     // A block PL/pgSQL adds around the routine's own has no line.
     if (field === 'PLpgSQL_stmt_block' && value.lineno !== undefined)
       blocks += 1;
-    if (field === 'PLpgSQL_stmt_forc') loops.add(value.var?.PLpgSQL_rec?.dno);
+    if (field === 'PLpgSQL_stmt_fori' || field === 'PLpgSQL_stmt_forc') {
+      const { refname, lineno } = Object.values(value.var ?? {})[0] ?? {};
+      implicit.push(key(refname, lineno));
+    }
     return value;
   });
-  const key = (name, line) => `${line} ${name}`;
   const datums = new Map();
   const records = [];
   for (const datum of func.PLpgSQL_function?.datums ?? []) {
-    const [[kind, { refname, lineno, dno }]] = Object.entries(datum);
-    if (lineno === undefined) continue;
+    const [[kind, { refname, lineno }]] = Object.entries(datum);
+    // An exception handler declares SQLSTATE and SQLERRM, and a row stands
+    // for a list of INTO or FOR targets.
+    if (
+      lineno === undefined ||
+      kind === 'PLpgSQL_row' ||
+      ['sqlstate', 'sqlerrm'].includes(refname)
+    )
+      continue;
     const at = key(refname, lineno);
-    datums.set(at, (datums.get(at) ?? 0) + 1);
-    if (kind === 'PLpgSQL_rec' && !loops.has(dno)) records.push(at);
+    const index = implicit.indexOf(at);
+    if (index !== -1) implicit.splice(index, 1);
+    else {
+      datums.set(at, (datums.get(at) ?? 0) + 1);
+      if (kind === 'PLpgSQL_rec') records.push(at);
+    }
   }
   if (codeWordCount(body, 'begin') !== blocks) return 'block';
   const aliased = codeWordCount(body, 'alias') > 0;

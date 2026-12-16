@@ -3,6 +3,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyMigrationSql } from './production-migration-sql-classify.mjs';
+import {
+  plDeclarations,
+  retypeAsRecord,
+} from './production-migration-sql-text.mjs';
 
 const kinds = (sql) => classifyMigrationSql(sql).map((finding) => finding.kind);
 
@@ -408,4 +412,128 @@ test('begin in names, comments and strings that open no block', () => {
     'CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS $$ <<b>> DECLARE r record; c CURSOR FOR SELECT 1 AS x; BEGIN FOR q IN c LOOP r := q; END LOOP; RETURN 1; END $$;',
   ])
     assert.deepEqual(findings(sql), []);
+});
+
+// A retyped declaration in a DECLARE section SQL text starts, standing on
+// variables a statement declares itself or on a malformed ALIAS.
+const retypes = (opener, statement, declares) => `DO $$
+DECLARE
+  "set" pg_catalog.pg_class%rowtype;
+  setrecord text;
+  c CURSOR FOR SELECT 1;
+BEGIN
+  PERFORM ${opener} FROM (SELECT 1 AS declare, 1 AS x) t; ${statement}; BEGIN ${declares} END;
+  IF false THEN "set".relname := 'x'; END IF;
+END $$;`;
+for (const sql of [
+  retypes(
+    '1 << x >> declare',
+    `SET"search_path"='cron'`,
+    'FOR "from" IN 1..1 LOOP END LOOP; FOR setrecord IN 1..1 LOOP END LOOP;'
+  ),
+  retypes(
+    '1 << x >> declare sqlstate',
+    `SET"search_path"='pgtle'`,
+    'FOR setrecord IN c LOOP END LOOP; EXCEPTION WHEN others THEN NULL;'
+  ),
+  retypes(
+    '1 << x >> declare "from"',
+    `SET"search_path"='cron'`,
+    'FOR "from" IN c LOOP END LOOP; FOR setrecord IN 1..1 LOOP END LOOP;'
+  ),
+  retypes(
+    '1 << x >> declare "(unnamed row)"',
+    `SET"search_path"='cron'`,
+    'FOR setrecord, "set" IN SELECT 1, 2 LOOP END LOOP;'
+  ),
+  retypes(
+    'CASE WHEN true THEN declare END alias',
+    `SET"search_path"='cron'`,
+    'FOR setrecord IN 1..1 LOOP END LOOP;'
+  ),
+  retypes(
+    '1 << x >> declare',
+    `SET"search_path"='cron'`,
+    'DECLARE "from" int; BEGIN END;'
+  ),
+]) {
+  test(`a retyped statement refuses: ${sql.split('\n')[6].slice(2, 90)}`, () => {
+    assert.ok(
+      findings(sql).some((kind) => kind.startsWith('unreadable-body')),
+      findings(sql).join(' | ')
+    );
+  });
+}
+
+test('declarations of parameters, loops and handlers admit', () => {
+  for (const sql of [
+    'CREATE FUNCTION public.f(int) RETURNS int LANGUAGE plpgsql AS $$ DECLARE n ALIAS FOR $1; r record; BEGIN r := ROW(1); RETURN n; END $$;',
+    "DO $$ DECLARE r record; a int; b ALIAS FOR a; BEGIN FOR i IN 1..2 LOOP NULL; END LOOP; BEGIN NULL; EXCEPTION WHEN others THEN RAISE NOTICE '%', sqlerrm; END; END $$;",
+    'DO $$ DECLARE r record; a int; b int; BEGIN SELECT 1, 2 INTO a, b; END $$;',
+    'DO $$ DECLARE v public.t%rowtype; c CURSOR FOR SELECT 1; BEGIN v.id := 1; FOR q IN c LOOP NULL; END LOOP; END $$;',
+  ])
+    assert.deepEqual(findings(sql), [], sql);
+});
+
+// A DECLARE section SQL text starts names a variable a statement declares.
+const opened = (before, name) => `DO $$
+DECLARE r record; a int; b int;
+BEGIN
+  ${before} PERFORM 1 << x >> declare ${name} FROM (SELECT 1 AS declare, 1 AS x) t; BEGIN END;
+END $$;`;
+for (const sql of [
+  opened('FOR i IN 1..1 LOOP END LOOP;', 'i'),
+  opened('SELECT 1, 2 INTO a, b;', '"(unnamed row)"'),
+  opened('BEGIN NULL; EXCEPTION WHEN others THEN NULL; END;', 'sqlstate'),
+  'DO $$\nDECLARE a int; r record;\nBEGIN\n  PERFORM CASE WHEN true THEN declare END alias FOR UPDATE;\n  BEGIN END;\nEND $$;',
+]) {
+  test(`a variable a statement declares stands for no declaration: ${sql.split('\n')[3].slice(2, 70)}`, () => {
+    assert.ok(
+      findings(sql).includes('unreadable-body (declaration)'),
+      findings(sql).join(' | ')
+    );
+  });
+}
+
+test('a declaration beside a loop variable of the same name admits', () => {
+  assert.deepEqual(
+    findings(
+      'DO $$\nDECLARE r record;\nBEGIN\n  FOR i IN 1..1 LOOP END LOOP; DECLARE i int; BEGIN END;\nEND $$;'
+    ),
+    []
+  );
+});
+
+test('retyping keeps the type a separate word', () => {
+  assert.equal(
+    retypeAsRecord(
+      'DECLARE\n  v pg_catalog.pg_class%rowtype;\nBEGIN v.relname := 1; END',
+      '"v.relname" is not a known variable'
+    ),
+    'DECLARE\n  v  record ;\nBEGIN v.relname := 1; END'
+  );
+});
+
+test('an ALIAS declaration reads only as `name ALIAS FOR variable;`', () => {
+  const func = (datums = []) => ({
+    PLpgSQL_function: { datums },
+    action: { PLpgSQL_stmt_block: { lineno: 1 } },
+  });
+  assert.deepEqual(
+    plDeclarations('DECLARE n ALIAS FOR $1; BEGIN END', func()),
+    {
+      aliases: ['n'],
+      records: [],
+    }
+  );
+  for (const body of [
+    'DECLARE n ALIAS x $1; BEGIN END',
+    'DECLARE n ALIAS FOR $1 x; BEGIN END',
+    'DECLARE "end" ALIAS FOR x; BEGIN END',
+  ])
+    assert.equal(
+      plDeclarations(body, func()) === 'declaration',
+      !body.includes('"end"'),
+      body
+    );
 });
