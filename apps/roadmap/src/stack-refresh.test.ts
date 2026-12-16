@@ -109,7 +109,9 @@ describe('runtime stack refresh cost fence', () => {
     expect(observation.source).toBe('runtime');
     expect(seen.length).toBeLessThanOrEqual(MAX_STACK_PROBE_URLS);
     expect(new Set(seen).size).toBe(seen.length);
-    expect(seen.every((url) => !url.includes('api.github.com'))).toBe(true);
+    expect(
+      seen.every((url) => new URL(url).hostname !== 'api.github.com')
+    ).toBe(true);
     expect(seen.every((url) => !url.includes('/roadmap/'))).toBe(true);
 
     const learn = observation.apps.find((a) => a.id === 'learn');
