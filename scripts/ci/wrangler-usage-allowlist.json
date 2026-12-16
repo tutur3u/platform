@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/c15bbc1100cf6649c9146f914723d6dc544d500b",
-        "reason": "Mount /docs, /sheets, and /slides and their subtrees on tuturuuu-gateway through MOUNT_DOCS, MOUNT_SHEETS, and MOUNT_SLIDES."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261216/wiki",
+        "reason": "Mount /wiki and its subtree on tuturuuu-gateway through MOUNT_WIKI."
       },
-      "digest": "97a5c944be768b7e3bac0e6c5335e4ab7fb871343b03a685c8e1e5e8b630172b"
+      "digest": "e53f61a470b9482284ccc1ac236cbcf1875655c4f98ec798f40069b30c6a3184"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

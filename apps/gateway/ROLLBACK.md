@@ -110,3 +110,10 @@ selective rollback. Remove `/sheets` and `/sheets/*` with `MOUNT_SHEETS`.
 
 Capture the prior version at the Slides publish. Set `app=slides` for the
 selective rollback. Remove `/slides` and `/slides/*` with `MOUNT_SLIDES`.
+
+## Wiki
+
+Capture the prior version at the Wiki publish. Set `app=wiki` for the
+selective rollback. Remove `/wiki` and `/wiki/*` with `MOUNT_WIKI`. The
+Web carve-outs `/wiki/p`, `/wiki/s`, `/wiki/lumen` and `/wiki/tuturuuu` stay
+on Web either way. Remove the mount before any `tuturuuu-wiki` Worker rollback.

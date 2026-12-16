@@ -22,6 +22,7 @@ const WAVE_MOUNTS = new Set([
   'git',
   'playground',
   'storefront',
+  'wiki',
 ]);
 
 /** Remove one mount from the checked-in inventory, preserving other bytes. */

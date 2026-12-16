@@ -43,7 +43,10 @@ const freeze = Object.freeze;
 const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']),
-  'IRIS-GATEWAY-MOUNT-ADMISSION-20261216': freeze(['docs', 'sheets', 'slides']),
+  // Wiki joins this rule as an IRI-403 lead admission under
+  // apex-batch-cutover-all-at-once.
+  // oxfmt-ignore
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261216': freeze(['docs', 'sheets', 'slides', 'wiki']),
 });
 const GATEWAY_MOUNT_DECISIONS = Object.entries(
   GATEWAY_MOUNT_ADMISSION_RULES
