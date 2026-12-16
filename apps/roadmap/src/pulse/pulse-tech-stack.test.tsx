@@ -124,6 +124,7 @@ describe('PulseTechStack', () => {
       />
     );
     expect(htmlEn).toContain('Disagreement: config cut over, live Vercel');
+    expect(htmlEn).toContain('1 Vercel');
     expect(htmlEn).toContain(`title="${checkedAt}"`);
     expect(htmlEn).toContain('Last verified');
     expect(htmlVi).toContain(
@@ -244,6 +245,15 @@ describe('PulseTechStack', () => {
           behindBy: null,
           endpoint: 'none',
         },
+        {
+          id: 'mind',
+          platform: 'unreachable',
+          commit: null,
+          commitAt: null,
+          builtAt: null,
+          behindBy: null,
+          endpoint: 'none',
+        },
       ],
     };
     const apps: AppTechStack[] = [
@@ -299,6 +309,19 @@ describe('PulseTechStack', () => {
         },
         targetUrl: 'https://tuturuuu.com/docs',
       },
+      {
+        id: 'mind',
+        status: 'held',
+        current: {
+          framework: 'start',
+          bundler: 'vitePlusVoid',
+          hosting: null,
+          deployCli: null,
+          url: 'https://tuturuuu.com/worlds/mind',
+        },
+        targetUrl: 'https://tuturuuu.com/worlds/mind',
+        servedByWorker: 'tuturuuu-worlds',
+      },
     ];
     const html = renderToStaticMarkup(
       <PulseTechStack
@@ -309,6 +332,18 @@ describe('PulseTechStack', () => {
         now={NOW}
       />
     );
+    const htmlVi = renderToStaticMarkup(
+      <PulseTechStack
+        lang="vi"
+        apps={apps}
+        buildStack={null}
+        runtimeStack={runtime}
+        now={NOW}
+      />
+    );
+    expect(html).not.toContain('0 Vercel');
+    expect(html).toContain('Served by tuturuuu-worlds');
+    expect(htmlVi).toContain('Phục vụ bởi tuturuuu-worlds');
     expect(html).toContain('Lagging &gt;24h');
     expect(html).toContain('502 behind main');
     expect(html).toContain('Disagreement: target route returned 404');

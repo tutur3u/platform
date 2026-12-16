@@ -20,6 +20,13 @@ import type {
   StackObservation,
 } from '../tech-stack.ts';
 import { type ProbeFetch, readBounded } from './host-probe.ts';
+import {
+  classifyStackBuildInfo,
+  type SingleProbeClassification,
+  validIso,
+} from './stack-probe-classify.ts';
+
+export { classifyStackBuildInfo, type SingleProbeClassification };
 
 export const STACK_PROBE_TIMEOUT_MS = 4_000;
 export const STACK_PROBE_CONCURRENCY = 8;
@@ -30,13 +37,7 @@ export const STACK_CANARY_MEMO_MS = 60_000;
 
 const SHA = /^[a-f0-9]{40}$/;
 const ALLOWED_PROBE_URL =
-  /^https:\/\/(?:[a-z0-9-]+\.)?(?:tuturuuu\.com|ttr\.gg)(?:\/[a-z0-9-]+)?\/api\/build-info$/;
-
-const APP_NAME_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  admin: ['admin', 'infrastructure'],
-  'docs-app': ['docs-app', 'docs'],
-  storefront: ['storefront', 'store'],
-};
+  /^https:\/\/(?:(?:[a-z0-9-]+\.)?(?:tuturuuu\.com|ttr\.gg)(?:\/[a-z0-9-]+)?\/api\/build-info|tuturuuu\.com\/)$/;
 
 export type StackProbeTarget = {
   id: string;
@@ -65,13 +66,21 @@ export function stackProbeTargets(
       });
       continue;
     }
-    // Marketing shares tuturuuu.com with Web, so probing tuturuuu.com/api/build-info
-    // would measure Web rather than Marketing.
+    // Marketing is served at the apex root through GATEWAY_MARKETING_GROUPS, so
+    // the apex root counts as its target while its subdomain supplies commit info.
+    // Mind and Hive consolidate into tuturuuu-worlds on /worlds, so all three
+    // probe /worlds/api/build-info and drop dead subdomain origins.
+    const isWorldsSurface = app.servedByWorker === 'tuturuuu-worlds';
     const rawTarget =
-      app.id === 'marketing' ? null : `${app.targetUrl}/api/build-info`;
+      app.id === 'marketing'
+        ? `${SHARED_APP_ORIGIN}/`
+        : isWorldsSurface
+          ? `${SHARED_APP_ORIGIN}/worlds/api/build-info`
+          : `${app.targetUrl}/api/build-info`;
     const targetUrl =
       rawTarget && ALLOWED_PROBE_URL.test(rawTarget) ? rawTarget : null;
     const rawOrigin =
+      !isWorldsSurface &&
       app.publicOrigin &&
       app.publicOrigin !== SHARED_APP_ORIGIN &&
       app.publicOrigin !== app.targetUrl
@@ -87,200 +96,34 @@ export function stackProbeTargets(
   return targets;
 }
 
-export type SingleProbeClassification = {
-  platform: LiveServingPlatform;
-  commit: string | null;
-  builtAt: string | null;
-  status: number | null;
-  gatewayFamily: string | null;
+type RawProbeResult = {
+  status: number;
+  headers: Headers;
+  body: string;
 };
 
-function matchesExpectedApp(appName: string, expectedApp: string): boolean {
-  const normalized = appName.trim().toLowerCase();
-  if (!normalized) return true;
-  if (normalized === expectedApp) return true;
-  const aliases = APP_NAME_ALIASES[expectedApp];
-  return Boolean(aliases?.includes(normalized));
-}
-
-function validIso(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
-}
-
-const CF_ACCESS_LOGIN =
-  /^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com\/cdn-cgi\/access\/login\//i;
-const GATEWAY_FAMILY = /^[a-z0-9-]{1,48}$/;
-
-/**
- * Classify one `/api/build-info` response into `{ platform, commit, builtAt }`.
- * Never returns headers, tokens, or unparsed body text.
- */
-export function classifyStackBuildInfo(
-  status: number,
-  headers: Headers,
-  body: string,
-  expectedApp: string,
-  isApexPath: boolean
-): SingleProbeClassification {
-  const isJson = (headers.get('content-type') ?? '')
-    .toLowerCase()
-    .includes('json');
-  let commit: string | null = null;
-  let builtAt: string | null = null;
-  let appName: string | null = null;
-  if (isJson && body.length > 0) {
-    try {
-      const parsed = JSON.parse(body) as Record<string, unknown> | null;
-      if (parsed && typeof parsed === 'object') {
-        const rawCommit = parsed.commitHash ?? parsed.commit;
-        if (typeof rawCommit === 'string' && SHA.test(rawCommit)) {
-          commit = rawCommit;
-        }
-        builtAt = validIso(parsed.builtAt);
-        if (typeof parsed.appName === 'string' && parsed.appName.trim()) {
-          appName = parsed.appName.trim();
-        }
-      }
-    } catch {
-      commit = null;
-      builtAt = null;
-      appName = null;
-    }
-  }
-  const rawFamily = headers.get('x-gateway-family')?.trim() ?? '';
-  const gatewayFamily = GATEWAY_FAMILY.test(rawFamily) ? rawFamily : null;
-  const isCloudflare =
-    (headers.get('server') ?? '').trim().toLowerCase() === 'cloudflare';
-  const hasVercel = Boolean(headers.get('x-vercel-id')?.trim());
-
-  // On an apex mount path, a response from Web's gateway family means the app
-  // is not mounted on that path yet.
-  if (isApexPath && expectedApp !== 'web' && gatewayFamily) {
+async function fetchRawProbe(
+  fetcher: ProbeFetch,
+  url: string,
+  timeoutMs: number
+): Promise<RawProbeResult | null> {
+  const isApexRoot = url === `${SHARED_APP_ORIGIN}/`;
+  try {
+    const response = await fetcher(url, {
+      method: isApexRoot ? 'HEAD' : 'GET',
+      redirect: 'manual',
+      headers: isApexRoot ? {} : { accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = isApexRoot ? '' : await readBounded(response).catch(() => '');
     return {
-      platform: 'unreachable',
-      commit: null,
-      builtAt: null,
-      status,
-      gatewayFamily: null,
+      status: response.status,
+      headers: response.headers,
+      body,
     };
+  } catch {
+    return null;
   }
-  if (appName && !matchesExpectedApp(appName, expectedApp)) {
-    // Subdomain Workers that proxy /api/build-info to Web still prove they run
-    // on Cloudflare Workers, while their own commit remains unverified.
-    if (
-      !isApexPath &&
-      !hasVercel &&
-      isCloudflare &&
-      status === 200 &&
-      appName.toLowerCase() === 'web'
-    ) {
-      return {
-        platform: 'workers',
-        commit: null,
-        builtAt: null,
-        status,
-        gatewayFamily: null,
-      };
-    }
-    return {
-      platform: 'unreachable',
-      commit: null,
-      builtAt: null,
-      status,
-      gatewayFamily: null,
-    };
-  }
-  if (hasVercel) {
-    // An unmounted apex path falls through to Web (307 login / 404); do not
-    // mislabel an unmounted satellite as running on Vercel from Web's redirect.
-    if (isApexPath && expectedApp !== 'web' && status !== 200) {
-      return {
-        platform: 'unreachable',
-        commit: null,
-        builtAt: null,
-        status,
-        gatewayFamily: null,
-      };
-    }
-    return {
-      platform: 'vercel',
-      commit,
-      builtAt,
-      status,
-      gatewayFamily: null,
-    };
-  }
-  if (status === 200 && isCloudflare && isJson) {
-    return {
-      platform: 'workers',
-      commit,
-      builtAt,
-      status,
-      gatewayFamily: expectedApp === 'web' ? gatewayFamily : null,
-    };
-  }
-  // Workers that gate /api/build-info behind auth (401 with Worker/guard
-  // headers), Cloudflare Access (302 to *.cloudflareaccess.com), or a
-  // maintenance Worker (503 with x-hive-maintenance) still prove the platform
-  // while leaving the deployed commit unverified.
-  const workerVersion = headers.get('x-tuturuuu-worker-version')?.trim() ?? '';
-  const runtime = headers.get('x-tuturuuu-runtime')?.trim() ?? '';
-  const guardReason = headers.get('x-tuturuuu-guard-reason')?.trim() ?? '';
-  const gatewayCache = headers.get('x-gateway-cache')?.trim() ?? '';
-  const location = headers.get('location')?.trim() ?? '';
-  if (
-    status === 401 &&
-    isCloudflare &&
-    (Boolean(workerVersion) ||
-      runtime === 'native' ||
-      Boolean(guardReason) ||
-      gatewayCache === 'MOUNT')
-  ) {
-    return {
-      platform: 'workers',
-      commit: null,
-      builtAt: null,
-      status,
-      gatewayFamily: null,
-    };
-  }
-  if (
-    status === 302 &&
-    isCloudflare &&
-    CF_ACCESS_LOGIN.test(location) &&
-    (!isApexPath || gatewayCache === 'MOUNT')
-  ) {
-    return {
-      platform: 'workers',
-      commit: null,
-      builtAt: null,
-      status,
-      gatewayFamily: null,
-    };
-  }
-  if (
-    !isApexPath &&
-    status === 503 &&
-    isCloudflare &&
-    Boolean(headers.get('x-hive-maintenance')?.trim())
-  ) {
-    return {
-      platform: 'workers',
-      commit: null,
-      builtAt: null,
-      status,
-      gatewayFamily: null,
-    };
-  }
-  return {
-    platform: 'unreachable',
-    commit: null,
-    builtAt: null,
-    status,
-    gatewayFamily: null,
-  };
 }
 
 async function fetchOneBuildInfo(
@@ -290,22 +133,8 @@ async function fetchOneBuildInfo(
   isApexPath: boolean,
   timeoutMs: number
 ): Promise<SingleProbeClassification> {
-  try {
-    const response = await fetcher(url, {
-      method: 'GET',
-      redirect: 'manual',
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    const body = await readBounded(response).catch(() => '');
-    return classifyStackBuildInfo(
-      response.status,
-      response.headers,
-      body,
-      expectedApp,
-      isApexPath
-    );
-  } catch {
+  const raw = await fetchRawProbe(fetcher, url, timeoutMs);
+  if (!raw) {
     return {
       platform: 'unreachable',
       commit: null,
@@ -314,6 +143,13 @@ async function fetchOneBuildInfo(
       gatewayFamily: null,
     };
   }
+  return classifyStackBuildInfo(
+    raw.status,
+    raw.headers,
+    raw.body,
+    expectedApp,
+    isApexPath
+  );
 }
 
 export type CommitDistance = {
@@ -391,18 +227,38 @@ export async function probeStack(
   } = options;
 
   const targets = stackProbeTargets(apps);
-  const probedUrls = new Set<string>();
+  const rawCache = new Map<string, Promise<RawProbeResult | null>>();
   let budgetUsed = 0;
 
   const fetchBounded = async (
     url: string,
-    appId: string,
-    isApexPath: boolean
+    appId: string
   ): Promise<SingleProbeClassification | null> => {
-    if (probedUrls.has(url) || budgetUsed >= maxUrls) return null;
-    probedUrls.add(url);
-    budgetUsed += 1;
-    return fetchOneBuildInfo(fetcher, url, appId, isApexPath, timeoutMs);
+    let pending = rawCache.get(url);
+    if (!pending) {
+      if (budgetUsed >= maxUrls) return null;
+      budgetUsed += 1;
+      pending = fetchRawProbe(fetcher, url, timeoutMs);
+      rawCache.set(url, pending);
+    }
+    const raw = await pending;
+    if (!raw) {
+      return {
+        platform: 'unreachable',
+        commit: null,
+        builtAt: null,
+        status: null,
+        gatewayFamily: null,
+      };
+    }
+    const isApexPath = new URL(url).origin === SHARED_APP_ORIGIN;
+    return classifyStackBuildInfo(
+      raw.status,
+      raw.headers,
+      raw.body,
+      appId,
+      isApexPath
+    );
   };
 
   const results: StackAppLive[] = new Array(targets.length);
@@ -437,7 +293,7 @@ export async function probeStack(
         let endpoint: StackAppLive['endpoint'] = 'none';
         let targetStatus: number | null = null;
         if (target.targetUrl) {
-          const res = await fetchBounded(target.targetUrl, target.id, true);
+          const res = await fetchBounded(target.targetUrl, target.id);
           if (res) {
             targetStatus = res.status;
             chosen = res;
@@ -448,11 +304,7 @@ export async function probeStack(
           target.originUrl &&
           (chosen.platform === 'unreachable' || chosen.commit === null)
         ) {
-          const originRes = await fetchBounded(
-            target.originUrl,
-            target.id,
-            false
-          );
+          const originRes = await fetchBounded(target.originUrl, target.id);
           if (originRes) {
             if (chosen.platform === 'unreachable') {
               chosen = originRes;

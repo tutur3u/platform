@@ -1,7 +1,7 @@
 export type TechStack = {
   framework: 'next' | 'start' | 'other';
   bundler: 'next' | 'vitePlus' | 'vitePlusVoid' | 'vite' | 'other';
-  hosting: 'vercel' | 'openNext' | 'nativeWorker' | null;
+  hosting: 'openNext' | 'nativeWorker' | null;
   deployCli: 'cf' | 'wrangler' | null;
   url: string | null;
 };
@@ -11,6 +11,8 @@ export type AppTechStack = {
   current: TechStack;
   /** Public subdomain or special host origin (e.g. https://ttr.gg), when any. */
   publicOrigin?: string | null;
+  /** Shared Cloudflare Worker serving this app when consolidated (e.g. tuturuuu-worlds). */
+  servedByWorker?: string | null;
 } & (
   | { status: 'paused' | 'outside'; targetUrl?: never }
   | { status: 'held' | 'candidate' | 'cutOver'; targetUrl: string }
@@ -240,7 +242,6 @@ export type StackDisagreementKind =
   | 'config_cutover_target_broken'
   | 'config_cutover_unreachable'
   | 'config_worker_live_vercel'
-  | 'config_vercel_live_worker'
   | 'commit_lag_over_24h';
 
 export type AppLiveState =
@@ -300,11 +301,7 @@ export function assessAppStack(
   }
   if (app.status === 'cutOver' && entry.platform === 'vercel') {
     disagreements.push('config_cutover_live_vercel');
-  } else if (
-    app.status === 'cutOver' &&
-    entry.endpoint === 'origin' &&
-    app.id !== 'marketing'
-  ) {
+  } else if (app.status === 'cutOver' && entry.endpoint === 'origin') {
     disagreements.push('config_cutover_target_broken');
   } else if (
     (app.current.hosting === 'nativeWorker' ||
@@ -312,8 +309,6 @@ export function assessAppStack(
     entry.platform === 'vercel'
   ) {
     disagreements.push('config_worker_live_vercel');
-  } else if (app.current.hosting === 'vercel' && entry.platform === 'workers') {
-    disagreements.push('config_vercel_live_worker');
   }
   const main = state.observation.main;
   let behindBy = entry.behindBy;

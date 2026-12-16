@@ -4611,7 +4611,7 @@
   "hosts": [
     {
       "app": "ai",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "472f3498a65115aae46e3219d747242451cd38bf",
       "commitAt": null,
       "behindBy": null
@@ -4625,7 +4625,7 @@
     },
     {
       "app": "calendar",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": null,
       "commitAt": null,
       "behindBy": null
@@ -4653,7 +4653,7 @@
     },
     {
       "app": "contacts",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": null,
       "commitAt": null,
       "behindBy": null
@@ -4667,7 +4667,7 @@
     },
     {
       "app": "finance",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "472f3498a65115aae46e3219d747242451cd38bf",
       "commitAt": null,
       "behindBy": null
@@ -4688,7 +4688,7 @@
     },
     {
       "app": "inventory",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "472f3498a65115aae46e3219d747242451cd38bf",
       "commitAt": null,
       "behindBy": null
@@ -4702,14 +4702,14 @@
     },
     {
       "app": "mail",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": null,
       "commitAt": null,
       "behindBy": null
     },
     {
       "app": "marketing",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "a8b3f52a85cb12714442bfe3e910908b82b79d5c",
       "commitAt": null,
       "behindBy": null
@@ -4723,7 +4723,7 @@
     },
     {
       "app": "mind",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "472f3498a65115aae46e3219d747242451cd38bf",
       "commitAt": null,
       "behindBy": null
@@ -4737,14 +4737,14 @@
     },
     {
       "app": "nova",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": null,
       "commitAt": null,
       "behindBy": null
     },
     {
       "app": "pay",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "4382dd3223b7ec40782ae1f7fad3b0e5837d64bf",
       "commitAt": null,
       "behindBy": null
@@ -4758,7 +4758,7 @@
     },
     {
       "app": "rewise",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": null,
       "commitAt": null,
       "behindBy": null
@@ -4814,14 +4814,14 @@
     },
     {
       "app": "web",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "a8b3f52a85cb12714442bfe3e910908b82b79d5c",
       "commitAt": null,
       "behindBy": null
     },
     {
       "app": "workspace",
-      "platform": "vercel",
+      "platform": "unknown",
       "commit": "a8b3f52a85cb12714442bfe3e910908b82b79d5c",
       "commitAt": null,
       "behindBy": null

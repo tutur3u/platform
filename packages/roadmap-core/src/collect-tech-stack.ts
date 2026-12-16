@@ -15,14 +15,21 @@ const cfConfigs = [
 ];
 const pausedApps = new Set(['backend', 'tanstack-web']);
 const canonicalTargetUrls: Record<string, string> = {
+  'cms-renderer': 'https://cms-renderer.tuturuuu.com',
+  hive: `${SHARED_APP_ORIGIN}/worlds/labs`,
+  mastermind: 'https://mastermind.tuturuuu.com',
+  mind: `${SHARED_APP_ORIGIN}/worlds/mind`,
   rewise: `${SHARED_APP_ORIGIN}/mira`,
   shortener: 'https://ttr.gg',
 };
+const consolidatedWorkers: Record<string, string> = {
+  hive: 'tuturuuu-worlds',
+  mind: 'tuturuuu-worlds',
+};
 const publicOrigins = new Map<string, string>([
-  ...PROBED_APPS.map(({ app, url }): [string, string] => [
-    app,
-    new URL(url).origin,
-  ]),
+  ...PROBED_APPS.filter(
+    ({ app }) => !Object.hasOwn(consolidatedWorkers, app)
+  ).map(({ app, url }): [string, string] => [app, new URL(url).origin]),
   ['mastermind', 'https://mastermind.tuturuuu.com'],
 ]);
 
@@ -84,22 +91,88 @@ function configuredRoutes(config: string): string[] {
   );
 }
 
+function extractObjectKeys(source: string, pattern: RegExp): string[] {
+  const block = pattern.exec(source)?.[1] ?? '';
+  return Array.from(
+    block.matchAll(/^\s*(?:['"]([a-z0-9-]+)['"]|([a-z][a-z0-9-]*))\s*:/gm),
+    ([, quoted, bare]) => quoted ?? bare
+  ).filter((id): id is string => Boolean(id));
+}
+
+/**
+ * Apps whose checked-in production publishers already upload/assign via `cf`
+ * (`void-cf-publisher.mjs`, `wave1-cf-publisher.mjs`, `calendar-cf-publisher.mjs`,
+ * `tasks-cf-upload.mjs`). Read directly from the repository scripts so the
+ * classifier tracks reality without a hand-maintained allowlist.
+ */
+function cfPublishedApps(root: string): Set<string> {
+  const published = new Set<string>();
+  const serving = read(join(root, 'scripts/ci/serving-workers-apps.mjs')) ?? '';
+  for (const id of extractObjectKeys(
+    serving,
+    /export const SERVING_WORKERS\s*=\s*\{([\s\S]*?)^\};/m
+  )) {
+    published.add(id);
+  }
+  const satellites =
+    read(join(root, 'scripts/ci/satellite-workers-production.mjs')) ?? '';
+  for (const id of extractObjectKeys(
+    satellites,
+    /^const apps\s*=\s*\{([\s\S]*?)^\};/m
+  )) {
+    published.add(id);
+  }
+  const wave1 = readJson(join(root, 'scripts/ci/wave1-native-profiles.json'));
+  for (const id of Object.keys(object(wave1?.apps))) {
+    published.add(id);
+  }
+  const tasksPublish =
+    read(join(root, 'scripts/ci/tasks-native-publish.mjs')) ?? '';
+  if (
+    tasksPublish.includes('tasks-cf-upload.mjs') &&
+    read(join(root, 'scripts/ci/tasks-cf-upload.mjs')) !== undefined
+  ) {
+    published.add('tasks');
+  }
+  return published;
+}
+
 function selectDeployCli(
   hosting: TechStack['hosting'],
-  deploy: string
+  deploy: string,
+  publishedByCf = false
 ): TechStack['deployCli'] {
   if (hosting !== 'nativeWorker' && hosting !== 'openNext') return null;
-  if (
-    deploy
+  if (hosting === 'nativeWorker') {
+    if (publishedByCf) return 'cf';
+    const activeLines = deploy
       .split('\n')
-      .some(
+      .filter(
         (line) =>
-          /(?:^|\s)cf\s+deploy\b/.test(line) &&
-          !line.includes('--dry-run') &&
-          !line.trimStart().startsWith('#')
-      )
-  ) {
-    return 'cf';
+          !line.trimStart().startsWith('#') && !line.includes('--dry-run')
+      );
+    if (
+      activeLines.some((line) => {
+        if (/(?:^|\s)cf\s+deploy\b/.test(line)) return true;
+        if (
+          /\bvoid-cf-publisher\.mjs\s+publish\b/.test(line) &&
+          !/\bdry-run\b/.test(line)
+        ) {
+          return true;
+        }
+        if (
+          /\b(?:wave1-cf-publisher|calendar-cf-publisher|tasks-cf-upload)\.mjs\b/.test(
+            line
+          ) &&
+          !/\b(?:dry-run|rehearse)\b/.test(line)
+        ) {
+          return true;
+        }
+        return false;
+      })
+    ) {
+      return 'cf';
+    }
   }
   return 'wrangler';
 }
@@ -115,6 +188,13 @@ export function collectTechStack(root: string): AppTechStack[] {
       .split(',')
       .map((value) => value.trim())
   );
+  const gatewayMarketingGroups = (
+    /"GATEWAY_MARKETING_GROUPS"\s*:\s*"([^"]*)"/.exec(gatewayConfig)?.[1] ?? ''
+  )
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const cfPublished = cfPublishedApps(root);
   const seoPolicy = readJson(join(root, 'packages/utils/src/seo-policy.json'));
   const held = heldApps(read(join(root, 'tuturuuu.ci.ts')) ?? '');
   const apps = join(root, 'apps');
@@ -150,19 +230,21 @@ export function collectTechStack(root: string): AppTechStack[] {
         canonicalTargetUrls[id] ??
         new URL(targetPath, SHARED_APP_ORIGIN).href.replace(/\/$/, '');
       const seoOrigin = object(seoPolicy?.[id]).origin;
-      const publicOrigin =
-        publicOrigins.get(id) ??
-        (typeof seoOrigin === 'string' &&
-        /^https:\/\/[a-z0-9.-]+$/.test(seoOrigin) &&
-        (id === 'web' || seoOrigin !== SHARED_APP_ORIGIN)
-          ? seoOrigin
-          : undefined);
+      const publicOrigin = Object.hasOwn(consolidatedWorkers, id)
+        ? undefined
+        : (publicOrigins.get(id) ??
+          (typeof seoOrigin === 'string' &&
+          /^https:\/\/[a-z0-9.-]+$/.test(seoOrigin) &&
+          (id === 'web' || seoOrigin !== SHARED_APP_ORIGIN)
+            ? seoOrigin
+            : undefined));
       const routes = configuredRoutes(
         [...wrangler, ...cf, voidWorker ? voidConfig : ''].join('\n')
       );
       const directMount = routes.includes(targetUrl.slice('https://'.length));
       const binding = `MOUNT_${targetPath.slice(1).replace(/-/g, '_').toUpperCase()}`;
       const gatewayMount =
+        (id === 'marketing' && gatewayMarketingGroups.length > 0) ||
         (gatewayMounts.has(targetPath) &&
           gatewayConfig.includes(`"${binding}"`)) ||
         gatewayRoutes.some(
@@ -218,21 +300,26 @@ export function collectTechStack(root: string): AppTechStack[] {
             : 'vite' in deps
               ? 'vite'
               : 'other';
-      const workflow =
-        read(join(root, '.github/workflows', `${id}-cloudflare.yaml`)) ?? '';
+      const workflow = [
+        read(join(root, '.github/workflows', `${id}-cloudflare.yaml`)),
+        read(join(root, '.github/workflows', `${id}-production.yaml`)),
+      ]
+        .filter((source): source is string => source !== undefined)
+        .join('\n');
       const deploy = Object.entries(scripts)
         .filter(([name]) => name === 'deploy' || name.startsWith('deploy:'))
         .map(([, command]) => command)
         .concat(workflow)
         .join('\n');
+      const servedByWorker = consolidatedWorkers[id] ?? null;
       const current: TechStack = {
         framework,
         bundler,
         hosting,
-        deployCli: selectDeployCli(hosting, deploy),
+        deployCli: selectDeployCli(hosting, deploy, cfPublished.has(id)),
         url: paused
           ? null
-          : directMount || gatewayMount
+          : directMount || gatewayMount || servedByWorker
             ? targetUrl
             : (publicOrigin ??
               (routes.includes(`${id}.tuturuuu.com`)
@@ -263,6 +350,7 @@ export function collectTechStack(root: string): AppTechStack[] {
         id,
         current,
         publicOrigin: publicOrigin ?? null,
+        ...(servedByWorker ? { servedByWorker } : {}),
         status,
         targetUrl,
       };

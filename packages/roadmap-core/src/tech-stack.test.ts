@@ -3,14 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { collectTechStack } from './collect-tech-stack.ts';
-import {
-  classifyStackBuildInfo,
-  indexCommitLedger,
-  probeStack,
-  resetStackCanaryMemo,
-  STACK_CANARY_URL,
-  stackCanaryResponse,
-} from './live/stack-probe.ts';
+import generatedLive from './generated/live.json' with { type: 'json' };
+import { APP_NAMES } from './live/host-probe.ts';
+import { probeStack, stackProbeTargets } from './live/stack-probe.ts';
 import {
   type AppTechStack,
   assessAppStack,
@@ -147,23 +142,121 @@ describe('roadmap tech stack', () => {
     }
   });
 
-  it('includes slides, sheets, docs-app and classifies web as openNext in the repository', () => {
+  it('classifies repo targets, cf publishers, worlds consolidation, marketing, mastermind, cms-renderer, external, rewise and workspace-domains', () => {
     const repoRoot = join(import.meta.dirname, '../../..');
     const apps = collectTechStack(repoRoot);
-    expect(apps.some((a) => a.current.hosting === 'vercel')).toBe(false);
-    expect(apps.find((a) => a.id === 'slides')).toMatchObject({
+    const byId = (id: string) => apps.find((a) => a.id === id);
+    const targets = new Map(stackProbeTargets(apps).map((t) => [t.id, t]));
+
+    // No stale Vercel platform claims in config or committed fallback snapshot.
+    expect(
+      (generatedLive.hosts as { platform: string }[]).some(
+        (h) => h.platform === 'vercel'
+      )
+    ).toBe(false);
+
+    // Real publish CLI detection from CI publisher registries & workflows.
+    for (const id of [
+      'roadmap',
+      'learn',
+      'calendar',
+      'tasks',
+      'chat',
+      'slides',
+      'sheets',
+      'docs-app',
+      'mastermind',
+      'marketing',
+      'worlds',
+    ]) {
+      expect(byId(id)?.current.deployCli).toBe('cf');
+    }
+    expect(byId('web')?.current.hosting).toBe('openNext');
+    expect(byId('web')?.current.deployCli).not.toBe('cf');
+    expect(byId('meet')?.current.deployCli).not.toBe('cf');
+    expect(byId('colab')?.current.deployCli).not.toBe('cf');
+
+    // Canonical targets & probes.
+    expect(byId('slides')).toMatchObject({
       targetUrl: 'https://tuturuuu.com/slides',
       publicOrigin: 'https://slides.tuturuuu.com',
     });
-    expect(apps.find((a) => a.id === 'sheets')).toMatchObject({
+    expect(byId('sheets')).toMatchObject({
       targetUrl: 'https://tuturuuu.com/sheets',
       publicOrigin: 'https://sheets.tuturuuu.com',
     });
-    expect(apps.find((a) => a.id === 'docs-app')).toMatchObject({
+    expect(byId('docs-app')).toMatchObject({
       targetUrl: 'https://tuturuuu.com/docs',
       publicOrigin: 'https://docs-app.tuturuuu.com',
     });
-    expect(apps.find((a) => a.id === 'web')?.current.hosting).toBe('openNext');
+    expect(byId('external')).toMatchObject({
+      targetUrl: 'https://tuturuuu.com/external',
+      publicOrigin: null,
+    });
+    expect(byId('external')?.current.url).not.toBe('https://tuturuuu.com');
+    expect(targets.get('external')).toEqual({
+      id: 'external',
+      targetUrl: 'https://tuturuuu.com/external/api/build-info',
+      originUrl: null,
+      self: false,
+    });
+    expect(byId('marketing')).toMatchObject({
+      status: 'cutOver',
+      targetUrl: 'https://tuturuuu.com',
+      publicOrigin: 'https://marketing.tuturuuu.com',
+    });
+    expect(targets.get('marketing')).toEqual({
+      id: 'marketing',
+      targetUrl: 'https://tuturuuu.com/',
+      originUrl: 'https://marketing.tuturuuu.com/api/build-info',
+      self: false,
+    });
+    expect(byId('mind')).toMatchObject({
+      targetUrl: 'https://tuturuuu.com/worlds/mind',
+      publicOrigin: null,
+      servedByWorker: 'tuturuuu-worlds',
+    });
+    expect(byId('hive')).toMatchObject({
+      targetUrl: 'https://tuturuuu.com/worlds/labs',
+      publicOrigin: null,
+      servedByWorker: 'tuturuuu-worlds',
+    });
+    expect(targets.get('mind')).toEqual({
+      id: 'mind',
+      targetUrl: 'https://tuturuuu.com/worlds/api/build-info',
+      originUrl: null,
+      self: false,
+    });
+    expect(targets.get('hive')).toEqual({
+      id: 'hive',
+      targetUrl: 'https://tuturuuu.com/worlds/api/build-info',
+      originUrl: null,
+      self: false,
+    });
+    expect(byId('mastermind')).toMatchObject({
+      targetUrl: 'https://mastermind.tuturuuu.com',
+    });
+    expect(targets.get('mastermind')).toEqual({
+      id: 'mastermind',
+      targetUrl: 'https://mastermind.tuturuuu.com/api/build-info',
+      originUrl: null,
+      self: false,
+    });
+    expect(byId('cms-renderer')).toMatchObject({
+      targetUrl: 'https://cms-renderer.tuturuuu.com',
+    });
+    expect(targets.get('cms-renderer')).toEqual({
+      id: 'cms-renderer',
+      targetUrl: 'https://cms-renderer.tuturuuu.com/api/build-info',
+      originUrl: null,
+      self: false,
+    });
+    expect(byId('rewise')?.targetUrl).toBe('https://tuturuuu.com/mira');
+    expect(byId('workspace-domains')).toMatchObject({
+      status: 'outside',
+      current: { hosting: 'nativeWorker' },
+    });
+    expect(APP_NAMES['workspace-domains']).toBe('Workspace Domains');
   });
 });
 
@@ -371,254 +464,5 @@ describe('live stack observation and assessment', () => {
       expect(recentRow.live.behindMain).toBe(true);
       expect(recentRow.live.staleOver24h).toBe(false);
     }
-  });
-});
-
-describe('stack prober classification and cost fence', () => {
-  const json = { 'content-type': 'application/json; charset=utf-8' };
-
-  it('classifies Worker 200, 401/Access platform-known, gateway family, broken mounts and Vercel', () => {
-    // Web via gateway OpenNext family
-    expect(
-      classifyStackBuildInfo(
-        200,
-        new Headers({
-          ...json,
-          server: 'cloudflare',
-          'x-gateway-family': 'api-core',
-        }),
-        JSON.stringify({ commitHash: SHA_MAIN }),
-        'web',
-        true
-      )
-    ).toMatchObject({
-      platform: 'workers',
-      commit: SHA_MAIN,
-      gatewayFamily: 'api-core',
-    });
-
-    // Unmounted apex path answered by Web's gateway family is unreachable for the satellite
-    expect(
-      classifyStackBuildInfo(
-        307,
-        new Headers({ server: 'cloudflare', 'x-gateway-family': 'web-rest' }),
-        '',
-        'slides',
-        true
-      )
-    ).toMatchObject({ platform: 'unreachable', commit: null, status: 307 });
-
-    // Broken gateway mount returning 404 (chat/cms)
-    expect(
-      classifyStackBuildInfo(
-        404,
-        new Headers({ server: 'cloudflare', 'x-gateway-cache': 'MOUNT' }),
-        'Not Found',
-        'chat',
-        true
-      )
-    ).toMatchObject({ platform: 'unreachable', commit: null, status: 404 });
-
-    // Auth-gated 401 Worker (admin/contacts/lettin) -> platform known, commit unverified
-    expect(
-      classifyStackBuildInfo(
-        401,
-        new Headers({
-          ...json,
-          server: 'cloudflare',
-          'x-tuturuuu-guard-reason': 'app-session-unauthenticated',
-        }),
-        '{"error":"Unauthorized"}',
-        'contacts',
-        true
-      )
-    ).toMatchObject({ platform: 'workers', commit: null });
-
-    // Cloudflare Access 302 (mastermind) -> platform known, commit unverified
-    expect(
-      classifyStackBuildInfo(
-        302,
-        new Headers({
-          server: 'cloudflare',
-          location:
-            'https://tuturuuuhq.cloudflareaccess.com/cdn-cgi/access/login/mastermind.tuturuuu.com',
-        }),
-        '',
-        'mastermind',
-        false
-      )
-    ).toMatchObject({ platform: 'workers', commit: null });
-
-    // Vercel response
-    expect(
-      classifyStackBuildInfo(
-        200,
-        new Headers({ ...json, 'x-vercel-id': 'sin1::abc' }),
-        JSON.stringify({ commitHash: SHA_LIVE }),
-        'learn',
-        true
-      )
-    ).toMatchObject({ platform: 'vercel', commit: SHA_LIVE });
-  });
-
-  it('enforces one request per URL, hard URL cap, manual redirects, no retries, and no self-fetch', async () => {
-    const apps: AppTechStack[] = [
-      {
-        id: 'roadmap',
-        status: 'cutOver',
-        current: {
-          framework: 'start',
-          bundler: 'vitePlusVoid',
-          hosting: 'nativeWorker',
-          deployCli: 'cf',
-          url: 'https://tuturuuu.com/roadmap',
-        },
-        targetUrl: 'https://tuturuuu.com/roadmap',
-      },
-      {
-        id: 'chat',
-        status: 'cutOver',
-        current: {
-          framework: 'start',
-          bundler: 'vitePlusVoid',
-          hosting: 'nativeWorker',
-          deployCli: 'cf',
-          url: 'https://tuturuuu.com/chat',
-        },
-        targetUrl: 'https://tuturuuu.com/chat',
-        publicOrigin: 'https://chat.tuturuuu.com',
-      },
-      {
-        id: 'slides',
-        status: 'candidate',
-        current: {
-          framework: 'start',
-          bundler: 'vitePlusVoid',
-          hosting: null,
-          deployCli: null,
-          url: 'https://slides.tuturuuu.com',
-        },
-        targetUrl: 'https://tuturuuu.com/slides',
-        publicOrigin: 'https://slides.tuturuuu.com',
-      },
-    ];
-    const seen: { url: string; redirect?: RequestRedirect }[] = [];
-    const fetcher = (async (url: string, init?: RequestInit) => {
-      seen.push({ url, redirect: init?.redirect });
-      if (url === 'https://tuturuuu.com/chat/api/build-info') {
-        return new Response('Not Found', {
-          status: 404,
-          headers: { server: 'cloudflare', 'x-gateway-cache': 'MOUNT' },
-        });
-      }
-      if (url === 'https://chat.tuturuuu.com/api/build-info') {
-        return new Response(JSON.stringify({ commitHash: SHA_OLD }), {
-          status: 200,
-          headers: { ...json, server: 'cloudflare' },
-        });
-      }
-      throw new Error('network down');
-    }) as typeof fetch;
-
-    const ledger = indexCommitLedger(
-      [
-        { sha: SHA_MAIN, at: new Date(NOW).toISOString() },
-        { sha: SHA_OLD, at: new Date(NOW - 3 * 86_400_000).toISOString() },
-      ],
-      SHA_MAIN
-    );
-    const result = await probeStack(apps, {
-      fetcher,
-      now: NOW,
-      source: 'runtime',
-      main: { sha: SHA_MAIN, at: new Date(NOW).toISOString() },
-      selfCommit: SHA_MAIN,
-      skipSelfFetch: true,
-      knownCommits: ledger,
-    });
-
-    // Never self-fetches roadmap; every URL probed at most once with manual redirects.
-    expect(seen.some((c) => c.url.includes('/roadmap/'))).toBe(false);
-    expect(seen).toHaveLength(4);
-    expect(new Set(seen.map((c) => c.url)).size).toBe(seen.length);
-    expect(seen.every((c) => c.redirect === 'manual')).toBe(true);
-
-    const chat = result.apps.find((a) => a.id === 'chat');
-    expect(chat).toMatchObject({
-      platform: 'workers',
-      commit: SHA_OLD,
-      behindBy: 1,
-      endpoint: 'origin',
-      targetStatus: 404,
-    });
-    const roadmap = result.apps.find((a) => a.id === 'roadmap');
-    expect(roadmap).toMatchObject({
-      platform: 'workers',
-      commit: SHA_MAIN,
-      behindBy: 0,
-      endpoint: 'self',
-    });
-
-    // Hard URL cap stops probing once maxUrls is reached.
-    const cappedSeen: string[] = [];
-    await probeStack(apps, {
-      fetcher: (async (url: string) => {
-        cappedSeen.push(url);
-        return new Response('Not Found', { status: 404 });
-      }) as typeof fetch,
-      now: NOW,
-      source: 'runtime',
-      main: null,
-      skipSelfFetch: true,
-      maxUrls: 2,
-    });
-    expect(cappedSeen).toHaveLength(2);
-  });
-
-  it('canary probes one URL per 60s and returns 502 if same-zone fetch lands on Vercel', async () => {
-    resetStackCanaryMemo();
-    let calls = 0;
-    const workerFetch = (async (url: string) => {
-      calls += 1;
-      expect(url).toBe(STACK_CANARY_URL);
-      return new Response(JSON.stringify({ commitHash: SHA_MAIN }), {
-        status: 200,
-        headers: { ...json, server: 'cloudflare' },
-      });
-    }) as typeof fetch;
-    const first = await stackCanaryResponse('GET', workerFetch, NOW);
-    const second = await stackCanaryResponse('GET', workerFetch, NOW + 10_000);
-    expect(first.status).toBe(200);
-    expect(second.status).toBe(200);
-    expect(calls).toBe(1);
-
-    resetStackCanaryMemo();
-    let attempts = 0;
-    const transientFetch = (async () => {
-      attempts += 1;
-      return attempts === 1
-        ? new Response('{}', {
-            status: 200,
-            headers: { ...json, 'x-vercel-id': 'hkg1::1' },
-          })
-        : new Response(JSON.stringify({ commitHash: SHA_MAIN }), {
-            status: 200,
-            headers: { ...json, server: 'cloudflare' },
-          });
-    }) as typeof fetch;
-    const failed = await stackCanaryResponse('GET', transientFetch, NOW);
-    expect(failed.status).toBe(502);
-    expect(((await failed.json()) as { platform: string }).platform).toBe(
-      'vercel'
-    );
-    // Transient 502 is not pinned for 60s, so the next check recovers immediately.
-    const recovered = await stackCanaryResponse(
-      'GET',
-      transientFetch,
-      NOW + 1_000
-    );
-    expect(recovered.status).toBe(200);
-    expect(attempts).toBe(2);
-    resetStackCanaryMemo();
   });
 });

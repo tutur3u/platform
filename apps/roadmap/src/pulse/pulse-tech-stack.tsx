@@ -164,10 +164,16 @@ export function PulseTechStack({
                   {fill(copy.summaryLive, {
                     verified: n(summary.liveVerified),
                     workers: n(summary.workers),
-                    vercel: n(summary.vercel),
                     unreachable: n(summary.unreachable),
                   })}
                 </span>
+                {summary.vercel > 0 && (
+                  <Badge variant="warning" size="sm">
+                    {fill(copy.summaryVercel, {
+                      count: n(summary.vercel),
+                    })}
+                  </Badge>
+                )}
                 {summary.disagreements > 0 && (
                   <Badge variant="destructive" size="sm">
                     {fill(copy.summaryDisagreements, {

@@ -88,6 +88,7 @@ export const APP_NAMES: Record<string, string> = {
   sheets: 'Sheets',
   slides: 'Slides',
   whiteboards: 'Whiteboards',
+  'workspace-domains': 'Workspace Domains',
   worlds: 'Worlds',
 };
 

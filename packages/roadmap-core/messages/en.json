@@ -11,7 +11,6 @@
       "config_cutover_target_broken": "Disagreement: target route not serving",
       "config_cutover_target_status": "Disagreement: target route returned {status}",
       "config_cutover_unreachable": "Disagreement: config cut over, live unreachable",
-      "config_vercel_live_worker": "Disagreement: config Vercel, live Worker",
       "config_worker_live_vercel": "Disagreement: config Worker, live Vercel"
     },
     "filterAll": "All apps",
@@ -31,6 +30,7 @@
     "notVerified": "Not verified yet · Config only",
     "observationStale": "Observation stale · Not verified",
     "progress": "{done} of {total} apps on TanStack Start + Cloudflare",
+    "servedBy": "Served by {worker}",
     "source": "Combines checked-in app configuration with live /api/build-info probes refreshed at build time and hourly.",
     "stack": {
       "cf": "cf CLI",
@@ -39,7 +39,6 @@
       "openNext": "OpenNext Worker",
       "other": "Other",
       "start": "TanStack Start",
-      "vercel": "Vercel",
       "vite": "Vite",
       "vitePlus": "Vite+",
       "vitePlusVoid": "Vite+ + Void",
@@ -55,7 +54,8 @@
     "subdomainOnly": "subdomain only",
     "summaryDisagreements": "{count} disagreements",
     "summaryLagging": "{count} lagging >24h",
-    "summaryLive": "{verified} live verified · {workers} Worker · {vercel} Vercel · {unreachable} unreachable",
+    "summaryLive": "{verified} live verified · {workers} Worker · {unreachable} unreachable",
+    "summaryVercel": "{count} Vercel",
     "target": "Target",
     "title": "Tech stack",
     "unavailable": "App stack data is unavailable.",

@@ -11,7 +11,6 @@
       "config_cutover_target_broken": "Bất đồng: đường dẫn mục tiêu không phục vụ",
       "config_cutover_target_status": "Bất đồng: đường dẫn mục tiêu trả về {status}",
       "config_cutover_unreachable": "Bất đồng: cấu hình đã chuyển đổi, không truy cập được",
-      "config_vercel_live_worker": "Bất đồng: cấu hình Vercel, thực tế là Worker",
       "config_worker_live_vercel": "Bất đồng: cấu hình Worker, thực tế là Vercel"
     },
     "filterAll": "Tất cả ứng dụng",
@@ -31,6 +30,7 @@
     "notVerified": "Chưa xác minh trực tiếp · Chỉ từ cấu hình",
     "observationStale": "Dữ liệu đã cũ · Chưa xác minh",
     "progress": "{done}/{total} ứng dụng dùng TanStack Start + Cloudflare",
+    "servedBy": "Phục vụ bởi {worker}",
     "source": "Kết hợp cấu hình ứng dụng trong kho mã nguồn với kiểm tra trực tiếp /api/build-info khi dựng và mỗi giờ.",
     "stack": {
       "cf": "cf CLI",
@@ -39,7 +39,6 @@
       "openNext": "Worker OpenNext",
       "other": "Khác",
       "start": "TanStack Start",
-      "vercel": "Vercel",
       "vite": "Vite",
       "vitePlus": "Vite+",
       "vitePlusVoid": "Vite+ + Void",
@@ -55,7 +54,8 @@
     "subdomainOnly": "chỉ tên miền phụ",
     "summaryDisagreements": "{count} bất đồng",
     "summaryLagging": "{count} chậm hơn 24 giờ",
-    "summaryLive": "{verified} đã xác minh · {workers} Worker · {vercel} Vercel · {unreachable} không truy cập được",
+    "summaryLive": "{verified} đã xác minh · {workers} Worker · {unreachable} không truy cập được",
+    "summaryVercel": "{count} Vercel",
     "target": "Mục tiêu",
     "title": "Công nghệ ứng dụng",
     "unavailable": "Chưa có dữ liệu về công nghệ của ứng dụng.",

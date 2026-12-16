@@ -98,9 +98,12 @@ export function PulseTechStackRow({
   lang: Lang;
 }) {
   const copy = t.techStack;
-  const { id, status, current, targetUrl } = row.app;
+  const { id, status, current, targetUrl, servedByWorker } = row.app;
   const { live, disagreements } = row;
   const routeText = (targetUrl ?? current.url)?.replace(/^https:\/\//, '');
+  const servedByLabel = servedByWorker
+    ? fill(copy.servedBy, { worker: servedByWorker })
+    : null;
 
   return (
     <li className="grid gap-x-4 gap-y-2 px-4 py-3 text-sm md:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(0,1.25fr)] md:items-start">
@@ -140,6 +143,11 @@ export function PulseTechStackRow({
                 {livePlatformLabel(live, copy)}
                 {live.endpoint === 'origin' ? ` (${copy.subdomainOnly})` : ''}
               </Badge>
+              {servedByLabel && (
+                <Badge variant="outline" size="sm">
+                  {servedByLabel}
+                </Badge>
+              )}
             </>
           ) : live.kind === 'unreachable' ? (
             <>
@@ -147,13 +155,20 @@ export function PulseTechStackRow({
                 {copy.configOnly}
               </Badge>
               <Badge variant="outline" size="sm">
-                {copy.livePlatform.unreachable}
+                {servedByLabel ?? copy.livePlatform.unreachable}
               </Badge>
             </>
           ) : (
-            <Badge variant="secondary" size="sm">
-              {copy.configOnly}
-            </Badge>
+            <>
+              <Badge variant="secondary" size="sm">
+                {copy.configOnly}
+              </Badge>
+              {servedByLabel && (
+                <Badge variant="outline" size="sm">
+                  {servedByLabel}
+                </Badge>
+              )}
+            </>
           )}
         </div>
 
