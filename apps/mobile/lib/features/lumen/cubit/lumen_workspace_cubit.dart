@@ -8,26 +8,52 @@ import 'package:mobile/features/lumen/models/lumen_models.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
 import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
+import 'package:mobile/features/lumen/security/lumen_url_guard.dart';
+import 'package:mobile/features/lumen/services/lumen_ai_service.dart';
+import 'package:mobile/features/lumen/services/lumen_retrieval_service.dart';
+
+part 'lumen_workspace_cubit_ai.dart';
 
 /// Main state controller for Lumen's local-first workspace.
 class LumenWorkspaceCubit extends Cubit<LumenWorkspaceState> {
   LumenWorkspaceCubit({
     Future<LumenStore> Function()? storeOpener,
     LumenSecretStore? secretStore,
+    LumenAiService? aiService,
     LumenDataTransfer? dataTransfer,
+    LumenRetrievalService? retrievalService,
   }) : _storeOpener = storeOpener ?? LumenStore.open,
        _secretStore = secretStore ?? LumenSecretStore(),
        _dataTransfer = dataTransfer ?? LumenDataTransfer(),
-       super(const LumenWorkspaceState());
+       _retrievalService = retrievalService ?? const LumenRetrievalService(),
+       super(const LumenWorkspaceState()) {
+    _aiService = aiService ?? LumenAiService(secretStore: _secretStore);
+    _ownsAiService = aiService == null;
+  }
 
   final Future<LumenStore> Function() _storeOpener;
   final LumenSecretStore _secretStore;
+  late final LumenAiService _aiService;
+  late final bool _ownsAiService;
   final LumenDataTransfer _dataTransfer;
+  final LumenRetrievalService _retrievalService;
 
   LumenStore? _store;
   Future<void>? _initFuture;
 
   LumenDataTransfer get dataTransfer => _dataTransfer;
+
+  void _emitState(LumenWorkspaceState next) {
+    if (!isClosed) emit(next);
+  }
+
+  void _setBusy(bool busy) {
+    if (!isClosed) emit(state.copyWith(busy: busy, clearError: busy));
+  }
+
+  void _setError(String message) {
+    if (!isClosed) emit(state.copyWith(errorMessage: message));
+  }
 
   Future<void> ensureInitialized() {
     if (state.status == LumenWorkspaceStatus.ready && _store != null) {
@@ -452,6 +478,7 @@ class LumenWorkspaceCubit extends Cubit<LumenWorkspaceState> {
 
   @override
   Future<void> close() async {
+    if (_ownsAiService) _aiService.dispose();
     await _store?.close();
     return await super.close();
   }

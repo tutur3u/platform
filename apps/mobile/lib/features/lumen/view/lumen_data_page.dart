@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
@@ -168,6 +169,17 @@ class _LumenDataPageState extends State<LumenDataPage> {
                       ),
                       child: Text(l10n.lumenAddAction),
                     ),
+                    AppButton.secondary(
+                      size: AppButtonSize.small,
+                      leading: const Icon(LucideIcons.sparkles, size: 14),
+                      onPressed: () => unawaited(
+                        showLumenGenerateDialog(
+                          context,
+                          collection: targetForCreate,
+                        ),
+                      ),
+                      child: Text(l10n.lumenGenerateAction),
+                    ),
                     AppButton.outline(
                       size: AppButtonSize.small,
                       leading: const Icon(LucideIcons.arrowLeftRight, size: 14),
@@ -178,6 +190,12 @@ class _LumenDataPageState extends State<LumenDataPage> {
                         ),
                       ),
                       child: Text(l10n.lumenImportExportAction),
+                    ),
+                    AppButton.ghost(
+                      size: AppButtonSize.small,
+                      leading: const Icon(LucideIcons.messageSquare, size: 14),
+                      onPressed: () => context.go(Routes.lumenChat),
+                      child: Text(l10n.lumenAskAction),
                     ),
                   ],
                 ],

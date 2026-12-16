@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/lumen/data/lumen_data_transfer.dart';
 import 'package:mobile/features/lumen/data/lumen_store.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
+import 'package:mobile/features/lumen/services/lumen_retrieval_service.dart';
 
 void main() {
   group('LumenStore & Studio revocation', () {
@@ -173,5 +174,17 @@ void main() {
         );
       },
     );
+  });
+
+  group('LumenRetrievalService', () {
+    test('runs EN/VI retrieval benchmark across all 4 modes', () {
+      const retrieval = LumenRetrievalService();
+      final results = retrieval.runBuiltInBenchmark();
+      expect(results, hasLength(LumenRetrievalMode.values.length));
+      final hybrid = results.firstWhere(
+        (r) => r.mode == LumenRetrievalMode.hybrid,
+      );
+      expect(hybrid.hitRate, greaterThanOrEqualTo(0.75));
+    });
   });
 }

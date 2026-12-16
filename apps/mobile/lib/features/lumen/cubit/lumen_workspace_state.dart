@@ -2,6 +2,8 @@ import 'package:equatable/equatable.dart';
 import 'package:mobile/features/lumen/models/lumen_models.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
+import 'package:mobile/features/lumen/services/lumen_ai_service.dart';
+import 'package:mobile/features/lumen/services/lumen_retrieval_service.dart';
 
 enum LumenWorkspaceStatus { initial, loading, ready, error }
 
@@ -20,6 +22,8 @@ class LumenWorkspaceState extends Equatable {
     this.logs = const [],
     this.settings = const LumenSettings(),
     this.providerKeys = const [],
+    this.localProbes = const {},
+    this.benchmarks = const [],
     this.busy = false,
     this.errorMessage,
     this.lastUndoRecordId,
@@ -38,6 +42,8 @@ class LumenWorkspaceState extends Equatable {
   final List<LumenLogEntry> logs;
   final LumenSettings settings;
   final List<LumenProviderKeyStatus> providerKeys;
+  final Map<String, LumenLocalProbeResult> localProbes;
+  final List<LumenBenchmarkResult> benchmarks;
   final bool busy;
   final String? errorMessage;
   final String? lastUndoRecordId;
@@ -78,6 +84,8 @@ class LumenWorkspaceState extends Equatable {
     List<LumenLogEntry>? logs,
     LumenSettings? settings,
     List<LumenProviderKeyStatus>? providerKeys,
+    Map<String, LumenLocalProbeResult>? localProbes,
+    List<LumenBenchmarkResult>? benchmarks,
     bool? busy,
     String? errorMessage,
     bool clearError = false,
@@ -97,6 +105,8 @@ class LumenWorkspaceState extends Equatable {
     logs: logs ?? this.logs,
     settings: settings ?? this.settings,
     providerKeys: providerKeys ?? this.providerKeys,
+    localProbes: localProbes ?? this.localProbes,
+    benchmarks: benchmarks ?? this.benchmarks,
     busy: busy ?? this.busy,
     errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     lastUndoRecordId: clearUndo
@@ -119,6 +129,8 @@ class LumenWorkspaceState extends Equatable {
     logs,
     settings,
     providerKeys,
+    localProbes,
+    benchmarks,
     busy,
     errorMessage,
     lastUndoRecordId,

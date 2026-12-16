@@ -3,9 +3,15 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:mobile/features/lumen/data/lumen_store.dart';
+import 'package:mobile/features/lumen/models/lumen_models.dart';
+import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
 import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
+import 'package:mobile/features/lumen/security/lumen_url_guard.dart';
+import 'package:mobile/features/lumen/services/lumen_ai_service.dart';
 
 class _FakeSecureStorage extends FlutterSecureStorage {
   final Map<String, String> values = {};
@@ -93,6 +99,91 @@ void main() {
       expect(cleaned, isNot(contains('secret1234567890')));
       expect(cleaned, isNot(contains('abc9999999')));
     });
+  });
+
+  group('LumenUrlGuard', () {
+    test(
+      'accepts pinned cloud HTTPS URLs and rejects tampered hosts/schemes',
+      () {
+        expect(
+          LumenUrlGuard.requirePinnedCloudUri(
+            'openai',
+            Uri.parse('https://api.openai.com/v1/chat/completions'),
+          ).host,
+          'api.openai.com',
+        );
+        expect(
+          () => LumenUrlGuard.requirePinnedCloudUri(
+            'openai',
+            Uri.parse('http://api.openai.com/v1/chat/completions'),
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => LumenUrlGuard.requirePinnedCloudUri(
+            'openai',
+            Uri.parse('https://evil.example.com/v1/chat/completions'),
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test(
+      'allows loopback and RFC1918 local URLs, blocks metadata and public',
+      () {
+        expect(
+          LumenUrlGuard.parseLocalBaseUrl('http://localhost:11434/v1/'),
+          'http://localhost:11434/v1',
+        );
+        expect(
+          LumenUrlGuard.parseLocalBaseUrl('http://127.0.0.1:1234/v1'),
+          'http://127.0.0.1:1234/v1',
+        );
+        expect(
+          LumenUrlGuard.parseLocalBaseUrl('http://192.168.1.42:11434/v1'),
+          'http://192.168.1.42:11434/v1',
+        );
+        expect(
+          LumenUrlGuard.parseLocalBaseUrl('http://studio.local:11434/v1'),
+          'http://studio.local:11434/v1',
+        );
+
+        for (final blocked in const [
+          'http://169.254.169.254/latest/meta-data',
+          'http://0.0.0.0:11434/v1',
+          'http://[fe80::1]:11434/v1',
+          'http://8.8.8.8/v1',
+          'https://example.com/v1',
+          'http://user:pass@localhost:11434/v1',
+          'http://localhost:11434/v1?x=1',
+        ]) {
+          expect(
+            () => LumenUrlGuard.parseLocalBaseUrl(blocked),
+            throwsFormatException,
+            reason: 'Expected $blocked to be rejected',
+          );
+        }
+      },
+    );
+
+    test(
+      'blocks Ollama cloud relay suffix and path traversal in model IDs',
+      () {
+        expect(
+          LumenUrlGuard.requireValidModelId('llama3.2:latest', isOllama: true),
+          'llama3.2:latest',
+        );
+        expect(
+          () => LumenUrlGuard.requireValidModelId('qwen:cloud', isOllama: true),
+          throwsFormatException,
+        );
+        expect(
+          () => LumenUrlGuard.requireValidModelId('../etc/passwd'),
+          throwsFormatException,
+        );
+      },
+    );
   });
 
   group('LumenSecretStore', () {
@@ -201,6 +292,93 @@ void main() {
         final snap = reopened.loadSnapshot(reopened.activeProjectId());
         expect(snap.records, hasLength(1));
         expect(snap.records.first.data['title'], 'Confidential Plan');
+      },
+    );
+  });
+
+  group('LumenAiService security fences', () {
+    test(
+      'refuses redirects, rejects echoed key, and sends Google key in header',
+      () async {
+        final fakeStorage = _FakeSecureStorage();
+        final secrets = LumenSecretStore(storage: fakeStorage);
+        await secrets.addKey(
+          providerId: 'google',
+          label: 'Default',
+          secretValue: canaryKey,
+        );
+
+        Uri? capturedUri;
+        Map<String, String>? capturedHeaders;
+        final echoClient = MockClient((request) async {
+          capturedUri = request.url;
+          capturedHeaders = request.headers;
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': '{"records":[{"title":"leaked $canaryKey"}]}'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        });
+
+        final ai = LumenAiService(secretStore: secrets, httpClient: echoClient);
+        final col = createDefaultLumenCollections(0).first;
+        await expectLater(
+          ai.generateRecords(
+            collection: col,
+            prompt: 'test',
+            count: 1,
+            provider: 'google',
+            model: 'gemini-3.8-flash',
+            settings: const LumenSettings(),
+          ),
+          throwsA(
+            isA<LumenProviderException>().having(
+              (e) => e.code,
+              'code',
+              'provider_key_echoed',
+            ),
+          ),
+        );
+        expect(capturedUri?.queryParameters, isEmpty);
+        expect(capturedHeaders?['x-goog-api-key'], canaryKey);
+
+        final redirectClient = MockClient(
+          (_) async => http.Response(
+            '',
+            302,
+            headers: {'location': 'https://evil.example'},
+          ),
+        );
+        final aiRedirect = LumenAiService(
+          secretStore: secrets,
+          httpClient: redirectClient,
+        );
+        await expectLater(
+          aiRedirect.generateRecords(
+            collection: col,
+            prompt: 'test',
+            count: 1,
+            provider: 'google',
+            model: 'gemini-3.8-flash',
+            settings: const LumenSettings(),
+          ),
+          throwsA(
+            isA<LumenProviderException>().having(
+              (e) => e.code,
+              'code',
+              'redirect_refused',
+            ),
+          ),
+        );
       },
     );
   });

@@ -50,6 +50,11 @@ class _LumenShellFrameState extends State<LumenShellFrame> {
     GoRouter.of(context).go(Routes.lumen);
   }
 
+  void _goChat() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenChat);
+  }
+
   void _openProjectPicker() {
     if (!mounted) return;
     final state = context.read<LumenWorkspaceCubit>().state;
@@ -224,6 +229,13 @@ class _LumenShellFrameState extends State<LumenShellFrame> {
                     selected: widget.section == LumenSection.data,
                     count: state.records.isEmpty ? null : state.records.length,
                     onPressed: _goData,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-chat',
+                    icon: LucideIcons.messageSquare,
+                    label: l10n.lumenNavChat,
+                    selected: widget.section == LumenSection.chat,
+                    onPressed: _goChat,
                   ),
                 ],
               ),

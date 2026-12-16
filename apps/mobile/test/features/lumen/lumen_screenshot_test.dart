@@ -168,6 +168,11 @@ void main() {
       location: Routes.lumen,
       name: 'lumen_data_mobile.png',
     );
+    await pumpRoute(
+      size: const Size(1280, 800),
+      location: Routes.lumenChat,
+      name: 'lumen_chat_desktop.png',
+    );
     await workspace.close();
   });
 }

@@ -5,6 +5,7 @@ import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/icons/app_icons.dart';
 import 'package:mobile/features/apps/models/app_module.dart';
 import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
+import 'package:mobile/features/lumen/view/lumen_chat_page.dart';
 import 'package:mobile/features/lumen/view/lumen_data_page.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -24,6 +25,12 @@ const lumenModule = AppModule(
       icon: LucideIcons.database,
       labelBuilder: _labelData,
     ),
+    MiniAppNavItem(
+      id: 'lumen_chat',
+      route: Routes.lumenChat,
+      icon: LucideIcons.messageSquare,
+      labelBuilder: _labelChat,
+    ),
   ],
 );
 
@@ -35,9 +42,12 @@ bool lumenModuleAccessAvailable(BuildContext context, {bool listen = true}) {
 }
 
 /// Child routes inside the app shell for Lumen's unified sidebar navigation.
-const List<GoRoute> lumenTabRoutes = <GoRoute>[];
+final List<GoRoute> lumenTabRoutes = [
+  GoRoute(path: Routes.lumenChat, builder: (_, _) => const LumenChatPage()),
+];
 
 String _labelLumen(AppLocalizations l10n) => l10n.lumenTitle;
 String _labelData(AppLocalizations l10n) => l10n.lumenNavData;
+String _labelChat(AppLocalizations l10n) => l10n.lumenNavChat;
 
 Widget _pageLumen(BuildContext context) => const LumenDataPage();

@@ -10,6 +10,7 @@ import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/data/lumen_store.dart';
 import 'package:mobile/features/lumen/lumen_module.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
+import 'package:mobile/features/lumen/view/lumen_chat_page.dart';
 import 'package:mobile/features/lumen/view/lumen_data_page.dart';
 import 'package:mobile/features/settings/view/experiments/experiments_settings_section.dart';
 import 'package:mobile/features/shell/cubit/shell_mini_nav_cubit.dart';
@@ -114,6 +115,10 @@ void main() {
               path: Routes.lumen,
               builder: (_, _) => const Scaffold(body: LumenDataPage()),
             ),
+            GoRoute(
+              path: Routes.lumenChat,
+              builder: (_, _) => const Scaffold(body: LumenChatPage()),
+            ),
           ],
         );
         addTearDown(router.dispose);
@@ -138,13 +143,22 @@ void main() {
         final reg = miniNavCubit.state.resolveForLocation(Routes.lumen);
         expect(reg, isNotNull);
         expect(reg!.items.first.id, 'back');
-        expect(reg.items.map((i) => i.id), ['back', 'lumen-data']);
+        expect(reg.items.map((i) => i.id), [
+          'back',
+          'lumen-data',
+          'lumen-chat',
+        ]);
 
-        // Load starter scenario and confirm records render in Data.
+        // Load starter scenario and confirm records render in Data and Chat.
         await workspaceCubit.loadStarterScenario();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(find.text('Local-First Architecture'), findsOneWidget);
+
+        router.go(Routes.lumenChat);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Ask your local records'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await workspaceCubit.close();
