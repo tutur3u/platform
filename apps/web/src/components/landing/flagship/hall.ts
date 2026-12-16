@@ -1,7 +1,6 @@
 // One floor plan shared by the hero and the Worlds chapter.
-export function hall(label?: string) {
-  const content = label
-    ? `<g id="edufest">
+export function hall(label: string) {
+  const content = `<g id="edufest">
 <defs>
   <g id="booth">
     <path fill="color-mix(in oklab,var(--k),var(--s) 26%)" d="M0 0l2.425 1.4v1.7L0 1.7Z"/>
@@ -82,8 +81,7 @@ export function hall(label?: string) {
 <g class="p pink w0"><ellipse cx="13.86" cy="24.50" rx=".75" ry=".38" class="sh"/><rect x="13.34" y="22.75" width="1.04" height="1.75" rx=".52"/><circle cx="13.86" cy="22.25" r=".58"/></g>
 <g class="p green w1"><ellipse cx="-6.06" cy="25.50" rx=".75" ry=".38" class="sh"/><rect x="-6.58" y="23.75" width="1.04" height="1.75" rx=".52"/><circle cx="-6.06" cy="23.25" r=".58"/></g>
 <g class="p red w2"><ellipse cx="1.73" cy="26.00" rx=".75" ry=".38" class="sh"/><rect x="1.21" y="24.25" width="1.04" height="1.75" rx=".52"/><circle cx="1.73" cy="23.75" r=".58"/></g>
-<g class="p blue w3"><ellipse cx="11.26" cy="26.50" rx=".75" ry=".38" class="sh"/><rect x="10.74" y="24.75" width="1.04" height="1.75" rx=".52"/><circle cx="11.26" cy="24.25" r=".58"/></g></g>`
-    : '<use href="#edufest"/>';
+<g class="p blue w3"><ellipse cx="11.26" cy="26.50" rx=".75" ry=".38" class="sh"/><rect x="10.74" y="24.75" width="1.04" height="1.75" rx=".52"/><circle cx="11.26" cy="24.25" r=".58"/></g></g>`;
   return `<svg class="hall" viewBox="-30 -4 68 44" width="680" height="440"
-    ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${content}</svg>`;
+    role="img" aria-label="${label}">${content}</svg>`;
 }
