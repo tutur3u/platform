@@ -254,7 +254,7 @@ jobs:
           CF_SEND_TELEMETRY: 'false'
           CLOUDFLARE_API_TOKEN: ${{ secrets.COLAB_CLOUDFLARE_API_TOKEN }}
           SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.DEVBOX_CONTROL_SUPABASE_SECRET_KEY }}
           DEVBOX_CONTROL_INTERNAL_TOKEN: ${{ secrets.DEVBOX_CONTROL_INTERNAL_TOKEN }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing Cloudflare deployment credential'; exit 1; }

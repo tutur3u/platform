@@ -10,13 +10,14 @@ const workflows = readAllWorkflows(undefined, { raw: true });
 // environment here and to the secret's environment re-entry list.
 const ALLOWED_ENVIRONMENTS = {
   PRODUCTION_SUPABASE_SECRET_KEY: [
-    'cron-control-production',
-    'devbox-control-production',
     'lettin-production',
     'meet-cloudflare-production',
     'meet-production',
     'supabase-production-migrations',
   ],
+  // Each control Worker reads its own dedicated Supabase secret key.
+  CRON_CONTROL_SUPABASE_SECRET_KEY: ['cron-control-production'],
+  DEVBOX_CONTROL_SUPABASE_SECRET_KEY: ['devbox-control-production'],
   TUTURUUU_APP_COORDINATION_SECRET: ['lettin-production', 'worlds-production'],
   WORLDS_CLOUDFLARE_API_TOKEN: ['worlds-production'],
   WORLDS_ROOM_ADMISSION_SECRET: ['worlds-production'],
