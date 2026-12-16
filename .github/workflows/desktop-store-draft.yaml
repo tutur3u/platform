@@ -29,7 +29,7 @@ jobs:
       workflow_name: desktop-store-draft.yaml
   package:
     needs: check-ci
-    if: needs.check-ci.outputs.should_run == 'true' && github.ref == 'refs/heads/main'
+    if: needs.check-ci.outputs.should_run == 'true' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     environment: ${{ inputs.diagnostics_only && 'desktop-diagnostics' || 'desktop-beta' }}
     timeout-minutes: 60

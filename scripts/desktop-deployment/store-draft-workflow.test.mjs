@@ -13,11 +13,16 @@ const submissionSection = packageSection
   .split('- name: Upload Store submission package')[1]
   .split('- name: Remove public build input')[0];
 const submissionCondition = submissionSection.match(/^ {8}if: (.+)$/m)[1];
-function allowed(ref, diagnosticsOnly, shouldRun = 'true') {
+function allowed(
+  ref,
+  diagnosticsOnly,
+  shouldRun = 'true',
+  eventName = 'workflow_dispatch'
+) {
   return runInNewContext(
     jobCondition.replace('needs.check-ci', 'needs["check-ci"]'),
     {
-      github: { ref },
+      github: { ref, event_name: eventName },
       inputs: { diagnostics_only: diagnosticsOnly },
       needs: { 'check-ci': { outputs: { should_run: shouldRun } } },
     }
@@ -38,6 +43,9 @@ test('Store packages build only from main with enabled CI', () => {
   }
   assert.equal(allowed('refs/heads/main', true, 'false'), false);
   assert.equal(allowed('refs/heads/main', true, ''), false);
+  for (const eventName of ['push', 'schedule', 'pull_request']) {
+    assert.equal(allowed('refs/heads/main', false, 'true', eventName), false);
+  }
 });
 
 test('only a release run reads the shared app version', () => {

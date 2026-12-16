@@ -22,7 +22,7 @@ reads and extends it. It runs before any build in `mobile-deploy-stores.yaml`
 1. If the commit is older than the newest entry, it is superseded, even when it
    holds an entry from an earlier run, so builds always follow source order.
    The superseded run publishes nothing and dispatches one release of the
-   production head for its own workflow (`mode=release` with `force=true` for
+   `main` head for its own workflow (`mode=release` with `force=true` for
    mobile, so the mobile tree gate cannot skip a store that failed earlier;
    `dry_run=false` for desktop). The head contains this commit, so its changes
    ship under a newer build even when the newer commit (for example a
@@ -60,7 +60,7 @@ Protect the ledger with repository tag rulesets on `app-b*` only after a
 dedicated writer exists, and restrict creation before locking entries:
 
 1. Create a GitHub App with `contents: write`. Store its credentials in a
-   `release-ledger` environment limited to the `production` branch, and switch
+   `release-ledger` environment limited to the `main` branch, and switch
    the allocation steps to a token minted from it
    (`actions/create-github-app-token`). The shared GitHub Actions actor is not
    enough, because any workflow with a write-capable token could create entries.
@@ -116,7 +116,7 @@ A failed-job rerun keeps its earlier allocation outputs. So right before every
 upload, distribution and desktop publication, `allocate.mjs --assert-current`
 re-checks source order through GitHub's compare API (job checkouts are
 shallow). The step fails when a newer commit holds the ledger, and a
-`release-head-when-stale` job then dispatches one release of the production
+`release-head-when-stale` job then dispatches one release of the `main`
 head. The same check runs again after slow steps: after TestFlight
 processing, right before beta-group assignment (`LEDGER_RECHECK`). The
 scheduled review retry runs it too, resolving the selected build's commit from
