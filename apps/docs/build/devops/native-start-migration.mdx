@@ -171,10 +171,14 @@ the transitive dependency on preflight for every protected or secret-bearing job
 - **One integration writer per app.** Only that lane edits the app's runtime,
   Worker entry, Vite/Void config and owning workflow. Other lanes hand changes
   to it.
-- **`next/*` only through `@tuturuuu/start-bridge`.** App source keeps its App
-  Router modules; the Vite preset aliases `next/*` to the bridge. Do not copy
-  shims into the app. If the bridge lacks something, extend the package
-  (additive within its frozen v0 contract) rather than forking it locally.
+- **`next/*` only through `@tuturuuu/start-bridge`.** Migrated apps import
+  `@tuturuuu/start-bridge/next/*` (and `@tuturuuu/start-bridge/next` for type
+  imports) directly and drop the `next` dependency and `next.config.ts` once
+  nothing at runtime needs them. The Vite preset's build-time `next/*` alias
+  remains only for shared `packages/*` consumed by `apps/web` until every
+  `apps/web` route family leaves vinext. Do not copy shims into an app; if the
+  bridge lacks an export, extend `@tuturuuu/start-bridge` rather than forking
+  it locally.
 - **Registries are generated.** `start-bridge-routes check` runs in the app's CI
   and fails on any `route.*`/`page.*` that is not generated, owned by named
   native code, or ignored with a reason.
@@ -360,6 +364,113 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   a reviewed manual path with a verified backup.
 - Preserve the central-session and actor boundaries. Keep Cloudflare work,
   retries and spend bounded.
+
+## Next-default flip
+
+Flipping a satellite app's default build and runtime from Next.js to TanStack
+Start + Vite+ + Void replaces `next build` as the default `package.json`
+entrypoint and removes direct `next` / `next/*` imports from app source.
+Reference implementations are `apps/inventory` and `apps/pay` (already
+Start-default) compared against `apps/contacts` (admitted in `tuturuuu.ci.ts`
+and `.github/workflows/serving-workers-production.yaml`, with `build` still on
+Next).
+
+### Preconditions
+
+1. **Emitted-Worker qualification is green.** Exact-commit CI builds the
+   Cloudflare artifact (`apps/<app>/cloudflare/*`, `void.config.ts`,
+   `vite.config.mts`) and passes emitted-Worker runtime and asset checks
+   (`native-built-worker.runtime.mjs`).
+2. **Mount isolation and runtime config are in place.**
+   `apps/<app>/start-bridge.config.ts` declares `mounts.isolation.ownedCookies`
+   and tags responses with `x-tuturuuu-runtime: native`.
+   `apps/<app>/void.config.ts` sets `workers_dev: false`, `preview_urls: false`,
+   `upload_source_maps: false`, and binds required services (such as
+   `ABUSE_GUARD`).
+3. **Publisher workflow is admitted.** The app is wired in `tuturuuu.ci.ts` and
+   its production publisher workflow
+   (`.github/workflows/serving-workers-production.yaml` or
+   `.github/workflows/satellite-workers-production.yaml`).
+4. **Bridge RSC prerequisites are on `main`.** Before rewriting imports, confirm
+   `packages/start-bridge/package.json` exports `./next`, `./next/root-params`,
+   `./next/font/google`, `./next/font/local`, and `./rsc/navigation`, and that
+   `packages/start-bridge/src/vite/rsc.ts` deduplicates the RSC runtime and
+   resolves `@tuturuuu/start-bridge/next/navigation` to
+   `packages/start-bridge/src/rsc/navigation.ts` in the `rsc` environment.
+
+### Exact flip steps
+
+1. **Move rewrites, redirects, and route-census inputs off `next.config.ts`.**
+   Carry any Web API fallback rewrites, legacy redirects, or route inventory
+   inputs (for example `apps/contacts/cloudflare/inventory.ts`) into
+   `start-bridge.config.ts`, `src/proxy.ts`, or the Cloudflare Worker/inventory
+   before deleting `next.config.ts`.
+2. **Rewrite app imports with the bridge codemod.** Run:
+
+   ```sh
+   node scripts/start-bridge-codemod/rewrite-next-imports.mjs <app> --write
+   ```
+
+   Never run the codemod on `apps/web` or shared `packages/*` while `apps/web`
+   still has vinext route families; `@tuturuuu/start-bridge/next/navigation`
+   imports `@tanstack/react-start`, which breaks vinext builds. The codemod
+   refuses `apps/web` and `packages/*` unless `--allow-web-or-shared-package`
+   is passed explicitly.
+   - `next/og`: pin `@cloudflare/pages-plugin-vercel-og` (`0.1.2`) in
+     `apps/<app>/package.json` so the codemod rewrites to
+     `@cloudflare/pages-plugin-vercel-og/api` (it fails loudly otherwise).
+   - `next/font/google` and `next/font/local`: prefer plain CSS `font-family` /
+     `@font-face`, or keep the inert `@tuturuuu/start-bridge/next/font/*` shims.
+   - Deep or experimental imports (`next/dist/*`, `next/experimental/*`,
+     typically in `next.config.test.ts` or worker tests): remove or replace
+     with standard Web `Response` / Start router assertions; the codemod fails
+     closed on unsupported specifiers without modifying any file.
+   - Server components calling `redirect` or `notFound` keep
+     `@tuturuuu/start-bridge/next/navigation` (rewritten to `rsc/navigation.ts`
+     in the `rsc` environment) or import `@tuturuuu/start-bridge/rsc/navigation`
+     directly.
+3. **Flip default `apps/<app>/package.json` scripts.** Set `build` to
+   `vp build --configLoader runner` (matching `apps/inventory/package.json` and
+   `apps/pay/package.json`), and point `start` and `preview` at `vp preview` on
+   the app's port.
+4. **Update repository registries and allowlists.**
+   - Set `framework: 'tanstack-start'` for the app in `tuturuuu.ts`
+     (`vercelWorkflowTargets`), keeping `buildInfoApp` when
+     `src/app/api/build-info/route.ts` exists.
+   - Confirm `packages/utils/src/seo-policy.json` records the apex origin and
+     `basePath` for the app.
+   - Delete the app's allowlist line from
+     `scripts/start-bridge-next-default-guard.mjs`.
+
+### Removal checklist
+
+- Remove `build:legacy` and `start:legacy` scripts from
+  `apps/<app>/package.json` once no workflow invokes them.
+- Remove `next` via `bun remove --cwd apps/<app> next` when no runtime or build
+  path requires it.
+- Remove `@typescript/native-preview` via
+  `bun remove --cwd apps/<app> @typescript/native-preview` once neither `build`
+  nor `build:legacy` runs `next build` (enforced by
+  `scripts/type-check-consistency.test.js`).
+- Delete `apps/<app>/next.config.ts`, `apps/<app>/next-env.d.ts`, and
+  `next.config.test.ts` (plus any `next/dist` or `next/experimental` test
+  helpers).
+- Delete `apps/<app>/vercel.json` when Vercel deployment is retired, and remove
+  its `retainedBuildCommands` entry in
+  `scripts/ci/ci-cache-policy-app-build.test.js` if present.
+
+### Verification and rollback
+
+- Run the app's non-build checks (`routes:check`, `type-check:cloudflare`, unit
+  tests) plus the root guards: `scripts/start-bridge-next-default-guard.test.mjs`,
+  `scripts/type-check-consistency.test.js`, `scripts/check-next-intl-setup.js`,
+  `scripts/check-internal-app-auth.js`, and `bun check:changed`.
+- Require exact-SHA CI to pass the Cloudflare build, emitted-Worker runtime
+  tests, and asset acceptance probes before promotion.
+- Rollback restores the immutable prior Cloudflare Worker version and captured
+  hostname/route attachment in one step (never Vercel), under the 30–60 minute
+  post-deploy watch in [Direct cutover](#direct-cutover) and
+  [Rollback](#rollback).
 
 ## Direct cutover
 
