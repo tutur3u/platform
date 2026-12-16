@@ -10,7 +10,8 @@ export const MOBILE_DEPLOYMENT_OIDC_AUDIENCE =
   'tuturuuu-mobile-deployment' as const;
 export const MOBILE_DEPLOYMENT_REPOSITORY =
   `${GITHUB_OWNER}/${GITHUB_REPO}` as const;
-export const MOBILE_DEPLOYMENT_REF = 'refs/heads/production' as const;
+/** Store releases are dispatched from main; no other branch receives credentials. */
+export const MOBILE_DEPLOYMENT_REF = 'refs/heads/main' as const;
 export const MOBILE_DEPLOYMENT_WORKFLOW_REF =
   `${MOBILE_DEPLOYMENT_REPOSITORY}/${MOBILE_DEPLOYMENT_WORKFLOW_FILE}@${MOBILE_DEPLOYMENT_REF}` as const;
 

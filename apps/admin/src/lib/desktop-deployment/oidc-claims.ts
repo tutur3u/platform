@@ -40,10 +40,8 @@ export function validateDesktopOidcClaims(
   if (payload.job_workflow_ref !== undefined) {
     throw new DesktopDeploymentContractError('unexpected_reusable_workflow');
   }
-  if (
-    payload.event_name !== 'push' &&
-    payload.event_name !== 'workflow_dispatch'
-  ) {
+  // desktop-beta publishes only from a release dispatch on main.
+  if (payload.event_name !== 'workflow_dispatch') {
     throw new DesktopDeploymentContractError('invalid_event');
   }
   if (

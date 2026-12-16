@@ -9,7 +9,7 @@ import {
 const digest = `sha256:${'a'.repeat(64)}`;
 const run = {
   id: 42,
-  head_branch: 'production',
+  head_branch: 'main',
   path: DESKTOP_WORKFLOW,
   head_sha: 'a'.repeat(40),
   status: 'completed',
@@ -33,12 +33,12 @@ const release = {
   ],
 };
 describe('desktop deployment public metadata', () => {
-  it('constructs workflow URLs only for exact production workflow identity', () => {
+  it('constructs workflow URLs only for exact release workflow identity on main', () => {
     expect(
       parseDesktopRun({ ...run, html_url: 'https://untrusted.example' })?.url
     ).toBe('https://github.com/tutur3u/platform/actions/runs/42');
     for (const change of [
-      { head_branch: 'main' },
+      { head_branch: 'production' },
       { path: '.github/workflows/other.yaml' },
       { head_sha: 'short' },
       { id: -1 },

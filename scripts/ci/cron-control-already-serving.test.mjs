@@ -230,30 +230,56 @@ test('without a release record the strict publisher proceeds without extra reads
   assert.equal(await alreadyServing({ input: '' }), false);
 });
 
-test('a held job refuses a present proof without printing it', () => {
-  const input = '{"metadata":"private fixture"}';
-  const secret = Buffer.from(input).toString('base64');
-  const script = fileURLToPath(
-    new URL(
-      '../../apps/cron-control/scripts/verify-already-serving.mjs',
-      import.meta.url
-    )
-  );
-  const result = spawnSync(process.execPath, [script, 'check'], {
+const servingScript = fileURLToPath(
+  new URL(
+    '../../apps/cron-control/scripts/verify-already-serving.mjs',
+    import.meta.url
+  )
+);
+const servingInput = '{"metadata":"private fixture"}';
+const servingSecret = Buffer.from(servingInput).toString('base64');
+const runServingCheck = (env) =>
+  spawnSync(process.execPath, [servingScript, 'check'], {
     encoding: 'utf8',
     env: {
       GITHUB_REPOSITORY: REPO,
-      GITHUB_REF: 'refs/heads/production',
-      CRON_CONTROL_SERVING_PROOF: secret,
-      CRON_COORDINATOR_PUBLISH: 'false',
+      GITHUB_REF: 'refs/heads/main',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      CRON_CONTROL_SERVING_PROOF: servingSecret,
+      ...env,
     },
   });
+
+test('a held job refuses a present proof without printing it', () => {
+  const result = runServingCheck({ CRON_COORDINATOR_PUBLISH: 'false' });
   assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /held by the coordinator/);
-  assert.ok(!`${result.stdout}${result.stderr}`.includes(input));
-  assert.ok(!`${result.stdout}${result.stderr}`.includes(secret));
+  assert.ok(!`${result.stdout}${result.stderr}`.includes(servingInput));
+  assert.ok(!`${result.stdout}${result.stderr}`.includes(servingSecret));
 });
+
+for (const [name, env] of [
+  ['the retired production branch', { GITHUB_REF: 'refs/heads/production' }],
+  ['a push to main', { GITHUB_EVENT_NAME: 'push' }],
+  [
+    'a pull request',
+    { GITHUB_REF: 'refs/pull/1/merge', GITHUB_EVENT_NAME: 'pull_request' },
+  ],
+  ['another repository', { GITHUB_REPOSITORY: 'attacker/platform' }],
+]) {
+  test(`a serving proof is refused from ${name} without printing it`, () => {
+    const result = runServingCheck({
+      CRON_COORDINATOR_PUBLISH: 'true',
+      ...env,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /requires a platform release dispatch on main/);
+    assert.ok(!`${result.stdout}${result.stderr}`.includes(servingInput));
+    assert.ok(!`${result.stdout}${result.stderr}`.includes(servingSecret));
+  });
+}
 
 test('malformed input is a hard failure, with no fallback to strict publish', async () => {
   await assert.rejects(alreadyServing({ input: '{' }), SyntaxError);

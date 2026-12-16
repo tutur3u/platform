@@ -39,7 +39,7 @@ import {
 const validClaims: JWTPayload = {
   actor: 'synthetic-actor',
   environment: MOBILE_DEPLOYMENT_GITHUB_ENVIRONMENT,
-  event_name: 'push',
+  event_name: 'workflow_dispatch',
   job_workflow_ref: MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF,
   ref: MOBILE_DEPLOYMENT_REF,
   repository: MOBILE_DEPLOYMENT_REPOSITORY,
@@ -88,16 +88,17 @@ describe('mobile deployment OIDC strict negative claims', () => {
     ],
     ['repository', ` ${MOBILE_DEPLOYMENT_REPOSITORY}`, 'invalid_repository'],
     ['repository', `${MOBILE_DEPLOYMENT_REPOSITORY}/`, 'invalid_repository'],
-    ['ref', 'refs/heads/production-hotfix', 'invalid_ref'],
-    ['ref', 'refs/heads/Production', 'invalid_ref'],
-    ['ref', 'refs/tags/production', 'invalid_ref'],
+    ['ref', 'refs/heads/production', 'invalid_ref'],
+    ['ref', 'refs/heads/main-hotfix', 'invalid_ref'],
+    ['ref', 'refs/heads/Main', 'invalid_ref'],
+    ['ref', 'refs/tags/main', 'invalid_ref'],
     ['ref', 'refs/pull/1/merge', 'invalid_ref'],
     ['environment', 'mobile-store-beta-2', 'invalid_environment'],
     ['environment', 'Mobile-Store-Beta', 'invalid_environment'],
     ['environment', '', 'invalid_environment'],
     [
       'workflow_ref',
-      `${MOBILE_DEPLOYMENT_REPOSITORY}/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main`,
+      `${MOBILE_DEPLOYMENT_REPOSITORY}/.github/workflows/mobile-deploy-stores.yaml@refs/heads/production`,
       'invalid_workflow',
     ],
     [
@@ -155,7 +156,10 @@ describe('mobile deployment OIDC strict negative claims', () => {
     'pull_request_target',
     'schedule',
     'repository_dispatch',
+    'push',
     'PUSH',
+    'WORKFLOW_DISPATCH',
+    'workflow_dispatch ',
   ])(
     'rejects event_name %s even when every other claim matches',
     (eventName) => {
@@ -168,7 +172,7 @@ describe('mobile deployment OIDC strict negative claims', () => {
   it('reports every claim failure with the same generic message', () => {
     const messages = [
       { ...validClaims, repository: 'attacker/platform' },
-      { ...validClaims, ref: 'refs/heads/main' },
+      { ...validClaims, ref: 'refs/heads/production' },
       { ...validClaims, environment: 'production' },
       { ...validClaims, workflow_ref: 'other' },
       { ...validClaims, event_name: 'schedule' },
@@ -227,9 +231,9 @@ describe('mobile deployment OIDC token verification', () => {
     );
   });
 
-  it('still rejects a validly signed token whose claims are not the production workflow', async () => {
+  it('still rejects a validly signed token whose claims are not the main release workflow', async () => {
     jwtVerifyMock.mockResolvedValue({
-      payload: { ...validClaims, ref: 'refs/heads/main' },
+      payload: { ...validClaims, ref: 'refs/heads/production' },
     });
 
     await expect(

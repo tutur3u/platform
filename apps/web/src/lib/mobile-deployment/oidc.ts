@@ -78,7 +78,7 @@ export function validateGitHubOidcClaims(
   );
 
   const eventName = claimString(payload, 'event_name');
-  if (eventName && eventName !== 'push') {
+  if (eventName !== 'workflow_dispatch') {
     throw new MobileDeploymentOidcError('Unauthorized', 'invalid_event');
   }
 

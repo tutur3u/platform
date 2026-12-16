@@ -44,7 +44,10 @@ test('macOS signing stays manual unless cloud mode is chosen and keeps credentia
     'id-token': 'write',
   });
   assert.match(mac.if, /vars\.MAC_APP_STORE_ENABLED == 'true'/u);
-  assert.match(mac.if, /github\.ref == 'refs\/heads\/production'/u);
+  assert.match(
+    mac.if,
+    /github\.ref == 'refs\/heads\/main' && github\.event_name == 'workflow_dispatch'/u
+  );
 
   const preflight = mac.steps.find(
     (step) => step.name === 'Preflight Mac App Store signing and existing build'
@@ -90,7 +93,7 @@ test('macOS signing stays manual unless cloud mode is chosen and keeps credentia
   assert.match(cloudScript, /--dart-define-from-file=\.env\.github/u);
 });
 
-test('prepare-macos-store-listing runs production-only with least privilege, dry-run default, and secret-name demo account', () => {
+test('prepare-macos-store-listing runs main-dispatch-only with least privilege, dry-run default, and secret-name demo account', () => {
   const workflow = fs.readFileSync(workflowPath, 'utf8');
   const parsed = parseWorkflow();
   const inputs = parsed.true.workflow_dispatch.inputs;
@@ -105,7 +108,7 @@ test('prepare-macos-store-listing runs production-only with least privilege, dry
   });
   assert.equal(
     listing.if,
-    "github.event_name == 'workflow_dispatch' && inputs.mode == 'macos_listing' && github.ref == 'refs/heads/production' && needs.check-ci.outputs.should_run == 'true'"
+    "github.event_name == 'workflow_dispatch' && inputs.mode == 'macos_listing' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'"
   );
 
   const expression = listing.if.replaceAll(
@@ -129,7 +132,7 @@ test('prepare-macos-store-listing runs production-only with least privilege, dry
               { mode }
             ),
             event === 'workflow_dispatch' &&
-              ref === 'refs/heads/production' &&
+              ref === 'refs/heads/main' &&
               mode === 'macos_listing' &&
               enabled === 'true'
           );

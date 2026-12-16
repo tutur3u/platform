@@ -17,7 +17,7 @@ import { MobileDeploymentOidcError, validateGitHubOidcClaims } from './oidc';
 const validClaims = {
   actor: 'octocat',
   environment: MOBILE_DEPLOYMENT_GITHUB_ENVIRONMENT,
-  event_name: 'push',
+  event_name: 'workflow_dispatch',
   job_workflow_ref: MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF,
   ref: MOBILE_DEPLOYMENT_REF,
   repository: MOBILE_DEPLOYMENT_REPOSITORY,
@@ -31,29 +31,39 @@ const validClaims = {
 };
 
 describe('mobile deployment OIDC claims', () => {
-  it('accepts the production mobile deployment workflow claims', () => {
+  it('accepts the main release dispatch claims', () => {
     expect(validateGitHubOidcClaims(validClaims).runId).toBe('123');
-    expect(
-      validateGitHubOidcClaims({
-        ...validClaims,
-        event_name: 'workflow_dispatch',
-      }).runId
-    ).toBe('123');
   });
 
-  it('rejects other events even from the production workflow', () => {
+  it.each(['push', 'schedule'])(
+    'rejects a %s event even from the release workflow on main',
+    (event_name) => {
+      expect(() =>
+        validateGitHubOidcClaims({ ...validClaims, event_name })
+      ).toThrow(MobileDeploymentOidcError);
+    }
+  );
+
+  it('rejects the retired production branch', () => {
     expect(() =>
-      validateGitHubOidcClaims({ ...validClaims, event_name: 'schedule' })
+      validateGitHubOidcClaims({
+        ...validClaims,
+        ref: 'refs/heads/production',
+        workflow_ref:
+          'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/production',
+        job_workflow_ref:
+          'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/production',
+      })
     ).toThrow(MobileDeploymentOidcError);
   });
 
   it.each([
     ['repository', 'attacker/platform'],
-    ['ref', 'refs/heads/main'],
+    ['ref', 'refs/heads/production'],
     ['environment', 'production'],
     [
       'workflow_ref',
-      'tutur3u/platform/.github/workflows/other.yaml@refs/heads/production',
+      'tutur3u/platform/.github/workflows/other.yaml@refs/heads/main',
     ],
   ])('rejects invalid %s', (key, value) => {
     expect(() =>

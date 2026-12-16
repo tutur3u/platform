@@ -8,10 +8,11 @@ export type DesktopDeploymentPlatform =
   (typeof DESKTOP_DEPLOYMENT_PLATFORMS)[number];
 export const DESKTOP_DEPLOYMENT_AUDIENCE = 'tuturuuu-desktop-deployment';
 export const DESKTOP_DEPLOYMENT_REPOSITORY = 'tutur3u/platform';
-export const DESKTOP_DEPLOYMENT_REF = 'refs/heads/production';
+/** Desktop releases are dispatched from main; no other branch receives signing material. */
+export const DESKTOP_DEPLOYMENT_REF = 'refs/heads/main';
 export const DESKTOP_DEPLOYMENT_ENVIRONMENT = 'desktop-beta';
 export const DESKTOP_DEPLOYMENT_WORKFLOW_REF =
-  'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/production';
+  'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/main';
 export const DESKTOP_DEPLOYMENT_SUBJECT =
   'repo:tutur3u/platform:environment:desktop-beta';
 export const DESKTOP_DEPLOYMENT_ISSUER =

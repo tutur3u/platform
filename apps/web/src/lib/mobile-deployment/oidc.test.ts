@@ -13,7 +13,7 @@ import { MobileDeploymentOidcError, validateGitHubOidcClaims } from './oidc';
 const validClaims = {
   actor: 'octocat',
   environment: MOBILE_DEPLOYMENT_GITHUB_ENVIRONMENT,
-  event_name: 'push',
+  event_name: 'workflow_dispatch',
   ref: MOBILE_DEPLOYMENT_REF,
   repository: MOBILE_DEPLOYMENT_REPOSITORY,
   run_attempt: '1',
@@ -23,17 +23,19 @@ const validClaims = {
 };
 
 describe('mobile deployment OIDC claims', () => {
-  it('accepts the production mobile deployment workflow claims', () => {
+  it('accepts the main release dispatch claims', () => {
     expect(validateGitHubOidcClaims(validClaims).runId).toBe('123');
   });
 
   it.each([
     ['repository', 'attacker/platform'],
-    ['ref', 'refs/heads/main'],
+    ['ref', 'refs/heads/production'],
+    ['event_name', 'push'],
+    ['event_name', undefined],
     ['environment', 'production'],
     [
       'workflow_ref',
-      'tutur3u/platform/.github/workflows/other.yaml@refs/heads/production',
+      'tutur3u/platform/.github/workflows/other.yaml@refs/heads/main',
     ],
   ])('rejects invalid %s', (key, value) => {
     expect(() =>

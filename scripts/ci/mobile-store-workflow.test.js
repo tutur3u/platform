@@ -6,7 +6,7 @@ const path = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 const ciConfig = fs.readFileSync(path.join(repoRoot, 'tuturuuu.ci.ts'), 'utf8');
 
-test('mobile store deployment workflow is production-only beta delivery with verified store availability', () => {
+test('mobile store deployment workflow is main-dispatch-only beta delivery with verified store availability', () => {
   const workflowName = 'mobile-deploy-stores.yaml';
   const workflowPath = path.join(
     repoRoot,
@@ -38,8 +38,8 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   );
 
   // Ruby's YAML 1.1 parser represents the unquoted `on` key as true.
-  assert.deepEqual(Object.keys(parsed.true), ['push', 'workflow_dispatch']);
-  assert.deepEqual(parsed.true.push.branches, ['production']);
+  // Store releases are dispatched from main; a push never publishes.
+  assert.deepEqual(Object.keys(parsed.true), ['workflow_dispatch']);
   // OIDC is granted only to the jobs that exchange it for store credentials.
   assert.deepEqual(parsed.permissions, {
     actions: 'read',
@@ -67,10 +67,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
     '${{ steps.version_name.outputs.build_name }}'
   );
   assert.equal(preflight.defaults.run['working-directory'], 'apps/mobile');
-  assert.equal(
-    preflight.steps[1].run,
-    'test "$GITHUB_REF" = refs/heads/production'
-  );
+  assert.equal(preflight.steps[1].run, 'test "$GITHUB_REF" = refs/heads/main');
   const step = (job, name) => {
     const matches = job.steps.filter((entry) => entry.name === name);
     assert.equal(matches.length, 1, `Expected exactly one ${name} step`);
@@ -113,7 +110,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
         : "inputs.mode == 'release'";
     assert.equal(
       job.if,
-      `github.ref == 'refs/heads/production' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && ${mode})) && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'`
+      `github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ${mode} && needs.check-ci.outputs.should_run == 'true' && needs.mobile-store-publish-gate.outputs.publish == 'true' && needs.mobile-credentials-preflight.result == 'success'`
     );
     assert.equal(job.environment, 'mobile-store-beta');
     assert.equal(job.defaults.run['working-directory'], 'apps/mobile');
@@ -231,7 +228,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   assert.equal(retry.environment, 'mobile-store-beta');
   assert.equal(
     retry.if,
-    "github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/production' && needs.check-ci.outputs.should_run == 'true'"
+    "github.event_name == 'workflow_dispatch' && inputs.mode == 'retry_ios_review' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'"
   );
   assert.match(
     step(retry, 'Retry newest eligible build').run,
@@ -247,9 +244,9 @@ test('mobile store deployment workflow is production-only beta delivery with ver
     '${{ steps.ios-ipa.outputs.path }}'
   );
 
-  assert.match(workflow, /^on:\n {2}push:\n/m);
-  assert.match(workflow, /^ {2}workflow_dispatch:/m);
-  assert.match(workflow, /branches:\n\s+- production/);
+  assert.match(workflow, /^on:\n {2}workflow_dispatch:\n/m);
+  assert.doesNotMatch(workflow, /^ {2}push:/m);
+  assert.doesNotMatch(workflow, /refs\/heads\/production|ref=production/);
   assert.match(workflow, /environment: mobile-store-beta/);
   assert.match(workflow, /id-token:\s*write/);
   assert.match(workflow, /mobile-credentials-preflight:/);
@@ -279,7 +276,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   assert.match(workflow, /xcrun altool --upload-app/);
   assert.match(workflow, /--type ios/);
   assert.doesNotMatch(workflow, /^\s*pull_request:/m);
-  assert.match(workflow, /test "\$GITHUB_REF" = refs\/heads\/production/);
+  assert.match(workflow, /test "\$GITHUB_REF" = refs\/heads\/main/);
   assert.match(workflow, /verify-store\.mjs android/);
   assert.match(workflow, /verify-store\.mjs ios/);
   assert.match(workflow, /verify-profile\.swift/);
@@ -324,7 +321,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   assert.doesNotMatch(workflow, /path: .*mobile-deployment/i);
 });
 
-test('TestFlight scheduler dispatches only promoted production retry code', () => {
+test('TestFlight scheduler dispatches review retries on main', () => {
   const workflowName = 'mobile-testflight-review-queue.yaml';
   const workflowPath = path.join(
     repoRoot,
@@ -360,22 +357,19 @@ test('TestFlight scheduler dispatches only promoted production retry code', () =
   });
   assert.equal(parsed.jobs.dispatch.needs[0], 'check-ci');
   const steps = parsed.jobs.dispatch.steps;
-  const promoted = steps.find(
-    (step) => step.name === 'Require promoted retry code'
+  // The schedule runs from main, so it dispatches the retry on main with no
+  // promotion check and never touches the retired production branch.
+  assert.deepEqual(
+    steps.map((step) => step.name),
+    ['Dispatch review retry on main']
   );
-  assert.match(promoted.run, /git fetch origin production/);
-  assert.match(
-    promoted.run,
-    /git cat-file -e FETCH_HEAD:\.github\/workflows\/mobile-testflight-review-queue\.yaml/
-  );
-  const dispatch = steps.find(
-    (step) => step.name === 'Dispatch production review retry'
-  );
-  assert.equal(dispatch.if, "steps.promoted.outputs.enabled == 'true'");
+  const dispatch = steps[0];
+  assert.equal(dispatch.if, undefined);
   assert.match(
     dispatch.run,
-    /mobile-deploy-stores\.yaml\/dispatches -f ref=production -f 'inputs\[mode\]=retry_ios_review'/
+    /mobile-deploy-stores\.yaml\/dispatches -f ref=main -f 'inputs\[mode\]=retry_ios_review'/
   );
+  assert.doesNotMatch(dispatch.run, /production/);
   assert.doesNotMatch(workflow, /MOBILE_DEPLOYMENT_CI_TOKEN/);
   assert.doesNotMatch(workflow, /audience=tuturuuu-mobile-deployment/);
   assert.doesNotMatch(workflow, /xcrun altool --upload-app/);
@@ -466,7 +460,7 @@ test('mobile store event guards separate new releases from review retries', () =
   );
   const queuedMode = /inputs\[mode\]=([^']+)/u.exec(queue)?.[1];
   const queuedContext = {
-    github: { event_name: 'workflow_dispatch', ref: 'refs/heads/production' },
+    github: { event_name: 'workflow_dispatch', ref: 'refs/heads/main' },
     inputs: { mode: queuedMode },
     needs: {
       'check-ci': { outputs: { should_run: 'true' } },
@@ -524,12 +518,10 @@ test('mobile store event guards separate new releases from review retries', () =
                 'allocate-app-version': { outputs: { superseded: 'false' } },
               },
             };
-            const admitted =
-              ref === 'refs/heads/production' && enabled === 'true';
+            const admitted = ref === 'refs/heads/main' && enabled === 'true';
+            // A push never publishes; only a release dispatch on main does.
             const release =
-              admitted &&
-              (event === 'push' ||
-                (event === 'workflow_dispatch' && mode === 'release'));
+              admitted && event === 'workflow_dispatch' && mode === 'release';
             const internal =
               admitted &&
               event === 'workflow_dispatch' &&

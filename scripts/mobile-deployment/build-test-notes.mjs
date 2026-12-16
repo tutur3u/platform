@@ -190,9 +190,9 @@ export async function assertNewestIosBuild(
       `A newer iOS build ${number} exists; build ${buildNumber} is not distributed`
     );
   // The upload job also re-checks source order after waiting for processing:
-  // a newer production commit may have allocated a ledger build meanwhile.
+  // a newer main commit may have allocated a ledger build meanwhile.
   // The build's own ledger entry names its commit, so this also works in the
-  // review-retry job, whose checkout is the production head.
+  // review-retry job, whose checkout is the main head.
   if (
     process.env.LEDGER_RECHECK === 'true' &&
     Number(buildNumber) >= LEDGER_BUILD_FLOOR
@@ -215,12 +215,12 @@ export async function assertNewestIosBuild(
         internalOnly,
       })
     ) {
-      // Lets the workflow release the production head, which carries this
+      // Lets the workflow release the main head, which carries this
       // build's changes, instead of retrying a build that can never ship.
       if (!internalOnly && process.env.GITHUB_OUTPUT)
         appendFileSync(process.env.GITHUB_OUTPUT, 'ledger_stale=true\n');
       throw new Error(
-        `A newer production commit holds the release ledger; build ${buildNumber} is not distributed`
+        `A newer main commit holds the release ledger; build ${buildNumber} is not distributed`
       );
     }
   }
@@ -270,6 +270,9 @@ async function historyFromArtifact(run, artifactId, identity) {
 // (scripts/app-version). The production store run for that commit holds the
 // history artifact; renderBuildTestNotes checks the build identity inside it.
 const HISTORY_RETENTION_DAYS = 14;
+// Branches whose store runs upload builds: main, then the retired production
+// branch for builds uploaded before main took over.
+const UPLOAD_BRANCHES = ['main', 'production'];
 
 async function readLedgerBuildHistory(
   buildNumber,
@@ -289,31 +292,35 @@ async function readLedgerBuildHistory(
   );
   if (!entry || entry.version !== version)
     throw new Error('Ledger beta build has no matching ledger entry');
-  // Review retries share the production SHA but never upload, and they run
+  // Review retries share the release SHA but never upload, and they run
   // every few minutes. GitHub returns at most 1,000 runs per filtered search,
   // so search one-day windows across the history artifact's retention (14
-  // days), newest first, skipping review-only runs.
+  // days), newest first, skipping review-only runs. Store releases run on
+  // main; runs on the retired production branch stay listed for builds
+  // uploaded before main took over.
   const runs = [];
   const day = 24 * 60 * 60_000;
   for (let back = 0; back <= HISTORY_RETENTION_DAYS; back++) {
     const date = new Date(now() - back * day).toISOString().slice(0, 10);
-    for (let page = 1; page <= 10; page++) {
-      const listed =
-        githubApi(
-          run,
-          `actions/workflows/mobile-deploy-stores.yaml/runs?head_sha=${entry.sha}&branch=production&created=${date}&per_page=100&page=${page}`,
-          '{workflow_runs:[.workflow_runs[]|{id,head_branch,head_sha,display_title}]}'
-        ).workflow_runs ?? [];
-      runs.push(
-        ...listed.filter(
-          (item) =>
-            item.head_branch === 'production' &&
-            item.head_sha === entry.sha &&
-            !item.display_title?.endsWith('(retry_ios_review)') &&
-            !item.display_title?.endsWith('(release_ios_internal)')
-        )
-      );
-      if (listed.length < 100) break;
+    for (const branch of UPLOAD_BRANCHES) {
+      for (let page = 1; page <= 10; page++) {
+        const listed =
+          githubApi(
+            run,
+            `actions/workflows/mobile-deploy-stores.yaml/runs?head_sha=${entry.sha}&branch=${branch}&created=${date}&per_page=100&page=${page}`,
+            '{workflow_runs:[.workflow_runs[]|{id,head_branch,head_sha,display_title}]}'
+          ).workflow_runs ?? [];
+        runs.push(
+          ...listed.filter(
+            (item) =>
+              item.head_branch === branch &&
+              item.head_sha === entry.sha &&
+              !item.display_title?.endsWith('(retry_ios_review)') &&
+              !item.display_title?.endsWith('(release_ios_internal)')
+          )
+        );
+        if (listed.length < 100) break;
+      }
     }
   }
   for (const upload of runs) {

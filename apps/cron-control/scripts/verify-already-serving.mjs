@@ -450,8 +450,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else {
       assert.ok(
         process.env.GITHUB_REPOSITORY === REPOSITORY &&
-          process.env.GITHUB_REF === 'refs/heads/production',
-        'Cron Control serving approval requires the platform production ref'
+          process.env.GITHUB_REF === 'refs/heads/main' &&
+          process.env.GITHUB_EVENT_NAME === 'workflow_dispatch',
+        'Cron Control serving approval requires a platform release dispatch on main'
       );
       assert.ok(
         process.env.CRON_COORDINATOR_PUBLISH !== 'false',

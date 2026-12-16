@@ -31,10 +31,10 @@ const host = () => ({
   RUNNER_OS: 'Windows',
   GITHUB_ACTIONS: 'true',
   GITHUB_REPOSITORY: 'tutur3u/platform',
-  GITHUB_REF: 'refs/heads/production',
+  GITHUB_REF: 'refs/heads/main',
   GITHUB_WORKFLOW_REF:
-    'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/production',
-  GITHUB_EVENT_NAME: 'push',
+    'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/main',
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
   GITHUB_RUN_ID: '123',
   GITHUB_RUN_ATTEMPT: '1',
   GITHUB_SHA: 'a'.repeat(40),
@@ -126,10 +126,16 @@ for (const [name, alter] of Object.entries({
 for (const patch of [
   { DESKTOP_PLATFORM: 'linux' },
   { GITHUB_REF: 'refs/pull/1/merge' },
+  { GITHUB_REF: 'refs/heads/production' },
   {
     GITHUB_WORKFLOW_REF:
-      'tutur3u/platform/.github/workflows/desktop-store-draft.yaml@refs/heads/production',
+      'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/production',
   },
+  {
+    GITHUB_WORKFLOW_REF:
+      'tutur3u/platform/.github/workflows/desktop-store-draft.yaml@refs/heads/main',
+  },
+  { GITHUB_EVENT_NAME: 'push' },
   { GITHUB_EVENT_NAME: 'pull_request' },
   { GITHUB_REPOSITORY: 'untrusted/repo' },
   { RUNNER_OS: 'macOS' },

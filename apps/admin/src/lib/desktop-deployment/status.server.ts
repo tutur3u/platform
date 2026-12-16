@@ -31,7 +31,7 @@ export async function getDesktopDeploymentStatus() {
   const [releases, runs] = await Promise.all([
     readPublicMetadata('releases?per_page=100'),
     readPublicMetadata(
-      'actions/workflows/desktop-beta.yaml/runs?branch=production&per_page=1'
+      'actions/workflows/desktop-beta.yaml/runs?branch=main&event=workflow_dispatch&per_page=1'
     ),
   ]);
   const candidate =

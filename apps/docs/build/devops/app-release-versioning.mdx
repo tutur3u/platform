@@ -125,9 +125,9 @@ windows across the history artifact's 14-day retention, because GitHub returns
 at most 1,000 runs per filtered search. The check runs only while that build
 still needs external delivery
 (not yet approved or in review). When it is stale, the retry dispatches one
-release of the production head, so external testers get a newer build instead
+release of the `main` head, so external testers get a newer build instead
 of waiting on one that can never ship. It skips the dispatch when a run that
-can publish is already queued or running: a production push, or a dispatch
+can publish is already queued or running: a `main` dispatch
 titled `Mobile Store Deployment (release)`. Queued review retries never
 count. It also runs after
 the desktop draft upload, right before the release goes public. What remains

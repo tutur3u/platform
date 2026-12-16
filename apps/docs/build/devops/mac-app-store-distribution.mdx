@@ -157,12 +157,12 @@ delivered, so the job fails if it cannot sign. For the first upload:
 
 1. confirm the API key role, then set `MAC_SIGNING_MODE=cloud`;
 2. set `MAC_APP_STORE_ENABLED=true`;
-3. promote to `production`, or dispatch a release with `force=true` when the
-   mobile tree has not changed.
+3. dispatch a release on `main`, with `force=true` when the mobile tree has not
+   changed since the last release.
 
 ## Store listing
 
-Dispatch **Mobile Store Deployment** on `production` with `mode=macos_listing`.
+Dispatch **Mobile Store Deployment** on `main` with `mode=macos_listing`.
 Without `apply_listing` it is a dry run that lists every write. With it,
 `scripts/app-store-connect/mac-listing.mjs`:
 

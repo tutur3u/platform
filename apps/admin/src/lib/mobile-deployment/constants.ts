@@ -10,7 +10,8 @@ export const MOBILE_DEPLOYMENT_OIDC_AUDIENCE =
   'tuturuuu-mobile-deployment' as const;
 export const MOBILE_DEPLOYMENT_REPOSITORY =
   `${GITHUB_OWNER}/${GITHUB_REPO}` as const;
-export const MOBILE_DEPLOYMENT_REF = 'refs/heads/production' as const;
+/** Store releases are dispatched from main; no other branch receives credentials. */
+export const MOBILE_DEPLOYMENT_REF = 'refs/heads/main' as const;
 export const MOBILE_DEPLOYMENT_WORKFLOW_REF =
   `${MOBILE_DEPLOYMENT_REPOSITORY}/${MOBILE_DEPLOYMENT_WORKFLOW_FILE}@${MOBILE_DEPLOYMENT_REF}` as const;
 /** The signing job runs inline in the workflow, so both refs are identical. */
@@ -19,10 +20,8 @@ export const MOBILE_DEPLOYMENT_JOB_WORKFLOW_REF =
 /** Immutable GitHub numeric ids; a renamed or recreated repository changes them. */
 export const MOBILE_DEPLOYMENT_REPOSITORY_ID = '536896722' as const;
 export const MOBILE_DEPLOYMENT_REPOSITORY_OWNER_ID = '107694301' as const;
-export const MOBILE_DEPLOYMENT_EVENT_NAMES = [
-  'push',
-  'workflow_dispatch',
-] as const;
+/** A push to main never publishes; only a release dispatch fetches credentials. */
+export const MOBILE_DEPLOYMENT_EVENT_NAMES = ['workflow_dispatch'] as const;
 /** Store signing stays on GitHub-hosted runners; self-hosted runners are refused. */
 export const MOBILE_DEPLOYMENT_RUNNER_ENVIRONMENT = 'github-hosted' as const;
 

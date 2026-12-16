@@ -14,10 +14,10 @@ export function assertVaultRunner(env) {
     env.DESKTOP_SIGNING_SOURCE !== 'vault' ||
     env.GITHUB_ACTIONS !== 'true' ||
     env.GITHUB_REPOSITORY !== 'tutur3u/platform' ||
-    env.GITHUB_REF !== 'refs/heads/production' ||
+    env.GITHUB_REF !== 'refs/heads/main' ||
     env.GITHUB_WORKFLOW_REF !==
-      'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/production' ||
-    !['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/main' ||
+    env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
     !/^[1-9]\d*$/u.test(env.GITHUB_RUN_ID ?? '') ||
     !/^[1-9]\d*$/u.test(env.GITHUB_RUN_ATTEMPT ?? '') ||
     !/^[a-f0-9]{40}$/u.test(env.GITHUB_SHA ?? '') ||

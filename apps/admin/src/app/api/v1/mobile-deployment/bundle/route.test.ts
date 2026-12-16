@@ -63,13 +63,13 @@ describe('mobile deployment bundle route', () => {
     mocks.verifyGitHubOidcToken.mockResolvedValue({
       actor: 'octocat',
       environment: 'mobile-store-beta',
-      ref: 'refs/heads/production',
+      ref: 'refs/heads/main',
       repository: 'tutur3u/platform',
       runAttempt: '1',
       runId: '123',
       sha: 'abc123',
       workflowRef:
-        'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/production',
+        'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main',
     });
     mocks.fetchMobileDeploymentBundle.mockResolvedValue({
       environment: 'production',

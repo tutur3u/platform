@@ -228,7 +228,7 @@ test('review scheduler skips every job, including check-ci, without opt-in', () 
     "vars.TESTFLIGHT_EXTERNAL_BETA_GROUPS != ''"
   );
   const dispatch = queue.jobs.dispatch.steps.find(
-    (step) => step.name === 'Dispatch production review retry'
+    (step) => step.name === 'Dispatch review retry on main'
   );
   assert.equal(
     dispatch.env.TESTFLIGHT_EXTERNAL_BETA_GROUPS,
@@ -311,12 +311,12 @@ test('store workflow promotes opted-in Play tracks, localizes notes, and alerts'
   assert.equal(write.env.RESULT_CHECK, '${{ needs.check-ci.result }}');
 });
 
-test('a superseded mobile commit releases the production head instead', () => {
+test('a superseded mobile commit releases the main head instead', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');
   const job = workflow.jobs['allocate-app-version'];
   assert.deepEqual(job.permissions, { actions: 'write', contents: 'write' });
   const dispatch = job.steps.find(
-    (step) => step.name === 'Release the production head instead'
+    (step) => step.name === 'Release the main head instead'
   );
   assert.equal(
     dispatch.if,
@@ -324,7 +324,7 @@ test('a superseded mobile commit releases the production head instead', () => {
   );
   assert.match(
     dispatch.run,
-    /mobile-deploy-stores\.yaml\/dispatches -f ref=production -f 'inputs\[mode\]=release'/
+    /mobile-deploy-stores\.yaml\/dispatches -f ref=main -f 'inputs\[mode\]=release'/
   );
   const iosUpload = workflow.jobs['publish-ios-testflight'].steps.find(
     (step) => step.name === 'Upload iOS IPA to TestFlight'
@@ -361,7 +361,7 @@ function macosLedger(output) {
   return `\${{ needs.mobile-credentials-preflight.outputs.${output} }}`;
 }
 
-test('a stale review retry releases the production head once', () => {
+test('a stale review retry releases the main head once', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');
   const retry = workflow.jobs['retry-ios-testflight-review'];
   assert.equal(

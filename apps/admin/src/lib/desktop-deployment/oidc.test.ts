@@ -25,7 +25,7 @@ const claims = {
   repository: DESKTOP_DEPLOYMENT_REPOSITORY,
   workflow_ref: DESKTOP_DEPLOYMENT_WORKFLOW_REF,
   runner_environment: 'github-hosted',
-  event_name: 'push',
+  event_name: 'workflow_dispatch',
   run_id: '123',
   run_attempt: '1',
   sha: 'a'.repeat(40),
@@ -33,8 +33,8 @@ const claims = {
 };
 
 describe('fixed desktop production trust', () => {
-  it.each(['push', 'workflow_dispatch'])('accepts desktop %s', (event_name) => {
-    expect(validateDesktopOidcClaims({ ...claims, event_name })).toMatchObject({
+  it('accepts a desktop release dispatch on main', () => {
+    expect(validateDesktopOidcClaims(claims)).toMatchObject({
       runId: '123',
       sha: 'a'.repeat(40),
     });
@@ -45,17 +45,27 @@ describe('fixed desktop production trust', () => {
     ['iss', 'https://attacker.invalid'],
     ['sub', 'repo:tutur3u/platform:pull_request'],
     ['repository', 'attacker/platform'],
-    ['ref', 'refs/heads/main'],
+    ['ref', 'refs/heads/production'],
+    ['ref', 'refs/heads/main-hotfix'],
+    ['ref', 'refs/heads/Main'],
+    ['ref', 'refs/tags/main'],
+    [
+      'workflow_ref',
+      'tutur3u/platform/.github/workflows/desktop-beta.yaml@refs/heads/production',
+    ],
     ['environment', 'desktop-diagnostics'],
     ['environment', 'mobile-store-beta'],
     [
       'workflow_ref',
-      'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/production',
+      'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main',
     ],
     [
       'workflow_ref',
-      'tutur3u/platform/.github/workflows/desktop-store-draft.yaml@refs/heads/production',
+      'tutur3u/platform/.github/workflows/desktop-store-draft.yaml@refs/heads/main',
     ],
+    ['event_name', 'push'],
+    ['event_name', 'WORKFLOW_DISPATCH'],
+    ['event_name', 'schedule'],
     ['event_name', 'pull_request'],
     ['event_name', 'pull_request_target'],
     ['event_name', undefined],

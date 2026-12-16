@@ -29,7 +29,7 @@ export function parseDesktopRun(value: unknown) {
     !record(value) ||
     !Number.isSafeInteger(value.id) ||
     (value.id as number) <= 0 ||
-    value.head_branch !== 'production' ||
+    value.head_branch !== 'main' ||
     value.path !== DESKTOP_WORKFLOW ||
     typeof value.head_sha !== 'string' ||
     !sha.test(value.head_sha) ||

@@ -42,7 +42,7 @@ describe('desktop metadata reader', () => {
         workflow_runs: [
           {
             id: 42,
-            head_branch: 'main',
+            head_branch: 'production',
             path: '.github/workflows/desktop-beta.yaml',
             head_sha: 'a'.repeat(40),
             status: 'completed',

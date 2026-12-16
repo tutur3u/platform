@@ -40,7 +40,7 @@ export const SECRET_VALUE = 'synthetic-secret-value-7f3a91c2';
 export const claims = {
   actor: 'synthetic-actor',
   environment: 'mobile-store-beta',
-  ref: 'refs/heads/production',
+  ref: 'refs/heads/main',
   repository: 'synthetic/platform',
   runAttempt: '1',
   runId: '5550001',
