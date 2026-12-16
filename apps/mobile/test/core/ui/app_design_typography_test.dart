@@ -74,7 +74,7 @@ void main() {
       ring: const Color(0xFF000000),
     ).typography;
 
-    test('uses the contract mobile styles', () {
+    test('paints the web metrics on phones', () {
       void expectStyle(
         TextStyle style,
         double size,
@@ -88,15 +88,15 @@ void main() {
         }
       }
 
-      expectStyle(type.title, 22, FontWeight.w700, lineHeight: 28);
-      expectStyle(type.heading, 18, FontWeight.w700, lineHeight: 24);
-      expectStyle(type.body, 16, FontWeight.w400, lineHeight: 16 * 1.55);
-      expectStyle(type.ui, 15, FontWeight.w600, lineHeight: 20);
-      expectStyle(type.bodySm, 13.5, FontWeight.w400, lineHeight: 20);
-      expectStyle(type.caption, 12.5, FontWeight.w600, lineHeight: 16);
+      expectStyle(type.title, 20, FontWeight.w600, lineHeight: 28);
+      expectStyle(type.heading, 16, FontWeight.w600, lineHeight: 24);
+      expectStyle(type.body, 16, FontWeight.w400, lineHeight: 24);
+      expectStyle(type.ui, 14, FontWeight.w500, lineHeight: 20);
+      expectStyle(type.bodySm, 13, FontWeight.w400, lineHeight: 20);
+      expectStyle(type.caption, 12, FontWeight.w500, lineHeight: 16);
       expectStyle(type.overline, 11, FontWeight.w400, lineHeight: 16);
-      expectStyle(type.numeric, 11.5, FontWeight.w400, lineHeight: 16);
-      expect(type.title.letterSpacing, closeTo(-0.22, 0.0001));
+      expectStyle(type.numeric, 12, FontWeight.w400, lineHeight: 16);
+      expect(type.title.letterSpacing, closeTo(-0.2, 0.0001));
       expect(type.overline.letterSpacing, closeTo(1.32, 0.0001));
     });
 
@@ -106,7 +106,7 @@ void main() {
       expect(type.numeric.fontFeatures, [const FontFeature.tabularFigures()]);
       expect(type.title.fontFamily, 'Nunito');
       expect(type.base.fontFamily, 'Nunito');
-      expect(type.base.fontSize, 16);
+      expect(type.base.fontSize, 14);
     });
 
     for (final (font, family) in [
@@ -178,14 +178,54 @@ void main() {
       );
       expect(tokens.typography.fontFamily, 'NotoSans');
       expect(tokens.typography.scale, same(AppTypeScale.sorbet));
+      // Phones paint the web's component metrics with a 16px body.
+      expect(tokens.typography.body.fontSize, 16);
+      expect(tokens.typography.ui.fontSize, 14);
+      expect(tokens.typography.ui.fontWeight, FontWeight.w500);
+      expect(tokens.typography.title.fontWeight, FontWeight.w600);
 
-      // From the medium breakpoint, Sorbet takes the web metrics.
+      // 599dp is still a phone; 600dp is the medium breakpoint, where Sorbet
+      // takes the web metrics, and the scale returns below it.
+      for (final (width, scale) in [
+        (599.0, AppTypeScale.sorbet),
+        (600.0, AppTypeScale.sorbetWeb),
+        (1280.0, AppTypeScale.sorbetWeb),
+        (599.0, AppTypeScale.sorbet),
+      ]) {
+        tester.view.physicalSize = Size(width, 800);
+        await tester.pumpAndSettle();
+        expect(tokens.typography.scale, same(scale), reason: '$width');
+        expect(tokens.typography.fontFamily, 'NotoSans', reason: '$width');
+      }
       tester.view.physicalSize = const Size(1280, 800);
       await tester.pumpAndSettle();
-      expect(tokens.typography.fontFamily, 'NotoSans');
-      expect(tokens.typography.scale, same(AppTypeScale.sorbetWeb));
       expect(tokens.typography.body.fontSize, 14);
       expect(tokens.typography.ui.fontWeight, FontWeight.w500);
+    });
+
+    test('legacy size getters take the web step under both Sorbet scales', () {
+      const classic = AppTypography();
+      for (final scale in [AppTypeScale.sorbet, AppTypeScale.sorbetWeb]) {
+        final type = classic.withScale(scale);
+        for (final (style, size) in [
+          (type.xSmall, 12.0),
+          (type.label, 12.0),
+          (type.small, 13.0),
+          (type.base, 14.0),
+          (type.p, 14.0),
+          (type.large, 16.0),
+          (type.h4, 16.0),
+          (type.xLarge, 18.0),
+          (type.x2Large, 20.0),
+          (type.h3, 20.0),
+          (type.x3Large, 24.0),
+          (type.h1, 30.0),
+        ]) {
+          expect(style.fontSize, size);
+        }
+      }
+      expect(classic.base.fontSize, 16);
+      expect(classic.h4.fontSize, 18);
     });
   });
 }

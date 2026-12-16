@@ -44,7 +44,7 @@ void main() {
         homePage: (_) => const SizedBox.shrink(),
       );
       final l10n = shellL10n(tester);
-      var customizationOpened = false;
+      var timelineOpened = false;
       shell.actions.register(
         registrationId: 'home-dashboard-fixture',
         ownerId: 'home-dashboard',
@@ -54,13 +54,7 @@ void main() {
             id: 'home-timeline',
             icon: LucideIcons.history,
             tooltip: l10n.profileTimelineTitle,
-            onPressed: () {},
-          ),
-          ShellActionSpec(
-            id: 'home-customize',
-            icon: Icons.tune_rounded,
-            tooltip: l10n.homeCustomize,
-            onPressed: () => customizationOpened = true,
+            onPressed: () => timelineOpened = true,
           ),
         ],
       );
@@ -98,7 +92,6 @@ void main() {
       expect(railItem(l10n.profileTitle), findsNothing);
       expect(find.byType(ShellWorkspacePicker), findsNothing);
       expect(find.byTooltip(l10n.profileTimelineTitle), findsNothing);
-      expect(find.byTooltip(l10n.homeCustomize), findsNothing);
 
       final trigger = inRail(find.byTooltip(l10n.authAccountsTitle));
       expect(trigger, findsOneWidget);
@@ -134,7 +127,6 @@ void main() {
         l10n.profileTitle,
         l10n.navSettings,
         l10n.profileTimelineTitle,
-        l10n.homeCustomize,
         l10n.authLogOut,
       ]) {
         expect(
@@ -145,9 +137,9 @@ void main() {
           findsOneWidget,
         );
       }
-      await tester.tap(find.text(l10n.homeCustomize));
+      await tester.tap(find.text(l10n.profileTimelineTitle));
       await settleShell(tester);
-      expect(customizationOpened, isTrue);
+      expect(timelineOpened, isTrue);
 
       await tester.tap(trigger);
       await settleShell(tester);

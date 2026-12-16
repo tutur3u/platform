@@ -30,6 +30,8 @@ extension _AssistantPageWorkspace on _AssistantPageState {
         if (!mounted || _loadedWorkspaceId != workspace.id) return;
         _inputController.clear();
         _dismissKeyboard();
+        _composerResetFor = workspace.id;
+        _scheduleHomeHandoff();
       });
     }
     final previousDisconnect = _workspaceDisconnect;

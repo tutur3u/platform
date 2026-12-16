@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/core/theme/dynamic_colors.dart';
+import 'package:mobile/core/theme/sorbet/sorbet_tokens.dart';
+import 'package:mobile/core/theme/sorbet/sorbet_web_inks.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 
@@ -47,6 +50,11 @@ ButtonStyle accountItemStyle(
     visualDensity: VisualDensity.standard,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     foregroundColor: color ?? colors.popoverForeground,
+    iconColor: colors.mutedForeground,
+    disabledForegroundColor: (color ?? colors.popoverForeground).withValues(
+      alpha: 0.5,
+    ),
+    disabledIconColor: colors.mutedForeground.withValues(alpha: 0.5),
     textStyle: tokens.typography.ui.copyWith(
       fontSize: 14,
       height: 20 / 14,
@@ -56,8 +64,61 @@ ButtonStyle accountItemStyle(
       borderRadius: tokens.interface.borderRadius(14),
     ),
     alignment: AlignmentDirectional.centerStart,
+  ).copyWith(
+    // The web highlights the focused item with the accent fill.
+    backgroundColor: WidgetStateProperty.resolveWith(
+      (states) =>
+          states.contains(WidgetState.disabled) ||
+              !(states.contains(WidgetState.hovered) ||
+                  states.contains(WidgetState.focused) ||
+                  states.contains(WidgetState.pressed))
+          ? null
+          : colors.accent,
+    ),
+    overlayColor: const WidgetStatePropertyAll(Colors.transparent),
   );
 }
+
+/// The web account menu's icon tints (`text-dynamic-<hue>`).
+enum AccountMenuTint { blue, purple, indigo, cyan, yellow, pink, orange, red }
+
+/// [tint] as tuturuuu.com paints it: the Sorbet ink under Sorbet, else the
+/// classic dynamic colour.
+Color accountMenuTint(BuildContext context, AccountMenuTint tint) {
+  final sorbet = SorbetTokens.maybeOf(context);
+  final web = SorbetWebInks.maybeOf(context);
+  if (sorbet == null || web == null) {
+    final classic = DynamicColors.of(context);
+    return switch (tint) {
+      AccountMenuTint.blue => classic.blue,
+      AccountMenuTint.purple => classic.purple,
+      AccountMenuTint.indigo => classic.indigo,
+      AccountMenuTint.cyan => classic.cyan,
+      AccountMenuTint.yellow => classic.yellow,
+      AccountMenuTint.pink => classic.pink,
+      AccountMenuTint.orange => classic.orange,
+      AccountMenuTint.red => classic.red,
+    };
+  }
+  final hues = sorbet.hues;
+  return switch (tint) {
+    AccountMenuTint.blue => hues.blue.ink,
+    AccountMenuTint.purple => hues.purple.ink,
+    AccountMenuTint.indigo => web.indigo,
+    AccountMenuTint.cyan => web.cyan,
+    AccountMenuTint.yellow => hues.yellow.ink,
+    AccountMenuTint.pink => hues.pink.ink,
+    AccountMenuTint.orange => hues.orange.ink,
+    AccountMenuTint.red => hues.red.ink,
+  };
+}
+
+/// The web's `DropdownMenuSeparator`: a hairline with 4dp above and below.
+Widget accountMenuDivider(BuildContext context) => Divider(
+  height: 9,
+  thickness: 1,
+  color: AppTokens.of(context).colorScheme.border,
+);
 
 SubmenuButton accountSubmenu(
   BuildContext context, {
@@ -65,15 +126,22 @@ SubmenuButton accountSubmenu(
   required List<Widget> choices,
   Key? key,
   IconData? icon,
+  AccountMenuTint? tint,
   double minHeight = 32,
 }) => SubmenuButton(
   key: key,
   style: accountItemStyle(context, minHeight: minHeight),
   menuStyle: accountMenuStyle(context),
   alignmentOffset: const Offset(AppSpacing.sm, 0),
-  leadingIcon: icon == null ? null : Icon(icon, size: 16),
+  leadingIcon: icon == null
+      ? null
+      : Icon(
+          icon,
+          size: 16,
+          color: tint == null ? null : accountMenuTint(context, tint),
+        ),
   submenuIcon: const WidgetStatePropertyAll(
-    Icon(Icons.chevron_right, size: 16),
+    Icon(LucideIcons.chevronRight, size: 16),
   ),
   menuChildren: choices,
   child: child,

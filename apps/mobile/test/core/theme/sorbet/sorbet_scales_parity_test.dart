@@ -198,7 +198,7 @@ void main() {
       );
     });
 
-    test('type styles match the contract', () {
+    test('type styles take contract families and web-rendered metrics', () {
       final styles = (tokens['type'] as Map)['styles'] as Map;
       final families = (tokens['type'] as Map)['families'] as Map;
       final type = SorbetTokens.resolve(
@@ -206,27 +206,112 @@ void main() {
         Brightness.light,
         ring: const Color(0xFF000000),
       ).typography;
+      expect(type.scale, same(AppTypeScale.sorbet));
       expect((families['sans'] as List).first, 'Nunito');
       expect((families['mono'] as List).first, 'JetBrains Mono');
-      for (final (key, role) in [
-        ('display-lg', AppTypeScale.sorbet.display),
-        ('title', AppTypeScale.sorbet.title),
-        ('heading', AppTypeScale.sorbet.heading),
-        ('body-lg', AppTypeScale.sorbet.bodyLg),
-        ('body', AppTypeScale.sorbet.body),
-        ('body-sm', AppTypeScale.sorbet.bodySm),
-        ('ui', AppTypeScale.sorbet.ui),
-        ('ui-sm', AppTypeScale.sorbet.uiSm),
-        ('small', AppTypeScale.sorbet.caption),
-        ('label', AppTypeScale.sorbet.overline),
-        ('numeric', AppTypeScale.sorbet.numeric),
+      // Size and weight of the Tailwind utility each role paints on
+      // tuturuuu.com; phones keep a 16px body, as the web's inputs do.
+      const w500 = FontWeight.w500;
+      const w600 = FontWeight.w600;
+      for (final (key, phone, web, size, phoneBody, weight) in [
+        (
+          'display-lg',
+          AppTypeScale.sorbet.display,
+          AppTypeScale.sorbetWeb.display,
+          30.0,
+          null,
+          FontWeight.w700,
+        ),
+        (
+          'title',
+          AppTypeScale.sorbet.title,
+          AppTypeScale.sorbetWeb.title,
+          20.0,
+          null,
+          w600,
+        ),
+        (
+          'heading',
+          AppTypeScale.sorbet.heading,
+          AppTypeScale.sorbetWeb.heading,
+          16.0,
+          null,
+          w600,
+        ),
+        (
+          'body-lg',
+          AppTypeScale.sorbet.bodyLg,
+          AppTypeScale.sorbetWeb.bodyLg,
+          16.0,
+          null,
+          FontWeight.w400,
+        ),
+        (
+          'body',
+          AppTypeScale.sorbet.body,
+          AppTypeScale.sorbetWeb.body,
+          14.0,
+          16.0,
+          FontWeight.w400,
+        ),
+        (
+          'body-sm',
+          AppTypeScale.sorbet.bodySm,
+          AppTypeScale.sorbetWeb.bodySm,
+          13.0,
+          null,
+          FontWeight.w400,
+        ),
+        (
+          'ui',
+          AppTypeScale.sorbet.ui,
+          AppTypeScale.sorbetWeb.ui,
+          14.0,
+          null,
+          w500,
+        ),
+        (
+          'ui-sm',
+          AppTypeScale.sorbet.uiSm,
+          AppTypeScale.sorbetWeb.uiSm,
+          13.0,
+          null,
+          w500,
+        ),
+        (
+          'small',
+          AppTypeScale.sorbet.caption,
+          AppTypeScale.sorbetWeb.caption,
+          12.0,
+          null,
+          w500,
+        ),
+        (
+          'label',
+          AppTypeScale.sorbet.overline,
+          AppTypeScale.sorbetWeb.overline,
+          11.0,
+          null,
+          FontWeight.w400,
+        ),
+        (
+          'numeric',
+          AppTypeScale.sorbet.numeric,
+          AppTypeScale.sorbetWeb.numeric,
+          12.0,
+          null,
+          FontWeight.w400,
+        ),
       ]) {
         final json = styles[key] as Map;
-        expect(role.size, json['mobileSize'] ?? json['size'], reason: key);
-        expect(role.weight.value, json['weight'], reason: key);
-        expect(role.tracking, json['tracking'], reason: key);
-        expect(role.mono, json['family'] == 'mono', reason: key);
-        expect(role.tabular, json['tabular'] ?? false, reason: key);
+        expect(web.size, size, reason: key);
+        expect(phone.size, phoneBody ?? size, reason: key);
+        for (final role in [phone, web]) {
+          expect(role.weight, weight, reason: key);
+          expect(role.tracking, json['tracking'], reason: key);
+          expect(role.mono, json['family'] == 'mono', reason: key);
+          expect(role.tabular, json['tabular'] ?? false, reason: key);
+        }
       }
       expect(type.overline.fontFamily, SorbetFonts.mono);
     });

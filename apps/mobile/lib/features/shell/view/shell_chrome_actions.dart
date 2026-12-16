@@ -18,10 +18,10 @@ import 'package:mobile/widgets/app_dialog_scaffold.dart';
 import 'package:mobile/widgets/nova_loading_indicator.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
-/// Home's account activity and personalization shortcuts belong in the
-/// account menu when the shell has a sidebar.
+/// Home's account activity shortcut belongs in the account menu when the
+/// shell has a sidebar.
 bool isShellSidebarAction(ShellActionSpec action) =>
-    const {'home-timeline', 'home-customize'}.contains(action.id);
+    action.id == 'home-timeline';
 
 class ShellChromeActions extends StatefulWidget {
   const ShellChromeActions({

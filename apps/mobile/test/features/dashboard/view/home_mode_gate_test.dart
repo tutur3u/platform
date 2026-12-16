@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,7 +28,8 @@ const _workspace = Workspace(id: 'ec', name: 'Easy Center');
 const _cardTitle = 'All classes today';
 
 /// Education gating through the real Home: the card's data never loads in
-/// General mode, and without view_user_groups the card is absent from Home.
+/// General mode, and Home shows the card only once the server confirms
+/// view_user_groups.
 void main() {
   setUpAll(() async {
     await CacheStore.instance.init();
@@ -119,6 +122,40 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('Education keeps the card out while access is unknown', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final classes = FakeClassesTodayRepository()..gate = gate;
+    addTearDown(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    await pumpHome(
+      tester,
+      mode: await modeCubit(account: AudienceMode.education),
+      classes: classes,
+    );
+    expect(classes.fetches, ['u1/ec/mine']);
+    expect(find.text(_cardTitle), findsNothing);
+    gate.complete();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Education keeps the card out after a failed first read', (
+    tester,
+  ) async {
+    final classes = FakeClassesTodayRepository()
+      ..error = Exception('Synthetic network failure');
+    await pumpHome(
+      tester,
+      mode: await modeCubit(account: AudienceMode.education),
+      classes: classes,
+    );
+    expect(classes.fetches, ['u1/ec/mine']);
+    expect(find.text(_cardTitle), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Education with access shows the card', (tester) async {
     final classes = FakeClassesTodayRepository(

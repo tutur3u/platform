@@ -91,14 +91,29 @@ uploaded, and a field changed locally is never replaced by an older load.
   1 and `AppLayout.spacingScale` is 1 at every width, and the expanded gutter
   is 24dp, as on tuturuuu.com. Only the platform and Appearance text size
   scale text.
-- From the medium breakpoint (600dp), `SorbetAppTheme.forWindow` (applied in
-  `ShadcnMaterialBridge`) swaps the Sorbet type roles for
-  `AppTypeScale.sorbetWeb`, the metrics tuturuuu.com paints: body and `ui` 14
-  (`ui` weight 500), `bodySm` 13, `caption` 12/500, `heading` 16/600 and
-  `title` 20/600. The Material text theme and `AppTokens.of(context).typography`
-  follow it, and the legacy size getters (`small`, `base`, `h4` and so on)
-  take the web step through `AppTypography.webSize` (16 to 14, 14 to 13, 18 to
-  16). Phones keep the contract `mobileSize` scale (`AppTypeScale.sorbet`).
+- Sorbet type follows what tuturuuu.com paints at every width, not the
+  heavier ramp in `sorbet-tokens.json`: the contract sets families, tracking,
+  mono and tabular figures, while sizes and weights come from the Tailwind
+  utilities the web components use. `ui` is 14/500, `uiSm` and `uiCompact`
+  13/500, `bodySm` 13, `caption` 12/500, `heading` 16/600, `title` 20/600 and
+  `display` 30/700. Phones (`AppTypeScale.sorbet`) keep a 16px `body`, as the
+  web's inputs are `text-base md:text-sm`; touch targets come from row and
+  control heights, never type size. From the medium breakpoint (600dp),
+  `SorbetAppTheme.forWindow` (applied in `ShadcnMaterialBridge`) swaps in
+  `AppTypeScale.sorbetWeb`, whose `body` is 14. The Material text theme and
+  `AppTokens.of(context).typography` follow the active scale, and under either
+  Sorbet scale the legacy size getters (`small`, `base`, `h4` and so on) take
+  the web step through `AppTypography.webSize` (16 to 14, 14 to 13, 18 to 16).
+  `sorbet_scales_parity_test.dart` pins every role.
+- The sidebar account menu mirrors the web `SatelliteUserMenuItems`: the
+  same Lucide glyph per row, tinted like the web's `text-dynamic-<hue>`
+  through `accountMenuTint` (Settings blue, Sidebar purple, Language indigo,
+  Theme cyan, plan purple, Feedback yellow, Notifications pink, accounts
+  orange, Log out red on the icon only), untinted icons in muted foreground,
+  the accent fill on hover and focus, 32dp rows, 9dp separators (`my-1`) and
+  a 224dp panel. Under Sorbet the tints are the Sorbet inks; the web-only
+  cyan and indigo inks come from `SorbetWebInks`
+  (`shell_account_menu_style_test.dart`).
   Read roles, never hand-set `fontSize` or `FontWeight`.
 - Goldens for classic and Sorbet, light and dark, phone and tablet live in
   `test/core/theme/sorbet/goldens/`; render compositions through

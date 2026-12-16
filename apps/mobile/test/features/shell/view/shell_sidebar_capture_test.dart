@@ -252,7 +252,8 @@ void main() {
       expect(bounds.left, closeTo(rail.right - 5, 1));
       expect(tester.getRect(header).left, bounds.left + 4);
       expect(tester.getRect(header).right, bounds.right - 4);
-      if (!tablet) expect(bounds.height, closeTo(440, 1));
+      // Web separators (`my-1`) and the 48dp name header set the height.
+      if (!tablet) expect(bounds.height, closeTo(397, 1));
       for (final label in [
         l10n.accountFeedback,
         l10n.authManageAccounts,
@@ -278,7 +279,7 @@ void main() {
           .ancestor(of: option, matching: find.byType(Material))
           .first;
       expect(tester.getSize(option).height, tablet ? 48 : 32);
-      if (!tablet) expect(tester.getSize(themePanel), const Size(128, 115));
+      if (!tablet) expect(tester.getSize(themePanel), const Size(128, 113));
       expect(
         tester.getTopLeft(theme).dx,
         greaterThan(tester.getTopRight(header).dx),

@@ -63,12 +63,11 @@ List<Widget> shellAccountMenuChildren(
   ShellAccountMenuData data,
 ) {
   final l10n = context.l10n;
-  final colors = AppTokens.of(context).colorScheme;
   final language = _languageMenu(context);
   final theme = _themeMenu(context);
   final identity = data.identity;
   final workspace = data.workspace;
-  final divider = Divider(height: 16, thickness: 1, color: colors.border);
+  final divider = accountMenuDivider(context);
   void navigate(String route) {
     if (data.matchedLocation == route) return;
     final router = GoRouter.of(context);
@@ -85,7 +84,7 @@ List<Widget> shellAccountMenuChildren(
       accountSubmenu(
         context,
         key: shellAccountMenuHeaderKey,
-        minHeight: 56,
+        minHeight: 48,
         choices: _accountActions(context, data),
         child: _ShellAccountMenuHeader(identity: identity),
       ),
@@ -96,6 +95,7 @@ List<Widget> shellAccountMenuChildren(
       l10n.navSettings,
       LucideIcons.settings,
       () => navigate(Routes.settings),
+      tint: AccountMenuTint.blue,
     ),
     ?_sidebarMenu(context),
     if (language != null || theme != null) ...[divider, ?language, ?theme],
@@ -110,18 +110,21 @@ List<Widget> shellAccountMenuChildren(
         l10n.accountFeedback,
         LucideIcons.messageSquare,
         () => navigate(Routes.settingsFeedback),
+        tint: AccountMenuTint.yellow,
       ),
       _item(
         context,
         l10n.notificationsTitle,
         LucideIcons.bell,
         () => navigate(Routes.notifications),
+        tint: AccountMenuTint.pink,
       ),
       _item(
         context,
         l10n.authManageAccounts,
-        LucideIcons.userCog,
+        LucideIcons.users,
         () => navigate(Routes.settingsAccounts),
+        tint: AccountMenuTint.orange,
       ),
       divider,
       _item(
@@ -129,7 +132,7 @@ List<Widget> shellAccountMenuChildren(
         l10n.authLogOut,
         LucideIcons.logOut,
         () => unawaited(confirmProfileSignOut(context)),
-        color: colors.destructive,
+        tint: AccountMenuTint.red,
       ),
     ],
   ];
@@ -141,7 +144,7 @@ List<Widget> _accountActions(BuildContext context, ShellAccountMenuData data) {
     _item(
       context,
       l10n.profileTitle,
-      LucideIcons.circleUserRound,
+      LucideIcons.userRound,
       data.onProfileSelected,
     ),
     for (final action in data.homeActions)
@@ -167,6 +170,7 @@ List<Widget> _accountActions(BuildContext context, ShellAccountMenuData data) {
       context,
       l10n.authSwitchAccount,
       LucideIcons.users,
+      tint: AccountMenuTint.orange,
       () => unawaited(
         showProfileAccountSwitcher(
           context,
@@ -180,6 +184,7 @@ List<Widget> _accountActions(BuildContext context, ShellAccountMenuData data) {
       context,
       l10n.authAddAccount,
       LucideIcons.userPlus,
+      tint: AccountMenuTint.orange,
       () => unawaited(startAddAccountFlow(context)),
     ),
   ];
@@ -194,12 +199,20 @@ Widget? _sidebarMenu(BuildContext context) {
   return accountSubmenu(
     context,
     icon: LucideIcons.panelLeft,
+    tint: AccountMenuTint.purple,
     choices: [
       for (final behavior in SidebarBehavior.values)
         _choice(
           context,
           sidebarBehaviorLabel(context, behavior),
-          LucideIcons.panelLeft,
+          switch (behavior) {
+            SidebarBehavior.expanded => LucideIcons.panelLeftOpen,
+            SidebarBehavior.collapsed => LucideIcons.panelLeftClose,
+            SidebarBehavior.hover => LucideIcons.squareMousePointer,
+            SidebarBehavior.minimal => LucideIcons.panelLeft,
+          },
+          tint: AccountMenuTint.purple,
+          trailingCheck: true,
           selected: current == behavior,
           onPressed: () => unawaited(cubit.setBehavior(behavior)),
         ),
@@ -216,22 +229,29 @@ Widget? _themeMenu(BuildContext context) {
   return accountSubmenu(
     context,
     icon: LucideIcons.palette,
+    tint: AccountMenuTint.cyan,
     choices: [
-      for (final (mode, label, icon) in [
-        (ThemeMode.light, l10n.settingsThemeLight, LucideIcons.sun),
-        (ThemeMode.dark, l10n.settingsThemeDark, LucideIcons.moon),
-        (ThemeMode.system, l10n.settingsThemeSystem, LucideIcons.monitor),
+      for (final (mode, label, icon, tint) in [
+        (
+          ThemeMode.light,
+          l10n.settingsThemeLight,
+          LucideIcons.sun,
+          AccountMenuTint.yellow,
+        ),
+        (
+          ThemeMode.dark,
+          l10n.settingsThemeDark,
+          LucideIcons.moon,
+          AccountMenuTint.purple,
+        ),
+        (ThemeMode.system, l10n.settingsThemeSystem, LucideIcons.monitor, null),
       ]) ...[
-        if (mode == ThemeMode.system)
-          Divider(
-            height: 11,
-            thickness: 1,
-            color: AppTokens.of(context).colorScheme.border,
-          ),
+        if (mode == ThemeMode.system) accountMenuDivider(context),
         _choice(
           context,
           label,
           icon,
+          tint: tint,
           selected: mode.name == current.name,
           onPressed: () => unawaited(
             cubit.setThemeMode(ThemeCubit.parseThemeMode(mode.name)),
@@ -250,15 +270,9 @@ Widget? _languageMenu(BuildContext context) {
   final current = cubit.state.locale?.languageCode;
   return accountSubmenu(
     context,
-    icon: LucideIcons.languages,
+    icon: LucideIcons.globe,
+    tint: AccountMenuTint.indigo,
     choices: [
-      _choice(
-        context,
-        l10n.settingsLanguageSystem,
-        LucideIcons.monitor,
-        selected: current == null,
-        onPressed: () => unawaited(cubit.clearLocale()),
-      ),
       for (final (code, label) in [
         ('en', l10n.settingsLanguageEnglish),
         ('vi', l10n.settingsLanguageVietnamese),
@@ -266,45 +280,73 @@ Widget? _languageMenu(BuildContext context) {
         _choice(
           context,
           label,
-          LucideIcons.languages,
+          LucideIcons.hexagon,
+          tint: AccountMenuTint.indigo,
           selected: code == current,
           onPressed: () => unawaited(cubit.setLocale(Locale(code))),
         ),
+      accountMenuDivider(context),
+      _choice(
+        context,
+        l10n.settingsLanguageSystem,
+        LucideIcons.monitor,
+        selected: current == null,
+        onPressed: () => unawaited(cubit.clearLocale()),
+      ),
     ],
     child: Text(l10n.settingsLanguage),
   );
 }
 
+/// A submenu choice. As on the web, the selected one is disabled and shows a
+/// check: in place of its icon, or after the label with [trailingCheck].
 Widget _choice(
   BuildContext context,
   String label,
   IconData icon, {
   required bool selected,
   required VoidCallback onPressed,
-}) => Semantics(
-  selected: selected,
-  child: MenuItemButton(
-    style: accountItemStyle(context, minWidth: 120),
-    leadingIcon: Icon(selected ? LucideIcons.check : icon, size: 16),
-    onPressed: selected
-        ? null
-        : () {
-            unawaited(AppHaptics.selection());
-            onPressed();
-          },
-    child: Text(label),
-  ),
-);
+  AccountMenuTint? tint,
+  bool trailingCheck = false,
+}) {
+  final color = tint == null ? null : accountMenuTint(context, tint);
+  return Semantics(
+    selected: selected,
+    child: MenuItemButton(
+      style: accountItemStyle(context, minWidth: 120),
+      leadingIcon: Icon(
+        selected && !trailingCheck ? LucideIcons.check : icon,
+        size: 16,
+        color: color,
+      ),
+      trailingIcon: selected && trailingCheck
+          ? const Icon(LucideIcons.check, size: 16)
+          : null,
+      onPressed: selected
+          ? null
+          : () {
+              unawaited(AppHaptics.selection());
+              onPressed();
+            },
+      child: Text(label),
+    ),
+  );
+}
 
+/// An action row; [tint] colours its icon as the web does, never its label.
 Widget _item(
   BuildContext context,
   String label,
   IconData? icon,
   VoidCallback? onPressed, {
-  Color? color,
+  AccountMenuTint? tint,
 }) => MenuItemButton(
-  style: accountItemStyle(context, color: color),
-  leadingIcon: Icon(icon, size: 16, color: color),
+  style: accountItemStyle(context),
+  leadingIcon: Icon(
+    icon,
+    size: 16,
+    color: tint == null ? null : accountMenuTint(context, tint),
+  ),
   onPressed: onPressed == null
       ? null
       : () {
@@ -312,7 +354,7 @@ Widget _item(
           unawaited(AppHaptics.selection());
           onPressed();
         },
-  child: Text(label, style: TextStyle(color: color)),
+  child: Text(label),
 );
 
 class _ShellAccountMenuHeader extends StatelessWidget {
@@ -334,7 +376,8 @@ class _ShellAccountMenuHeader extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: tokens.typography.ui.copyWith(
             fontSize: 14,
-            fontWeight: FontWeight.w600,
+            height: 20 / 14,
+            fontWeight: FontWeight.w500,
           ),
         ),
         if (email != null && email.isNotEmpty && email != identity.name)
@@ -342,8 +385,12 @@ class _ShellAccountMenuHeader extends StatelessWidget {
             email,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            // The web header's email: `text-xs opacity-70`.
             style: tokens.typography.xSmall.copyWith(
-              color: tokens.colorScheme.mutedForeground,
+              height: 16 / 12,
+              color: tokens.colorScheme.popoverForeground.withValues(
+                alpha: 0.7,
+              ),
             ),
           ),
       ],
@@ -369,7 +416,11 @@ class _CurrentPlan extends StatelessWidget {
           child: Row(
             spacing: AppSpacing.sm,
             children: [
-              const Icon(LucideIcons.creditCard, size: 16),
+              Icon(
+                LucideIcons.creditCard,
+                size: 16,
+                color: accountMenuTint(context, AccountMenuTint.purple),
+              ),
               Expanded(
                 flex: 3,
                 child: Text(

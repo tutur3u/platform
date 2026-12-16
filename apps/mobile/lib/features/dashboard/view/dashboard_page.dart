@@ -4,10 +4,10 @@ import 'package:flutter/material.dart' hide AppBar, Card, Scaffold;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile/core/feature_flags/mobile_flags.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
-import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/assistant/data/assistant_repository.dart';
 import 'package:mobile/features/assistant/mira_home_handoff.dart';
 import 'package:mobile/features/assistant/models/assistant_models.dart';
@@ -100,43 +100,91 @@ class _HomeView extends StatefulWidget {
   State<_HomeView> createState() => _HomeViewState();
 }
 
+/// Whose recent chats Home shows: the signed-in person in one workspace.
+typedef _RecentsScope = ({String? actorId, String wsId});
+
 class _HomeViewState extends State<_HomeView> {
   static const _recentLimit = 5;
 
-  String? _wsId;
-  Future<List<AssistantChatRecord>>? _recents;
+  MobileFlags? _flags;
+  late final _repository = AssistantRepository(
+    offlineReadEnabled: () =>
+        _flags?.enabled(MobileFlag.offlineReadMira) ?? false,
+  );
 
-  Future<List<AssistantChatRecord>> _load(
+  _RecentsScope? _scope;
+  int _generation = 0;
+  List<AssistantChatRecord>? _chats;
+  bool _failed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _flags = context.read<MobileFlags?>();
+  }
+
+  Future<List<AssistantChatRecord>> _fetch(
     String wsId, {
-    bool forceRefresh = false,
-  }) {
+    required bool forceRefresh,
+  }) async {
     final loader = widget.recentChats;
-    if (loader != null) return loader(wsId, forceRefresh: forceRefresh);
-    return AssistantRepository().fetchRecentChats(
-      wsId: wsId,
-      limit: _recentLimit,
-      forceRefresh: forceRefresh,
-    );
+    // The repository filters out direct messages and agent threads, so it
+    // takes its full page and Home keeps the newest few.
+    final chats = loader != null
+        ? await loader(wsId, forceRefresh: forceRefresh)
+        : await _repository.fetchRecentChats(
+            wsId: wsId,
+            forceRefresh: forceRefresh,
+          );
+    return chats.take(_recentLimit).toList(growable: false);
   }
 
-  /// Starts loading [workspace]'s recent chats when it changes.
-  void _track(Workspace workspace) {
-    if (workspace.id == _wsId) return;
-    _wsId = workspace.id;
-    _recents = _load(workspace.id);
+  /// Loads [scope]'s recent chats. Only the latest load may land, so rows of
+  /// another workspace or account never show. [keepRows] leaves the current
+  /// rows up during a pull to refresh, and a failed refresh keeps them.
+  Future<void> _load(
+    _RecentsScope scope, {
+    bool forceRefresh = false,
+    bool keepRows = false,
+  }) async {
+    final generation = ++_generation;
+    if (!keepRows) {
+      _chats = null;
+      _failed = false;
+    }
+    try {
+      final chats = await _fetch(scope.wsId, forceRefresh: forceRefresh);
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _chats = chats;
+        _failed = false;
+      });
+    } on Object {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _failed = _chats == null;
+      });
+    }
   }
 
-  Future<void> _refresh(Workspace workspace) async {
-    final recents = _load(workspace.id, forceRefresh: true);
-    setState(() {
-      _recents = recents;
-    });
-    await Future.wait<Object?>([
-      recents.then<Object?>((value) => value, onError: (_) => null),
+  /// Starts loading when the person or the workspace changes.
+  void _track(_RecentsScope scope) {
+    if (scope == _scope) return;
+    _scope = scope;
+    unawaited(_load(scope));
+  }
+
+  Future<void> _refresh(_RecentsScope scope) async {
+    await Future.wait<void>([
+      _load(scope, forceRefresh: true, keepRows: true),
       if (context.read<ClassesTodayCubit?>() case final classes?
           when classes.state.wsId != null)
         classes.refresh(),
     ]);
+  }
+
+  void _retry(_RecentsScope scope) {
+    setState(() => unawaited(_load(scope, forceRefresh: true)));
   }
 
   void _handOff(MiraHomeRequest request) {
@@ -168,14 +216,20 @@ class _HomeViewState extends State<_HomeView> {
     return BlocBuilder<WorkspaceCubit, WorkspaceState>(
       builder: (context, state) {
         final workspace = state.currentWorkspace;
+        final actorId = context.select<AuthCubit?, String?>(
+          (cubit) => cubit?.state.user?.id,
+        );
         if (workspace == null) {
+          _scope = null;
+          _generation++;
           if (state.status == WorkspaceStatus.initial ||
               state.status == WorkspaceStatus.loading) {
             return const shad.Scaffold(child: AppLoadingIndicator.page());
           }
           return _WorkspaceUnavailable(state: state);
         }
-        _track(workspace);
+        final scope = (actorId: actorId, wsId: workspace.id);
+        _track(scope);
         final education = context.select<AudienceModeCubit?, bool>(
           (cubit) =>
               cubit?.state.mode.profile.homeWidgets.contains(
@@ -183,9 +237,16 @@ class _HomeViewState extends State<_HomeView> {
               ) ??
               false,
         );
+        // The card appears once the server confirms the person may view
+        // classes, never while that is unknown or after a failed first read.
+        final classes =
+            education &&
+            context.select<ClassesTodayCubit?, bool>(
+              (cubit) => cubit?.state.access == ClassesTodayAccess.granted,
+            );
         return shad.Scaffold(
           child: NovaRefreshIndicator(
-            onRefresh: () => _refresh(workspace),
+            onRefresh: () => _refresh(scope),
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
@@ -202,26 +263,28 @@ class _HomeViewState extends State<_HomeView> {
                       const _HomeGreeting(),
                       const SizedBox(height: AppSpacing.xxl),
                       _HomePrompt(
-                        onSubmit: (text) => _handOff(MiraHomePrompt(text)),
+                        onSubmit: (text) => _handOff(
+                          MiraHomePrompt(wsId: workspace.id, text: text),
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       AssistantQuickActionGrid(
-                        onSelected: (prompt) =>
-                            _handOff(MiraHomePrompt(prompt)),
+                        onSelected: (prompt) => _handOff(
+                          MiraHomePrompt(wsId: workspace.id, text: prompt),
+                        ),
                       ),
-                      if (education) ...[
+                      if (classes) ...[
                         const SizedBox(height: AppLayout.sectionGap),
                         const ClassesTodayCard(),
                       ],
                       const SizedBox(height: AppLayout.sectionGap),
                       _HomeRecents(
-                        recents: _recents,
+                        chats: _chats,
+                        failed: _failed,
                         onOpen: (chat) => _handOff(
-                          MiraHomeOpenChat(wsId: workspace.id, chat: chat),
+                          MiraHomeOpenChat(wsId: scope.wsId, chat: chat),
                         ),
-                        onRetry: () => setState(() {
-                          _recents = _load(workspace.id, forceRefresh: true);
-                        }),
+                        onRetry: () => _retry(scope),
                       ),
                       const SizedBox(height: AppLayout.scrollEndGap),
                     ],

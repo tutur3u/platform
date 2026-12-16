@@ -6,9 +6,9 @@ export 'package:mobile/core/ui/tokens/app_type_scale.dart';
 
 /// Type scale of the mobile design system.
 ///
-/// The size getters keep the legacy shadcn names and metrics in every design
-/// except [AppTypeScale.sorbetWeb], where they take the web sizes (see
-/// [webSize]); their family follows the active font choice. The role getters
+/// The size getters keep the legacy shadcn names and metrics in the classic
+/// design; under the Sorbet scales they take the web sizes (see [webSize]).
+/// Their family follows the active font choice. The role getters
 /// ([title], [ui], [caption] and so on) carry each design's metrics from
 /// [scale], so components read roles and never branch on the design. Styles
 /// carry no colour; components apply `AppColorTokens` roles. Text scaling
@@ -40,17 +40,20 @@ class AppTypography {
   TextStyle _style(double size, [FontWeight weight = FontWeight.w400]) =>
       TextStyle(
         fontFamily: fontFamily,
-        fontSize: identical(scale, AppTypeScale.sorbetWeb)
-            ? webSize(size)
-            : size,
+        fontSize: _webSized ? webSize(size) : size,
         fontWeight: weight,
       );
 
+  bool get _webSized =>
+      identical(scale, AppTypeScale.sorbet) ||
+      identical(scale, AppTypeScale.sorbetWeb);
+
   /// The size tuturuuu.com paints where the app used [size]. The legacy size
   /// getters follow the phone convention of a 16px body; the web body is
-  /// Tailwind `text-sm`. Under [AppTypeScale.sorbetWeb] each getter takes the
-  /// web's step: 16 body to 14, 14 secondary to 13, 18 headings to 16, and so
-  /// on. Sizes of 12 and below already match.
+  /// Tailwind `text-sm` at every width. Under the Sorbet scales each getter
+  /// takes the web's step: 16 body to 14, 14 secondary to 13, 18 headings to
+  /// 16, and so on. Sizes of 12 and below already match. Fields read the
+  /// [body] role, so they keep 16px on phones.
   static double webSize(double size) => switch (size) {
     <= 12 => size,
     14 => 13,

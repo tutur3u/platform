@@ -352,7 +352,11 @@ class _AssistantPageState extends State<AssistantPage>
   );
 
   String? _loadedWorkspaceId;
-  StreamSubscription<AssistantChatState>? _homeHandoffChats;
+  final _homeHandoffSources = <StreamSubscription<Object?>>[];
+
+  /// The workspace whose composer reset has run; Home's handoff waits for
+  /// it so the reset never clears a handed-off draft.
+  String? _composerResetFor;
   String? _lastEmptyStateResetKey;
   bool _wasAssistantEmptyLayout = false;
   bool _showScrollToBottomFab = false;
@@ -372,6 +376,7 @@ class _AssistantPageState extends State<AssistantPage>
     unawaited(_aiConsent?.refresh());
     _dismissLiveCall();
     unawaited(_localCubit.invalidate());
+    MiraHomeHandoff.clear();
     setState(() => _loadedWorkspaceId = null);
   }
 
@@ -385,9 +390,10 @@ class _AssistantPageState extends State<AssistantPage>
     _aiConsent?.addListener(_aiConsentListener);
     unawaited(_aiConsent?.refresh());
     MiraHomeHandoff.pending.addListener(_scheduleHomeHandoff);
-    _homeHandoffChats = _chatCubit.stream.listen((_) {
-      if (MiraHomeHandoff.pending.value != null) _scheduleHomeHandoff();
-    });
+    _homeHandoffSources.addAll([
+      _chatCubit.stream.listen((_) => _scheduleHomeHandoff()),
+      _localCubit.stream.listen((_) => _scheduleHomeHandoff()),
+    ]);
     _scheduleHomeHandoff();
   }
 
@@ -483,7 +489,9 @@ class _AssistantPageState extends State<AssistantPage>
   @override
   void dispose() {
     MiraHomeHandoff.pending.removeListener(_scheduleHomeHandoff);
-    unawaited(_homeHandoffChats?.cancel());
+    for (final source in _homeHandoffSources) {
+      unawaited(source.cancel());
+    }
     _disposeChatTheme();
     _aiConsent?.removeListener(_aiConsentListener);
     WidgetsBinding.instance.removeObserver(this);

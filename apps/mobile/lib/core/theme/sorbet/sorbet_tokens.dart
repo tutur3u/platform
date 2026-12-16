@@ -129,7 +129,7 @@ class SorbetTokens extends ThemeExtension<SorbetTokens> {
   final SorbetHueTone tagTone;
   final SorbetFocusRing focus;
 
-  /// The contract type roles in the chosen sans family and the mono family.
+  /// The Sorbet type roles in the chosen sans family and the mono family.
   final AppTypography typography;
   final SorbetShadows shadows;
   final List<double> space;

@@ -7,6 +7,7 @@ import 'package:mobile/core/theme/colors.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_palettes.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_preferences.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_tokens.dart';
+import 'package:mobile/core/theme/sorbet/sorbet_web_inks.dart';
 import 'package:mobile/core/ui/tokens/app_color_tokens.dart';
 import 'package:mobile/core/ui/tokens/app_interface_tokens.dart';
 import 'package:mobile/core/ui/tokens/app_typography.dart';
@@ -201,7 +202,11 @@ abstract final class SorbetAppTheme {
           borderSide: BorderSide(color: scheme.ring, width: 2),
         ),
       ),
-      extensions: [colorTokens(theme, b), tokens],
+      extensions: [
+        colorTokens(theme, b),
+        tokens,
+        SorbetWebInks.resolve(theme.preset, b),
+      ],
     );
   }
 
@@ -240,7 +245,7 @@ abstract final class SorbetAppTheme {
   }
 
   /// Every style takes the Sorbet sans family, and the mapped roles take
-  /// the contract metrics; colours and decorations stay from [base].
+  /// the Sorbet role metrics; colours and decorations stay from [base].
   static material.TextTheme _textTheme(
     material.TextTheme base,
     AppTypography type,

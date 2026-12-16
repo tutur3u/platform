@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -5,12 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/cache/cache_store.dart';
 import 'package:mobile/core/router/routes.dart';
+import 'package:mobile/data/models/user_profile.dart';
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/features/assistant/mira_home_handoff.dart';
 import 'package:mobile/features/assistant/models/assistant_models.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/dashboard/view/dashboard_page.dart';
+import 'package:mobile/features/shell/cubit/shell_profile_cubit.dart';
+import 'package:mobile/features/shell/cubit/shell_profile_state.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as supa;
@@ -21,7 +26,11 @@ class _Auth extends MockCubit<AuthState> implements AuthCubit {}
 
 class _Workspaces extends MockCubit<WorkspaceState> implements WorkspaceCubit {}
 
+class _Profile extends MockCubit<ShellProfileState>
+    implements ShellProfileCubit {}
+
 const _workspace = Workspace(id: 'ws', name: 'Studio');
+const _other = Workspace(id: 'ws-2', name: 'Atelier');
 
 final _chat = AssistantChatRecord(
   id: 'chat-1',
@@ -37,15 +46,21 @@ void main() {
     await CacheStore.instance.init();
   });
 
-  tearDown(() => MiraHomeHandoff.pending.value = null);
+  tearDown(MiraHomeHandoff.clear);
 
-  Future<GoRouter> pumpHome(WidgetTester tester) async {
+  Future<GoRouter> pumpHome(
+    WidgetTester tester, {
+    HomeRecentChatsLoader? recentChats,
+    Stream<WorkspaceState> workspaceChanges = const Stream.empty(),
+    UserProfile? profile,
+  }) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
     final auth = _Auth();
     final workspaces = _Workspaces();
+    final profiles = _Profile();
     whenListen(
       auth,
       const Stream<AuthState>.empty(),
@@ -61,12 +76,17 @@ void main() {
     );
     whenListen(
       workspaces,
-      const Stream<WorkspaceState>.empty(),
+      workspaceChanges,
       initialState: const WorkspaceState(
         status: WorkspaceStatus.loaded,
         currentWorkspace: _workspace,
-        workspaces: [_workspace],
+        workspaces: [_workspace, _other],
       ),
+    );
+    whenListen(
+      profiles,
+      const Stream<ShellProfileState>.empty(),
+      initialState: ShellProfileState(userId: profile?.id, profile: profile),
     );
     final router = GoRouter(
       initialLocation: Routes.home,
@@ -76,7 +96,8 @@ void main() {
           builder: (_, _) => HomeWallClock(
             now: DateTime(2026, 12, 16, 9, 20),
             child: DashboardPage(
-              recentChats: (_, {forceRefresh = false}) async => [_chat],
+              recentChats:
+                  recentChats ?? (_, {forceRefresh = false}) async => [_chat],
             ),
           ),
         ),
@@ -91,12 +112,14 @@ void main() {
       router.dispose();
       await auth.close();
       await workspaces.close();
+      await profiles.close();
     });
     await tester.pumpWidget(
       MultiBlocProvider(
         providers: [
           BlocProvider<AuthCubit>.value(value: auth),
           BlocProvider<WorkspaceCubit>.value(value: workspaces),
+          BlocProvider<ShellProfileCubit>.value(value: profiles),
         ],
         child: shellTestApp(router: router),
       ),
@@ -123,7 +146,10 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
-    expect(MiraHomeHandoff.pending.value, const MiraHomePrompt('Plan my week'));
+    expect(
+      MiraHomeHandoff.pending.value,
+      const MiraHomePrompt(wsId: 'ws', text: 'Plan my week'),
+    );
     expect(path(router), Routes.assistant);
   });
 
@@ -148,7 +174,8 @@ void main() {
     await tester.pumpAndSettle();
     final request = MiraHomeHandoff.pending.value;
     expect(request, isA<MiraHomePrompt>());
-    expect((request! as MiraHomePrompt).text, isNotEmpty);
+    expect(request!.wsId, 'ws');
+    expect((request as MiraHomePrompt).text, isNotEmpty);
     expect(path(router), Routes.assistant);
   });
 
@@ -163,16 +190,99 @@ void main() {
     expect(path(router), Routes.assistant);
   });
 
-  test('take leaves a request the caller cannot act on yet', () {
-    MiraHomeHandoff.send(MiraHomeOpenChat(wsId: 'other', chat: _chat));
-    expect(
-      MiraHomeHandoff.take(
-        accept: (r) => r is MiraHomeOpenChat && r.wsId == 'ws',
-      ),
-      isNull,
+  testWidgets('greets by the signed-in profile and skips blank names', (
+    tester,
+  ) async {
+    await pumpHome(
+      tester,
+      profile: const UserProfile(id: 'u1', displayName: '  ', fullName: 'Lan'),
     );
-    expect(MiraHomeHandoff.pending.value, isNotNull);
-    expect(MiraHomeHandoff.take(), isA<MiraHomeOpenChat>());
+    expect(find.text('Good morning, Lan'), findsOneWidget);
+  });
+
+  testWidgets("another account's profile never names the greeting", (
+    tester,
+  ) async {
+    await pumpHome(
+      tester,
+      profile: const UserProfile(id: 'u2', displayName: 'Minh'),
+    );
+    expect(find.text('Good morning, Phuc'), findsOneWidget);
+  });
+
+  testWidgets('switching workspace never shows the last workspace chats', (
+    tester,
+  ) async {
+    final loads = <String, Completer<List<AssistantChatRecord>>>{};
+    final changes = StreamController<WorkspaceState>();
+    addTearDown(changes.close);
+    await pumpHome(
+      tester,
+      workspaceChanges: changes.stream,
+      recentChats: (wsId, {forceRefresh = false}) =>
+          (loads[wsId] = Completer()).future,
+    );
+    loads['ws']!.complete([_chat]);
+    await tester.pumpAndSettle();
+    expect(find.text('Plan the offsite'), findsOneWidget);
+
+    changes.add(
+      const WorkspaceState(
+        status: WorkspaceStatus.loaded,
+        currentWorkspace: _other,
+        workspaces: [_workspace, _other],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(loads.keys, contains('ws-2'));
+    expect(find.text('Plan the offsite'), findsNothing);
+
+    const atelier = AssistantChatRecord(id: 'chat-2', title: 'Atelier notes');
+    loads['ws-2']!.complete([atelier]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Atelier notes'));
+    await tester.pumpAndSettle();
+    expect(
+      MiraHomeHandoff.pending.value,
+      const MiraHomeOpenChat(wsId: 'ws-2', chat: atelier),
+    );
+  });
+
+  testWidgets('Retry replaces the error with placeholders while it loads', (
+    tester,
+  ) async {
+    final loads = <Completer<List<AssistantChatRecord>>>[];
+    await pumpHome(
+      tester,
+      recentChats: (_, {forceRefresh = false}) {
+        loads.add(Completer());
+        return loads.last.future;
+      },
+    );
+    loads.single.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    final retry = find.text('Retry');
+    expect(retry, findsOneWidget);
+
+    await tester.tap(retry);
+    await tester.pump();
+    expect(loads, hasLength(2));
+    expect(retry, findsNothing);
+    loads.last.complete([_chat]);
+    await tester.pumpAndSettle();
+    expect(find.text('Plan the offsite'), findsOneWidget);
+  });
+
+  test('claim takes only the request that is still pending', () {
+    final first = MiraHomeOpenChat(wsId: 'ws', chat: _chat);
+    const second = MiraHomePrompt(wsId: 'ws', text: 'Plan my week');
+    MiraHomeHandoff.send(first);
+    MiraHomeHandoff.send(second);
+    expect(MiraHomeHandoff.claim(first), isFalse);
+    expect(MiraHomeHandoff.pending.value, same(second));
+    expect(MiraHomeHandoff.claim(second), isTrue);
     expect(MiraHomeHandoff.pending.value, isNull);
+    expect(MiraHomeHandoff.claim(second), isFalse);
   });
 }

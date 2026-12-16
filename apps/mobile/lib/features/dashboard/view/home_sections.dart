@@ -49,19 +49,34 @@ class _HomeGreeting extends StatelessWidget {
     );
   }
 
+  /// The first word of the first non-blank name: the profile's display or
+  /// full name when the profile belongs to the signed-in person, then the
+  /// sign-in metadata.
   static String? _firstName(BuildContext context) {
-    final profile = context.select<ShellProfileCubit?, String?>(
-      (cubit) =>
-          cubit?.state.profile?.displayName ?? cubit?.state.profile?.fullName,
+    final actor = context.select<AuthCubit?, String?>(
+      (cubit) => cubit?.state.user?.id,
     );
-    final metadata = context.select<AuthCubit?, Object?>(
-      (cubit) =>
-          cubit?.state.user?.userMetadata?['display_name'] ??
-          cubit?.state.user?.userMetadata?['full_name'],
+    final profile = context.select<ShellProfileCubit?, List<String?>>(
+      (cubit) => switch (cubit?.state.profile) {
+        final profile? when actor != null && profile.id == actor => [
+          profile.displayName,
+          profile.fullName,
+        ],
+        _ => const [],
+      },
     );
-    final full = (profile ?? (metadata is String ? metadata : null))?.trim();
-    if (full == null || full.isEmpty) return null;
-    return full.split(RegExp(r'\s+')).first;
+    final metadata = context.select<AuthCubit?, List<Object?>>(
+      (cubit) => [
+        cubit?.state.user?.userMetadata?['display_name'],
+        cubit?.state.user?.userMetadata?['full_name'],
+      ],
+    );
+    for (final name in [...profile, ...metadata]) {
+      if (name is! String) continue;
+      final words = name.trim().split(RegExp(r'\s+'));
+      if (words.first.isNotEmpty) return words.first;
+    }
+    return null;
   }
 }
 
@@ -119,12 +134,15 @@ class _HomePromptState extends State<_HomePrompt> {
 /// Up to five recent Mira chats, newest first.
 class _HomeRecents extends StatelessWidget {
   const _HomeRecents({
-    required this.recents,
+    required this.chats,
+    required this.failed,
     required this.onOpen,
     required this.onRetry,
   });
 
-  final Future<List<AssistantChatRecord>>? recents;
+  /// Null while the first load runs.
+  final List<AssistantChatRecord>? chats;
+  final bool failed;
   final ValueChanged<AssistantChatRecord> onOpen;
   final VoidCallback onRetry;
 
@@ -134,66 +152,60 @@ class _HomeRecents extends StatelessWidget {
     final c = tokens.colorScheme;
     final l10n = context.l10n;
     final now = HomeWallClock.of(context);
-    return FutureBuilder<List<AssistantChatRecord>>(
-      future: recents,
-      builder: (context, snapshot) {
-        final List<Widget> rows;
-        if (snapshot.hasError) {
-          rows = [
-            AppGroupedRow(
-              title: Text(l10n.homeSectionLoadFailed),
-              trailing: AppButton.ghost(
-                size: AppButtonSize.small,
-                onPressed: onRetry,
-                child: Text(l10n.commonRetry),
-              ),
+    final chats = this.chats;
+    final List<Widget> rows;
+    if (failed) {
+      rows = [
+        AppGroupedRow(
+          title: Text(l10n.homeSectionLoadFailed),
+          trailing: AppButton.ghost(
+            size: AppButtonSize.small,
+            onPressed: onRetry,
+            child: Text(l10n.commonRetry),
+          ),
+        ),
+      ];
+    } else if (chats == null) {
+      rows = const [AppSkeletonRows(count: 3)];
+    } else if (chats.isEmpty) {
+      rows = [
+        Padding(
+          padding: const EdgeInsets.all(AppLayout.rowHorizontalPadding),
+          child: Text(
+            l10n.assistantHistoryEmpty,
+            style: tokens.typography.bodySm.copyWith(color: c.mutedForeground),
+          ),
+        ),
+      ];
+    } else {
+      rows = [
+        for (final chat in chats)
+          AppGroupedRow(
+            key: ValueKey('home-recent-${chat.id}'),
+            leading: const AppIconTile(icon: LucideIcons.messageSquare),
+            title: Text(
+              chat.title?.trim().isNotEmpty ?? false
+                  ? chat.title!.trim()
+                  : l10n.assistantUntitledChat,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-          ];
-        } else if (!snapshot.hasData) {
-          rows = const [AppSkeletonRows(count: 3)];
-        } else if (snapshot.data!.isEmpty) {
-          rows = [
-            Padding(
-              padding: const EdgeInsets.all(AppLayout.rowHorizontalPadding),
-              child: Text(
-                l10n.assistantHistoryEmpty,
-                style: tokens.typography.bodySm.copyWith(
+            trailing: switch (chat.updatedAt ?? chat.createdAt) {
+              final at? => Text(
+                formatAppRelativeTime(context, at, now: now),
+                style: tokens.typography.caption.copyWith(
                   color: c.mutedForeground,
                 ),
               ),
-            ),
-          ];
-        } else {
-          rows = [
-            for (final chat in snapshot.data!)
-              AppGroupedRow(
-                key: ValueKey('home-recent-${chat.id}'),
-                leading: const AppIconTile(icon: LucideIcons.messageSquare),
-                title: Text(
-                  chat.title?.trim().isNotEmpty ?? false
-                      ? chat.title!.trim()
-                      : l10n.assistantUntitledChat,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: switch (chat.updatedAt ?? chat.createdAt) {
-                  final at? => Text(
-                    formatAppRelativeTime(context, at, now: now),
-                    style: tokens.typography.caption.copyWith(
-                      color: c.mutedForeground,
-                    ),
-                  ),
-                  null => null,
-                },
-                onTap: () => onOpen(chat),
-              ),
-          ];
-        }
-        return AppGroupedSection(
-          caption: l10n.assistantHistoryTitle,
-          children: rows,
-        );
-      },
+              null => null,
+            },
+            onTap: () => onOpen(chat),
+          ),
+      ];
+    }
+    return AppGroupedSection(
+      caption: l10n.assistantHistoryTitle,
+      children: rows,
     );
   }
 }
