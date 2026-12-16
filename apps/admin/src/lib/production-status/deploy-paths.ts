@@ -82,6 +82,8 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   'docs-app': path('owner_manual'),
   slides: path('owner_manual'),
   sheets: path('owner_manual'),
+  marketing: path('owner_manual'),
+  workspace: path('owner_manual'),
 
   track: path('hold', 'dedicated_owner'),
   colab: path('hold', 'dedicated_owner'),
@@ -93,7 +95,6 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   forms: path('owner_manual'),
   inventory: noPublisher,
 
-  workspace: unproven,
   mastermind: unproven,
   lettin: unproven,
   contacts: unproven,
