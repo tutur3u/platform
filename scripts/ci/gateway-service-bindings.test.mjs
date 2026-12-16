@@ -24,11 +24,6 @@ const GATEWAY_DIR = fileURLToPath(
   new URL('../../apps/gateway', import.meta.url)
 );
 
-// Shrink-only allowlist of already-live legacy Workers whose native cutover is
-// held in the publication policy (`tuturuuu-contacts`). Never add an
-// unpublished Worker here.
-const EXISTING_LIVE_HELD_WORKERS = new Set(['contacts']);
-
 // Live Workers that the gateway mounts before their production publication
 // admission, keyed by Worker and naming the fleet app. Their serving round
 // reads tuturuuu.com/<app>/api/build-info, which only resolves once the
@@ -169,11 +164,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     const policyState =
       policy[target.app]?.state ?? policy[target.fleetApp]?.state;
     const isHeld = fleetEntry.class === 'held' || policyState === 'held';
-    if (
-      isHeld &&
-      !preAdmissionApp &&
-      !EXISTING_LIVE_HELD_WORKERS.has(target.fleetApp)
-    ) {
+    if (isHeld && !preAdmissionApp) {
       problems.push(
         `${binding} references held service ${service}; publish and admit it before binding in gateway`
       );
