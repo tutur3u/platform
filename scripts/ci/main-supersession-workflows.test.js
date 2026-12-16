@@ -9,8 +9,10 @@ const {
 const {
   context,
   events,
+  mainBoundedQueue,
   mainSupersession,
   pushesMain,
+  releaseEvidencePerSha,
   render,
   workflows,
 } = require('./protected-workflow-concurrency-helpers');
@@ -46,31 +48,22 @@ function concurrencyRun(policy, github, vars = {}) {
   };
 }
 
-function assertMainPreservation(file, policy, first) {
+function mainGroupFor(file) {
+  return `main-ci-${file.replace(/\.ya?ml$/u, '')}`;
+}
+
+function assertMainBoundedQueue(file, policy, first, workflow) {
   const next = { ...first, sha: 'b'.repeat(40), run_id: 12 };
-  const firstRun = concurrencyRun(policy, first);
-  const nextRun = concurrencyRun(policy, next);
-  for (const [github, run] of [
-    [first, firstRun],
-    [next, nextRun],
-    [
-      { ...next, sha: first.sha },
-      concurrencyRun(policy, { ...next, sha: first.sha }),
-    ],
-    [
-      { ...first, run_attempt: 2 },
-      concurrencyRun(policy, { ...first, run_attempt: 2 }),
-    ],
-  ]) {
+  const expectedMainGroup = mainGroupFor(file);
+  for (const github of [first, next, { ...next, sha: first.sha }]) {
+    const run = concurrencyRun(policy, github);
     assert.equal(run.cancel, false, file);
-    assert.ok(
-      run.group.endsWith(
-        `-${github.sha}-${github.run_id}-${github.run_attempt}`
-      ),
-      file
-    );
+    assert.equal(run.group, expectedMainGroup, file);
   }
-  assert.notEqual(firstRun.group, nextRun.group, file);
+  const rerun = concurrencyRun(policy, { ...first, run_attempt: 2 });
+  assert.equal(rerun.cancel, false, file);
+  assert.notEqual(rerun.group, expectedMainGroup, file);
+  assert.ok(rerun.group.endsWith(`-${first.sha}-${first.run_id}-2`), file);
   assert.doesNotMatch(String(policy.group), /PROMOTION_PIN_SHAS/u, file);
   assert.doesNotMatch(
     String(policy['cancel-in-progress']),
@@ -83,11 +76,42 @@ function assertMainPreservation(file, policy, first) {
   ]) {
     const protectedRun = concurrencyRun(policy, { ...first, ref });
     assert.equal(protectedRun.cancel, false, file);
+    assert.notEqual(protectedRun.group, expectedMainGroup, file);
     assert.notEqual(
       concurrencyRun(policy, { ...next, ref }).group,
       protectedRun.group,
       file
     );
+  }
+  if (file !== 'mail-e2e-report-only.yaml') {
+    for (const ref of ['refs/heads/fix/example', 'refs/heads/main-spoof']) {
+      const branch = { ...first, ref };
+      const branchNext = { ...next, ref };
+      const run = concurrencyRun(policy, branch);
+      assert.equal(run.cancel, true, `${file} ${ref}`);
+      assert.equal(
+        run.group,
+        concurrencyRun(policy, branchNext).group,
+        `${file} ${ref}`
+      );
+      assert.notEqual(run.group, expectedMainGroup, `${file} ${ref}`);
+    }
+  }
+  if (workflow && Object.hasOwn(events(workflow), 'pull_request')) {
+    const pr = {
+      ...context('refs/pull/42/merge', 'a'.repeat(40), 11, 'pull_request', 42),
+      workflow: workflow.name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/pull/42/merge`,
+    };
+    const prNext = { ...pr, sha: 'b'.repeat(40), run_id: 12 };
+    const prRun = concurrencyRun(policy, pr);
+    assert.equal(prRun.cancel, true, `${file} pull_request`);
+    assert.equal(
+      prRun.group,
+      concurrencyRun(policy, prNext).group,
+      `${file} pull_request`
+    );
+    assert.notEqual(prRun.group, expectedMainGroup, `${file} pull_request`);
   }
 }
 
@@ -119,18 +143,249 @@ test('the concurrency contract rejects contexts unavailable at workflow level', 
   );
 });
 
+function assertMainPerSha(file, policy, first, workflow) {
+  const next = { ...first, sha: 'b'.repeat(40), run_id: 12 };
+  const firstRun = concurrencyRun(policy, first);
+  const nextRun = concurrencyRun(policy, next);
+  for (const [github, run] of [
+    [first, firstRun],
+    [next, nextRun],
+    [
+      { ...next, sha: first.sha },
+      concurrencyRun(policy, { ...next, sha: first.sha }),
+    ],
+    [
+      { ...first, run_attempt: 2 },
+      concurrencyRun(policy, { ...first, run_attempt: 2 }),
+    ],
+  ]) {
+    assert.equal(run.cancel, false, file);
+    assert.ok(
+      run.group.endsWith(
+        `-${github.sha}-${github.run_id}-${github.run_attempt}`
+      ),
+      file
+    );
+  }
+  assert.notEqual(firstRun.group, nextRun.group, file);
+  assert.doesNotMatch(String(policy.group), /PROMOTION_PIN_SHAS/u, file);
+  assert.doesNotMatch(
+    String(policy['cancel-in-progress']),
+    /PROMOTION_PIN_SHAS/u,
+    file
+  );
+  if (workflow && Object.hasOwn(events(workflow), 'pull_request')) {
+    const pr = {
+      ...context('refs/pull/42/merge', 'a'.repeat(40), 11, 'pull_request', 42),
+      workflow: workflow.name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/pull/42/merge`,
+    };
+    const prRun = concurrencyRun(policy, pr);
+    assert.equal(prRun.cancel, true, `${file} pull_request`);
+    assert.equal(
+      prRun.group,
+      concurrencyRun(policy, { ...pr, sha: 'b'.repeat(40), run_id: 12 }).group,
+      `${file} pull_request`
+    );
+  }
+}
+
+function assertThreeGateCoexistence(testWf, securityWf, typeCheckWf) {
+  const mk = (file, wf, sha, run_id) => ({
+    ...context('refs/heads/main', sha, run_id),
+    workflow: wf.name,
+    workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+  });
+  const sha1 = 'a'.repeat(40);
+  const sha2 = 'b'.repeat(40);
+  // Test coalesces pending pushes under main-ci-turbo-unit-tests without cancelling active runs.
+  const t1 = concurrencyRun(
+    testWf.concurrency,
+    mk('turbo-unit-tests.yaml', testWf, sha1, 1)
+  );
+  const t2 = concurrencyRun(
+    testWf.concurrency,
+    mk('turbo-unit-tests.yaml', testWf, sha2, 2)
+  );
+  assert.equal(t1.cancel, false, 'Test must not cancel active main runs');
+  assert.equal(t2.cancel, false, 'Test must not cancel active main runs');
+  assert.equal(t1.group, 'main-ci-turbo-unit-tests');
+  assert.equal(t2.group, t1.group);
+  // Security Checks and Type Check stay unfiltered on push and keep per-SHA non-cancelling groups,
+  // so every main commit that finishes Test also gets Security and Type Check runs.
+  for (const [file, wf] of [
+    ['security-checks.yaml', securityWf],
+    ['type-check.yaml', typeCheckWf],
+  ]) {
+    const push = events(wf).push;
+    assert.ok(pushesMain(wf), `${file} must trigger on main pushes`);
+    assert.equal(
+      push?.paths,
+      undefined,
+      `${file} must not path-filter main pushes`
+    );
+    assert.equal(
+      push?.['paths-ignore'],
+      undefined,
+      `${file} must not path-ignore main pushes`
+    );
+    const r1 = concurrencyRun(wf.concurrency, mk(file, wf, sha1, 1));
+    const r2 = concurrencyRun(wf.concurrency, mk(file, wf, sha2, 2));
+    assert.equal(r1.cancel, false, `${file} must not cancel on main`);
+    assert.equal(r2.cancel, false, `${file} must not cancel on main`);
+    assert.notEqual(
+      r1.group,
+      r2.group,
+      `${file} must keep distinct per-SHA main groups`
+    );
+  }
+}
+
 for (const file of mainSupersession) {
-  test(`${file} preserves every main push without PROMOTION_PIN_SHAS`, () => {
+  const mode = releaseEvidencePerSha.has(file)
+    ? 'keeps per-SHA non-cancelling main runs'
+    : 'uses a bounded per-workflow main queue without cancelling active runs';
+  test(`${file} ${mode}`, () => {
     const workflow = workflows[file];
-    assertMainPreservation(file, workflow.concurrency, {
+    const first = {
       ...context('refs/heads/main', 'a'.repeat(40), 11),
       workflow: workflow.name,
       workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
-    });
+    };
+    if (releaseEvidencePerSha.has(file)) {
+      assertMainPerSha(file, workflow.concurrency, first, workflow);
+    } else {
+      assertMainBoundedQueue(file, workflow.concurrency, first, workflow);
+    }
   });
 }
 
-test('generated native callers preserve every main push without PROMOTION_PIN_SHAS', async () => {
+test('three-gate coexistence: every main SHA finishing Test also gets Security and Type Check runs', () => {
+  assertThreeGateCoexistence(
+    workflows['turbo-unit-tests.yaml'],
+    workflows['security-checks.yaml'],
+    workflows['type-check.yaml']
+  );
+  // Negative controls: sharing a main group or narrowing triggers breaks coexistence.
+  assert.throws(() =>
+    assertThreeGateCoexistence(
+      workflows['turbo-unit-tests.yaml'],
+      {
+        ...workflows['security-checks.yaml'],
+        concurrency: {
+          group: 'main-ci-security-checks',
+          'cancel-in-progress': false,
+        },
+      },
+      workflows['type-check.yaml']
+    )
+  );
+  assert.throws(() =>
+    assertThreeGateCoexistence(
+      workflows['turbo-unit-tests.yaml'],
+      workflows['security-checks.yaml'],
+      {
+        ...workflows['type-check.yaml'],
+        on: { push: { branches: ['main'], paths: ['apps/**'] } },
+      }
+    )
+  );
+});
+
+test('every bounded workflow owns a distinct main-ci-<workflow> concurrency group and path filter', () => {
+  const seen = new Map();
+  for (const file of mainBoundedQueue) {
+    const workflow = workflows[file];
+    const group = concurrencyRun(workflow.concurrency, {
+      ...context('refs/heads/main', 'a'.repeat(40), 11),
+      workflow: workflow.name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+    }).group;
+    assert.equal(group, mainGroupFor(file), file);
+    assert.equal(
+      seen.has(group),
+      false,
+      `${file} collides with ${seen.get(group)}`
+    );
+    seen.set(group, file);
+    const push = events(workflow).push ?? {};
+    if (file === 'turbo-unit-tests.yaml') {
+      assert.deepEqual(push['paths-ignore'], [
+        'apps/docs/**',
+        'docs-internal/**',
+        'docs/**',
+        'apps/mobile/**',
+      ]);
+      assert.equal(events(workflow).pull_request?.paths, undefined);
+      assert.equal(events(workflow).pull_request?.['paths-ignore'], undefined);
+      assert.equal(events(workflow).merge_group?.paths, undefined);
+    } else {
+      assert.ok(
+        Array.isArray(push.paths) && push.paths.length > 0,
+        `${file} must declare push.paths`
+      );
+      assert.ok(
+        push.paths.some(
+          (pattern) =>
+            pattern === `.github/workflows/${file}` ||
+            pattern === '.github/workflows/**'
+        ),
+        `${file} push.paths must fail open on workflow edits`
+      );
+    }
+  }
+});
+
+test('CodeQL coalesces pending main pushes without breaking planner evidence, and report-only E2E runs off-peak without main pushes', () => {
+  const codeql = workflows['codeql.yml'];
+  assert.deepEqual(events(codeql).push?.branches, ['main', 'production']);
+  const codeqlFirst = concurrencyRun(codeql.concurrency, {
+    ...context('refs/heads/main', 'a'.repeat(40), 11),
+    workflow: codeql.name,
+  });
+  const codeqlNext = concurrencyRun(codeql.concurrency, {
+    ...context('refs/heads/main', 'b'.repeat(40), 12),
+    workflow: codeql.name,
+  });
+  assert.equal(codeqlFirst.group, 'main-ci-codeql');
+  assert.equal(codeqlNext.group, 'main-ci-codeql');
+  assert.equal(codeqlFirst.cancel, false);
+  assert.equal(codeqlNext.cancel, false);
+  const reportOnly = Object.keys(workflows).filter((file) =>
+    file.endsWith('-report-only.yaml')
+  );
+  assert.ok(reportOnly.length >= 5);
+  for (const file of reportOnly) {
+    const workflow = workflows[file];
+    assert.equal(
+      pushesMain(workflow),
+      false,
+      `${file} must not trigger on main pushes`
+    );
+    const schedules = events(workflow).schedule ?? [];
+    assert.ok(schedules.length > 0, `${file} must have an off-peak schedule`);
+    for (const entry of schedules) {
+      const hourUtc = Number(String(entry.cron).trim().split(/\s+/u)[1]);
+      assert.ok(
+        Number.isInteger(hourUtc) && hourUtc >= 18 && hourUtc <= 22,
+        `${file} schedule ${entry.cron} must run off-peak (18-22 UTC / 01-05 ICT)`
+      );
+    }
+    for (const job of Object.values(workflow.jobs ?? {})) {
+      for (const step of job.steps ?? []) {
+        if (String(step.uses ?? '').startsWith('actions/cache/save@')) {
+          assert.match(
+            String(step.if ?? ''),
+            /github\.event_name == 'schedule'/u,
+            `${file} cache-save step must permit scheduled runs`
+          );
+        }
+      }
+    }
+  }
+});
+
+test('generated native callers use a bounded per-workflow main queue without PROMOTION_PIN_SHAS', async () => {
   const { callerWorkflow } =
     await import('../start-bridge-codemod/ci-templates.mjs');
   const yaml = callerWorkflow({
@@ -147,16 +402,24 @@ test('generated native callers preserve every main push without PROMOTION_PIN_SH
   };
   const file = 'infrastructure-cloudflare.yaml';
   assert.deepEqual(policy, workflows[file].concurrency);
-  assertMainPreservation(`generated ${file}`, policy, {
-    ...context('refs/heads/main', 'a'.repeat(40), 11),
-    workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
-  });
+  assertMainBoundedQueue(
+    file,
+    policy,
+    {
+      ...context('refs/heads/main', 'a'.repeat(40), 11),
+      workflow: workflows[file].name,
+      workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
+    },
+    workflows[file]
+  );
   const called = {
     ...context('refs/heads/main', 'a'.repeat(40), 11),
+    workflow: workflows[file].name,
     workflow_ref:
       'tutur3u/platform/.github/workflows/other.yaml@refs/heads/main',
   };
   assert.equal(concurrencyRun(policy, called).cancel, false);
+  assert.notEqual(concurrencyRun(policy, called).group, mainGroupFor(file));
   assert.notEqual(
     concurrencyRun(policy, called).group,
     concurrencyRun(policy, { ...called, run_id: 12 }).group
@@ -237,18 +500,23 @@ test('Security Checks shares one cumulative base across all push scans', () => {
   }
 });
 
-// Pure CI checks in scripts/ci/main-supersession.json: every main push keeps
-// its own sha/run_id/attempt group with cancel-in-progress false, while
-// production, generated release branches, reruns and dispatches keep their own
-// runs. PR supersession remains active on pull_request events.
-test('listed main CI preserves every main push and evidence run', () => {
+// Pure CI checks in scripts/ci/main-supersession.json: main pushes share one
+// per-workflow non-cancelling group (at most one running and one pending run),
+// while production, generated release branches, reruns, dispatches and caller
+// invocations keep isolated runs. PR supersession remains active on pull_request.
+test('listed main CI bounds main pushes per workflow while isolating evidence runs', () => {
   for (const file of mainSupersession) {
     const workflow = workflows[file];
     assert.ok(workflow, file);
     const { group, 'cancel-in-progress': cancel } = workflow.concurrency;
     const first = { ...context('refs/heads/main'), workflow: workflow.name };
     const later = { ...first, sha: 'later', run_id: 2 };
-    assert.notEqual(render(group, first), render(group, later), file);
+    if (releaseEvidencePerSha.has(file)) {
+      assert.notEqual(render(group, first), render(group, later), file);
+    } else {
+      assert.equal(render(group, first), mainGroupFor(file), file);
+      assert.equal(render(group, first), render(group, later), file);
+    }
     assert.equal(render(cancel, first), false, file);
     assert.equal(render(cancel, later), false, file);
     for (const ref of [

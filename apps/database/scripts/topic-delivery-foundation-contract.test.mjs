@@ -82,7 +82,7 @@ function concurrencyPolicy(workflow) {
   const cancel = workflow.match(/^ {2}cancel-in-progress: (.+)$/mu)?.[1];
   assert.ok(group && cancel, 'workflow concurrency must be explicit');
   assert.doesNotMatch(workflow, /^ {2}queue: max$/mu);
-  return (overrides = {}, vars = { PROMOTION_PIN_SHAS: '' }) => {
+  return (overrides = {}, vars = {}) => {
     const github = {
       workflow: 'Topic Delivery Foundation Contract',
       event_name: 'push',
@@ -165,8 +165,8 @@ function assertValidationConcurrency(policy) {
     );
   }
   const main = policy();
-  assert.equal(main.cancel, true, 'unpinned main supersedes validation');
-  assert.ok(main.group);
+  assert.equal(main.cancel, false, 'main keeps active run running');
+  assert.equal(main.group, 'main-ci-topic-delivery-foundation-contract');
   for (const extra of [
     { sha: 'next-sha' },
     { run_id: 2 },
@@ -175,26 +175,7 @@ function assertValidationConcurrency(policy) {
     assert.deepEqual(
       policy(extra),
       main,
-      `unpinned main shares ${Object.keys(extra)}`
-    );
-  }
-  // A promotion pin keeps each main SHA's validation run, so a later push
-  // neither cancels nor displaces a pending pinned one.
-  const pins = { PROMOTION_PIN_SHAS: `${'c'.repeat(40)},first-sha` };
-  const pinned = policy({}, pins);
-  assert.equal(pinned.cancel, false, 'pinned main preserves validation');
-  assert.notEqual(pinned.group, main.group);
-  for (const extra of [
-    { sha: 'next-sha' },
-    { run_id: 2 },
-    { sha: 'next-sha', run_id: 2 },
-  ]) {
-    const next = policy(extra, pins);
-    assert.equal(next.cancel, false);
-    assert.notEqual(
-      next.group,
-      pinned.group,
-      `pinned main isolates ${Object.keys(extra)}`
+      `main coalesces pending runs across ${Object.keys(extra)}`
     );
   }
   assert.notEqual(policy({ ref: 'refs/heads/validation' }).group, main.group);
@@ -250,10 +231,11 @@ function assertValidationConcurrency(policy) {
   }
 }
 
-test('main supersedes unless promotion-pinned while PRs supersede and qualification stays isolated', () => {
+test('main bounds queue without cancelling while PRs supersede and qualification stays isolated', () => {
   const workflow = read(
     '../../../.github/workflows/topic-delivery-foundation-contract.yaml'
   );
+  assert.doesNotMatch(workflow, /PROMOTION_PIN_SHAS/u);
   assertValidationConcurrency(concurrencyPolicy(workflow));
 });
 
@@ -287,19 +269,12 @@ test('concurrency controls reject the old main policy and missing isolation or c
     '../../../.github/workflows/topic-delivery-foundation-contract.yaml'
   );
   for (const unsafe of [
-    // A shared main group lets a newer push displace a pending pinned run.
+    // Removing the bounded main group lets every main push queue unboundedly.
     workflow.replace(
-      "(github.ref == 'refs/heads/main' && vars.PROMOTION_PIN_SHAS != '') || ",
+      "(github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1) && 'main-ci-topic-delivery-foundation-contract' || ",
       ''
     ),
-    workflow.replace(
-      "(github.ref != 'refs/heads/main' || vars.PROMOTION_PIN_SHAS == '') && ",
-      ''
-    ),
-    workflow.replace(
-      "(github.ref != 'refs/heads/main' || vars.PROMOTION_PIN_SHAS == '')",
-      "github.ref != 'refs/heads/main'"
-    ),
+    workflow.replace("github.ref != 'refs/heads/main' && ", ''),
     workflow.replace(
       /^ {2}cancel-in-progress: .+$/mu,
       '  cancel-in-progress: false'

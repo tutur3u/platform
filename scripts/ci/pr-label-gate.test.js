@@ -32,9 +32,11 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // devbox-control workflows; app sources and cf parity paths are unchanged.
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
-// Test gains workflow_dispatch so a release candidate can dispatch it.
-// CodeQL starts on every protected push. Its PR path filter is independent;
-// the nightly security-checks.yaml schedule is the complete scan.
+// Test ignores docs-only and apps/mobile-only pushes; PRs stay unfiltered.
+// CodeQL keeps push on main/production (coalescing pending main pushes) so
+// vercel-production, beta-release, meet-standalone-release and codeql-push-scope
+// keep valid scan evidence.
+// Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
 const PROTECTED_TRIGGERS = {
   'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
@@ -65,8 +67,8 @@ const PROTECTED_TRIGGERS = {
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
   'docs-seo-check.yaml': '3a4d66edbee91618',
-  'e2e-fixture-smoke-report-only.yaml': '82cecb512bb3f13f',
-  'e2e-framework-report-only.yaml': '828cd174e48c89fe',
+  'e2e-fixture-smoke-report-only.yaml': 'd79f35c42a77214f',
+  'e2e-framework-report-only.yaml': 'e54a54b3410f8abf',
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
   'external-project-storage-analytics-contract.yaml': '02e3e1d0d939ac56',
@@ -90,7 +92,7 @@ const PROTECTED_TRIGGERS = {
   'mobile-build-linux.yaml': '7469a02578f1c4c3',
   'mobile-build-macos.yaml': 'cca5083fd78920dc',
   'mobile-build-windows.yaml': 'ff0b86edd5297973',
-  'mobile-e2e-framework-report-only.yaml': '9676e5a4b971d251',
+  'mobile-e2e-framework-report-only.yaml': '7db29e3c15028d1e',
   // Mobile push and PR paths include the Bun inputs for realtime parity.
   'mobile.yaml': 'dfb0b568ae9f5a22',
   'nova-cloudflare.yaml': '5e9ce3c6b686961b',
@@ -119,7 +121,7 @@ const PROTECTED_TRIGGERS = {
   'track-cloudflare.yaml': '720b202ce2c58683',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
   'turbo-cache-cloudflare.yaml': '68a12787010633bf',
-  'turbo-unit-tests.yaml': '47acd08d33c6cf4c',
+  'turbo-unit-tests.yaml': 'b8549f1768b0ff2e',
   'tutoring-absence-credit-contract.yaml': 'f0f9259c069d33ec',
   'tutoring-teacher-hours-contract.yaml': 'cb666f22d4bbdc8f',
   'type-check.yaml': '47acd08d33c6cf4c',

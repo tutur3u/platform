@@ -825,26 +825,35 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   into red X statuses. Keep serialized deployment/publication groups on
   `cancel-in-progress: false` and `queue: max` so active and pending runs survive
   newer pushes. PR validation groups use workflow, event and PR number, with
-  `cancel-in-progress` enabled. Safe push validation coalesces `main` by workflow
-  and ref without cancelling the active run: `cancel-in-progress` exempts
-  `refs/heads/main`, so a newer push replaces only the pending run and long
-  workflows still finish under frequent pushes. CodeQL uses this policy and
-  scopes from its last successful push scan. The main-push inventory test
-  requires each workflow to appear in [`scripts/ci/main-supersession.json`](../../../../../scripts/ci/main-supersession.json) or
-  [`scripts/ci/main-supersession-exemptions.json`](../../../../../scripts/ci/main-supersession-exemptions.json) with its reason. Listed workflows
-  isolate incoming main pushes while an
-  [active promotion pin](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#protect-a-promotion-pin)
-  is recorded. Preserve this behavior in the native caller generator. Incremental
-  superseding checks diff from their last green main push. Security Checks
-  requires that base for its trusted policy and audit diff. Reusable artifact
-  producers apply main supersession only when the workflow itself is the
-  top-level caller. Preserve existing deployment and mutation locks. Oxc's
-  serialized branch cleanup is exempt from parent cancellation. Production,
-  generated Release Please refs and manual qualification keep SHA/run/attempt
-  identity. Explicit reruns (`github.run_attempt > 1`)
-  must also disable cancellation and use that isolated identity; changing only
-  the cancellation flag leaves candidates vulnerable to later main pushes. Never
-  combine `queue: max` with cancellation enabled.
+  `cancel-in-progress` enabled. Safe push validation in
+  [`scripts/ci/main-supersession.json`](../../../../../scripts/ci/main-supersession.json)
+  splits into two policies: `turbo-unit-tests.yaml` and non-release-evidence
+  workflows use a per-workflow `main-ci-<workflow>` group on top-level
+  first-attempt `main` pushes with `cancel-in-progress: false`, so GitHub keeps
+  at most one running and one pending run per workflow (active runs always
+  finish and a newer push replaces only the older pending run); fast
+  release-evidence workflows (`security-checks.yaml`, `type-check.yaml`,
+  `main-fast-checks.yaml`, `required-account-mfa-contract.yaml`) keep per-SHA
+  non-cancelling groups so every commit that finishes Test also receives
+  Security Checks and TypeScript Type Check runs. `codeql.yml` keeps `push` on
+  `main`/`production` (for `vercel-production.yaml`, `beta-release`,
+  `meet-standalone-release`, and `codeql-push-scope`) and coalesces pending
+  `main` pushes under `main-ci-codeql` with `cancel-in-progress: false`.
+  Report-only E2E workflows do not trigger on `main` pushes and run on off-peak
+  schedules. The main-push inventory test requires each `main`-push workflow to
+  appear in
+  [`scripts/ci/main-supersession.json`](../../../../../scripts/ci/main-supersession.json) or
+  [`scripts/ci/main-supersession-exemptions.json`](../../../../../scripts/ci/main-supersession-exemptions.json)
+  with its reason. Preserve this behavior in the native caller generator.
+  Incremental checks diff from their last green main push. Security Checks
+  requires that base for its trusted policy and audit diff. Reusable workflows
+  coalesce `main` pushes only when invoked as the top-level workflow. Preserve
+  existing deployment and mutation locks. Oxc's serialized branch cleanup is
+  exempt from parent cancellation. Production, generated Release Please refs,
+  dispatches, reusable caller runs, and explicit reruns (`github.run_attempt > 1`)
+  keep isolated SHA/run/attempt identity with cancellation disabled; changing
+  only the cancellation flag leaves reruns and dispatches sharing the `main`
+  slot. Never combine `queue: max` with cancellation enabled.
 - Test PR shards and PR Type Check accept only allowlisted `CI_VALIDATION_RUNNER`
   host labels after same-repository ID/name checks. Unset or invalid values and
   forks stay hosted. Run `self-hosted-policy.js` and its negative controls;

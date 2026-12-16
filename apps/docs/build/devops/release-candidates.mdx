@@ -7,8 +7,8 @@ audience: developers
 
 A production release needs one main commit with its whole required CI set
 green. A release candidate gives the production owner a dedicated ref for
-qualification runs. Automations can also preserve main-push evidence for the
-same SHA by [setting the promotion pin variable](/build/devops/github-actions-runbook#protect-a-promotion-pin).
+qualification runs so that every required check completes on that commit even
+while `main` keeps moving.
 
 ## What gets pinned
 

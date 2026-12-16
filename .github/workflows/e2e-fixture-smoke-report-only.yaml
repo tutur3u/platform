@@ -21,23 +21,8 @@ on:
       - "packages/realtime/**"
       - "packages/supabase/**"
       - "packages/ui/**"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/e2e-fixture-smoke-report-only.yaml"
-      - "apps/meet/messages/**"
-      - "apps/web/e2e/*.fixture.ts"
-      - "apps/web/e2e/meet-live-room-harness.ts"
-      - "apps/web/playwright.meet-activities.config.ts"
-      - "bun.lock"
-      - "package.json"
-      - "packages/icons/**"
-      - "packages/internal-api/**"
-      - "packages/meet-core/**"
-      - "packages/realtime/**"
-      - "packages/supabase/**"
-      - "packages/ui/**"
+  schedule:
+    - cron: '07 20 * * *'
   workflow_dispatch:
 
 permissions:
@@ -91,14 +76,14 @@ jobs:
         run: bun x playwright install chromium --with-deps
 
       - name: Save trusted Bun package cache
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.bun-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.bun-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: e2e-fixture-smoke-bun-v1-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'package.json') }}
 
       - name: Save trusted Playwright Chromium cache
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.chromium-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.chromium-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

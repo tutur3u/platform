@@ -15,5 +15,16 @@
       "e2e-smoke-report-only.yaml:e2e: Save exact trusted E2E Chromium",
       "e2e-smoke-report-only.yaml:e2e: Save exact trusted E2E Supabase images"
     ]
+  },
+  "reportOnlyE2e": {
+    "reason": "Report-only E2E workflows run off-peak on the nightly main schedule instead of main pushes, so their scheduled main runs keep these input caches warm.",
+    "labels": [
+      "e2e-fixture-smoke-report-only.yaml:meet-fixture-smoke: Save trusted Bun package cache",
+      "e2e-fixture-smoke-report-only.yaml:meet-fixture-smoke: Save trusted Playwright Chromium cache",
+      "e2e-framework-report-only.yaml:e2e-strict-cache: Save trusted Bun package cache",
+      "e2e-framework-report-only.yaml:e2e-strict-cache: Save trusted Playwright Chromium cache",
+      "mail-e2e-report-only.yaml:e2e: Save exact trusted E2E Bun packages",
+      "mail-e2e-report-only.yaml:e2e: Save exact trusted E2E Chromium"
+    ]
   }
 }

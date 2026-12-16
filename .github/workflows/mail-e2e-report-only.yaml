@@ -1,24 +1,6 @@
 name: Mail E2E report-only
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/mail/**"
-      - "apps/database/supabase/**"
-      - "apps/database/scripts/run-supabase*.js"
-      - "packages/auth/**"
-      - "packages/email-service/**"
-      - "packages/internal-api/**"
-      - "packages/satellite/**"
-      - "packages/supabase/**"
-      - "packages/ui/**"
-      - "packages/utils/**"
-      - "scripts/ci/run-mail-e2e-report-only*"
-      - ".github/actions/cache-supabase-images/**"
-      - ".github/workflows/mail-e2e-report-only.yaml"
-      - "bun.lock"
-      - "package.json"
   schedule:
     - cron: '47 19 * * *'
   workflow_dispatch:
@@ -79,13 +61,13 @@ jobs:
           sudo env APT_CONFIG="$apt_config" "$BUN_INSTALL/bin/bun" x --no-install playwright install-deps chromium
           bun x --no-install playwright install chromium
       - name: Save exact trusted E2E Bun packages
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.bun-packages.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.bun-packages.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: mail-e2e-bun-v1-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'patches/**') }}
       - name: Save exact trusted E2E Chromium
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.chromium.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.chromium.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

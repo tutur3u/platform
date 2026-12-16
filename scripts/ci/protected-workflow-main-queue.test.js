@@ -9,7 +9,7 @@ const {
 } = require('./protected-workflow-concurrency-helpers.js');
 
 for (const file of mainArtifactProducers) {
-  test(`${file}: pending main artifact attempts retain distinct groups`, () => {
+  test(`${file}: main artifact concurrency preserves active runs`, () => {
     const { concurrency: policy, jobs, name: workflow } = workflows[file];
     const first = { ...context('refs/heads/main'), workflow };
     const candidates = [
@@ -17,10 +17,25 @@ for (const file of mainArtifactProducers) {
       { ...first, sha: 'second', run_id: 2 },
       { ...first, run_id: 3 },
     ];
-    assert.equal(
-      new Set(candidates.map((run) => render(policy.group, run))).size,
-      candidates.length
-    );
+    if (mainSupersession.includes(file)) {
+      const expected = `main-ci-${file.replace(/\.ya?ml$/u, '')}`;
+      for (const run of candidates) {
+        assert.equal(render(policy.group, run), expected);
+      }
+      assert.notEqual(
+        render(policy.group, { ...first, run_attempt: 2 }),
+        expected
+      );
+      assert.notEqual(
+        render(policy.group, { ...first, event_name: 'workflow_dispatch' }),
+        expected
+      );
+    } else {
+      assert.equal(
+        new Set(candidates.map((run) => render(policy.group, run))).size,
+        candidates.length
+      );
+    }
     for (const run of candidates) {
       assert.equal(render(policy['cancel-in-progress'], run), false);
     }
@@ -35,7 +50,7 @@ for (const file of mainArtifactProducers) {
   });
 }
 
-test('generated Cloudflare callers preserve pending main artifacts', async () => {
+test('generated Cloudflare callers bound main pushes per workflow without cancelling active runs', async () => {
   const { callerWorkflow } =
     await import('../start-bridge-codemod/ci-templates.mjs');
   const yaml = callerWorkflow({
@@ -48,10 +63,19 @@ test('generated Cloudflare callers preserve pending main artifacts', async () =>
   });
   const group = yaml.match(/^  group: (.+)$/mu)[1];
   const cancels = yaml.match(/^  cancel-in-progress: (.+)$/mu)[1];
-  const main = context('refs/heads/main');
+  const main = {
+    ...context('refs/heads/main'),
+    workflow_ref:
+      'tutur3u/platform/.github/workflows/example-cloudflare.yaml@refs/heads/main',
+  };
   const next = { ...main, sha: 'second', run_id: 2 };
-  assert.notEqual(render(group, main), render(group, next));
+  assert.equal(render(group, main), 'main-ci-example-cloudflare');
+  assert.equal(render(group, next), 'main-ci-example-cloudflare');
   assert.equal(render(cancels, main), false);
+  assert.notEqual(
+    render(group, { ...main, run_attempt: 2 }),
+    'main-ci-example-cloudflare'
+  );
   const pr = context('refs/pull/7/merge', 'first', 1, 'pull_request', 7);
   assert.equal(render(cancels, pr), true);
   assert.equal(
@@ -133,11 +157,17 @@ test('Cloudflare Source and docs preserve every main push', () => {
       ...context('refs/heads/main', 'b'.repeat(40), 22),
       workflow: workflows[file].name,
     };
-    assert.notEqual(
-      render(policy.group, first),
-      render(policy.group, second),
-      file
-    );
+    if (mainSupersession.includes(file)) {
+      const expected = `main-ci-${file.replace(/\.ya?ml$/u, '')}`;
+      assert.equal(render(policy.group, first), expected, file);
+      assert.equal(render(policy.group, second), expected, file);
+    } else {
+      assert.notEqual(
+        render(policy.group, first),
+        render(policy.group, second),
+        file
+      );
+    }
     const cancel = policy['cancel-in-progress'];
     assert.equal(render(cancel, first), false, file);
     assert.equal(render(cancel, second), false, file);

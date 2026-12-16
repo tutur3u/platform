@@ -186,11 +186,23 @@ or fleet task.
 
 ## Main-push concurrency
 
-By default a main push keeps its own validation group, keyed by commit SHA, run
-ID and run attempt, and an active run is never cancelled. Pushes to production
-never cancel an active run. PR and feature-branch validation still supersede
-earlier revisions where configured. Reruns and release-candidate dispatches keep
-their separate qualification groups.
+Heavy main-push validation workflows in `scripts/ci/main-supersession.json`
+(`turbo-unit-tests.yaml` and non-release-evidence workflows) use a per-workflow
+concurrency group (`main-ci-<workflow>`) with `cancel-in-progress: false`.
+GitHub keeps at most one running and one pending run per workflow on `main`: an
+active run always finishes, and a newer push replaces only the older pending run
+so runner queue depth stays bounded while passing runs produce green, releasable
+commits.
+
+Fast release-evidence workflows (`security-checks.yaml`, `type-check.yaml`,
+`main-fast-checks.yaml`, and `required-account-mfa-contract.yaml`) keep
+per-SHA, never-cancel groups (`sha`, `run_id`, `run_attempt`) so every `main`
+commit that finishes Test also receives Security Checks and TypeScript Type
+Check runs. Pushes to `production`, generated Release Please branches, explicit
+reruns (`github.run_attempt > 1`), dispatches, and reusable-workflow caller runs
+keep isolated groups keyed by `sha`, `run_id`, and `run_attempt` with
+`cancel-in-progress: false`. PR and feature-branch validation retain
+supersession where configured.
 
 Stateful operations retain their own locks. The staging migration job uses a
 shared non-cancelling lock with `queue: max` across main pushes and repair
@@ -199,24 +211,47 @@ ordered publication.
 
 ## Main-push supersession
 
-Validation workflows in `scripts/ci/main-supersession.json` keep one distinct
-concurrency group per `main` push (`sha`, `run_id`, `run_attempt`) with
-`cancel-in-progress: false`, so active `main` validation completes during busy
-merge periods. Every workflow that can run on a main push must appear in that
-list or have a reason in `scripts/ci/main-supersession-exemptions.json`. The
-inventory test covers branch and path-filtered triggers and rejects missing or
-duplicate entries.
+Every workflow that can run on a `main` push must appear in
+`scripts/ci/main-supersession.json` or have a reason in
+`scripts/ci/main-supersession-exemptions.json`. The inventory test covers
+branch and path-filtered triggers and rejects missing or duplicate entries.
 
+- **Bounded queue.** `turbo-unit-tests.yaml` and non-release-evidence workflows
+  share `main-ci-<workflow>` on top-level first-attempt `main` pushes with
+  `cancel-in-progress: false`, coalescing pending pushes without cancelling the
+  running job.
+- **Three-gate coexistence.** `security-checks.yaml` and `type-check.yaml` stay
+  unfiltered on `main` pushes with per-SHA non-cancelling groups, so every
+  commit that completes Test also gets Security Checks and Type Check runs.
+- **Push path filtering and recovery.** `turbo-unit-tests.yaml` ignores pushes
+  that modify only `apps/docs/**`, `docs-internal/**`, `docs/**`, or
+  `apps/mobile/**`. Pull requests and merge-queue runs stay unfiltered. Release
+  verification still resolves executed green ancestor evidence when an app's
+  closure is unchanged, and never treats a skipped run as green. When a
+  coalesced `main` commit with app changes needs exact-SHA Test evidence for
+  `requireAppReleaseCi`, rerun the cancelled push run (which takes an isolated
+  `sha-run_id-run_attempt` group) or dispatch `release-candidate.yaml` where
+  accepted. For `beta-release` (which requires exact-SHA `main` evidence without
+  ancestor fallback), rerun the cancelled Test run or dispatch
+  `turbo-unit-tests.yaml` directly on `main`.
+- **Bounded CodeQL and off-peak report-only E2E.** `codeql.yml` retains `push`
+  on `main` and `production` (required by `vercel-production.yaml`'s
+  `codeql-coverage` gate, `beta-release`, `meet-standalone-release`, and
+  `codeql-push-scope`) while coalescing pending `main` pushes under
+  `main-ci-codeql` with `cancel-in-progress: false`. Report-only E2E workflows
+  do not trigger on `main` pushes and run on off-peak schedules (18:00–22:59
+  UTC) with scheduled cache saves enabled.
 - **Range.** Incremental validation in `scripts/ci/main-supersession.json`
   compares the new head to the last green main push for the same workflow so
-  any skipped or failed push is covered by the next green run. Full-snapshot
-  validation checks the new head directly. When the lookup cannot establish a
-  range, affected checks run in full where possible. Security Checks requires a
-  base for its trusted policies and audit diff. Main Fast Checks requires a base
-  to check docs deletion markers for each commit in the range.
-- **Pinned evidence.** Main pushes, production pushes, dispatches, generated
-  Release Please refs, and reruns keep isolated non-cancelling groups. Pull
-  requests and ordinary feature branches retain supersession.
+  any coalesced, skipped, or failed push is covered by the next green run.
+  Full-snapshot validation checks the new head directly. When the lookup cannot
+  establish a range, affected checks run in full where possible. Security Checks
+  requires a base for its trusted policies and audit diff. Main Fast Checks
+  requires a base to check docs deletion markers for each commit in the range.
+- **Isolated evidence.** Production pushes, dispatches, generated Release Please
+  refs, reusable caller invocations, and reruns keep isolated non-cancelling
+  groups. Pull requests and ordinary feature branches retain supersession where
+  configured.
 - **Exemptions.** Publication, migration, release, and repository mutation
   workflows retain their existing locks. Oxc's branch cleanup closes PRs
   and deletes refs under a serialized job lock. CodeQL keeps its running
@@ -269,22 +304,6 @@ would produce an empty scan range and is rejected.
    SHAs differ, clear the value and investigate before another attempt. Verify
    the recovery run is green and that a subsequent main push is green with the
    normal base and no override warning. Record both exact run IDs and heads.
-
-### Protect a promotion pin
-
-Every `main`-push workflow in `scripts/ci/main-supersession.json` permanently
-uses a per-run concurrency group keyed by `github.sha`, `github.run_id`, and
-`github.run_attempt` with `cancel-in-progress: false`. Promotion pins do not
-require setting a `PROMOTION_PIN_SHAS` repository variable: incoming `main`
-pushes never cancel or replace an active or pending `main` CI run, while pull
-request and feature-branch supersession remain active.
-
-A failed or operator-cancelled gating run needs an exact-SHA rerun or
-[release-candidate](/build/devops/release-candidates) dispatch; a CodeQL run
-follows the [CodeQL promotion rule](/build/devops/codeql-promotion-rule). The
-workflow contract in `scripts/ci/main-supersession-workflows.test.js` and
-`scripts/ci/main-push-concurrency.test.js` enforces non-cancelling per-SHA main
-groups across every `main`-push workflow.
 
 ## Draft PR runner admission
 

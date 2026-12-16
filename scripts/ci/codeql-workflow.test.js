@@ -22,6 +22,9 @@ test('checked-in CodeQL is the only CodeQL configuration and scans every change'
 
   // Default setup is not configured; this workflow owns PR, push and the daily
   // scheduled scan (scheduled through security-checks.yaml, the only timer).
+  // Protected push triggers stay active so vercel-production's codeql-coverage
+  // gate, beta-release, meet-standalone-release and codeql-push-scope keep
+  // valid main/production scan evidence.
   assert.match(workflow, /\n {2}workflow_dispatch:\n/);
   assert.match(workflow, /\n {2}pull_request:\n/);
   assert.match(
@@ -51,7 +54,7 @@ test('checked-in CodeQL is the only CodeQL configuration and scans every change'
   assert.doesNotMatch(switchboard, /'security-checks\.yaml'/);
 });
 
-test('CodeQL main pushes retain individual runs and pull requests still supersede', () => {
+test('CodeQL coalesces pending main pushes without cancelling active runs while isolating production, reruns and dispatches', () => {
   const policy = workflows['codeql.yml'].concurrency;
   const first = {
     ...context('refs/heads/main', 'a'.repeat(40), 11),
@@ -61,17 +64,25 @@ test('CodeQL main pushes retain individual runs and pull requests still supersed
     ...context('refs/heads/main', 'b'.repeat(40), 22),
     workflow: 'CodeQL Manual Fallback',
   };
-  assert.notEqual(render(policy.group, first), render(policy.group, second));
+  assert.equal(render(policy.group, first), 'main-ci-codeql');
+  assert.equal(render(policy.group, second), 'main-ci-codeql');
   assert.equal(queuedMainBaselines.has('codeql.yml'), false);
   assert.equal(render(policy['cancel-in-progress'], first), false);
   assert.equal(render(policy['cancel-in-progress'], second), false);
+  const production = { ...first, ref: 'refs/heads/production' };
+  assert.notEqual(render(policy.group, production), 'main-ci-codeql');
+  assert.notEqual(
+    render(policy.group, production),
+    render(policy.group, { ...production, sha: 'b'.repeat(40), run_id: 22 })
+  );
+  assert.equal(render(policy['cancel-in-progress'], production), false);
   const pull = {
     ...context('refs/pull/7/merge', 'c'.repeat(40), 3, 'pull_request', 7),
     workflow: 'CodeQL Manual Fallback',
   };
   assert.equal(render(policy['cancel-in-progress'], pull), true);
   assert.notEqual(render(policy.group, pull), render(policy.group, first));
-  // Reruns and dispatches keep their own immutable slot.
+  // Reruns, dispatches and reusable calls keep their own immutable slot.
   const rerun = { ...first, run_attempt: 2 };
   assert.notEqual(render(policy.group, rerun), render(policy.group, first));
   assert.equal(render(policy['cancel-in-progress'], rerun), false);
@@ -80,6 +91,8 @@ test('CodeQL main pushes retain individual runs and pull requests still supersed
     workflow: 'CodeQL Manual Fallback',
   };
   assert.notEqual(render(policy.group, dispatch), render(policy.group, first));
+  const called = { ...first, workflow: 'Security Checks' };
+  assert.notEqual(render(policy.group, called), 'main-ci-codeql');
 });
 
 test('every protected push and dispatch runs the new-high gate', () => {

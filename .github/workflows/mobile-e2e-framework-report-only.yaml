@@ -7,13 +7,8 @@ on:
       - ".github/workflows/mobile-e2e-framework-report-only.yaml"
       - "apps/mobile/e2e/**"
       - "apps/mobile/lib/**"
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/mobile-e2e-framework-report-only.yaml"
-      - "apps/mobile/e2e/**"
-      - "apps/mobile/lib/**"
+  schedule:
+    - cron: '47 20 * * *'
   workflow_dispatch:
     inputs:
       target:

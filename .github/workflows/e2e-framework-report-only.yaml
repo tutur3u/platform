@@ -11,17 +11,8 @@ on:
       - "e2e.config.ts"
       - "package.json"
       - "scripts/e2e/**"
-  push:
-    branches:
-      - main
-    paths:
-      - ".e2e/cache/**"
-      - ".github/workflows/e2e-framework-report-only.yaml"
-      - "apps/web/e2e-agent/**"
-      - "bun.lock"
-      - "e2e.config.ts"
-      - "package.json"
-      - "scripts/e2e/**"
+  schedule:
+    - cron: '27 20 * * *'
   workflow_dispatch:
 
 permissions:
@@ -74,14 +65,14 @@ jobs:
         run: bun x e2e-web install chromium --with-deps
 
       - name: Save trusted Bun package cache
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.bun-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.bun-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.bun/install/cache
           key: e2e-framework-bun-v1-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock', 'package.json') }}
 
       - name: Save trusted Playwright Chromium cache
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && github.actor != 'dependabot[bot]' && steps.chromium-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && github.actor != 'dependabot[bot]' && steps.chromium-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright

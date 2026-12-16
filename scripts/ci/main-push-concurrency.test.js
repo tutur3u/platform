@@ -7,7 +7,7 @@ const {
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 const {
   context,
-  mainSupersession,
+  mainBoundedQueue,
   pushesMain,
 } = require('./protected-workflow-concurrency-helpers');
 
@@ -34,7 +34,16 @@ function assertMainIsolation(policy, name) {
 }
 
 for (const [file, workflow] of Object.entries(readAllWorkflows())) {
-  if (!pushesMain(workflow)) continue;
+  // Heavy non-release-evidence workflows, Test and CodeQL use per-workflow
+  // non-cancelling main queues; main-supersession-workflows.test.js and
+  // codeql-workflow.test.js prove their bounded groups, isolated evidence runs
+  // and three-gate coexistence.
+  if (
+    !pushesMain(workflow) ||
+    mainBoundedQueue.includes(file) ||
+    file === 'codeql.yml'
+  )
+    continue;
   test(`${file} preserves main validation attempts`, () => {
     if (file === 'release-sdk-dev.yaml') {
       // Publication holds the same FIFO lock from preparation through publish.

@@ -274,6 +274,115 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
   );
 });
 
+test('docs-only and mobile-only pushes find ancestor Test/Type Check evidence and skipped runs never count as green', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'release-ci-skipped-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (args) =>
+    execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+  const put = (file, body) => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), body);
+  };
+  const commit = (message) => {
+    git(['add', '-A']);
+    git([
+      '-c',
+      'user.name=test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-qm',
+      message,
+    ]);
+    return git(['rev-parse', 'HEAD']).trim();
+  };
+  git(['init', '-q']);
+  put('apps/web/package.json', '{"name":"@tuturuuu/web"}');
+  put('apps/web/index.ts', 'export const v = 1;');
+  const baseline = commit('baseline');
+
+  put('apps/docs/build/devops/guide.mdx', '# docs\n');
+  put('docs-internal/note.md', '# internal\n');
+  put('docs/guide.md', '# guide\n');
+  put('apps/mobile/lib/main.dart', 'void main() {}\n');
+  const docsAndMobile = commit('docs and mobile only');
+
+  const evidence = requireAppReleaseCi({
+    appDir: 'apps/web',
+    source: docsAndMobile,
+    git,
+    gh: ([, path]) => {
+      if (path.endsWith('/jobs?per_page=100')) return { jobs };
+      if (path.includes('security-checks.yaml'))
+        return { workflow_runs: [{ ...run, head_sha: docsAndMobile }] };
+      if (path.includes(`head_sha=${docsAndMobile}`)) {
+        // Path-filtered workflows either do not run or conclude skipped; neither is green.
+        return {
+          workflow_runs: path.includes('turbo-unit-tests.yaml')
+            ? [{ ...run, head_sha: docsAndMobile, conclusion: 'skipped' }]
+            : [],
+        };
+      }
+      return { workflow_runs: [{ ...run, head_sha: baseline }] };
+    },
+  });
+  assert.equal(evidence['security-checks.yaml'].source, docsAndMobile);
+  assert.equal(evidence['turbo-unit-tests.yaml'].source, baseline);
+  assert.equal(evidence['type-check.yaml'].source, baseline);
+
+  // Without an executed green ancestor, a skipped Test run must fail closed.
+  put('apps/web/index.ts', 'export const v = 2;');
+  const appTouch = commit('touch app code');
+  assert.throws(
+    () =>
+      requireAppReleaseCi({
+        appDir: 'apps/web',
+        source: appTouch,
+        git,
+        gh: ([, path]) => {
+          if (path.endsWith('/jobs?per_page=100')) return { jobs };
+          if (path.includes('security-checks.yaml'))
+            return { workflow_runs: [{ ...run, head_sha: appTouch }] };
+          if (path.includes(`head_sha=${appTouch}`))
+            return {
+              workflow_runs: [
+                { ...run, head_sha: appTouch, conclusion: 'skipped' },
+              ],
+            };
+          return { workflow_runs: [{ ...run, head_sha: baseline }] };
+        },
+      }),
+    /No passing type-check\.yaml evidence/u
+  );
+  assert.throws(
+    () =>
+      requireAppReleaseCi({
+        appDir: 'apps/web',
+        source: appTouch,
+        git,
+        gh: ([, path]) => {
+          if (path.endsWith('/jobs?per_page=100')) return { jobs };
+          if (path.includes('security-checks.yaml'))
+            return { workflow_runs: [{ ...run, head_sha: appTouch }] };
+          if (path.includes(`head_sha=${appTouch}`))
+            return {
+              workflow_runs: [
+                {
+                  ...run,
+                  head_sha: appTouch,
+                  conclusion: path.includes('turbo-unit-tests.yaml')
+                    ? 'skipped'
+                    : 'success',
+                },
+              ],
+            };
+          return { workflow_runs: [{ ...run, head_sha: baseline }] };
+        },
+      }),
+    /No passing turbo-unit-tests\.yaml evidence/u
+  );
+});
+
 test('githubApi reads a response larger than the default output buffer', () => {
   // A real child process writes 2 MiB through githubApi's own exec options,
   // twice Node's 1 MiB default that fails a large compare with ENOBUFS.

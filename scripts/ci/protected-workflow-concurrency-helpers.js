@@ -93,6 +93,18 @@ const boundedMainProducers = new Set();
 // last green main run.
 const mainSupersedeAllowed = {};
 const mainSupersession = require('./main-supersession.json');
+// Fast release-evidence workflows in main-supersession.json retain per-SHA
+// non-cancelling groups so every main commit that finishes Test also receives
+// Security Checks and TypeScript Type Check runs (three-gate coexistence).
+const releaseEvidencePerSha = new Set([
+  'main-fast-checks.yaml',
+  'required-account-mfa-contract.yaml',
+  'security-checks.yaml',
+  'type-check.yaml',
+]);
+const mainBoundedQueue = mainSupersession.filter(
+  (file) => !releaseEvidencePerSha.has(file)
+);
 
 function mainRunCancels(file) {
   return !queuedMainBaselines.has(file) && !boundedMainProducers.has(file);
@@ -281,6 +293,8 @@ const cloudflareDeployLocks = [
 
 module.exports = {
   mainSupersession,
+  releaseEvidencePerSha,
+  mainBoundedQueue,
   mainSupersedeAllowed,
   cloudflareDeployLocks,
   serialized,
