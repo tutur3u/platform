@@ -153,6 +153,15 @@ function bindingFor(name, kind, entry, selfName) {
       return { type: 'd1', id: entry.database_id };
     case 'analytics':
       return { type: 'analytics-engine-dataset', name: entry.dataset };
+    case 'ratelimit':
+      return {
+        type: 'rate-limit',
+        namespace: entry.namespace_id,
+        simple: {
+          limit: entry.simple.limit,
+          period: entry.simple.period,
+        },
+      };
     case 'do':
       assert.equal(entry.environment, undefined, `${name}: DO environment`);
       // Self-hosted classes keep the serving shape (no script_name).
@@ -212,6 +221,8 @@ export function workerConfigFrom(config, { name, vars = {} } = {}) {
   for (const entry of config.analytics_engine_datasets ?? [])
     add(entry.binding, bindingFor(entry.binding, 'analytics', entry));
   if (config.images?.binding) add(config.images.binding, { type: 'images' });
+  for (const entry of config.ratelimits ?? [])
+    add(entry.name, bindingFor(entry.name, 'ratelimit', entry));
   for (const entry of config.durable_objects?.bindings ?? [])
     add(entry.name, bindingFor(entry.name, 'do', entry, sourceName));
   const placement = config.placement?.region

@@ -329,3 +329,237 @@ test('--stamp-build makes a stamping module the entry and records it', async () 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('translates ratelimits into schema-valid Build Output rate-limit bindings', async () => {
+  const source = meetLike();
+  source.ratelimits = [
+    {
+      name: 'CMS_PURGE_RATE_LIMITER',
+      namespace_id: '7410004',
+      simple: { limit: 30, period: 60 },
+    },
+    {
+      name: 'BURST_LIMITER',
+      namespace_id: '7410005',
+      simple: { limit: 10, period: 10 },
+    },
+  ];
+  const converted = workerConfigFrom(source);
+  assert.deepEqual(converted.env.CMS_PURGE_RATE_LIMITER, {
+    type: 'rate-limit',
+    namespace: '7410004',
+    simple: { limit: 30, period: 60 },
+  });
+  assert.deepEqual(converted.env.BURST_LIMITER, {
+    type: 'rate-limit',
+    namespace: '7410005',
+    simple: { limit: 10, period: 10 },
+  });
+
+  const { root, server } = fixture();
+  try {
+    writeFileSync(join(server, 'emitted.json'), JSON.stringify(source));
+    const out = join(root, 'out');
+    const result = await emitVoidCfOutput({
+      configPath: join(server, 'emitted.json'),
+      destination: out,
+      sourceSha: 'b'.repeat(40),
+    });
+    assert.deepEqual(result.workerConfig.env.CMS_PURGE_RATE_LIMITER, {
+      type: 'rate-limit',
+      namespace: '7410004',
+      simple: { limit: 30, period: 60 },
+    });
+    assert.deepEqual(result.workerConfig.env.BURST_LIMITER, {
+      type: 'rate-limit',
+      namespace: '7410005',
+      simple: { limit: 10, period: 10 },
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('refuses malformed, duplicate, or unknown-key ratelimits', () => {
+  const valid = () => ({
+    name: 'CMS_PURGE_RATE_LIMITER',
+    namespace_id: '7410004',
+    simple: { limit: 30, period: 60 },
+  });
+  const cases = [
+    [
+      'non-array ratelimits',
+      (c) => {
+        c.ratelimits = valid();
+      },
+      /ratelimits must be an array/,
+    ],
+    [
+      'null entry',
+      (c) => {
+        c.ratelimits = [null];
+      },
+      /invalid ratelimits entry/,
+    ],
+    [
+      'missing name',
+      (c) => {
+        const entry = valid();
+        delete entry.name;
+        c.ratelimits = [entry];
+      },
+      /non-empty name/,
+    ],
+    [
+      'empty name',
+      (c) => {
+        c.ratelimits = [{ ...valid(), name: '' }];
+      },
+      /non-empty name/,
+    ],
+    [
+      'whitespace-only name',
+      (c) => {
+        c.ratelimits = [{ ...valid(), name: '   ' }];
+      },
+      /non-empty name/,
+    ],
+    [
+      'prototype-polluting name',
+      (c) => {
+        c.ratelimits = [{ ...valid(), name: '__proto__' }];
+      },
+      /non-empty name/,
+    ],
+    [
+      'missing namespace_id',
+      (c) => {
+        const entry = valid();
+        delete entry.namespace_id;
+        c.ratelimits = [entry];
+      },
+      /namespace_id must be a numeric string/,
+    ],
+    [
+      'empty namespace_id',
+      (c) => {
+        c.ratelimits = [{ ...valid(), namespace_id: '' }];
+      },
+      /namespace_id must be a numeric string/,
+    ],
+    [
+      'non-numeric namespace_id',
+      (c) => {
+        c.ratelimits = [{ ...valid(), namespace_id: '7410004a' }];
+      },
+      /namespace_id must be a numeric string/,
+    ],
+    [
+      'numeric-type namespace_id',
+      (c) => {
+        c.ratelimits = [{ ...valid(), namespace_id: 7410004 }];
+      },
+      /namespace_id must be a numeric string/,
+    ],
+    [
+      'missing simple',
+      (c) => {
+        const entry = valid();
+        delete entry.simple;
+        c.ratelimits = [entry];
+      },
+      /simple object required/,
+    ],
+    [
+      'missing limit',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { period: 60 } }];
+      },
+      /simple\.limit must be a positive integer/,
+    ],
+    [
+      'non-numeric limit',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: '30', period: 60 } }];
+      },
+      /simple\.limit must be a positive integer/,
+    ],
+    [
+      'non-positive limit',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 0, period: 60 } }];
+      },
+      /simple\.limit must be a positive integer/,
+    ],
+    [
+      'fractional limit',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 1.5, period: 60 } }];
+      },
+      /simple\.limit must be a positive integer/,
+    ],
+    [
+      'missing period',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 30 } }];
+      },
+      /simple\.period must be 10 or 60/,
+    ],
+    [
+      'non-numeric period',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 30, period: '60' } }];
+      },
+      /simple\.period must be 10 or 60/,
+    ],
+    [
+      'unsupported period 30',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 30, period: 30 } }];
+      },
+      /simple\.period must be 10 or 60/,
+    ],
+    [
+      'unsupported period 120',
+      (c) => {
+        c.ratelimits = [{ ...valid(), simple: { limit: 30, period: 120 } }];
+      },
+      /simple\.period must be 10 or 60/,
+    ],
+    [
+      'unknown entry field',
+      (c) => {
+        c.ratelimits = [{ ...valid(), extra: true }];
+      },
+      /unsupported ratelimits field extra/,
+    ],
+    [
+      'unknown simple field',
+      (c) => {
+        c.ratelimits = [
+          { ...valid(), simple: { limit: 30, period: 60, burst: 5 } },
+        ];
+      },
+      /unsupported ratelimits\.simple field burst/,
+    ],
+    [
+      'duplicate ratelimits name',
+      (c) => {
+        c.ratelimits = [valid(), { ...valid(), namespace_id: '7410005' }];
+      },
+      /duplicate binding CMS_PURGE_RATE_LIMITER/,
+    ],
+    [
+      'ratelimit name colliding with existing binding',
+      (c) => {
+        c.ratelimits = [{ ...valid(), name: 'TOKEN' }];
+      },
+      /duplicate binding TOKEN/,
+    ],
+  ];
+  for (const [label, mutate, pattern] of cases) {
+    const config = meetLike();
+    mutate(config);
+    assert.throws(() => workerConfigFrom(config), pattern, label);
+  }
+});

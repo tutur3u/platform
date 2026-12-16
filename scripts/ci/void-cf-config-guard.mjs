@@ -23,6 +23,7 @@ const TRANSLATED = new Set([
   'd1_databases',
   'analytics_engine_datasets',
   'images',
+  'ratelimits',
   'durable_objects',
   'migrations',
   'placement',
@@ -122,4 +123,41 @@ export function assertSupportedConfig(config) {
       'head_sampling_rate',
       'invocation_logs',
     ]);
+  if (config.ratelimits !== undefined && config.ratelimits !== null) {
+    assert.ok(Array.isArray(config.ratelimits), 'ratelimits must be an array');
+    for (const entry of config.ratelimits) {
+      assert.ok(
+        entry !== null && typeof entry === 'object' && !Array.isArray(entry),
+        'invalid ratelimits entry'
+      );
+      onlyFields('ratelimits', entry, ['name', 'namespace_id', 'simple']);
+      assert.ok(
+        typeof entry.name === 'string' &&
+          entry.name.length > 0 &&
+          entry.name === entry.name.trim() &&
+          !/^(?:__proto__|constructor|prototype)$/u.test(entry.name),
+        'ratelimits entry requires non-empty name'
+      );
+      assert.ok(
+        typeof entry.namespace_id === 'string' &&
+          /^[0-9]+$/u.test(entry.namespace_id),
+        `${entry.name}: ratelimits namespace_id must be a numeric string`
+      );
+      assert.ok(
+        entry.simple !== null &&
+          typeof entry.simple === 'object' &&
+          !Array.isArray(entry.simple),
+        `${entry.name}: ratelimits simple object required`
+      );
+      onlyFields('ratelimits.simple', entry.simple, ['limit', 'period']);
+      assert.ok(
+        Number.isSafeInteger(entry.simple.limit) && entry.simple.limit > 0,
+        `${entry.name}: ratelimits simple.limit must be a positive integer`
+      );
+      assert.ok(
+        entry.simple.period === 10 || entry.simple.period === 60,
+        `${entry.name}: ratelimits simple.period must be 10 or 60`
+      );
+    }
+  }
 }
