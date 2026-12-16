@@ -120,14 +120,6 @@ function isPublicAuthPath(pathname: string) {
   );
 }
 
-function isPrefetchRequest(request: NextRequest) {
-  return (
-    request.headers.has('next-router-prefetch') ||
-    request.headers.get('purpose') === 'prefetch' ||
-    request.headers.get('sec-purpose')?.includes('prefetch') === true
-  );
-}
-
 function rewriteRequestPathname(request: NextRequest, pathname: string) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
@@ -353,7 +345,6 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     const accessGate = appSession
       ? await runAdminAccessPageGate({
           pathname: bareSectionPath ?? stripLocale(request.nextUrl.pathname),
-          prefetch: isPrefetchRequest(request),
           userId: appSession.sub,
         })
       : null;

@@ -76,23 +76,6 @@ describe('runAdminAccessPageGate', () => {
     );
   });
 
-  it('records nothing for a prefetch', async () => {
-    asRoot();
-    await runAdminAccessPageGate({
-      pathname: '/internal',
-      prefetch: true,
-      userId: 'user-1',
-    });
-    withGrants(grant());
-    mocks.getPermissions.mockResolvedValue(null);
-    await runAdminAccessPageGate({
-      pathname: '/internal/deployments',
-      prefetch: true,
-      userId: 'user-1',
-    });
-    expect(mocks.record).not.toHaveBeenCalled();
-  });
-
   it('lets a grantee open a granted page and records one view', async () => {
     withGrants(grant());
     expect(

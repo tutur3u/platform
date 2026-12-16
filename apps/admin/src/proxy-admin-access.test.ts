@@ -77,7 +77,6 @@ describe('Admin access page gate in the proxy', () => {
 
     expect(mocks.runAdminAccessPageGate).toHaveBeenCalledWith({
       pathname: '/internal/infrastructure',
-      prefetch: false,
       userId: 'user-1',
     });
     expect(response.status).toBe(307);
@@ -108,7 +107,6 @@ describe('Admin access page gate in the proxy', () => {
 
     expect(mocks.runAdminAccessPageGate).toHaveBeenCalledWith({
       pathname: '/internal/deployments',
-      prefetch: false,
       userId: 'user-1',
     });
   });
@@ -120,19 +118,6 @@ describe('Admin access page gate in the proxy', () => {
 
     expect(response.status).toBe(503);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-  });
-
-  it('marks prefetches so they are not recorded as views', async () => {
-    await proxy(
-      new NextRequest('https://infrastructure.tuturuuu.com/internal/costs', {
-        headers: { 'next-router-prefetch': '1' },
-      })
-    );
-    await proxy(legacy('/internal/costs'));
-
-    expect(
-      mocks.runAdminAccessPageGate.mock.calls.map(([arg]) => arg.prefetch)
-    ).toEqual([true, false]);
   });
 
   it('lets an allowed page continue to its own gates', async () => {

@@ -204,6 +204,24 @@ describe('grantee pages', () => {
     });
   });
 
+  it('opens the new-entry page only to changelog grants that can write', () => {
+    const reader = [grant({ role: 'custom', sections: ['changelog'] })];
+    const editor = [
+      grant({ canWrite: true, role: 'staff', sections: ['changelog'] }),
+    ];
+    expect(
+      decideGranteePage('/internal/changelog/new', reader, NOW)
+    ).toMatchObject({ kind: 'redirect', to: '/internal/changelog' });
+    expect(decideGranteePage('/internal/changelog/abc', reader, NOW)).toEqual({
+      kind: 'allow',
+      section: 'changelog',
+    });
+    expect(decideGranteePage('/internal/changelog/new', editor, NOW)).toEqual({
+      kind: 'allow',
+      section: 'changelog',
+    });
+  });
+
   it('has no decision once every grant expired', () => {
     expect(
       decideGranteePage(

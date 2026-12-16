@@ -7,6 +7,7 @@ import {
   type AdminAccessGrant,
   type AdminAccessSectionId,
   adminAccessHomePath,
+  adminAccessPageNeedsWrite,
   adminAccessSectionForPage,
   findAdminAccessGrant,
 } from './sections';
@@ -17,7 +18,8 @@ export type AdminAccessPageDecision =
 
 /**
  * Where a grantee (an account that is not a root administrator but holds
- * active grants) may go. Pages of a readable granted section are allowed;
+ * active grants) may go. Pages of a readable granted section are allowed,
+ * except pages that need write access the grant does not give;
  * every other page, including the overview, redirects to their first section
  * so nothing outside their grants renders.
  */
@@ -35,7 +37,12 @@ export function decideGranteePage(
     wsSlug &&
     resolveWorkspaceId(wsSlug) === ROOT_WORKSPACE_ID &&
     section &&
-    findAdminAccessGrant(grants, section, 'read', now)
+    findAdminAccessGrant(
+      grants,
+      section,
+      adminAccessPageNeedsWrite(pathname, section) ? 'write' : 'read',
+      now
+    )
   ) {
     return { kind: 'allow', section };
   }

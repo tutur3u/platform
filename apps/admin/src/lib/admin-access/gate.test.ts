@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppSessionToken } from '@tuturuuu/auth/app-session';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminAccessGrant } from './sections';
 
 const mocks = vi.hoisted(() => ({
@@ -14,9 +15,6 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 }));
 vi.mock('@tuturuuu/satellite/workspace-access', () => ({
   resolveSatelliteRequestActor: mocks.resolveActor,
-}));
-vi.mock('@tuturuuu/utils/app-coordination-token', () => ({
-  isAppCoordinationToken: (token: string | undefined) => token === 'app-token',
 }));
 vi.mock('./store', () => ({
   loadActiveAdminAccessGrants: mocks.loadGrants,
@@ -156,6 +154,13 @@ describe('authorizeAdminSection', () => {
   });
 });
 
+const SECRET = 'synthetic-admin-access-gate-fixture';
+const appToken = (targetApp: string) =>
+  createAppSessionToken(
+    { expiresInSeconds: 300, targetApp, userId: 'request-user' },
+    { secret: SECRET }
+  ).token;
+
 const apiRequest = (authorization?: string) =>
   new Request('https://tuturuuu.com/admin/api/v1/infrastructure/costs', {
     headers: authorization ? { authorization } : {},
@@ -163,14 +168,16 @@ const apiRequest = (authorization?: string) =>
 
 describe('grant checks on API requests', () => {
   beforeEach(() => {
+    vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', SECRET);
     mocks.resolveActor.mockResolvedValue({ user: { id: 'request-user' } });
     mocks.loadGrants.mockResolvedValue([grant()]);
   });
+  afterEach(() => vi.unstubAllEnvs());
 
   it('resolves the grantee from the request, as the root check does', async () => {
     const result = await authorizeAdminSection({
       mode: 'read',
-      request: apiRequest('Bearer app-token'),
+      request: apiRequest(`Bearer ${appToken('infra')}`),
       root: rootDenied(403),
       section: 'deployments',
     });
@@ -179,19 +186,40 @@ describe('grant checks on API requests', () => {
     expect(mocks.loadGrants).toHaveBeenCalledWith('request-user');
   });
 
-  it.each(['Bearer provider-jwt', 'Bearer ttr_api_key', 'Basic abc'])(
-    'never falls back to a grant for the client credential %s',
-    async (authorization) => {
-      const result = await authorizeAdminSection({
-        mode: 'read',
-        request: apiRequest(authorization),
-        root: rootDenied(403),
-        section: 'deployments',
-      });
-      expect(!result.ok && result.response.status).toBe(403);
-      expect(mocks.loadGrants).not.toHaveBeenCalled();
-    }
-  );
+  it.each([
+    ['a provider JWT', () => 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.c2ln'],
+    ['an API key', () => 'Bearer ttr_api_key'],
+    ['a forged app-session token', () => 'Bearer ttr_app_forged'],
+    ["another app's session", () => `Bearer ${appToken('calendar')}`],
+    ['a non-bearer credential', () => 'Basic abc'],
+  ])('never falls back to a grant for %s', async (_label, header) => {
+    const result = await authorizeAdminSection({
+      mode: 'read',
+      request: apiRequest(header()),
+      root: rootDenied(403),
+      section: 'deployments',
+    });
+    expect(!result.ok && result.response.status).toBe(403);
+    expect(mocks.loadGrants).not.toHaveBeenCalled();
+  });
+
+  it('audits a write outside every granted section without admitting it', async () => {
+    mocks.loadGrants.mockResolvedValue([grant({ sections: ['billing'] })]);
+    const result = await authorizeAdminSection({
+      mode: 'write',
+      request: apiRequest(),
+      root: rootDenied(403),
+      section: 'changelog',
+    });
+    expect(!result.ok && result.response.status).toBe(403);
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'write_denied',
+        grantId: 'grant-1',
+        section: 'changelog',
+      })
+    );
+  });
 });
 
 describe('recordGranteeWriteRefusal', () => {
@@ -212,14 +240,13 @@ describe('recordGranteeWriteRefusal', () => {
     );
   });
 
-  it('records nothing for an account without a matching grant', async () => {
-    mocks.loadGrants.mockResolvedValue([grant({ sections: ['billing'] })]);
+  it('records nothing for an account without grants', async () => {
+    mocks.loadGrants.mockResolvedValue([]);
     await recordGranteeWriteRefusal({
       path: '/x',
       section: 'changelog',
       userId: 'user-1',
     });
-    mocks.loadGrants.mockResolvedValue([]);
     await recordGranteeWriteRefusal({
       path: '/x',
       request: apiRequest(),
@@ -233,7 +260,7 @@ describe('recordGranteeWriteRefusal', () => {
     mocks.loadGrants.mockResolvedValue([grant({ sections: ['billing'] })]);
     await recordGranteeWriteRefusal({
       path: '/api/v1/infrastructure/admin-access',
-      request: apiRequest('Bearer app-token'),
+      request: apiRequest(),
       section: null,
     });
     expect(mocks.record).toHaveBeenCalledWith(

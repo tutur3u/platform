@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   refreshAppSessionForRequest: vi.fn(),
 }));
 
+// The grant lookup needs a database; the access gate has its own suite.
+vi.mock('../lib/admin-access/page-gate', () => ({
+  runAdminAccessPageGate: async () => ({ kind: 'continue' }),
+}));
+
 vi.mock('@tuturuuu/auth/app-session', () => ({
   clearSupabaseAuthCookies: (
     ...args: Parameters<typeof mocks.clearSupabaseAuthCookies>

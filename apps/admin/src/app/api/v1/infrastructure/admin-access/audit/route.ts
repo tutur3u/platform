@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const access = await authorizeAdminSection({
     mode: 'read',
     request,
-    root: () => authorizeAdminAccessManager(request),
+    root: () => authorizeAdminAccessManager(),
     section: 'audit_logs',
   });
   if (!access.ok) return access.response;

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
-import { isAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
+import { verifyAppSessionRequest } from '@tuturuuu/auth/app-session';
 import { NextResponse } from 'next/server';
 import {
   type AdminAccessGrant,
@@ -13,15 +13,18 @@ import {
 import { loadActiveAdminAccessGrants, recordAdminAccessEvent } from './store';
 
 /**
- * Grants are for signed-in browser sessions. The proxy forwards those with an
- * app-session bearer; any other client credential (a provider JWT or API key)
- * never falls back to a grant.
+ * Grants are for signed-in browser sessions. The proxy forwards those with a
+ * signed Admin app-session bearer; any other `Authorization` value (a
+ * provider JWT, an API key, or a token that does not verify) never falls back
+ * to a grant.
  */
 export function carriesClientCredential(request: Request) {
   const authorization = request.headers.get('authorization');
   if (authorization === null) return false;
-  const token = /^Bearer (\S+)$/iu.exec(authorization)?.[1];
-  return !isAppCoordinationToken(token);
+  return !verifyAppSessionRequest(
+    { headers: new Headers({ authorization }) },
+    { targetApp: 'infra' }
+  ).ok;
 }
 
 type RootAuthorization =
@@ -75,17 +78,18 @@ export async function authorizeAdminSection<Root extends RootAuthorization>({
   const grant = findAdminAccessGrant(grants, section, mode);
   if (grant) return { grant, ok: true, userId, via: 'grant' };
 
-  const readGrant =
-    mode === 'write' ? findAdminAccessGrant(grants, section, 'read') : null;
+  if (mode !== 'write' || grants.length === 0) return denial;
+  const readGrant = findAdminAccessGrant(grants, section, 'read');
+  const cited = readGrant ?? grants[0];
+  await recordAdminAccessEvent({
+    action: 'write_denied',
+    actorId: userId,
+    details: { role: cited.role },
+    grantId: cited.id,
+    path: path ?? null,
+    section,
+  });
   if (readGrant) {
-    await recordAdminAccessEvent({
-      action: 'write_denied',
-      actorId: userId,
-      details: { role: readGrant.role },
-      grantId: readGrant.id,
-      path: path ?? null,
-      section,
-    });
     return {
       ok: false,
       response: NextResponse.json(
@@ -98,8 +102,8 @@ export async function authorizeAdminSection<Root extends RootAuthorization>({
 }
 
 /**
- * Records a root-only write refused to an account holding an active grant:
- * one for `section`, or any grant when `section` is null. Actions gated by
+ * Records a root-only write refused to an account holding any active grant,
+ * citing its grant for `section` when it has one. Actions gated by
  * `authorizeAdminSection` record their own refusals.
  */
 export async function recordGranteeWriteRefusal({
@@ -120,9 +124,8 @@ export async function recordGranteeWriteRefusal({
   }
   if (!actorId) return;
   const grants = await loadActiveAdminAccessGrants(actorId);
-  const grant = section
-    ? findAdminAccessGrant(grants, section, 'read')
-    : grants[0];
+  const grant =
+    (section && findAdminAccessGrant(grants, section, 'read')) || grants[0];
   if (!grant) return;
   await recordAdminAccessEvent({
     action: 'write_denied',

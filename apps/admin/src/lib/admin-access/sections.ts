@@ -32,6 +32,8 @@ interface AdminAccessSectionDefinition {
   pages: readonly string[];
   /** Whether a staff or custom grant with write access may change data here. */
   writable: boolean;
+  /** Pages (as in `pages`) that only open for grants allowed to write. */
+  writePages?: readonly string[];
 }
 
 export const ADMIN_ACCESS_SECTIONS: Record<
@@ -41,7 +43,11 @@ export const ADMIN_ACCESS_SECTIONS: Record<
   deployments: { pages: ['/deployments'], writable: false },
   billing: { pages: ['/costs'], writable: false },
   audit_logs: { pages: ['/access'], writable: false },
-  changelog: { pages: ['/changelog', '/changelog/*'], writable: true },
+  changelog: {
+    pages: ['/changelog', '/changelog/*'],
+    writable: true,
+    writePages: ['/changelog/new'],
+  },
 };
 
 export interface AdminAccessPreset {
@@ -153,6 +159,20 @@ export function adminAccessSectionForPage(
       return section;
   }
   return null;
+}
+
+/** Whether a page path such as `/internal/changelog/new` needs write access. */
+export function adminAccessPageNeedsWrite(
+  pathname: string,
+  section: AdminAccessSectionId
+) {
+  const path = normalizePath(pathname);
+  const secondSlash = path.indexOf('/', 1);
+  if (secondSlash < 0) return false;
+  const rest = path.slice(secondSlash);
+  return (ADMIN_ACCESS_SECTIONS[section].writePages ?? []).some((pattern) =>
+    matchesPage(pattern, rest)
+  );
 }
 
 /** The first page a grantee lands on: their first granted section. */

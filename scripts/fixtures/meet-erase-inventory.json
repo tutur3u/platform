@@ -50,6 +50,8 @@
     "apps/database/supabase/migrations/20260930110000_user_group_activity_anchor_extraction.sql": "38db0fbab057f0a3363df2aca4778fd9d8050e5a4e434fe292385e51215a90f1",
     "apps/database/supabase/migrations/20261011002100_tutoring_teacher_hours.sql": "f2a49bb8f8f0399f3c332dbe782d1c99e3c717aef25c8d0cbadcbecce5a7903b",
     "apps/database/supabase/migrations/20261211000300_guard_contacts_manager_account_links.sql": "6b4a96ce210539d783a5a85da6f9ad47597e958c249ba788d6616a108884c8de",
+    "apps/database/supabase/migrations/20261216164500_admin_panel_access_grants.sql": "a770b3d90ae3a9cfff0e5b1463398b05cfd3f798a700d3457ff3d6c4b83c76ab",
+    "packages/internal-api/src/infrastructure/admin-access.ts": "75a7ab44b04e1161bbfdddb1935818d648dc5bf228083cc689ab21a13d8e6588",
     "packages/users-core/src/routes/users/reports/[reportId]/route.ts": "641924a91c0c713a117e981075b736ec12d213f7169ff831a732c78147330e91"
   },
   "publicDocumentPage": {

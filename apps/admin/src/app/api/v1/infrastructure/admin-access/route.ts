@@ -17,9 +17,9 @@ import {
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
-export async function GET(request: Request) {
+export async function GET() {
   await connection();
-  const access = await authorizeAdminAccessManager(request);
+  const access = await authorizeAdminAccessManager();
   if (!access.ok) return access.response;
 
   try {

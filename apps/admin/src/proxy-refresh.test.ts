@@ -6,6 +6,10 @@ import {
   pageAdapterMocks,
 } from '../../../packages/auth/src/proxy/page-adapter-test-fixture';
 
+// The grant lookup needs a database; the access gate has its own suite.
+vi.mock('./lib/admin-access/page-gate', () => ({
+  runAdminAccessPageGate: async () => ({ kind: 'continue' }),
+}));
 vi.mock('next-intl/middleware', () => ({
   default: () => pageAdapterMocks.continuation,
 }));

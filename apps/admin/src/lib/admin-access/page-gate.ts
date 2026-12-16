@@ -37,17 +37,15 @@ export type AdminAccessPageGateResult =
  * Root administrators continue to the existing gates. Grantees are confined to
  * their sections' pages. Accounts with neither continue, and the dashboard
  * layout refuses them. Views by root administrators and grantees are
- * recorded once per request (prefetches excluded), and refused pages are
+ * recorded for every request, prefetches included, and refused pages are
  * recorded as denials. When grants cannot be read for an account that is
  * not a root administrator, the gate fails closed.
  */
 export async function runAdminAccessPageGate({
   pathname,
-  prefetch = false,
   userId,
 }: {
   pathname: string;
-  prefetch?: boolean;
   userId: string;
 }): Promise<AdminAccessPageGateResult> {
   const [lookup, root] = await Promise.all([
@@ -57,14 +55,12 @@ export async function runAdminAccessPageGate({
   const section = adminAccessSectionForPage(pathname);
 
   if (root) {
-    if (!prefetch) {
-      await recordAdminAccessEvent({
-        action: 'page_view',
-        actorId: userId,
-        path: pathname,
-        section,
-      });
-    }
+    await recordAdminAccessEvent({
+      action: 'page_view',
+      actorId: userId,
+      path: pathname,
+      section,
+    });
     return { kind: 'continue' };
   }
   if (!lookup.ok) return { kind: 'unavailable' };
@@ -73,16 +69,14 @@ export async function runAdminAccessPageGate({
   if (!decision) return { kind: 'continue' };
 
   if (decision.kind === 'allow') {
-    if (!prefetch) {
-      await recordAdminAccessEvent({
-        action: 'page_view',
-        actorId: userId,
-        grantId: findAdminAccessGrant(lookup.grants, decision.section, 'read')
-          ?.id,
-        path: pathname,
-        section: decision.section,
-      });
-    }
+    await recordAdminAccessEvent({
+      action: 'page_view',
+      actorId: userId,
+      grantId: findAdminAccessGrant(lookup.grants, decision.section, 'read')
+        ?.id,
+      path: pathname,
+      section: decision.section,
+    });
     return { kind: 'continue' };
   }
 

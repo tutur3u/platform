@@ -33,11 +33,8 @@ describe('authorizeAdminAccessChange', () => {
   it('requires a root MEMBER with admin', async () => {
     mocks.authorize.mockResolvedValue({ ok: true });
     expect(await authorizeAdminAccessChange(request())).toEqual({ ok: true });
-    expect(mocks.authorize).toHaveBeenCalledWith(
-      'admin',
-      true,
-      expect.any(Request)
-    );
+    // The Admin session decides, never a client Authorization header.
+    expect(mocks.authorize).toHaveBeenCalledWith('admin', true);
     expect(mocks.recordRefusal).not.toHaveBeenCalled();
   });
 

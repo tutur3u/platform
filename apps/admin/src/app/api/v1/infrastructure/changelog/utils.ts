@@ -155,7 +155,8 @@ export async function changelogRootOnlyDenial(
     response &&
     !result.authorized &&
     result.denial === 'forbidden' &&
-    result.user
+    result.user &&
+    !carriesClientCredential(request)
   ) {
     await recordGranteeWriteRefusal({
       path: new URL(request.url).pathname,

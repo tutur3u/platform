@@ -7,19 +7,16 @@ import { recordGranteeWriteRefusal } from './gate';
 
 /**
  * Who may grant and revoke Admin access: root workspace members with the
- * `admin` permission. Grantees never qualify, whatever their sections.
+ * `admin` permission, signed in through the Admin session. Grantees never
+ * qualify, whatever their sections.
  */
-export function authorizeAdminAccessManager(request?: Request) {
-  return authorizeInfrastructureAdminRequest(
-    'admin' as PermissionId,
-    true,
-    request
-  );
+export function authorizeAdminAccessManager() {
+  return authorizeInfrastructureAdminRequest('admin' as PermissionId, true);
 }
 
 /** `authorizeAdminAccessManager` for grant and revoke, auditing a grantee's refusal. */
 export async function authorizeAdminAccessChange(request: Request) {
-  const access = await authorizeAdminAccessManager(request);
+  const access = await authorizeAdminAccessManager();
   if (!access.ok && access.response.status === 403) {
     await recordGranteeWriteRefusal({
       path: new URL(request.url).pathname,
