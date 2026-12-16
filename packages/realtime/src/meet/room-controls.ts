@@ -48,6 +48,19 @@ import { denied, outcome } from './room-outcome';
 import { applyTranscription } from './transcription';
 
 /**
+ * Room settings that share the workspace's data or open the room to people
+ * without an account. Only the host and co-hosts from the workspace change
+ * them; a co-host from outside the workspace does not.
+ */
+const MEET_WORKSPACE_DATA_SETTING_KEYS: readonly string[] = [
+  'shareRecordings',
+  'allowParticipantRecording',
+  'publicLinkPreview',
+  'allowAnonymousGuests',
+  'saveChat',
+];
+
+/**
  * Room settings the activity lead (the host and the co-hosts) may write:
  * who may open the room's tools, whether Follow & Summon move people at once,
  * the activity that opens for everyone who joins, and whether people may open
@@ -247,6 +260,10 @@ export function applyRoomControl(
     message.type !== 'room.title.update' &&
     !!state.presence[token.userId] &&
     canMeetRealtimeLeadActivities(token);
+  const outsideWorkspaceDataChange =
+    token.role !== 'host' &&
+    (!!token.guest || token.admission === 'lobby') &&
+    activityKeys.some((key) => MEET_WORKSPACE_DATA_SETTING_KEYS.includes(key));
   const targets =
     message.type === 'room.mediaOverride' || message.type === 'admission.forget'
       ? [message.userId]
@@ -261,6 +278,7 @@ export function applyRoomControl(
       !coHostControl &&
       !renamesAsCoHost &&
       !setsAssistantLanguage) ||
+    outsideWorkspaceDataChange ||
     targets.some((target) => targetsHostFromCoHost(state, token, target))
   )
     return denied(

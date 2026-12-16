@@ -130,7 +130,17 @@ describe('persistent room controls', () => {
       },
       cohost
     );
-    expect(mixed.state.settings?.saveChat).toBe(true);
+    // This co-host signed in from outside the workspace, so a patch that
+    // turns on chat saving is refused whole.
+    expect(
+      mixed.reply.some(
+        (entry) =>
+          (entry as { type?: string; error?: string }).error ===
+          'permission_denied'
+      )
+    ).toBe(true);
+    expect(mixed.state.settings?.saveChat).toBeUndefined();
+    expect(mixed.state.settings?.advancedTools).toBeUndefined();
   });
   it('remembers an admitted identity across leaving and permits host revocation', () => {
     const state = admitted();

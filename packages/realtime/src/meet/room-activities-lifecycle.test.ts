@@ -265,7 +265,7 @@ describe('live activity lifecycle', () => {
   it(`caps the room at ${MEET_LIVE_ACTIVITY_LIMIT} live activities`, () => {
     let state = room(host, alice);
     for (let n = 0; n < MEET_LIVE_ACTIVITY_LIMIT; n++) {
-      const result = send(state, host, start(`tool:tool-${n}`), at(n * 200));
+      const result = send(state, host, start(`tool:tool-${n}`), at(n * 1000));
       expect(errors(result)).toEqual([]);
       state = result.state;
     }
@@ -372,5 +372,17 @@ describe('older clients', () => {
     expect(opened.state.presence[guest.userId]?.activeActivityId).toBe(
       'tool:polls'
     );
+  });
+});
+
+describe('starting again right after a close', () => {
+  it('waits out the invite pace, since a start summons the room', () => {
+    const started = send(room(host, alice, bob), host, start('tool:polls'));
+    const closed = send(started.state, host, close('tool:polls'), at(300));
+    expect(errors(closed)).toEqual([]);
+    const restarted = send(closed.state, host, start('tool:polls'), at(600));
+    expect(errors(restarted)).toEqual(['activity_invite_rate_limited']);
+    const later = send(closed.state, host, start('tool:polls'), at(1000));
+    expect(errors(later)).toEqual([]);
   });
 });

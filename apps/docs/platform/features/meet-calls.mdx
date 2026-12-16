@@ -347,6 +347,17 @@ root invokes its preload and redirects to the monorepo test suite instead.
   and every other room setting, Q&A moderation, live activities and their
   start grants. Three things stay with the host: appointing or removing
   co-hosts, ending the call for everyone (`room.end`), and acting on the host.
+  During an event, admitting everyone waiting also stays with the host; a
+  co-host admits event guests one at a time. A co-host removes only someone
+  the room knows (seated, waiting or on the approved list); an unknown id is
+  refused with `participant_not_found` and blocks no one.
+- Co-hosts from outside the workspace: they keep the controls above except
+  the settings that share workspace data or open the room to people without
+  an account (`shareRecordings`, `allowParticipantRecording`,
+  `publicLinkPreview`, `allowAnonymousGuests`, `saveChat`), which stay with
+  the host and workspace co-hosts. Their lobby and approved lists carry room
+  aliases instead of account ids, and leave out avatar URLs that name an
+  account, like the presence and Q&A views.
   Muting, removing, overriding media for or forgetting the admission of the
   host, or of any device on the host's account or the room owner's account,
   is refused (`targetsHostFromCoHost`, which reads the target from presence,
@@ -3685,6 +3696,8 @@ Summon and the join behavior stay as described above.
   follow the Workspace picker's Docs 503 copy: one short reason, no action.
   Parley rooms never show the hosts-only line. Coverage:
   `activities-menu-held.test.tsx`.
+- **Pacing.** Starting summons the room, so one person's starts and invites
+  share one pace of one per second (`activity_invite_rate_limited`).
 - **Start grant.** Hosts and co-hosts see a settings button on each card that
   opens the activity's grant: **All**, then signed-in participants one by
   one with square checkboxes (a search box appears for longer lists). Guests,

@@ -300,6 +300,9 @@ export function applyLiveRoomActivity(
 
   if (message.type === 'activity.live.start') {
     if (current) return denied(state, 'activity_live_exists', requestId);
+    // Starting summons the room, so it keeps the invite pace too.
+    if (tooSoon(pace?.invite, time, MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS))
+      return denied(state, 'activity_invite_rate_limited', requestId);
     if (live.length >= MEET_LIVE_ACTIVITY_LIMIT)
       return denied(state, 'activity_live_full', requestId);
     const entry: MeetLiveRoomActivity = {

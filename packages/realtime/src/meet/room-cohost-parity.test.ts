@@ -389,3 +389,107 @@ describe('a guest token that claims the host role is not the host', () => {
         expect(result.direct).toEqual([]);
       });
 });
+
+describe('admitting everyone during an event', () => {
+  // An event the host started an hour before it ends.
+  const eventRoom = async () => {
+    const state = await room();
+    return {
+      ...state,
+      settings: {
+        shareNotes: false,
+        ...state.settings,
+        eventModeExpiresAt: Date.parse(now) + 60 * 60 * 1000,
+      },
+    };
+  };
+
+  for (const [name, coHost] of Object.entries(coHosts)) {
+    it(`stays with the host, not the ${name}`, async () => {
+      const state = await eventRoom();
+      const event = state.settings?.eventModeExpiresAt;
+      expect(event).toBeDefined();
+      const bulk = await frame(state, coHost, {
+        type: 'admission.decideAll',
+        admit: true,
+        confirmedEventExpiresAt: event,
+        requestId: 'admit-all',
+      });
+      expect(errorOf(bulk)).toBe('permission_denied');
+      expect(bulk.state.waiting[lobbyMember.userId]).toBeDefined();
+      // One person at a time still works.
+      const one = await frame(state, coHost, admit);
+      expect(errorOf(one)).toBeUndefined();
+    });
+  }
+
+  it('lets the host admit everyone after confirming the event', async () => {
+    const state = await eventRoom();
+    const bulk = await frame(state, host, {
+      type: 'admission.decideAll',
+      admit: true,
+      confirmedEventExpiresAt: state.settings?.eventModeExpiresAt,
+      requestId: 'admit-all',
+    });
+    expect(errorOf(bulk)).toBeUndefined();
+  });
+});
+
+describe('settings that share workspace data', () => {
+  // The same appointed co-host, signed in from outside the workspace.
+  const outsideCohost = { ...cohost, admission: 'lobby' as const };
+  const dataSettings = [
+    { shareRecordings: true },
+    { allowParticipantRecording: true },
+    { publicLinkPreview: true },
+    { allowAnonymousGuests: true },
+    { saveChat: true },
+  ];
+
+  for (const settings of dataSettings) {
+    const [key] = Object.keys(settings);
+    it(`keeps ${key} from a co-host outside the workspace`, async () => {
+      const state = await room();
+      const result = await frame(state, outsideCohost, settingsFrame(settings));
+      expect(errorOf(result)).toBe('permission_denied');
+    });
+
+    it(`lets a workspace co-host change ${key}`, async () => {
+      const state = await room();
+      const result = await frame(state, cohost, settingsFrame(settings));
+      expect(errorOf(result)).toBeUndefined();
+    });
+  }
+
+  it('still lets a co-host outside the workspace lock mics', async () => {
+    const state = await room();
+    const result = await frame(
+      state,
+      outsideCohost,
+      settingsFrame({ micsLocked: true })
+    );
+    expect(errorOf(result)).toBeUndefined();
+  });
+});
+
+describe('removing someone the room has not seen', () => {
+  const unknown = '99999999-9999-4999-8999-999999999999';
+
+  it('is refused to a co-host and blocks nothing', async () => {
+    const state = await room();
+    const result = await frame(state, cohost, remove(unknown));
+    expect(errorOf(result)).toBe('participant_not_found');
+    expect(result.state).toBe(state);
+  });
+
+  it('still lets a co-host remove someone waiting in the lobby', async () => {
+    const result = await frame(await room(), cohost, remove(lobbyMember.userId));
+    expect(errorOf(result)).toBeUndefined();
+    expect(result.state.waiting[lobbyMember.userId]).toBeUndefined();
+  });
+
+  it('stays the host’s to do', async () => {
+    const result = await frame(await room(), host, remove(unknown));
+    expect(errorOf(result)).toBeUndefined();
+  });
+});

@@ -41,6 +41,7 @@ import type { RoomAttachment } from './room-service';
 import type { RoomUsage } from './room-usage';
 import type { TranscriptionRoomState } from './transcription';
 import {
+  frameNamesAccount,
   isMeetViewerScopedFrame,
   type MeetAccountAlias,
   meetFrameForViewer,
@@ -401,22 +402,6 @@ export { applyMeetRoomCommand } from './room-commands';
 
 export function remoteMeetTracks(state: MeetRoomSnapshot, userId: string) {
   return Object.values(state.tracks).filter((track) => track.userId !== userId);
-}
-
-function frameNamesAccount(
-  message: MeetRealtimeServerMessage,
-  accountId: string
-) {
-  if (message.type === 'presence')
-    return message.presence.some((p) => p.accountId === accountId);
-  if (message.type === 'presence.delta')
-    return message.upserted.some((p) => p.accountId === accountId);
-  if (message.type === 'assistant.live') return message.ownerId === accountId;
-  if (message.type === 'qa.host')
-    return message.snapshot.questions.some((q) =>
-      q.upvotes.includes(accountId)
-    );
-  return message.type === 'chat.message' && message.accountId === accountId;
 }
 
 export type MeetRoomSocketAttachment = {

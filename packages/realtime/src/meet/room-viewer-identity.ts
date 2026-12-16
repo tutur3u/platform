@@ -72,9 +72,9 @@ function actorKeyFor(
 
 /**
  * The frame one viewer receives. Members get the frame unchanged. For anyone
- * else, every presence, chat, Mira Live owner and Q&A upvoter account id other
- * than their own is replaced by the room alias, or omitted when no alias is
- * available,
+ * else, every presence, chat, Mira Live owner, Q&A upvoter, lobby and
+ * approved-list account id other than their own is replaced by the room
+ * alias, or omitted when no alias is available,
  * and their uploaded avatar URLs are left out. Server state keeps the real ids;
  * only the wire copy changes.
  */
@@ -125,6 +125,28 @@ export function meetFrameForViewer(
           })),
         },
       };
+    // Co-hosts from outside the workspace admit from the lobby too. Waiting
+    // entries keep their room user id; the account id is aliased.
+    case 'admission.pending':
+      return {
+        ...message,
+        participants: message.participants.map((p) =>
+          withAccount(withAvatar(p, viewer), 'accountId', viewer, alias)
+        ),
+      };
+    // Approved entries are keyed by account id, so each one carries its
+    // room alias in place of the id, and one without an alias is left out.
+    case 'admission.approved':
+      return {
+        ...message,
+        participants: message.participants.flatMap((p) => {
+          const userId = actorKeyFor(p.userId, viewer, alias);
+          if (!userId) return [];
+          const shown = withAvatar({ ...p, accountId: p.userId }, viewer);
+          const { accountId: _account, ...rest } = shown;
+          return [{ ...rest, userId }];
+        }),
+      };
     default:
       return message;
   }
@@ -136,4 +158,27 @@ export const isMeetViewerScopedFrame = (message: { type: string }) =>
   message.type === 'presence.delta' ||
   message.type === 'chat.message' ||
   message.type === 'assistant.live' ||
-  message.type === 'qa.host';
+  message.type === 'qa.host' ||
+  message.type === 'admission.pending' ||
+  message.type === 'admission.approved';
+
+/** Whether a viewer-scoped frame names this account, so its wire copy keeps it. */
+export function frameNamesAccount(
+  message: MeetRealtimeServerMessage,
+  accountId: string
+) {
+  if (message.type === 'presence')
+    return message.presence.some((p) => p.accountId === accountId);
+  if (message.type === 'presence.delta')
+    return message.upserted.some((p) => p.accountId === accountId);
+  if (message.type === 'assistant.live') return message.ownerId === accountId;
+  if (message.type === 'qa.host')
+    return message.snapshot.questions.some((q) =>
+      q.upvotes.includes(accountId)
+    );
+  if (message.type === 'admission.pending')
+    return message.participants.some((p) => p.accountId === accountId);
+  if (message.type === 'admission.approved')
+    return message.participants.some((p) => p.userId === accountId);
+  return message.type === 'chat.message' && message.accountId === accountId;
+}

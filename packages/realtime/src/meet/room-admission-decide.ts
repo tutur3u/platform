@@ -274,11 +274,14 @@ export function decideRoomAdmission(
     state.settings?.eventModeExpiresAt,
     Date.parse(now)
   );
+  // During an event only the host admits everyone waiting, and only after
+  // confirming that event; co-hosts admit one person at a time.
   if (
     (event &&
       message.type === 'admission.decideAll' &&
       message.admit &&
-      message.confirmedEventExpiresAt !== event) ||
+      (token.role !== 'host' ||
+        message.confirmedEventExpiresAt !== event)) ||
     !canMeetRealtimeManageParticipants(token) ||
     (message.type === 'admission.decideAll' && !state.presence[token.userId])
   )

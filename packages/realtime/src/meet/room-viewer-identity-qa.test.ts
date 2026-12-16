@@ -308,3 +308,72 @@ describe('socket delivery of the full Q&A view', () => {
     }
   });
 });
+
+describe('the lobby and approved lists for outside co-hosts', () => {
+  const avatar = (id: string) => `https://cdn.example/avatars/${id}.png`;
+  const pending: MeetRealtimeServerMessage = {
+    type: 'admission.pending',
+    participants: [
+      {
+        userId: '40000000-0000-4000-8000-000000000001',
+        accountId: account.otherOutside,
+        displayName: 'Waiting person',
+        avatarUrl: avatar(account.otherOutside),
+        requestedAt: '2026-12-16T00:00:00.000Z',
+      },
+    ],
+  };
+  const approved: MeetRealtimeServerMessage = {
+    type: 'admission.approved',
+    participants: [
+      {
+        userId: account.member,
+        displayName: 'Member',
+        avatarUrl: avatar(account.member),
+      },
+      { userId: account.outsideCohost, displayName: 'Me' },
+    ],
+  };
+
+  it('are projected per viewer', () => {
+    expect(isMeetViewerScopedFrame(pending)).toBe(true);
+    expect(isMeetViewerScopedFrame(approved)).toBe(true);
+  });
+
+  it('reach a member co-host unchanged', () => {
+    expect(meetFrameForViewer(pending, memberCohost, alias)).toBe(pending);
+    expect(meetFrameForViewer(approved, memberCohost, alias)).toBe(approved);
+  });
+
+  it('carry room aliases and no account avatars for an outside co-host', () => {
+    for (const frame of [pending, approved]) {
+      const wire = JSON.stringify(
+        meetFrameForViewer(frame, outsideCohost, alias)
+      );
+      expect(realIds(wire, account.outsideCohost)).toEqual([]);
+    }
+    const viewed = meetFrameForViewer(approved, outsideCohost, alias);
+    if (viewed.type !== 'admission.approved')
+      throw new Error('expected admission.approved');
+    expect(viewed.participants.map((p) => p.userId)).toEqual([
+      meetRoomAccountAlias(SECRET, ROOM, account.member),
+      account.outsideCohost,
+    ]);
+    const lobby = meetFrameForViewer(pending, outsideCohost, alias);
+    if (lobby.type !== 'admission.pending')
+      throw new Error('expected admission.pending');
+    expect(lobby.participants[0]!.userId).toBe(
+      '40000000-0000-4000-8000-000000000001'
+    );
+  });
+
+  it('leave out approved entries without an alias', () => {
+    const none = createMeetRoomAccountAlias(() => undefined);
+    const viewed = meetFrameForViewer(approved, outsideCohost, none);
+    if (viewed.type !== 'admission.approved')
+      throw new Error('expected admission.approved');
+    expect(viewed.participants.map((p) => p.userId)).toEqual([
+      account.outsideCohost,
+    ]);
+  });
+});

@@ -503,6 +503,15 @@ function dispatchMeetRoomCommand(
       if (message.userId === userId) {
         return denied(state, 'cannot_remove_self', message.requestId);
       }
+      // A co-host removes someone the room knows: seated, waiting or on the
+      // approved list. Only the host blocks an id the room has never seen.
+      if (
+        token.role !== 'host' &&
+        !state.presence[message.userId] &&
+        !state.waiting[message.userId] &&
+        !state.approved?.[message.userId]
+      )
+        return denied(state, 'participant_not_found', message.requestId);
 
       const approved = { ...state.approved };
       delete approved[message.userId];
