@@ -10,6 +10,7 @@ const ROADMAP = 'tuturuuu-roadmap';
 const DAY_PLAN_URL = 'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan';
 const STORE = 'https://store.tuturuuu.com';
 const SUPABASE = 'https://nzamlzqfdwaaxdefwraj.supabase.co';
+const WEB = 'https://tuturuuu.com';
 
 const tasks = (overrides = {}) => ({
   name: 'ROADMAP_TASKS',
@@ -95,6 +96,9 @@ test('the allowance lists exactly the reviewed bindings', () => {
         entrypoint: 'AbuseGuardEntrypoint',
       },
       ABUSE_GUARD_FAMILIES: { type: 'plain_text', text: 'proxy' },
+    },
+    'tuturuuu-workspace': {
+      INTERNAL_WEB_API_ORIGIN: { type: 'plain_text', text: WEB },
     },
   });
   assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS));
@@ -290,5 +294,29 @@ test('Storefront admits only its two public URLs, exactly', () => {
     assert.equal(
       allowedNewBinding(worker, text('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)),
       false
+    );
+});
+
+test('Workspace admits only its plain-text canonical Web origin, exactly', () => {
+  const WORKSPACE = 'tuturuuu-workspace';
+  const text = (name, value) => ({ name, type: 'plain_text', text: value });
+  assert.equal(
+    allowedNewBinding(WORKSPACE, text('INTERNAL_WEB_API_ORIGIN', WEB)),
+    true
+  );
+  for (const binding of [
+    text('INTERNAL_WEB_API_ORIGIN', 'https://tuturuuu.com/'),
+    text('INTERNAL_WEB_API_ORIGIN', 'https://evil.example'),
+    text('INTERNAL_WEB_API_ORIGIN', 'http://tuturuuu.com'),
+    { name: 'INTERNAL_WEB_API_ORIGIN', type: 'secret_text' },
+    text('NEXT_PUBLIC_APP_URL', 'https://workspace.tuturuuu.com'),
+    text('TUTURUUU_NOINDEX', '1'),
+  ])
+    assert.equal(allowedNewBinding(WORKSPACE, binding), false, binding.name);
+  for (const worker of ['tuturuuu-storefront', 'tuturuuu-web', 'workspace'])
+    assert.equal(
+      allowedNewBinding(worker, text('INTERNAL_WEB_API_ORIGIN', WEB)),
+      false,
+      worker
     );
 });
