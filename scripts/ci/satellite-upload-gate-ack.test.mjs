@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 
 import {
   acknowledgeGatedScriptApiWrite,
@@ -29,6 +29,11 @@ const v19 = '4e035215-d6c5-441d-9a9f-4fc026221034';
 const sha = '1'.repeat(40);
 const digest = '2'.repeat(64);
 const cfUserAgent = expectedCfUserAgent();
+// Step summaries for the acknowledgements these tests expect.
+const summaryDir = mkdtempSync(join(tmpdir(), 'gate-ack-summaries-'));
+after(() => rmSync(summaryDir, { recursive: true, force: true }));
+let summaries = 0;
+const summaryFile = () => join(summaryDir, `summary-${(summaries += 1)}.md`);
 
 function state({
   worker = finance,
@@ -133,7 +138,7 @@ async function inspect(fixture, options = {}) {
     worker: fixture.worker,
     read,
     log: (line) => lines.push(line),
-    summaryPath: undefined,
+    summaryPath: summaryFile(),
     ...options,
   });
   return { payload, outcome, lines, reads };
@@ -162,7 +167,7 @@ test('acknowledges the exact Finance state by deleting only the flag, once, with
   assert.equal(Object.hasOwn(script, 'last_deployed_from'), false);
   delete before.result.default_environment.script.last_deployed_from;
   assert.deepEqual(after, before, 'no other field changes');
-  const line = `acknowledged reviewed script-API write ${v21} (#21) @ ${modifiedOn} on ${finance}`;
+  const line = `removed last_deployed_from=api from the services response for ${finance}: newest version ${v21} (#21) is an undeployed api-source version_upload created at ${modifiedOn}`;
   assert.deepEqual(lines, [`Satellite upload gate ${line}`]);
   assert.equal(readFileSync(summaryPath, 'utf8'), `${line}\n`);
   const scriptPath = `/client/v4/accounts/${account}/workers/scripts/${finance}`;
@@ -221,8 +226,44 @@ test('an unparseable services payload throws so the gate refuses it', async () =
 
 test('a second rewrite in the same gate run is refused', async () => {
   const result = await inspect(state(), { allowRewrite: false });
-  unchanged(result, 'already acknowledged in this run');
+  unchanged(result, 'already acknowledged or in progress in this run');
   assert.deepEqual(result.reads, []);
+});
+
+test('without a step summary for the audit, the flag stays and nothing is read', async () => {
+  for (const summaryPath of [undefined, '']) {
+    const result = await inspect(state(), { summaryPath });
+    unchanged(result, 'no step summary for the audit');
+    assert.deepEqual(result.reads, []);
+  }
+});
+
+// Move the whole Finance state to `at`, with every deployment older.
+function at(createdOn) {
+  const s = state();
+  s.service.modified_on = createdOn;
+  s.service.default_environment.modified_on = createdOn;
+  s.service.default_environment.script.modified_on = createdOn;
+  s.workerVersions[v21].created_on = createdOn;
+  s.deployments[0].created_on = '2026-11-01T00:00:00.000000Z';
+  s.deployments[1].created_on = '2026-10-31T00:00:00.000000Z';
+  return s;
+}
+
+test('the acknowledgement window: 2026-11-30T00:00:00Z inclusive to 2026-12-17T00:00:00Z exclusive', async () => {
+  for (const [createdOn, accepted] of [
+    ['2026-11-29T23:59:59.999999Z', false],
+    ['2026-11-30T00:00:00.000000Z', true],
+    ['2026-11-30T00:00:00.001000Z', true],
+    ['2026-12-16T23:59:59.999000Z', true],
+    ['2026-12-17T00:00:00.000000Z', false],
+    ['2026-12-17T00:00:00.001000Z', false],
+    ['2027-01-15T00:00:00.000000Z', false],
+  ]) {
+    const result = await inspect(at(createdOn));
+    if (accepted) assert.equal(result.outcome.acknowledged, true, createdOn);
+    else unchanged(result, 'version history');
+  }
 });
 
 test('an unwritable step summary stops the rewrite', async () => {
@@ -371,6 +412,19 @@ const historyCases = [
   ],
   ['no deployment at all', (s) => (s.deployments = [])],
   [
+    'a newer deployment listed after the first',
+    (s) =>
+      s.deployments.push({
+        id: 'eeeeeeee-0000-4000-8000-000000000000',
+        created_on: '2026-12-16T05:06:15.000000Z',
+        versions: [{ version_id: v20, percentage: 100 }],
+      }),
+  ],
+  [
+    'an older deployment time is not a timestamp',
+    (s) => (s.deployments[1].created_on = 'yesterday'),
+  ],
+  [
     'the active deployment is newer',
     (s) => (s.deployments[0].created_on = '2026-12-16T05:06:15.000000Z'),
   ],
@@ -489,6 +543,8 @@ async function throughGate(fixture, routes) {
   const upstream = [];
   const servicePath = `/client/v4/accounts/${account}/workers/services/${fixture.worker}`;
   const bodies = [];
+  const previous = process.env.GITHUB_STEP_SUMMARY;
+  process.env.GITHUB_STEP_SUMMARY = fixture.noSummary ? '' : summaryFile();
   const statuses = await gatedSatelliteUpload({
     account,
     worker: fixture.worker,
@@ -526,6 +582,8 @@ async function throughGate(fixture, routes) {
       return statuses;
     },
   });
+  if (previous === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+  else process.env.GITHUB_STEP_SUMMARY = previous;
   return { statuses, upstream, bodies, reads };
 }
 
@@ -602,4 +660,17 @@ test('the gate acknowledges a non-Finance serving Worker in its publisher shape'
     ),
     false
   );
+});
+
+test('the gate passes the flag through when the run has no step summary', async () => {
+  const fixture = state();
+  fixture.noSummary = true;
+  const services = `/accounts/${account}/workers/services/${finance}`;
+  const { statuses, bodies, reads } = await throughGate(fixture, [services]);
+  assert.deepEqual(statuses, [200]);
+  assert.equal(
+    bodies[0],
+    JSON.stringify({ success: true, result: fixture.service })
+  );
+  assert.deepEqual(reads, []);
 });

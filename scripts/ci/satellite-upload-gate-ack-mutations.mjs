@@ -53,7 +53,7 @@ function conjunctsOf(source, name) {
 
 const inventory = {
   isFlaggedService: 5,
-  isAcknowledgeableVersion: 17,
+  isAcknowledgeableVersion: 19,
   isPublisherMessage: 3,
 };
 const mutants = [];
@@ -80,13 +80,38 @@ ack(
 );
 ack(
   'a second rewrite allowed',
-  "if (!allowRewrite) outcome = { reason: 'already acknowledged in this run' };\n  else if",
+  "if (!allowRewrite)\n    outcome = { reason: 'already acknowledged or in progress in this run' };\n  else if",
   'if'
 );
 ack(
   'step summary audit dropped',
-  'if (summaryPath) appendFileSync(summaryPath, `${line}\\n`);',
+  'appendFileSync(summaryPath, `${line}\\n`);',
   ''
+);
+ack(
+  'rewrite without a step summary',
+  "else if (!summaryPath) outcome = { reason: 'no step summary for the audit' };\n  ",
+  ''
+);
+ack(
+  'window start bound moved one step',
+  'createdAt >= ACK_WINDOW_START',
+  'createdAt > ACK_WINDOW_START'
+);
+ack(
+  'window end bound moved one step',
+  'createdAt < ACK_WINDOW_END',
+  'createdAt <= ACK_WINDOW_END'
+);
+ack(
+  'window start removed',
+  "const ACK_WINDOW_START = Date.parse('2026-11-30T00:00:00Z');",
+  'const ACK_WINDOW_START = -Infinity;'
+);
+ack(
+  'window end removed',
+  "const ACK_WINDOW_END = Date.parse('2026-12-17T00:00:00Z');",
+  'const ACK_WINDOW_END = Infinity;'
 );
 ack(
   'history read for an unflagged service',

@@ -25,6 +25,13 @@ const ARTIFACT_DIGEST = /^[0-9a-f]{64}$/u;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/u;
 const VERSION_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+// The acknowledgement covers only gated uploads made before the gate
+// forwarded cf's User-Agent. From the gate's introduction (4adaaea4, 30
+// November 2026) until just after that fix lands, a gated upload could be
+// recorded as a script-API write; afterwards our own uploads are recorded as
+// cf's, so a later "api" upload is someone else's and is never acknowledged.
+const ACK_WINDOW_START = Date.parse('2026-11-30T00:00:00Z');
+const ACK_WINDOW_END = Date.parse('2026-12-17T00:00:00Z');
 const PUBLISHER_ANNOTATIONS = new Set([
   'workers/message',
   'workers/tag',
@@ -70,8 +77,8 @@ export function isFlaggedService(service, worker) {
 /**
  * The newest version is one of our publishers' own uploads, it is the
  * Worker's last script change (`created_on` equals the services
- * `modified_on`), no deployment has ever named it, and it was made after the
- * active deployment.
+ * `modified_on`) inside the acknowledgement window, no deployment has ever
+ * named it, and every deployment is older than it.
  */
 export function isAcknowledgeableVersion({
   worker,
@@ -82,7 +89,7 @@ export function isAcknowledgeableVersion({
   deployments,
 }) {
   const annotations = detail?.annotations;
-  const active = Array.isArray(deployments) ? deployments[0] : undefined;
+  const createdAt = Date.parse(modifiedOn);
   return (
     VERSION_ID.test(canonicalDeploymentId(newest?.id)) &&
     Number.isSafeInteger(newest.number) &&
@@ -109,8 +116,15 @@ export function isAcknowledgeableVersion({
               canonicalDeploymentId(newest.id)
         )
     ) &&
-    TIMESTAMP.test(active?.created_on) &&
-    Date.parse(active.created_on) < Date.parse(modifiedOn)
+    deployments.length > 0 &&
+    // Every deployment, so the active one is older whatever the list order.
+    deployments.every(
+      (deployment) =>
+        TIMESTAMP.test(deployment?.created_on) &&
+        Date.parse(deployment.created_on) < createdAt
+    ) &&
+    createdAt >= ACK_WINDOW_START &&
+    createdAt < ACK_WINDOW_END
   );
 }
 
@@ -171,7 +185,9 @@ export async function acknowledgeGatedScriptApiWrite({
   if (service?.default_environment?.script?.last_deployed_from !== 'api')
     return { payload, acknowledged: false };
   let outcome;
-  if (!allowRewrite) outcome = { reason: 'already acknowledged in this run' };
+  if (!allowRewrite)
+    outcome = { reason: 'already acknowledged or in progress in this run' };
+  else if (!summaryPath) outcome = { reason: 'no step summary for the audit' };
   else if (!isFlaggedService(service, worker)) outcome = { reason: 'service' };
   else {
     try {
@@ -191,9 +207,9 @@ export async function acknowledgeGatedScriptApiWrite({
     );
     return { payload, acknowledged: false };
   }
-  const line = `acknowledged reviewed script-API write ${outcome.versionId} (#${outcome.number}) @ ${service.modified_on} on ${worker}`;
+  const line = `removed last_deployed_from=api from the services response for ${worker}: newest version ${outcome.versionId} (#${outcome.number}) is an undeployed api-source version_upload created at ${service.modified_on}`;
   // The step summary is part of the audit trail: without it, no rewrite.
-  if (summaryPath) appendFileSync(summaryPath, `${line}\n`);
+  appendFileSync(summaryPath, `${line}\n`);
   log(`Satellite upload gate ${line}`);
   delete service.default_environment.script.last_deployed_from;
   return { payload: Buffer.from(JSON.stringify(parsed)), acknowledged: true };
