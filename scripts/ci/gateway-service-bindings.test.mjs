@@ -260,3 +260,40 @@ test('a near-miss Worker beside the admitted Wiki stays refused', () => {
     /MOUNT_WIKIX.*tuturuuu-wikix.*not in the production publication target set/u
   );
 });
+
+test('a target without a fleet entry, an inactive one, or a held one stays refused', () => {
+  const names = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
+  const registry = {
+    targets: new Map(
+      names.map((app) => [`tuturuuu-${app}`, { app, fleetApp: app }])
+    ),
+    fleet: {
+      bravo: { class: 'inactive', reason: 'retired' },
+      charlie: { class: 'held' },
+      delta: { class: 'auto' },
+      echo: { class: 'auto' },
+    },
+    exclusions: {},
+    policy: { delta: { state: 'held' }, echo: { state: 'enabled' } },
+  };
+  const problems = gatewayServiceBindingProblems(
+    {
+      vars: {
+        GATEWAY_MOUNTED_PATHS: names
+          .flatMap((app) => [`/${app}`, `/${app}/*`])
+          .join(','),
+      },
+      services: names.map((app) => ({
+        binding: `MOUNT_${app.toUpperCase()}`,
+        service: `tuturuuu-${app}`,
+      })),
+    },
+    registry
+  );
+  assert.deepEqual(problems, [
+    'MOUNT_ALPHA references tuturuuu-alpha (alpha), which has no production fleet entry',
+    'MOUNT_BRAVO references inactive service tuturuuu-bravo (retired)',
+    'MOUNT_CHARLIE references held service tuturuuu-charlie; publish and admit it before binding in gateway',
+    'MOUNT_DELTA references held service tuturuuu-delta; publish and admit it before binding in gateway',
+  ]);
+});
