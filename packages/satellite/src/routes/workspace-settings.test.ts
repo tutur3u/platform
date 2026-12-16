@@ -134,11 +134,12 @@ describe('satellite workspace settings route handlers', () => {
     }
   );
 
-  it('updates only the resolved authorized workspace', async () => {
+  async function putHandle(handle: string, current: string | null = null) {
     const workspaceSingle = vi.fn().mockResolvedValue({
-      data: { personal: false },
+      data: { personal: false, handle: current },
       error: null,
     });
+    const readEq = vi.fn(() => ({ single: workspaceSingle }));
     const updateSelect = vi.fn().mockResolvedValue({
       data: [{ id: 'resolved-workspace-id' }],
       error: null,
@@ -147,9 +148,7 @@ describe('satellite workspace settings route handlers', () => {
     const update = vi.fn(() => ({ eq: updateEq }));
     createAdminClient.mockResolvedValue({
       from: vi.fn(() => ({
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({ single: workspaceSingle })),
-        })),
+        select: vi.fn(() => ({ eq: readEq })),
         update,
       })),
     });
@@ -158,12 +157,42 @@ describe('satellite workspace settings route handlers', () => {
       'inventory'
     ).PUT(
       new Request('https://inventory.test/api/workspaces/workspace-one', {
-        body: JSON.stringify({ handle: 'next-handle', name: 'Next name' }),
+        body: JSON.stringify({ handle, name: 'Next name' }),
         method: 'PUT',
       }),
       context
     );
 
+    expect(readEq).toHaveBeenCalledWith('id', 'resolved-workspace-id');
+    return { response, update, updateEq };
+  }
+
+  it.each(['media', 'MEDIA', ' Media '])(
+    'rejects a new %s handle without updating the workspace',
+    async (handle) => {
+      const { response, update } = await putHandle(handle);
+      expect(response.status).toBe(400);
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps an existing media handle without writing it back', async () => {
+    const { response, update } = await putHandle('media', 'media');
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledWith({ name: 'Next name' });
+  });
+
+  it('allows a media workspace to choose another handle', async () => {
+    const { response, update } = await putHandle('media-team', 'media');
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledWith({
+      name: 'Next name',
+      handle: 'media-team',
+    });
+  });
+
+  it('updates only the resolved authorized workspace', async () => {
+    const { response, update, updateEq } = await putHandle('next-handle');
     expect(response.status).toBe(200);
     expect(getPermissions).toHaveBeenCalledWith({
       user: expect.objectContaining({ id: 'user-1' }),

@@ -113,11 +113,13 @@ export function createSatelliteWorkspaceRouteHandlers(
         );
       }
 
+      // A settings form can echo the current handle during a name edit.
+      const mediaHandle = handle === 'media';
       if (
         handle !== undefined &&
         (handle.length > MAX_ID_LENGTH ||
           !WORKSPACE_HANDLE_PATTERN.test(handle) ||
-          isReservedWorkspaceHandle(handle))
+          (!mediaHandle && isReservedWorkspaceHandle(handle)))
       ) {
         return NextResponse.json(
           { message: 'Invalid or reserved workspace handle' },
@@ -128,7 +130,7 @@ export function createSatelliteWorkspaceRouteHandlers(
       const sbAdmin = await createAdminClient({ noCookie: true });
       const { data: workspace, error: workspaceError } = await sbAdmin
         .from('workspaces')
-        .select('personal')
+        .select('personal, handle')
         .eq('id', authorization.permissions.wsId)
         .single();
 
@@ -139,10 +141,19 @@ export function createSatelliteWorkspaceRouteHandlers(
         );
       }
 
+      if (mediaHandle && workspace.handle?.toLowerCase() !== 'media') {
+        return NextResponse.json(
+          { message: 'Invalid or reserved workspace handle' },
+          { status: 400 }
+        );
+      }
+
       const { data, error } = await sbAdmin
         .from('workspaces')
         .update({
-          ...(workspace.personal || handle === undefined ? {} : { handle }),
+          ...(workspace.personal || handle === undefined || mediaHandle
+            ? {}
+            : { handle }),
           name,
         })
         .eq('id', authorization.permissions.wsId)

@@ -473,6 +473,24 @@ describe('normalizeWorkspaceId', () => {
     );
   });
 
+  it('still resolves an existing media handle for a workspace member', async () => {
+    const eq = vi.fn().mockReturnThis();
+    const query = {
+      select: vi.fn().mockReturnThis(),
+      eq,
+      maybeSingle: vi.fn().mockResolvedValue({
+        data: { id: '33333333-3333-4333-8333-333333333333' },
+        error: null,
+      }),
+    };
+    mockCreateClient.mockResolvedValue({ from: () => query });
+
+    await expect(normalizeWorkspaceId('media')).resolves.toBe(
+      '33333333-3333-4333-8333-333333333333'
+    );
+    expect(eq).toHaveBeenCalledWith('handle', 'media');
+  });
+
   it('resolves handle via admin fallback when request-scoped lookup cannot see workspace', async () => {
     const requestScopedQuery = {
       select: vi.fn(),

@@ -273,6 +273,14 @@ assertion while mocking those unused boundaries; it runs without building
 `internal-api`. Keep resource authorization tests on the real mutation helper
 with fixture clients, and check that denials happen before any writes.
 
+### Public Web assets
+
+Check new asset URLs with `routeFamily` in `apps/gateway/src/web-route-table.ts`.
+A workspace catch-all can match an asset path before the fallback family.
+Confirm the selected family's seal contains the file, then check the staged
+gateway response for its expected content type and digest. A successful page
+response alone does not verify its fonts or images.
+
 ### Calendar gateway failure triage
 
 Separate session verification and credential failures from Calendar origin

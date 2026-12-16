@@ -51,7 +51,7 @@ export const PUT = withSessionAuth<{ wsId: string }>(
 
       const { data: workspace, error: workspaceError } = await supabase
         .from('workspaces')
-        .select('id, personal, workspace_members!inner(user_id)')
+        .select('id, handle, personal, workspace_members!inner(user_id)')
         .eq('id', wsId)
         .eq('workspace_members.user_id', user.id)
         .maybeSingle();
@@ -85,7 +85,15 @@ export const PUT = withSessionAuth<{ wsId: string }>(
       const parsedBody = UpdateWorkspaceSchema.parse(body);
       const nextHandle = parsedBody.handle?.toLowerCase();
 
-      if (nextHandle && isReservedWorkspaceHandle(nextHandle)) {
+      // Preserve existing media workspaces without writing the reserved handle
+      // back if a concurrent edit has already released it.
+      const keepMediaHandle =
+        nextHandle === 'media' && workspace.handle?.toLowerCase() === 'media';
+      if (
+        nextHandle &&
+        !keepMediaHandle &&
+        (nextHandle === 'media' || isReservedWorkspaceHandle(nextHandle))
+      ) {
         return NextResponse.json(
           { message: 'Workspace handle is reserved' },
           { status: 400 }
@@ -95,7 +103,7 @@ export const PUT = withSessionAuth<{ wsId: string }>(
       const { data, error } = await supabase
         .from('workspaces')
         .update({
-          handle: nextHandle,
+          ...(nextHandle && !keepMediaHandle ? { handle: nextHandle } : {}),
           name: parsedBody.name,
         })
         .select('id')

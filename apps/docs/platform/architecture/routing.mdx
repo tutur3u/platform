@@ -97,6 +97,16 @@ That means the proxy may receive a UUID but still redirect the browser onto a sl
 - users do not need to memorize internal UUIDs for personal/internal workspaces
 - page code can still resolve those slugs back to real UUIDs with shared helpers
 
+### Workspace handles and public media
+
+Web and satellite apps reserve `media` for public assets. When a workspace chooses a new handle,
+`PUT /api/workspaces/[wsId]` rejects `media` but allows names such as `media-team`.
+An existing workspace with that handle can still change its display name or
+choose another handle. Once released, `media` cannot be claimed again.
+The tests in `apps/web/src/app/api/workspaces/[wsId]/route.test.ts`
+and `packages/satellite/src/routes/workspace-settings.test.ts`
+cover these cases.
+
 ## Default Workspace Redirect
 
 When an authenticated user hits `/`, the proxy uses `getUserDefaultWorkspace()` to find the best landing workspace.

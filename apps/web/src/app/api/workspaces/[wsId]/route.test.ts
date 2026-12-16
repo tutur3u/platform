@@ -350,12 +350,16 @@ describe('workspace deletion status', () => {
 });
 
 describe('workspace handle reservations', () => {
-  it.each(['meet', 'calendar', 'ai'])('reserves %s', async (handle) => {
-    const update = vi.fn();
+  async function putHandle(handle: string, current: string | null = null) {
+    const update = vi.fn(() => ({
+      select: () => ({
+        eq: async () => ({ data: [{ id: WORKSPACE_ID }], error: null }),
+      }),
+    }));
     mocks.normalizeWorkspaceId.mockResolvedValue(WORKSPACE_ID);
     mocks.getPermissions.mockResolvedValue({ containsPermission: () => true });
     const maybeSingle = vi.fn().mockResolvedValue({
-      data: { id: WORKSPACE_ID, personal: false },
+      data: { id: WORKSPACE_ID, personal: false, handle: current },
       error: null,
     });
     mocks.from.mockReturnValue({
@@ -372,10 +376,53 @@ describe('workspace handle reservations', () => {
       }),
       { params: Promise.resolve({ wsId: WORKSPACE_ID }) }
     );
+    return { response, update };
+  }
+
+  it.each(['meet', 'calendar', 'ai', 'media', ' media '])(
+    'reserves %s',
+    async (handle) => {
+      const { response, update } = await putHandle(handle);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toEqual({
+        message: 'Workspace handle is reserved',
+      });
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['MEDIA', 'Media'])('rejects a new %s handle', async (handle) => {
+    const { response, update } = await putHandle(handle);
     expect(response.status).toBe(400);
-    await expect(response.json()).resolves.toEqual({
-      message: 'Workspace handle is reserved',
-    });
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new media handle independently of the shared reservations', async () => {
+    const handles = await import('@tuturuuu/utils/workspace-handle');
+    const reserved = vi
+      .spyOn(handles, 'isReservedWorkspaceHandle')
+      .mockReturnValue(false);
+    try {
+      const { response, update } = await putHandle('media');
+      expect(response.status).toBe(400);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      reserved.mockRestore();
+    }
+  });
+
+  it('preserves an existing media handle on a name edit without rewriting it', async () => {
+    const { response, update } = await putHandle('media', 'media');
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledWith({ name: 'Workspace' });
+  });
+
+  it('allows a media workspace to move to a neighboring handle', async () => {
+    const { response, update } = await putHandle('media-team', 'media');
+    expect(response.status).toBe(200);
+    expect(update).toHaveBeenCalledWith({
+      name: 'Workspace',
+      handle: 'media-team',
+    });
   });
 });
