@@ -126,9 +126,18 @@ function containsJwt(value) {
   return false;
 }
 function readableCamelCase(value) {
+  if (
+    value.length > 48 ||
+    !/^(?:[a-z]{2,24}|[A-Z][a-z]{1,23})(?:[A-Z][a-z]{1,23}){1,7}$/.test(value)
+  )
+    return false;
+  // Random mixed-case letters split into short vowel-less humps such as "Jwm"
+  // or "Sj". Word humps carry a vowel; allow one short acronym hump such as
+  // "Rpc" or "Db".
+  const humps = value.match(/^[a-z]+|[A-Z][a-z]*/g) ?? [];
   return (
-    value.length <= 48 &&
-    /^(?:[a-z]{2,24}|[A-Z][a-z]{1,23})(?:[A-Z][a-z]{1,23}){1,7}$/.test(value)
+    humps.filter((hump) => hump.length <= 4 && !/[aeiouy]/i.test(hump)).length <
+    2
   );
 }
 function readableSegment(value) {
