@@ -23,7 +23,7 @@ function runFakeGitSync(git, options = {}) {
 }
 
 function createFakeGit({
-  ancestors = [[PRODUCTION_SHA, MAIN_SHA]],
+  ancestors = [],
   currentBranch = 'feature/work',
   refs = {},
   status = '',
@@ -214,29 +214,27 @@ function createFakeGit({
   };
 }
 
-test('parseArgs supports branch scoping and local-only mode', () => {
-  assert.deepEqual(
-    parseArgs([
-      '--only-branch',
-      'main',
-      '--only-branch=production',
-      '--no-push',
-    ]),
-    {
-      currentBranch: false,
-      help: false,
-      push: false,
-      selectedBranches: ['main', 'production'],
-    }
+function touchesProduction(git) {
+  return git.calls.some((args) =>
+    args.some((arg) => String(arg).includes('production'))
   );
+}
+
+test('parseArgs supports branch scoping and local-only mode', () => {
+  assert.deepEqual(parseArgs(['--only-branch', 'main', '--no-push']), {
+    currentBranch: false,
+    help: false,
+    push: false,
+    selectedBranches: ['main'],
+  });
 });
 
-test('parseArgs accepts comma-separated branch scopes', () => {
-  assert.deepEqual(parseArgs(['--only-branch=main,production']), {
+test('parseArgs de-duplicates comma-separated branch scopes', () => {
+  assert.deepEqual(parseArgs(['--only-branch=main,main']), {
     currentBranch: false,
     help: false,
     push: true,
-    selectedBranches: ['main', 'production'],
+    selectedBranches: ['main'],
   });
 });
 
@@ -245,7 +243,7 @@ test('parseArgs supports current branch source mode', () => {
     currentBranch: true,
     help: false,
     push: false,
-    selectedBranches: ['main', 'production'],
+    selectedBranches: ['main'],
   });
 });
 
@@ -256,12 +254,28 @@ test('parseArgs rejects unknown branch scopes', () => {
   );
 });
 
-test('parseArgs rejects retired staging branch scopes', () => {
-  assert.throws(
-    () => parseArgs(['--only-branch', 'staging']),
-    /Branch "staging" is retired/
-  );
-});
+for (const branch of ['production', 'staging']) {
+  test(`parseArgs rejects the retired ${branch} branch`, () => {
+    assert.throws(
+      () => parseArgs(['--only-branch', branch]),
+      new RegExp(`Branch "${branch}" is retired`)
+    );
+    assert.throws(
+      () => parseArgs([`--only-branch=main,${branch}`]),
+      new RegExp(`Branch "${branch}" is retired`)
+    );
+  });
+
+  test(`runGitSync rejects the retired ${branch} branch before any git call`, () => {
+    const git = createFakeGit();
+
+    assert.throws(
+      () => runFakeGitSync(git, { selectedBranches: [branch] }),
+      new RegExp(`Branch "${branch}" is retired`)
+    );
+    assert.deepEqual(git.calls, []);
+  });
+}
 
 test('parseArgs rejects empty branch scopes', () => {
   assert.throws(
@@ -270,25 +284,23 @@ test('parseArgs rejects empty branch scopes', () => {
   );
 });
 
-test('runGitSync fast-forwards production to main and pushes active branches', () => {
+test('runGitSync refreshes and pushes main only', () => {
   const git = createFakeGit();
 
   const result = runFakeGitSync(git);
 
   assert.equal(result.mainSha, MAIN_SHA);
-  assert.deepEqual(result.selectedBranches, ['main', 'production']);
-  assert.deepEqual(result.pushedBranches, ['main', 'production']);
+  assert.deepEqual(result.selectedBranches, ['main']);
+  assert.deepEqual(result.pushedBranches, ['main']);
   assert.equal(git.currentBranch, 'feature/work');
   assert.equal(git.refs['refs/heads/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/heads/production'], MAIN_SHA);
   assert.equal(git.refs['refs/remotes/origin/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], MAIN_SHA);
+  assert.equal(git.refs['refs/heads/production'], PRODUCTION_SHA);
+  assert.equal(git.refs['refs/remotes/origin/production'], PRODUCTION_SHA);
+  assert.equal(touchesProduction(git), false);
   assert.deepEqual(
     git.calls.filter((args) => args[0] === 'push'),
-    [
-      ['push', 'origin', 'main'],
-      ['push', 'origin', 'production'],
-    ]
+    [['push', 'origin', 'main']]
   );
   assert.deepEqual(
     git.calls.filter((args) => args[0] === 'worktree'),
@@ -299,57 +311,38 @@ test('runGitSync fast-forwards production to main and pushes active branches', (
   );
 });
 
-test('runGitSync ignores missing legacy staging refs', () => {
+test('runGitSync works when the retired branches are absent', () => {
   const git = createFakeGit({
     refs: {
+      'refs/heads/production': undefined,
       'refs/heads/staging': undefined,
+      'refs/remotes/origin/production': undefined,
       'refs/remotes/origin/staging': undefined,
     },
   });
 
   const result = runFakeGitSync(git);
 
-  assert.deepEqual(result.selectedBranches, ['main', 'production']);
+  assert.deepEqual(result.pushedBranches, ['main']);
   assert.equal(
     git.calls.some((args) =>
-      args.some((arg) => String(arg).includes('staging'))
+      args.some((arg) => /production|staging/.test(String(arg)))
     ),
     false
   );
 });
 
-test('runGitSync can sync only production', () => {
-  const git = createFakeGit();
-
-  const result = runFakeGitSync(git, {
-    selectedBranches: ['production'],
+test('runGitSync fast-forwards a stale local main to origin/main', () => {
+  const git = createFakeGit({
+    ancestors: [[FEATURE_SHA, MAIN_SHA]],
+    refs: { 'refs/heads/main': FEATURE_SHA },
   });
 
-  assert.deepEqual(result.selectedBranches, ['production']);
-  assert.deepEqual(result.pushedBranches, ['production']);
-  assert.equal(git.refs['refs/heads/production'], MAIN_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], MAIN_SHA);
-  assert.deepEqual(
-    git.calls.filter((args) => args[0] === 'push'),
-    [['push', 'origin', 'production']]
-  );
-  assert.equal(
-    git.calls.some((args) => args[0] === 'push' && args[2] === 'main'),
-    false
-  );
-});
+  const result = runFakeGitSync(git, { push: false });
 
-test('runGitSync can update local branches without pushing', () => {
-  const git = createFakeGit();
-
-  const result = runFakeGitSync(git, {
-    push: false,
-  });
-
+  assert.equal(result.mainSha, MAIN_SHA);
   assert.deepEqual(result.pushedBranches, []);
   assert.equal(git.refs['refs/heads/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/heads/production'], MAIN_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], PRODUCTION_SHA);
   assert.equal(
     git.calls.some((args) => args[0] === 'push'),
     false
@@ -369,13 +362,8 @@ test('runGitSync leaves a dirty current worktree alone', () => {
   assert.equal(git.currentBranch, 'feature/work');
 });
 
-test('runGitSync can fast-forward sync branches to the current branch head', () => {
-  const git = createFakeGit({
-    ancestors: [
-      [MAIN_SHA, FEATURE_SHA],
-      [PRODUCTION_SHA, FEATURE_SHA],
-    ],
-  });
+test('runGitSync can fast-forward main to the current branch head', () => {
+  const git = createFakeGit({ ancestors: [[MAIN_SHA, FEATURE_SHA]] });
 
   const result = runFakeGitSync(git, {
     currentBranch: true,
@@ -384,19 +372,15 @@ test('runGitSync can fast-forward sync branches to the current branch head', () 
   assert.equal(result.mainSha, FEATURE_SHA);
   assert.equal(result.sourceBranch, 'feature/work');
   assert.equal(result.sourceSha, FEATURE_SHA);
-  assert.deepEqual(result.selectedBranches, ['main', 'production']);
-  assert.deepEqual(result.pushedBranches, ['main', 'production']);
+  assert.deepEqual(result.selectedBranches, ['main']);
+  assert.deepEqual(result.pushedBranches, ['main']);
   assert.equal(git.currentBranch, 'feature/work');
   assert.equal(git.refs['refs/heads/main'], FEATURE_SHA);
-  assert.equal(git.refs['refs/heads/production'], FEATURE_SHA);
   assert.equal(git.refs['refs/remotes/origin/main'], FEATURE_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], FEATURE_SHA);
+  assert.equal(touchesProduction(git), false);
   assert.deepEqual(
     git.calls.filter((args) => args[0] === 'push'),
-    [
-      ['push', 'origin', 'main'],
-      ['push', 'origin', 'production'],
-    ]
+    [['push', 'origin', 'main']]
   );
   assert.deepEqual(
     git.calls.filter((args) => args[0] === 'worktree'),
@@ -407,35 +391,8 @@ test('runGitSync can fast-forward sync branches to the current branch head', () 
   );
 });
 
-test('runGitSync can sync only production to the current branch head', () => {
-  const git = createFakeGit({
-    ancestors: [[PRODUCTION_SHA, FEATURE_SHA]],
-  });
-
-  const result = runFakeGitSync(git, {
-    currentBranch: true,
-    selectedBranches: ['production'],
-  });
-
-  assert.deepEqual(result.selectedBranches, ['production']);
-  assert.deepEqual(result.pushedBranches, ['production']);
-  assert.equal(git.refs['refs/heads/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/remotes/origin/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/heads/production'], FEATURE_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], FEATURE_SHA);
-  assert.deepEqual(
-    git.calls.filter((args) => args[0] === 'push'),
-    [['push', 'origin', 'production']]
-  );
-});
-
-test('runGitSync can sync current branch head locally without pushing', () => {
-  const git = createFakeGit({
-    ancestors: [
-      [MAIN_SHA, FEATURE_SHA],
-      [PRODUCTION_SHA, FEATURE_SHA],
-    ],
-  });
+test('runGitSync can fast-forward main to the current branch head locally', () => {
+  const git = createFakeGit({ ancestors: [[MAIN_SHA, FEATURE_SHA]] });
 
   const result = runFakeGitSync(git, {
     currentBranch: true,
@@ -444,9 +401,7 @@ test('runGitSync can sync current branch head locally without pushing', () => {
 
   assert.deepEqual(result.pushedBranches, []);
   assert.equal(git.refs['refs/heads/main'], FEATURE_SHA);
-  assert.equal(git.refs['refs/heads/production'], FEATURE_SHA);
   assert.equal(git.refs['refs/remotes/origin/main'], MAIN_SHA);
-  assert.equal(git.refs['refs/remotes/origin/production'], PRODUCTION_SHA);
   assert.equal(
     git.calls.some((args) => args[0] === 'push'),
     false
@@ -466,40 +421,32 @@ test('runGitSync rejects current branch mode from detached HEAD', () => {
   );
 });
 
-test('runGitSync refuses target branches that cannot fast-forward to main', () => {
-  const productionOnlySha = 'e'.repeat(40);
-  const git = createFakeGit({
-    ancestors: [],
-    refs: {
-      'refs/heads/production': productionOnlySha,
-      'refs/remotes/origin/production': productionOnlySha,
-    },
-  });
+test('runGitSync refuses to move main when the current head does not contain it', () => {
+  const git = createFakeGit({ ancestors: [] });
 
   assert.throws(
-    () => runFakeGitSync(git),
-    /production cannot fast-forward to main/
+    () => runFakeGitSync(git, { currentBranch: true }),
+    /main cannot fast-forward to feature\/work/
   );
   assert.equal(git.currentBranch, 'feature/work');
-  assert.equal(git.refs['refs/heads/production'], productionOnlySha);
+  assert.equal(git.refs['refs/heads/main'], MAIN_SHA);
   assert.equal(
-    git.calls.some((args) => args[0] === 'push' && args[2] === 'production'),
+    git.calls.some((args) => args[0] === 'push'),
     false
   );
 });
 
-test('runGitSync creates missing local release branches from origin tracking refs', () => {
+test('runGitSync creates a missing local main from its origin tracking ref', () => {
   const git = createFakeGit({
-    refs: {
-      'refs/heads/production': undefined,
-    },
+    ancestors: [[MAIN_SHA, FEATURE_SHA]],
+    refs: { 'refs/heads/main': undefined },
   });
 
-  runFakeGitSync(git);
+  runFakeGitSync(git, { currentBranch: true, push: false });
 
   assert.deepEqual(
     git.calls.filter((args) => args[0] === 'branch' && args[1] === '--track'),
-    [['branch', '--track', 'production', 'origin/production']]
+    [['branch', '--track', 'main', 'origin/main']]
   );
-  assert.equal(git.refs['refs/heads/production'], MAIN_SHA);
+  assert.equal(git.refs['refs/heads/main'], FEATURE_SHA);
 });

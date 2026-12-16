@@ -55,7 +55,7 @@ Follow the [repository freshness rule](../../../../../AGENTS.md#3-mandatory-acti
   read-only audit. Stay in the shared checkout only when the write set is clearly
   disjoint and no generator, root formatter, or repo-wide check will sweep those
   files into the current commit.
-- `bun git-sync` fast-forwards `main` and release branches through a temporary
+- `bun git-sync` fast-forwards `main` (the only long-lived branch) through a temporary
   detached worktree and leaves the current checkout untouched. It is the safe way
   to advance shared branches; never hand-reset a shared branch other agents are
   working on.
@@ -91,7 +91,7 @@ let fully verified work accumulate indefinitely on retained branches:
    current `origin/main` through the repository's approved merge path.
 3. Wait for every workflow attached to the exact main SHA to finish green. Do
    not treat a partial green subset as sufficient.
-4. Run `bun git-sync`, verify the expected main/production refs and production
+4. Run `bun git-sync`, verify the expected main ref and the main SHA's release
    workflows, then remove that completed worktree and delete only its local task
    branch.
 5. For retained Rust worktrees, report cache use with `bun rust-cache report`.

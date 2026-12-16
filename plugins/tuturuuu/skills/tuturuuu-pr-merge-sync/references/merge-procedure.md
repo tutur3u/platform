@@ -77,7 +77,7 @@ does not authorize promotion.
    or `migrations: none`. For migration promotions, include the precomputed
    40-hex `migration_patch_id` of the approved migration diff and confirm Web code
    tolerates missing new database objects until apply.
-   Run `bun git-sync` only with production authorization, after main is fully
+   Release the main SHA to production only with production authorization, after main is fully
    green and the exact promotion range is authorized. If main advanced with unrelated commits, obtain broader
    authorization or use the supported pinned-SHA sync path.
    To get a pinned SHA fully green while main keeps moving, nominate it as a
@@ -203,8 +203,12 @@ Verify every required exact-main workflow through the native/event-driven contin
 
 ```bash
 bun git-sync
-git rev-parse HEAD main production origin/main origin/production
+git rev-parse HEAD main origin/main
 ```
+
+`bun git-sync` moves only `main`; the retired `production` branch is frozen and
+refused. Production delivery is a deploy-coordinator release of the exact main
+SHA, not a branch push.
 
 ## Failure Handling
 
@@ -213,8 +217,8 @@ git rev-parse HEAD main production origin/main origin/production
   `$tuturuuu-review-comments`.
 - If main fails after merge, do not run `bun git-sync`; fix or report the main
   blocker first.
-- If production fails after `bun git-sync`, inspect production workflow logs and
-  fix or report the blocker.
+- If a production release of the main SHA fails, inspect that release run's
+  logs and fix or report the blocker.
 - Keep private coordination receipts under `tmp/`; never stage them or add
   custom polling watchers as an autonomous-continuation substitute.
 - Keep the PR worktree and local task branch when the PR remains open, a required

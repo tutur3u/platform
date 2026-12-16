@@ -377,7 +377,7 @@ replaces only the pending run, which the next range still covers. A scoped scan
 fails on new high or critical results but never uploads, because a partial
 analysis would close every alert outside its workspaces; the nightly full scan
 is the uploaded code-scanning baseline. No release or deploy gate waits on
-CodeQL. `bun git-sync` mirrors `main` to `production`.
+CodeQL.
 
 The full Dockerized E2E graph is created for E2E specs, Playwright and Docker
 configuration, database fixtures, package manifests, lockfiles, and its own

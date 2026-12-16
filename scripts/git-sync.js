@@ -11,17 +11,19 @@ const {
 
 const DEFAULT_REMOTE = 'origin';
 const MAIN_BRANCH = 'main';
-const RETIRED_BRANCHES = new Set(['staging']);
-const TARGET_BRANCHES = ['production'];
+// main is the only long-lived branch: releases deploy exact main SHAs through
+// the deploy coordinator, so no release branch follows it.
+const RETIRED_BRANCHES = new Set(['production', 'staging']);
+const TARGET_BRANCHES = [];
 const SYNC_BRANCHES = [MAIN_BRANCH, ...TARGET_BRANCHES];
 const SYNC_BRANCH_SET = new Set(SYNC_BRANCHES);
 const USAGE = `Usage: bun git-sync [options]
 
-Fast-forward release branches through a temporary worktree.
+Fast-forward main through a temporary worktree.
 
 Options:
-  --only-branch <branch>  Sync only main or production. Can be repeated or comma-separated.
-  -c, --current-branch    Sync selected branches to the current checkout's HEAD.
+  --only-branch <branch>  Sync only the named branch (main). Can be repeated or comma-separated.
+  -c, --current-branch    Fast-forward main to the current checkout's HEAD.
   --no-push               Update local branches only and skip all pushes.
   -h, --help              Show this help message.
 `;
@@ -37,7 +39,7 @@ function normalizeBranchSelection(branches) {
   for (const branch of selectedBranches) {
     if (RETIRED_BRANCHES.has(branch)) {
       throw new Error(
-        `Branch "${branch}" is retired. Use main for staging-environment CI and production for release sync.`
+        `Branch "${branch}" is retired. main is the only sync branch; releases deploy exact main SHAs through the deploy coordinator.`
       );
     }
 

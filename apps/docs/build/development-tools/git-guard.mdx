@@ -51,7 +51,7 @@ without starting Bun.
 
 - release-please, Dependabot and the `release-*-package` workflows push from
   GitHub Actions, so client hooks never see them.
-- `bun git-sync` pushes `main` and `production` as fast-forwards.
+- `bun git-sync` pushes `main` as a fast-forward.
 - `bun git-release-please` merges locally into `main`, then pushes `main` as a
   fast-forward.
 - `scripts/tuturuuu-bot-token.js` (task-branch push plus `gh pr create`) is
