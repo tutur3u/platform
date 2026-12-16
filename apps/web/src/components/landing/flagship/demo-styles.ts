@@ -117,7 +117,7 @@ export const previewStyles = `
 .td-note{font-size:17px}
 .td-note .d-h4{font-size:28px}
 .td-note .d-h5{font-size:18px;margin:22px 0 8px}
-.td-note .d-who{display:flex;align-items:flex-end;margin-top:12px;border-bottom:3px solid var(--border);font-size:15px;color:var(--muted-foreground);font-weight:600}
+.td-note .d-who{display:flex;flex-wrap:wrap;row-gap:6px;align-items:flex-end;margin-top:12px;border-bottom:3px solid var(--border);font-size:15px;color:var(--muted-foreground);font-weight:600}
 .td-note .d-who .d-bean{height:38px;margin-right:-5px}
 .td-note .d-who span{margin:0 0 8px 16px}
 .td .d-chip{border-radius:20px;background:var(--surface-sunken);margin-top:8px;overflow:hidden}
@@ -156,7 +156,7 @@ export const previewStyles = `
 .td-home .d-tk:not(:has(input:not(:checked))) .d-clear span{display:flex}
 @container (max-width:460px){.td-home .d-ag,.td-home .d-tk{grid-column:1/-1;border-radius:28px 28px 0 0}
 .td-home .d-tk{border-radius:0;padding:18px 16px 16px}
-.td-home .d-ag{padding:16px 22px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+.td-home .d-ag{padding:16px 22px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 14px}
 .td-home .d-ag .d-h4{font-size:24px}
 .td-home .d-ag ol{flex:none}
 .td-home .d-ag li{margin:0;font-size:15px}
