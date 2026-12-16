@@ -44,7 +44,8 @@ const apps = {
       origins: ['https://marketing.tuturuuu.com'],
       probes: [''],
       handUploadedBaseline: {
-        commit: '7fd0dbae7ed3b7e1b69824e806eca8b019797204',
+        // Pinned by version only: build-info answers from web and reports
+        // web's commit, so the deployment readback identifies the build.
         versionId: '1614f72a-e564-420e-9f0a-c879747abea2',
         reason:
           'First satellite-workers-production publish replacing the hand-uploaded Marketing Worker build (deployment 675c8e64-4bc3-48bb-8d43-04ff7c1a4383) whose /api/build-info proxied to web',
@@ -121,7 +122,8 @@ const apps = {
       origins: ['https://workspace.tuturuuu.com'],
       probes: ['', '/login'],
       handUploadedBaseline: {
-        commit: '7fd0dbae7ed3b7e1b69824e806eca8b019797204',
+        // Pinned by version only: build-info answers from web and reports
+        // web's commit, so the deployment readback identifies the build.
         versionId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
         reason:
           'First satellite-workers-production publish replacing the hand-uploaded Workspace Worker build (deployment cb77a331-c4f1-4163-94a9-aac35d17a8ed) whose /api/build-info proxied to web',

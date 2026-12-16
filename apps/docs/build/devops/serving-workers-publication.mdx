@@ -76,6 +76,20 @@ publish path keeps the ordinary decision, so the pin admits one replacement at
 most. A malformed pin stops every publish of that app. Remove the pin once the
 replacement serves a public build-info.
 
+## First replacement of a hand-uploaded Worker
+
+A publisher that sets `requireMatchingOrigin` (satellite-workers-production)
+also needs the serving version's message to name the live build commit. A
+hand-uploaded version without that message is replaced once through the app's
+`handUploadedBaseline`: a one-line `reason`, and either a `commit` that
+build-info must report (with an optional `versionId`), or only the `versionId`
+when the Worker's build-info answers from another app, such as marketing and
+workspace, whose build-info reports web's commit. A version-only pin matches the
+single 100% version the Cloudflare deployment readback reports, whatever
+build-info says. The source decision still runs against the live build-info
+commit, and the publish records `hand-uploaded-baseline-accepted` in its
+receipt. Once the publish moves traffic, the pin no longer matches.
+
 ## Flow
 
 On every push to `production`:

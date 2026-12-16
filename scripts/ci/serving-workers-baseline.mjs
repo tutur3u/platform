@@ -35,3 +35,27 @@ export function unreadableBaseline(
   if (SHA.test(live ?? '')) return undefined;
   return serving === baseline.versionId ? baseline : undefined;
 }
+
+/**
+ * requireMatchingOrigin accepts a serving version whose message does not name
+ * the live build only when `handUploadedBaseline` pins it, with a reason, and
+ * the live build-info reports a commit for the source decision. A pin with a
+ * commit also needs build-info to report that commit. A pin without one is
+ * for a Worker whose build-info answers from another app and follows that
+ * app's deploys: it matches only the single 100% version the Cloudflare
+ * deployment readback reports, never a build-info commit. Once the publish
+ * moves traffic the pin no longer matches.
+ */
+export function handUploadedBaselineAccepted(baseline, live, serving) {
+  if (!baseline || !SHA.test(live ?? '')) return false;
+  if (typeof baseline.reason !== 'string' || !baseline.reason.trim())
+    return false;
+  if (baseline.commit !== undefined)
+    return (
+      live === baseline.commit &&
+      (!baseline.versionId || serving === baseline.versionId)
+    );
+  return (
+    VERSION_ID.test(baseline.versionId ?? '') && serving === baseline.versionId
+  );
+}

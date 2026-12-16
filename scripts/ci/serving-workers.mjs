@@ -56,7 +56,10 @@ import { createRecovery } from './serving-workers-recovery.mjs';
 import { stampValue } from './serving-worker-stamp.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
-import { unreadableBaseline } from './serving-workers-baseline.mjs';
+import {
+  handUploadedBaselineAccepted,
+  unreadableBaseline,
+} from './serving-workers-baseline.mjs';
 import {
   assertStampedBuild,
   buildCommit,
@@ -69,6 +72,7 @@ import {
 export {
   buildCommit,
   compareProbe,
+  handUploadedBaselineAccepted,
   htmlAssets,
   restore,
   SERVING_WORKERS,
@@ -352,14 +356,7 @@ export async function publish(
       });
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
       const baseline = config.handUploadedBaseline;
-      const accepted =
-        SHA.test(live ?? '') &&
-        baseline &&
-        live === baseline.commit &&
-        (!baseline.versionId || serving === baseline.versionId) &&
-        typeof baseline.reason === 'string' &&
-        baseline.reason.trim().length > 0;
-      if (!accepted) {
+      if (!handUploadedBaselineAccepted(baseline, live, serving)) {
         throw new Error(
           'The verification origin does not prove the active Worker version'
         );

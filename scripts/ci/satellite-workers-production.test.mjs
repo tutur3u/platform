@@ -362,10 +362,8 @@ test('marketing and workspace register explicit origins, probes and hand-uploade
   assert.equal(marketing.artifact(sha), `marketing-native-${sha}-production`);
   assert.deepEqual(marketing.origins, ['https://marketing.tuturuuu.com']);
   assert.deepEqual(marketing.probes, ['']);
-  assert.equal(
-    marketing.handUploadedBaseline.commit,
-    '7fd0dbae7ed3b7e1b69824e806eca8b019797204'
-  );
+  // Pinned by version only: its build-info reports web's commit.
+  assert.equal(marketing.handUploadedBaseline.commit, undefined);
   assert.equal(
     marketing.handUploadedBaseline.versionId,
     '1614f72a-e564-420e-9f0a-c879747abea2'
@@ -377,10 +375,8 @@ test('marketing and workspace register explicit origins, probes and hand-uploade
   assert.equal(workspace.artifact(sha), `workspace-native-${sha}-production`);
   assert.deepEqual(workspace.origins, ['https://workspace.tuturuuu.com']);
   assert.deepEqual(workspace.probes, ['', '/login']);
-  assert.equal(
-    workspace.handUploadedBaseline.commit,
-    '7fd0dbae7ed3b7e1b69824e806eca8b019797204'
-  );
+  // Pinned by version only: its build-info reports web's commit.
+  assert.equal(workspace.handUploadedBaseline.commit, undefined);
   assert.equal(
     workspace.handUploadedBaseline.versionId,
     '2f109303-6d07-4e90-b26f-52e1b62523bd'

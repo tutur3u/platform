@@ -13,6 +13,7 @@ import {
   SHA,
 } from './serving-workers.fixture.mjs';
 import {
+  handUploadedBaselineAccepted,
   publish,
   SERVING_WORKERS,
   servingPublicationHold,
@@ -284,5 +285,91 @@ test('an app built only on main is held on every other ref', () => {
   assert.equal(
     servingPublicationHold('learn', policy, { ref: 'refs/heads/production' }),
     undefined
+  );
+});
+
+test('a version-only hand-uploaded pin matches the deployment readback, not build-info', async () => {
+  const { out, options } = harness();
+  const run = (handUploadedBaseline) =>
+    publish('learn', SHA, out, {
+      ...options,
+      requireMatchingOrigin: true,
+      config: { ...SERVING_WORKERS.learn, probes: [''], handUploadedBaseline },
+    });
+  const reason = 'build-info answers from web';
+  for (const baseline of [
+    { versionId: CANDIDATE, reason },
+    { versionId: OTHER, reason },
+    { versionId: 'not-a-version', reason },
+    { reason },
+    { versionId: SERVING, reason: '  ' },
+  ])
+    await assert.rejects(
+      run(baseline),
+      /does not prove the active Worker version/
+    );
+  const accepted = await run({ versionId: SERVING, reason });
+  assert.equal(accepted.outcome, 'published');
+  const step = accepted.steps.find(
+    (entry) => entry.step === 'hand-uploaded-baseline-accepted'
+  );
+  assert.equal(step?.servingVersion, SERVING);
+  assert.equal(step?.live, LIVE);
+});
+
+test('a version-only pin still needs a build commit for the source decision', () => {
+  const baseline = {
+    versionId: SERVING,
+    reason: 'build-info answers from web',
+  };
+  assert.equal(handUploadedBaselineAccepted(baseline, LIVE, SERVING), true);
+  assert.equal(handUploadedBaselineAccepted(baseline, LIVE, CANDIDATE), false);
+  assert.equal(
+    handUploadedBaselineAccepted(baseline, undefined, SERVING),
+    false
+  );
+  assert.equal(
+    handUploadedBaselineAccepted(baseline, 'not-a-sha', SERVING),
+    false
+  );
+  // A pinned commit keeps requiring build-info to report it.
+  const committed = { ...baseline, commit: SHA };
+  assert.equal(handUploadedBaselineAccepted(committed, LIVE, SERVING), false);
+  assert.equal(handUploadedBaselineAccepted(committed, SHA, SERVING), true);
+});
+
+test('a malformed hand-uploaded pin is never accepted', () => {
+  const reason = 'build-info answers from web';
+  // No version id: nothing ties the pin to the serving version.
+  assert.equal(
+    handUploadedBaselineAccepted({ reason }, LIVE, undefined),
+    false
+  );
+  // A version id that is not a Worker version UUID, even when it matches.
+  assert.equal(
+    handUploadedBaselineAccepted(
+      { versionId: 'not-a-version', reason },
+      LIVE,
+      'not-a-version'
+    ),
+    false
+  );
+  // An empty commit is a commit pin that no build-info can report.
+  assert.equal(
+    handUploadedBaselineAccepted(
+      { versionId: SERVING, commit: '', reason },
+      LIVE,
+      SERVING
+    ),
+    false
+  );
+  // A blank reason fails closed.
+  assert.equal(
+    handUploadedBaselineAccepted(
+      { versionId: SERVING, reason: ' ' },
+      LIVE,
+      SERVING
+    ),
+    false
   );
 });
