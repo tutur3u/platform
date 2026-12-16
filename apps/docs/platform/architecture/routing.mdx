@@ -36,6 +36,33 @@ where `workspace-segment` is one of:
 - `personal`
 - `internal`
 
+## Public home preview
+
+`/home` remains the default marketing page. The separate `/home/new` GET
+belongs to the same public-auth Worker and uses the same security headers.
+It selects an English or Vietnamese document using the proxy locale. A
+`?lang=en` or `?lang=vi` link overrides that choice for one visit without
+setting a cookie. Negotiated HTML uses `private, max-age=0` so a shared
+cache cannot serve one visitor's language to another.
+
+The product illustrations use local browser controls. Booking a time,
+moving a task or changing a spreadsheet here has no effect on a workspace.
+The monthly comparison distinguishes preview prices from available offers.
+Free signup continues to onboarding. Paid links continue to personal billing
+after sign-in or signup, where visitors can check the current offer before
+buying. The preview never creates a checkout.
+
+When changing the tour copy, check glyph coverage in both languages.
+The page uses subset Nunito WOFF2 files from `public/media/field-guide`.
+Keep the OFL notice with the files, use the first 12 hexadecimal digits
+of the SHA-256 digest in each filename and update `flagship/media.ts`.
+Check the deployed font responses for `font/woff2`, immutable caching
+and matching bytes through the gateway.
+
+The Web tests in `src/app/[locale]/(marketing)/home/new/route.test.ts`
+cover language selection, asset fingerprints, demo controls and billing
+destinations. `next.config.test.ts` checks the shared headers.
+
 ## Proxy Responsibilities
 
 `apps/web/src/proxy.ts` is the routing coordinator at the edge.

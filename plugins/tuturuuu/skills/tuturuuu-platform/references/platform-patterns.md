@@ -397,6 +397,12 @@ protocol and its explicitly in-memory regression boundary.
 
 ## Routes, Auth, And API Boundaries
 
+- For localized HTML such as Web’s `/home/new`, verify two locale cookies
+  through the proxy and keep negotiated responses private. Check static
+  assets through the staged gateway as well as in the sealed bundle. Compare
+  the serving family, status, MIME type, content hash and cache policy for
+  each font. A file in the bundle can still reach a workspace catch-all.
+  See [public home preview](../../../../../apps/docs/platform/architecture/routing.mdx#public-home-preview).
 - For Worker subrequests that must never follow redirects, use
   `redirect: 'manual'` and accept only the expected success status.
   Workerd rejects `redirect: 'error'` before sending the request. Exercise
