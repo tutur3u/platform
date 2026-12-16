@@ -121,6 +121,7 @@ test('every workflow_run consumer is gated by the canonical trust step', () => {
     'main-follow-driver.yaml',
     'planner-held-app-alert.yaml',
     'release-please-transient-retry.yaml',
+    'release-tip-keeper.yaml',
     'supabase-production.yaml',
     'upskii-production-e2e.yaml',
     'web-vinext-families-publish.yaml',
@@ -321,7 +322,11 @@ test('spoofed producer identity and head repository are rejected', () => {
       'event case': { event: producer.events[0].toUpperCase() },
     };
     if (!producer.conclusions.includes('any')) {
-      spoofs.conclusion = { conclusion: 'cancelled' };
+      spoofs.conclusion = {
+        conclusion: producer.conclusions.includes('cancelled')
+          ? 'success'
+          : 'cancelled',
+      };
     }
     for (const [label, overrides] of Object.entries(spoofs)) {
       assertRejected(

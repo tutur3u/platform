@@ -27,6 +27,7 @@ const serialized = [
   'release-please-auto-merge.yaml',
   'release-please-transient-retry.yaml',
   'release-please.yaml',
+  'release-tip-keeper.yaml',
   'release-realtime-package.yaml',
   'release-sdk-dev.yaml',
   'release-sdk-package.yaml',

@@ -6,6 +6,8 @@
 // requests stay out of that group. None of their production publication,
 // credential or repository-write jobs can run from a main push.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { matchesGlob } = require('node:path');
 const { test } = require('node:test');
 const {
@@ -21,6 +23,9 @@ const {
   workflows,
 } = require('./protected-workflow-concurrency-helpers');
 const exemptions = require('./main-supersession-exemptions.json');
+const {
+  assertReleaseTipKeeperCannotPublish,
+} = require('./release-tip-keeper-policy');
 
 // Jobs that run from a main push by design. Staging uploads go through
 // wave1-native-publish.yaml, whose own lock serializes without cancelling.
@@ -239,6 +244,16 @@ test('no workflow_run consumer of a gated workflow can publish', () => {
   for (const [file, workflow] of Object.entries(workflows)) {
     const listened = events(workflow).workflow_run?.workflows ?? [];
     if (!listened.some((name) => names.has(name))) continue;
+    if (file === 'release-tip-keeper.yaml') {
+      assertReleaseTipKeeperCannotPublish(
+        workflow,
+        fs.readFileSync(
+          path.join(__dirname, '../../.github/workflows', file),
+          'utf8'
+        )
+      );
+      continue;
+    }
     // main-follow-driver wakes on Mastermind and dispatches releases inside
     // its own release-tagger environment; it never reads a push artifact.
     assert.equal(file, 'main-follow-driver.yaml', file);

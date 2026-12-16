@@ -40,7 +40,11 @@ test('every workflow_run consumer still runs for its trusted upstream', () => {
   } of workflowRunConsumers()) {
     const accepted = branches.some((headBranch) =>
       ['push', 'workflow_dispatch', 'workflow_run'].some((event) =>
-        ['success', 'failure'].some(
+        // The release tip keeper only acts on cancelled gate runs.
+        (file === 'release-tip-keeper.yaml'
+          ? ['cancelled']
+          : ['success', 'failure']
+        ).some(
           (conclusion) =>
             runningJobs(
               workflow,
@@ -215,6 +219,41 @@ test('Discord Modal deploy accepts only trusted main push completions', () => {
     ]).join('\n'),
     /trigger, deploy run for a fork pull request completion/u
   );
+});
+
+test('the release tip keeper spoof check reaches past its conclusion guard', () => {
+  // The keeper acts only on cancelled runs; spoofs are tried with every
+  // conclusion, so a dropped push or fork guard is still caught here.
+  const workflow = readWorkflow('release-tip-keeper.yaml');
+  const condition = String(workflow.jobs.keep.if);
+  for (const [guard, label] of [
+    [
+      /github\.event\.workflow_run\.event == 'push' &&/u,
+      'same-repository pull request',
+    ],
+    [
+      /&&\s*github\.event\.workflow_run\.head_repository\.full_name == github\.repository/u,
+      'fork head repository',
+    ],
+  ]) {
+    const weakened = structuredClone(workflow);
+    weakened.jobs.keep.if = condition.replace(guard, '');
+    assert.notEqual(weakened.jobs.keep.if, condition);
+    assert.match(
+      spoofFailures([
+        {
+          branches: ['main'],
+          file: 'release-tip-keeper.yaml',
+          upstreamName: 'Oxc Check',
+          workflow: weakened,
+        },
+      ]).join('\n'),
+      new RegExp(
+        `keep run for a ${label} completion of "Oxc Check" on "main" \\(cancelled\\)`,
+        'u'
+      )
+    );
+  }
 });
 
 test('Discord Modal credentials stay out of dependency installation', () => {

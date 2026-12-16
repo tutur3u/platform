@@ -279,6 +279,47 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
   audit and coalesces pending pushes. Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
 
+### Release tip keeper
+
+Test, Main Fast Checks and Oxc Check coalesce independently, so their verdicts
+land on different SHAs and few `main` SHAs hold every gate a release needs.
+`release-tip-keeper.yaml` (`scripts/ci/release-tip-keeper.mjs`) wakes when one
+of those three gates has a cancelled first-attempt `main` push run. It then
+completes one candidate SHA:
+
+- **Candidate.** Any SHA with a Test, Main Fast Checks, Oxc Check, Type Check or
+  Security Checks attempt 2 or later that has not completed, including a
+  manual rerun. A cancellation at another SHA finishes that candidate's
+  cancelled gates instead of starting a second one; with several in flight it
+  does nothing. With none in flight, the cancelled run's SHA becomes the
+  candidate unless a gate rerun started in the last 10 minutes. Either way the
+  candidate must be equal to or behind `main` by a read-only compare. A gate
+  run that never completes holds the keeper until its timeout.
+- **Bounds.** One candidate at a time, and the 10-minute cooldown limits new
+  candidates to six an hour. A
+  decision makes at most 11 reads (the newest 100 `main` push runs of each
+  gate, one compare and the candidate's runs of each gate) and at most five
+  reruns. Each call has a 10-second timeout, inside the 5-minute job.
+- **Reruns.** For each of those five gates at the candidate, the keeper reruns
+  the whole run (`gh run rerun`) only when the newest run is a cancelled first
+  attempt and no run of that gate at the candidate succeeded. A rerun is
+  attempt 2 in its own `sha-run_id-run_attempt` group, which is never coalesced
+  or cancelled, and release admission reads the newest attempt.
+- **Never.** Its only write is `gh run rerun <run id>`; every other GitHub call
+  is a GET. It never cancels, never dispatches, never reruns CodeQL or a
+  failed run, and ignores attempt-2+ completions, so its own reruns cannot
+  wake it. It has `actions: write` and `contents: read` and no secrets.
+  `scripts/ci/release-tip-keeper-policy.js` pins the whole workflow (triggers,
+  job condition, permissions and every step); the registry suites exempt the
+  keeper only through it.
+- **Log.** Each decision writes one line,
+  `release-tip-keeper {"action","trigger","sha","candidate","rerun","reason"}`,
+  in the "Rerun the candidate's cancelled gates" step. A decision that fails
+  part-way logs the reruns it started and an `error`, then fails the job.
+- **Stop it.** Disable the workflow (`gh workflow disable release-tip-keeper.yaml`).
+  Reruns already started keep running; cancel them only if they are not
+  release evidence.
+
 ### Affected Cloudflare app qualification on main
 
 Per-app workflows with an affected gate compare the main push to the most

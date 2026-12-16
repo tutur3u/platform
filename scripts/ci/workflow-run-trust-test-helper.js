@@ -293,20 +293,26 @@ function workflowRunConsumers(all = loadWorkflows()) {
   });
 }
 
+// Each spoof is tried with every conclusion, so a consumer that acts only on
+// failed or cancelled runs is still checked past its conclusion guard.
+const spoofConclusions = ['success', 'failure', 'cancelled'];
+
 function spoofFailures(consumers) {
   return consumers.flatMap(({ branches, file, upstreamName, workflow }) =>
     branches.flatMap((headBranch) =>
-      Object.entries(spoofedCompletions).flatMap(([label, overrides]) => {
-        const running = runningJobs(
-          workflow,
-          completion(upstreamName, headBranch, overrides)
-        );
-        return running.length === 0
-          ? []
-          : [
-              `${file}: ${running.join(', ')} run for a ${label} completion of "${upstreamName}" on "${headBranch}"`,
-            ];
-      })
+      Object.entries(spoofedCompletions).flatMap(([label, overrides]) =>
+        spoofConclusions.flatMap((conclusion) => {
+          const running = runningJobs(
+            workflow,
+            completion(upstreamName, headBranch, { conclusion, ...overrides })
+          );
+          return running.length === 0
+            ? []
+            : [
+                `${file}: ${running.join(', ')} run for a ${label} completion of "${upstreamName}" on "${headBranch}" (${conclusion})`,
+              ];
+        })
+      )
     )
   );
 }

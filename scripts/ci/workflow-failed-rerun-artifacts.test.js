@@ -21,6 +21,17 @@ const RERUN_TARGETS = {
     target: 'release-please.yaml',
     mode: 'partial',
   },
+  // Full reruns of cancelled first-attempt release gate runs.
+  'release-tip-keeper.yaml': {
+    target: [
+      'main-fast-checks.yaml',
+      'oxc-check.yaml',
+      'security-checks.yaml',
+      'turbo-unit-tests.yaml',
+      'type-check.yaml',
+    ],
+    mode: 'full',
+  },
 };
 
 const RERUN_MENTION =
@@ -57,21 +68,25 @@ test('every workflow that mentions a rerun names its target and mode', () => {
 });
 
 test('partial reruns only target workflows without artifact handoff', () => {
-  for (const [retrier, { target, mode }] of Object.entries(RERUN_TARGETS)) {
+  for (const [retrier, { target: targets, mode }] of Object.entries(
+    RERUN_TARGETS
+  )) {
     assert.ok(
       ['partial', 'full'].includes(mode),
       `${retrier} has unknown mode ${mode}`
     );
-    assert.ok(
-      workflowFiles().includes(target),
-      `${retrier} targets missing workflow ${target}`
-    );
-    if (mode === 'partial') {
-      assert.doesNotMatch(
-        uncommented(read(target)),
-        ARTIFACT_HANDOFF,
-        `${target} passes artifacts between jobs, so ${retrier} must rerun the whole run`
+    for (const target of [targets].flat()) {
+      assert.ok(
+        workflowFiles().includes(target),
+        `${retrier} targets missing workflow ${target}`
       );
+      if (mode === 'partial') {
+        assert.doesNotMatch(
+          uncommented(read(target)),
+          ARTIFACT_HANDOFF,
+          `${target} passes artifacts between jobs, so ${retrier} must rerun the whole run`
+        );
+      }
     }
   }
 });
