@@ -122,11 +122,11 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
       MAIN_FOLLOW_SHA: SHA2,
     },
     fetch: async (url, init) => {
-      const u = String(url);
-      if (u.startsWith('https://oidc.local')) {
+      const parsed = new URL(String(url));
+      if (parsed.origin === 'https://oidc.local') {
         return Response.json({ value: 'oidc-jwt' });
       }
-      if (u.includes('/v1/main-follow/state')) {
+      if (parsed.pathname === '/v1/main-follow/state') {
         return Response.json({
           meta: { stopped: false },
           hasDueWork: false,
@@ -171,7 +171,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
           ],
         });
       }
-      if (u.includes('/v1/main-follow/enqueue')) {
+      if (parsed.pathname === '/v1/main-follow/enqueue') {
         enqueuedPayload = JSON.parse(init.body);
         return Response.json({ ok: true, results: [] });
       }
@@ -452,11 +452,11 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
       MAIN_FOLLOW_SHA: SHA2,
     },
     fetch: async (url, init) => {
-      const u = String(url);
-      if (u.startsWith('https://oidc.local')) {
+      const parsed = new URL(String(url));
+      if (parsed.origin === 'https://oidc.local') {
         return Response.json({ value: 'oidc-jwt' });
       }
-      if (u.includes('/v1/main-follow/state')) {
+      if (parsed.pathname === '/v1/main-follow/state') {
         return Response.json({
           meta: { stopped: false },
           hasDueWork: false,
@@ -469,7 +469,7 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
           })),
         });
       }
-      if (u.includes('/v1/main-follow/enqueue')) {
+      if (parsed.pathname === '/v1/main-follow/enqueue') {
         enqueuedPayload = JSON.parse(init.body);
         return Response.json({ ok: true, results: [] });
       }

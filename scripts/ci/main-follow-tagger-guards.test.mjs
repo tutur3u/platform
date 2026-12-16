@@ -212,11 +212,11 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
   ];
 
   const fetchImpl = async (url, init) => {
-    const u = String(url);
-    if (u.startsWith('https://oidc.local')) {
+    const parsed = new URL(String(url));
+    if (parsed.origin === 'https://oidc.local') {
       return Response.json({ value: 'oidc-jwt' });
     }
-    if (u.includes('/v1/main-follow/state')) {
+    if (parsed.pathname === '/v1/main-follow/state') {
       stateReads += 1;
       return Response.json({
         meta: { stopped: false },
@@ -224,11 +224,11 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
         apps: makeApps(!reported),
       });
     }
-    if (u.includes('/v1/main-follow/report')) {
+    if (parsed.pathname === '/v1/main-follow/report') {
       reported = true;
       return Response.json({ ok: true, applied: true });
     }
-    if (u.includes('/v1/main-follow/enqueue')) {
+    if (parsed.pathname === '/v1/main-follow/enqueue') {
       enqueuePayload = JSON.parse(init.body);
       return Response.json({ ok: true, results: [] });
     }
