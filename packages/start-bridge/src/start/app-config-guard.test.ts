@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stripMountedSupabaseWrites } from '../core/mount-isolation';
-import { defineBridgeAppConfig } from './app-config';
+import { defineBridgeAppConfig, withDocumentSecurity } from './app-config';
 
 const SESSION = `base64-${btoa(
   JSON.stringify({ access_token: 'access', refresh_token: 'refresh' })
@@ -63,4 +63,31 @@ describe('stripMountedSupabaseWrites', () => {
       stripMountedSupabaseWrites(response).headers.has('clear-site-data')
     ).toBe(false);
   });
+});
+
+describe('withDocumentSecurity report path', () => {
+  const html = () =>
+    new Response('<html></html>', {
+      headers: {
+        'Content-Type': 'text/html',
+        'Content-Security-Policy': "script-src 'nonce-x' 'strict-dynamic'",
+      },
+    });
+
+  it.each([
+    ['https://tuturuuu.com/learn/en', '/learn/api/csp-report'],
+    ['https://learn.tuturuuu.com/en', '/api/csp-report'],
+  ])(
+    'reports %s under its base without effective mounts',
+    async (url, reportPath) => {
+      const config = withDocumentSecurity('learn', { mounts });
+      const result = await config.wrapResponse?.(html(), {
+        request: new Request(url),
+        env: {},
+      });
+      expect(
+        result?.headers.get('Content-Security-Policy-Report-Only')
+      ).toContain(`report-uri ${reportPath}`);
+    }
+  );
 });

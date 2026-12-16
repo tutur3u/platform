@@ -146,11 +146,15 @@ export function withDocumentSecurity<Env>(
       const secured = config.wrapResponse
         ? await config.wrapResponse(response, context)
         : response;
+      // Workers that pass no effective mounts to `wrapResponse` still report
+      // under the config's own base path.
+      const mounts = context.mounts ?? config.mounts;
       const mount =
-        context.mounts &&
+        mounts &&
         resolveAppBase(new URL(context.request.url), {
-          ...context.mounts,
+          ...mounts,
           app,
+          rootHosts: mounts.rootHosts ?? [],
         });
       return secureBridgeDocument(secured, {
         request: context.request,
