@@ -331,6 +331,30 @@ test('two migrations sharing a version fail and are both named', (t) => {
   );
 });
 
+test('a pull request renaming a migration onto a base version fails', (t) => {
+  const repo = setupRepo(t);
+  // The rename is a delete plus an add, so only the base file shares its version.
+  const [first] = BASE_MIGRATIONS;
+  const version = first.slice(0, 14);
+  git(
+    repo,
+    'mv',
+    `${MIGRATIONS_DIR}/20260105000000_second.sql`,
+    `${MIGRATIONS_DIR}/${version}_second.sql`
+  );
+  commitAll(repo, 'rename second onto first');
+
+  const result = runPrChecker(repo);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(
+    result.stderr,
+    new RegExp(
+      `${version}: ${first.replace('.', '\\.')}, ${version}_second\\.sql`,
+      'u'
+    )
+  );
+});
+
 test('every colliding set is named, before the future-date check', (t) => {
   const repo = setupRepo(t);
   writeMigration(repo, '20260106000000_alpha.sql');
