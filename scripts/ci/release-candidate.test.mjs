@@ -230,13 +230,13 @@ test('shared always-on main workflows dispatch isolated candidate evidence', () 
     );
     if (first === next) shared.push(file);
   }
-  assert.deepEqual(shared.sort(), [
+  assert.deepEqual(shared.sort(), []);
+  for (const file of [
     'main-fast-checks.yaml',
     'security-checks.yaml',
     'turbo-unit-tests.yaml',
     'type-check.yaml',
-  ]);
-  for (const file of shared)
+  ])
     assert.ok(DISPATCHED_WORKFLOWS.includes(file), file);
   for (const file of OBSERVED_WORKFLOWS) {
     const workflow = helpers.workflows[file];

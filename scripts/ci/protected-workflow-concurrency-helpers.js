@@ -87,14 +87,11 @@ const queuedMainBaselines = new Set([
   'supabase-staging.yaml',
 ]);
 const boundedMainProducers = new Set();
-// Main pushes may still supersede these: their newest run is the only signal.
+// Main pushes keep distinct sha/run_id/attempt groups with cancel-in-progress
+// false; incremental checks in main-supersession.json still diff from their
+// last green main run.
 const mainSupersedeAllowed = {};
-// Pure CI checks that supersede on main outside active promotion windows.
-// Incremental checks diff from their last green main run.
 const mainSupersession = require('./main-supersession.json');
-for (const file of mainSupersession)
-  mainSupersedeAllowed[file] =
-    'Pure CI check; ordinary main pushes supersede outside active promotion windows';
 
 function mainRunCancels(file) {
   return !queuedMainBaselines.has(file) && !boundedMainProducers.has(file);
@@ -135,9 +132,8 @@ const mainArtifactProducers = Object.keys(workflows).filter(
         'mail-calendar-tasks-builds.yaml',
       ].includes(file))
 );
-for (const file of mainArtifactProducers)
-  if (!mainSupersession.includes(file)) queuedMainBaselines.add(file);
-for (const file of mainSupersession) queuedMainBaselines.delete(file);
+for (const file of mainArtifactProducers) queuedMainBaselines.add(file);
+for (const file of mainSupersession) queuedMainBaselines.add(file);
 for (const [file, workflow] of Object.entries(workflows)) {
   if (
     pushesMain(workflow) &&
@@ -204,7 +200,7 @@ function expression(source, github) {
         },
       },
       inputs: github.inputs ?? {},
-      vars: { PROMOTION_PIN_SHAS: '' },
+      vars: {},
       contains: (items, item) => items.includes(item),
       startsWith: (value, prefix) => value.startsWith(prefix),
       endsWith: (value, suffix) => value.endsWith(suffix),

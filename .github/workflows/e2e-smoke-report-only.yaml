@@ -10,8 +10,8 @@ permissions:
   packages: read
 
 concurrency:
-  group: e2e-report-only-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.PROMOTION_PIN_SHAS == '' && 'latest' || format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.PROMOTION_PIN_SHAS == '' }}
+  group: e2e-report-only-${{ github.event_name }}-${{ github.ref }}-${{ format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) }}
+  cancel-in-progress: false
 
 jobs:
   e2e:

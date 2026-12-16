@@ -8,11 +8,7 @@ const {
   workflows,
 } = require('./protected-workflow-concurrency-helpers.js');
 
-// Listed pure CI producers supersede on main instead; see
-// scripts/ci/main-supersession-workflows.test.js.
-for (const file of mainArtifactProducers.filter(
-  (name) => !mainSupersession.includes(name)
-)) {
+for (const file of mainArtifactProducers) {
   test(`${file}: pending main artifact attempts retain distinct groups`, () => {
     const { concurrency: policy, jobs, name: workflow } = workflows[file];
     const first = { ...context('refs/heads/main'), workflow };
@@ -128,7 +124,6 @@ test('Cloudflare Source and docs preserve every main push', () => {
   assert.equal(files.length, 29);
   files.push('docs-seo-check.yaml');
   for (const file of files) {
-    const supersedes = mainSupersession.includes(file);
     const policy = workflows[file].concurrency;
     const first = {
       ...context('refs/heads/main', 'a'.repeat(40), 11),
@@ -138,14 +133,14 @@ test('Cloudflare Source and docs preserve every main push', () => {
       ...context('refs/heads/main', 'b'.repeat(40), 22),
       workflow: workflows[file].name,
     };
-    assert.equal(
-      render(policy.group, first) === render(policy.group, second),
-      supersedes,
+    assert.notEqual(
+      render(policy.group, first),
+      render(policy.group, second),
       file
     );
     const cancel = policy['cancel-in-progress'];
-    assert.equal(render(cancel, first), supersedes, file);
-    assert.equal(render(cancel, second), supersedes, file);
+    assert.equal(render(cancel, first), false, file);
+    assert.equal(render(cancel, second), false, file);
     const feature = {
       ...first,
       ref: 'refs/heads/fix/example',

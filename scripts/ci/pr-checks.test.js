@@ -407,16 +407,10 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     'utf8'
   )
     .replace(/^  group: .+$/m, (group) =>
-      group.replace(
-        "(github.ref == 'refs/heads/main' && vars.PROMOTION_PIN_SHAS != '') || ",
-        ''
-      )
+      group.replace("github.ref == 'refs/heads/main' || ", '')
     )
     .replace(/^  cancel-in-progress: .+$/m, (cancel) =>
-      cancel.replace(
-        "(github.ref != 'refs/heads/main' || vars.PROMOTION_PIN_SHAS == '') && ",
-        ''
-      )
+      cancel.replace("github.ref != 'refs/heads/main' && ", '')
     );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),

@@ -41,20 +41,22 @@ function concurrencyRun(policy, github, vars = {}) {
   };
 }
 
-function assertPromotionPinShield(file, policy, first) {
+function assertMainPreservation(file, policy, first) {
   const next = { ...first, sha: 'b'.repeat(40), run_id: 12 };
-  const latest = concurrencyRun(policy, first);
-  assert.match(latest.group, /-latest$/u, file);
-  assert.equal(latest.cancel, true, file);
-  assert.deepEqual(
-    concurrencyRun(policy, next, { PROMOTION_PIN_SHAS: '' }),
-    latest,
-    file
-  );
-
-  const vars = { PROMOTION_PIN_SHAS: `${'c'.repeat(40)},${first.sha}` };
-  for (const github of [first, next, { ...next, sha: first.sha }]) {
-    const run = concurrencyRun(policy, github, vars);
+  const firstRun = concurrencyRun(policy, first);
+  const nextRun = concurrencyRun(policy, next);
+  for (const [github, run] of [
+    [first, firstRun],
+    [next, nextRun],
+    [
+      { ...next, sha: first.sha },
+      concurrencyRun(policy, { ...next, sha: first.sha }),
+    ],
+    [
+      { ...first, run_attempt: 2 },
+      concurrencyRun(policy, { ...first, run_attempt: 2 }),
+    ],
+  ]) {
     assert.equal(run.cancel, false, file);
     assert.ok(
       run.group.endsWith(
@@ -62,25 +64,22 @@ function assertPromotionPinShield(file, policy, first) {
       ),
       file
     );
-    // A distinct group preserves both running and pending pre-seal runs.
-    assert.notEqual(run.group, latest.group, file);
   }
-  // A pin already visible when its run starts also survives a newer push.
-  const pinned = concurrencyRun(policy, first, vars);
-  assert.notEqual(concurrencyRun(policy, next, vars).group, pinned.group, file);
+  assert.notEqual(firstRun.group, nextRun.group, file);
+  assert.doesNotMatch(String(policy.group), /PROMOTION_PIN_SHAS/u, file);
+  assert.doesNotMatch(
+    String(policy['cancel-in-progress']),
+    /PROMOTION_PIN_SHAS/u,
+    file
+  );
   for (const ref of [
     'refs/heads/production',
     'refs/heads/release-please--branches--production',
   ]) {
     const protectedRun = concurrencyRun(policy, { ...first, ref });
-    assert.deepEqual(
-      concurrencyRun(policy, { ...first, ref }, vars),
-      protectedRun,
-      file
-    );
     assert.equal(protectedRun.cancel, false, file);
     assert.notEqual(
-      concurrencyRun(policy, { ...next, ref }, vars).group,
+      concurrencyRun(policy, { ...next, ref }).group,
       protectedRun.group,
       file
     );
@@ -116,9 +115,9 @@ test('the concurrency contract rejects contexts unavailable at workflow level', 
 });
 
 for (const file of mainSupersession) {
-  test(`${file} shields promotion pins sealed before or after run creation`, () => {
+  test(`${file} preserves every main push without PROMOTION_PIN_SHAS`, () => {
     const workflow = workflows[file];
-    assertPromotionPinShield(file, workflow.concurrency, {
+    assertMainPreservation(file, workflow.concurrency, {
       ...context('refs/heads/main', 'a'.repeat(40), 11),
       workflow: workflow.name,
       workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
@@ -126,7 +125,7 @@ for (const file of mainSupersession) {
   });
 }
 
-test('generated superseding native callers shield promotion pins', async () => {
+test('generated native callers preserve every main push without PROMOTION_PIN_SHAS', async () => {
   const { callerWorkflow } =
     await import('../start-bridge-codemod/ci-templates.mjs');
   const yaml = callerWorkflow({
@@ -143,7 +142,7 @@ test('generated superseding native callers shield promotion pins', async () => {
   };
   const file = 'infrastructure-cloudflare.yaml';
   assert.deepEqual(policy, workflows[file].concurrency);
-  assertPromotionPinShield(`generated ${file}`, policy, {
+  assertMainPreservation(`generated ${file}`, policy, {
     ...context('refs/heads/main', 'a'.repeat(40), 11),
     workflow_ref: `tutur3u/platform/.github/workflows/${file}@refs/heads/main`,
   });
@@ -233,19 +232,20 @@ test('Security Checks shares one cumulative base across all push scans', () => {
   }
 });
 
-// Pure CI checks in scripts/ci/main-supersession.json: a newer main push
-// cancels the older run, while production, generated release branches,
-// reruns and dispatches (release-candidate evidence) keep their own runs.
-test('listed main CI supersedes on main and keeps every evidence run', () => {
+// Pure CI checks in scripts/ci/main-supersession.json: every main push keeps
+// its own sha/run_id/attempt group with cancel-in-progress false, while
+// production, generated release branches, reruns and dispatches keep their own
+// runs. PR supersession remains active on pull_request events.
+test('listed main CI preserves every main push and evidence run', () => {
   for (const file of mainSupersession) {
     const workflow = workflows[file];
     assert.ok(workflow, file);
     const { group, 'cancel-in-progress': cancel } = workflow.concurrency;
     const first = { ...context('refs/heads/main'), workflow: workflow.name };
     const later = { ...first, sha: 'later', run_id: 2 };
-    assert.equal(render(group, first), render(group, later), file);
-    assert.equal(render(cancel, first), true, file);
-    assert.equal(render(cancel, later), true, file);
+    assert.notEqual(render(group, first), render(group, later), file);
+    assert.equal(render(cancel, first), false, file);
+    assert.equal(render(cancel, later), false, file);
     for (const ref of [
       'refs/heads/production',
       'refs/heads/release-please--branches--production',

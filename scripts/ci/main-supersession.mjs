@@ -1,10 +1,9 @@
-// Main-push supersession for pure CI workflows.
+// Incremental main-push range resolution for pure CI workflows.
 //
-// The workflows in main-supersession.json cancel older main push runs outside
-// active promotion pin windows. A push run's before..after range covers only its push,
-// so a superseding run must diff from the newest commit this workflow already
-// validated green on main instead; otherwise the cancelled pushes' changes
-// would go unchecked. Every failure to establish that base fails open: the
+// Workflows in main-supersession.json keep distinct non-cancelling groups per
+// main push, while incremental runs still diff from the newest commit this
+// workflow already validated green on main so any failed or skipped push's
+// changes are covered. Every failure to establish that base fails open: the
 // caller treats the range as unknown and runs every check.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';

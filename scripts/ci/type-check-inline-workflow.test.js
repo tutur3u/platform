@@ -466,7 +466,7 @@ test('disabled configuration skips release detection even when its script is una
   assert.deepEqual(result.outputs.release_relevance, {});
 });
 
-test('feature branches and main supersede while production and manual attempts stay independent', () => {
+test('feature branches supersede while main, production and manual attempts stay independent', () => {
   assert.ok(
     workflow.concurrency,
     'Type Check needs bounded branch supersession'
@@ -490,8 +490,8 @@ test('feature branches and main supersede while production and manual attempts s
     });
   assert.equal(group({}), group({ sha: 'latest', run_id: 2 }));
   assert.equal(cancel({}), true);
-  assert.equal(cancel({ ref: 'refs/heads/main' }), true);
-  assert.equal(
+  assert.equal(cancel({ ref: 'refs/heads/main' }), false);
+  assert.notEqual(
     group({ ref: 'refs/heads/main' }),
     group({ ref: 'refs/heads/main', sha: 'latest', run_id: 2 })
   );
