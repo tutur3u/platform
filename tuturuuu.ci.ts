@@ -272,7 +272,7 @@ export const productionPublicationPolicy = {
   meet: {
     state: 'admitted',
     reason:
-      'Meet releases admitted; transcription contained by MEET_AI_DISABLED, consent incident open for transcription only',
+      'Meet releases admitted; transcription released to paid and staff hosts under MEET_AI_RELEASE, with consent closed on every Stop',
     surfaces: ['frontend', 'realtime-do'],
   },
   calendar: {

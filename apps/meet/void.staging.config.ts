@@ -82,7 +82,7 @@ export function meetStagingConfig() {
         ABUSE_GUARD_FAMILIES: 'meet,proxy',
         TRUSTED_PROXY: 'cloudflare',
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: turnstileSiteKey,
-        MEET_AI_DISABLED: 'true',
+        MEET_AI_DISABLED: 'false',
         MEET_CLASS_ATTENDANCE_ENABLED: 'false',
         MEET_CLASS_TIMER_ENABLED: 'true',
         MEET_SAME_ROOM_AUDIO_ENABLED: 'false',

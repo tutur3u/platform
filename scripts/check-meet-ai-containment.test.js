@@ -6,28 +6,35 @@ const {
   containmentErrors,
   configFiles,
 } = require('./check-meet-ai-containment');
-test('transcription kill switch stays active and fails closed in production configs', () => {
+test('the transcription kill switch is lifted with exact "false" defaults that still fail closed on a typo', () => {
   assert.equal(
     CONTAINMENT_IN_FORCE,
-    true,
-    'CONTAINMENT_IN_FORCE must stay true while the Meet transcription consent incident is open'
+    false,
+    'CONTAINMENT_IN_FORCE is false once the Stop consent fence ships; a contained MEET_AI_RELEASE still forces MEET_AI_DISABLED "true" at deploy'
   );
   const files = configFiles();
   assert.ok(files.some((file) => file.startsWith('apps/meet/')));
   assert.ok(files.some((file) => file.startsWith('apps/meet-realtime/')));
   for (const file of files) {
     const source = readFileSync(file, 'utf8');
-    assert.deepEqual(containmentErrors(source, file, true), [], file);
+    assert.match(
+      source,
+      /MEET_AI_DISABLED['"]?\s*:\s*['"]false['"]/,
+      `${file} must default MEET_AI_DISABLED to "false"`
+    );
+    assert.deepEqual(containmentErrors(source, file, false), [], file);
+    // Re-imposing containment must flag every lifted config.
+    assert.ok(containmentErrors(source, file, true).length > 0, file);
     assert.ok(
       containmentErrors(
         source.replace(
-          /MEET_AI_DISABLED(['"]?\s*:\s*['"])true(['"])/g,
-          'MEET_AI_DISABLED$1false$2'
+          /MEET_AI_DISABLED(['"]?\s*:\s*['"])false(['"])/g,
+          'MEET_AI_DISABLED$1False$2'
         ),
         file,
-        true
+        false
       ).length > 0,
-      `${file} must fail containment if MEET_AI_DISABLED defaults to false`
+      `${file} must fail when MEET_AI_DISABLED is not exactly "true" or "false"`
     );
   }
 });

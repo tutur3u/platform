@@ -80,7 +80,7 @@ export const PRODUCTION_FLEET = {
     'vercel-production.yaml deploy-mastermind-cloudflare (behind Access)'
   ),
   meet: special(
-    'meet-cloudflare.yaml exact-release admission and Meet deployer (transcription contained by MEET_AI_DISABLED)',
+    'meet-cloudflare.yaml exact-release admission and Meet deployer (transcription released to paid and staff hosts under MEET_AI_RELEASE)',
     site('meet.tuturuuu.com'),
     'meet-cloudflare.yaml',
     'vercel-production.yaml'

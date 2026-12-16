@@ -1492,21 +1492,21 @@
     "apps/meet-realtime/wrangler.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "d743b44bf82730b14cb2fa62fa98cd684fa9ca9ba2c7a54e069f2013111ffb00",
+      "digest": "00695585d4563648e92fa847bebdcc5bccef423983bc756aaf14da53e0f143c2",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/7b19f7d64afc0a4389c81f47def138049240e687",
-        "reason": "Meet Realtime defaults transcription and notes off during consent containment. The digest covers the landed flag value with the existing bindings and Wrangler usage counts."
+        "decision": "https://github.com/tutur3u/platform/commit/134724e6dfc362c1556008c5efc05296719d7845",
+        "reason": "Meet AI defaults MEET_AI_DISABLED to false for the paid and staff MEET_AI_RELEASE once Stop closes the session and its consent; a contained release still forces it to true at deploy. The digest covers the flag value with the existing bindings and Wrangler usage counts."
       }
     },
     "apps/meet-realtime/wrangler.staging.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "5e51e92b05b641011e532150d3e1e26eee993b336ef6f9ef72b69c5257a6b555",
+      "digest": "e3ec6659e406533e74ac7740f90bf5d55a8297d824fdc28c8edde5fd99886fda",
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
-        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
+        "decision": "https://github.com/tutur3u/platform/commit/134724e6dfc362c1556008c5efc05296719d7845",
+        "reason": "Meet AI defaults MEET_AI_DISABLED to false for the paid and staff MEET_AI_RELEASE once Stop closes the session and its consent; a contained release still forces it to true at deploy. The digest covers the flag value with the existing bindings and Wrangler usage counts."
       }
     },
     "apps/meet/.gitignore": {
@@ -1542,11 +1542,11 @@
     "apps/meet/wrangler.legacy.jsonc": {
       "lines": 2,
       "uses": 2,
-      "digest": "aedfba1a4eddff1d910ed4bea57027accb2ee83ce125efb14cdac8e8f9625542",
+      "digest": "f33c40c6487823a55cc618de28de3b093fd4a43f0fb03d74b67331a6016d4e70",
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/0e14e63e5de5389cee239185100c7ce6c08e56f0",
-        "reason": "Meet AI uses recorded workspace terms. Remove the unused rollout variable from this configuration while preserving tool usage and publication paths."
+        "decision": "https://github.com/tutur3u/platform/commit/134724e6dfc362c1556008c5efc05296719d7845",
+        "reason": "Meet AI defaults MEET_AI_DISABLED to false for the paid and staff MEET_AI_RELEASE once Stop closes the session and its consent; a contained release still forces it to true at deploy. The digest covers the flag value with the existing bindings and Wrangler usage counts."
       }
     },
     "apps/mind/.gitignore": {

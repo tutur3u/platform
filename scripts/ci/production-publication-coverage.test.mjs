@@ -144,10 +144,10 @@ test('the serving Workers publish automatically; the planner apps wait on exempt
   assert.ok(
     productionPublicationHold('meet-cloudflare.yaml', { automatic: true })
   );
-  assert.equal(meetAiContainment.CONTAINMENT_IN_FORCE, true);
+  assert.equal(meetAiContainment.CONTAINMENT_IN_FORCE, false);
   assert.match(
     productionPublicationPolicy.meet.reason,
-    /transcription contained by MEET_AI_DISABLED/
+    /transcription released to paid and staff hosts/
   );
   for (const app of ['roadmap', 'learn', 'teach', 'nova', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);
