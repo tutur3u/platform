@@ -21,7 +21,8 @@ on:
         type: string
         default: all
   # After Tuturuuu production deploys: the Web marker run that proves the
-  # serving Workers and the Meet release, both exact main dispatches.
+  # serving Workers and the Meet release, both exact main dispatches. The gate
+  # admits a completion only when the producer's publishing job succeeded.
   workflow_run:
     workflows: ["Cloudflare Web Production Marker", "Meet Cloudflare"]
     types: [completed]
@@ -53,13 +54,14 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
         (github.event.workflow_run.conclusion == 'success' &&
-         (github.event.workflow_run.event == 'push' ||
-          github.event.workflow_run.event == 'workflow_dispatch') &&
+         github.event.workflow_run.event == 'workflow_dispatch' &&
          github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
       contents: read
+      # Reads the producer run's jobs to confirm it published.
+      actions: read
     outputs:
       trusted: ${{ steps.admit.outputs.trusted }}
     steps:
@@ -170,17 +172,47 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Trusted trigger: $head_sha on $branch"
 
+      - name: Require a production publication in the producer run
+        id: published
+        # A producer dispatch can succeed without publishing: Meet validation
+        # dispatches and policy-held releases skip their deploy job. Only a run
+        # whose publishing job succeeded starts the suites.
+        if: github.event_name == 'workflow_run' && steps.trigger.outputs.trusted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          path="$(jq -r '.workflow_run.path // ""' "$GITHUB_EVENT_PATH")"
+          run_id="$(jq -r '.workflow_run.id // "" | tostring' "$GITHUB_EVENT_PATH")"
+          case "$path" in
+            .github/workflows/meet-cloudflare.yaml) job=deploy ;;
+            .github/workflows/web-cloudflare-production.yaml) job=Verify-Production ;;
+            *) echo "::error::No publishing job is known for '$path'"; exit 1 ;;
+          esac
+          [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "::error::Invalid producer run ID"; exit 1; }
+          conclusions="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?filter=latest&per_page=100" \
+            --jq ".jobs[] | select(.name == \"$job\") | .conclusion")"
+          conclusion="${conclusions%%$'\n'*}"
+          if [ "$conclusion" = success ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Upskii production E2E skipped::Producer job '$job' concluded '${conclusion:-absent}'; nothing was published"
+          fi
+
       - name: Apply the kill switch
         id: admit
         env:
           ENABLED: ${{ vars.UPSKII_PRODUCTION_E2E_ENABLED }}
           EVENT: ${{ github.event_name }}
           TRUSTED: ${{ steps.trigger.outputs.trusted }}
+          PUBLISHED: ${{ steps.published.outputs.published }}
         run: |
           admitted=false
           if [ "$ENABLED" = "true" ]; then
             case "$EVENT" in
               repository_dispatch|schedule) admitted=true ;;
+              workflow_run) [ "$TRUSTED" = "true" ] && [ "$PUBLISHED" = "true" ] && admitted=true ;;
               *) [ "$TRUSTED" = "true" ] && admitted=true ;;
             esac
           else
