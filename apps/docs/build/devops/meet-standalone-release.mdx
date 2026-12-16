@@ -9,8 +9,8 @@ Its `deploy` job deploys signaling (`meet-realtime`) before the frontend
 (`tuturuuu-meet`), and uploads and verifies a version before assigning it
 traffic. The [main release gates](#main-release-gates) in
 `scripts/ci/meet-standalone-release.mjs` and one required reviewer on the
-environment guard it. The Production Deployment Planner still calls the
-workflow on the `production` ref, but the Meet production environments admit
+environment guard it. The Production Deployment Planner calls the workflow
+on the `production` ref, but the Meet production environments admit
 only `main`, so those calls publish nothing.
 
 A main dispatch publishes the pinned `source_sha`, which must be a commit on

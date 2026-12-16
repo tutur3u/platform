@@ -380,7 +380,7 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
 test('only the main-follow driver and the serving Workers give an app a route', (t) => {
   // Holds without reading the planner: with the driver on and no records,
   // an app the driver does not release and no serving leg publishes has no
-  // route, whatever else calls its workflow.
+  // route, so a third route has to change this test.
   const coverage = productionPublicationCoverage(
     fixtureRoot(t, { driver: true }),
     undefined,

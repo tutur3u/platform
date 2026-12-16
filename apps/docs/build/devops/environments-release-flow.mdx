@@ -234,8 +234,8 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   Mastermind publish by operator `main` release dispatch and carry records
   until the driver is enabled. Coordination, Cron Control, Devbox Control and
   Meet also publish by operator `main` release dispatch, and carry records
-  until the main-follow driver releases them; and
-  the deploy coordinator, which publishes itself only by operator dispatch,
+  until the main-follow driver releases them. The
+  deploy coordinator, which publishes itself only by operator dispatch,
   carries a permanent one. `scripts/ci/production-publication-coverage.test.mjs`
   runs in the Test workflow and fails for an excluded, held or
   publisher-less app without a record, or a record that is unowned, undated

@@ -37,7 +37,6 @@ function resolveFixtureTargets({
     'mail',
     'calendar',
     'tasks',
-    'coordination',
     'cron-control',
     'devbox-control',
   ],

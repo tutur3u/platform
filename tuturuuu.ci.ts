@@ -425,10 +425,10 @@ export const productionServingTopology = {
   },
 } satisfies ProductionServingTopology;
 
-// Every active production app publishes automatically on a production push
-// (through the planner or serving-workers-production.yaml) or is listed here.
-// A record also holds the app from automatic publication: the planner never
-// publishes it, while its reviewed manual path stays available.
+// Every active production app has an automatic route (main-dispatch through
+// the enabled main-follow driver, or serving-workers-production.yaml) or is
+// listed here. A record holds the app from every automatic route, while its
+// reviewed manual path stays available.
 // production-publication-coverage.test.mjs fails when an app without an
 // automatic route has no record, or a record is unowned, undated or
 // malformed. The check never depends on the current date. Remove a record in
