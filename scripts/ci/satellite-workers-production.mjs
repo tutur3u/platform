@@ -34,17 +34,66 @@ const apps = {
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
   pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
   inventory: ['inventory-cutover', 'inventory-native-production.tar.gz', false],
+  rewise: [
+    'rewise-cutover-production',
+    'rewise-cutover.tar.gz',
+    false,
+    {
+      origins: ['https://rewise.tuturuuu.com'],
+      probes: [''],
+      expectedProbes: {
+        '': { status: 308, location: 'https://tuturuuu.com/mira' },
+      },
+      handUploadedBaseline: {
+        commit: '51c4a2f2b91a9a2389edd598de16ec52c8f1d210',
+        versionId: 'cad3a5f0-6c14-4712-8cb5-42599b1cb5b3',
+        reason:
+          'First satellite-workers-production publish replacing the 2026-11-21 hand-uploaded Rewise Worker build (deployment e8638f01-ca63-4de5-8fe7-8955616dc762)',
+      },
+    },
+  ],
   sheets: [
     'sheets-native',
     'native.tar.gz',
     false,
     { artifactSuffix: '-production', apexBase: '/sheets' },
   ],
+  shortener: [
+    'shortener-native',
+    'native.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      origins: ['https://ttr.gg'],
+      probes: [''],
+      handUploadedBaseline: {
+        commit: '1b27b8bbcec2ea6a1953a8e3281a738161449967',
+        versionId: '047357b5-c679-465e-92bc-acd719d3ccc6',
+        reason:
+          'First satellite-workers-production publish replacing the 2026-11-21 local hand-uploaded Shortener Worker build (deployment 8890be83-c04a-4f9b-afda-82b337cafb5c)',
+      },
+    },
+  ],
   slides: [
     'slides-native',
     'native.tar.gz',
     false,
     { artifactSuffix: '-production', apexBase: '/slides' },
+  ],
+  storefront: [
+    'storefront-cutover-production',
+    'storefront-production-artifact.tar.gz',
+    false,
+    {
+      origins: ['https://store.tuturuuu.com'],
+      probes: ['', '/demo'],
+      handUploadedBaseline: {
+        commit: '95fad90e527fe3a2a24b3e0df12e3445901a7cbe',
+        versionId: 'b79242bf-838f-40b6-ae41-437116b69d64',
+        reason:
+          'First satellite-workers-production publish replacing the 2026-11-12 hand-uploaded Storefront Worker build (deployment 64bc0c88-93ed-40f2-9e1e-ab436a298eca)',
+      },
+    },
   ],
 };
 
@@ -123,18 +172,24 @@ export function satelliteConfig(app, options = {}) {
     'No hosted satellite publisher for this app'
   );
   const [artifactPrefix, archive, profile, meta = {}] = apps[app];
-  const worker = `tuturuuu-${app}`;
+  const worker = meta.worker ?? `tuturuuu-${app}`;
   const envPrefix = envKeyPrefix(app);
   const artifactSuffix = meta.artifactSuffix ?? '';
   return {
     worker,
     archive,
     artifact: (sha) => `${artifactPrefix}-${sha}${artifactSuffix}`,
-    origins: resolveSatelliteOrigins(app, worker, meta.apexBase, {
-      env: options.env ?? process.env,
-      mountedBases: options.mountedBases,
-    }),
-    probes: [''],
+    origins:
+      meta.origins ??
+      resolveSatelliteOrigins(app, worker, meta.apexBase, {
+        env: options.env ?? process.env,
+        mountedBases: options.mountedBases,
+      }),
+    probes: meta.probes ?? [''],
+    ...(meta.expectedProbes ? { expectedProbes: meta.expectedProbes } : {}),
+    ...(meta.handUploadedBaseline
+      ? { handUploadedBaseline: meta.handUploadedBaseline }
+      : {}),
     restore: {
       script: `scripts/ci/${app}-native-artifact.py`,
       profile,

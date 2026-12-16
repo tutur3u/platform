@@ -1,7 +1,7 @@
 export const APEX_MIGRATION = {
   mounts: {
     mind: 'tuturuuu-mind',
-    storefront: 'tuturuuu-storefront-wave1',
+    storefront: 'tuturuuu-storefront',
     external: 'tuturuuu-external',
     playground: 'tuturuuu-playground',
     workspace: 'tuturuuu-workspace',
@@ -31,7 +31,7 @@ export const APEX_MIGRATION = {
     forms: 'tuturuuu-forms',
     git: 'tuturuuu-git',
     mind: 'tuturuuu-mind',
-    storefront: 'tuturuuu-storefront-wave1',
+    storefront: 'tuturuuu-storefront',
     rewise: 'tuturuuu-rewise',
     external: 'tuturuuu-external',
     playground: 'tuturuuu-playground',
@@ -40,8 +40,8 @@ export const APEX_MIGRATION = {
     pay: 'tuturuuu-pay',
     track: 'tuturuuu-track',
     hive: 'tuturuuu-hive',
-    store: 'tuturuuu-storefront-wave1',
-    stores: 'tuturuuu-storefront-wave1',
-    storefronts: 'tuturuuu-storefront-wave1',
+    store: 'tuturuuu-storefront',
+    stores: 'tuturuuu-storefront',
+    storefronts: 'tuturuuu-storefront',
   },
 };

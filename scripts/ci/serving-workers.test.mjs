@@ -560,3 +560,63 @@ test('a build output without the candidate stamp or a seal is refused before upl
     assert.deepEqual(state.writes, []);
   }
 });
+
+test('requireMatchingOrigin accepts only an explicitly pinned hand-uploaded baseline and records it', async () => {
+  const { out, options } = harness();
+  const baseConfig = {
+    ...SERVING_WORKERS.learn,
+    probes: [''],
+  };
+  // Without a handUploadedBaseline, a version message lacking the live SHA is refused.
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      requireMatchingOrigin: true,
+      config: baseConfig,
+    }),
+    /does not prove the active Worker version/
+  );
+
+  // Wrong commit or wrong versionId or missing reason are all refused.
+  for (const handUploadedBaseline of [
+    { commit: OTHER, reason: 'wrong commit' },
+    { commit: LIVE, versionId: CANDIDATE, reason: 'wrong serving version' },
+    { commit: LIVE, reason: '   ' },
+  ]) {
+    await assert.rejects(
+      publish('learn', SHA, out, {
+        ...options,
+        requireMatchingOrigin: true,
+        config: { ...baseConfig, handUploadedBaseline },
+      }),
+      /does not prove the active Worker version/
+    );
+  }
+
+  // Exact pinned baseline succeeds and records an auditable receipt step.
+  const accepted = await publish('learn', SHA, out, {
+    ...options,
+    requireMatchingOrigin: true,
+    config: {
+      ...baseConfig,
+      handUploadedBaseline: {
+        commit: LIVE,
+        versionId: SERVING,
+        reason: 'First publish replacing hand-uploaded Worker',
+      },
+    },
+  });
+  assert.equal(accepted.outcome, 'published');
+  assert.deepEqual(
+    accepted.steps.find(
+      (step) => step.step === 'hand-uploaded-baseline-accepted'
+    )?.live,
+    LIVE
+  );
+  assert.equal(
+    accepted.steps.find(
+      (step) => step.step === 'hand-uploaded-baseline-accepted'
+    )?.servingVersion,
+    SERVING
+  );
+});

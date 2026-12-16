@@ -39,6 +39,8 @@ const apps = [
   'git',
   'whiteboards',
   'shortener',
+  'rewise',
+  'storefront',
   'mastermind',
   'contacts',
   'roadmap',

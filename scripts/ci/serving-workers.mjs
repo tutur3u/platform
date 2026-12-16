@@ -329,14 +329,28 @@ export async function publish(
       liveBuild: live,
       capturedAt: new Date().toISOString(),
     };
-    if (
-      requireMatchingOrigin &&
-      (!SHA.test(live ?? '') ||
-        !receipt.preimage.servingMessage?.split(/\s+/u).includes(live))
-    ) {
-      throw new Error(
-        'The verification origin does not prove the active Worker version'
-      );
+    const servingMessageMatches =
+      SHA.test(live ?? '') &&
+      Boolean(receipt.preimage.servingMessage?.split(/\s+/u).includes(live));
+    if (requireMatchingOrigin && !servingMessageMatches) {
+      const baseline = config.handUploadedBaseline;
+      const accepted =
+        SHA.test(live ?? '') &&
+        baseline &&
+        live === baseline.commit &&
+        (!baseline.versionId || serving === baseline.versionId) &&
+        typeof baseline.reason === 'string' &&
+        baseline.reason.trim().length > 0;
+      if (!accepted) {
+        throw new Error(
+          'The verification origin does not prove the active Worker version'
+        );
+      }
+      record('hand-uploaded-baseline-accepted', {
+        live,
+        servingVersion: serving,
+        reason: baseline.reason,
+      });
     }
     const decision = sourceDecision(live, sha, isAncestor, supersede);
     record('source', { live, deployment: before.id, ...decision });
@@ -446,6 +460,7 @@ export async function publish(
         origins: config.origins,
         probes: config.probes,
         candidateProbes: config.candidateProbes,
+        expectedProbes: config.expectedProbes,
         sha,
         version,
         stamp: stampValue(config.worker, version),

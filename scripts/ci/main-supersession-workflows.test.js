@@ -27,6 +27,9 @@ const protectedCallers = {
   'mail-calendar-tasks-builds.yaml': 'tasks-cloudflare.yaml',
   'nova-cloudflare.yaml': 'serving-workers-production.yaml',
   'pay-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'rewise-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'shortener-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'storefront-cloudflare.yaml': 'satellite-workers-production.yaml',
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',
   'tools-cloudflare.yaml': 'serving-workers-production.yaml',
 };

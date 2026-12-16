@@ -1,26 +1,28 @@
 ---
 title: "Shortener on Start + Void"
 description: "Native Shortener runtime, emitted-Worker qualification, the production Worker on ttr.gg and Worker-version rollback."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
-Shortener (`apps/shortener`) is the first Wave 2 Vercel exit. Its source runs on
-TanStack Start, Vite+ and the official Void SDK with a custom Worker entry
-(`cloudflare/worker.ts`). `productionPublicationPolicy` in `tuturuuu.ci.ts`
-admits `shortener` for the `frontend` surface: a manual route-free upload of the
-sealed artifact, a private smoke and a one-step Worker version rollback. No
-workflow publishes it. The Vercel production publisher
-is retired.
+Shortener (`apps/shortener`) runs on TanStack Start, Vite+ and the official
+Void SDK with a custom Worker entry (`cloudflare/worker.ts`).
+`productionPublicationPolicy` in `tuturuuu.ci.ts` admits `shortener` for the
+`frontend` surface, and `satellite-workers-production.yaml` publishes the
+CI-sealed `main` artifact through the `cf` CLI (`satellite-shortener-production`
+environment) with deploy-coordinator lease enforcement, 0% override smoke, and
+one-step Cloudflare Worker version rollback. Never publish a hand-built `local`
+build to `ttr.gg`.
 
-`ttr.gg` and `www.ttr.gg` are served by the `tuturuuu-shortener` Worker through
-zone routes `ttr.gg/*` and `www.ttr.gg/*` in the account that holds the `ttr.gg`
-zone. Other subdomains of `ttr.gg` keep their own routes or custom domains. The
-legacy alias hosts (`shortener.tuturuuu.com`, `tutur3u.com`, `tuturuu.com` and
-their `www` hosts) are custom domains on the `tuturuuu-shortener-aliases`
-Worker, which answers `307` to `https://ttr.gg` with path and query preserved;
-the alias rules in the table below apply when the shortener Worker itself
-receives those hosts.
+`ttr.gg` remains the canonical host (Shortener does not mount at
+`tuturuuu.com/shortener`). `ttr.gg` and `www.ttr.gg` are served by the
+`tuturuuu-shortener` Worker through zone routes `ttr.gg/*` and `www.ttr.gg/*`
+in the account that holds the `ttr.gg` zone. Other subdomains of `ttr.gg` keep
+their own routes or custom domains. The legacy alias hosts
+(`shortener.tuturuuu.com`, `tutur3u.com`, `tuturuu.com` and their `www` hosts)
+are custom domains on the `tuturuuu-shortener-aliases` Worker, which answers
+`307` to `https://ttr.gg` with path and query preserved; the alias rules in the
+table below apply when the shortener Worker itself receives those hosts.
 
 Its request context, `next/headers`/`next/server` ports, Vite preset and central
 API forwarding come from [`@tuturuuu/start-bridge`](/build/devops/start-bridge);
@@ -165,12 +167,14 @@ Check each of these on the uploaded version before it takes traffic:
 
 ### Deploy
 
-A release uploads the sealed artifact as a new `tuturuuu-shortener` version and
-deploys it at 100%; the zone routes stay in place. Keep
-`SHORTENER_CANONICAL_HOST_ENABLED=1`. Before and after the deploy, record status
-and `Location` for the same sample of existing slugs, a custom alias, a missing
-slug and an alias host, and require identical results. Verify a test-link
-redirect and the error rate against the baseline.
+Dispatch `satellite-workers-production.yaml` from `main` with `app=shortener`,
+`release=true`, and `source_sha=<main SHA>`. The publisher converts the sealed
+artifact to `cf` Build Output, uploads a new `tuturuuu-shortener` version,
+smokes it at 0% against `https://ttr.gg`, and promotes it to 100%; the zone
+routes stay in place. Keep `SHORTENER_CANONICAL_HOST_ENABLED=1`. Before and
+after the deploy, record status and `Location` for the same sample of existing
+slugs, a custom alias, a missing slug and an alias host, and require identical
+results. Verify a test-link redirect and the error rate against the baseline.
 
 ### Rollback
 
@@ -178,10 +182,8 @@ redirect and the error rate against the baseline.
   password-protected target, or analytics privacy failure triggers an immediate
   rollback. So does sustained 5xx above 1% or p95 above twice the baseline for
   5 minutes, once the operator agrees thresholds.
-- **Action:** deploy the recorded previous `tuturuuu-shortener` version at 100%.
-  Never move a host back to Vercel and never rebuild on the rollback path. Target
-  ≤5 minutes after the decision, and record the actual time.
+- **Action:** deploy the recorded previous `tuturuuu-shortener` version at 100%
+  on Cloudflare. Never rebuild on the rollback path. Target ≤5 minutes after
+  the decision, and record the actual time.
 - **Data:** a version rollback never rewrites `shortened_links` targets or slugs.
   Click rows written by the Worker remain; never delete or replay them.
-- **Archive:** the Vercel project and its recorded domain mappings are an
-  archived record only. Decommissioning it is a separate approval.

@@ -1,20 +1,39 @@
 ---
 title: "Storefront on Start + Void"
 description: "Native Storefront Worker, the cutover artifact, custom domains and Worker-version rollback."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
 Storefront (`apps/storefront`) runs on TanStack Start, Vite+ and Void behind
 [`@tuturuuu/start-bridge`](/build/devops/start-bridge) with the React Server
-Components plugin. The Next.js build (`build`) and the Vercel project are an
-archived record only: rollback is a previous Cloudflare Worker version.
+Components plugin. Production publishes from `main` through
+`satellite-workers-production.yaml` (cf CLI Build Output, deploy-coordinator
+lease, 0% override smoke, and one-step Cloudflare Worker version rollback).
 
-## Canonical host and runtime verification
+## Canonical host decision and runtime verification
 
-`store.tuturuuu.com` is canonical. `storefront.tuturuuu.com`,
-`stores.tuturuuu.com` and `storefronts.tuturuuu.com` are redirect aliases on the
-same Worker. A Cloudflare response header alone does not identify a Worker.
+**Decision (2026-12-16):** `tuturuuu.com/storefront` is the canonical
+one-origin target for Storefront, matching `ONE_ORIGIN_APP_BASE_PATHS` in
+`packages/utils/src/app-mounts.ts`, `packages/utils/src/seo-policy.json`, and
+Wave 4 of the [Start migration program](/build/devops/start-migration-program).
+
+- **Why move off `store.tuturuuu.com`:** Checkout and order history use the
+  shared `tuturuuu.com` root session under `/storefront`, eliminating
+  cross-subdomain `/verify-token` hops for signed-in shoppers. Storefront also
+  sets `X-Robots-Tag: noindex, nofollow` across every profile, so moving the
+  canonical origin loses no search index equity.
+- **Staged rollout:** `store.tuturuuu.com` remains live on the freshly
+  published `main` Worker while `/storefront` is mounted through
+  `tuturuuu-gateway` and verified with signed-in `ttr` QA checks. Once mounted
+  QA passes, `store.tuturuuu.com` and the alias hosts
+  (`storefront.tuturuuu.com`, `stores.tuturuuu.com`,
+  `storefronts.tuturuuu.com`) transition via a `307` canary and then a `301`
+  permanent redirect to `tuturuuu.com/storefront` (path and query preserved,
+  `GET`/`HEAD` only, machine paths `/api/*` and `/.well-known/*` never
+  redirected).
+
+A Cloudflare response header alone does not identify a Worker.
 Compare `/api/build-info` with the accepted deployment and inspect the served
 HTML for native `/assets/` modules rather than Next.js `/_next/` chunks. Read
 the serving Worker version from the provider; the source workflow is build-only
@@ -31,7 +50,7 @@ not as proof that the production profile failed to load.
 | Profile | Worker | Notes |
 | --- | --- | --- |
 | Source default (`void.config.ts`) | the staging Worker name | `TUTURUUU_NOINDEX=1`, no routes, `workers_dev` and `preview_urls` off |
-| Production and cutover artifact (`VITE_STOREFRONT_NATIVE_PROFILE=production`) | `tuturuuu-storefront-wave1` | emits the production vars of `cloudflare/native-profiles.json`, with `preview_urls=false` and source map uploads off |
+| Production and cutover artifact (`VITE_STOREFRONT_NATIVE_PROFILE=production`) | `tuturuuu-storefront` | emits the production vars of `cloudflare/native-profiles.json`, with `preview_urls=false` and source map uploads off |
 
 The Worker declares no routes. The hostname is attached at cutover by the
 release operator. The Worker answers `503 Service misconfigured` (no-store)
@@ -128,8 +147,9 @@ local mechanics; production requires the approved public inputs.
 | Item | Value |
 | --- | --- |
 | Worker | `tuturuuu-storefront` |
-| Apex mount | `tuturuuu.com/storefront` and descendants via the gateway |
-| Canonical host and aliases | Worker custom domains for `store.tuturuuu.com` and the three alias hosts. |
+| Publisher | `satellite-workers-production.yaml` (`app=storefront`, `release=true`, `source_sha=<main SHA>`, `satellite-storefront-production` environment) |
+| Apex mount | `tuturuuu.com/storefront` and descendants via `tuturuuu-gateway` (`MOUNT_STOREFRONT`) |
+| Legacy hosts and aliases | Worker custom domains for `store.tuturuuu.com` and the three alias hosts (`storefront.`, `stores.`, `storefronts.`), transitioning to `tuturuuu.com/storefront` after mounted signed-in QA. |
 | Static assets binding | `ASSETS` (`dist/client`, `run_worker_first`) |
 | Build | Exact-commit `storefront-cloudflare.yaml` production archive |
 | Secrets (names) | `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET` |
@@ -140,11 +160,8 @@ local mechanics; production requires the approved public inputs.
 ### Switch
 
 1. Record the source SHA, the artifact name and the serving Worker version.
-2. Provision the secrets on `tuturuuu-storefront`, deploy the artifact, and
-   run the smoke below against the Worker's own address.
-3. `store.tuturuuu.com` and the three alias hosts are Worker custom domains on
-   `tuturuuu-storefront`. The Worker answers the alias hosts itself, so no
-   separate redirect Worker is needed.
+2. Dispatch `satellite-workers-production.yaml` from `main` with `app=storefront`, `release=true`, and `source_sha=<main SHA>`.
+3. Verify `/api/build-info`, `/demo` rendering, and signed-in checkout/orders QA on `store.tuturuuu.com` and `tuturuuu.com/storefront` once `MOUNT_STOREFRONT` is live.
 
 ### Smoke
 
@@ -160,13 +177,13 @@ curl -sI https://storefront.tuturuuu.com/ | head -3
 ```
 
 Expected: a redirect to `/demo`, a `307` to central Web login, the accepted commit, and a `307` to
-`store.tuturuuu.com`.
+`store.tuturuuu.com` (or `tuturuuu.com/storefront` after apex redirect cutover).
 
 ### Alias hosts
 
 `storefront.tuturuuu.com`, `stores.tuturuuu.com` and `storefronts.tuturuuu.com`
 are custom domains on `tuturuuu-storefront`. Its app wrapper returns a `307`
-preserving path and query on `https://store.tuturuuu.com`. Test `/`,
+preserving path and query on `https://store.tuturuuu.com` before apex redirect cutover. Test `/`,
 `/api/build-info` and `/orders?tag=a&tag=b` on each alias with redirects
 disabled; each must redirect to the identical path and query on the canonical
 host.
@@ -176,10 +193,8 @@ host.
 - **Triggers:** 5xx above 1% for 5 minutes, a wrong redirect, a checkout
   handoff failure, or a private store served anonymously.
 - **Action:** roll `tuturuuu-storefront` back to its recorded previous Worker
-  version. Custom domains stay in place; never move a host back to Vercel and
-  never rebuild on the rollback path. Fix forward on Cloudflare.
+  version. Custom domains stay in place; never rebuild on the rollback path.
+  Fix forward on Cloudflare.
 - **Apex mount:** a regression in the `tuturuuu.com/storefront` mount rolls the
   gateway back to its recorded previous version.
 - **Data:** a version rollback changes no catalog, order or payment data.
-- **Archive:** the Vercel project and its recorded DNS records are an archived
-  record only, not a rollback target. Decommissioning it is a separate approval.

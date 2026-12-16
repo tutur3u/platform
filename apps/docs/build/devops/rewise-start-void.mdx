@@ -1,14 +1,16 @@
 ---
 title: "Rewise on Start + Void"
 description: "Native Rewise Worker profiles, the sealed cutover artifact, the custom-domain switch and Worker-version rollback."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
 Rewise (`apps/rewise`) runs on TanStack Start, Vite+ and Void behind
-[`@tuturuuu/start-bridge`](/build/devops/start-bridge). The Next.js build
-(`build`) and the Vercel project are an archived record only: rollback is a
-previous Cloudflare Worker version, never a return to Vercel.
+[`@tuturuuu/start-bridge`](/build/devops/start-bridge). Production publishes
+from `main` through `satellite-workers-production.yaml` (cf CLI Build Output,
+deploy-coordinator lease, 0% override smoke, and one-step Cloudflare Worker
+version rollback). The product is renamed to Mira at `tuturuuu.com/mira`, and
+`tuturuuu.com/rewise` responds `308` to `/mira`.
 
 ## Worker profiles
 
@@ -28,9 +30,9 @@ fallback. Names only are recorded here.
 
 | Route | Behavior |
 | --- | --- |
-| `/` | Redirects to `/login` |
-| `/login` | Redirects to `https://tuturuuu.com/login` (central sign-in) |
-| `/api/build-info` | Local build identity |
+| `/` and any page route | `308` to `https://tuturuuu.com/mira` (preserving supported path locale or `Accept-Language`) |
+| `/api/build-info` | Local build identity (`GET`, `HEAD`) |
+| Other `/api/*` | Preserved for existing clients behind the API abuse guard |
 
 ## Build and artifact
 
@@ -48,13 +50,14 @@ and a fresh restore in workerd, and uploads
 | Item | Value |
 | --- | --- |
 | Worker | `tuturuuu-rewise` |
+| Publisher | `satellite-workers-production.yaml` (`app=rewise`, `release=true`, `source_sha=<main SHA>`, `satellite-rewise-production` environment) |
 | Host | `rewise.tuturuuu.com`, a Worker custom domain |
 | Static assets binding | `ASSETS` (`dist/client`, `run_worker_first`) |
 | Build command | `VITE_REWISE_NATIVE_PROFILE=production bun run --cwd apps/rewise build:cloudflare` |
 | Binding | `ABUSE_GUARD` → service `tuturuuu-abuse-guard` |
 | Secrets (names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`, `ABUSE_GUARD_KEY_PEPPER` |
 | Vars | `ABUSE_GUARD_FAMILIES=proxy`, optional `ABUSE_GUARD_TIMEOUT_MS`, `NEXT_PUBLIC_APP_URL=https://rewise.tuturuuu.com`, `NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com` |
-| Abuse guard | The abuse guard is optional, as on Vercel: with none of `ABUSE_GUARD_KEY_PEPPER`, `ABUSE_GUARD_FAMILIES`, `ABUSE_GUARD_BACKEND` and the Upstash names set, the Worker skips the guard and logs the names once per isolate. Setting any of them requires a complete configuration, and the Worker refuses to serve otherwise. |
+| Abuse guard | The abuse guard is optional: with none of `ABUSE_GUARD_KEY_PEPPER`, `ABUSE_GUARD_FAMILIES`, `ABUSE_GUARD_BACKEND` and the Upstash names set, the Worker skips the guard and logs the names once per isolate. Setting any of them requires a complete configuration, and the Worker refuses to serve otherwise. |
 | Optional AI keys | the provider keys listed in `env.example`, as secrets on the Worker |
 | Prior Worker version | record the serving `tuturuuu-rewise` version ID before each deploy |
 | Data | no database writes and no migrations; reuse the existing Upstash database, provision nothing new |
@@ -62,10 +65,10 @@ and a fresh restore in workerd, and uploads
 ### Switch
 
 1. Record the source SHA, artifact name and serving Worker version ID.
-2. Provision the secrets and vars on `tuturuuu-rewise`, deploy the sealed
-   output, and run the smoke below against the Worker's own address.
-3. Replace the `rewise.tuturuuu.com` DNS record with a Worker custom domain on
-   `tuturuuu-rewise`, recording the replaced record first.
+2. Dispatch `satellite-workers-production.yaml` from `main` with `app=rewise`,
+   `release=true`, and `source_sha=<main SHA>`.
+3. Verify the smoke below on `rewise.tuturuuu.com` and confirm
+   `https://tuturuuu.com/rewise` still answers `308` to `/mira`.
 
 `rewise.tuturuuu.com` is the only Rewise host. `rewise.me` is not a Tuturuuu
 domain, and the Rewise Worker rejects any other host.
@@ -88,11 +91,9 @@ commit, and `404`.
 
 ### Rollback
 
-- **Triggers:** 5xx above 1% for 5 minutes, a sign-in loop, a chat or AI route
-  failing for authenticated users, or any cross-host response.
+- **Triggers:** 5xx above 1% for 5 minutes, a wrong Mira redirect target, an
+  API regression for existing clients, or any cross-host response.
 - **Action:** roll `tuturuuu-rewise` back to its recorded previous Worker
-  version. The custom domain stays in place; never move the host back to Vercel
-  and never rebuild on the rollback path. Fix forward on Cloudflare.
+  version. The custom domain stays in place; never rebuild on the rollback
+  path. Fix forward on Cloudflare.
 - **Data:** a version rollback changes no conversation data.
-- **Archive:** the Vercel project and its recorded DNS record are an archived
-  record only. Decommissioning it is a separate approval.

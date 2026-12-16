@@ -157,21 +157,23 @@ export const PRODUCTION_FLEET = {
     site('tuturuuu.com/cms'),
     'cms-cloudflare.yaml'
   ),
-  storefront: manual(
-    'S4',
-    S4,
+  storefront: special(
+    'satellite-workers-production.yaml manual dispatch',
     site('store.tuturuuu.com'),
     'storefront-cloudflare.yaml'
   ),
-  rewise: manual(
-    'S4',
-    S4,
+  rewise: special(
+    'satellite-workers-production.yaml manual dispatch',
     site('rewise.tuturuuu.com'),
     'rewise-cloudflare.yaml'
   ),
   ai: manual('S4', S4, site('ai.tuturuuu.com'), 'ai-cloudflare.yaml'),
   git: manual('S4', S4, site('git.tuturuuu.com'), 'git-cloudflare.yaml'),
-  shortener: manual('S4b', S4B, site('ttr.gg'), 'shortener-cloudflare.yaml'),
+  shortener: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('ttr.gg'),
+    'shortener-cloudflare.yaml'
+  ),
   hive: manual('S6', S6),
   playground: manual('S6', S6),
   external: manual('S6', S6),

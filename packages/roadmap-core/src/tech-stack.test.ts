@@ -82,10 +82,22 @@ describe('roadmap tech stack', () => {
       write('apps/mobile/pubspec.yaml', 'name: mobile');
       write('apps/tanstack-web/package.json', dual);
       write('apps/tanstack-web/wrangler.jsonc', '{}');
+      write('apps/shortener/package.json', dual);
+      write(
+        'apps/shortener/void.config.ts',
+        "export default { target: 'cloudflare' };"
+      );
+      write('apps/rewise/package.json', dual);
+      write(
+        'apps/rewise/void.config.ts',
+        "export default { target: 'cloudflare' };"
+      );
 
       const apps = collectTechStack(root);
       const row = (id: string) => apps.find((app) => app.id === id);
-      expect(apps).toHaveLength(10);
+      expect(apps).toHaveLength(12);
+      expect(row('shortener')?.targetUrl).toBe('https://ttr.gg');
+      expect(row('rewise')?.targetUrl).toBe('https://tuturuuu.com/mira');
       expect(row('next')).toMatchObject({
         status: 'held',
         current: {

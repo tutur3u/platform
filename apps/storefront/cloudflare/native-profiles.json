@@ -6,7 +6,7 @@
     }
   },
   "production": {
-    "workerName": "tuturuuu-storefront-wave1",
+    "workerName": "tuturuuu-storefront",
     "rootHost": "store.tuturuuu.com",
     "aliasHosts": [
       "storefront.tuturuuu.com",

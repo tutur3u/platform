@@ -55,7 +55,7 @@ export const COORDINATION_SATELLITES = Object.freeze({
   shortener: profile('shortener', 'cloudflare/native-profiles.json'),
   slides: profile('slides', 'cloudflare/profile.ts'),
   storefront: entry(
-    'tuturuuu-storefront-wave1',
+    'tuturuuu-storefront',
     'apps/storefront/cloudflare/native-profiles.json'
   ),
   tasks: entry('tuturuuu-tasks', APEX),

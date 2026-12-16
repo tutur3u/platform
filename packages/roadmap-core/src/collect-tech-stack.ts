@@ -14,6 +14,10 @@ const cfConfigs = [
   'cf.config.ts',
 ];
 const pausedApps = new Set(['backend', 'tanstack-web']);
+const canonicalTargetUrls: Record<string, string> = {
+  rewise: `${SHARED_APP_ORIGIN}/mira`,
+  shortener: 'https://ttr.gg',
+};
 const publicOrigins = new Map<string, string>([
   ...PROBED_APPS.map(({ app, url }): [string, string] => [
     app,
@@ -142,10 +146,9 @@ export function collectTechStack(root: string): AppTechStack[] {
         id === 'web' || id === 'marketing'
           ? '/'
           : (getAppBasePath(id) ?? `/${id}`);
-      const targetUrl = new URL(targetPath, SHARED_APP_ORIGIN).href.replace(
-        /\/$/,
-        ''
-      );
+      const targetUrl =
+        canonicalTargetUrls[id] ??
+        new URL(targetPath, SHARED_APP_ORIGIN).href.replace(/\/$/, '');
       const seoOrigin = object(seoPolicy?.[id]).origin;
       const publicOrigin =
         publicOrigins.get(id) ??

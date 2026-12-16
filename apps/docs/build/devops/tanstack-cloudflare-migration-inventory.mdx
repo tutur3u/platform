@@ -58,10 +58,10 @@ its exact current host until an explicit app cutover.
 | pay | Payments; Next.js 16.4 | Vercel | 63 / 10.9k | Provider callbacks/webhooks, sensitive authorization and API behavior |
 | playground | Playground; Next.js 16.4 | Vercel | 8 / 0.3k | Small source, but sandbox/security boundaries and auth dominate risk |
 | redis | Redis integration package/service | No app host | 0 / 0 | Package/infra boundary, not an app runtime |
-| rewise | Rewise; Next.js 16.4 | Vercel | 62 / 9.7k | Next API/auth and content behavior |
-| shortener | URL shortener; Next.js 16.4 | Vercel | 2 / 2.0k | Small candidate; redirect/cache semantics, custom domains and auth |
+| rewise | Rewise (Mira redirect); TanStack Start + Void | Cloudflare native Worker (`tuturuuu-rewise`) | 62 / 9.7k | Redirects pages to `tuturuuu.com/mira`; published via `satellite-workers-production.yaml` |
+| shortener | URL shortener; TanStack Start + Void | Cloudflare native Worker (`tuturuuu-shortener`) | 2 / 2.0k | Keeps `ttr.gg` canonical; published via `satellite-workers-production.yaml` |
 | storage-unzip-proxy | Storage unzip proxy; service | Workflow/host needs per-service verification | 0 / 1.3k | Preserve bounded archive/security behavior; identify owner/config before migration |
-| storefront | Storefront; Next.js 16.4 | Vercel | 42 / 5.8k | Payments/catalog/session and Next APIs |
+| storefront | Storefront; TanStack Start + Void | Cloudflare native Worker (`tuturuuu-storefront`) | 42 / 5.8k | Published via `satellite-workers-production.yaml`; canonical target `tuturuuu.com/storefront` |
 | supermemory | Shared memory package/service | No app host identified | 0 / 0.7k | Confirm whether deployed service or library; preserve current consumers |
 | tanstack-web | Retained TanStack Start/React Router tree | Wrangler/Vercel files retained | 150 / 88.1k | Explicitly paused; not an active migration target |
 | tasks | Tasks; Next.js 16.4 | Vercel | 292 / 80.8k | Large App Router/API/auth surface; bridge and authorization complexity |

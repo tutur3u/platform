@@ -31,8 +31,7 @@ export function throwawayKey() {
 export const DEPLOYED = '2026-12-01T10:00:00.000Z';
 
 export function requestFor(app = 'drive', overrides = {}): SignRequest {
-  const satelliteWorker =
-    app === 'storefront' ? 'tuturuuu-storefront-wave1' : `tuturuuu-${app}`;
+  const satelliteWorker = `tuturuuu-${app}`;
   const gatewayId = {
     worker: 'tuturuuu-gateway',
     deploymentId: uuid(1),

@@ -34,6 +34,8 @@ const protectedSurfaces = {
   whiteboards: ['frontend'],
   // Wave 2: held until a reviewed Start + Void cutover admits it.
   shortener: ['frontend'],
+  rewise: ['frontend'],
+  storefront: ['frontend'],
   contacts: ['frontend'],
   wiki: ['frontend'],
   'docs-app': ['frontend'],

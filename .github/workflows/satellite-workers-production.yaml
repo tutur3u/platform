@@ -4,7 +4,21 @@ on:
     inputs:
       app:
         type: choice
-        options: [chat, cms, docs-app, forms, inventory, pay, sheets, slides, all]
+        options:
+          [
+            chat,
+            cms,
+            docs-app,
+            forms,
+            inventory,
+            pay,
+            rewise,
+            sheets,
+            shortener,
+            slides,
+            storefront,
+            all,
+          ]
         required: true
       release:
         description: Publish the selected satellite directly from the exact main tip
@@ -122,6 +136,33 @@ jobs:
       actions: read
       deployments: read
 
+  build-rewise:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'rewise')
+    uses: ./.github/workflows/rewise-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-shortener:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'shortener')
+    uses: ./.github/workflows/shortener-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-storefront:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'storefront')
+    uses: ./.github/workflows/storefront-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
   publish:
     needs:
       [
@@ -132,8 +173,11 @@ jobs:
         build-forms,
         build-inventory,
         build-pay,
+        build-rewise,
         build-sheets,
+        build-shortener,
         build-slides,
+        build-storefront,
       ]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (github.ref == 'refs/heads/production' || (github.ref == 'refs/heads/main' && inputs.release)) }}
     strategy:

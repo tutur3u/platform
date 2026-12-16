@@ -310,12 +310,24 @@ export const productionPublicationPolicy = {
       'git native root cutover: manual route-free deploy of the sealed artifact, private smoke, one-step route rollback',
     surfaces: ['frontend'],
   },
-  // Admission opens the manual route-free upload of the sealed artifact; ttr.gg
-  // is served by the tuturuuu-shortener Worker through its zone routes.
+  // Admission opens satellite-workers-production.yaml publication of the sealed
+  // artifact; ttr.gg is served by the tuturuuu-shortener Worker via zone routes.
   shortener: {
     state: 'admitted',
     reason:
-      'shortener native root cutover: manual route-free deploy of the sealed artifact, private smoke, one-step Worker version rollback',
+      'shortener native Start Worker on ttr.gg via satellite-workers-production with 0% smoke and one-step Worker version rollback',
+    surfaces: ['frontend'],
+  },
+  rewise: {
+    state: 'admitted',
+    reason:
+      'rewise native Start Worker on rewise.tuturuuu.com (Mira 308 redirect) via satellite-workers-production with 0% smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
+  storefront: {
+    state: 'admitted',
+    reason:
+      'storefront native Start Worker via satellite-workers-production with 0% smoke and one-step Worker version rollback',
     surfaces: ['frontend'],
   },
   contacts: { state: 'held', reason: 'held for wave-2 cutover' },
@@ -563,9 +575,21 @@ export const productionPublicationExemptions = {
     source: 'none',
   },
   shortener: {
-    reason: 'Admitted for a manual route-free upload; no automatic publisher',
+    reason: 'Hosted satellite publisher; automatic promotion remains held',
     owner: 'vhpx',
-    approvedOn: '2026-11-25',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  rewise: {
+    reason: 'Hosted satellite publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  storefront: {
+    reason: 'Hosted satellite publisher; automatic promotion remains held',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
     source: 'none',
   },
 } satisfies Record<string, ProductionPublicationExemption>;

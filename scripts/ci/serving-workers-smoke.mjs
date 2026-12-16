@@ -211,6 +211,7 @@ export async function smokeCandidate({
   origins,
   probes,
   candidateProbes = [],
+  expectedProbes,
   sha,
   version,
   stamp,
@@ -261,7 +262,14 @@ export async function smokeCandidate({
       });
       if (read.attempts > 1)
         reprobes.push({ page: target, attempts: read.attempts });
-      const difference = compareProbe(read.page, await get(target));
+      const expected =
+        expectedProbes && Object.hasOwn(expectedProbes, route)
+          ? expectedProbes[route]
+          : null;
+      const difference = compareProbe(
+        read.page,
+        expected ?? (await get(target))
+      );
       if (difference) failures.push(`${target}: ${difference}`);
       if (!read.ok) {
         failures.push(pageFailure(target, read, stamp));

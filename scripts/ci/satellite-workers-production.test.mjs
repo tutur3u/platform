@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { resolveSatelliteUpstreamUrl } from './satellite-upload-gate.mjs';
 import {
   admittedSource,
   assertOutputIdentity,
@@ -273,4 +274,83 @@ test('satellite workflow builds Office satellites and maps hyphenated token keys
     workflow,
     /secrets\[format\('SATELLITE_\{0\}_CLOUDFLARE_API_TOKEN', matrix\.token_key\)\]/
   );
+});
+
+test('storefront, shortener and rewise register explicit origins, probes and hand-uploaded baselines', () => {
+  const storefront = satelliteConfig('storefront');
+  assert.equal(storefront.worker, 'tuturuuu-storefront');
+  assert.equal(storefront.archive, 'storefront-production-artifact.tar.gz');
+  assert.equal(
+    storefront.artifact(sha),
+    `storefront-cutover-production-${sha}`
+  );
+  assert.deepEqual(storefront.origins, ['https://store.tuturuuu.com']);
+  assert.deepEqual(storefront.probes, ['', '/demo']);
+  assert.equal(
+    storefront.handUploadedBaseline.commit,
+    '95fad90e527fe3a2a24b3e0df12e3445901a7cbe'
+  );
+  assert.equal(
+    storefront.handUploadedBaseline.versionId,
+    'b79242bf-838f-40b6-ae41-437116b69d64'
+  );
+
+  const shortener = satelliteConfig('shortener');
+  assert.equal(shortener.worker, 'tuturuuu-shortener');
+  assert.equal(shortener.archive, 'native.tar.gz');
+  assert.equal(shortener.artifact(sha), `shortener-native-${sha}-production`);
+  assert.deepEqual(shortener.origins, ['https://ttr.gg']);
+  assert.deepEqual(shortener.probes, ['']);
+  assert.equal(
+    shortener.handUploadedBaseline.commit,
+    '1b27b8bbcec2ea6a1953a8e3281a738161449967'
+  );
+  assert.equal(
+    shortener.handUploadedBaseline.versionId,
+    '047357b5-c679-465e-92bc-acd719d3ccc6'
+  );
+
+  const rewise = satelliteConfig('rewise');
+  assert.equal(rewise.worker, 'tuturuuu-rewise');
+  assert.equal(rewise.archive, 'rewise-cutover.tar.gz');
+  assert.equal(rewise.artifact(sha), `rewise-cutover-production-${sha}`);
+  assert.deepEqual(rewise.origins, ['https://rewise.tuturuuu.com']);
+  assert.deepEqual(rewise.probes, ['']);
+  assert.deepEqual(rewise.expectedProbes, {
+    '': { status: 308, location: 'https://tuturuuu.com/mira' },
+  });
+  assert.equal(
+    rewise.handUploadedBaseline.commit,
+    '51c4a2f2b91a9a2389edd598de16ec52c8f1d210'
+  );
+  assert.equal(
+    rewise.handUploadedBaseline.versionId,
+    'cad3a5f0-6c14-4712-8cb5-42599b1cb5b3'
+  );
+
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/satellite-workers-production.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  for (const app of ['rewise', 'shortener', 'storefront']) {
+    assert.match(workflow, new RegExp(`^ {2}build-${app}:$`, 'm'));
+    assert.match(
+      workflow,
+      new RegExp(`uses: \\./\\.github/workflows/${app}-cloudflare\\.yaml`)
+    );
+    const worker = `tuturuuu-${app}`;
+    const account = 'a'.repeat(32);
+    const target = resolveSatelliteUpstreamUrl(
+      `/client/v4/accounts/${account}/workers/scripts/${worker}/versions?bindings_inherit=strict`,
+      'POST',
+      { account, worker }
+    );
+    assert.equal(
+      target?.url.pathname,
+      `/client/v4/accounts/${account}/workers/scripts/${worker}/versions`
+    );
+  }
 });

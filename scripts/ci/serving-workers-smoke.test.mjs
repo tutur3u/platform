@@ -485,3 +485,35 @@ test('candidateProbes verify same-zone Worker canary on 0% stage and fail on Ver
     /expected platform="workers", got "vercel"/
   );
 });
+
+test('expectedProbes verifies an intentional status/redirect transition instead of requiring serving parity', async () => {
+  const get = async (url, override) => {
+    if (url.endsWith('/api/build-info')) return answer(SHA);
+    if (!override)
+      return {
+        status: 307,
+        location: 'https://tuturuuu.com/login',
+        build: OLD_STAMP,
+        body: '',
+      };
+    return {
+      status: 308,
+      location: 'https://tuturuuu.com/mira',
+      build: NEW_STAMP,
+      body: '',
+    };
+  };
+  const passed = await unit(get, {
+    expectedProbes: {
+      '': { status: 308, location: 'https://tuturuuu.com/mira' },
+    },
+  });
+  assert.deepEqual(passed.failures, []);
+
+  const wrong = await unit(get, {
+    expectedProbes: {
+      '': { status: 308, location: 'https://tuturuuu.com/other' },
+    },
+  });
+  assert.match(wrong.failures.join('; '), /redirect/);
+});
