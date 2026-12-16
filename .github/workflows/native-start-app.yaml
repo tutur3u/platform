@@ -279,6 +279,23 @@ jobs:
           test ! -e "$RESTORE_ROOT/node_modules"
           test ! -e "$RESTORE_ROOT/$APP_DIR/node_modules"
           test ! -e "$RESTORE_ROOT/.turbo"
+      # Runtime acceptance bundles fixture source against workspace packages
+      # whose exports resolve only to dist/. Carry the package dist/ output this
+      # job built from SOURCE_SHA; the app's own output still comes only from
+      # the restored artifact.
+      - name: Carry exact-source workspace package builds into restore workspace
+        run: |
+          RESTORE_ROOT="$RUNNER_TEMP/native-restore-workspace"
+          for dist in packages/*/dist; do
+            [ -d "$dist" ] || continue
+            if [ -L "$dist" ] || [ -n "$(find "$dist" -type l -print -quit)" ]; then
+              echo "Refusing symlinked $dist" >&2
+              exit 1
+            fi
+            test ! -e "$RESTORE_ROOT/$dist"
+            cp -R "$dist" "$RESTORE_ROOT/$dist"
+          done
+          test ! -e "$RESTORE_ROOT/$APP_DIR/dist"
       - name: Install clean dependencies in isolated restore workspace
         working-directory: ${{ runner.temp }}/native-restore-workspace
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts

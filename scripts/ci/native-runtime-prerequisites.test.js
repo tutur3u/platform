@@ -123,6 +123,103 @@ test('apt configuration failure prevents the prerequisite command', () => {
   assert.equal(fixture.result.stdout, '');
 });
 
+// Run the carry step in a fake checkout: package dist/ output reaches the
+// restore workspace, the app's own dist/ never does, and an existing or
+// orphaned target fails closed.
+function assertCarriesOnlyPackageBuilds(script) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'native-carry-'));
+  const write = (file, body = 'x') => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+  };
+  const runCarry = (name, layout) => {
+    const source = path.join(tmp, name, 'checkout');
+    const runnerTemp = path.join(tmp, name, 'runner');
+    const restore = path.join(runnerTemp, 'native-restore-workspace');
+    write(path.join(source, 'packages/built/dist/index.js'), 'built');
+    write(path.join(source, 'packages/built/dist/nested/deep.js'), 'deep');
+    write(path.join(source, 'packages/unbuilt/src/index.ts'));
+    write(path.join(source, 'apps/admin/dist/server/index.js'));
+    for (const dir of ['packages/built', 'packages/unbuilt', 'apps/admin']) {
+      fs.mkdirSync(path.join(restore, dir), { recursive: true });
+    }
+    layout?.({ source, restore });
+    const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+      cwd: source,
+      env: { ...process.env, RUNNER_TEMP: runnerTemp, APP_DIR: 'apps/admin' },
+      encoding: 'utf8',
+      timeout: 5_000,
+    });
+    return { restore, result };
+  };
+  try {
+    const ok = runCarry('ok');
+    assert.equal(ok.result.status, 0, ok.result.stderr);
+    assert.equal(
+      fs.readFileSync(
+        path.join(ok.restore, 'packages/built/dist/index.js'),
+        'utf8'
+      ),
+      'built'
+    );
+    assert.equal(
+      fs.readFileSync(
+        path.join(ok.restore, 'packages/built/dist/nested/deep.js'),
+        'utf8'
+      ),
+      'deep'
+    );
+    assert.ok(!fs.existsSync(path.join(ok.restore, 'packages/unbuilt/dist')));
+    assert.ok(!fs.existsSync(path.join(ok.restore, 'apps/admin/dist')));
+
+    const stale = runCarry('stale', ({ restore }) =>
+      write(path.join(restore, 'packages/built/dist/index.js'), 'stale')
+    );
+    assert.notEqual(stale.result.status, 0);
+
+    const orphan = runCarry('orphan', ({ restore }) =>
+      fs.rmSync(path.join(restore, 'packages/built'), { recursive: true })
+    );
+    assert.notEqual(orphan.result.status, 0);
+    assert.ok(!fs.existsSync(path.join(orphan.restore, 'packages/built')));
+
+    const linked = runCarry('linked', ({ source }) => {
+      const dist = path.join(source, 'packages/unbuilt/dist');
+      fs.symlinkSync(path.join(source, 'apps/admin/dist'), dist);
+    });
+    assert.notEqual(linked.result.status, 0);
+    assert.match(linked.result.stderr, /Refusing symlinked/u);
+    assert.ok(
+      !fs.existsSync(path.join(linked.restore, 'packages/unbuilt/dist'))
+    );
+
+    const nested = runCarry('nested', ({ source }) =>
+      fs.symlinkSync(
+        path.join(source, 'apps/admin/dist'),
+        path.join(source, 'packages/built/dist/escape')
+      )
+    );
+    assert.notEqual(nested.result.status, 0);
+    assert.match(nested.result.stderr, /Refusing symlinked/u);
+    assert.ok(!fs.existsSync(path.join(nested.restore, 'packages/built/dist')));
+
+    const unbuilt = runCarry('unbuilt', ({ source }) =>
+      fs.rmSync(path.join(source, 'packages/built/dist'), { recursive: true })
+    );
+    assert.equal(unbuilt.result.status, 0, unbuilt.result.stderr);
+    assert.ok(
+      !fs.existsSync(path.join(unbuilt.restore, 'packages/built/dist'))
+    );
+
+    const appDist = runCarry('app-dist', ({ restore }) =>
+      write(path.join(restore, 'apps/admin/dist/server/index.js'))
+    );
+    assert.notEqual(appDist.result.status, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 test('native validation retains bounded setup, mandatory runtime acceptance, and isolated empty-dir restore', () => {
   const workflow = readWorkflow('native-start-app.yaml');
   assert.deepEqual(Object.keys(workflow.jobs), ['validate']);
@@ -170,6 +267,17 @@ test('native validation retains bounded setup, mandatory runtime acceptance, and
       `missing isolation assertion for ${forbidden}`
     );
   }
+  const carry = job.steps[prepIndex + 1];
+  assert.equal(
+    carry.name,
+    'Carry exact-source workspace package builds into restore workspace'
+  );
+  assert.equal(
+    job.steps[prepIndex + 2].name,
+    'Install clean dependencies in isolated restore workspace'
+  );
+  assertCarriesOnlyPackageBuilds(carry.run);
+
   const downloadStep = job.steps.find((step) =>
     step.uses?.startsWith('actions/download-artifact@')
   );
