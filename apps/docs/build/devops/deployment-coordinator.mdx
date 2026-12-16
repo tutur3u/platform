@@ -482,14 +482,14 @@ dispatch that applied nothing never looks green.
 | ---- | ------- | ----- |
 | Colab, Coordination, Cron Control, Devbox Control, Lettin, Parley, Meet, Tasks, gateway, store publishes | yes | as above |
 | `wave1-native-production.yaml` (Calendar, Mail, Apps, Finance, Drive by exact-main dispatch) | yes | enforce-capable |
-| `serving-worker-publish.yaml` (Roadmap, Learn, Teach, Nova, Tools, LMS) | yes | still behind `SERVING_WORKERS_PUBLICATION=enabled` |
+| `serving-worker-publish.yaml` (Roadmap, Learn, Teach, Nova, Tools, LMS) | yes | behind `SERVING_WORKERS_PUBLICATION=enabled` |
 | `mastermind-cloudflare.yaml` | yes | enforce-capable |
 | `web-opennext.yaml` family jobs | yes | one `web-<family>` project each |
 | `supabase-production.yaml` | yes | project `database`; only the `main` `workflow_run` after a successful staging migration on the main tip runs `db push`, so only it reports; dispatches never write |
 | `deploy-coordinator-cloudflare.yaml` | no | the coordinator does not coordinate its own publish |
 | `web-cloudflare-production.yaml` | not a publisher | verifies serving and records the Web marker |
 | `playground-execution-production.yaml` | no | its build runs on `refs/heads/main`, which a production token cannot carry |
-| Meet standalone `main` `release: true` dispatch | no | the coordinator's `meet` and `meet-worker` projects list `meet-cloudflare.yaml` without `allowMainDispatch`, so they admit no main dispatch report |
+| Meet standalone `main` `release: true` dispatch | no | the `deploy` job registers with the coordinator only on `refs/heads/production`, and `meet-worker` lists `meet-cloudflare.yaml` without `allowMainDispatch` |
 | `wave1-native-publish.yaml` (staging) | no | listed in the catalog for `apps`, `calendar` and `mail` staging but never calls the coordinator: dead catalog wiring until staging is wired |
 | Apps with only `native-start-app.yaml` (build-only `--dry-run`): AI, Chat, CMS, Contacts, Forms, Git, Hive, Infrastructure, Inventory, Marketing, Mind, Pay, Playground, Rewise, Shortener, Storefront, Track, Whiteboards, Workspace and others | no | no CI production publisher; production is a manual `cf`/`wrangler` deploy |
 | Manual `cf deploy` / `wrangler deploy` / `wrangler versions deploy` by agents or operators (runbooks in `web-vinext-families`, `marketing-start-void`, `workspace-start-void`, `mastermind-store`, `chat-realtime-runbook`, `playground-execution`, `serving-workers-publication` rollback, `workspace-domains-runbook`, event-day deploys) | no | see below |

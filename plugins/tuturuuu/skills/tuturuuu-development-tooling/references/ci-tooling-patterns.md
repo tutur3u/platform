@@ -780,8 +780,10 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   precedence), or carries a record in
   `productionPublicationExemptions` (`reason`, `owner` as a GitHub login or
   `@org/team` handle, `approvedOn`, `source`). The coverage test treats a
-  record as holding every route; the main-follow driver must skip a held
-  app before `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is enabled. The production planner is no route: every production environment
+  record as holding every route, but at runtime only the `--automatic`
+  policy check reads records: neither the main-follow driver nor
+  `serving-workers-production.yaml` does. The driver must skip a held app
+  before `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is enabled. The production planner is no route: every production environment
   admits only `main` and release tags.
   `production-publication-coverage.test.mjs` fails on a missing, unowned,
   undated or malformed record and never reads the current date; do not add

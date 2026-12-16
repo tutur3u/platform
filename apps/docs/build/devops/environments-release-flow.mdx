@@ -226,8 +226,11 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   tags, so none of its calls publishes. The coverage test proves removing it
   changes no route, with the driver disabled and enabled. The owner is a
   GitHub login or an `@org/team` handle that can be notified, never a lane or
-  role label. A record holds its app from every automatic route. The
-  main-follow driver must skip a held app before
+  role label. The coverage check counts a record as holding its app from
+  every automatic route. At runtime only the `--automatic` publication
+  policy check reads records; neither the main-follow driver nor
+  `serving-workers-production.yaml` does. The main-follow driver must skip
+  a held app before
   `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is enabled, and a coverage test
   fails if the binding is enabled while an exempt app would route through main-dispatch.
   An operator release dispatch does not read a record. Apps, Mail, Tasks and
