@@ -79,7 +79,7 @@ test('active Dockerfiles install with the packageManager Bun runtime', () => {
   for (const dockerfile of dockerfiles) {
     const content = fs.readFileSync(path.join(repoRoot, dockerfile), 'utf8');
     for (const match of content.matchAll(
-      /^FROM\s+(?:docker\.io\/)?oven\/bun:([0-9]+\.[0-9]+\.[0-9]+)/gm
+      /^(?:FROM\s+|ARG\s+\w+=)(?:docker\.io\/)?oven\/bun:([0-9]+\.[0-9]+\.[0-9]+)/gm
     )) {
       checkedImages += 1;
       assert.equal(
@@ -91,4 +91,19 @@ test('active Dockerfiles install with the packageManager Bun runtime', () => {
   }
 
   assert.ok(checkedImages > 0, 'expected at least one oven/bun Dockerfile');
+});
+
+test('the playground image builds only from its digest-pinned base', () => {
+  // The image workflow checks this argument's digest before it pulls, so every
+  // stage has to use it.
+  const dockerfile = fs.readFileSync(
+    path.join(repoRoot, 'apps/playground-execution/container/Dockerfile'),
+    'utf8'
+  );
+
+  assert.match(
+    dockerfile,
+    /^ARG BASE_IMAGE=docker\.io\/oven\/bun:[0-9a-z.-]+@sha256:[0-9a-f]{64}$/m
+  );
+  assert.deepEqual(dockerfile.match(/^FROM\s.*$/gim), ['FROM ${BASE_IMAGE}']);
 });
