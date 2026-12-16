@@ -286,3 +286,41 @@ for (const [sql, kind] of [
     assert.ok(kinds(sql).includes(kind), kinds(sql).join(' | '));
   });
 }
+
+// Another client_encoding can read two different non-ASCII names or
+// dollar-quote tags as one: through duplicate mappings, or by lengthening
+// names past the 63 bytes PostgreSQL keeps.
+const findings = (sql) => {
+  try {
+    return kinds(sql);
+  } catch (error) {
+    return [error.message];
+  }
+};
+const e20 = 'é'.repeat(20);
+for (const sql of [
+  'DO $$ BEGIN PERFORM $Áၾ$x$Áᇜ$; DROP TABLE public.users; PERFORM $Áᇜ$y$Áၾ$; END $$;',
+  'DO $$ BEGIN PERFORM $㡄B$x$㡈A$; DROP TABLE public.users; PERFORM $㡈A$y$㡄B$; END $$;',
+  "SELECT cron.schedule('j', '* * * * *', 'SELECT $Áၾ$x$Áᇜ$; DROP TABLE public.users; SELECT $Áᇜ$y$Áၾ$');",
+  `CREATE TABLE pg_temp."${e20}a" (u int);\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM pg_temp."${e20}b" t WHERE t.u = users.id);`,
+  'CREATE VIEW pg_temp."Áၾ" AS SELECT true AS ok FROM public.users;\nDELETE FROM pg_temp."Áᇜ" WHERE ok;',
+  'SELECT 1 AS é',
+  'SELECT x$é$y;',
+  'SELECT 1 AS \u{1F600}',
+]) {
+  test(`a non-ASCII name or tag refuses: ${sql.slice(0, 60)}`, () => {
+    assert.ok(
+      findings(sql).some((kind) => kind.includes('non-ASCII name')),
+      findings(sql).join(' | ')
+    );
+  });
+}
+
+test('non-ASCII text in comments and strings admits', () => {
+  for (const sql of [
+    "INSERT INTO public.t (name) VALUES ('Thêm cột mới'); -- ghi chú\nCOMMENT ON TABLE public.t IS 'Bảng /* dữ */ liệu';",
+    "CREATE FUNCTION public.f() RETURNS text LANGUAGE plpgsql AS $$ BEGIN RAISE NOTICE 'Xin chào'; RETURN $v$Việt$v$; END $$;",
+    "SELECT E'ä', U&'ö', N'ü', $a$ é $b$ $a$ /* é /* x */ é */;",
+  ])
+    assert.deepEqual(kinds(sql), []);
+});

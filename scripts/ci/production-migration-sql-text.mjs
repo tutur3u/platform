@@ -64,6 +64,48 @@ export function charOffset(text, byteOffset) {
 const ESCAPED_QUOTE = /(?<!\\)(?:\\\\)*\\'/u;
 const SWALLOWED = /[^\x00-\x7F][:;<=>?@[\\\]^`{|}~]/u;
 const UESCAPE = /uescape/iu;
+// Such an encoding can also map two non-ASCII sequences to one character,
+// or lengthen a name past the 63 bytes PostgreSQL keeps of it, so two
+// names or dollar-quote tags that differ here can read as one. Only
+// comments and the contents of strings may hold non-ASCII characters.
+const NON_ASCII = /[^\x00-\x7F]/u;
+
+// True when `text` holds a non-ASCII character outside comments and the
+// contents of strings, read as PostgreSQL's lexer separates them. A `$`
+// after a letter, digit, `_` or `$` continues a name, so the text after it
+// is read as code; any doubt reads more text as code.
+const NAME = /(?:[\w$]|[^\x00-\x7F])+/uy;
+const TAG = /\$(?:(?:[A-Za-z_]|[^\x00-\x7F])(?:\w|[^\x00-\x7F])*)?\$/uy;
+function nonAsciiCode(text) {
+  const end = (index) => (index === -1 ? text.length : index);
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i];
+    if (text.startsWith('--', i)) i = end(text.indexOf('\n', i));
+    else if (text.startsWith('/*', i)) {
+      let depth = 0;
+      do {
+        if (text.startsWith('/*', i)) ((depth += 1), (i += 2));
+        else if (text.startsWith('*/', i)) ((depth -= 1), (i += 2));
+        else i += 1;
+      } while (depth > 0 && i < text.length);
+    } else if (char === "'" || char === '"') {
+      // A doubled quote reads as two adjacent quoted parts.
+      const close = end(text.indexOf(char, i + 1));
+      if (char === '"' && NON_ASCII.test(text.slice(i, close))) return true;
+      i = close + 1;
+    } else {
+      TAG.lastIndex = i;
+      NAME.lastIndex = i;
+      const tag = TAG.exec(text)?.[0];
+      const name = tag ? undefined : NAME.exec(text)?.[0];
+      if (NON_ASCII.test(tag ?? name ?? '')) return true;
+      if (tag) i = end(text.indexOf(tag, i + tag.length)) + tag.length;
+      else i += name ? name.length : 1;
+    }
+  }
+  return false;
+}
 
 // A migration can change standard_conforming_strings or client_encoding in
 // ways the guard cannot see (a routine it did not create), so text is read
@@ -81,6 +123,10 @@ export function lexicalCheck(text) {
   if (UESCAPE.test(text))
     throw new SqlScanError(
       'a UESCAPE escape character reads differently in a multibyte client_encoding'
+    );
+  if (NON_ASCII.test(text) && nonAsciiCode(text))
+    throw new SqlScanError(
+      'a non-ASCII name or dollar-quote tag reads differently in another client_encoding'
     );
 }
 
