@@ -284,7 +284,9 @@ export const PROJECTS: readonly ProjectEntry[] = [
     deploymentEnvironment: 'meet-cloudflare-production',
     allowMainDispatch: true,
   }),
-  worker('parley', 'parley-cloudflare.yaml'),
+  // parley-cloudflare.yaml qualifies Start artifacts and publishes nothing,
+  // so the coordinator admits no Parley release until a publisher lands.
+  cutover('parley'),
   // Worlds publishes only from an exact-main release dispatch of
   // worlds-cloudflare.yaml in the worlds-production environment.
   {
