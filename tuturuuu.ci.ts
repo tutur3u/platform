@@ -151,7 +151,6 @@ export const productionAppExclusions: Record<string, string> = {
   lettin: 'held: Lettin excluded until the R2 timeout fix is tested',
   parley: 'held: Parley excluded until the R2 timeout fix is tested',
   colab: 'held: Colab stays with its dedicated owner',
-  track: 'held: Track stays with its dedicated owner',
   mind: 'held: Mind consolidated into Worlds (/worlds/mind); its Worker holds no coordination slot',
   hive: 'held: Hive consolidated into Worlds (/worlds/labs); its Worker holds no coordination slot',
 };
@@ -356,6 +355,12 @@ export const productionPublicationPolicy = {
       'Contacts serves tuturuuu.com/contacts; serving-worker republication with 0% smoke and one-step version rollback',
     surfaces: ['frontend'],
   },
+  track: {
+    state: 'admitted',
+    reason:
+      'Track serves track.tuturuuu.com; serving-worker republication with 0% smoke and one-step version rollback',
+    surfaces: ['frontend'],
+  },
   // drive.tuturuuu.com moves onto tuturuuu-apex-redirect passthrough before
   // manual wave1-native-production.yaml cutover dispatch.
   drive: {
@@ -478,13 +483,6 @@ export const productionPublicationExemptions = {
   },
   colab: {
     reason: 'Colab stays with its dedicated owner',
-    owner: 'vhpx',
-    approvedOn: '2026-11-16',
-    source: 'f09bf9045f',
-  },
-  track: {
-    reason:
-      'Track stays with its dedicated owner; it has no production publisher',
     owner: 'vhpx',
     approvedOn: '2026-11-16',
     source: 'f09bf9045f',

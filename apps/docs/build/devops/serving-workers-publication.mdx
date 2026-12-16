@@ -1,6 +1,6 @@
 ---
 title: "Serving Worker republication"
-description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools, lms, admin, ai, git and contacts, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
+description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools, lms, admin, ai, git, contacts and track, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
 updatedAt: '2026-12-16'
 audience: developers
 ---
@@ -22,6 +22,7 @@ unshipped. `serving-workers-production.yaml` closes that gap.
 | ai | `tuturuuu-ai` | `ai.tuturuuu.com` | `ai-cutover-production-<sha>` |
 | git | `tuturuuu-git` | `git.tuturuuu.com`, `tuturuuu.com/git` | `git-cutover-production-<sha>` |
 | contacts | `tuturuuu-contacts` | `tuturuuu.com/contacts` | `contacts-native-<sha>` |
+| track | `tuturuuu-track` | `track.tuturuuu.com` | `track-native-<sha>-production` |
 
 `scripts/ci/serving-workers-apps.mjs` holds this table. Each app also needs an
 `admitted` entry in `productionPublicationPolicy` (`tuturuuu.ci.ts`); a `held`

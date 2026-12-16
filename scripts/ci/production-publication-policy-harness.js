@@ -190,6 +190,7 @@ const apps = [
   'marketing',
   'admin',
   'ai',
+  'track',
 ];
 
 module.exports = {

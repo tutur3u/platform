@@ -134,6 +134,17 @@ export const SERVING_WORKERS = {
         'tuturuuu-contacts deployment cc4c30e8-c3e1-4062-9cb9-ee4bb4aa1488 serves build-info only to signed-in users',
     },
   },
+  track: {
+    worker: 'tuturuuu-track',
+    artifact: (sha) => `track-native-${sha}-production`,
+    archive: 'native.tar.gz',
+    restore: nativeRestore('track', {
+      profile: false,
+      env: { VITE_TRACK_NATIVE_PROFILE: 'production' },
+    }),
+    origins: ['https://track.tuturuuu.com'],
+    probes: [''],
+  },
 };
 
 export function appConfig(app) {

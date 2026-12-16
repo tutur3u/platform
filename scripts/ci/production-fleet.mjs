@@ -109,7 +109,6 @@ export const PRODUCTION_FLEET = {
   lettin: held('R2 timeout fix pending qualification', 'Lettin owner'),
   colab: held('dedicated release owner', 'Colab owner'),
   parley: held('R2 timeout fix pending qualification', 'Parley owner'),
-  track: held('dedicated release owner', 'Track owner'),
   mind: held(
     'consolidated into Worlds (/worlds/mind); no coordination slot',
     'Worlds owner'

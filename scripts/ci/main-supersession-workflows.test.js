@@ -41,6 +41,7 @@ const protectedCallers = {
   'storefront-cloudflare.yaml': 'satellite-workers-production.yaml',
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',
   'tools-cloudflare.yaml': 'serving-workers-production.yaml',
+  'track-cloudflare.yaml': 'serving-workers-production.yaml',
   'workspace-cloudflare.yaml': 'satellite-workers-production.yaml',
 };
 

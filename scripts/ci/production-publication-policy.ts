@@ -46,6 +46,7 @@ const protectedSurfaces = {
   // builds tuturuuu-infrastructure through infrastructure-cloudflare.yaml.
   admin: ['frontend'],
   ai: ['frontend'],
+  track: ['frontend'],
 } as const;
 
 type ProtectedApp = keyof typeof protectedSurfaces;

@@ -57,6 +57,7 @@ const AUTOMATIC_ROUTES = {
   roadmap: 'serving-workers',
   teach: 'serving-workers',
   tools: 'serving-workers',
+  track: 'serving-workers',
 };
 
 function fixtureRoot(t, { driver = false } = {}) {
