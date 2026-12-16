@@ -92,9 +92,10 @@ describe('Slides workspace admission', () => {
     });
     expect(mock.context).toHaveBeenCalledWith('slides');
     expect(mock.list).toHaveBeenCalledWith({ kind: 'slides' });
+    // The first page is requested by the addressed slug alongside admission.
     expect(mock.office.mock.calls).toEqual([
       ['acme', options],
-      ['resolved-id', options],
+      ['acme', options],
     ]);
   });
 

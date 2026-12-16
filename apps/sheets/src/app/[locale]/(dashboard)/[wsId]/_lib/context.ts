@@ -17,6 +17,8 @@ const ITEM_ID =
 /** Statuses Web uses for missing, hidden or disabled workspaces and items. */
 const HIDDEN_STATUSES = new Set([400, 401, 403, 404]);
 
+const noop = () => undefined;
+
 async function readOffice<T>(read: () => Promise<T>) {
   try {
     return await read();
@@ -79,12 +81,23 @@ export async function listSheetsOrNotEnabled(
 ): Promise<SheetsListResult> {
   await requireSheetsSession();
   const options = await officeApiOptions();
+  // Web's items route resolves the slug, scopes items to the actor and
+  // filters by the kind's flag itself, so the first page loads alongside the
+  // admission check. Admission stays the gate: a refusal settles and drops the
+  // page unread.
+  const page = workspaceOffice(ws, options).listItems({
+    kind: KIND,
+    ...(cursor && ITEM_ID.test(cursor) && { cursor }),
+  });
+  // Marks the page handled while admission runs; every path still awaits it.
+  page.catch(noop);
   let context: Awaited<
     ReturnType<ReturnType<typeof workspaceOffice>['getContext']>
   >;
   try {
     context = await workspaceOffice(ws, options).getContext(KIND);
   } catch (error) {
+    await page.then(noop, noop);
     if (
       error instanceof InternalApiError &&
       HIDDEN_STATUSES.has(error.status)
@@ -99,13 +112,7 @@ export async function listSheetsOrNotEnabled(
     }
     throw error;
   }
-  const office = workspaceOffice(context.ws_id, options);
-  const result = await readOffice(() =>
-    office.listItems({
-      kind: KIND,
-      ...(cursor && ITEM_ID.test(cursor) && { cursor }),
-    })
-  );
+  const result = await readOffice(() => page);
   return {
     status: 'ready',
     wsId: context.ws_id,
