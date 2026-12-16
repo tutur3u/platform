@@ -10,11 +10,17 @@ export const priceStyles = `
 .estimate>div{display:flex;flex-wrap:wrap;gap:3px;padding:4px;background:var(--surface-sunken);border-radius:26px}
 .estimate label{position:relative;cursor:pointer;flex:auto}
 .estimate input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
-.estimate span{display:grid;place-items:center;min-height:44px;font-size:15px;font-weight:800;border-radius:22px;padding:0 14px}
+.estimate label span{display:grid;place-items:center;min-height:44px;font-size:15px;font-weight:800;border-radius:22px;padding:0 14px}
 .estimate :checked+span{background:var(--primary);color:var(--primary-foreground)}
 .estimate :focus-visible+span{outline:3px solid var(--ring);outline-offset:2px}
 .estimate small{color:var(--muted-foreground)}
+.quota-caption{font-weight:800;margin-top:6px}
+.estimate output :not([data-size="1"]),
+.estimate:has(input:not([value="1"]):checked) output [data-size="1"],
 .amt strong:not([data-size="1"]),.estimate:has(input:not([value="1"]):checked)~.plans [data-size="1"]{display:none}
+.estimate:has([value="3"]:checked) output [data-size="3"],
+.estimate:has([value="5"]:checked) output [data-size="5"],
+.estimate:has([value="10"]:checked) output [data-size="10"],
 .estimate:has([value="3"]:checked)~.plans [data-size="3"],
 .estimate:has([value="5"]:checked)~.plans [data-size="5"],
 .estimate:has([value="10"]:checked)~.plans [data-size="10"]{display:block}
@@ -56,7 +62,7 @@ export const priceStyles = `
 @media(max-width:820px){.compare .swipe{display:flex;align-items:center;gap:8px;margin:0 0 12px}.extra{grid-template-columns:1fr}}
 @media(max-width:600px){
   .estimate>div{width:100%}
-  .estimate span{font-size:14px;padding:0 5px}
+  .estimate label span{font-size:14px;padding:0 5px}
   .plans{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .plan,.plan:nth-child(n+4){grid-column:auto;padding:20px 15px 30px;border-radius:26px 26px 84px 84px}
 .plan:first-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.25fr;column-gap:14px;border-radius:26px 26px 90px 90px;padding-inline:22px}

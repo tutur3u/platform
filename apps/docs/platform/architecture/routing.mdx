@@ -48,9 +48,13 @@ cache cannot serve one visitor's language to another.
 The product illustrations use local browser controls. Booking a time,
 moving a task or changing a spreadsheet here has no effect on a workspace.
 The monthly estimator multiplies each listed price by the selected team
-size. It excludes tax and extras. Until the versioned catalog is active,
-the Free card shows the current Drive allowance and the comparison labels
-the upcoming limits for each plan.
+size. It excludes tax and extras. Both documents use the monthly USD amounts
+from `workspaceCatalogOffers()` and the limits in `PLAN_QUOTAS` at module
+initialization, without a pricing API request. The preview links to
+`/pricing` for current offers and labels future allowances on the paid
+cards and in the comparison. Set the published version in the pricing
+renderer only after verifying the public catalog and its checkout offers.
+A version mismatch keeps the preview visible.
 Free signup continues to onboarding. Paid links continue to personal billing
 after sign-in or signup, where visitors can check the current offer before
 buying. The preview never creates a checkout.

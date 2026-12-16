@@ -1,4 +1,7 @@
-import { activeWorkspaceCatalog } from '@tuturuuu/payment-core/public-prices';
+import {
+  WORKSPACE_CATALOG_VERSION,
+  workspaceCatalogOffers,
+} from '@tuturuuu/payment-core/public-prices';
 import {
   PLAN_QUOTAS,
   type VersionedPlanTier,
@@ -7,8 +10,15 @@ import { getPayBillingUrl } from '@/lib/pay-app-url';
 import { check, confetti } from './confetti';
 import type { Copy, Locale } from './copy';
 
-// Monthly USD per seat in workspace-catalog.ts. Public checkout availability
-// is independent of the preview. Only mark an offer live after catalog readback.
+const monthlyOffers = workspaceCatalogOffers().filter(
+  (offer) => offer.term === 'month'
+);
+function monthlyUsd(tier: (typeof monthlyOffers)[number]['tier']) {
+  const offer = monthlyOffers.find((item) => item.tier === tier);
+  if (!offer) throw new Error(`Missing monthly workspace offer for ${tier}`);
+  return offer.unitAmount / 100;
+}
+
 type Offer = {
   name: string;
   monthly: number;
@@ -18,36 +28,36 @@ type Offer = {
 
 const offers: Record<VersionedPlanTier, Offer> = {
   FREE: { name: 'Free', monthly: 0, tone: 'green', description: 'freeCopy' },
-  PLUS: { name: 'Plus', monthly: 10, tone: 'blue', description: 'plusCopy' },
-  PRO: { name: 'Pro', monthly: 20, tone: 'pink', description: 'proCopy' },
-  MAX: { name: 'Max', monthly: 100, tone: 'orange', description: 'maxCopy' },
+  PLUS: {
+    name: 'Plus',
+    monthly: monthlyUsd('plus'),
+    tone: 'blue',
+    description: 'plusCopy',
+  },
+  PRO: {
+    name: 'Pro',
+    monthly: monthlyUsd('pro'),
+    tone: 'pink',
+    description: 'proCopy',
+  },
+  MAX: {
+    name: 'Max',
+    monthly: monthlyUsd('max'),
+    tone: 'orange',
+    description: 'maxCopy',
+  },
   ULTRA: {
     name: 'Ultra',
-    monthly: 200,
+    monthly: monthlyUsd('ultra'),
     tone: 'purple',
     description: 'ultraCopy',
   },
 };
 const tiers = Object.keys(offers) as VersionedPlanTier[];
-// Read the same server-side bindings as the public pricing route. No request
-// to the catalog, and a partial configuration cannot break an anonymous page.
-function catalogSnapshot() {
-  try {
-    return activeWorkspaceCatalog();
-  } catch {
-    return null;
-  }
-}
-const catalog = catalogSnapshot();
-const preview = catalog === null;
-
-function offerState(t: Copy, tier: VersionedPlanTier) {
+function offerState(t: Copy, tier: VersionedPlanTier, preview: boolean) {
   if (tier === 'FREE') return { availability: t.noCard, action: t.start };
-  const product = catalog?.find(
-    (offer) => offer.tier === tier.toLowerCase() && offer.term === 'month'
-  );
-  const { name, monthly } = offers[tier];
-  if (product?.unitAmount === monthly * 100) {
+  const { name } = offers[tier];
+  if (!preview) {
     return {
       availability: t.available,
       action: t.choosePlan.replace('{plan}', name),
@@ -65,7 +75,11 @@ function offerState(t: Copy, tier: VersionedPlanTier) {
 // Sample sizes for the estimate are independent of checkout quantities.
 const teamSizes = [1, 3, 5, 10];
 
-function estimator(t: Copy) {
+function estimator(
+  t: Copy,
+  preview: boolean,
+  format: (amount: number) => string
+) {
   return `<fieldset class="estimate">
     <legend>${t.teamSize}</legend>
     <div>${teamSizes
@@ -76,7 +90,8 @@ function estimator(t: Copy) {
     </label>`
       )
       .join('')}</div>
-    <small>${t.planEstimate}</small>
+    <small>${preview ? t.previewEstimate : t.planEstimate}</small>
+    <output class="sr" aria-atomic="true">${teamSizes.map((size) => `<span data-size="${size}">${tiers.map((tier) => `${offers[tier].name} $${format(offers[tier].monthly * size)}`).join(', ')}</span>`).join('')}</output>
   </fieldset>`;
 }
 
@@ -86,18 +101,20 @@ const billing = `/login?returnUrl=${encodeURIComponent(getPayBillingUrl('persona
 function plan(
   t: Copy,
   tier: VersionedPlanTier,
+  preview: boolean,
   format: (amount: number) => string
 ) {
   const { name, monthly, tone, description } = offers[tier];
-  const { action, availability } = offerState(t, tier);
+  const { action, availability } = offerState(t, tier, preview);
   const featured = tier === 'PRO';
   const q = PLAN_QUOTAS[tier];
   // The versioned allowances are prospective until catalog activation.
   const currentFree = preview && tier === 'FREE';
   return `<article class="plan${featured ? ' featured' : ''}" style="--bg:var(--${tone})">
     <div class="plan-name"><h3>${name}</h3>${featured ? `<span>${t.planFocus}</span>` : ''}</div>
-    <div class="amt" aria-live="polite" aria-atomic="true">${teamSizes.map((size) => `<strong data-size="${size}">$${format(monthly * size)}</strong>`).join('')}<small>${t.perMonth}</small></div>
+    <div class="amt">${teamSizes.map((size) => `<strong data-size="${size}">$${format(monthly * size)}</strong>`).join('')}<small>${t.perMonth}</small></div>
     <ul><li>${check}${t[description]}</li>
+      ${preview && !currentFree ? `<li class="quota-caption">${t.previewPerSeat}</li>` : ''}
       <li>${check}${currentFree ? t.freeDrive : `${format(q.driveGiB)} GiB · Drive`}</li>
       <li>${check}${currentFree ? t.freeStarter : `${format(q.monthlyAiCredits.credits)} ${t.creditUnit}`}</li></ul>
     <small class="availability">${availability}</small>
@@ -105,7 +122,7 @@ function plan(
   </article>`;
 }
 
-function comparison(t: Copy, locale: Locale) {
+function comparison(t: Copy, locale: Locale, preview: boolean) {
   const format = new Intl.NumberFormat(locale).format;
   const columns = [t.credits, t.storage, t.boards, t.voice, t.forms, t.runs];
   const rows = tiers.map((tier) => {
@@ -134,15 +151,22 @@ function comparison(t: Copy, locale: Locale) {
   </details>`;
 }
 
-export function pricing(t: Copy, locale: Locale) {
+// The public catalog can go on sale after the server bindings are enabled.
+// Pass its version only after the live offers have been verified.
+export function pricing(
+  t: Copy,
+  locale: Locale,
+  publishedVersion: string | null = null
+) {
+  const preview = publishedVersion !== WORKSPACE_CATALOG_VERSION;
   const format = new Intl.NumberFormat(locale).format;
   return `<section id="pricing" tabindex="-1" class="price"><div class="wrap">
     <div class="overline">${preview ? t.pricingPreview : t.pricingLive}</div>
-    <div class="head"><h2>${t.pricingTitle}</h2><p>${preview ? t.priceTerms : t.liveTerms}</p></div>
-    ${estimator(t)}<div class="plans">${tiers.map((tier) => plan(t, tier, format)).join('')}</div>
+    <div class="head"><h2>${t.pricingTitle}</h2><p>${preview ? `${t.priceTerms}<br><a class="link" href="/pricing">${t.checkPrices}</a>` : t.liveTerms}</p></div>
+    ${estimator(t, preview, format)}<div class="plans">${tiers.map((tier) => plan(t, tier, preview, format)).join('')}</div>
     <div class="extra">
       <article style="--bg:var(--yellow)"><div><h3>Enterprise</h3><p>${t.customDetails}</p></div><a class="btn quiet" href="/contact">${t.contactSales}</a></article>
       <article style="--bg:var(--teal)"><div><h3>${t.payg}</h3><p>${t.usageDetails} ${t.ratesTbd}.</p></div><a class="btn quiet" href="/contact">${t.seeRates}</a></article>
-    </div>${comparison(t, locale)}
+    </div>${comparison(t, locale, preview)}
   </div></section>`;
 }

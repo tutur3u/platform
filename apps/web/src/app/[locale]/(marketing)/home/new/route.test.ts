@@ -2,15 +2,22 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import {
+  WORKSPACE_CATALOG_VERSION,
+  workspaceCatalogOffers,
+} from '@tuturuuu/payment-core/public-prices';
+import {
+  PLAN_QUOTAS,
+  type VersionedPlanTier,
+} from '@tuturuuu/utils/plan-quota-policy';
 import { NextRequest } from 'next/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { handleLocale } from '@/lib/locale-proxy';
+import { pricing } from '@/components/landing/flagship/pricing';
+import { escapeCopy } from '@/components/landing/flagship/copy';
+import en from '../../../../../../messages/en.json';
+import vi from '../../../../../../messages/vi.json';
 import { GET } from './route';
-
-// Exercise the public page before the versioned offers are available.
-vi.mock('@tuturuuu/payment-core/public-prices', () => ({
-  activeWorkspaceCatalog: () => null,
-}));
 
 async function visit(cookie: string, search = '') {
   const req = new NextRequest(`https://tuturuuu.com/home/new${search}`, {
@@ -129,22 +136,68 @@ describe('flagship landing document', () => {
         'Max',
         'Ultra',
       ]);
-      expect(
-        plans.map((el) => el.querySelector('.amt strong')?.textContent)
-      ).toEqual(['$0', '$10', '$20', '$100', '$200']);
+      const format = new Intl.NumberFormat(locale).format;
+      const rows = doc.querySelectorAll('.compare tbody tr');
+      const monthly = workspaceCatalogOffers().filter(
+        (offer) => offer.term === 'month'
+      );
+      expect(WORKSPACE_CATALOG_VERSION).toBe('20261126-v2');
+      expect(monthly).toHaveLength(plans.length - 1);
+      const rates = plans.map((el, index) => {
+        const name = el.querySelector('h3')!.textContent!;
+        const tier = name.toUpperCase() as VersionedPlanTier;
+        const quota = PLAN_QUOTAS[tier];
+        const offer = monthly.find((item) => item.tier === name.toLowerCase());
+        const amount = tier === 'FREE' ? 0 : offer!.unitAmount / 100;
+        for (const seats of [1, 3, 5, 10]) {
+          expect(el.querySelector(`[data-size="${seats}"]`)?.textContent).toBe(
+            `$${format(amount * seats)}`
+          );
+        }
+        if (tier !== 'FREE') {
+          expect(el.querySelector('ul')?.textContent).toContain(
+            `${format(quota.driveGiB)} GiB`
+          );
+          expect(el.querySelector('ul')?.textContent).toContain(
+            format(quota.monthlyAiCredits.credits)
+          );
+        }
+        expect(
+          Array.from(
+            rows[index]!.querySelectorAll('td'),
+            (cell) => cell.textContent
+          )
+        ).toEqual(
+          [
+            quota.monthlyAiCredits.credits,
+            quota.driveGiB,
+            quota.taskBoardsPerWorkspace,
+            quota.privateVoiceMonthlySeconds / 60,
+            quota.monthlyFormSubmissions,
+            quota.monthlyStandardAutomationRuns,
+          ].map(format)
+        );
+        return `${name} $${format(amount * 3)}`;
+      });
       expect(doc.querySelectorAll('.compare tbody tr')).toHaveLength(7);
       expect(
         doc.querySelector('.estimate input:checked')?.getAttribute('value')
       ).toBe('1');
-      expect(
-        plans.map((el) => el.querySelector('[data-size="3"]')?.textContent)
-      ).toEqual(['$0', '$30', '$60', '$300', '$600']);
       const free = plans[0]!.textContent;
       const firstRow = doc.querySelector('.compare tbody th')!;
       expect(doc.querySelector('#pricing .overline')?.textContent).toBe(
-        locale === 'en' ? 'New pricing preview' : 'Xem trước bảng giá mới'
+        locale === 'en' ? 'New pricing, coming soon' : 'Sắp có bảng giá mới'
       );
-      expect(free).toContain('100 MiB');
+      const currentPrices = doc.querySelector(
+        '#pricing .head a[href="/pricing"]'
+      )!;
+      expect(currentPrices.textContent).toBe(
+        locale === 'en' ? 'Check current prices' : 'Xem giá hiện tại'
+      );
+      expect(
+        currentPrices.compareDocumentPosition(plans[0]!) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(free).not.toContain('2 GiB');
       expect(firstRow.querySelector('small')?.textContent).toBe(
         locale === 'en' ? 'Upcoming limits' : 'Hạn mức dự kiến'
@@ -158,7 +211,16 @@ describe('flagship landing document', () => {
       expect(plans[0]?.querySelector('a')?.getAttribute('href')).toBe(
         '/login?returnUrl=%2Fonboarding'
       );
+      expect(doc.querySelectorAll('.estimate output')).toHaveLength(1);
+      expect(
+        doc.querySelector('.estimate output [data-size="3"]')?.textContent
+      ).toBe(rates.join(', '));
       for (const plan of plans.slice(1)) {
+        expect(plan.querySelector('.quota-caption')?.textContent).toBe(
+          locale === 'en'
+            ? 'Upcoming limits per member'
+            : 'Hạn mức dự kiến cho mỗi thành viên'
+        );
         const link = new URL(
           plan.querySelector('a')!.getAttribute('href')!,
           'https://tuturuuu.com'
@@ -171,6 +233,34 @@ describe('flagship landing document', () => {
       }
     }
   );
+
+  it('only announces availability for a verified matching catalog', () => {
+    for (const [locale, messages] of [
+      ['en', en],
+      ['vi', vi],
+    ] as const) {
+      const t = escapeCopy(messages.flagship);
+      expect(pricing(t, locale, 'another-version')).toContain(t.pricingPreview);
+      const doc = new DOMParser().parseFromString(
+        pricing(t, locale, WORKSPACE_CATALOG_VERSION),
+        'text/html'
+      );
+      expect(
+        doc.querySelector(
+          '.quota-caption, .compare tbody th small, a[href="/pricing"]'
+        )
+      ).toBeNull();
+      expect(doc.querySelector('.plan ul')?.textContent).toContain(
+        `${PLAN_QUOTAS.FREE.driveGiB} GiB`
+      );
+      const labels = Array.from(
+        doc.querySelectorAll('.plan .availability')
+      ).slice(1);
+      expect(labels.map((el) => el.textContent)).toEqual(
+        Array(4).fill(t.available)
+      );
+    }
+  });
 
   it('ignores unsupported language selectors without reflecting them', async () => {
     const response = await visit('vi', '?lang=%3Cscript%3E');
