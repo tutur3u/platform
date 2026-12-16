@@ -33,6 +33,7 @@ vi.mock('./programming-resource-picker', () => ({
 }));
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   workbench.calls.length = 0;
   window.sessionStorage.clear();
 });
@@ -272,7 +273,6 @@ it.each(PLAYGROUND_LANGUAGES.filter((language) => language !== 'python'))(
       language,
     });
     expect(error).not.toHaveBeenCalled();
-    error.mockRestore();
   }
 );
 
@@ -298,7 +298,6 @@ it.each([
     expect(client.select).not.toHaveBeenCalled();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByTestId('workbench')).toBeTruthy();
-    error.mockRestore();
   }
 );
 
@@ -324,13 +323,23 @@ it('names the check that refused Start fresh in a toast', async () => {
   );
   await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
   // Change resource opens a fresh dialog, without the refused Start fresh.
-  const latest = workbench.calls.at(-1)!.actions as typeof actions;
+  const latestActions = () =>
+    workbench.calls.at(-1)!.actions as {
+      id: string;
+      onSelect: () => void;
+      disabled?: boolean;
+    }[];
+  await waitFor(() =>
+    expect(
+      latestActions().find((action) => action.id === 'new-playground')!.disabled
+    ).toBe(false)
+  );
+  const latest = latestActions();
   act(() =>
     latest.find((action) => action.id === 'change-resource')!.onSelect()
   );
   await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   expect(screen.queryByText(t.openFailed)).toBeNull();
-  error.mockRestore();
 });
 
 async function openFallbackSetup(client: typeof meetingProgrammingApi) {
@@ -351,7 +360,6 @@ it('shows a refused create in the open setup dialog, not a toast', async () => {
   await openFallbackSetup(client);
   expect(await screen.findByText(t.openFailed)).toBeTruthy();
   expect(error).not.toHaveBeenCalled();
-  error.mockRestore();
 });
 
 it('toasts a create refused after its setup dialog closed', async () => {
@@ -365,13 +373,49 @@ it('toasts a create refused after its setup dialog closed', async () => {
   );
   await openFallbackSetup(client);
   await waitFor(() => expect(client.create).toHaveBeenCalled());
+  // The dialog shows the create as pending before it closes.
+  await waitFor(() =>
+    expect(
+      (screen.getByRole('button', { name: t.open }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true)
+  );
   act(() => screen.getByRole('button', { name: t.cancel }).click());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await act(async () => {
     refuse(new InternalApiError('refused', 409, PLAYGROUND_PROJECT_LIMIT));
   });
   await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
-  error.mockRestore();
+});
+
+it('opens setup without an earlier failed close', async () => {
+  const client = api(true);
+  let refuse: (reason: unknown) => void = () => undefined;
+  (client.select as ReturnType<typeof vi.fn>).mockReturnValueOnce(
+    new Promise((_, reject) => {
+      refuse = reject;
+    })
+  );
+  mount({ canManage: true, active: true, client });
+  await waitFor(() => expect(workbench.calls.length).toBeGreaterThan(0));
+  type Action = { id: string; onSelect: () => void; disabled?: boolean };
+  const closeRoom = () =>
+    (workbench.calls.at(-1)!.actions as Action[]).find(
+      (action) => action.id === 'close-room'
+    )!;
+  act(() => closeRoom().onSelect());
+  await waitFor(() => expect(closeRoom().disabled).toBe(true));
+  await act(async () => {
+    refuse(new Error('offline'));
+  });
+  await waitFor(() => expect(closeRoom().disabled).toBe(false));
+  act(() =>
+    (workbench.calls.at(-1)!.actions as Action[])
+      .find((action) => action.id === 'change-resource')!
+      .onSelect()
+  );
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+  expect(screen.queryByText(t.openFailed)).toBeNull();
 });
 
 it('reopens the playground this room already used for a language', async () => {

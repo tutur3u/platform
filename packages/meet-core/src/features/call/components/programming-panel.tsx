@@ -253,8 +253,9 @@ export function ProgrammingPanel({
       void cache.invalidateQueries({ queryKey: key });
     },
   });
-  // A pending create keeps its result, so its refusal still reaches a toast
-  // after the dialog closes; a settled one never carries into a new dialog.
+  // A pending create or open keeps its result, so a create refused after the
+  // dialog closes still reaches a toast; a settled failure never carries into
+  // a new dialog.
   const showSetup = (open: boolean) => {
     if (!create.isPending) create.reset();
     if (!select.isPending) select.reset();
