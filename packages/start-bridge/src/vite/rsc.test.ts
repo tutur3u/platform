@@ -69,6 +69,11 @@ describe('RSC plugin', () => {
     expect(resolve('rsc', 'next/navigation.js')).toMatch(
       /rsc\/navigation\.ts$/u
     );
+    expect(resolve('rsc', '@tuturuuu/start-bridge/next/navigation')).toMatch(
+      /rsc\/navigation\.ts$/u
+    );
+    // Outside rsc the package path resolves through the package exports.
+    expect(resolve('ssr', '@tuturuuu/start-bridge/next/navigation')).toBeNull();
     expect(resolve('rsc', 'next-intl')).toMatch(/rsc\/next-intl\.tsx$/u);
     expect(resolve('client', 'next-intl')).toMatch(/intl\/use-intl\.tsx$/u);
     expect(resolve('rsc', 'next-intl/navigation')).toMatch(
@@ -85,6 +90,13 @@ describe('RSC plugin', () => {
         'next/navigation'
       )
     ).toMatch(/navigation-document\.tsx$/u);
+    // Document navigation keeps the full shim for the package path.
+    expect(
+      document.resolveId.call(
+        { environment: { name: 'client' } },
+        '@tuturuuu/start-bridge/next/navigation'
+      )
+    ).toBeNull();
   });
 
   it('pins the rsc entry name plugin-rsc imports from SSR', () => {
@@ -445,8 +457,8 @@ export const Resources = ((React, deps, RemoveDuplicateServerCss, precedence) =>
   it('supplies runtime renderBuiltUrl for client chunks when omitted and rewrites emitted manifests in buildApp', () => {
     const plugin = startBridgeRscPlugin();
     const provided = plugin.config({});
-    expect(provided?.experimental.renderBuiltUrl).toBeTypeOf('function');
-    const render = provided!.experimental.renderBuiltUrl;
+    expect(provided?.experimental?.renderBuiltUrl).toBeTypeOf('function');
+    const render = provided!.experimental!.renderBuiltUrl;
     expect(render('assets/a.png', { hostType: 'css' })).toEqual({
       relative: true,
     });
@@ -467,7 +479,7 @@ export const Resources = ((React, deps, RemoveDuplicateServerCss, precedence) =>
     }
     expect(
       plugin.config({ experimental: { renderBuiltUrl: () => undefined } })
-    ).toBeNull();
+    ).toEqual({ resolve: { dedupe: ['@vitejs/plugin-rsc'] } });
 
     const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-manifest-'));
     try {

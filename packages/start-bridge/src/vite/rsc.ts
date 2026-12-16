@@ -16,6 +16,11 @@ import { esmExternalRequirePlugin } from 'vite';
 const own = (path: string) =>
   fileURLToPath(new URL(`../${path}`, import.meta.url));
 
+/** Packages that must resolve once, from the app root, in RSC mode. */
+export const RSC_RUNTIME_DEDUPE = ['@vitejs/plugin-rsc'] as const;
+
+const BRIDGE_NAVIGATION = '@tuturuuu/start-bridge/next/navigation';
+
 const FONT_PREFIX = '\0tuturuuu-start-bridge-font:';
 
 /** Export conditions and built-ins of a Cloudflare Worker environment. */
@@ -120,6 +125,30 @@ export interface StartBridgeRscPluginOptions {
    * Start's server-function resolver is populated.
    */
   rscEntries?: Readonly<Record<string, string | URL>>;
+}
+
+const RSC_GUARDED_ENVIRONMENTS = new Set(['client', 'ssr', 'rsc']);
+// Absolute filesystem paths only: virtual and proxy ids (`\0commonjs-proxy:…`,
+// `file://…`) name the same install and must not count as another one.
+const RSC_RUNTIME_ROOT =
+  /^((?:[A-Za-z]:)?\/[^:]*\/node_modules\/@vitejs\/plugin-rsc)\//u;
+
+/** Distinct `@vitejs/plugin-rsc` install roots among bundled module ids. */
+export function rscRuntimeRoots(ids: Iterable<string>): string[] {
+  const roots = new Set<string>();
+  for (const id of ids) {
+    const match = RSC_RUNTIME_ROOT.exec(
+      id.replaceAll('\\', '/').replace(/^\0/u, '').split('?')[0] ?? ''
+    );
+    if (match?.[1]) roots.add(match[1]);
+  }
+  return [...roots].sort();
+}
+
+interface BundleContext {
+  environment?: { name: string };
+  getModuleIds(): IterableIterator<string>;
+  error(message: string): never;
 }
 
 interface ResolveContext {
@@ -362,8 +391,15 @@ export function startBridgeRscPlugin(
       base?: string;
       experimental?: { renderBuiltUrl?: unknown };
     }) {
-      if (userConfig.experimental?.renderBuiltUrl) return null;
+      // One plugin-rsc instance per app: the action callback imports
+      // `@vitejs/plugin-rsc/browser` from this package, whose peer-variant
+      // install can differ from the app's. A second browser runtime
+      // re-registers the global client-reference loader mid-hydration and
+      // the Flight client then throws on async client references.
+      const resolve = { dedupe: [...RSC_RUNTIME_DEDUPE] };
+      if (userConfig.experimental?.renderBuiltUrl) return { resolve };
       return {
+        resolve,
         experimental: {
           renderBuiltUrl: createRuntimeRenderBuiltUrl(
             normalizeViteBasePath(userConfig.base)
@@ -429,7 +465,9 @@ export function startBridgeRscPlugin(
       }
       // Compiled packages also import `next/<module>.js`.
       const id = source.replace(/^(next\/[a-z-]+)\.js$/u, '$1');
-      if (id === 'next/navigation')
+      // RSC modules also import the shim by its package path; elsewhere that
+      // path resolves through the package exports.
+      if (id === 'next/navigation' || (rsc && id === BRIDGE_NAVIGATION))
         return own(
           rsc
             ? 'rsc/navigation.ts'
@@ -498,6 +536,15 @@ export function startBridgeRscPlugin(
           );
         }
       },
+    },
+    generateBundle(this: BundleContext) {
+      const environment = this.environment?.name;
+      if (!environment || !RSC_GUARDED_ENVIRONMENTS.has(environment)) return;
+      const roots = rscRuntimeRoots(this.getModuleIds());
+      if (roots.length > 1)
+        this.error(
+          `[start-bridge] The ${environment} bundle holds ${roots.length} @vitejs/plugin-rsc installs (${roots.join(', ')}); a second runtime breaks client and server references. Resolve plugin-rsc once from the app root.`
+        );
     },
     load(id: string) {
       if (!id.startsWith(FONT_PREFIX)) return null;
