@@ -117,3 +117,16 @@ Capture the prior version at the Wiki publish. Set `app=wiki` for the
 selective rollback. Remove `/wiki` and `/wiki/*` with `MOUNT_WIKI`. The
 Web carve-outs `/wiki/p`, `/wiki/s`, `/wiki/lumen` and `/wiki/tuturuuu` stay
 on Web either way. Remove the mount before any `tuturuuu-wiki` Worker rollback.
+
+## Worlds build-info route
+
+Only GET and HEAD of `tuturuuu.com/worlds/api/build-info` reach
+`tuturuuu-worlds` through `BUILD_INFO_WORLDS`; it is no mount, and every other
+`/worlds` path stays on Web. Capture the prior version at the publish. The
+instant rollback is that prior gateway version at 100%. To remove the route
+forward, delete its entry in `apps/gateway/src/build-info-routes.json` and
+the `BUILD_INFO_WORLDS` binding in `wrangler.jsonc` (the binding guard pairs
+them), then publish the gateway: deploys keep live service bindings, so the unused
+binding stays until a reviewed removal, and removing the live binding itself
+takes a version-only upload of a config without it. A full `/worlds` mount
+serves its own build-info and needs no route.

@@ -111,7 +111,7 @@ describe('Committed Worlds fallback (unpublished Worker)', () => {
     '/worlds/',
     '/worlds/explore',
     '/worlds/personal/boards',
-    '/worlds/api/build-info',
+    '/worlds/api/build-info/',
     '/en/worlds',
     '/vi/worlds',
   ])('routes %s to the Web family while Worlds is unbound', async (path) => {
@@ -279,7 +279,8 @@ describe('Worlds mount failure behaviour', () => {
     '/worlds/api/build-info',
   ];
 
-  it.each(paths)(
+  // The exact build-info route keeps /worlds/api/build-info off Web.
+  it.each(paths.filter((path) => path !== '/worlds/api/build-info'))(
     'sends %s to the web family while MOUNT_WORLDS is unbound',
     async (path) => {
       const { env, reached } = mountedWorldsEnv({ MOUNT_WORLDS: undefined });

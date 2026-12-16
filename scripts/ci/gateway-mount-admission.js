@@ -101,17 +101,25 @@ const UNSAFE_GATEWAY_CONFIG = Symbol('unsafe gateway config');
 
 const MOUNT_BINDING = /^MOUNT_([A-Z][A-Z0-9_]*)$/;
 const mountApp = (name) => name.toLowerCase().replaceAll('_', '-');
+const BINDING_NAME = /"binding"\s*:\s*"([^"\\]*)"/g;
 
 /**
  * One reading of a gateway config: the app names of its `MOUNT_<APP>` service
- * bindings (the top-level and per-environment `services` lists) and whether
- * the config must be refused. Comments are removed first. A config that does
- * not parse is refused, and its bindings are still scanned from the
- * comment-free text so a report can name them.
+ * bindings, the names of its other service bindings (the top-level and
+ * per-environment `services` lists) and whether the config must be refused.
+ * Comments are removed first. A config that does not parse is refused, and
+ * its bindings are still scanned from the comment-free text so a report can
+ * name them.
  */
 function readGatewayConfig(source) {
   const text = stripJsonc(String(source ?? '').replace(/^\uFEFF/, ''));
   const mounts = new Set();
+  const others = new Set();
+  const add = (name) => {
+    const match = MOUNT_BINDING.exec(name);
+    if (match) mounts.add(mountApp(match[1]));
+    else others.add(name);
+  };
   let config;
   let unsafe = false;
   try {
@@ -120,22 +128,17 @@ function readGatewayConfig(source) {
       return value;
     });
   } catch {
-    for (const [, name] of text.matchAll(
-      /"binding"\s*:\s*"MOUNT_([A-Z][A-Z0-9_]*)"/g
-    ))
-      mounts.add(mountApp(name));
-    return { mounts, unsafe: true };
+    for (const [, name] of text.matchAll(BINDING_NAME)) add(name);
+    return { mounts, others, unsafe: true };
   }
   const lists = [
     config?.services,
     ...Object.values(config?.env ?? {}).map((env) => env?.services),
   ];
   for (const list of lists)
-    for (const service of Array.isArray(list) ? list : []) {
-      const match = MOUNT_BINDING.exec(service?.binding ?? '');
-      if (match) mounts.add(mountApp(match[1]));
-    }
-  return { mounts, unsafe };
+    for (const service of Array.isArray(list) ? list : [])
+      add(String(service?.binding ?? ''));
+  return { mounts, others, unsafe };
 }
 
 /** Whether a gateway config must be refused: an unsafe key, or no parse. */
@@ -158,6 +161,76 @@ function addedGatewayMounts(base, current) {
   const { mounts, unsafe } = readGatewayConfig(current);
   const added = [...mounts].filter((app) => !before.has(app));
   return unsafe ? [...added, UNSAFE_GATEWAY_CONFIG] : added;
+}
+
+/**
+ * Service bindings other than `MOUNT_<APP>` that are in `current` but not
+ * `base`. Such a binding reaches a Worker outside the mount path list, so it
+ * never passes through the mount admission rules above.
+ */
+function addedGatewayServiceBindings(base, current) {
+  const before = readGatewayConfig(base).others;
+  return [...readGatewayConfig(current).others].filter(
+    (name) => !before.has(name)
+  );
+}
+
+/**
+ * Problems for added non-mount service bindings: each needs the gateway
+ * config's decision to be a landed commit URL whose commit is an ancestor of
+ * the pre-change base. `readCommitPatch(sha)` throws for any other commit.
+ */
+function serviceBindingAdmissionProblems(
+  configPath,
+  allowlist,
+  bindingsAdded = [],
+  readCommitPatch
+) {
+  if (bindingsAdded.length === 0) return [];
+  const decision = allowlist.files?.[configPath]?.admitted?.decision ?? '';
+  const names = bindingsAdded.join(', ');
+  if (!LANDED_COMMIT_URL.test(decision))
+    return [`${configPath}: ${names} needs a landed admission commit URL`];
+  try {
+    readCommitPatch(decision.slice(-40));
+    return [];
+  } catch {
+    return [
+      `${configPath}: ${names} cites ${decision.slice(-40)}, which is not a landed commit on the base`,
+    ];
+  }
+}
+
+/** Every gateway admission problem for one allowlist transition. */
+function gatewayAdmissionProblems(
+  configPath,
+  allowlist,
+  { mountsAdded, bindingsAdded, readCommitPatch }
+) {
+  return [
+    ...commitOnlyMountProblems(configPath, allowlist, mountsAdded),
+    ...datedMountRefProblems(configPath, allowlist, mountsAdded),
+    ...admissionCommitProblems(
+      configPath,
+      allowlist,
+      mountsAdded,
+      readCommitPatch
+    ),
+    ...serviceBindingAdmissionProblems(
+      configPath,
+      allowlist,
+      bindingsAdded,
+      readCommitPatch
+    ),
+  ];
+}
+
+/** What a change adds to the gateway config, for the allowlist transition. */
+function gatewayConfigAdditions(base, current) {
+  return {
+    mountsAdded: addedGatewayMounts(base, current),
+    bindingsAdded: addedGatewayServiceBindings(base, current),
+  };
 }
 
 /**
@@ -388,12 +461,16 @@ module.exports = {
   GATEWAY_MOUNT_ADMISSION_RULES,
   GATEWAY_MOUNT_APPS,
   addedGatewayMounts,
+  addedGatewayServiceBindings,
   admissionCommitProblems,
   commitOnlyMountProblems,
   datedMountRefProblems,
+  gatewayAdmissionProblems,
+  gatewayConfigAdditions,
   gatewayMountBindings,
   hasUnsafeConfigKey,
   gatewayMountDecisionApp,
   gitCommitPatch,
   resolveGuardBase,
+  serviceBindingAdmissionProblems,
 };

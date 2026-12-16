@@ -1014,10 +1014,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261216/wiki",
-        "reason": "Mount /wiki and its subtree on tuturuuu-gateway through MOUNT_WIKI."
+        "decision": "https://github.com/tutur3u/platform/commit/7b609ce7b91cca3b53c0fb111496e041f84b9632",
+        "reason": "Route only GET and HEAD of tuturuuu.com/worlds/api/build-info to the published tuturuuu-worlds Worker through BUILD_INFO_WORLDS, with no /worlds mount."
       },
-      "digest": "e53f61a470b9482284ccc1ac236cbcf1875655c4f98ec798f40069b30c6a3184"
+      "digest": "fab0af9f70829776885b712ec591d908445bd566d823efb658cccbe39bfd92bc"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

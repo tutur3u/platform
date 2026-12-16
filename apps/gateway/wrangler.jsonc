@@ -84,6 +84,10 @@
     { "binding": "MOUNT_SHEETS", "service": "tuturuuu-sheets" },
     { "binding": "MOUNT_SLIDES", "service": "tuturuuu-slides" },
     { "binding": "MOUNT_WIKI", "service": "tuturuuu-wiki" },
+    // Exact build-info routes for apps without a mount: only GET and HEAD
+    // /worlds/api/build-info reach tuturuuu-worlds, with no credentials;
+    // every other /worlds path stays on Web.
+    { "binding": "BUILD_INFO_WORLDS", "service": "tuturuuu-worlds" },
   ],
   // One service binding per web family, added at that family's cutover. The
   // family Worker has no routes of its own:

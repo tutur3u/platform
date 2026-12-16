@@ -37,6 +37,23 @@ cite them in review notes and release receipts.
   Every mounted response except a `101` WebSocket upgrade carries
   `x-gateway-cache: MOUNT`. The upgrade is returned unwrapped so its socket
   stays attached.
+- **G5a, exact build-info routes.** `apps/gateway/src/build-info-routes.json`
+  maps an app's exact `/<app>/api/build-info` path on `PUBLIC_HOST` to its
+  `BUILD_INFO_<APP>` binding, served before any redirect, mount or Web
+  family for an app that has no mount. Only GET and HEAD reach the Worker;
+  other methods answer `405`. The Worker gets a new request with the exact
+  path, no query, and only `Accept` and the gateway hop marker. Only a `200`
+  answer with a JSON content type passes, with its body and content type and
+  `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`; a Worker
+  `404` answers a plain `404`. A missing binding, a failed fetch, a redirect
+  or any other answer is a `502`, never Web. A trailing slash, nested segment,
+  raw dot or empty segment, credentials in the URL or any other path stays on
+  Web, and an active mount of the app serves its own build-info instead. The
+  binding guard accepts a `BUILD_INFO_<APP>` binding only for its one table
+  path on `tuturuuu-<app>` with no `MOUNT_<APP>`, refuses binding names outside
+  the `MOUNT_`, `APP_`, `BUILD_INFO_` and `WEB_FAMILY_` families, and the
+  usage allowlist admits an added non-mount binding only with a landed
+  admission commit on the base.
 - **G6, sessions.** Web is the only writer of the shared `sb-*` session
   cookies. A mounted app reads the apex session and keeps its own cookies
   scoped to `Path=/<app>`. Changing the shared cookie domain is a separate,
@@ -123,6 +140,9 @@ cite them in review notes and release receipts.
 - Mount routing: `apps/gateway/src/worker-mount.test.ts`, the per-app mount
   tests in `apps/gateway/src/*-mount.test.ts`, and `mount-web-paths.test.ts`.
 - Header forwarding: `client-action-headers.test.ts`.
+- Exact build-info routes: `worlds-build-info.test.ts`, with the binding
+  guards in `scripts/ci/gateway-service-bindings.test.mjs` and
+  `scripts/ci/gateway-service-binding-admission.test.js`.
 - Legacy redirects: `subdomain-redirect.test.ts`,
   `strict-legacy-redirect.test.ts`, `legacy-redirect-status.test.ts` and
   `renamed-app-redirect.test.ts`.

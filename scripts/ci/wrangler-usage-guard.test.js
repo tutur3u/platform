@@ -9,7 +9,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const test = require('node:test');
 const {
-  addedGatewayMounts,
+  gatewayConfigAdditions,
   resolveGuardBase,
 } = require('./gateway-mount-admission.js');
 const {
@@ -56,7 +56,7 @@ function baseAllowlist() {
     return {
       ref,
       allowlist: JSON.parse(git(['show', `${ref}:${ALLOWLIST_PATH}`])),
-      mountsAdded: addedGatewayMounts(
+      added: gatewayConfigAdditions(
         git(['show', `${ref}:${GATEWAY_MOUNT_CONFIG}`]),
         fs.readFileSync(`${REPO_ROOT}/${GATEWAY_MOUNT_CONFIG}`, 'utf8')
       ),
@@ -534,7 +534,7 @@ test('allowlist only shrinks relative to its base', (t) => {
   }
   assert.deepEqual(
     validateAllowlistTransition(base.allowlist, allowlist, {
-      mountsAdded: base.mountsAdded,
+      ...base.added,
       baseRef: base.ref,
     }),
     [],

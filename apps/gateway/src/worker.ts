@@ -1,5 +1,6 @@
 import { isOneOriginDocumentNavigation } from '../../../packages/utils/src/one-origin-routing';
 import { createApiPathAdmission } from './api-path-admission';
+import { buildInfoRouteResponse } from './build-info-route';
 import { acceptanceRobots, isAcceptanceHost } from './acceptance-host';
 import { lmsRedirectDestination } from './lms-redirect';
 import { mastermindRedirect } from './mastermind-redirect';
@@ -384,6 +385,14 @@ export function createHandler(deps: HandlerDeps) {
     }
     const robots = acceptanceRobots(request, env);
     if (robots) return robots;
+    // Exact build-info routes precede every redirect and Web family; an active
+    // app mount serves its own build-info instead.
+    const buildInfo = await buildInfoRouteResponse(
+      request,
+      env,
+      (target) => mountedAppTarget(target, env) !== null
+    );
+    if (buildInfo) return buildInfo;
     const mastermind = mastermindRedirect(request, env);
     if (mastermind) return mastermind;
     if (env.GATEWAY_LMS_REDIRECTS === '1') {

@@ -24,6 +24,15 @@ const GATEWAY_DIR = fileURLToPath(
   new URL('../../apps/gateway', import.meta.url)
 );
 
+// Service binding name families the gateway reads. Each family has its own
+// pairing rule below, so a binding outside them would reach a Worker with no
+// rule at all.
+const BINDING_FAMILIES =
+  /^(?:MOUNT|APP|BUILD_INFO|WEB_FAMILY)_[A-Z][A-Z0-9_]*$/u;
+const BUILD_INFO_ROUTES = JSON.parse(
+  readFileSync(join(GATEWAY_DIR, 'src/build-info-routes.json'), 'utf8')
+);
+
 export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
   return readdirSync(dir)
     .filter((entry) => entry.endsWith('.jsonc'))
@@ -70,6 +79,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
   const fleet = registry.fleet ?? PRODUCTION_FLEET;
   const exclusions = registry.exclusions ?? productionAppExclusions;
   const policy = registry.policy ?? productionPublicationPolicy;
+  const buildInfoRoutes = registry.buildInfoRoutes ?? BUILD_INFO_ROUTES;
   const problems = [];
 
   const services = Array.isArray(config?.services) ? config.services : [];
@@ -84,6 +94,7 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
 
   const boundMountNames = new Set();
   const boundAppNames = new Set();
+  const boundBuildInfo = new Map();
   for (const entry of services) {
     const { binding, service } = entry ?? {};
     if (typeof binding !== 'string' || typeof service !== 'string') {
@@ -92,8 +103,17 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
       );
       continue;
     }
+    if (!BINDING_FAMILIES.test(binding)) {
+      problems.push(
+        `${binding} is outside the gateway binding families MOUNT_, APP_, BUILD_INFO_ and WEB_FAMILY_`
+      );
+      continue;
+    }
     if (binding.startsWith('MOUNT_')) {
       boundMountNames.add(binding);
+    }
+    if (binding.startsWith('BUILD_INFO_')) {
+      boundBuildInfo.set(binding, service);
     }
     if (binding.startsWith('APP_')) {
       boundAppNames.add(binding);
@@ -159,6 +179,31 @@ export function gatewayServiceBindingProblems(config, registry = {}) {
     }
   }
 
+  // A BUILD_INFO_<APP> binding serves exactly /<app>/api/build-info from
+  // tuturuuu-<app>, and only while no MOUNT_<APP> serves that app.
+  for (const [binding, service] of boundBuildInfo) {
+    const name = binding.slice('BUILD_INFO_'.length);
+    const app = name.toLowerCase().replace(/_/gu, '-');
+    const routes = Object.entries(buildInfoRoutes)
+      .filter(([, routeBinding]) => routeBinding === binding)
+      .map(([path]) => path);
+    if (routes.length !== 1 || routes[0] !== `/${app}/api/build-info`) {
+      problems.push(
+        `${binding} must route exactly /${app}/api/build-info in build-info-routes.json, not ${JSON.stringify(routes)}`
+      );
+    }
+    if (service !== `tuturuuu-${app}`) {
+      problems.push(
+        `${binding} must reference tuturuuu-${app}, not ${service}`
+      );
+    }
+    if (boundMountNames.has(`MOUNT_${name}`)) {
+      problems.push(
+        `${binding} duplicates MOUNT_${name}; the mount serves its own build-info`
+      );
+    }
+  }
+
   for (const app of redirectApps) {
     const expectedBinding = `APP_${app.replace(/-/gu, '_').toUpperCase()}`;
     if (!boundAppNames.has(expectedBinding)) {
@@ -184,6 +229,80 @@ test('every committed gateway Worker config binds only Workers admitted to produ
       [],
       `unexpected service binding problems in apps/gateway/${name}`
     );
+  }
+});
+
+test('the build-info route table and the gateway config bind the same Workers', () => {
+  const bound = (config) =>
+    (config.services ?? [])
+      .map(({ binding }) => binding)
+      .filter((binding) => binding.startsWith('BUILD_INFO_'))
+      .sort();
+  assert.deepEqual(
+    bound(readCommittedConfig(false)),
+    [...new Set(Object.values(BUILD_INFO_ROUTES))].sort()
+  );
+  assert.deepEqual(bound(readRedirectConfig(false)), []);
+  assert.deepEqual(BUILD_INFO_ROUTES, {
+    '/worlds/api/build-info': 'BUILD_INFO_WORLDS',
+  });
+});
+
+test('rejects build-info bindings outside their one exact route and Worker', () => {
+  const registry = {
+    targets: new Map([
+      ['tuturuuu-worlds', { app: 'worlds', fleetApp: 'worlds' }],
+      ['tuturuuu-forms', { app: 'forms', fleetApp: 'forms' }],
+    ]),
+    fleet: { worlds: { class: 'serving' }, forms: { class: 'serving' } },
+    exclusions: {},
+    policy: {},
+  };
+  const check = (services, buildInfoRoutes, paths = '') =>
+    gatewayServiceBindingProblems(
+      { vars: { GATEWAY_MOUNTED_PATHS: paths }, services },
+      { ...registry, buildInfoRoutes }
+    );
+  const worlds = { binding: 'BUILD_INFO_WORLDS', service: 'tuturuuu-worlds' };
+  const exact = { '/worlds/api/build-info': 'BUILD_INFO_WORLDS' };
+  assert.deepEqual(check([worlds], exact), []);
+  for (const [services, routes, paths, pattern] of [
+    [[worlds], {}, '', /exactly \/worlds\/api\/build-info/u],
+    [[worlds], { '/worlds/api/x': 'BUILD_INFO_WORLDS' }, '', /exactly/u],
+    [
+      [worlds],
+      { ...exact, '/worlds/api/other': 'BUILD_INFO_WORLDS' },
+      '',
+      /exactly/u,
+    ],
+    [
+      [{ binding: 'BUILD_INFO_WORLDS', service: 'tuturuuu-forms' }],
+      exact,
+      '',
+      /must reference tuturuuu-worlds, not tuturuuu-forms/u,
+    ],
+    [
+      [worlds, { binding: 'MOUNT_WORLDS', service: 'tuturuuu-worlds' }],
+      exact,
+      '/worlds,/worlds/*',
+      /duplicates MOUNT_WORLDS/u,
+    ],
+    [
+      [{ binding: 'WORLDS', service: 'tuturuuu-worlds' }],
+      {},
+      '',
+      /outside the gateway binding families/u,
+    ],
+    [
+      [{ binding: 'PROBE_WORLDS', service: 'tuturuuu-worlds' }],
+      {},
+      '',
+      /outside the gateway binding families/u,
+    ],
+  ]) {
+    const problems = check(services, routes, paths);
+    assert.equal(problems.length, 1, JSON.stringify(problems));
+    assert.match(problems[0], pattern);
   }
 });
 

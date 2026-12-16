@@ -13,8 +13,8 @@ const {
   GATEWAY_MOUNT_APPS,
   addedGatewayMounts,
   admissionCommitProblems,
-  commitOnlyMountProblems,
   datedMountRefProblems,
+  gatewayAdmissionProblems,
   gatewayMountDecisionApp,
   gitCommitPatch,
 } = require('./gateway-mount-admission.js');
@@ -516,6 +516,7 @@ function validateAllowlistTransition(
   current,
   {
     mountsAdded,
+    bindingsAdded,
     baseRef,
     readCommitPatch = gitCommitPatch(REPO_ROOT, baseRef),
   } = {}
@@ -555,14 +556,11 @@ function validateAllowlistTransition(
   return [
     ...problems,
     ...gatewayMountReuseProblems(previous, current),
-    ...commitOnlyMountProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
-    ...datedMountRefProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
-    ...admissionCommitProblems(
-      GATEWAY_MOUNT_CONFIG,
-      current,
+    ...gatewayAdmissionProblems(GATEWAY_MOUNT_CONFIG, current, {
       mountsAdded,
-      readCommitPatch
-    ),
+      bindingsAdded,
+      readCommitPatch,
+    }),
   ];
 }
 
