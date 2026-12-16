@@ -6,7 +6,12 @@ import type {
 } from '@tuturuuu/internal-api/infrastructure';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { formatDuration, staleAfterMs } from './feed-filters';
+import {
+  feedRefetchInterval,
+  formatDuration,
+  LIVE_POLL_MS,
+  staleAfterMs,
+} from './feed-filters';
 
 /** Seconds since `from`, ticking every second. */
 export function Elapsed({ from }: { from: number }) {
@@ -76,15 +81,11 @@ export function FeedTiming({ row }: { row: DeploymentRow }) {
  * provider deployments the coordinator never recorded, commits still waiting
  * for metadata, and the last source read error.
  */
-export function FeedFreshness({
-  feed,
-  polling,
-}: {
-  feed: DeploymentFeed;
-  polling: boolean;
-}) {
+export function FeedFreshness({ feed }: { feed: DeploymentFeed }) {
   const t = useTranslations('deployments.feed.freshness');
   const now = useNow({ updateInterval: 1000 }).getTime();
+  // The same clock and rule as the query's refetch interval.
+  const polling = feedRefetchInterval(feed, now) === LIVE_POLL_MS;
   const generatedAt = Date.parse(feed.generatedAt);
   const age = Number.isNaN(generatedAt) ? null : Math.max(0, now - generatedAt);
   const stale = age === null || age > staleAfterMs(polling);

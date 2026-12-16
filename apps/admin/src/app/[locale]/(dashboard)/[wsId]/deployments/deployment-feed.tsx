@@ -124,7 +124,6 @@ export function DeploymentFeed() {
     refetchInterval: (current) =>
       feedRefetchInterval(current.state.data, Date.now()),
   });
-  const polling = feedRefetchInterval(query.data, now) === LIVE_POLL_MS;
   const view = feedView(query, filters, now);
   const facets = useMemo(
     () => feedFacets(query.data?.rows ?? []),
@@ -187,7 +186,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
-          <FeedFreshness feed={view.feed} polling={polling} />
+          <FeedFreshness feed={view.feed} />
           <div className="rounded-lg border bg-card">
             <Empty
               icon={Rocket}
@@ -203,7 +202,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
-          <FeedFreshness feed={view.feed} polling={polling} />
+          <FeedFreshness feed={view.feed} />
           <div className="rounded-lg border bg-card">
             <Empty
               icon={SearchX}
@@ -227,7 +226,7 @@ export function DeploymentFeed() {
       return (
         <div className="space-y-4">
           {toolbar}
-          <FeedFreshness feed={view.feed} polling={polling} />
+          <FeedFreshness feed={view.feed} />
           <FadeIn>
             <ul
               aria-label={t('list_label')}

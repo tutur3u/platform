@@ -32,6 +32,9 @@ const MAX_CACHED_GATES = 200;
  */
 const RUNS_HOT_TTL_MS = 15_000;
 const RUNS_TTL_MS = 60_000;
+/** A failed GitHub read, or a commit GitHub does not know, waits this long. */
+const GITHUB_BACKOFF_MS = 60_000;
+const MAX_FAILED_COMMITS = 500;
 
 let cacheEpoch = 0;
 const snapshotCache = new Map<string, { at: number; feed: DeploymentFeed }>();
@@ -40,6 +43,9 @@ const commitCache = new Map<string, CommitFacts>();
 const gatesCache = new Map<number, { at: number; gates: DeploymentRunGates }>();
 const runsCache = new Map<string, { at: number; runs: RawRun[] }>();
 const runsInflight = new Map<string, Promise<RawRun[] | null>>();
+const runsFailedAt = new Map<string, number>();
+const commitInflight = new Map<string, Promise<CommitFacts | null>>();
+const commitFailedAt = new Map<string, number>();
 const cloudflareCache = createCloudflareCache();
 /** Apps with a deployment in flight or not yet confirmed live. */
 let hotApps = new Set<string>();
@@ -51,9 +57,9 @@ function rememberHotApps(feed: DeploymentFeed, now: number) {
         (row) =>
           row.status === 'queued' ||
           row.status === 'building' ||
-          row.status === 'staged' ||
-          (row.status === 'ready' &&
-            row.confirmedLiveAt === null &&
+          // A version held at stage for days must not keep polling hot.
+          ((row.status === 'staged' ||
+            (row.status === 'ready' && row.confirmedLiveAt === null)) &&
             now - row.createdAt <= HOT_ROW_MS)
       )
       .map((row) => row.app)
@@ -94,22 +100,60 @@ const feedGitHub = () => {
   const reader = github();
   if (!reader) return null;
   return {
-    commit: (sha: string) => reader.commit(sha),
+    commit(sha: string) {
+      const now = Date.now();
+      const failed = commitFailedAt.get(sha);
+      if (failed !== undefined && now - failed < GITHUB_BACKOFF_MS)
+        return Promise.resolve(null);
+      const shared = commitInflight.get(sha);
+      if (shared) return shared;
+      const request = reader
+        .commit(sha)
+        .catch(() => null)
+        .then((facts) => {
+          if (facts) commitFailedAt.delete(sha);
+          else {
+            commitFailedAt.delete(sha);
+            commitFailedAt.set(sha, Date.now());
+            while (commitFailedAt.size > MAX_FAILED_COMMITS) {
+              const oldest = commitFailedAt.keys().next().value;
+              if (oldest === undefined) break;
+              commitFailedAt.delete(oldest);
+            }
+          }
+          return facts;
+        })
+        .finally(() => {
+          if (commitInflight.get(sha) === request) commitInflight.delete(sha);
+        });
+      commitInflight.set(sha, request);
+      return request;
+    },
     workflowRuns(workflow: string, perPage: number) {
       const key = `${workflow}:${perPage}`;
       const now = Date.now();
       const hit = runsCache.get(key);
       const ttl = hotApps.size > 0 ? RUNS_HOT_TTL_MS : RUNS_TTL_MS;
       if (hit && now - hit.at < ttl) return Promise.resolve(hit.runs);
+      const failed = runsFailedAt.get(key);
+      if (failed !== undefined && now - failed < GITHUB_BACKOFF_MS)
+        return Promise.resolve(null);
       const shared = runsInflight.get(key);
       if (shared) return shared;
       const request = reader
         .workflowRuns(workflow, perPage)
+        .catch(() => null)
         .then((runs) => {
-          if (runs) runsCache.set(key, { at: now, runs });
-          return runs ?? hit?.runs ?? null;
+          if (runs) {
+            runsFailedAt.delete(key);
+            runsCache.set(key, { at: Date.now(), runs });
+          } else runsFailedAt.set(key, Date.now());
+          // A failed read reports the source as failing, not stale runs as ok.
+          return runs;
         })
-        .finally(() => runsInflight.delete(key));
+        .finally(() => {
+          if (runsInflight.get(key) === request) runsInflight.delete(key);
+        });
       runsInflight.set(key, request);
       return request;
     },
@@ -216,6 +260,9 @@ export function resetDeploymentFeedCache() {
   gatesCache.clear();
   runsCache.clear();
   runsInflight.clear();
+  runsFailedAt.clear();
+  commitInflight.clear();
+  commitFailedAt.clear();
   cloudflareCache.clear();
   hotApps = new Set();
 }

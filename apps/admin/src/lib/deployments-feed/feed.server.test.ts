@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   coordinatorCalls: [] as Array<{ actor: string; url: string }>,
   coordinatorDelay: null as (() => Promise<void>) | null,
+  workflows: [] as string[],
+  githubCalls: [] as string[],
+  githubStatus: 200,
 }));
 
 vi.mock('server-only', () => ({}));
@@ -16,7 +19,7 @@ function makeProjectResponse(actor: string) {
       {
         id: `project-for-${actor}`,
         provider: 'cloudflare',
-        workflows: { production: [], staging: [], preview: [] },
+        workflows: { production: mocks.workflows, staging: [], preview: [] },
       },
     ],
   });
@@ -31,6 +34,9 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
     vi.setSystemTime(new Date('2026-12-16T10:00:00Z'));
     mocks.coordinatorCalls = [];
     mocks.coordinatorDelay = null;
+    mocks.workflows = [];
+    mocks.githubCalls = [];
+    mocks.githubStatus = 200;
     resetDeploymentFeedCache();
     process.env.DEPLOY_COORDINATOR_ORIGIN = 'https://deploy.example.test';
     process.env.DEPLOY_COORDINATOR_OPERATOR_TOKEN = 'test-operator-token';
@@ -51,7 +57,10 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
           }
           return makeProjectResponse(actor);
         }
-        return Response.json({ workflow_runs: [] });
+        mocks.githubCalls.push(url);
+        return mocks.githubStatus === 200
+          ? Response.json({ workflow_runs: [] })
+          : new Response('{}', { status: mocks.githubStatus });
       }
     ) as typeof globalThis.fetch;
   });
@@ -143,6 +152,27 @@ describe('getDeploymentFeed per-actor snapshot cache', () => {
     expect(mocks.coordinatorCalls.map((call) => call.actor)).toEqual([
       'admin-0',
     ]);
+  });
+
+  it('shares publish runs across viewers and backs off after a GitHub failure', async () => {
+    process.env.GITHUB_TOKEN = 'test-github-token';
+    mocks.workflows = ['web-deploy.yaml'];
+    const runs = () =>
+      mocks.githubCalls.filter((url) => url.includes('/runs?')).length;
+    await getDeploymentFeed('admin-1');
+    await getDeploymentFeed('admin-2');
+    expect(runs()).toBe(1);
+
+    mocks.githubStatus = 403;
+    vi.advanceTimersByTime(61_000);
+    await getDeploymentFeed('admin-1');
+    expect(runs()).toBe(2);
+    vi.advanceTimersByTime(30_000);
+    await getDeploymentFeed('admin-1');
+    expect(runs()).toBe(2);
+    vi.advanceTimersByTime(31_000);
+    await getDeploymentFeed('admin-1');
+    expect(runs()).toBe(3);
   });
 
   it('rejects a blank actor instead of writing an unkeyed snapshot', async () => {

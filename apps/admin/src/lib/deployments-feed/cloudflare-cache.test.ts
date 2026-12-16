@@ -7,6 +7,7 @@ import {
   HOT_TTL_MS,
   HOT_WINDOW_MS,
   READ_BUDGET,
+  SCRIPTS_RESERVE,
 } from './cloudflare-cache';
 import type { CloudflareDeploymentInput } from './model';
 
@@ -44,6 +45,7 @@ describe('Cloudflare read budget', () => {
       errors: () => [],
     });
     const viewers = Array.from({ length: 5 }, () => reader.deployments(SCRIPT));
+    await vi.waitFor(() => expect(deployments).toHaveBeenCalled());
     release([deployment(now)]);
     const results = await Promise.all(viewers);
     expect(deployments).toHaveBeenCalledTimes(1);
@@ -80,9 +82,10 @@ describe('Cloudflare read budget', () => {
     let now = 10 * HOT_WINDOW_MS;
     const cache = createCloudflareCache(() => now);
     const deployments = vi.fn(async () => [deployment(0)]);
+    const scripts = vi.fn(async () => [SCRIPT]);
     const reader = cache.wrap(
       {
-        scripts: async () => [],
+        scripts,
         deployments,
         versions: async () => [],
         errors: () => [],
@@ -94,10 +97,34 @@ describe('Cloudflare read budget', () => {
     expect(deployments).toHaveBeenCalledTimes(READ_BUDGET - HOT_RESERVE);
     for (let index = 0; index < READ_BUDGET; index += 1)
       await reader.deployments(`hot-${index}`);
-    expect(deployments).toHaveBeenCalledTimes(READ_BUDGET);
+    expect(deployments).toHaveBeenCalledTimes(READ_BUDGET - SCRIPTS_RESERVE);
+    // Discovering new Workers keeps a reserve hot polling cannot spend.
+    await reader.scripts();
+    expect(scripts).toHaveBeenCalledTimes(1);
     now += COLD_TTL_MS;
     await reader.deployments('cold-new');
-    expect(deployments).toHaveBeenCalledTimes(READ_BUDGET + 1);
+    expect(deployments).toHaveBeenCalledTimes(
+      READ_BUDGET - SCRIPTS_RESERVE + 1
+    );
+  });
+
+  it('asks again after a failed versions read', async () => {
+    let now = 10 * HOT_WINDOW_MS;
+    const cache = createCloudflareCache(() => now);
+    let fail = true;
+    const versions = vi.fn(async () => (fail ? null : []));
+    const reader = cache.wrap({
+      scripts: async () => [SCRIPT],
+      deployments: async () => [deployment(now - 2 * HOT_WINDOW_MS)],
+      versions,
+      errors: () => [],
+    });
+    await reader.deployments(SCRIPT);
+    await reader.versions(SCRIPT);
+    fail = false;
+    now += FAILURE_BACKOFF_MS;
+    await reader.versions(SCRIPT);
+    expect(versions).toHaveBeenCalledTimes(2);
   });
 
   it('asks about a serving version once, even when the page omits it', async () => {

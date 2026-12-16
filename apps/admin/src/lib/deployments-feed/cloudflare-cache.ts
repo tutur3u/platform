@@ -33,6 +33,8 @@ export const BUDGET_WINDOW_MS = 5 * 60_000;
 export const READ_BUDGET = 900;
 /** Reads only hot Workers may spend once the budget runs this low. */
 export const HOT_RESERVE = 300;
+/** Reads kept for discovering new Workers when hot polling is heavy. */
+export const SCRIPTS_RESERVE = 10;
 
 export interface CloudflareSource {
   scripts(): Promise<string[] | null>;
@@ -44,7 +46,7 @@ export interface CloudflareSource {
 type Entry<T> = { at: number; value: T };
 
 /** One cached value per key, with a shared in-flight read and a backoff. */
-function slot<T>() {
+function slot<T>(now: () => number) {
   const entries = new Map<string, Entry<T>>();
   const failedAt = new Map<string, number>();
   const pending = new Map<string, Promise<T | null>>();
@@ -68,18 +70,22 @@ function slot<T>() {
         !spend()
       )
         return Promise.resolve(cached?.value ?? null);
-      const request = load()
+      const request: Promise<T | null> = Promise.resolve()
+        .then(load)
         .catch(() => null)
         .then((value) => {
           if (value === null) {
-            failedAt.set(key, at);
+            failedAt.set(key, now());
             return cached?.value ?? null;
           }
           failedAt.delete(key);
-          entries.set(key, { at, value });
+          // Stamped on arrival, so a slow read does not shorten its TTL.
+          entries.set(key, { at: now(), value });
           return value;
         })
-        .finally(() => pending.delete(key));
+        .finally(() => {
+          if (pending.get(key) === request) pending.delete(key);
+        });
       pending.set(key, request);
       return request;
     },
@@ -92,17 +98,22 @@ function slot<T>() {
 }
 
 export function createCloudflareCache(now: () => number = Date.now) {
-  const scripts = slot<string[]>();
-  const deployments = slot<CloudflareDeploymentInput[]>();
-  const versions = slot<CloudflareVersionInput[]>();
+  const scripts = slot<string[]>(now);
+  const deployments = slot<CloudflareDeploymentInput[]>(now);
+  const versions = slot<CloudflareVersionInput[]>(now);
   /** The serving version each Worker's last versions read was asked about. */
   const asked = new Map<string, string | null>();
   let spent: number[] = [];
 
-  const spend = (hot: boolean) => () => {
+  const spend = (tier: 'scripts' | 'hot' | 'cold') => () => {
     const at = now();
     spent = spent.filter((time) => at - time < BUDGET_WINDOW_MS);
-    const limit = hot ? READ_BUDGET : READ_BUDGET - HOT_RESERVE;
+    const limit =
+      tier === 'scripts'
+        ? READ_BUDGET
+        : tier === 'hot'
+          ? READ_BUDGET - SCRIPTS_RESERVE
+          : READ_BUDGET - HOT_RESERVE;
     if (spent.length >= limit) return false;
     spent.push(at);
     return true;
@@ -128,7 +139,7 @@ export function createCloudflareCache(now: () => number = Date.now) {
             '',
             at,
             !!cached && at - cached.at < SCRIPTS_TTL_MS,
-            spend(true),
+            spend('scripts'),
             () => source.scripts()
           );
         },
@@ -140,7 +151,7 @@ export function createCloudflareCache(now: () => number = Date.now) {
             script,
             at,
             !!cached && at - cached.at < (hot ? HOT_TTL_MS : COLD_TTL_MS),
-            spend(hot),
+            spend(hot ? 'hot' : 'cold'),
             () => source.deployments(script)
           );
         },
@@ -160,10 +171,18 @@ export function createCloudflareCache(now: () => number = Date.now) {
           const fresh = unseen
             ? age < HOT_TTL_MS
             : age < (hot ? HOT_TTL_MS : COLD_TTL_MS);
-          return versions.read(script, at, fresh, spend(hot || unseen), () => {
-            asked.set(script, serving.versionId);
-            return source.versions(script);
-          });
+          return versions.read(
+            script,
+            at,
+            fresh,
+            spend(hot || unseen ? 'hot' : 'cold'),
+            async () => {
+              const value = await source.versions(script);
+              // Only a read that answered settles the question.
+              if (value) asked.set(script, serving.versionId);
+              return value;
+            }
+          );
         },
         errors: () => source.errors(),
       };

@@ -148,7 +148,10 @@ the permission, before any upstream read.
 **Live means read back.** A deployed row turns **Live** only when it is the
 lane's current deployment and a Cloudflare deployment read back shows its
 version serving 100% of traffic; earlier rows keep their confirmed-live time
-in the timing details. A coordinator
+in the timing details. The readback of a deployment that no longer serves never
+marks the lane's current row live, so a gradual rollout stays unconfirmed
+until it reaches 100%, and a record whose exact version serves nothing after
+an out-of-band deploy stops being current. A coordinator
 `succeeded` or a green job alone shows **Deployed**. Providers without a
 readback (stores, Supabase, Modal) stay **Deployed**. Regression coverage:
 `src/lib/deployments-feed/live-tracking.test.ts`.
@@ -176,7 +179,10 @@ read (`cloudflare-cache.test.ts`):
   under Cloudflare's 1,200. Cold refreshes stop at 600, leaving the rest to
   hot Workers; an exhausted budget serves cached values.
 - GitHub publish runs, read only with a token, are shared for 15 seconds while
-  a deployment is in flight and 60 seconds otherwise.
+  a deployment is in flight and 60 seconds otherwise. A failed runs read, or a
+  commit GitHub cannot answer, waits 60 seconds before it is asked again, and
+  concurrent viewers share each commit read.
+- Uploaded versions held at stage keep their Worker hot for 30 minutes only.
 
 Every upstream read is GET-only
 with a 5-second deadline and a byte limit. A source that is missing, partly

@@ -311,7 +311,12 @@ const statusRank: Record<DeploymentRowStatus, number> = {
   unknown: 8,
 };
 
-/** Folds a provider deployment into the record or run that published it. */
+/**
+ * Folds a provider deployment into the record or run that published it. A
+ * deployment that no longer serves never marks a row the lane still calls
+ * current as live: during a gradual rollout or after an out-of-band deploy the
+ * readback of an older deployment says nothing about what serves now.
+ */
 function absorb(match: DeploymentRow, worker: DeploymentRow) {
   match.receipts.cloudflareScript = worker.receipts.cloudflareScript;
   if (worker.versionId && !match.versionId) match.versionId = worker.versionId;
@@ -319,7 +324,8 @@ function absorb(match: DeploymentRow, worker: DeploymentRow) {
   if (
     worker.confirmedLiveAt !== null &&
     match.confirmedLiveAt === null &&
-    match.status === 'ready'
+    match.status === 'ready' &&
+    (worker.current || !match.current)
   )
     match.confirmedLiveAt = worker.confirmedLiveAt;
   if (match.source === 'github' && worker.current) match.current = true;
@@ -374,13 +380,29 @@ export function mergeFeedRows(input: {
   const published = rows
     .filter((row) => row.source !== 'cloudflare')
     .sort((a, b) => b.createdAt - a.createdAt);
+  const serving = new Set(
+    input.cloudflare.flatMap((worker) =>
+      worker.current && worker.versionId ? [worker.versionId] : []
+    )
+  );
   for (const worker of input.cloudflare) {
+    const byVersion = worker.versionId
+      ? published.find(
+          (row) =>
+            row.versionId === worker.versionId &&
+            row.environment === worker.environment
+        )
+      : undefined;
     const match =
-      (worker.versionId
-        ? published.find((row) => row.versionId === worker.versionId)
-        : undefined) ?? published.find((row) => samePublication(worker, row));
-    if (match) absorb(match, worker);
-    else rows.push(worker);
+      byVersion ?? published.find((row) => samePublication(worker, row));
+    if (!match) {
+      rows.push(worker);
+      continue;
+    }
+    absorb(match, worker);
+    // The provider says this exact version serves nothing now.
+    if (byVersion && match.current && !serving.has(byVersion.versionId ?? ''))
+      match.current = false;
   }
   rows.sort(
     (a, b) =>

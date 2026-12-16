@@ -181,6 +181,30 @@ describe('Cloudflare rows from deployments and versions', () => {
     });
   });
 
+  it('never calls a record live once another version serves', () => {
+    // An out-of-band deploy of v-b replaced the coordinator's v-a.
+    const manual = {
+      ...deployment,
+      id: 'd2',
+      createdAt: 3_000_000,
+      versionId: 'v-b',
+    };
+    const merged = mergeFeedRows({
+      coordinator: coordinator(record()),
+      runs: [],
+      cloudflare: cloudflareRows(
+        [manual, deployment],
+        [version, { ...version, id: 'v-b', sha: sha('b') }]
+      ),
+    });
+    const record_ = merged.find((row) => row.source === 'coordinator');
+    expect(record_).toMatchObject({ current: false, confirmedLiveAt: null });
+    expect(merged.find((row) => row.id.endsWith('d2'))).toMatchObject({
+      current: true,
+      confirmedLiveAt: 3_000_000,
+    });
+  });
+
   it('counts provider deployments no record covers as unrecorded', () => {
     const merged = mergeFeedRows({
       coordinator: [],
