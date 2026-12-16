@@ -79,7 +79,7 @@ export function directory(t: Copy) {
   ];
   return `<section id="apps" tabindex="-1" class="line"><div class="wrap">
     <div class="head"><h2>${t.directory}</h2><a class="link" href="/products">${t.allProducts}</a></div>
-    <div class="fams">${columns.map((col) => `<div class="fcol">${col}</div>`).join('')}</div>
+    <details class="directory"><summary>${t.directoryOpen}</summary><div class="fams">${columns.map((col) => `<div class="fcol">${col}</div>`).join('')}</div></details>
   </div></section>`;
 }
 

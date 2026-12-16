@@ -1,7 +1,14 @@
 export const aboutStyles = `
 .ico .tile{fill:var(--surface);stroke:var(--border)}
 .line{padding:clamp(64px,7vw,108px) 0 clamp(52px,5.6vw,84px)}
-.line .head{grid-template-columns:1fr auto}
+@media(min-width:821px){.line .head{grid-template-columns:1fr auto}}
+.line .link{justify-self:start}
+.directory summary,.compare summary{display:flex;align-items:center;justify-content:space-between;gap:14px;background:var(--surface-sunken);border-radius:26px;padding:16px 22px;font-size:clamp(18px,2vw,24px);font-weight:800;cursor:pointer;line-height:1.25}
+.directory{margin-top:20px}
+.directory summary::-webkit-details-marker,.compare summary::-webkit-details-marker{display:none}
+:is(.directory,.compare)>summary::after{content:"+";width:32px;height:32px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--primary);color:var(--primary-foreground);font-size:24px;line-height:1}
+:is(.directory,.compare)[open]>summary::after{content:"−"}
+.compare[open]>summary{margin-bottom:16px}
 .fams{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;margin-top:clamp(24px,2.8vw,42px)}
 .fcol{display:grid;gap:18px;align-content:space-between}
 .fams h3{font-size:17px;padding:0 0 8px 8px}

@@ -3,9 +3,14 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { NextRequest } from 'next/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { handleLocale } from '@/lib/locale-proxy';
 import { GET } from './route';
+
+// Exercise the public page before the versioned offers are available.
+vi.mock('@tuturuuu/payment-core/public-prices', () => ({
+  activeWorkspaceCatalog: () => null,
+}));
 
 async function visit(cookie: string, search = '') {
   const req = new NextRequest(`https://tuturuuu.com/home/new${search}`, {
@@ -60,9 +65,23 @@ describe('flagship landing document', () => {
       expect(
         document.querySelector('main img,main video,main form')
       ).toBeNull();
-      for (const link of document.querySelectorAll(
+      const starts = document.querySelectorAll(
         '.top .btn.sm,.hero .btn.big,.end .btn.big'
-      )) {
+      );
+      expect(starts).toHaveLength(3);
+      expect(document.querySelectorAll('.follow #tick')).toHaveLength(1);
+      expect(document.querySelector('.tick label')?.getAttribute('for')).toBe(
+        'tick'
+      );
+      expect(
+        document.querySelector('#td-block')?.hasAttribute('aria-label')
+      ).toBe(false);
+      expect(
+        document.querySelectorAll(
+          'details.directory:not([open]),details.compare:not([open])'
+        )
+      ).toHaveLength(2);
+      for (const link of starts) {
         expect(link.getAttribute('href')).toBe(
           '/login?returnUrl=%2Fonboarding'
         );
@@ -114,6 +133,22 @@ describe('flagship landing document', () => {
         plans.map((el) => el.querySelector('.amt strong')?.textContent)
       ).toEqual(['$0', '$10', '$20', '$100', '$200']);
       expect(doc.querySelectorAll('.compare tbody tr')).toHaveLength(7);
+      expect(
+        doc.querySelector('.estimate input:checked')?.getAttribute('value')
+      ).toBe('1');
+      expect(
+        plans.map((el) => el.querySelector('[data-size="3"]')?.textContent)
+      ).toEqual(['$0', '$30', '$60', '$300', '$600']);
+      const free = plans[0]!.textContent;
+      const firstRow = doc.querySelector('.compare tbody th')!;
+      expect(doc.querySelector('#pricing .overline')?.textContent).toBe(
+        locale === 'en' ? 'New pricing preview' : 'Xem trước bảng giá mới'
+      );
+      expect(free).toContain('100 MiB');
+      expect(free).not.toContain('2 GiB');
+      expect(firstRow.querySelector('small')?.textContent).toBe(
+        locale === 'en' ? 'Upcoming limits' : 'Hạn mức dự kiến'
+      );
       expect(
         doc.querySelector('.compare tbody tr:last-child')?.textContent
       ).toContain(

@@ -65,7 +65,6 @@ function story(t: Copy, demos: Demos) {
         .join('')}</ol>
     </div>
     <div class="tick">
-      <input type="checkbox" id="tick">
       <label for="tick"><span class="box">${check}${confetti(26)}</span><span class="tick-label">${t.checkIt}</span></label>
       <p class="todo">${t.checkHint}</p><p class="done">${t.checked}</p>
       <a class="btn quiet" href="${signup}">${t.ownTask}</a>

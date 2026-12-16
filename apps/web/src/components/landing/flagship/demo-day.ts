@@ -11,23 +11,23 @@ export function personalDemos(t: Copy) {
 <li class="d-p"><b>${t.demoEIllusshort}</b><span>15:00</span></li>
 <li class="d-y"><b>${t.demoTCopy}</b><span>18:00</span></li></ul>
 <p class="d-ask"><b>${t.demoHmFree}</b> <span>${t.demoHmAsk}</span></p>
-<label class="td-go"><input type="checkbox" class="d-k-block" id="td-block" aria-label="${t.demoBlock}"><span class="d-off">${t.demoHmYes}</span><span class="d-on">${tick}${t.demoHmBooked}</span>${burst}</label>
+<label class="td-go"><input type="checkbox" class="d-k-block" id="td-block"><span class="d-off">${t.demoHmYes}</span><span class="d-on">${tick}${t.demoHmBooked}</span>${burst}</label>
 <p class="d-res" aria-live="polite">${t.demoHmDone}</p>
 </div></div>`,
 
     heroCalendar: `<div class="td td-cal" role="group" aria-label="${t.demoCalLabel}">
 <div class="d-days" aria-hidden="true"><i></i><span>${t.demoWed}<b>2</b></span><span class="d-now">${t.demoThu}<b>3</b></span><span>${t.demoFri}<b>4</b></span></div>
-<div class="d-grid"><span class="d-h" style="--r:1">09</span><span class="d-h" style="--r:5">11</span><span class="d-h" style="--r:9">13</span><span class="d-h" style="--r:13">15</span>
-<div class="d-ev d-purple" style="--c:2;--r:3;--n:3">${t.demoEPalette}</div>
-<div class="d-ev d-orange" style="--c:2;--r:7;--n:2">${t.demoELunchpim}</div>
-<div class="d-ev d-red" style="--c:2;--r:10;--n:3">${t.demoNoteTitle}</div>
-<div class="d-ev d-blue" style="--c:3;--r:2;--n:2">${t.demoEReview}</div>
-<div class="d-ev d-orange" style="--c:3;--r:7;--n:2">${t.demoELunchzeni}</div>
+<div class="d-grid"><span class="d-h" style="--r:1">09</span><span class="d-h" style="--r:5">11</span><span class="d-h" style="--r:9">13</span>
+<div class="d-ev outside d-purple" style="--c:2;--r:3;--n:3">${t.demoEPalette}</div>
+<div class="d-ev outside d-orange" style="--c:2;--r:7;--n:2">${t.demoELunchpim}</div>
+<div class="d-ev outside d-red" style="--c:2;--r:10;--n:3">${t.demoNoteTitle}</div>
+<div class="d-ev morning d-blue" style="--c:3;--r:2;--n:2">${t.demoEReview}</div>
+<div class="d-ev lunch d-orange" style="--c:3;--r:7;--n:2">${t.demoELunchzeni}</div>
 <label class="d-slot" for="td-block" style="--c:3;--r:9;--n:3"><span class="d-free">${t.demoCalFree}</span><span class="d-ev d-pink">${t.demoEIllusshort}${person('kiri')}</span></label>
-<div class="d-ev d-teal" style="--c:3;--r:12;--n:2">${t.demoERehearsal}</div>
-<div class="d-ev d-green" style="--c:4;--r:4;--n:2">${t.demoECopypass}</div>
-<div class="d-ev d-orange" style="--c:4;--r:7;--n:2">${t.demoELunchoro}</div>
-<div class="d-ev d-blue" style="--c:4;--r:9;--n:4">${t.demoEUsability}${person('pim')}</div></div></div>`,
+<div class="d-ev afternoon d-teal" style="--c:3;--r:12;--n:2">${t.demoERehearsal}</div>
+<div class="d-ev outside d-green" style="--c:4;--r:4;--n:2">${t.demoECopypass}</div>
+<div class="d-ev outside d-orange" style="--c:4;--r:7;--n:2">${t.demoELunchoro}</div>
+<div class="d-ev outside d-blue" style="--c:4;--r:9;--n:4">${t.demoEUsability}${person('pim')}</div></div></div>`,
 
     notes: `<article class="td td-p td-note" aria-label="${t.demoNoteLabel}">
 <div class="d-in">
@@ -57,12 +57,12 @@ export function personalDemos(t: Copy) {
 <li class="d-yellow"><time>16:30</time>${t.demoEPress}</li></ol></div>
 <fieldset class="d-tk"><legend>${t.demoHomeDue}</legend>
 <label class="d-red"><input type="checkbox"><i></i><span><b>${t.demoTMoodfull}</b><small>${t.demoOverdue}</small></span></label>
-<label class="d-pink d-star"><input type="checkbox"><i></i><span><b>${t.demoTIllusfull}</b><small>15:00</small></span>${burst}</label>
+<label class="d-pink d-star"><input type="checkbox" id="tick"><i></i><span><b>${t.demoTIllusfull}</b><small>15:00</small></span>${burst}</label>
 <label class="d-yellow"><input type="checkbox"><i></i><span><b>${t.demoTCopyfull}</b><small>18:00</small></span></label>
 <p class="d-clear" aria-live="polite"><span>${person('kiri')}${t.demoHomeClear}</span></p></fieldset></div>`,
 
     schedule: `<div class="td td-p td-day" role="group" aria-label="${t.demoDayLabel}">
-<p class="d-say"><span class="d-mk">${icon('mira', false)}</span><span>${t.demoDaySay}</span></p>
+<p class="d-say"><span class="d-mk">${icon('mira', false)}</span><span class="before-review">${t.demoDaySay}</span><span class="after-review">${t.timeBack}</span></p>
 <div class="d-rule"><ol>
 <li class="d-blue" style="--a:2;--z:4"><span>${t.demoEReview}</span></li>
 <li class="d-orange" style="--a:7;--z:9"><span>${t.demoLunch}</span></li>
@@ -70,7 +70,7 @@ export function personalDemos(t: Copy) {
 <li class="d-teal" style="--a:12;--z:14"><span>${t.demoERehearsalshort}</span></li>
 <li class="d-yellow" style="--a:16;--z:18"><span>${t.demoMind2}</span></li></ol>
 <div class="d-hrs" aria-hidden="true"><span>09</span><span>11</span><span>13</span><span>15</span><span>17</span></div></div>
-<div class="d-act">
+<span class="after-review finished">${tick}${t.taskComplete}</span><div class="d-act before-review">
 <label class="td-go"><input type="checkbox" class="d-k-day"><span class="d-off">${t.demoDayYes}</span><span class="d-on">${tick}${t.demoDayOn}</span>${burst}</label>
 <p class="d-res" aria-live="polite"><span>${t.demoDayDone}</span></p></div></div>`,
 

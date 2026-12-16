@@ -6,8 +6,8 @@ export const motion = `
 @media(prefers-reduced-motion:no-preference){
   @view-transition{navigation:auto}
   @keyframes burst{0%{opacity:1;transform:scale(.3)}12%{opacity:1}55%{opacity:1;transform:translate(var(--x),var(--y)) rotate(var(--r))}100%{opacity:0;transform:translate(calc(var(--x)*1.12),calc(var(--y) + 150px)) rotate(calc(var(--r)*1.7))}}
-.pop:hover .cf i,.pop:focus-visible .cf i,.tick :checked+label .cf i{animation:burst 1.1s cubic-bezier(.15,.7,.4,1) var(--w) both}
-.tick :checked+label .box{animation:boing .5s cubic-bezier(.3,1.5,.5,1)}@keyframes boing{30%{transform:scale(.8) rotate(-8deg)}60%{transform:scale(1.15) rotate(6deg)}}
+.pop:hover .cf i,.pop:focus-visible .cf i,.follow:has(#tick:checked) .tick label .cf i{animation:burst 1.1s cubic-bezier(.15,.7,.4,1) var(--w) both}
+.follow:has(#tick:checked) .tick label .box{animation:boing .5s cubic-bezier(.3,1.5,.5,1)}@keyframes boing{30%{transform:scale(.8) rotate(-8deg)}60%{transform:scale(1.15) rotate(6deg)}}
   @supports(animation-timeline:view()){
     @keyframes fill{from{transform:scaleX(.02)}}@keyframes ride{from{left:56px}}@keyframes on{from{background:var(--surface-sunken);color:var(--muted-foreground)}}@keyframes mark{from{clip-path:inset(-4px 100% -4px -4px)}to{clip-path:inset(-4px)}}@keyframes grow{from{transform:scaleY(0)}}
 .track i,.track b,.step .n,.step .hit{animation:fill linear both;animation-timeline:--steps;animation-range:cover 22% cover 60%}

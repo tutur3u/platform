@@ -29,7 +29,7 @@ h1,h2,h3{font-weight:800;text-wrap:balance}p{text-wrap:pretty}
 .sp{flex:1}
 .lang{display:flex;padding:3px;border-radius:99px;background:var(--surface-sunken)}
 .lang a{display:grid;place-items:center;min-width:44px;min-height:38px;padding:0 12px;border-radius:99px;font-size:14px}
-.lang a[aria-current]{background:var(--surface);box-shadow:var(--shadow-sm)}
+.lang a[aria-current]{background:var(--primary);color:var(--primary-foreground);box-shadow:var(--shadow-sm)}
 .burger,.x{display:none;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--surface-sunken);flex:none}.burger svg,.x svg{width:24px;height:24px}
 .sheet{display:none;position:fixed;inset:0;pointer-events:auto}.sheet:target{display:block}
 .scrim{position:absolute;inset:0;background:var(--scrim)}
@@ -44,13 +44,13 @@ h1,h2,h3{font-weight:800;text-wrap:balance}p{text-wrap:pretty}
   /* Resolve preceding sections before the browser scrolls to an anchor. */
   main>section:has(~ :target),main>section:target{content-visibility:visible}
   .you{--estimate:580px}.team{--estimate:2000px}.world{--estimate:900px}
-  .line{--estimate:540px}.price{--estimate:1400px}.open{--estimate:420px}.end{--estimate:560px}
+  .line{--estimate:210px}.price{--estimate:980px}.open{--estimate:420px}.end{--estimate:560px}
   @media(max-width:1100px){
-    .team{--estimate:2600px}.line{--estimate:900px}.price{--estimate:1840px}
+    .team{--estimate:2600px}.line{--estimate:210px}.price{--estimate:1480px}
   }
   @media(max-width:820px){
     .you{--estimate:730px}.team{--estimate:clamp(3100px, 5200px - 265vw, 4300px)}.world{--estimate:1700px}
-    .line{--estimate:1050px}.price{--estimate:clamp(2050px, 3050px - 130vw, 2650px)}.open{--estimate:680px}.end{--estimate:420px}
+    .line{--estimate:210px}.price{--estimate:clamp(1780px, 2780px - 130vw, 2390px)}.open{--estimate:680px}.end{--estimate:420px}
   }
 }
 .hero{background:var(--stage);overflow:clip;border-radius:0 0 var(--round) var(--round);padding:104px 0 clamp(34px,3.4vw,52px)}
@@ -69,7 +69,7 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .ring::after{right:calc(var(--t)*-1);top:calc(var(--t)/-2);bottom:calc(var(--t)*-1)}
 .u>.in{position:absolute;inset:-42px calc(var(--t) - 1px) calc(var(--t) - 1px);overflow:hidden;border-radius:0 0 var(--r) var(--r);z-index:1;color:var(--foreground)}
 .u .slot{position:absolute;left:50%;translate:-50% 0}
-.u>b{position:absolute;background:var(--c);width:max-content;margin-inline:auto;inset:auto 0 0;height:var(--t);display:grid;place-items:center;z-index:5;font-weight:800;font-size:clamp(16px,1.75vw,25px);letter-spacing:-.02em;color:var(--ct)}
+.u>b{position:absolute;background:var(--c);width:max-content;margin-inline:auto;border-radius:99px;line-height:1.1;inset:auto 0 calc(var(--t) / 2);translate:0 50%;display:grid;place-items:center;z-index:5;font-weight:800;font-size:clamp(16px,1.75vw,25px);letter-spacing:-.02em;color:var(--ct)}
 .u.a{--c:var(--u1);--ct:var(--u1t)}
 .u.b{--c:var(--u2);--ct:var(--u2t)}
 .u.c{--c:var(--u3);--ct:var(--u3t)}
@@ -96,9 +96,9 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 .us{grid-template-columns:minmax(0,1fr) minmax(0,1fr);--t:clamp(24px,6.6vw,44px);--h:clamp(200px,54vw,330px);row-gap:clamp(38px,10vw,64px);margin-top:clamp(38px,10vw,60px)}
 .u{--r:clamp(38px,11vw,80px)}
 .u.a{grid-area:1/1}
-.u.c{grid-area:1/2}
-.u.b{grid-area:2/1/3/3;--h:clamp(200px,54vw,340px)}
-.u.c .slot{width:calc(100% + 2*var(--t) + 22px);bottom:-1vw}
+.u.b{grid-area:1/2}
+.u.c{grid-area:2/1/3/3;--h:clamp(190px,54vw,320px)}
+.u.c .slot{width:calc(100% + 2*var(--t) - 24px);bottom:0}
 }
 @media(max-width:350px){.brand span{position:absolute;clip-path:inset(50%)}
 .acts{grid-template-columns:1fr}}
@@ -110,7 +110,10 @@ h1{font-size:clamp(42px,6.55vw,92px);line-height:.96;letter-spacing:-.04em}
 
 
 .panel .jump>a:first-child{padding-right:48px}
-body:has(.sheet:target) :is(main,footer),.bar:has(.sheet:target)>:not(.sheet,#closed){interactivity:inert}
+@supports not (interactivity:inert){
+  body:has(.sheet:target) :is(main,footer,.skip),.bar:has(.sheet:target)>:not(.sheet,#closed){visibility:hidden}
+}
+body:has(.sheet:target) :is(main,footer,.skip),.bar:has(.sheet:target)>:not(.sheet,#closed){interactivity:inert}
 :lang(vi).acts{max-width:26rem}
 @media(max-width:24rem){.bar .btn.sm:lang(vi){font-size:14px;padding:0 10px}.brand{flex-shrink:0}}
 @media(max-width:22rem){.acts .btn.big{padding-inline:20px}}

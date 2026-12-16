@@ -58,6 +58,7 @@ export const previewStyles = `
 .td-ph header{font-weight:800;font-size:18px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;margin-bottom:10px}
 
 /* hero: Mira */
+.td-hm{filter:none}
 .td-hm .d-scr{padding-bottom:84px}
 .td-hm .d-need{display:grid;gap:5px}
 .td-hm .d-need li{display:flex;justify-content:space-between;gap:6px;align-items:center;border-radius:12px;padding:7px 10px;font-size:12.5px;line-height:1.2;background:var(--kc)}
@@ -73,9 +74,9 @@ export const previewStyles = `
 .td-hm .d-res{font-size:13px;line-height:1.3;font-weight:600;text-align:center;text-wrap:balance;margin-top:8px;visibility:hidden}
 .td-hm:has(.d-k-block:checked) .d-res{visibility:visible}
 @container (max-width:165px){.td-hm .d-need,.td-hm .d-ask span,.td-hm .d-res{display:none}
-.td-hm header{justify-content:center;font-size:15px}
-.td-hm .d-mk{width:28px;height:28px}
-.td-hm .d-ask{text-align:center;font-size:15px;margin:10px 0}
+.td-hm header{justify-content:center;gap:4px;font-size:15px}
+.td-hm .d-mk{width:24px;height:24px}
+.td-hm .d-ask{text-align:center;font-size:15px;margin:8px 0}
 .td-hm .td-go{font-size:14px;min-height:44px}
 .td-hm .d-scr{padding-bottom:70px}}
 /* hero: Calendar */
@@ -99,7 +100,19 @@ export const previewStyles = `
 @container (max-width:340px){.td-cal .d-ev .d-bean{display:none}
 .td-cal .d-ev{padding:4px 5px;white-space:normal;line-height:1.05;font-size:11px}}
 
-/* story: notes */
+@container (max-width:245px){
+  .td-cal{padding:8px 6px}
+  .td-cal :is(.d-days,.d-grid){grid-template-columns:minmax(0,1fr);gap:0}
+  .td-cal .d-days>:not(.d-now),.td-cal .d-grid>.d-h,.td-cal .d-grid>.outside{display:none}
+  .td-cal .d-grid>:not(.d-h){grid-column:1}
+  .td-cal .d-days .d-now{height:26px;line-height:26px}
+  .td-cal .d-grid>.d-slot{grid-row:7/span 3}
+  .td-cal .d-grid>.d-ev:not(.outside){display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.1;padding:2px}
+  .td-cal .d-grid>.morning{grid-row:1/span 3}
+  .td-cal .d-grid>.lunch{grid-row:4/span 3}
+  .td-cal .d-grid>.afternoon{grid-row:10/span 3}
+}
+ /* story: notes */
 .td-note .d-in{padding:clamp(22px,6cqi,34px)}
 .td-note{font-size:17px}
 .td-note .d-h4{font-size:28px}
@@ -159,16 +172,16 @@ export const previewStyles = `
 .td-day .d-rule li{grid-area:1/var(--a)/2/var(--z);margin:0 2px;border-radius:17px;background:var(--k);display:grid;place-items:center;text-align:center;font-weight:800;font-size:clamp(12px,2.3cqi,14px);line-height:1.12;overflow:hidden;padding:0 4px}
 .td-day .d-rule .d-gap{background:none;box-shadow:inset 0 0 0 3px var(--pink-ink);color:var(--pink-ink);font-size:17px}
 .td-day .d-got{display:none}
-.td-day:has(.d-k-day:checked) .d-gap{background:var(--pop-p);box-shadow:none;color:var(--pop-ink);font-size:clamp(12px,2.3cqi,15px)}
-.td-day:has(.d-k-day:checked) .d-gap .d-free{display:none}
-.td-day:has(.d-k-day:checked) .d-got{display:grid;justify-items:center;align-self:end;gap:3px}
+.follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-gap{background:var(--pop-p);box-shadow:none;color:var(--pop-ink);font-size:clamp(12px,2.3cqi,15px)}
+.follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-gap .d-free{display:none}
+.follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-got{display:grid;justify-items:center;align-self:end;gap:3px}
 .td-day .d-got .d-bean{height:42px;order:2}
 .td-day .d-hrs{display:grid;grid-template-columns:repeat(18,minmax(0,1fr));font-size:13px;font-weight:700;color:var(--muted-foreground);padding-top:5px}
 .td-day .d-hrs span{grid-column:span 4;white-space:nowrap;text-indent:2px}
 .td-day .d-hrs span:last-child{grid-column:span 2}
 .td-day .d-act{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .td-day .d-res span{display:none;font-weight:600}
-.td-day:has(.d-k-day:checked) .d-res span{display:block}
+.follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-res span{display:block}
 @container (max-width:460px){.td-day .d-rule li:not(.d-gap) span{writing-mode:vertical-rl;rotate:180deg}
 .td-day .d-rule ol{height:128px}
 .td-day .d-got i{font-style:normal;writing-mode:vertical-rl;rotate:180deg}

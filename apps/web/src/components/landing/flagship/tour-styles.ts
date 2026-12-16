@@ -16,7 +16,6 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .step h3{font-size:clamp(23px,1.95vw,28px);line-height:1.12;letter-spacing:-.02em;margin-top:18px}
 .step>p{color:var(--muted-foreground);margin:4px 0 18px;max-width:25em}
 .tick{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 24px;margin-top:clamp(22px,2.4vw,34px);padding:16px 18px 16px 16px;border-radius:99px;background:var(--pink);position:relative;transition:background-color .3s}
-.tick input{position:absolute;opacity:0;width:60px;height:60px;left:14px;top:14px;margin:0}
 .tick label{display:flex;align-items:center;gap:18px;cursor:pointer;font-weight:800;font-size:clamp(19px,2vw,28px);letter-spacing:-.02em;line-height:1.15}
 .box{position:relative;width:56px;height:56px;flex:none;border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 3px var(--pink-ink);display:grid;place-items:center;transition:background-color .2s,box-shadow .2s}
 .box>svg{width:38px;height:38px;color:var(--surface);opacity:0}
@@ -25,10 +24,21 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .tick-label{background:linear-gradient(currentColor,currentColor) 0 54%/0 3px no-repeat;transition:background-size .35s var(--ease)}
 .tick p{font-size:17px}
 .tick .done{display:none;font-weight:700}
-.tick:has(:checked){background:var(--green)}.tick :checked+label .box,.tick :checked+label:hover .box{background:var(--green-ink);box-shadow:none}.tick :checked+label .box>svg,.tick :checked+label:hover .box>svg{opacity:1;color:var(--surface)}.tick :checked+label .tick-label{background-size:100% 3px}
-.tick :checked~.todo{display:none}
-.tick :checked~.done{display:block}
-.tick :focus-visible+label .box{outline:3px solid var(--ring);outline-offset:4px}
+.follow:has(#tick:checked) .tick{background:var(--green)}.follow:has(#tick:checked) .tick label .box,.follow:has(#tick:checked) .tick label:hover .box{background:var(--green-ink);box-shadow:none}.follow:has(#tick:checked) .tick label .box>svg,.follow:has(#tick:checked) .tick label:hover .box>svg{opacity:1;color:var(--surface)}.follow:has(#tick:checked) .tick label .tick-label{background-size:100% 3px}
+.follow:has(#tick:checked) .tick .todo{display:none}
+.follow:has(#tick:checked) .tick .done{display:block}
+.follow .after-review,.follow:has(#tick:checked) .before-review{display:none}
+.follow:has(#tick:checked) .after-review{display:flex;align-items:center;gap:6px}
+.follow .finished{color:var(--green-ink);font-weight:800}
+.follow .finished svg{width:22px;height:22px}
+.follow:has(#tick:checked) .d-chip.d-star summary b{text-decoration:line-through}
+.follow:has(#tick:checked) .d-chip.d-star{background:var(--green)}
+@media(min-width:821px){
+  @supports(grid-template-rows:subgrid){
+    .steps ol{grid-template-rows:56px auto auto 1fr;row-gap:0}
+    .step{grid-row:span 4;grid-template-rows:subgrid}
+  }
+}
 /* chapters */
 .ch{position:relative;border-radius:var(--round);padding:clamp(48px,5.6vw,88px) 0;overflow:clip}
 .ch+.ch{margin-top:clamp(12px,1.4vw,20px)}
@@ -85,7 +95,6 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
   .tick .btn{white-space:normal;text-align:center;padding:10px;line-height:1.25}
   .office .slot{padding:16px}
 }
-.tick input{cursor:pointer}
 .world .hall{width:100%}
 .trio .art{margin-top:auto;padding-top:24px}
 .u [data-demo=hero-you].slot,.u [data-demo=hero-team].slot{width:97%}
@@ -97,7 +106,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .office [data-demo=drive]{overflow:visible;margin-top:24px;max-width:330px}.office .td-drive{--td-folder:var(--pop-b)}
 @media(max-width:1100px){.bento [data-demo=office]{padding-left:clamp(20px,2.4vw,32px);padding-top:8px}}
 @media(max-width:820px){.bento [data-demo=office]{padding-right:0}}
-@media(max-width:600px){.u.b{--h:clamp(300px,84vw,420px)}.you .wrap [data-demo=phones]{margin-bottom:-12px}}
+@media(max-width:600px){.you .wrap [data-demo=phones]{margin-bottom:-12px}}
 @media(min-width:601px) and (max-width:1100px){.office .txt{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:24px;align-content:start}.office [data-demo=drive]{grid-area:1/2/span 4;margin-top:-34px}}
 
 .u>.in .td{pointer-events:auto}
@@ -123,13 +132,13 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .td-hm .td-go{padding:0;font-size:12px}
 .td-hm .td-go .d-tick{display:none}
 }
-@container (max-width:285px){.td-cal .d-ev{font-size:10.5px;padding:3px 2px;overflow-wrap:anywhere}
+@container (max-width:285px){.td-cal .d-ev{font-size:11px;padding:3px 2px;overflow-wrap:anywhere}
 .td-cal .d-days span{font-size:11px;gap:2px}}
 @media(min-width:601px) and (max-width:820px){
 .us{grid-template-columns:1fr 1fr;--t:44px;--h:390px;row-gap:52px}
-.u.a{grid-area:1/1}.u.c{grid-area:1/2}
-.u.b{grid-area:2/1/3/3;--h:384px}
-.u.c .slot{width:calc(100% + 2*var(--t) + 22px)}
+.u.a{grid-area:1/1}.u.b{grid-area:1/2}
+.u.c{grid-area:2/1/3/3;--h:354px}
+.u.c .slot{width:100%;max-width:580px}
 }
 @media(min-width:1101px) and (max-width:1380px){.office .txt{padding-right:4px}}
 .office [data-demo=drive]{padding:0;margin:32px auto 0}
