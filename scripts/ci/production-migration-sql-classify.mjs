@@ -23,14 +23,13 @@ import {
   LEXER_SETTINGS,
 } from './production-migration-sql-policy.mjs';
 import {
-  aliasNames,
   charOffset,
   dollarQuote,
   leadingTrivia,
   lexicalCheck,
   lineOf,
+  plDeclarations,
   readSql,
-  recordDeclarations,
   retypeAsRecord,
   SqlScanError,
   stringAt,
@@ -526,53 +525,27 @@ class Classifier {
     const functions = tree.plpgsql_funcs ?? [];
     if (functions.length !== 1)
       return this.add('unreadable-body (no PL/pgSQL routine)', line);
-    // An ALIAS declaration names a variable without a datum of its own.
-    let aliases;
+    // ALIAS declarations and record initializers are read from the text.
+    let declared;
     try {
-      aliases = aliasNames(body);
+      declared = plDeclarations(body, functions[0]);
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
+      declared = error.message;
     }
-    if (!aliases) return this.add('unreadable-body (alias declaration)', line);
-    // The parser drops record initializers: read them from the declarations,
-    // which must be exactly the record variables the parser found.
-    // A FOR loop over a bound cursor declares its record itself.
-    const key = (name, lineno) => `${lineno} ${name}`;
-    const loops = new Set();
+    if (typeof declared === 'string')
+      return this.add(`unreadable-body (${declared})`, line);
+    const { aliases, records } = declared;
+    for (const { initializer, line: at } of records)
+      if (initializer !== null)
+        this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
+    // Block labels and variables (NEW and OLD too) qualify values.
     const labels = [];
     JSON.stringify(functions[0], (field, value) => {
-      if (field === 'PLpgSQL_stmt_forc') loops.add(value.var?.PLpgSQL_rec?.dno);
-      // Block labels and variables (NEW and OLD too) qualify values.
       if (['label', 'refname'].includes(field) && typeof value === 'string')
         labels.push(value);
       return value;
     });
-    const records = (functions[0].PLpgSQL_function?.datums ?? [])
-      .map((datum) => datum.PLpgSQL_rec)
-      .filter((record) => record?.lineno !== undefined)
-      .filter((record) => !loops.has(record.dno))
-      .map((record) => key(record.refname, record.lineno));
-    if (records.length > 0) {
-      let declared;
-      try {
-        declared = recordDeclarations(body);
-      } catch (error) {
-        if (!(error instanceof SqlScanError)) throw error;
-      }
-      const same = (a, b) =>
-        JSON.stringify(a.sort()) === JSON.stringify(b.sort());
-      if (
-        !declared ||
-        !same(
-          records,
-          declared.map(({ name, line: at }) => key(name, at))
-        )
-      )
-        return this.add('unreadable-body (record declaration)', line);
-      for (const { initializer, line: at } of declared)
-        if (initializer !== null)
-          this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
-    }
     this.withVariables([...labels, ...aliases], () =>
       this.plWalk(functions[0], line, line, depth)
     );

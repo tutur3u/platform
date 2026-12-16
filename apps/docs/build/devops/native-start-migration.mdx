@@ -367,8 +367,10 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and
-  schemas, statements outside its allowlist, `EXECUTE` of computed strings (a
-  constant may be cast only to `pg_catalog.text`), code strings with a
+  schemas, statements outside its allowlist, PL/pgSQL bodies whose `DECLARE`
+  sections it cannot match to the parser's blocks and variables, `EXECUTE` of
+  computed strings (a constant may be cast only to `pg_catalog.text`), code
+  strings with a
   backslash that are not dollar-quoted, and text that reads differently under
   another `standard_conforming_strings` or `client_encoding` setting. The
   workflow then

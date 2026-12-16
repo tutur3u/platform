@@ -78,13 +78,13 @@ const NON_ASCII = /[^\x00-\x7F]/u;
 const TO_ASCII = [Buffer.from([0x81, 0x5f]), Buffer.from([0x81, 0xb0])];
 const LINE_END = /[\r\n]/gu;
 
-// True when `text` holds a non-ASCII character outside comments and the
-// contents of strings, read as PostgreSQL's lexer separates them. A `$`
+// The names, quoted names and dollar-quote tags of `text` that PostgreSQL's
+// lexer reads as code: neither comments nor the contents of strings. A `$`
 // after a letter, digit, `_` or `$` continues a name, so the text after it
 // is read as code; any doubt reads more text as code.
 const NAME = /(?:[\w$]|[^\x00-\x7F])+/uy;
 const TAG = /\$(?:(?:[A-Za-z_]|[^\x00-\x7F])(?:\w|[^\x00-\x7F])*)?\$/uy;
-function nonAsciiCode(text) {
+function* codeWords(text) {
   const end = (index) => (index === -1 ? text.length : index);
   let i = 0;
   while (i < text.length) {
@@ -102,19 +102,26 @@ function nonAsciiCode(text) {
     } else if (char === "'" || char === '"') {
       // A doubled quote reads as two adjacent quoted parts.
       const close = end(text.indexOf(char, i + 1));
-      if (char === '"' && NON_ASCII.test(text.slice(i, close))) return true;
+      if (char === '"') yield text.slice(i, close + 1);
       i = close + 1;
     } else {
       TAG.lastIndex = i;
       NAME.lastIndex = i;
       const tag = TAG.exec(text)?.[0];
       const name = tag ? undefined : NAME.exec(text)?.[0];
-      if (NON_ASCII.test(tag ?? name ?? '')) return true;
+      if (tag ?? name) yield tag ?? name;
       if (tag) i = end(text.indexOf(tag, i + tag.length)) + tag.length;
       else i += name ? name.length : 1;
     }
   }
-  return false;
+}
+
+// The number of unquoted `word` names in the code of `text`, or more.
+export function codeWordCount(text, word) {
+  let count = 0;
+  for (const found of codeWords(text))
+    if (found.toLowerCase() === word) count += 1;
+  return count;
 }
 
 // A migration can change standard_conforming_strings or client_encoding in
@@ -141,7 +148,7 @@ export function lexicalCheck(text) {
     throw new SqlScanError(
       'a non-ASCII character reads as ASCII in another client_encoding'
     );
-  if (NON_ASCII.test(text) && nonAsciiCode(text))
+  if (NON_ASCII.test(text) && codeWords(text).some((w) => NON_ASCII.test(w)))
     throw new SqlScanError(
       'a non-ASCII name or dollar-quote tag reads differently in another client_encoding'
     );
@@ -322,8 +329,10 @@ function declarations(body, tokens) {
     const line = sliceBytes(buffer, 0, tokens[i].start).split('\n').length;
     // Aliases and cursors hold no value of their own; their text runs to
     // the `;` that declarationStarts found.
-    if (NOT_VARIABLE.has(tokens[j]?.text.toLowerCase())) {
-      found.push({ name, line, type: null, initializer: null });
+    const kind = tokens[j]?.text.toLowerCase();
+    if (NOT_VARIABLE.has(kind)) {
+      const alias = kind === 'alias';
+      found.push({ name, line, type: null, initializer: null, alias });
       continue;
     }
     const first = j;
@@ -358,16 +367,6 @@ function declarations(body, tokens) {
     found.push({ name, line, type, initializer, typeIndex: [first, typeEnd] });
   }
   return found;
-}
-
-// The names of the declarations in `body` when one is an ALIAS, else none;
-// null when the declarations cannot be read. Text without the keyword's
-// letters declares no ALIAS and is not scanned.
-export function aliasNames(body) {
-  if (!/alias/iu.test(body)) return [];
-  const tokens = scan(body).filter((token) => !isComment(token));
-  if (!tokens.some((token) => token.text.toLowerCase() === 'alias')) return [];
-  return declarations(body, tokens)?.map(({ name }) => name) ?? null;
 }
 
 // The parser has no catalog, so it cannot see the fields of a variable
@@ -414,19 +413,68 @@ export function retypeAsRecord(body, message) {
   return result + sliceBytes(buffer, at);
 }
 
-// The parser drops the initializer of a variable declared `record`. Returns
-// the declarations of type `record` in `body`, as [{ name, line,
-// initializer }], or null when the declarations cannot be read.
-export function recordDeclarations(body) {
+// What the parser leaves out of a parsed PL/pgSQL routine `func`, read from
+// the DECLARE sections of its `body`: ALIAS declarations, which make no
+// datum, and the initializers of variables declared `record`, which the
+// parser drops. Returns { aliases, records } or, when the declarations cannot
+// be read, the reason. `aliases` names every declaration when one is an ALIAS;
+// `records` holds the `record` declarations as [{ name, line, initializer }].
+//
+// The text reader is checked against the parse. Each block has one BEGIN, and
+// PL/pgSQL takes no other: a `begin` token that opens no block is a name in
+// SQL text, which could end a DECLARE section early to the reader. Every
+// declaration the reader finds must be a datum the parser made on that line,
+// so a DECLARE inside SQL text, which could start a section early, adds
+// declarations that refuse the body. The `record` declarations must be
+// exactly the parser's records, but for those a FOR loop over a bound cursor
+// declares itself.
+export function plDeclarations(body, func) {
+  let blocks = 0;
+  const loops = new Set();
+  JSON.stringify(func, (field, value) => {
+    // A block PL/pgSQL adds around the routine's own has no line.
+    if (field === 'PLpgSQL_stmt_block' && value.lineno !== undefined)
+      blocks += 1;
+    if (field === 'PLpgSQL_stmt_forc') loops.add(value.var?.PLpgSQL_rec?.dno);
+    return value;
+  });
+  const key = (name, line) => `${line} ${name}`;
+  const datums = new Map();
+  const records = [];
+  for (const datum of func.PLpgSQL_function?.datums ?? []) {
+    const [[kind, { refname, lineno, dno }]] = Object.entries(datum);
+    if (lineno === undefined) continue;
+    const at = key(refname, lineno);
+    datums.set(at, (datums.get(at) ?? 0) + 1);
+    if (kind === 'PLpgSQL_rec' && !loops.has(dno)) records.push(at);
+  }
+  if (codeWordCount(body, 'begin') !== blocks) return 'block';
+  const aliased = codeWordCount(body, 'alias') > 0;
+  if (!aliased && records.length === 0) return { aliases: [], records: [] };
   const tokens = scan(body).filter((token) => !isComment(token));
   const found = declarations(body, tokens);
-  if (!found) return null;
+  if (!found) return 'declaration';
+  for (const { name, line, alias } of found) {
+    if (alias) continue;
+    const count = datums.get(key(name, line));
+    if (!count) return 'declaration';
+    datums.set(key(name, line), count - 1);
+  }
   const buffer = Buffer.from(body, 'utf8');
-  return found
-    .filter(
-      ({ type }) =>
-        type &&
-        sliceBytes(buffer, type.start, type.end).toLowerCase() === 'record'
-    )
-    .map(({ name, line, initializer }) => ({ name, line, initializer }));
+  const declared = found.filter(
+    ({ type }) =>
+      type &&
+      sliceBytes(buffer, type.start, type.end).toLowerCase() === 'record'
+  );
+  const sorted = (list) => JSON.stringify(list.sort());
+  if (sorted(records) !== sorted(declared.map((d) => key(d.name, d.line))))
+    return 'record declaration';
+  return {
+    aliases: aliased ? found.map(({ name }) => name) : [],
+    records: declared.map(({ name, line, initializer }) => ({
+      name,
+      line,
+      initializer,
+    })),
+  };
 }

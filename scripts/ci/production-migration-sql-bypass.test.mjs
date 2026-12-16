@@ -173,7 +173,7 @@ BEGIN
   BEGIN
   END;
 END $$;`,
-    /dblink_exec runs SQL text/u,
+    /unreadable-body \(block\)/u,
   ],
   [
     String.raw`DO $$
@@ -350,7 +350,7 @@ for (const [sql, expected] of [
       'CASE WHEN true THEN declare ELSE 1 END',
       'SET standard_conforming_strings = off'
     ),
-    /record declaration|standard_conforming_strings/u,
+    /unreadable-body \(declaration\)/u,
   ],
   [
     'DELETE FROM public.users AS generate_series WHERE EXISTS (SELECT 1 FROM generate_series(1, 1) WHERE generate_series.generate_series = 1);',

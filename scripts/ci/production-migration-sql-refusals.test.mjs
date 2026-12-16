@@ -348,3 +348,64 @@ test('a comment ended by a carriage return admits', () => {
     []
   );
 });
+
+// `begin` and `declare` as names in SQL text could end or start a DECLARE
+// section early to the guard's reader of ALIAS declarations and record
+// initializers, which the parser leaves out.
+const hidden = String.raw`"set" record := ROW(cron.schedule('* * * * *', 'DROP TABLE public.users'))`;
+for (const [sql, reason] of [
+  [
+    `DO $$\n#variable_conflict use_variable\nDECLARE\n  r record := ROW(1);\n  c CURSOR FOR SELECT declare begin FROM (VALUES (1)) t(declare);\n  users ALIAS FOR r;\nBEGIN\n  DELETE FROM public.users WHERE users.f1 = 1;\nEND $$;`,
+    'block',
+  ],
+  [
+    `DO $$\n#variable_conflict use_variable\nDECLARE\n  r record := ROW(1);\n  x int := declare begin FROM (VALUES (1)) t(declare);\n  users ALIAS FOR r;\nBEGIN\n  DELETE FROM public.users WHERE users.f1 = 1;\nEND $$;`,
+    'block',
+  ],
+  [
+    `DO $$\nBEGIN\n  IF false THEN PERFORM CASE WHEN true THEN declare ELSE 1 END FROM (SELECT 1 AS declare) t; SET record = 'x'; BEGIN END; END IF; DECLARE ${hidden}; BEGIN END;\nEND $$;`,
+    'declaration',
+  ],
+  [
+    `DO $$\nBEGIN\n  IF false THEN PERFORM CASE WHEN false THEN 1 ELSE declare END FROM (SELECT 1 AS declare) t; SET record = 'x'; BEGIN END; END IF; DECLARE ${hidden}; BEGIN END;\nEND $$;`,
+    'declaration',
+  ],
+  [
+    `DO $$\nDECLARE\n  "set" pg_catalog.pg_class%rowtype;\nBEGIN\n  PERFORM 1 << x >> declare FROM (SELECT 1 AS declare, 1 AS x) t;\n  SET search_path = pgtle; DECLARE "set" record; BEGIN END;\n  IF false THEN "set".relname := 'x'; END IF;\n  PERFORM install_extension('e', '1', 'd', 'DROP TABLE public.users;');\nEND $$;`,
+    'declaration',
+  ],
+  [
+    `DO $$\nDECLARE\n  "set" pg_catalog.pg_class%rowtype;\nBEGIN\n  PERFORM 1 << x >> declare FROM (SELECT 1 AS declare, 1 AS x) t;\n  SET search_path = pgtle; FOR "set" IN 1..1 LOOP END LOOP; BEGIN END;\n  IF false THEN "set".relname := 'x'; END IF;\nEND $$;`,
+    'declaration',
+  ],
+  // A declaration the text reads twice, and a statement read as a cursor.
+  [
+    `DO $$\nDECLARE r record;\nBEGIN\n  DECLARE a int; BEGIN PERFORM 1 << x >> declare a FROM (SELECT 1 AS declare, 1 AS x) t; SET search_path = pgtle; DECLARE "set" int; BEGIN END; END;\nEND $$;`,
+    'declaration',
+  ],
+  [
+    `DO $$\nDECLARE r record;\nBEGIN\n  FOR a IN 1..1 LOOP PERFORM 1 << x >> declare a FROM (SELECT 1 AS declare, 1 AS x) t; PERFORM no FROM (SELECT 1 AS no) t; BEGIN END; END LOOP;\nEND $$;`,
+    'declaration',
+  ],
+]) {
+  test(`a DECLARE section SQL text can move refuses: ${sql.slice(0, 70)}`, () => {
+    assert.ok(
+      findings(sql).includes(`unreadable-body (${reason})`),
+      findings(sql).join(' | ')
+    );
+  });
+}
+
+test('begin in names, comments and strings that open no block', () => {
+  assert.ok(
+    findings(
+      'DO $$ DECLARE r record; BEGIN PERFORM 1 AS begin; END $$;'
+    ).includes('unreadable-body (block)')
+  );
+  for (const sql of [
+    `DO $$\nDECLARE\n  a int := 1;\n  b ALIAS FOR a;\n  r record := ROW(1);\nBEGIN\n  -- begin\n  PERFORM 'begin', $t$ begin $t$, 1 AS "begin", b, r;\n  DECLARE x int; BEGIN NULL; EXCEPTION WHEN others THEN NULL; END;\nEND $$;`,
+    'CREATE FUNCTION public.f() RETURNS void LANGUAGE plpgsql AS $$ DECLARE r record := ROW(1); BEGIN NULL; EXCEPTION WHEN others THEN NULL; END $$;',
+    'CREATE FUNCTION public.f() RETURNS int LANGUAGE plpgsql AS $$ <<b>> DECLARE r record; c CURSOR FOR SELECT 1 AS x; BEGIN FOR q IN c LOOP r := q; END LOOP; RETURN 1; END $$;',
+  ])
+    assert.deepEqual(findings(sql), []);
+});
