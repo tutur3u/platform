@@ -15,7 +15,7 @@ const MAX_GUEST_LIFETIME_MS = 30 * 60_000;
 const WARMING_GRACE_MS = 20_000;
 // Four seconds longer than the guest's own limit, so the guest ends a slow
 // check itself.
-const CHECK_TIMEOUT_MS = { c: 8_000, cpp: 8_000, java: 12_000 } as const;
+const CHECK_TIMEOUT_MS = 16_000;
 const FENCED_AT = 'fencedAt';
 const MAX_CONCURRENT_CHECKS = 2;
 // 64 KiB of compiler output can grow sixfold as ASCII-escaped JSON.
@@ -114,7 +114,7 @@ export class PlaygroundChecker extends DurableObject<Env> {
       return { kind: 'refused', reason: 'check_busy' };
     const superseded = new AbortController();
     this.inFlight.set(job.requester, superseded);
-    const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS[job.language]);
+    const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
     const paths = job.files.map(({ path }) => path);
     const started = Date.now();
     try {

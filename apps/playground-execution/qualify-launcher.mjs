@@ -464,6 +464,59 @@ for (const [language, path, content, expected] of [
   );
 }
 
+// Contest programs include the whole standard library at once. First, the
+// precompiled copy serves it; after another header, the compiler parses it.
+for (const [name, before] of [
+  ['first', ''],
+  ['after another header', '#include <iostream>\n'],
+]) {
+  const started = Date.now();
+  const result = check('cpp', [
+    {
+      path: 'main.cpp',
+      content: `${before}#include <bits/stdc++.h>\nint main() { return y; }\n`,
+    },
+  ]);
+  expect(
+    `whole C++ standard library ${name} (${Date.now() - started} ms)`,
+    result.outcome === 'exited' && result.output.includes('not declared'),
+    result
+  );
+}
+const precompiled = spawnSync(
+  'docker',
+  [
+    'run',
+    '--rm',
+    '--pull=never',
+    '--platform=linux/amd64',
+    '--network=none',
+    '--interactive',
+    '--entrypoint=/usr/bin/python3',
+    image,
+    '-I',
+    '-B',
+    '-c',
+    `import subprocess, sys
+sys.path.insert(0, "/usr/local/lib/playground")
+import run
+open("/tmp/main.cpp", "w").write("#include <bits/stdc++.h>\\n")
+subprocess.run(
+    [*run.CHECK_COMMANDS["cpp"], "-H", "/tmp/main.cpp"],
+    check=True, env=run.GUEST_ENV, preexec_fn=run.set_check_limits("cpp"),
+)`,
+  ],
+  { encoding: 'utf8', timeout: 60_000 }
+);
+if (precompiled.error) throw precompiled.error;
+// -H marks a precompiled header it used with "!".
+expect(
+  'code checks use the precompiled C++ standard library',
+  precompiled.status === 0 &&
+    /^! .*stdc\+\+\.h\.gch/mu.test(precompiled.stderr),
+  precompiled
+);
+
 const memoryBomb = check('c', [
   { path: 'main.c', content: '#include "/dev/zero"\n' },
 ]);

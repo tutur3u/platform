@@ -6097,10 +6097,9 @@ Learn uses the same workbench without the meeting-only controls.
     quota, so each participant's markers come from their own edits and stay as
     they are when someone else types. An edit aborts the check in flight, and
     an unchanged room is not checked twice.
-  - The server waits up to 10 seconds for a C or C++ check and 15 seconds for
-    a Java check (above the checker's own 8 and 12 second limits), and the
-    footer stays on "Checking…" meanwhile; a slow check is never reported as a
-    failure.
+  - The server waits up to 20 seconds for a check, above the 12 seconds the
+    compiler gets and the checker's own 16, and the footer stays on "Checking…"
+    meanwhile. A check that reaches the compiler's limit counts as unavailable.
   - Limits are enforced in the browser: at most 20 files, 240 characters per
     path, 128 KiB per file and 200 KiB in total. Over them, markers from the
     `playground-check` owner are cleared and the footer says "Too large to

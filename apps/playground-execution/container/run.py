@@ -18,10 +18,10 @@ MAX_FILE_BYTES = 256 * 1024
 MAX_PROJECT_BYTES = 2 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024
 COMMAND_TIMEOUT = 30
-# Wall and CPU seconds per check. A cold JVM needs more than gcc on the
-# smallest instance. The Worker waits 4 seconds longer than the guest limit,
-# so the guest always ends a slow check itself.
-CHECK_SECONDS = {"c": 4, "cpp": 4, "java": 8}
+# Wall and CPU seconds per check. Parsing the whole C++ standard library takes
+# about 9 seconds on the hosted smallest instance, a quarter CPU. The Worker
+# waits 4 seconds longer, so the guest always ends a slow check itself.
+CHECK_SECONDS = 12
 CHECK_ADDRESS_SPACE = 512 * 1024 * 1024
 PR_SET_PDEATHSIG = 1
 # landlock_create_ruleset has the same number on every Linux architecture.
@@ -57,6 +57,7 @@ MAX_CHECK_FILE_BYTES = 128 * 1024
 MAX_CHECK_BYTES = 200 * 1024
 # Server-chosen, compile-only commands. Sources are passed as ./path so a name
 # beginning with "-" or "@" is never read as an option or an argument file.
+# The Dockerfile precompiles a header for the cpp flags; keep the two equal.
 CHECK_COMMANDS = {
     "c": ["/usr/bin/gcc", "-fsyntax-only", "-fdiagnostics-plain-output", "-std=gnu17", "-Wall"],
     "cpp": ["/usr/bin/g++", "-fsyntax-only", "-fdiagnostics-plain-output", "-std=gnu++20", "-Wall"],
@@ -233,8 +234,7 @@ def set_limits():
 def set_check_limits(language):
     def apply():
         set_limits()
-        seconds = CHECK_SECONDS[language]
-        resource.setrlimit(resource.RLIMIT_CPU, (seconds, seconds + 1))
+        resource.setrlimit(resource.RLIMIT_CPU, (CHECK_SECONDS, CHECK_SECONDS + 1))
         # The JVM reserves address space far beyond its heap; javac is bounded
         # by its heap, metaspace and code cache flags instead.
         if language != "java":
@@ -479,7 +479,7 @@ def main():
         if checking:
             exit_code, output, outcome = run(
                 sandboxed(*check_command(job), landlock=landlock), "",
-                CHECK_SECONDS[job["language"]], set_check_limits(job["language"]),
+                CHECK_SECONDS, set_check_limits(job["language"]),
             )
         else:
             exit_code, output, outcome = run(

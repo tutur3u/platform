@@ -258,7 +258,7 @@ describe('cloud Playground checks', () => {
     });
   });
 
-  it('waits at least 10 s for C and C++ and 15 s for Java', async () => {
+  it('waits longer than the checker does for every language', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     const ok = () =>
       Response.json({
@@ -267,14 +267,10 @@ describe('cloud Playground checks', () => {
         truncated: false,
         durationMs: 1,
       });
-    for (const [language, ms] of [
-      ['c', 10_000],
-      ['cpp', 10_000],
-      ['java', 15_000],
-    ] as const) {
+    for (const language of ['c', 'cpp', 'java'] as const) {
       fetchMock.mockResolvedValueOnce(ok());
       await checkCloudPlayground(scope.meetingId, { ...check, language });
-      expect(timeout).toHaveBeenLastCalledWith(ms);
+      expect(timeout).toHaveBeenLastCalledWith(20_000);
     }
     timeout.mockRestore();
   });

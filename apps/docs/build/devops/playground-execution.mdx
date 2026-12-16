@@ -277,11 +277,22 @@ nothing a check writes survives it or reaches another check. The launcher
 runs a fixed command, never one from the request: `gcc` or `g++` with
 `-fsyntax-only`, or `javac -proc:none -implicit:none` with a throwaway class
 directory. Sources are passed as `./path` so no file name is read as an
-option or argument file. gcc and g++ get 4 seconds of wall and CPU time
-and 512 MiB of address space; javac gets 8 seconds, because a cold JVM on the
-smallest instance needs more, and a 192 MiB heap. The Worker abandons a check
-4 seconds after the guest's own limit, and the sandbox dies with its
-launcher, so a killed or superseded check leaves no compiler running.
+option or argument file. Each check gets 12 seconds of wall and CPU time; gcc
+and g++ get 512 MiB of address space and javac a 192 MiB heap. The Worker
+abandons a check 4 seconds after the guest's own limit, and the caller waits
+20 seconds. The sandbox dies with its launcher, so a killed or superseded check
+leaves no compiler running.
+
+The limit covers `#include <bits/stdc++.h>`, which takes about 9 seconds to
+parse on a warm hosted guest. That is about twice as long as on a quarter of a
+workstation core, so size limits from hosted times. A guest's first check can
+finish much sooner than later ones because the CPU limit does not bite yet, so
+time a warm guest. The image holds a copy of that header precompiled with the
+C++ check's dialect and warnings, which cuts a check to about 2 seconds. GCC
+uses the copy only when the header is the file's first include and the flags
+match; `qualify-launcher.mjs` fails if code checks stop using it, and times both
+include orders on a quarter CPU. A check that reaches its limit answers
+`check_unavailable`, and the editor then pauses checks for at least a minute.
 
 The Worker reports diagnostics only for request paths; a problem located in
 any other file (a toolchain header or an absolute include) becomes the fixed

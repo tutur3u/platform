@@ -38,6 +38,13 @@ RUN GOCACHE=/usr/local/lib/playground/go-cache go build \
         time unicode \
     && find /usr/local/lib/playground/go-cache -type d -exec chown 65534:65534 {} +
 
+# Precompile the header that includes the whole C++ standard library, which
+# contest programs start with, using the dialect and warnings of code checks.
+# On a hosted quarter CPU, parsing it takes about 9 seconds and loading this 2.
+RUN header="$(find /usr/include -path '*/bits/stdc++.h')" \
+    && mkdir "$header.gch" \
+    && g++ -std=gnu++20 -Wall -x c++-header "$header" -o "$header.gch/check.gch"
+
 COPY --chmod=0444 run.py /usr/local/lib/playground/run.py
 
 WORKDIR /
