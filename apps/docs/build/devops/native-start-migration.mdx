@@ -364,11 +364,13 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
   a relation it makes, `DELETE` that runs after another pending migration
-  file (or sits in a routine beside one) unless its condition compares only
-  its own columns with constants, parameters or variables, its table is not
-  named in that file and that file sets no `search_path`, time zone or
-  date, interval or locale style, column type changes, `CASCADE` drops of
-  any kind,
+  file (or sits in a routine, prepared statement or `pg_cron` job beside
+  one) unless its condition compares only its own columns with constants,
+  parameters or variables, its table is not named in that file, and that
+  file changes no setting outside a short allowlist (a `search_path` counts
+  only when it lists `pg_catalog` after another schema), makes no temporary
+  object, installs no extension and renames no enum label or type
+  attribute, column type changes, `CASCADE` drops of any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and

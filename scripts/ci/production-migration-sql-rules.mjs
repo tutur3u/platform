@@ -7,7 +7,7 @@ import {
   PLAIN_CLOCKS,
   PLAIN_NODES,
   PLAIN_TYPES,
-  RESHAPING_SETTINGS,
+  SAFE_SETTINGS,
   RUNNER_SCHEMAS,
   SQL_RUNNER_SCHEMAS,
   SQL_RUNNERS,
@@ -37,21 +37,49 @@ export const constant = (node) => {
 };
 export const stringConst = (node) => constant(node)?.sval?.sval;
 
+// Reads the AS and LANGUAGE options of a DO block or routine. The server
+// refuses either one repeated, so such a list is not read (returns null).
+export function optionReader(list = []) {
+  const options = new Map();
+  for (const { DefElem: option } of list) {
+    if (option?.defname !== 'as' && option?.defname !== 'language') continue;
+    if (options.has(option.defname)) return null;
+    options.set(option.defname, option);
+  }
+  return (name) => options.get(name) ?? {};
+}
+
+// The single target of `SELECT <expr>` when the query has no other clause.
+export function soleTarget(tree) {
+  const stmts = tree.stmts ?? [];
+  const select = stmts.length === 1 ? stmts[0].stmt.SelectStmt : undefined;
+  if (!select || select.targetList?.length !== 1) return undefined;
+  const extra = Object.keys(select).some(
+    (key) => !['targetList', 'limitOption', 'op'].includes(key)
+  );
+  if (extra || select.op !== 'SETOP_NONE') return undefined;
+  if (select.limitOption !== 'LIMIT_OPTION_DEFAULT') return undefined;
+  return select.targetList[0].ResTarget?.val;
+}
+
 // A search_path that names a schema of SQL or job runners, or that the
 // guard cannot read. `$user` names the current role's schema, which a role
 // change can make a runner schema.
 export function runnerPath(value) {
   if (value === undefined) return true;
-  return value
-    .split(',')
-    .map((part) =>
-      part
-        .trim()
-        .replace(/^"(.*)"$/su, '$1')
-        .toLowerCase()
-    )
-    .some((schema) => schema === '$user' || RUNNER_SCHEMAS.has(schema));
+  return pathSchemas(value).some(
+    (schema) => schema === '$user' || RUNNER_SCHEMAS.has(schema)
+  );
 }
+
+// The schemas search_path `value` lists, lowercased.
+const pathSchemas = (value) =>
+  value.split(',').map((part) =>
+    part
+      .trim()
+      .replace(/^"(.*)"$/su, '$1')
+      .toLowerCase()
+  );
 
 export const isSqlRunner = (name, schema) =>
   SQL_RUNNERS.has(name) || SQL_RUNNER_SCHEMAS.has(schema);
@@ -475,11 +503,30 @@ export function identifiers(tree, found = []) {
   return found;
 }
 
-// True when setting `name` (lowercased) changes how later statements read
-// constants and resolve operators and types. A setting name the guard
-// cannot read refuses on its own.
-export const reshapingSetting = (name) =>
-  RESHAPING_SETTINGS.has(name) || /^lc_/u.test(name);
+// True when setting `name` (lowercased) to `value` (see settingFinding) can
+// change how a later DELETE condition reads constants, operators and types.
+// PostgreSQL searches pg_catalog first unless a search_path lists it after
+// another schema. A setting name the guard cannot read refuses on its own.
+export function reshapingSetting(name, value) {
+  if (name !== 'search_path')
+    return !SAFE_SETTINGS.has(name) && !/^enable_/u.test(name);
+  if (value === null) return false;
+  return value === undefined || pathSchemas(value).indexOf('pg_catalog') > 0;
+}
+
+// True when statement `body` of kind `type` can change how a later DELETE
+// condition reads its table without naming it: an extension adds functions,
+// operators, casts and settings, a renamed enum label changes what stored
+// values equal, and a renamed composite attribute renames typed columns.
+export const reshapingStatement = (type, body) =>
+  type === 'CreateExtensionStmt' ||
+  (type === 'AlterEnumStmt' && body.oldVal !== undefined) ||
+  (type === 'RenameStmt' && body.renameType === 'OBJECT_ATTRIBUTE');
+
+// True when RangeVar `range` names a temporary relation, whose row type
+// PostgreSQL finds before pg_catalog's types.
+export const temporary = (range) =>
+  range?.relpersistence === 't' || /^pg_temp/iu.test(range?.schemaname ?? '');
 
 // True when which rows DELETE statement `body` deletes follows only from
 // its table's columns, constants of built-in types, parameters and
@@ -600,7 +647,13 @@ export function jointFindings(inspections) {
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      else if (others.some((other) => other.reshapes.length > 0))
+      else if (
+        others.some(
+          (other) =>
+            other.reshapes.length > 0 ||
+            other.names.some((name) => /^pg_temp/iu.test(name ?? ''))
+        )
+      )
         add(
           'delete-all (DELETE after a pending migration changes how its constants and operators read)',
           line

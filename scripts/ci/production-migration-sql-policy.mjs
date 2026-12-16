@@ -128,21 +128,36 @@ export const DROP_DESTRUCTIVE = {
   OBJECT_TABLE: 'drop-table',
 };
 
-// Settings that change how a later statement reads a constant or resolves
-// an operator, function or type name, besides lc_* locale settings.
-export const RESHAPING_SETTINGS = new Set([
-  'array_nulls',
-  'datestyle',
-  'intervalstyle',
-  'search_path',
-  'timezone',
-  'transform_null_equals',
-]);
-
-// Statements whose SET clause holds only while the routine runs.
-export const FUNCTION_STATEMENTS = new Set([
-  'AlterFunctionStmt',
-  'CreateFunctionStmt',
+// Settings that change no constant, operator, type or row a later DELETE
+// reads, besides enable_* planner switches. Setting any other one, such as
+// a date or float style, time zone or extension threshold, changes how a
+// later DELETE condition reads.
+export const SAFE_SETTINGS = new Set([
+  'application_name',
+  'check_function_bodies',
+  'client_min_messages',
+  'default_table_access_method',
+  'default_tablespace',
+  'default_toast_compression',
+  'default_transaction_isolation',
+  'default_transaction_read_only',
+  'idle_in_transaction_session_timeout',
+  'idle_session_timeout',
+  'jit',
+  'lock_timeout',
+  'maintenance_work_mem',
+  'max_parallel_maintenance_workers',
+  'max_parallel_workers_per_gather',
+  'plan_cache_mode',
+  'role',
+  'row_security',
+  'session characteristics',
+  'statement_timeout',
+  'synchronous_commit',
+  'temp_buffers',
+  'transaction',
+  'transaction_isolation',
+  'work_mem',
 ]);
 
 // Settings that change how the server reads later SQL text.

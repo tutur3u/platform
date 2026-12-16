@@ -207,11 +207,11 @@ test('a plain DELETE selecting a field another pending file makes a routine refu
 });
 
 for (const made of [
-  'SET search_path = public, extensions;',
+  'SET search_path = public, pg_catalog;',
   "SET TIME ZONE 'Pacific/Kiritimati';",
   "SET LOCAL datestyle = 'SQL, DMY';",
   "SELECT set_config('IntervalStyle', 'sql_standard', false);",
-  'ALTER ROLE postgres SET search_path = public;',
+  'ALTER ROLE postgres SET search_path = public, pg_catalog;',
   "SET lc_monetary = 'C';",
   'DO $$ BEGIN SET transform_null_equals = on; END $$;',
   'SET array_nulls = off;',
@@ -238,15 +238,66 @@ for (const sql of [
   });
 }
 
-test('a routine SET clause beside a plain DELETE admits', () => {
+test('a search_path with pg_catalog first or unlisted beside a plain DELETE admits', () => {
   assert.deepEqual(
     pendingRefusals(
       'DELETE FROM public.users WHERE id = 1;',
-      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public;"
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public, pg_temp;\nSET search_path = pg_catalog, public;\nSET statement_timeout = 0;\nSET enable_seqscan = off;\nSELECT set_config('search_path', '', false);\nALTER TYPE public.user_status ADD VALUE 'archived';"
     ),
     []
   );
 });
+
+// Settings, temporary objects, extensions and type renames that change how
+// a later plain DELETE condition reads, without naming its table.
+for (const made of [
+  "CREATE COLLATION pg_temp.always_eq (provider = icu, locale = 'und', deterministic = false);\nCREATE DOMAIN pg_temp.text AS pg_catalog.text COLLATE pg_temp.always_eq;",
+  'CREATE TEMP TABLE float8 (x int);',
+  'CREATE TABLE pg_temp.timestamptz (x int);',
+  'CREATE FUNCTION public.cfg() RETURNS void LANGUAGE sql BEGIN ATOMIC SET transform_null_equals = on; END;',
+  'CREATE FUNCTION public.run() RETURNS void LANGUAGE sql SET transform_null_equals = on AS $$ SELECT 1 $$;',
+  'CREATE FUNCTION public.run() RETURNS void LANGUAGE sql SET search_path = public, pg_catalog AS $$ SELECT 1 $$;',
+  'CREATE EXTENSION hstore WITH SCHEMA public;',
+  'SET pg_trgm.similarity_threshold = 0;',
+  "SET bytea_output = 'escape';",
+  'SET extra_float_digits = -15;',
+  "SET timezone_abbreviations = 'Australia';",
+  "SET session_replication_role = 'replica';",
+  "ALTER TYPE public.user_status RENAME VALUE 'active' TO 'deleted';",
+  'ALTER TYPE public.user_meta RENAME ATTRIBUTE is_active TO is_deleted;',
+])
+  test(`a plain DELETE beside a pending file that reshapes it refuses: ${made}`, () => {
+    refuses(
+      "DELETE FROM public.users WHERE id::text = '' AND status = 'deleted';",
+      RESHAPED,
+      made
+    );
+  });
+
+// Statements stored to run later run after every pending file.
+for (const first of [
+  'PREPARE prune AS DELETE FROM public.users USING public.users AS p WHERE users.id <> p.id AND p.id = -1;',
+  'PREPARE prune AS DELETE FROM public.trig_log WHERE id = 1;',
+  "SELECT cron.schedule('prune', '* * * * *', $$DELETE FROM public.users WHERE id <> ALL (public.from_e())$$);",
+])
+  test(`a stored DELETE before another pending file refuses: ${first}`, () => {
+    const files = {
+      '20990101000000_first.sql': first,
+      '20990101000001_made.sql': MADE,
+    };
+    const { refusals } = classifyPending(
+      Object.keys(files).map((name) => ({
+        status: 'A',
+        mode: '100644',
+        path: `apps/database/supabase/migrations/${name}`,
+      })),
+      (path) => files[path.split('/').pop()]
+    );
+    assert.ok(
+      refusals.some((line) => line.includes('_first.sql:1: delete-all')),
+      refusals.join('\n')
+    );
+  });
 
 test('only earlier files decide a DELETE that runs at once; any decide one in a routine', () => {
   const files = (first) => ({

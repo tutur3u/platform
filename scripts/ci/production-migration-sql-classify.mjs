@@ -20,7 +20,6 @@ import {
   DROP_DESTRUCTIVE,
   DROP_RESTRICT_ONLY,
   DYNAMIC_SQL,
-  FUNCTION_STATEMENTS,
   LEXER_SETTINGS,
 } from './production-migration-sql-policy.mjs';
 import {
@@ -47,42 +46,21 @@ import {
   jointFindings,
   movesRunner,
   names,
+  optionReader,
   relationRename,
   reshapingSetting,
+  reshapingStatement,
   routineRename,
   settingFinding,
+  soleTarget,
   stringConst,
+  temporary,
 } from './production-migration-sql-rules.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
 
 export { SqlScanError };
 
 const MAX_DEPTH = 8;
-
-// Reads the AS and LANGUAGE options of a DO block or routine. The server
-// refuses either one repeated, so such a list is not read (returns null).
-function optionReader(list = []) {
-  const options = new Map();
-  for (const { DefElem: option } of list) {
-    if (option?.defname !== 'as' && option?.defname !== 'language') continue;
-    if (options.has(option.defname)) return null;
-    options.set(option.defname, option);
-  }
-  return (name) => options.get(name) ?? {};
-}
-
-// The single target of `SELECT <expr>` when the query has no other clause.
-function soleTarget(tree) {
-  const stmts = tree.stmts ?? [];
-  const select = stmts.length === 1 ? stmts[0].stmt.SelectStmt : undefined;
-  if (!select || select.targetList?.length !== 1) return undefined;
-  const extra = Object.keys(select).some(
-    (key) => !['targetList', 'limitOption', 'op'].includes(key)
-  );
-  if (extra || select.op !== 'SETOP_NONE') return undefined;
-  if (select.limitOption !== 'LIMIT_OPTION_DEFAULT') return undefined;
-  return select.targetList[0].ResTarget?.val;
-}
 
 // Code taken from a string: with a backslash, its value depends on
 // standard_conforming_strings unless it was dollar-quoted. `location` is the
@@ -143,7 +121,7 @@ class Classifier {
   relations = [];
   routines = [];
   // Every name the file uses, and lines of statements that change how
-  // constants and operators read (RESHAPING_SETTINGS).
+  // constants and operators read (see reshapingSetting).
   names = [];
   reshapes = [];
   // Set while reading a routine body, which runs when called.
@@ -224,6 +202,7 @@ class Classifier {
         const view = ctx.view || key === 'ViewStmt';
         inner = { ...ctx, stmt: key, outer: ctx.stmt, view };
         this.relations.push(...madeSequences(key, value));
+        if (reshapingStatement(key, value)) this.reshapes.push(ctx.line);
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
@@ -264,6 +243,7 @@ class Classifier {
 
   relation(range, ctx) {
     const name = range?.relname?.toLowerCase();
+    if (temporary(range)) this.reshapes.push(ctx.line);
     const read = ctx.stmt === 'SelectStmt' && !ctx.view;
     // Writing pg_settings sets a setting, as set_config does.
     if (name === 'pg_settings' && !read)
@@ -352,14 +332,13 @@ class Classifier {
           return this.add('unknown (RESET ALL)', ctx.line);
         if (LEXER_SETTINGS.has(name))
           return this.add(`unknown (SET ${body.name})`, ctx.line);
-        // A routine's own SET clause holds only while it runs.
-        if (!FUNCTION_STATEMENTS.has(ctx.outer) && reshapingSetting(name))
-          this.reshapes.push(ctx.line);
         const values = (body.args ?? []).map(stringConst);
         let value = null;
         if (body.kind === 'VAR_SET_CURRENT') value = undefined;
         else if (body.kind === 'VAR_SET_VALUE')
           value = values.includes(undefined) ? undefined : values.join(',');
+        // A routine's own SET clause holds in the routines it calls too.
+        if (reshapingSetting(name, value)) this.reshapes.push(ctx.line);
         return this.addSetting(name, value, ctx.line);
       }
       case 'RenameStmt':
@@ -374,6 +353,10 @@ class Classifier {
         if (movesRunner(body))
           this.add(`unknown (${type} of a SQL runner)`, ctx.line);
         return;
+      case 'PrepareStmt':
+        // EXECUTE runs the statement later, possibly after other files.
+        this.withVariables([], () => this.walk(body.query, ctx), true);
+        return false;
       case 'CreateExtensionStmt': {
         const cascade = (body.options ?? []).some(
           (option) => option.DefElem?.defname === 'cascade'
@@ -431,10 +414,11 @@ class Classifier {
     const args = (call.args ?? []).map((arg) => arg.NamedArgExpr ?? { arg });
     if (name === 'set_config') {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
+      const value = stringConst(args[1]?.arg);
       if (setting === undefined || LEXER_SETTINGS.has(setting))
         this.add('unknown (set_config needs a plain setting name)', ctx.line);
-      else this.addSetting(setting, stringConst(args[1]?.arg), ctx.line);
-      if (reshapingSetting(setting)) this.reshapes.push(ctx.line);
+      else this.addSetting(setting, value, ctx.line);
+      if (reshapingSetting(setting, value)) this.reshapes.push(ctx.line);
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (DATA_REMOVERS.has(name)) {
@@ -453,7 +437,13 @@ class Classifier {
         this.add('unknown (pg_cron command is not a constant)', ctx.line);
       else if (sql !== undefined && !quotedSafely(sql, ctx.text, location))
         this.add(ESCAPED_CODE, ctx.line);
-      else if (sql !== undefined) this.sqlText(sql, ctx.line, ctx.depth + 1);
+      // pg_cron runs the command later, after any pending file.
+      else if (sql !== undefined)
+        this.withVariables(
+          [],
+          () => this.sqlText(sql, ctx.line, ctx.depth + 1),
+          true
+        );
     }
   }
 
