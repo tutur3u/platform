@@ -5,6 +5,21 @@ const profile = process.env.VITE_CMS_NATIVE_PROFILE || 'staging';
 if (profile !== 'staging' && profile !== 'production') {
   throw new Error(`Unknown VITE_CMS_NATIVE_PROFILE: ${profile}`);
 }
+// The upload replaces a Worker's text vars, so the sealed config carries every
+// one the Worker reads: the startup guard refuses to start without
+// ABUSE_GUARD_FAMILIES, and production reads its public origins and Supabase
+// project URL at runtime.
+const PRODUCTION_SUPABASE_URL = 'https://nzamlzqfdwaaxdefwraj.supabase.co';
+const vars =
+  profile === 'production'
+    ? {
+        TUTURUUU_NOINDEX: '1',
+        ABUSE_GUARD_FAMILIES: 'proxy',
+        NEXT_PUBLIC_APP_URL: 'https://cms.tuturuuu.com',
+        NEXT_PUBLIC_SUPABASE_URL: PRODUCTION_SUPABASE_URL,
+        NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
+      }
+    : { TUTURUUU_NOINDEX: '1', ABUSE_GUARD_FAMILIES: 'proxy' };
 export default defineConfig({
   target: 'cloudflare',
   remote: false,
@@ -23,7 +38,7 @@ export default defineConfig({
       },
     ],
     preview_urls: false,
-    vars: { TUTURUUU_NOINDEX: '1' },
+    vars,
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

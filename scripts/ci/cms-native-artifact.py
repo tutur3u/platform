@@ -15,6 +15,27 @@ WORKER = "tuturuuu-cms" if PROFILE == "production" else "tuturuuu-cms-vite-stagi
 PUBLIC_FILES = (
     "robots.txt",
 )
+# Text vars from apps/cms/void.config.ts. An upload replaces the Worker's text
+# vars, so a seal without these would publish a Worker that refuses to start.
+PRODUCTION_SUPABASE_URL = "https://nzamlzqfdwaaxdefwraj.supabase.co"
+PRODUCTION_VARS = {
+    "TUTURUUU_NOINDEX": "1",
+    "ABUSE_GUARD_FAMILIES": "proxy",
+    "NEXT_PUBLIC_APP_URL": "https://cms.tuturuuu.com",
+    "NEXT_PUBLIC_SUPABASE_URL": PRODUCTION_SUPABASE_URL,
+    "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
+}
+STAGING_VARS = {"TUTURUUU_NOINDEX": "1", "ABUSE_GUARD_FAMILIES": "proxy"}
+
+
+def expected_vars(profile=None):
+    if (profile or PROFILE) != "production":
+        return dict(STAGING_VARS)
+    # The build bakes the same project into the client bundle.
+    build_url = (os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").strip()
+    if build_url and build_url.rstrip("/") != PRODUCTION_SUPABASE_URL:
+        raise ValueError("production NEXT_PUBLIC_SUPABASE_URL differs from the sealed runtime var")
+    return dict(PRODUCTION_VARS)
 
 
 def load():
@@ -28,6 +49,7 @@ def load():
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],
         "workers_dev": False, "preview_urls": False,
+        "vars": expected_vars(),
     }
     # Exact service binding from apps/cms/void.config.ts. Any other list fails.
     module.NORMALIZED_DEFAULTS = {
