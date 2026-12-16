@@ -55,6 +55,36 @@ class _LumenShellFrameState extends State<LumenShellFrame> {
     GoRouter.of(context).go(Routes.lumenChat);
   }
 
+  void _goStudio() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenStudio);
+  }
+
+  void _goGraph() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenGraph);
+  }
+
+  void _goInsights() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenInsights);
+  }
+
+  void _goLogs() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenLogs);
+  }
+
+  void _goGuide() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenGuide);
+  }
+
+  void _goSettings() {
+    if (!mounted) return;
+    GoRouter.of(context).go(Routes.lumenSettings);
+  }
+
   void _openProjectPicker() {
     if (!mounted) return;
     final state = context.read<LumenWorkspaceCubit>().state;
@@ -236,6 +266,48 @@ class _LumenShellFrameState extends State<LumenShellFrame> {
                     label: l10n.lumenNavChat,
                     selected: widget.section == LumenSection.chat,
                     onPressed: _goChat,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-studio',
+                    icon: LucideIcons.brain,
+                    label: l10n.lumenNavStudio,
+                    selected: widget.section == LumenSection.studio,
+                    onPressed: _goStudio,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-graph',
+                    icon: LucideIcons.waypoints,
+                    label: l10n.lumenNavGraph,
+                    selected: widget.section == LumenSection.graph,
+                    onPressed: _goGraph,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-insights',
+                    icon: LucideIcons.chartNoAxesCombined,
+                    label: l10n.lumenNavInsights,
+                    selected: widget.section == LumenSection.insights,
+                    onPressed: _goInsights,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-logs',
+                    icon: LucideIcons.scrollText,
+                    label: l10n.lumenNavLogs,
+                    selected: widget.section == LumenSection.logs,
+                    onPressed: _goLogs,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-guide',
+                    icon: LucideIcons.circleHelp,
+                    label: l10n.lumenNavGuide,
+                    selected: widget.section == LumenSection.guide,
+                    onPressed: _goGuide,
+                  ),
+                  ShellMiniNavItemSpec(
+                    id: 'lumen-settings',
+                    icon: LucideIcons.settings,
+                    label: l10n.lumenNavSettings,
+                    selected: widget.section == LumenSection.settings,
+                    onPressed: _goSettings,
                   ),
                 ],
               ),

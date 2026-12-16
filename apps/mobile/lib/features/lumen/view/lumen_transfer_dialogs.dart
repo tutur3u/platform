@@ -8,6 +8,101 @@ import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
 import 'package:mobile/features/lumen/models/lumen_models.dart';
 import 'package:mobile/l10n/l10n.dart';
 
+/// Shows dataset profiling (Analyze): missing values, unique counts, top
+/// repeated values, and numeric distributions.
+Future<void> showLumenAnalyzeSheet(
+  BuildContext context, {
+  required LumenCollection collection,
+  required List<LumenRecord> records,
+}) async {
+  final l10n = context.l10n;
+  final cubit = context.read<LumenWorkspaceCubit>();
+  final profile = cubit.graphService.profileCollection(collection, records);
+  await showAppSheet<void>(
+    context: context,
+    builder: (sheetContext) {
+      final tokens = sheetContext.tokens;
+      return AppSheetScaffold(
+        title: l10n.lumenAnalyzeTitle(collection.name),
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          children: [
+            AppCard(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.lumenAnalyzeSummary(
+                        profile.totalRecords,
+                        profile.syntheticCount,
+                      ),
+                      style: tokens.typography.ui,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const AppGap(AppSpacing.md),
+            for (final field in profile.fields) ...[
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          field.fieldLabel,
+                          style: tokens.typography.heading,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        AppBadge.outline(child: Text(field.fieldType.name)),
+                      ],
+                    ),
+                    const AppGap(AppSpacing.xs),
+                    Text(
+                      l10n.lumenAnalyzeFieldStats(
+                        field.filledCount,
+                        field.missingCount,
+                        field.uniqueCount,
+                      ),
+                      style: tokens.typography.caption.copyWith(
+                        color: tokens.colorScheme.mutedForeground,
+                      ),
+                    ),
+                    if (field.minNumber != null) ...[
+                      const AppGap(AppSpacing.xs),
+                      Text(
+                        'min ${field.minNumber!.toStringAsFixed(1)} · '
+                        'avg ${field.avgNumber!.toStringAsFixed(1)} · '
+                        'max ${field.maxNumber!.toStringAsFixed(1)}',
+                        style: tokens.typography.numeric,
+                      ),
+                    ],
+                    if (field.topValues.isNotEmpty) ...[
+                      const AppGap(AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          for (final top in field.topValues)
+                            AppBadge(
+                              child: Text('${top.value} (${top.count})'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const AppGap(AppSpacing.sm),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// Shows JSON / CSV Import & Export modal (compatible with `tutur3u/lumen`).
 Future<void> showLumenImportExportDialog(
   BuildContext context, {

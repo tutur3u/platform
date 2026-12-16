@@ -173,6 +173,26 @@ void main() {
       location: Routes.lumenChat,
       name: 'lumen_chat_desktop.png',
     );
+    await pumpRoute(
+      size: const Size(1280, 800),
+      location: Routes.lumenGraph,
+      name: 'lumen_graph_desktop.png',
+    );
+    await pumpRoute(
+      size: const Size(1280, 800),
+      location: Routes.lumenStudio,
+      name: 'lumen_studio_desktop.png',
+    );
+    await pumpRoute(
+      size: const Size(1280, 800),
+      location: Routes.lumenInsights,
+      name: 'lumen_insights_desktop.png',
+    );
+    await pumpRoute(
+      size: const Size(1280, 800),
+      location: Routes.lumenSettings,
+      name: 'lumen_settings_desktop.png',
+    );
     await workspace.close();
   });
 }

@@ -12,6 +12,8 @@ import 'package:mobile/features/lumen/lumen_module.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
 import 'package:mobile/features/lumen/view/lumen_chat_page.dart';
 import 'package:mobile/features/lumen/view/lumen_data_page.dart';
+import 'package:mobile/features/lumen/view/lumen_graph_page.dart';
+import 'package:mobile/features/lumen/view/lumen_settings_page.dart';
 import 'package:mobile/features/settings/view/experiments/experiments_settings_section.dart';
 import 'package:mobile/features/shell/cubit/shell_mini_nav_cubit.dart';
 import 'package:mobile/features/shell/cubit/shell_title_override_cubit.dart';
@@ -119,6 +121,14 @@ void main() {
               path: Routes.lumenChat,
               builder: (_, _) => const Scaffold(body: LumenChatPage()),
             ),
+            GoRoute(
+              path: Routes.lumenGraph,
+              builder: (_, _) => const Scaffold(body: LumenGraphPage()),
+            ),
+            GoRoute(
+              path: Routes.lumenSettings,
+              builder: (_, _) => const Scaffold(body: LumenSettingsPage()),
+            ),
           ],
         );
         addTearDown(router.dispose);
@@ -147,18 +157,34 @@ void main() {
           'back',
           'lumen-data',
           'lumen-chat',
+          'lumen-studio',
+          'lumen-graph',
+          'lumen-insights',
+          'lumen-logs',
+          'lumen-guide',
+          'lumen-settings',
         ]);
 
-        // Load starter scenario and confirm records render in Data and Chat.
+        // Load starter scenario and confirm records render across Lumen tabs.
         await workspaceCubit.loadStarterScenario();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(find.text('Local-First Architecture'), findsOneWidget);
 
+        router.go(Routes.lumenGraph);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.textContaining('Review'), findsOneWidget);
+
         router.go(Routes.lumenChat);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
         expect(find.text('Ask your local records'), findsOneWidget);
+
+        router.go(Routes.lumenSettings);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('AI provider keys (OS keychain)'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await workspaceCubit.close();

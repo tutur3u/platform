@@ -182,6 +182,20 @@ class _LumenDataPageState extends State<LumenDataPage> {
                     ),
                     AppButton.outline(
                       size: AppButtonSize.small,
+                      leading: const Icon(LucideIcons.barChart3, size: 14),
+                      onPressed: () => unawaited(
+                        showLumenAnalyzeSheet(
+                          context,
+                          collection: targetForCreate,
+                          records: state.recordsForCollection(
+                            targetForCreate.id,
+                          ),
+                        ),
+                      ),
+                      child: Text(l10n.lumenAnalyzeAction),
+                    ),
+                    AppButton.outline(
+                      size: AppButtonSize.small,
                       leading: const Icon(LucideIcons.arrowLeftRight, size: 14),
                       onPressed: () => unawaited(
                         showLumenImportExportDialog(

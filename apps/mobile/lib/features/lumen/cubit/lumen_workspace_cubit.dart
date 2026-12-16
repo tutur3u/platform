@@ -10,6 +10,7 @@ import 'package:mobile/features/lumen/security/lumen_redactor.dart';
 import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
 import 'package:mobile/features/lumen/security/lumen_url_guard.dart';
 import 'package:mobile/features/lumen/services/lumen_ai_service.dart';
+import 'package:mobile/features/lumen/services/lumen_graph_service.dart';
 import 'package:mobile/features/lumen/services/lumen_retrieval_service.dart';
 
 part 'lumen_workspace_cubit_ai.dart';
@@ -21,10 +22,12 @@ class LumenWorkspaceCubit extends Cubit<LumenWorkspaceState> {
     LumenSecretStore? secretStore,
     LumenAiService? aiService,
     LumenDataTransfer? dataTransfer,
+    LumenGraphService? graphService,
     LumenRetrievalService? retrievalService,
   }) : _storeOpener = storeOpener ?? LumenStore.open,
        _secretStore = secretStore ?? LumenSecretStore(),
        _dataTransfer = dataTransfer ?? LumenDataTransfer(),
+       _graphService = graphService ?? const LumenGraphService(),
        _retrievalService = retrievalService ?? const LumenRetrievalService(),
        super(const LumenWorkspaceState()) {
     _aiService = aiService ?? LumenAiService(secretStore: _secretStore);
@@ -36,11 +39,13 @@ class LumenWorkspaceCubit extends Cubit<LumenWorkspaceState> {
   late final LumenAiService _aiService;
   late final bool _ownsAiService;
   final LumenDataTransfer _dataTransfer;
+  final LumenGraphService _graphService;
   final LumenRetrievalService _retrievalService;
 
   LumenStore? _store;
   Future<void>? _initFuture;
 
+  LumenGraphService get graphService => _graphService;
   LumenDataTransfer get dataTransfer => _dataTransfer;
 
   void _emitState(LumenWorkspaceState next) {

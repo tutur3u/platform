@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/lumen/data/lumen_data_transfer.dart';
 import 'package:mobile/features/lumen/data/lumen_store.dart';
 import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
+import 'package:mobile/features/lumen/services/lumen_graph_service.dart';
 import 'package:mobile/features/lumen/services/lumen_retrieval_service.dart';
 
 void main() {
@@ -176,15 +177,64 @@ void main() {
     );
   });
 
-  group('LumenRetrievalService', () {
-    test('runs EN/VI retrieval benchmark across all 4 modes', () {
-      const retrieval = LumenRetrievalService();
-      final results = retrieval.runBuiltInBenchmark();
-      expect(results, hasLength(LumenRetrievalMode.values.length));
-      final hybrid = results.firstWhere(
-        (r) => r.mode == LumenRetrievalMode.hybrid,
-      );
-      expect(hybrid.hitRate, greaterThanOrEqualTo(0.75));
-    });
+  group('LumenRetrievalService & LumenGraphService', () {
+    test(
+      'runs EN/VI benchmark and computes Graph Review links, duplicates, and gaps',
+      () async {
+        const retrieval = LumenRetrievalService();
+        final results = retrieval.runBuiltInBenchmark();
+        expect(results, hasLength(LumenRetrievalMode.values.length));
+        final hybrid = results.firstWhere(
+          (r) => r.mode == LumenRetrievalMode.hybrid,
+        );
+        expect(hybrid.hitRate, greaterThanOrEqualTo(0.75));
+
+        final store = await LumenStore.inMemory();
+        addTearDown(store.close);
+        await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {
+            'title': 'Graph Alpha',
+            'body': 'Local graph note',
+            'tags': 'graph',
+          },
+        );
+        await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {
+            'title': 'Graph Beta',
+            'body': 'Another graph note',
+            'tags': 'graph',
+          },
+        );
+        await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {
+            'title': 'Graph Alpha',
+            'body': 'Duplicate title',
+            'tags': 'dup',
+          },
+        );
+
+        const graph = LumenGraphService();
+        final snap = store.loadSnapshot(store.activeProjectId());
+        final review = graph.computeReview(snap);
+        expect(
+          review.any((s) => s.kind == LumenReviewSuggestionKind.duplicate),
+          isTrue,
+        );
+        expect(
+          review.any((s) => s.kind == LumenReviewSuggestionKind.connect),
+          isTrue,
+        );
+        expect(
+          review.any((s) => s.kind == LumenReviewSuggestionKind.gap),
+          isTrue,
+        );
+      },
+    );
   });
 }
