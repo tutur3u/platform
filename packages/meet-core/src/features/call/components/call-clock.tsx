@@ -11,8 +11,9 @@ import { useClassTimerRemaining } from './class-timer-clock';
 import { RoomCountdown } from './room-countdown';
 
 /**
- * The call's clocks: the room's time-limit & plan control and the room timer
- * while one is set (read-only here; hosts change it from Activities). The plan
+ * The call's clocks: the room's countdown once under an hour is left (until
+ * then the time and plan live in Meeting info) and the room timer while one
+ * is set (read-only here; hosts change it from Activities). The plan
  * tier lives exclusively inside the room-time tooltip/popover rather than as a
  * separate badge in meeting chrome. From `lg` up they sit inside a unified
  * Sorbet capsule at the leading edge of the control bar; phones keep a compact
@@ -79,7 +80,8 @@ export function CallTimers({
         {hasRoomControl && activeTimer && (
           <span
             aria-hidden="true"
-            className="h-4 w-px shrink-0 bg-border/70"
+            // Only between two readouts: the room clock shows under an hour.
+            className="hidden h-4 w-px shrink-0 bg-border/70 group-has-[[data-slot=room-countdown]]/timers:block"
             data-slot="timers-divider"
           />
         )}

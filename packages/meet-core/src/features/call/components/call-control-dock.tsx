@@ -204,7 +204,6 @@ export function CallControlDock({
         leading={
           <CallTimers align="start" meetingId={meetingId} state={state} />
         }
-        peopleAtStart={callUx}
         liveActivity={activities.liveControl}
         // Without tool access, More is the only place that lists every live
         // poll and Quiz Arena shortcut; the bar shows just one of them. The

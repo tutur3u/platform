@@ -158,9 +158,9 @@ it('reserves top clearance for the avatar inside an activity rail on any viewpor
   const html = renderTile({
     participant: { ...participant, displayName: '[QA] meet-toolbar 1' },
     resumePlaybackLabel: 'Play audio',
-    activityBadge: { title: 'Co-Programming' },
   });
-  expect(html).toContain('data-participant-activity="Co-Programming"');
+  // Tiles carry no activity-name chip; the rail already shows the activity.
+  expect(html).not.toContain('data-participant-activity');
   expect(html).toContain('in-data-[activity-video-rail]:top-9');
   expect(html).not.toContain('md:landscape:top-9');
 });

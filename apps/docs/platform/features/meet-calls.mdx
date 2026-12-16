@@ -1982,14 +1982,12 @@ under `packages/realtime/src/meet`; `join-qr-dialog.test.tsx`,
 `hooks/use-meet-room.test.tsx` and `lib/call-state-settings.test.ts` under
 `packages/meet-core/src/features/call`.
 
-### People control placement (`MEET_UX_V2`)
+### People control placement
 
-With `MEET_UX_V2` on, the people count that opens the participants panel sits
-at the bar's leading edge from `lg` up, just right of the room clocks. Phones
-and tablets keep it at the trailing end of the control bar. When the panel
-closes and focus would fall to the page, focus returns to the people control
-shown at that width. With the flag off it stays at the trailing end.
-Regression coverage: `control-bar-people.test.tsx`.
+Decision (17 December 2026): at every width, the people count that opens the
+participants panel sits at the bottom right, immediately left of Chat. When
+the panel closes and focus would fall to the page, focus returns to the people
+control. Regression coverage: `control-bar-people.test.tsx`.
 
 The control's label, "Attendees ({count})", and the room clock's "Time left"
 (VI "Thời gian còn lại") are message-bundle copy, not behind `MEET_UX_V2`:
@@ -3120,6 +3118,29 @@ names the surface the viewer has open, such as Co-Programming or a live
 document. On phones the bar keeps Reactions, Activities, More, Leave, Chat and
 the people count. The recording indicator stays visible in the call header.
 
+In-call chrome (decision 17 December 2026, Meet and Parley on the web):
+
+- The top bar has no meeting settings button at any width; **Settings** opens
+  from the bottom bar's More menu, and the dialog stays mounted so links such
+  as **Mira settings** still open it.
+- The Mira control shows the word "Mira" beside its mark from `sm` up and the
+  mark alone on phones.
+- More is a grid of tiles grouped as Meeting (Meeting info, Invite people, Full
+  screen where the browser allows it), Recording & transcript, Mira, Room
+  guidance, Layout & effects, and Settings. Tiles that are on use the primary
+  tint; tiles that open a dialog or panel show a chevron.
+- Participant tiles carry no activity-name chip; the activity pane already
+  names the activity.
+- Activity pane window controls (full screen, maximize, minimize, close) and
+  the workspace item's Share action are ghost buttons: no border or fill until
+  hovered.
+- An open workspace document runs edge to edge in its pane, toolbar included.
+- Full-size stage tiles stretch between 4:3 and 21:9 (phones: around 3:4) so
+  the stage's spare space is shared and the insets around the grid match on
+  every side (`stage-grid-fit.test.ts`).
+- The chat composer has one Plus menu (attach files and the Ask Mira prompts),
+  grows to five lines, and keeps focus after sending with Enter.
+
 **Activities** is one labeled entry for everything the room can do together:
 Co-Programming, the live document, and every tool in the tools registry (polls,
 timers, Quiz Arena, Q&A, assessment, flashcards, games and icebreakers). Rooms
@@ -4023,8 +4044,12 @@ from meeting chrome and rendered only inside the timer control's tooltip and
 popover (hover or focus on web; tap on Flutter), alongside time remaining, the
 server-provided meeting limit, and an upgrade hint for Free workspaces (web
 also lists server-resolved AI features inside the popover). While the timer is
-hidden (>= 1 hour left or unlimited with known plan), a quiet circular clock
-affordance stays in the same slot so the tier and limit remain discoverable.
+hidden (>= 1 hour left or unlimited with known plan), the web call bar shows
+nothing; the plan, time left, limit and end time live in the **Meeting info**
+dialog, which lists them at any remaining time (decision 17 December 2026).
+Solo mode is likewise listed in Meeting info rather than as a top-bar
+indicator. Coverage for the web dialog details: `room-countdown.test.tsx`
+(`RoomTimeDetails`).
 Time limits and plan entitlements remain enforced exclusively server-side.
 Coverage:
 `packages/meet-core/src/features/call/lib/room-countdown-policy.test.ts`,

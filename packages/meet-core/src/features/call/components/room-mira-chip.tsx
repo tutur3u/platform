@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { type ReactNode, type Ref, useId } from 'react';
 import { MiraAvatar } from './mira-profile';
-import { topBarButtonClass } from './top-bar-button';
+import { topBarButtonClass, topBarPillClass } from './top-bar-button';
 
 export type RoomMiraChipState = 'choose' | 'on' | 'off' | 'pausing' | 'host';
 
@@ -18,14 +18,16 @@ const dots: Record<RoomMiraChipState, string> = {
 };
 
 /**
- * The one Mira control in the call header: uses the unified top-bar button
- * primitive with the Mira mark and a status dot inside (green on, amber while
- * a choice is pending, muted off). `title` is the full accessible name,
- * desktop tooltip, and popover label.
+ * The one Mira control in the call header: the unified top-bar primitive with
+ * the Mira mark and a status dot on it (green on, amber while a choice is
+ * pending, muted off). With a `label`, the control is a pill that shows the
+ * label from `sm` up and stays icon-only on phones. `title` is the full
+ * accessible name, desktop tooltip, and popover label.
  */
 export function RoomMiraChip({
   state,
   title,
+  label,
   description,
   open,
   onOpenChange,
@@ -35,6 +37,8 @@ export function RoomMiraChip({
 }: {
   state: RoomMiraChipState;
   title: string;
+  /** Visible text beside the mark from `sm` up. */
+  label?: string;
   /** What the dot means for this person, read after the name. */
   description?: string;
   open?: boolean;
@@ -56,18 +60,30 @@ export function RoomMiraChip({
               type="button"
               aria-label={title}
               aria-describedby={description ? descriptionId : undefined}
-              className={topBarButtonClass}
+              className={
+                label ? cn(topBarPillClass, 'max-sm:px-0') : topBarButtonClass
+              }
               data-slot="room-mira-chip"
             >
-              <MiraAvatar size={18} />
-              <span
-                aria-hidden="true"
-                data-state={state}
-                className={cn(
-                  'absolute right-1.5 bottom-1.5 size-2 rounded-full ring-2 ring-card',
-                  dots[state]
-                )}
-              />
+              <span className="relative inline-flex">
+                <MiraAvatar size={18} />
+                <span
+                  aria-hidden="true"
+                  data-state={state}
+                  className={cn(
+                    '-right-1 -bottom-1 absolute size-2 rounded-full ring-2 ring-card',
+                    dots[state]
+                  )}
+                />
+              </span>
+              {label && (
+                <span
+                  aria-hidden="true"
+                  className="font-medium text-sm max-sm:sr-only"
+                >
+                  {label}
+                </span>
+              )}
               {description && (
                 <span id={descriptionId} className="sr-only">
                   {description}

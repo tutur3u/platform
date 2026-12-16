@@ -64,10 +64,13 @@ export function PersonalChatComposer({
             event.currentTarget.form?.requestSubmit();
           }}
           maxLength={2000}
-          disabled={locked}
+          // Read-only, not disabled, while Mira works: a disabled field drops
+          // focus, and the composer keeps it across sends.
+          readOnly={locked}
+          aria-busy={locked || undefined}
           aria-label={t('personal_chat')}
           placeholder={ta('placeholder')}
-          className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0 [field-sizing:content]"
+          className="max-h-[calc(5lh+1rem)] min-h-9 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2 text-sm leading-6 shadow-none focus-visible:ring-0 [field-sizing:content]"
         />
         <Button
           type="submit"

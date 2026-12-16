@@ -355,8 +355,13 @@ function CallShellContent({
     onSummoned: availability.summon,
     open: stage.open,
   });
-  const { presenceByActivity, participantActivities, dockPresence } =
-    usePresence({ room, live: lifecycle === 'live', participants, stage, nav });
+  const { presenceByActivity, dockPresence } = usePresence({
+    room,
+    live: lifecycle === 'live',
+    participants,
+    stage,
+    nav,
+  });
   if (lifecycle === 'error')
     return (
       <JoinOutcome
@@ -431,18 +436,11 @@ function CallShellContent({
         canManage={state.classRole !== 'participant'}
         renameRestricted={!canReadWorkspace && state.classRole === 'cohost'}
         onRenamed={room.renameMeeting}
-        presenceOnly={presenceOnly}
         solo={participants.length === 1 && !hasMira}
-        recording={state.recording.state === 'recording'}
+        state={state}
         connection={room.connectionStatus}
         onRetry={retryConnection}
         privateMiraUsers={privateMiraUsers(room.state.participants)}
-        miraAcceptanceEventId={
-          state.chat.findLast(
-            ({ notice }) =>
-              notice?.kind === 'mira.on' || notice?.kind === 'mira.off'
-          )?.id
-        }
         actions={
           <CallHeaderControls
             drainSelf={drainSelf}
@@ -528,7 +526,6 @@ function CallShellContent({
                   layout={layout}
                   activityRail={activityRail}
                   compact={showActivities}
-                  participantActivities={participantActivities}
                   focus={focus}
                   onFocus={focusFeed}
                 />

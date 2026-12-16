@@ -57,3 +57,31 @@ it('reports no fit before the stage has a size or without tiles', () => {
   expect(fit(3, 800, 0)).toBeNull();
   expect(fit(0, 800, 600)).toBeNull();
 });
+
+it('stretches tiles within the aspect range so the stage insets stay even', () => {
+  const stretched = fitTileGrid({
+    count: 1,
+    width: 1990,
+    height: 1090,
+    gap: 12,
+    stretch: { min: 4 / 3, max: 21 / 9 },
+  });
+  expect(stretched).toMatchObject({ tileWidth: 1990, tileHeight: 1090 });
+  const wide = fitTileGrid({
+    count: 1,
+    width: 3000,
+    height: 900,
+    gap: 12,
+    stretch: { min: 4 / 3, max: 21 / 9 },
+  });
+  expect(wide).toMatchObject({ tileWidth: 2100, tileHeight: 900 });
+  const tall = fitTileGrid({
+    count: 2,
+    width: 800,
+    height: 1400,
+    gap: 12,
+    stretch: { min: 4 / 3, max: 21 / 9 },
+  });
+  expect(tall?.tileWidth).toBe(800);
+  expect(tall?.tileHeight).toBe(600);
+});

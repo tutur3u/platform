@@ -3,6 +3,7 @@ import { Eye } from '@tuturuuu/icons';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { ComponentProps, ReactNode } from 'react';
+import type { CallState } from '../lib/call-state';
 import type { MeetSignalingStatus } from '../lib/signaling';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import { CallTopBarConnection } from './call-top-bar';
@@ -10,6 +11,7 @@ import { MeetingInfoButton } from './meeting-info-dialog';
 import { MeetingStatus } from './meeting-title';
 import { PeopleRailHeaderSlot } from './people-rail-controls';
 import { RoomMiraNotice } from './room-mira-notice';
+import { MeetingRoomTime } from './room-time-details';
 import { topBarIconClass, topBarPillClass } from './top-bar-button';
 
 /**
@@ -23,13 +25,11 @@ export function CallHeader({
   canManage,
   renameRestricted,
   onRenamed,
-  presenceOnly,
   solo,
-  recording,
+  state,
   connection,
   onRetry,
   privateMiraUsers,
-  miraAcceptanceEventId,
   actions,
 }: {
   meetingId: string;
@@ -38,18 +38,28 @@ export function CallHeader({
   canManage: boolean;
   renameRestricted?: boolean;
   onRenamed: (title: string) => void;
-  presenceOnly: boolean;
   solo: boolean;
-  recording: boolean;
+  /** Room mode, recording, time limit and the latest Mira on/off notice. */
+  state: Pick<
+    CallState,
+    | 'settings'
+    | 'recording'
+    | 'chat'
+    | 'roomExpiresAt'
+    | 'maxRoomDurationSeconds'
+  >;
   connection: MeetSignalingStatus;
   onRetry: () => void;
   /** People using Mira privately, listed in the Mira control. */
   privateMiraUsers?: ComponentProps<typeof RoomMiraNotice>['privateUsers'];
-  miraAcceptanceEventId?: string;
   actions: ReactNode;
 }) {
   const t = useTranslations('meet.call');
   const phone = usePhoneChrome();
+  const presenceOnly = state.settings.transport === 'presence';
+  const miraAcceptanceEventId = state.chat.findLast(
+    ({ notice }) => notice?.kind === 'mira.on' || notice?.kind === 'mira.off'
+  )?.id;
   return (
     <header
       className={cn(
@@ -67,6 +77,7 @@ export function CallHeader({
           onRenamed={onRenamed}
           solo={solo}
           presenceOnly={presenceOnly}
+          roomTime={<MeetingRoomTime meetingId={meetingId} state={state} />}
         />
         {presenceOnly && (
           <output
@@ -77,7 +88,7 @@ export function CallHeader({
             <span className="max-sm:hidden">{t('presence_only')}</span>
           </output>
         )}
-        <MeetingStatus solo={solo} recording={recording} />
+        <MeetingStatus recording={state.recording.state === 'recording'} />
         <CallTopBarConnection status={connection} onRetry={onRetry} />
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">

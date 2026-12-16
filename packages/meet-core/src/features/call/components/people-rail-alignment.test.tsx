@@ -126,45 +126,35 @@ describe('people rail tiles', () => {
     displayName: 'Peer',
     media: { audioEnabled: false, videoEnabled: false, screenEnabled: false },
   } as MeetRealtimePresence;
-  const avatarArea = (badge?: { title: string; following?: boolean }) => {
+  const avatarArea = () => {
     const { container, unmount } = wrap(
       <div data-activity-video-rail="">
         <ParticipantTile
           participant={participant}
           presenceOnly
           resumePlaybackLabel="Resume"
-          activityBadge={badge}
         />
       </div>
     );
     const avatar = container.querySelector('[data-slot="avatar"]');
     const area = avatar?.parentElement?.parentElement;
-    const chip = container.querySelector('[data-participant-activity]');
     const result = {
       area: area?.className ?? '',
-      chipInArea: !!chip && !!area?.contains(chip),
+      chip: !!container.querySelector('[data-participant-activity]'),
     };
     unmount();
     return result;
   };
 
-  it('centres the avatar in the same place whatever the activity chip', () => {
-    const variants = [
-      undefined,
-      { title: 'Polls' },
-      { title: 'Whiteboard' },
-      { title: 'Polls', following: true },
-    ].map(avatarArea);
-    const [first] = variants;
-    for (const variant of variants) {
-      expect(variant.area).toBe(first!.area);
-      expect(variant.chipInArea).toBe(false);
-    }
-    // The chip row and the name row are reserved alike across every viewport
-    // (including portrait phones), so the avatar sits on the tile's centre line.
-    expect(first!.area).toContain('bottom-9');
-    expect(first!.area).toContain('in-data-[activity-video-rail]:top-9');
-    expect(first!.area).toContain('place-items-center');
+  it('centres the avatar with equal top and bottom insets and no activity chip', () => {
+    const first = avatarArea();
+    expect(first.chip).toBe(false);
+    // The action row and the name row are reserved alike across every
+    // viewport (including portrait phones), so the avatar sits on the tile's
+    // centre line.
+    expect(first.area).toContain('bottom-9');
+    expect(first.area).toContain('in-data-[activity-video-rail]:top-9');
+    expect(first.area).toContain('place-items-center');
   });
 
   it('hides the people column with a borderless ghost button', () => {

@@ -51,9 +51,9 @@ export function PaneCloseMenu({
     <Button
       type="button"
       size="icon"
-      variant="outline"
+      variant="ghost"
       shape="pill"
-      className="size-8 shrink-0 pointer-coarse:size-11"
+      className="size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
       aria-label={label}
       title={label}
       disabled={stopping}

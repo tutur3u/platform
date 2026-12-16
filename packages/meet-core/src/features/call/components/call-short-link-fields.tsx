@@ -1,6 +1,6 @@
 'use client';
 
-import { Copy } from '@tuturuuu/icons';
+import { ChevronDown, Copy, Link2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
@@ -10,6 +10,7 @@ import {
   MEET_VANITY_MAX_LENGTH,
   validateVanitySlug,
 } from '@tuturuuu/utils/meet-short-link-policy';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import type { useCallShortLinks } from './call-short-link-context';
@@ -32,6 +33,7 @@ export function CallShortLinkFields({
   const t = useTranslations('meet.call.short_link');
   const id = useId();
   const [slug, setSlug] = useState('');
+  const [customOpen, setCustomOpen] = useState(false);
   const [validationError, setValidationError] = useState<
     'invalid_slug' | 'reserved_slug'
   >();
@@ -40,20 +42,21 @@ export function CallShortLinkFields({
   if (query.data && !canCreate && !current) return null;
   if (query.isPending)
     return (
-      // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-      <LoadingRegion srLabel={t('loading')} className="border-t pt-4">
-        <Skeleton className="h-9 w-full" />
+      <LoadingRegion srLabel={t('loading')}>
+        <Skeleton className="h-8 w-full" />
       </LoadingRegion>
     );
   if (query.isError && !query.data)
     return (
-      <div className="flex items-center justify-between gap-2">
-        <p role="alert" className="text-sm">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p role="alert" className="min-w-0 text-sm">
           {t('errors.unavailable')}
         </p>
         <Button
           variant="outline"
+          size="sm"
           type="button"
+          className="shrink-0"
           onClick={() => void query.refetch()}
         >
           {t('retry')}
@@ -75,22 +78,52 @@ export function CallShortLinkFields({
       toast.error(t('copy_failed'));
     }
   };
+  const staffCustom = canCreate && !!query.data?.staff;
+  const customToggle = staffCustom && (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="shrink-0 text-muted-foreground"
+      aria-expanded={customOpen}
+      aria-controls={`${id}-custom`}
+      onClick={() => setCustomOpen((value) => !value)}
+    >
+      {t('custom')}
+      <ChevronDown
+        aria-hidden
+        className={cn(
+          'size-3.5 transition-transform motion-reduce:transition-none',
+          customOpen && 'rotate-180'
+        )}
+      />
+    </Button>
+  );
   const fields = (
-    <section className="grid gap-3 border-t pt-4">
+    <section className="grid min-w-0 gap-2">
       {current ? (
-        <div className="grid gap-1.5">
-          <Label htmlFor={id}>{t('title')}</Label>
+        <div className="grid min-w-0 gap-1.5">
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <Label htmlFor={id} className="text-muted-foreground text-xs">
+              {t('title')}
+            </Label>
+            {customToggle}
+          </div>
           <div className="flex min-w-0 gap-2">
             <Input
               id={id}
               value={current.url}
               readOnly
+              placeholder={t('title')}
+              className="min-w-0"
               onFocus={(event) => event.currentTarget.select()}
             />
             <Button
               aria-label={t('copy')}
               type="button"
               variant="outline"
+              size="icon"
+              className="shrink-0"
               onClick={() => void copy(current.url)}
             >
               <Copy className="size-4" />
@@ -98,21 +131,30 @@ export function CallShortLinkFields({
           </div>
         </div>
       ) : (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={create.isPending}
-          onClick={() => {
-            setValidationError(undefined);
-            create.mutate({ kind: 'generated' });
-          }}
-        >
-          {create.isPending ? t('creating') : t('create')}
-        </Button>
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="min-w-0 justify-start"
+            disabled={create.isPending}
+            onClick={() => {
+              setValidationError(undefined);
+              create.mutate({ kind: 'generated' });
+            }}
+          >
+            <Link2 aria-hidden className="size-4" />
+            <span className="truncate">
+              {create.isPending ? t('creating') : t('create')}
+            </span>
+          </Button>
+          {customToggle}
+        </div>
       )}
-      {canCreate && query.data?.staff && (
+      {staffCustom && customOpen && (
         <form
-          className="grid gap-1.5"
+          id={`${id}-custom`}
+          className="grid min-w-0 gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             if (create.isPending) return;
@@ -130,7 +172,9 @@ export function CallShortLinkFields({
             );
           }}
         >
-          <Label htmlFor={`${id}-slug`}>{t('custom')}</Label>
+          <Label htmlFor={`${id}-slug`} className="sr-only">
+            {t('custom')}
+          </Label>
           <div className="flex min-w-0 gap-2">
             <Input
               id={`${id}-slug`}
@@ -138,6 +182,7 @@ export function CallShortLinkFields({
               maxLength={MEET_VANITY_MAX_LENGTH}
               value={slug}
               disabled={create.isPending}
+              className="min-w-0"
               aria-invalid={!!error && slug.length > 0}
               aria-describedby={error ? `${id}-error` : undefined}
               onChange={(event) => {
@@ -149,6 +194,7 @@ export function CallShortLinkFields({
             <Button
               type="submit"
               variant="outline"
+              className="shrink-0"
               disabled={create.isPending || !slug.trim()}
             >
               {t('add_custom')}

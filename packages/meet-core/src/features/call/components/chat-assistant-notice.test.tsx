@@ -171,9 +171,9 @@ it('shows no 18+ badge in chat and states the rule only while a message mentions
   showChat();
   expect(screen.queryByText(adults.notice, { ignore: '.sr-only' })).toBeNull();
   expect(screen.queryByText('18+')).toBeNull();
-  const askMira = screen.getByRole('button', { name: call.ask_mira });
-  expect(askMira.textContent).not.toContain('18+');
-  expect(askMira.getAttribute('aria-describedby')).toBeNull();
+  const actions = screen.getByRole('button', { name: call.composer_actions });
+  expect(actions.textContent).not.toContain('18+');
+  expect(actions.getAttribute('aria-describedby')).toBeNull();
   const composer = screen.getByRole('textbox', { name: call.chat });
   expect(composer.getAttribute('aria-describedby')).toBeNull();
   fireEvent.change(composer, { target: { value: '@mira summarize' } });

@@ -15,6 +15,8 @@ import {
 } from 'react';
 
 const CloseCallOverflow = createContext<(() => void) | null>(null);
+/** Menu controls render as bento tiles instead of rows (the bar's More menu). */
+const CallOverflowTiles = createContext(false);
 
 /** One shape for every round call control: top bar, bottom bar and tools hub. */
 export const controlButtonClass =
@@ -28,6 +30,25 @@ export const controlPillClass =
  */
 export const controlRowClass =
   'relative h-auto min-h-10 w-full justify-start gap-3 whitespace-normal rounded-xl px-3 py-2 text-left font-normal pointer-coarse:min-h-11';
+/**
+ * One bento tile: an icon chip over a short label, filling its grid cell.
+ * Tiles that are on or pressed take the primary tint.
+ */
+export const controlTileClass =
+  'group/tile relative flex h-full min-h-20 w-full flex-col items-start justify-between gap-2 whitespace-normal rounded-2xl border border-border/60 bg-muted/50 p-2.5 text-left font-normal text-foreground transition-[background-color,transform] duration-150 hover:bg-accent motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0 motion-reduce:transition-none';
+const controlTileOnClass =
+  'border-primary/30 bg-primary/10 hover:bg-primary/15 [&_[data-slot=tile-chip]]:bg-primary [&_[data-slot=tile-chip]]:text-primary-foreground';
+
+function TileChip({ children }: { children: ReactNode }) {
+  return (
+    <span
+      data-slot="tile-chip"
+      className="grid size-8 shrink-0 place-items-center rounded-xl bg-background text-foreground shadow-xs transition-colors duration-150 motion-reduce:transition-none"
+    >
+      {children}
+    </span>
+  );
+}
 
 /**
  * The unread or waiting count: pinned to the corner of a round control, or
@@ -58,17 +79,24 @@ export function useCloseCallOverflow() {
   return useContext(CloseCallOverflow);
 }
 
-/** Renders ControlButtons as labelled menu rows that close the menu on use. */
+/**
+ * Renders ControlButtons as labelled menu rows that close the menu on use;
+ * with `tiles`, as bento tiles for a grid.
+ */
 export function ControlMenuScope({
   onClose,
+  tiles = false,
   children,
 }: {
   onClose: () => void;
+  tiles?: boolean;
   children: ReactNode;
 }) {
   return (
     <CloseCallOverflow.Provider value={onClose}>
-      {children}
+      <CallOverflowTiles.Provider value={tiles}>
+        {children}
+      </CallOverflowTiles.Provider>
     </CloseCallOverflow.Provider>
   );
 }
@@ -122,13 +150,18 @@ export function ControlButton({
   onClick: () => void;
 }) {
   const closeOverflow = useContext(CloseCallOverflow);
+  const tiles = useContext(CallOverflowTiles);
   const rowId = useId();
   const row = !!closeOverflow;
+  const tile = row && tiles;
   // A locked menu row stays focusable so its reason, shown under the label
   // and linked as its description, is reachable; it ignores activation.
   const rowLocked = row && !!locked;
   const described =
-    [row && note && `${rowId}-note`, row && detail && `${rowId}-detail`]
+    [
+      row && note && `${rowId}-note`,
+      row && detail && !(tile && note) && `${rowId}-detail`,
+    ]
       .filter(Boolean)
       .join(' ') || undefined;
   const button = (
@@ -141,14 +174,18 @@ export function ControlButton({
       disabled={busy || (locked && !row)}
       aria-pressed={active}
       className={cn(
-        row ? controlRowClass : controlButtonClass,
+        tile ? controlTileClass : row ? controlRowClass : controlButtonClass,
+        tile && active && !attention && controlTileOnClass,
         rowLocked &&
-          'cursor-not-allowed text-muted-foreground hover:bg-transparent hover:text-muted-foreground',
+          (tile
+            ? 'cursor-not-allowed text-muted-foreground hover:bg-muted/50 motion-safe:hover:translate-y-0'
+            : 'cursor-not-allowed text-muted-foreground hover:bg-transparent hover:text-muted-foreground'),
         danger &&
           !row &&
           'border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/90',
         // Google Meet's convention: a lit control means the device is OFF.
         !danger &&
+          !tile &&
           active &&
           'border-transparent bg-foreground/15 hover:bg-foreground/20',
         attention &&
@@ -163,39 +200,71 @@ export function ControlButton({
       type="button"
       variant={danger ? 'destructive' : 'ghost'}
     >
-      {busy ? (
-        <Loader2 className="size-5 shrink-0 animate-spin motion-reduce:animate-none" />
+      {tile ? (
+        <>
+          <TileChip>
+            {busy ? (
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+            ) : (
+              <Icon className="size-4" />
+            )}
+          </TileChip>
+          <span className="grid w-full min-w-0 gap-0.5 leading-tight">
+            <span className="line-clamp-2 font-medium text-xs">{label}</span>
+            {note || detail ? (
+              <span
+                id={`${rowId}-${note ? 'note' : 'detail'}`}
+                className="truncate text-[11px] text-muted-foreground"
+              >
+                {note ?? detail}
+              </span>
+            ) : null}
+          </span>
+          {badge ? <CountBadge count={badge} /> : null}
+          {opens ? (
+            <ChevronRight
+              aria-hidden="true"
+              className="absolute top-2.5 right-2 size-3.5 text-muted-foreground"
+            />
+          ) : null}
+        </>
       ) : (
-        <Icon className="size-5 shrink-0" />
-      )}
-      {row ? (
-        <span className="grid min-w-0 flex-1 leading-snug">
-          <span>{label}</span>
-          {note ? (
-            <span
-              id={`${rowId}-note`}
-              className="text-muted-foreground text-xs"
-            >
-              {note}
+        <>
+          {busy ? (
+            <Loader2 className="size-5 shrink-0 animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Icon className="size-5 shrink-0" />
+          )}
+          {row ? (
+            <span className="grid min-w-0 flex-1 leading-snug">
+              <span>{label}</span>
+              {note ? (
+                <span
+                  id={`${rowId}-note`}
+                  className="text-muted-foreground text-xs"
+                >
+                  {note}
+                </span>
+              ) : null}
             </span>
           ) : null}
-        </span>
-      ) : null}
-      {row && detail ? (
-        <span
-          id={`${rowId}-detail`}
-          className="max-w-[45%] shrink-0 truncate text-muted-foreground text-xs"
-        >
-          {detail}
-        </span>
-      ) : null}
-      {badge ? <CountBadge count={badge} inline={row} /> : null}
-      {row && opens ? (
-        <ChevronRight
-          aria-hidden="true"
-          className="-mr-1 size-4 shrink-0 text-muted-foreground"
-        />
-      ) : null}
+          {row && detail ? (
+            <span
+              id={`${rowId}-detail`}
+              className="max-w-[45%] shrink-0 truncate text-muted-foreground text-xs"
+            >
+              {detail}
+            </span>
+          ) : null}
+          {badge ? <CountBadge count={badge} inline={row} /> : null}
+          {row && opens ? (
+            <ChevronRight
+              aria-hidden="true"
+              className="-mr-1 size-4 shrink-0 text-muted-foreground"
+            />
+          ) : null}
+        </>
+      )}
     </Button>
   );
   if (row) return button;
@@ -240,9 +309,54 @@ export function ControlSwitchRow({
   note?: string;
 }) {
   const closeOverflow = useContext(CloseCallOverflow);
+  const tile = useContext(CallOverflowTiles) && !!closeOverflow;
   const switchId = useId();
   const labelId = `${switchId}-label`;
   const noteId = `${switchId}-note`;
+  const control = (
+    <Switch
+      id={switchId}
+      aria-labelledby={labelId}
+      aria-describedby={note ? noteId : undefined}
+      disabled={disabled}
+      checked={checked}
+      className={tile ? 'absolute top-2.5 right-2.5' : undefined}
+      onCheckedChange={(next) => {
+        onCheckedChange(next);
+        if (closeOnChange) closeOverflow?.();
+      }}
+    />
+  );
+  if (tile)
+    return (
+      <Label
+        htmlFor={switchId}
+        className={cn(
+          controlTileClass,
+          checked && controlTileOnClass,
+          // oxlint-disable-next-line shadcn/no-restyle -- tile layout for the More bento grid
+          disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+        )}
+      >
+        <TileChip>
+          <Icon className="size-4" />
+        </TileChip>
+        <span className="grid w-full min-w-0 gap-0.5 leading-tight">
+          <span id={labelId} className="line-clamp-2 font-medium text-xs">
+            {label}
+          </span>
+          {note && (
+            <span
+              id={noteId}
+              className="truncate text-[11px] text-muted-foreground"
+            >
+              {note}
+            </span>
+          )}
+        </span>
+        {control}
+      </Label>
+    );
   return (
     <Label
       htmlFor={switchId}
@@ -262,17 +376,7 @@ export function ControlSwitchRow({
           </span>
         )}
       </span>
-      <Switch
-        id={switchId}
-        aria-labelledby={labelId}
-        aria-describedby={note ? noteId : undefined}
-        disabled={disabled}
-        checked={checked}
-        onCheckedChange={(next) => {
-          onCheckedChange(next);
-          if (closeOnChange) closeOverflow?.();
-        }}
-      />
+      {control}
     </Label>
   );
 }

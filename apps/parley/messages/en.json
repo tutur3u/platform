@@ -5130,7 +5130,8 @@
         "guidance": "Room guidance",
         "mira": "Mira",
         "recording": "Recording & transcript",
-        "settings": "Settings"
+        "settings": "Settings",
+        "meeting": "Meeting"
       },
       "room_admin_workspace_required": "This control is available to room admins in the meeting workspace.",
       "room_tools": {
@@ -6546,7 +6547,11 @@
       "room_time_unlimited": "No time limit",
       "room_time_left_hours": "{hours}h {minutes}m left",
       "room_time_left_minutes": "{minutes} min left",
-      "room_time_left_seconds": "{seconds}s left"
+      "room_time_left_seconds": "{seconds}s left",
+      "composer_actions": "Add to message",
+      "more_invite": "Invite people",
+      "more_fullscreen": "Full screen",
+      "more_exit_fullscreen": "Exit full screen"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

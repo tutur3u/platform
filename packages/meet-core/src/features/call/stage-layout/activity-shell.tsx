@@ -277,14 +277,16 @@ export function PaneWindowActions({
   const fullscreenLabel = t(fullscreen ? 'exit_fullscreen' : 'fullscreen', {
     title,
   });
-  const paneActionClass = 'size-8 shrink-0 pointer-coarse:size-11';
+  // Window controls are quiet: no border or fill until hovered.
+  const paneActionClass =
+    'size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11';
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {onToggleFullscreen && (
         <Button
           type="button"
           size="icon"
-          variant="outline"
+          variant="ghost"
           shape="pill"
           className={paneActionClass}
           aria-label={fullscreenLabel}
@@ -300,7 +302,7 @@ export function PaneWindowActions({
         <Button
           type="button"
           size="icon"
-          variant="outline"
+          variant="ghost"
           shape="pill"
           className={paneActionClass}
           aria-label={maximizeLabel}
@@ -315,7 +317,7 @@ export function PaneWindowActions({
         <Button
           type="button"
           size="icon"
-          variant="outline"
+          variant="ghost"
           shape="pill"
           className={paneActionClass}
           aria-label={t('minimize_activities')}

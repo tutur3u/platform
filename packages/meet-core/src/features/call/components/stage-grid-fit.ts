@@ -22,6 +22,7 @@ export function fitTileGrid({
   gap,
   aspect = 16 / 9,
   minWidth = 0,
+  stretch,
 }: {
   count: number;
   width: number;
@@ -29,6 +30,12 @@ export function fitTileGrid({
   gap: number;
   aspect?: number;
   minWidth?: number;
+  /**
+   * Aspect range tiles may stretch to so leftover stage space is shared by
+   * the tiles instead of piling up on two sides, which keeps the insets
+   * around the grid even. Without it tiles keep exactly `aspect`.
+   */
+  stretch?: { min: number; max: number };
 }): TileFit | null {
   const stageWidth = Math.floor(width);
   const stageHeight = Math.floor(height);
@@ -43,6 +50,24 @@ export function fitTileGrid({
     if (tile > best.tile) best = { columns, rows, tile };
   }
   if (best.tile >= minWidth) {
+    if (stretch) {
+      const cellWidth = (stageWidth - gap * (best.columns - 1)) / best.columns;
+      const cellHeight = (stageHeight - gap * (best.rows - 1)) / best.rows;
+      const tileWidth = Math.max(
+        1,
+        Math.floor(Math.min(cellWidth, cellHeight * stretch.max))
+      );
+      return {
+        columns: best.columns,
+        rows: best.rows,
+        tileWidth,
+        tileHeight: Math.max(
+          1,
+          Math.floor(Math.min(cellHeight, tileWidth / stretch.min))
+        ),
+        scroll: false,
+      };
+    }
     const tileWidth = Math.max(1, Math.floor(best.tile));
     return {
       columns: best.columns,

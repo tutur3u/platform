@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentProps } from 'react';
@@ -61,42 +61,36 @@ const lead = () =>
   screen.getByRole('group', { name: messages.meet.call.control_bar })
     .firstElementChild as HTMLElement;
 
-it('keeps people at the trailing end without the redesigned room', () => {
+it('puts people just left of chat at the trailing end, never by the clocks', () => {
   render(bar(null));
   const people = screen.getAllByRole('button', { name: PEOPLE });
   expect(people).toHaveLength(1);
   expect(lead().contains(people[0]!)).toBe(false);
-});
-
-it('puts people right of the clocks from lg up, trailing on phones', () => {
-  render(bar(null, { peopleAtStart: true }));
-  const [start, end] = screen.getAllByRole('button', { name: PEOPLE });
-  expect(lead().contains(start!)).toBe(true);
-  const clocks = within(lead()).getByText('42 min left');
+  const [chat] = screen.getAllByRole('button', { name: 'Chat' });
   expect(
-    clocks.compareDocumentPosition(start!) & Node.DOCUMENT_POSITION_FOLLOWING
+    people[0]!.compareDocumentPosition(chat!) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
-  // The trailing copy serves phones only.
-  expect(end!.parentElement?.className).toContain('lg:hidden');
+  // Both sit in the bar's trailing group, people first.
+  const trailing = lead().parentElement!.lastElementChild!;
+  expect(trailing.contains(people[0]!)).toBe(true);
+  expect(trailing.contains(chat!)).toBe(true);
 });
 
-it('returns focus to the visible people control when its panel closes', () => {
-  const { rerender } = render(bar('participants', { peopleAtStart: true }));
-  const [start, end] = screen.getAllByRole('button', { name: PEOPLE });
-  // jsdom lays nothing out; mark the leading copy as the rendered one.
-  vi.spyOn(start!, 'getClientRects').mockReturnValue(rendered);
+it('returns focus to the people control when its panel closes', () => {
+  const { rerender } = render(bar('participants'));
+  const [people] = screen.getAllByRole('button', { name: PEOPLE });
+  vi.spyOn(people!, 'getClientRects').mockReturnValue(rendered);
   (document.activeElement as HTMLElement | null)?.blur();
-  rerender(bar(null, { peopleAtStart: true }));
-  expect(document.activeElement).toBe(start);
-  expect(document.activeElement).not.toBe(end);
+  rerender(bar(null));
+  expect(document.activeElement).toBe(people);
 });
 
 it('leaves focus alone when it already moved elsewhere', () => {
-  const { rerender } = render(bar('participants', { peopleAtStart: true }));
-  const [start] = screen.getAllByRole('button', { name: PEOPLE });
-  vi.spyOn(start!, 'getClientRects').mockReturnValue(rendered);
+  const { rerender } = render(bar('participants'));
+  const [people] = screen.getAllByRole('button', { name: PEOPLE });
+  vi.spyOn(people!, 'getClientRects').mockReturnValue(rendered);
   const [chat] = screen.getAllByRole('button', { name: 'Chat' });
   chat!.focus();
-  rerender(bar('chat', { peopleAtStart: true }));
+  rerender(bar('chat'));
   expect(document.activeElement).toBe(chat);
 });

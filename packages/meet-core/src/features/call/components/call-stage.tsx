@@ -72,7 +72,6 @@ export function CallStage({
   focus,
   onFocus,
   onChat,
-  participantActivities,
 }: {
   room: MeetRoomController;
   /** The call's audio pipeline; the stage only shows its silence and retries. */
@@ -90,11 +89,6 @@ export function CallStage({
   focus: string | null;
   onFocus: (key: string | null) => void;
   onChat: () => void;
-  /** Compact activity indicator shown on each participant's tile. */
-  participantActivities?: Record<
-    string,
-    { title: string; following?: boolean }
-  >;
 }) {
   const t = useTranslations('meet.call');
   const stageT = useTranslations('meet.call.stage_layout');
@@ -321,7 +315,6 @@ export function CallStage({
       kind={tile.kind}
       isSpeaking={tile.microphone ? speaking.has(tile.microphone) : false}
       participant={tile.participant}
-      activityBadge={participantActivities?.[tile.participant.userId]}
       stream={tile.stream}
       isSelf={tile.participant.userId === room.state.selfUserId}
       presenceOnly={room.state.settings.transport === 'presence'}
@@ -367,6 +360,13 @@ export function CallStage({
           gap: compact ? 8 : 12,
           minWidth: compact ? 112 : 160,
           aspect: phone && !compact ? PHONE_TILE_ASPECT : undefined,
+          // Full-size tiles share the stage's slack so the insets around the
+          // grid match on every side; strip tiles keep their fixed aspect.
+          stretch: compact
+            ? undefined
+            : phone
+              ? { min: PHONE_TILE_ASPECT * 0.75, max: PHONE_TILE_ASPECT * 1.5 }
+              : { min: 4 / 3, max: 21 / 9 },
         })
       : null;
   const tileClass = (key: string) => {

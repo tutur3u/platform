@@ -5130,7 +5130,8 @@
         "guidance": "Dẫn dắt phòng",
         "mira": "Mira",
         "recording": "Ghi & chép lời",
-        "settings": "Cài đặt"
+        "settings": "Cài đặt",
+        "meeting": "Cuộc họp"
       },
       "room_admin_workspace_required": "Tính năng này dành cho quản trị viên phòng thuộc không gian làm việc của cuộc họp.",
       "room_tools": {
@@ -6546,7 +6547,11 @@
       "room_time_unlimited": "Không giới hạn thời gian",
       "room_time_left_hours": "Còn {hours} giờ {minutes} phút",
       "room_time_left_minutes": "Còn {minutes} phút",
-      "room_time_left_seconds": "Còn {seconds} giây"
+      "room_time_left_seconds": "Còn {seconds} giây",
+      "composer_actions": "Thêm vào tin nhắn",
+      "more_invite": "Mời người tham gia",
+      "more_fullscreen": "Toàn màn hình",
+      "more_exit_fullscreen": "Thoát toàn màn hình"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

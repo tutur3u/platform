@@ -84,10 +84,6 @@ it('preserves the original composer when Meet UX V2 is off', () => {
   const input = screen.getByRole('textbox', { name: call.chat });
   expect(input.parentElement?.classList.contains('@container')).toBe(true);
   expect(input.parentElement?.classList.contains('items-end')).toBe(true);
-  const mira = screen.getByRole('button', { name: call.ask_mira });
-  expect(mira.textContent).toBe(call.ask_mira);
-  for (const name of [call.attach_files, call.ask_mira, call.send]) {
-    const button = screen.getByRole('button', { name });
-    expect(button.classList.contains('self-end')).toBe(false);
-  }
+  const plus = screen.getByRole('button', { name: call.composer_actions });
+  expect(plus.textContent).toBe('');
 });

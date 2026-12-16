@@ -11,8 +11,10 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useId, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react';
+import { CallMoreMeetingTiles } from './call-more-meeting';
 import { useCallMoreMiraRows } from './call-more-mira';
 import {
   CallShortLinkMenuItem,
@@ -28,9 +30,14 @@ import {
 import { moveMenuFocus } from './menu-focus';
 
 /**
- * A labelled group of More rows. Groups after the first are separated by a
- * rule; an empty group renders nothing.
+ * The bento grid: tiles fill as many ~5.5rem columns as fit, so two tiles
+ * share a row evenly and a lone tile spans it. `wide` cells take two columns.
  */
+const bentoGridClass =
+  'grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-1.5';
+const wideTileClass = 'col-span-2';
+
+/** A labelled bento group of More tiles. */
 function MenuGroup({
   label,
   children,
@@ -44,12 +51,34 @@ function MenuGroup({
       role="group"
       aria-labelledby={id}
       data-menu-group=""
-      className="flex flex-col gap-0.5 [[data-menu-group]+&]:mt-1 [[data-menu-group]+&]:border-t [[data-menu-group]+&]:pt-1"
+      className="flex flex-col gap-1"
     >
       <ControlMenuLabel id={id}>{label}</ControlMenuLabel>
-      {children}
+      <div className={bentoGridClass}>{children}</div>
     </div>
   );
+}
+
+/**
+ * Arrow keys walk the tiles in reading order: Left and Right step like Up and
+ * Down, so the grid stays reachable from the keyboard alone.
+ */
+function moveTileFocus(event: KeyboardEvent<HTMLElement>) {
+  const key =
+    event.key === 'ArrowRight'
+      ? 'ArrowDown'
+      : event.key === 'ArrowLeft'
+        ? 'ArrowUp'
+        : event.key;
+  if (key === event.key) return moveMenuFocus(event);
+  if ((event.target as HTMLElement).closest('input, textarea, [role="slider"]'))
+    return;
+  moveMenuFocus({
+    key,
+    target: event.target,
+    currentTarget: event.currentTarget,
+    preventDefault: () => event.preventDefault(),
+  } as KeyboardEvent<HTMLElement>);
 }
 
 /**
@@ -133,32 +162,39 @@ export function CallMoreMenu({
       </Tooltip>
       <PopoverContent
         aria-label={t('more_actions')}
-        className="flex max-h-[min(36rem,75dvh)] w-76 max-w-[calc(100vw-1rem)] flex-col gap-0.5 overflow-y-auto p-1.5"
+        className="flex max-h-[min(36rem,75dvh)] w-80 max-w-[calc(100vw-1rem)] flex-col gap-3 overflow-y-auto rounded-3xl p-2.5"
         side="top"
         sideOffset={8}
-        onKeyDown={moveMenuFocus}
+        onKeyDown={moveTileFocus}
       >
-        <ControlMenuScope onClose={() => setOpen(false)}>
-          {phone.shareScreen && (
-            <div className="sm:hidden">{phone.shareScreen}</div>
-          )}
-          <div className="min-[360px]:hidden">{phone.chat}</div>
-          <div className="md:hidden">{phone.hand}</div>
+        <ControlMenuScope tiles onClose={() => setOpen(false)}>
+          {/* Bar controls this width hides, then live shortcuts, as tiles. */}
+          <div
+            // From `md` up only live shortcuts can land here.
+            className={cn(bentoGridClass, !liveMenu && 'md:hidden')}
+          >
+            {phone.shareScreen && (
+              <div className="contents sm:hidden">{phone.shareScreen}</div>
+            )}
+            <div className="contents min-[360px]:hidden">{phone.chat}</div>
+            <div className="contents md:hidden">{phone.hand}</div>
+            {liveMenu ? (
+              <div className="contents">{liveMenu}</div>
+            ) : (
+              liveActivity && (
+                <div className="contents sm:hidden">{liveActivity}</div>
+              )
+            )}
+            {toolsMenu && <div className="contents sm:hidden">{toolsMenu}</div>}
+          </div>
           {phone.reactions && (
-            <div className="min-w-0 px-1 sm:hidden">{phone.reactions}</div>
+            <div className="min-w-0 rounded-2xl border border-border/60 bg-muted/50 p-1.5 sm:hidden">
+              {phone.reactions}
+            </div>
           )}
-          {liveMenu ? (
-            <div className="flex flex-col gap-0.5">{liveMenu}</div>
-          ) : (
-            liveActivity && (
-              <div className="flex flex-col gap-0.5 sm:hidden">
-                {liveActivity}
-              </div>
-            )
-          )}
-          {toolsMenu && (
-            <div className="flex flex-col gap-0.5 sm:hidden">{toolsMenu}</div>
-          )}
+          <MenuGroup label={t('more_groups.meeting')}>
+            <CallMoreMeetingTiles />
+          </MenuGroup>
           {(recording || onOpenTranscript) && (
             <MenuGroup label={t('more_groups.recording')}>
               {recording && (
@@ -174,12 +210,14 @@ export function CallMoreMenu({
                 />
               )}
               {onOpenTranscript && (
-                <ControlButton
-                  icon={Captions}
-                  label={aiT('title')}
-                  opens="panel"
-                  onClick={onOpenTranscript}
-                />
+                <div className={recording ? wideTileClass : undefined}>
+                  <ControlButton
+                    icon={Captions}
+                    label={aiT('title')}
+                    opens="panel"
+                    onClick={onOpenTranscript}
+                  />
+                </div>
               )}
             </MenuGroup>
           )}
@@ -199,12 +237,14 @@ export function CallMoreMenu({
           {(onOpenSettings || presence) && (
             <MenuGroup label={t('more_groups.settings')}>
               {onOpenSettings && (
-                <ControlButton
-                  icon={Settings2}
-                  label={t('settings_title')}
-                  opens="dialog"
-                  onClick={onOpenSettings}
-                />
+                <div className={presence ? wideTileClass : undefined}>
+                  <ControlButton
+                    icon={Settings2}
+                    label={t('settings_title')}
+                    opens="dialog"
+                    onClick={onOpenSettings}
+                  />
+                </div>
               )}
               {presence && (
                 <ControlSwitchRow

@@ -97,7 +97,7 @@ it('lets a member copy a saved link from More and uses it in the QR', async () =
   renderCall({ links: [generated], canCreate: false, staff: true });
   fireEvent.click(await screen.findByRole('button', { name: shortCopy.title }));
   await screen.findByRole('dialog', { name: shareCopy.title });
-  await waitFor(() => expect(qrValue(136)).toBe(generated.url));
+  await waitFor(() => expect(qrValue(112)).toBe(generated.url));
   expect(screen.queryByLabelText(shortCopy.custom)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: shortCopy.copy }));
   await waitFor(() => {
@@ -144,17 +144,17 @@ it('hides creation when a workspace member has no link to copy', async () => {
     expect(screen.queryByRole('button', { name: shortCopy.title })).toBeNull();
   });
   expect(screen.queryByRole('button', { name: shortCopy.create })).toBeNull();
-  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
+  expect(qrValue(112)).toBe(buildJoinUrl(window.location.origin, meetingId));
 });
 
 it('creates only after an explicit action and updates the QR', async () => {
   renderCall();
   fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
   const button = await screen.findByRole('button', { name: shortCopy.create });
-  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
+  expect(qrValue(112)).toBe(buildJoinUrl(window.location.origin, meetingId));
   expect(api.create).not.toHaveBeenCalled();
   fireEvent.click(button);
-  await waitFor(() => expect(qrValue(136)).toBe(generated.url));
+  await waitFor(() => expect(qrValue(112)).toBe(generated.url));
   expect(api.create).toHaveBeenCalledExactlyOnceWith('workspace', meetingId, {
     kind: 'generated',
   });
@@ -164,7 +164,7 @@ it('keeps the standard join link and offers no create action to guests', () => {
   renderCall({ canReadWorkspace: false });
   expect(screen.queryByRole('button', { name: shortCopy.title })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
-  expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
+  expect(qrValue(112)).toBe(buildJoinUrl(window.location.origin, meetingId));
   expect(api.read).not.toHaveBeenCalled();
   expect(api.create).not.toHaveBeenCalled();
 });
@@ -172,9 +172,12 @@ it('keeps the standard join link and offers no create action to guests', () => {
 it('keeps a staff slug editable after validation and collision errors', async () => {
   renderCall({ links: [generated], staff: true });
   fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
-  const input = (await screen.findByLabelText(
-    shortCopy.custom
-  )) as HTMLInputElement;
+  // Custom slugs stay folded until the staff member asks for one.
+  expect(screen.queryByLabelText(shortCopy.custom)).toBeNull();
+  fireEvent.click(
+    await screen.findByRole('button', { name: shortCopy.custom })
+  );
+  const input = screen.getByLabelText(shortCopy.custom) as HTMLInputElement;
   const submit = screen.getByRole('button', { name: shortCopy.add_custom });
 
   fireEvent.change(input, { target: { value: 'admin' } });
@@ -189,7 +192,7 @@ it('keeps a staff slug editable after validation and collision errors', async ()
   fireEvent.click(submit);
   await screen.findByText(shortCopy.errors.taken);
   expect(input.value).toBe('team-sync');
-  expect(qrValue(136)).toBe(generated.url);
+  expect(qrValue(112)).toBe(generated.url);
 });
 
 it('lists the short link under Room guidance in More, opening a dialog', async () => {

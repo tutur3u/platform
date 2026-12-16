@@ -6,22 +6,16 @@ import { formatClassTimer } from '@tuturuuu/realtime/meet';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import {
   countdownState,
-  formatMeetingLimitDuration,
   nextRoomCountdownAnnouncement,
   type RoomCountdownAnnouncement,
   type RoomCountdownDisplayState,
   resolveRoomCountdownState,
-  shouldShowMeetingUpgradeHint,
 } from '../lib/room-countdown-policy';
-import { useMeetingTimeZone } from './meeting-local-time';
-import {
-  MeetingPlanPopoverDetails,
-  MeetingUpgradeHintBanner,
-} from './meeting-tier-badge';
+import { RoomTimeDetails, useRoomClock } from './room-time-details';
 
 export { countdownState };
 
@@ -29,9 +23,8 @@ export { countdownState };
  * In-meeting room duration control and plan disclosure.
  *
  * - Unlimited rooms (no server `expiresAt`) never show a countdown timer.
- * - While 60 minutes or more remain, the countdown readout is hidden and a
- *   quiet clock affordance stays in the same slot so the plan/tier and time
- *   details remain reachable on hover, focus, or tap.
+ * - While 60 minutes or more remain, nothing renders in the call bar; the
+ *   plan and time details live in the Meeting info dialog instead.
  * - Below 60 minutes, the compact Sorbet timer pill appears smoothly through
  *   normal, warning (<= 5 min), and critical (<= 1 min) states down to 00:00,
  *   announcing reveal, 5-minute, and 1-minute milestones politely.
@@ -52,33 +45,20 @@ export function RoomCountdown({
   compact?: boolean;
 }) {
   const t = useTranslations('meet.call');
-  const format = useFormatter();
-  const timeZone = useMeetingTimeZone();
   const deadline = expiresAt ? Date.parse(expiresAt) : Number.NaN;
   const hasDeadline = Number.isFinite(deadline);
 
-  const [clock, setClock] = useState<{ started: number; now: number }>(() => {
-    const now = Date.now();
-    return { started: now, now };
-  });
+  const clock = useRoomClock(deadline);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const previousStateRef = useRef<RoomCountdownDisplayState | null>(null);
   const announcedRef = useRef<Set<RoomCountdownAnnouncement>>(new Set());
 
+  // A new deadline restarts the milestone announcements.
   useEffect(() => {
     previousStateRef.current = null;
     announcedRef.current.clear();
     setLiveAnnouncement('');
-    if (!hasDeadline) return;
-    const started = Date.now();
-    setClock({ started, now: started });
-    const timer = setInterval(
-      () =>
-        setClock((current) => ({ started: current.started, now: Date.now() })),
-      1000
-    );
-    return () => clearInterval(timer);
-  }, [deadline, hasDeadline]);
+  }, [deadline]);
 
   const displayState = resolveRoomCountdownState(
     hasDeadline ? deadline : null,
@@ -106,122 +86,32 @@ export function RoomCountdown({
 
   if (!hasDeadline && !plan) return null;
 
-  const isVisible = displayState.kind === 'visible';
-  const urgency = isVisible ? displayState.urgency : 'normal';
-  const isWarning = isVisible && urgency === 'warning';
-  const isCritical = isVisible && urgency === 'critical';
-
-  const remainingMs =
-    displayState.kind === 'unlimited' ? null : displayState.remainingMs;
-  const remainingSeconds =
-    displayState.kind === 'unlimited' ? null : displayState.remainingSeconds;
-  const fraction = displayState.kind === 'visible' ? displayState.fraction : 1;
-
-  const minutes =
-    remainingSeconds === null ? 0 : Math.ceil(remainingSeconds / 60);
-  const remainingSummary =
-    remainingSeconds === null
-      ? t('room_time_unlimited')
-      : remainingSeconds >= 3600
-        ? t('room_time_left_hours', {
-            hours: Math.floor(minutes / 60),
-            minutes: minutes % 60,
-          })
-        : remainingSeconds > 0 && remainingSeconds < 60
-          ? t('room_time_left_seconds', { seconds: remainingSeconds })
-          : remainingSeconds > 0
-            ? t('room_time_left_minutes', { minutes })
-            : t('room_time_expired');
-
-  const compactTime =
-    remainingMs === null ? null : formatClassTimer(remainingMs);
-
-  const deadlineLabel = hasDeadline
-    ? t('room_deadline', {
-        time: timeZone
-          ? format.dateTime(new Date(deadline), {
-              timeZone,
-              month: 'short',
-              day: 'numeric',
-              hour: 'numeric',
-              minute: '2-digit',
-              timeZoneName: 'short',
-            })
-          : '—',
-      })
-    : null;
-
-  const limitParts = hasDeadline
-    ? formatMeetingLimitDuration(maxRoomDurationSeconds)
-    : null;
-  const limitText = !hasDeadline
-    ? t('room_time_limit_unlimited')
-    : limitParts
-      ? limitParts.unit === 'days'
-        ? t('room_time_limit_days', { days: limitParts.value })
-        : limitParts.unit === 'hours'
-          ? t('room_time_limit_hours', { hours: limitParts.value })
-          : t('room_time_limit_minutes', { minutes: limitParts.value })
-      : null;
-
-  const showUpgradeHint = shouldShowMeetingUpgradeHint(plan?.tier);
-
   const details = (
-    <div className="space-y-2.5 text-sm" data-slot="room-countdown-details">
-      {plan && (
-        <MeetingPlanPopoverDetails
-          features={{
-            transcription: plan.features.liveTranscription,
-            mira: plan.features.mira,
-            assessments: plan.features.liveAssessments,
-          }}
-          showUpgradeHint={false}
-          tier={plan.tier}
-          workspaceName={plan.workspaceName}
-        />
-      )}
-      {plan && <div aria-hidden="true" className="h-px bg-border/70" />}
-      <div className="space-y-1.5 rounded-lg bg-muted/50 px-3 py-2">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-muted-foreground text-xs">
-            {t('room_time_remaining_label')}
-          </span>
-          <span
-            className={cn(
-              'font-medium text-xs tabular-nums',
-              isCritical
-                ? 'text-destructive'
-                : isWarning
-                  ? 'text-warning'
-                  : 'text-foreground'
-            )}
-          >
-            {remainingSummary}
-          </span>
-        </div>
-        {limitText && (
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-muted-foreground text-xs">
-              {t('room_time_limit_label')}
-            </span>
-            <span className="font-medium text-foreground text-xs tabular-nums">
-              {limitText}
-            </span>
-          </div>
-        )}
-        {deadlineLabel && (
-          <p className="pt-0.5 text-muted-foreground text-xs">
-            {deadlineLabel}
-          </p>
-        )}
-      </div>
-      {showUpgradeHint && <MeetingUpgradeHintBanner />}
-    </div>
+    <RoomTimeDetails
+      deadline={deadline}
+      displayState={displayState}
+      maxRoomDurationSeconds={maxRoomDurationSeconds}
+      plan={plan}
+    />
   );
 
-  const buttonLabel = isVisible
-    ? t('room_time_action')
-    : t('room_time_info_action');
+  const live = (
+    <span
+      aria-atomic="true"
+      aria-live="polite"
+      className="sr-only"
+      data-slot="room-countdown-live"
+    >
+      {liveAnnouncement}
+    </span>
+  );
+
+  // An hour or more left: the time lives in Meeting info, not the bar.
+  if (displayState.kind !== 'visible') return live;
+  const { urgency, fraction } = displayState;
+  const isWarning = urgency === 'warning';
+  const isCritical = urgency === 'critical';
+  const compactTime = formatClassTimer(displayState.remainingMs);
 
   return (
     <>
@@ -230,16 +120,12 @@ export function RoomCountdown({
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <button
-                aria-label={buttonLabel}
+                aria-label={t('room_time_action')}
                 className={cn(
                   'inline-flex h-full shrink-0 items-center justify-center rounded-full font-medium tabular-nums transition-colors duration-150 active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
-                  isVisible
-                    ? compact
-                      ? 'gap-1.5 px-2.5 text-xs sm:text-sm'
-                      : 'gap-2 px-3 text-sm'
-                    : compact
-                      ? 'size-9'
-                      : 'aspect-square h-full',
+                  compact
+                    ? 'gap-1.5 px-2.5 text-xs sm:text-sm'
+                    : 'gap-2 px-3 text-sm',
                   isCritical
                     ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/25 ring-inset hover:bg-destructive/15 data-[state=open]:bg-destructive/15'
                     : isWarning
@@ -248,7 +134,7 @@ export function RoomCountdown({
                 )}
                 data-slot="room-countdown"
                 data-timer-state={displayState.kind}
-                data-timer-visible={isVisible ? 'true' : 'false'}
+                data-timer-visible="true"
                 data-urgency={urgency}
                 type="button"
               >
@@ -256,14 +142,10 @@ export function RoomCountdown({
                   aria-hidden="true"
                   className={cn(
                     'relative grid shrink-0 place-items-center',
-                    isVisible
-                      ? compact
-                        ? 'size-5 pointer-coarse:size-6'
-                        : 'size-6'
-                      : 'size-4'
+                    compact ? 'size-5 pointer-coarse:size-6' : 'size-6'
                   )}
                 >
-                  {isVisible && (
+                  {
                     <svg
                       aria-hidden="true"
                       className="absolute inset-0 size-full -rotate-90 transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none"
@@ -291,19 +173,15 @@ export function RoomCountdown({
                         strokeWidth="2"
                       />
                     </svg>
-                  )}
+                  }
                   <Clock3
                     aria-hidden="true"
                     className={cn(
-                      isVisible
-                        ? compact
-                          ? 'size-2.5 pointer-coarse:size-3'
-                          : 'size-3'
-                        : 'size-4'
+                      compact ? 'size-2.5 pointer-coarse:size-3' : 'size-3'
                     )}
                   />
                 </span>
-                {isVisible && compactTime !== null && (
+                {
                   <span
                     aria-hidden="true"
                     className="tracking-tight tabular-nums transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none"
@@ -311,7 +189,7 @@ export function RoomCountdown({
                   >
                     {compactTime}
                   </span>
-                )}
+                }
               </button>
             </PopoverTrigger>
           </TooltipTrigger>
@@ -323,14 +201,7 @@ export function RoomCountdown({
           {details}
         </PopoverContent>
       </Popover>
-      <span
-        aria-atomic="true"
-        aria-live="polite"
-        className="sr-only"
-        data-slot="room-countdown-live"
-      >
-        {liveAnnouncement}
-      </span>
+      {live}
     </>
   );
 }

@@ -13,7 +13,6 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
-import { ParticipantActivityChip } from '../components/participant-activity-chip';
 import { ActivityDockPresence, ActivityPresenceRow } from './activity-presence';
 import { PRESENCE_TOOLTIP_DELAY_MS } from './presence-avatar';
 import { usePresence } from './use-activity-presence';
@@ -98,21 +97,6 @@ describe('PresenceAvatar', () => {
     expect(
       document.querySelectorAll('[data-presence-avatar][aria-hidden="true"]')
     ).toHaveLength(3);
-  });
-
-  it('names the participant on the tile activity chip', () => {
-    render(
-      <ParticipantActivityChip
-        badge={{ title: 'Live document', following: true }}
-        person={{ displayName: 'Lan', guest: true }}
-      />,
-      { wrapper: wrap() }
-    );
-    const chip = screen.getByRole('button', {
-      name: 'Lan (following) · Guest · Live document',
-    });
-    act(() => chip.focus());
-    expect(tooltip()?.textContent).toContain('Lan (following)');
   });
 
   it('skips leading symbols such as "[QA]" when picking the avatar initial', () => {

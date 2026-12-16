@@ -218,7 +218,7 @@ it('keeps the tier badge out of the dock chrome and surfaces it only inside the 
   expect(dialog.textContent).toContain('1 day');
 });
 
-it('hides the room countdown at >= 1h while keeping the subtle clock affordance', () => {
+it('shows nothing in the bar while an hour or more is left', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
   const state: CallState = {
@@ -235,9 +235,8 @@ it('hides the room countdown at >= 1h while keeping the subtle clock affordance'
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
-  const trigger = container.querySelector('[data-slot="room-countdown"]');
-  expect(trigger?.getAttribute('data-timer-visible')).toBe('false');
-  expect(trigger?.textContent).toBe('');
+  // Meeting info carries the time and plan until under an hour is left.
+  expect(container.querySelector('[data-slot="room-countdown"]')).toBeNull();
   expect(container.querySelector('[data-slot="timers-divider"]')).toBeNull();
   expect(
     container.querySelector('[data-slot="meeting-tier-badge"]')

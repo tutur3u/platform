@@ -35,7 +35,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   isStoredDefaultMeetingName,
   MEETING_NAME_MAX_LENGTH,
@@ -44,6 +44,7 @@ import { buildJoinUrl, encodeRoomCode } from '../lib/room-code';
 import { usePhoneViewport } from '../phone/use-phone-chrome';
 import { useCallShortLinks } from './call-short-link-context';
 import { MeetingActionHint } from './meeting-action-hint';
+import { useMeetingInfoRequest } from './meeting-info-request';
 import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 type TitleEditState = { kind: 'viewing' } | { kind: 'editing'; draft: string };
@@ -72,6 +73,7 @@ export function MeetingInfoButton({
   onRenamed,
   solo = false,
   presenceOnly = false,
+  roomTime,
 }: {
   meetingId: string;
   title: string;
@@ -80,6 +82,8 @@ export function MeetingInfoButton({
   onRenamed: (title: string) => void;
   solo?: boolean;
   presenceOnly?: boolean;
+  /** The room's time left, limit and plan while the bar hides the clock. */
+  roomTime?: ReactNode;
 }) {
   const t = useTranslations('meet.call');
   const phone = usePhoneViewport();
@@ -87,6 +91,7 @@ export function MeetingInfoButton({
   const shortLinks = useCallShortLinks();
 
   const [open, setOpen] = useState(false);
+  useMeetingInfoRequest(() => setOpen(true));
   const [editState, setEditState] = useState<TitleEditState>({
     kind: 'viewing',
   });
@@ -166,8 +171,8 @@ export function MeetingInfoButton({
   })();
 
   const body = (
-    <div className="space-y-4">
-      <div className="space-y-2">
+    <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
           {editState.kind === 'editing' ? (
             <Label htmlFor={inputId}>{t('meeting_title')}</Label>
@@ -292,13 +297,15 @@ export function MeetingInfoButton({
         </div>
       )}
 
+      {roomTime}
+
       {(joinUrl || roomCode) && (
         <>
           <Separator />
 
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-2">
             {joinUrl && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2">
+              <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/30 py-1.5 pr-1.5 pl-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-muted-foreground text-xs">
                     {t('share.link')}
@@ -307,7 +314,7 @@ export function MeetingInfoButton({
                 </div>
                 <Button
                   aria-label={t('share.copy_link')}
-                  className="shrink-0"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
                   onClick={() =>
                     void copyText(
                       joinUrl,
@@ -316,18 +323,17 @@ export function MeetingInfoButton({
                     )
                   }
                   shape="pill"
-                  size="sm"
+                  size="icon"
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                 >
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  {t('share.copy_link')}
+                  <Copy aria-hidden="true" className="size-4" />
                 </Button>
               </div>
             )}
 
             {roomCode && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2">
+              <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/30 py-1.5 pr-1.5 pl-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium text-muted-foreground text-xs">
                     {t('meeting_code')}
@@ -338,7 +344,7 @@ export function MeetingInfoButton({
                 </div>
                 <Button
                   aria-label={t('share.copy_code')}
-                  className="shrink-0"
+                  className="shrink-0 text-muted-foreground hover:text-foreground"
                   onClick={() =>
                     void copyText(
                       roomCode,
@@ -347,12 +353,11 @@ export function MeetingInfoButton({
                     )
                   }
                   shape="pill"
-                  size="sm"
+                  size="icon"
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                 >
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  {t('share.copy_code')}
+                  <Copy aria-hidden="true" className="size-4" />
                 </Button>
               </div>
             )}
@@ -405,7 +410,7 @@ export function MeetingInfoButton({
         <DialogTrigger asChild>{triggerButton}</DialogTrigger>
       </MeetingActionHint>
       <LocalizedDialogContent
-        className="sm:max-w-md"
+        className="min-w-0 sm:max-w-md [&>*]:min-w-0"
         onEscapeKeyDown={(event) => {
           if (editState.kind === 'editing') {
             event.preventDefault();

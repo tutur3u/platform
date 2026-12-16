@@ -142,6 +142,7 @@ function LegacyRoomMiraNotice({
     if (!session && !privateList) return null;
     return (
       <RoomMiraChip
+        label={tl('title')}
         state="off"
         title={tl('title')}
         description={privateNote}
@@ -159,6 +160,7 @@ function LegacyRoomMiraNotice({
   if (!data.acceptance)
     return (
       <RoomMiraChip
+        label={tl('title')}
         state="host"
         title={t('host_turn_on')}
         description={privateNote}
@@ -184,6 +186,7 @@ function LegacyRoomMiraNotice({
   const label = t('indicator_on', { name: data.acceptance.acceptorName });
   return (
     <RoomMiraChip
+      label={tl('title')}
       state={state}
       title={label}
       description={[

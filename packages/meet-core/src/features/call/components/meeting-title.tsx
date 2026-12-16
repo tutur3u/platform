@@ -1,6 +1,6 @@
 'use client';
 import { useMutation } from '@tanstack/react-query';
-import { Check, Circle, Leaf, Loader2, Pencil, X } from '@tuturuuu/icons';
+import { Check, Circle, Loader2, Pencil, X } from '@tuturuuu/icons';
 import { renameMeetCall } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
@@ -20,7 +20,6 @@ import {
   MEETING_NAME_MAX_LENGTH,
 } from '../lib/meeting-display-name';
 import { MeetingActionHint } from './meeting-action-hint';
-import { topBarIconClass, topBarIndicatorClass } from './top-bar-button';
 
 export function MeetingTitle({
   meetingId,
@@ -149,29 +148,14 @@ export function MeetingTitle({
   );
 }
 
-/** Quiet status chips beside the info button: solo mode and live recording. */
-export function MeetingStatus({
-  solo,
-  recording,
-}: {
-  solo: boolean;
-  recording: boolean;
-}) {
+/**
+ * The live recording chip beside the info button. Solo mode is listed in the
+ * Meeting info dialog instead of the bar.
+ */
+export function MeetingStatus({ recording }: { recording: boolean }) {
   const t = useTranslations('meet.call');
   return (
     <>
-      {solo && (
-        <MeetingActionHint label={t('solo_mode')}>
-          <output
-            aria-label={t('solo_mode')}
-            className={`${topBarIndicatorClass} max-[379px]:hidden`}
-            data-slot="solo-status-indicator"
-            tabIndex={0}
-          >
-            <Leaf aria-hidden="true" className={topBarIconClass} />
-          </output>
-        </MeetingActionHint>
-      )}
       {recording && (
         <output
           aria-live="polite"

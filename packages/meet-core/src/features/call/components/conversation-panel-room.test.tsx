@@ -163,39 +163,65 @@ it('keeps the host /summary command working in the Meeting Room tab', async () =
   expect(f.ask).toHaveBeenCalledOnce();
 });
 
-it('puts Summary, Decisions and Action items behind one Ask Mira button', () => {
+it('puts attach and the Mira questions behind one Plus button', () => {
   show();
   const composer = screen.getByRole('textbox', { name: call.chat });
-  for (const name of ['Summary', 'Decisions', 'Action items'])
+  for (const name of [
+    call.attach_files,
+    'Summary',
+    'Decisions',
+    'Action items',
+  ])
     expect(screen.queryByRole('button', { name })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: call.ask_mira }));
+  fireEvent.click(screen.getByRole('button', { name: call.composer_actions }));
   expect(
-    ['Summary', 'Decisions', 'Action items'].map(
+    [call.attach_files, 'Summary', 'Decisions', 'Action items'].map(
       (name) => screen.getByRole('button', { name }).textContent
     )
-  ).toEqual(['Summary', 'Decisions', 'Action items']);
+  ).toEqual([call.attach_files, 'Summary', 'Decisions', 'Action items']);
+  expect(screen.getByRole('group', { name: call.ask_mira })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Decisions' }));
   expect((composer as HTMLTextAreaElement).value).toBe(
     `@mira ${call.decisions_prompt}`
   );
+  expect(document.activeElement).toBe(composer);
   expect(screen.queryByRole('button', { name: 'Decisions' })).toBeNull();
 });
 
-it('keeps the composer to attach, Ask Mira, the input and send', () => {
+it('keeps the Mira questions for an empty composer and attach always on', () => {
+  show();
+  const composer = screen.getByRole('textbox', { name: call.chat });
+  fireEvent.change(composer, { target: { value: 'draft' } });
+  fireEvent.click(screen.getByRole('button', { name: call.composer_actions }));
+  expect(
+    (screen.getByRole('button', { name: 'Summary' }) as HTMLButtonElement)
+      .disabled
+  ).toBe(true);
+  expect(
+    (
+      screen.getByRole('button', {
+        name: call.attach_files,
+      }) as HTMLButtonElement
+    ).disabled
+  ).toBe(false);
+});
+
+it('keeps the composer to Plus, the input and send', () => {
   show();
   const form = screen.getByRole('textbox', { name: call.chat }).closest('form');
   expect(
     within(form as HTMLElement)
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label'))
-  ).toEqual([call.attach_files, call.ask_mira, call.send]);
+  ).toEqual([call.composer_actions, call.send]);
   expect(screen.queryByText('18+')).toBeNull();
 });
 
-it('ships the Ask Mira labels in Vietnamese', () => {
+it('ships the composer labels in Vietnamese', () => {
   const en = messages.meet.call;
   const vn = vi_messages.meet.call;
   for (const key of [
+    'composer_actions',
     'ask_mira',
     'ask_summarize',
     'ask_decisions',
@@ -206,30 +232,62 @@ it('ships the Ask Mira labels in Vietnamese', () => {
   }
 });
 
-it('keeps the three chat buttons square and Mira icon-only with a tooltip', async () => {
+it('grows the composer up to five lines, then scrolls', () => {
   show(true);
   const composer = screen.getByRole('textbox', { name: call.chat });
-  const attach = screen.getByRole('button', { name: call.attach_files });
-  const mira = screen.getByRole('button', { name: call.ask_mira });
+  expect(composer.classList.contains('max-h-[calc(5lh+0.875rem)]')).toBe(true);
+  expect(composer.classList.contains('overflow-y-auto')).toBe(true);
+  expect(composer.classList.contains('field-sizing-content')).toBe(true);
+});
+
+it('keeps focus in the composer after sending with Enter', async () => {
+  const onSendChat = show(true);
+  const composer = screen.getByRole('textbox', {
+    name: call.chat,
+  }) as HTMLTextAreaElement;
+  composer.focus();
+  fireEvent.change(composer, { target: { value: 'hello' } });
+  fireEvent.keyDown(composer, { key: 'Enter' });
+  expect(document.activeElement).toBe(composer);
+  await waitFor(() => expect(onSendChat).toHaveBeenCalledWith('hello', []));
+  await waitFor(() => expect(composer.value).toBe(''));
+  await waitFor(() => expect(composer.readOnly).toBe(false));
+  expect(composer.disabled).toBe(false);
+  expect(document.activeElement).toBe(composer);
+});
+
+it('keeps Shift+Enter for a new line', () => {
+  const onSendChat = show(true);
+  const composer = screen.getByRole('textbox', { name: call.chat });
+  fireEvent.change(composer, { target: { value: 'hello' } });
+  fireEvent.keyDown(composer, { key: 'Enter', shiftKey: true });
+  expect(onSendChat).not.toHaveBeenCalled();
+});
+
+it('keeps the Plus and send buttons square, Plus icon-only with a tooltip', async () => {
+  show(true);
+  const composer = screen.getByRole('textbox', { name: call.chat });
+  const plus = screen.getByRole('button', { name: call.composer_actions });
   const send = screen.getByRole('button', { name: call.send });
 
-  expect(mira.textContent).toBe('');
-  expect(mira.getAttribute('aria-label')).toBe(call.ask_mira);
+  expect(plus.textContent).toBe('');
   expect(composer.getAttribute('placeholder')).toBe(call.chat_placeholder);
   expect(composer.classList.contains('min-h-9')).toBe(true);
   expect(composer.parentElement?.classList.contains('items-center')).toBe(true);
-  for (const button of [attach, mira, send]) {
+  for (const button of [plus, send]) {
     expect(button.classList.contains('size-9')).toBe(true);
     expect(button.classList.contains('self-end')).toBe(true);
   }
 
-  fireEvent.focus(mira);
-  expect((await screen.findByRole('tooltip')).textContent).toBe(call.ask_mira);
+  fireEvent.focus(plus);
+  expect((await screen.findByRole('tooltip')).textContent).toBe(
+    call.composer_actions
+  );
 });
 
 it('grows the composer buttons and the tabs to 44px on touch screens', () => {
   show(true);
-  for (const name of [call.attach_files, call.ask_mira, call.send]) {
+  for (const name of [call.composer_actions, call.send]) {
     expect(
       screen
         .getByRole('button', { name })

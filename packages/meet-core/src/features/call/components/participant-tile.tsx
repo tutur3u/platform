@@ -17,7 +17,6 @@ import { useTileTouchActions } from '../phone/use-tile-touch-actions';
 import { useScenarioRoom } from '../scenario-room/scenario-room-context';
 import { LiveAvatar } from './live-avatar';
 import { useStreamReadiness } from './media-receiving-status';
-import { ParticipantActivityChip } from './participant-activity-chip';
 import { ParticipantTileActions } from './participant-tile-actions';
 import { ParticipantTileBar } from './participant-tile-bar';
 
@@ -44,7 +43,6 @@ function ParticipantTileImpl({
   focused,
   focusKey,
   onRenderedHeight,
-  activityBadge,
 }: {
   className?: string;
   miraActive?: boolean;
@@ -78,8 +76,6 @@ function ParticipantTileImpl({
   focused?: boolean;
   /** Receives this camera tile's device-pixel height for layer selection. */
   onRenderedHeight?: (userId: string, devicePx: number | null) => void;
-  /** Compact indicator of the activity this participant is currently in. */
-  activityBadge?: { title: string; following?: boolean };
 }) {
   const t = useTranslations('meet.call');
   const { scenarioActive } = useScenarioRoom();
@@ -228,12 +224,6 @@ function ParticipantTileImpl({
           isSelf && kind === 'camera' && '-scale-x-100'
         )}
       />
-      {!floating && kind === 'camera' && activityBadge && (
-        <ParticipantActivityChip
-          badge={activityBadge}
-          person={{ displayName, guest: participant.guest }}
-        />
-      )}
       {!showVideo && (
         <div
           className={cn(
@@ -382,7 +372,5 @@ export const ParticipantTile = memo(
     a.focusKey === b.focusKey &&
     a.onFocus === b.onFocus &&
     a.onFocusView === b.onFocusView &&
-    a.onMute === b.onMute &&
-    a.activityBadge?.title === b.activityBadge?.title &&
-    a.activityBadge?.following === b.activityBadge?.following
+    a.onMute === b.onMute
 );

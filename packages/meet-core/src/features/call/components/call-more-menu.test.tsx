@@ -364,7 +364,7 @@ it('opens Transcript and notes as a panel row, not a switch, for readers', () =>
   expect(menu().queryByText(ai)).toBeNull();
 });
 
-it('groups More into recording, room guidance, layout, and settings', () => {
+it('groups More into meeting, recording, room guidance, layout, and settings', () => {
   renderDock({ openTranscript: vi.fn() });
   openMore();
   const groups = menu()
@@ -372,6 +372,7 @@ it('groups More into recording, room guidance, layout, and settings', () => {
     .map((group) => group.getAttribute('aria-labelledby'))
     .map((id) => document.getElementById(id ?? '')?.textContent);
   expect(groups).toEqual([
+    call.more_groups.meeting,
     call.more_groups.recording,
     call.more_groups.guidance,
     call.more_groups.appearance,
@@ -385,6 +386,15 @@ it('groups More into recording, room guidance, layout, and settings', () => {
       .getAllByRole('button')
       .map((row) => row.getAttribute('aria-label'))
   ).toEqual([call.start_recording, messages.meet.ai.title]);
+  // The meeting itself: its info opens from More too.
+  const meeting = within(
+    menu().getByRole('group', { name: call.more_groups.meeting })
+  );
+  expect(
+    meeting
+      .getByRole('button', { name: call.meeting_info.button })
+      .getAttribute('aria-haspopup')
+  ).toBe('dialog');
   const settings = within(
     menu().getByRole('group', { name: call.more_groups.settings })
   );

@@ -114,7 +114,6 @@ export function ControlBar({
   presenceOnly = false,
   onPresenceChange,
   onOpenSettings,
-  peopleAtStart = false,
 }: {
   activePanel: CallPanel;
   /** Legacy tools hub trigger, used when no `activities` control is given. */
@@ -164,11 +163,6 @@ export function ControlBar({
   viewer?: boolean;
   presenceOnly?: boolean;
   onPresenceChange?: (enabled: boolean) => void;
-  /**
-   * From `lg` up, the people count sits right of the clocks at the leading
-   * edge instead of the trailing end. Phones keep it at the trailing end.
-   */
-  peopleAtStart?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const labels = useLargeRoomLabels();
@@ -182,13 +176,12 @@ export function ControlBar({
   const exemptNote = (kind: 'audio' | 'video' | 'screen') =>
     exempt?.[kind] && !locked?.[kind] ? labels('media_lock_exempt') : undefined;
   const hub = activities ?? tools;
-  const peopleStart = useRef<HTMLButtonElement>(null);
-  const peopleEnd = useRef<HTMLButtonElement>(null);
   const peopleOpen = activePanel === 'participants';
-  usePanelFocusReturn(peopleOpen, peopleAtStart, peopleStart, peopleEnd);
-  const people = (ref: Ref<HTMLButtonElement>) => (
+  const peopleButton = useRef<HTMLButtonElement>(null);
+  usePanelFocusReturn(peopleOpen, true, peopleButton, peopleButton);
+  const people = (
     <PeopleControl
-      buttonRef={ref}
+      buttonRef={peopleButton}
       active={peopleOpen}
       count={participantCount}
       waiting={waitingCount}
@@ -244,9 +237,6 @@ export function ControlBar({
     >
       <div className="hidden min-w-0 flex-1 items-center gap-3 text-muted-foreground text-sm lg:flex">
         {leading}
-        {peopleAtStart && (
-          <div className="text-foreground">{people(peopleStart)}</div>
-        )}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {!presenceOnly && (
@@ -342,13 +332,9 @@ export function ControlBar({
         />
       </div>
       <div className="flex shrink-0 flex-1 items-center justify-end gap-1 sm:gap-2">
+        {people}
         {/* The narrowest phones reach chat through More, so nothing overlaps. */}
         <div className="hidden min-[360px]:block">{chat}</div>
-        {peopleAtStart ? (
-          <div className="lg:hidden">{people(peopleEnd)}</div>
-        ) : (
-          people(peopleEnd)
-        )}
       </div>
     </div>
   );

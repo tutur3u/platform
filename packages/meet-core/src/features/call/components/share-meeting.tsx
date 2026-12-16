@@ -14,9 +14,10 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
-import { type ComponentType, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { buildJoinUrl, encodeRoomCode } from '../lib/room-code';
 import { useCallShortLinks } from './call-short-link-context';
 import { CallShortLinkFields } from './call-short-link-fields';
@@ -61,7 +62,7 @@ function CopyField({
   const id = useId();
   return (
     <div className="grid min-w-0 gap-1.5">
-      <Label className="font-medium text-sm" htmlFor={id}>
+      <Label className="text-muted-foreground text-xs" htmlFor={id}>
         {label}
       </Label>
       <div className="flex min-w-0 gap-2">
@@ -70,49 +71,24 @@ function CopyField({
           readOnly
           value={value}
           placeholder={label}
-          className={mono ? 'font-mono tracking-wider' : undefined}
+          className={cn('min-w-0', mono && 'font-mono tracking-wider')}
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button
           type="button"
           variant={action.primary ? 'default' : 'outline'}
+          size={action.primary ? 'default' : 'icon'}
           className="shrink-0"
           aria-label={action.label}
           onClick={onCopy}
         >
           <Copy className="size-4" />
           {action.primary && (
-            <span className="hidden sm:inline">{action.label}</span>
+            <span className="max-sm:sr-only">{action.label}</span>
           )}
         </Button>
       </div>
     </div>
-  );
-}
-
-function ShareAction({
-  icon: Icon,
-  label,
-  hint,
-  onClick,
-}: {
-  icon: ComponentType<{ className?: string }>;
-  label: string;
-  hint: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="flex min-h-11 items-start gap-3 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
-      onClick={onClick}
-    >
-      <Icon className="mt-0.5 size-5 shrink-0" />
-      <span className="grid min-w-0 gap-0.5">
-        <span className="font-medium text-sm">{label}</span>
-        <span className="text-muted-foreground text-xs">{hint}</span>
-      </span>
-    </button>
   );
 }
 
@@ -131,9 +107,9 @@ function ShareMeetingBody({
   const joinUrl = shortLinks?.current?.url ?? url;
   const code = encodeRoomCode(meetingId);
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="grid min-w-0 content-start gap-4">
+    <div className="grid min-w-0 gap-4">
+      <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div className="grid min-w-0 content-start gap-3">
           <CopyField
             label={t('share.link')}
             value={url}
@@ -154,11 +130,11 @@ function ShareMeetingBody({
         </div>
         {/* Scanners read dark modules on a light ground most reliably, so the
             code keeps black on white in both themes. */}
-        <figure className="mx-auto grid justify-items-center gap-1.5 sm:mx-0">
-          <div className="rounded-xl bg-white p-2 text-black">
+        <figure className="mx-auto grid justify-items-center gap-1 sm:mx-0">
+          <div className="rounded-lg bg-white p-1.5 text-black">
             <QRCodeSVG
               value={joinUrl}
-              size={136}
+              size={112}
               level="M"
               marginSize={1}
               title={t('share.qr')}
@@ -170,11 +146,11 @@ function ShareMeetingBody({
         </figure>
       </div>
       {shortLinks && <CallShortLinkFields shortLinks={shortLinks} />}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <ShareAction
-          icon={ClipboardCopy}
-          label={t('share.copy_invite')}
-          hint={t('copy_invite_hint')}
+      <div className="flex min-w-0 flex-wrap gap-2 border-t pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          className="min-w-0 flex-1"
           onClick={() =>
             void copy(
               `${meetingName}\n${joinUrl}\n${t('meeting_code')}: ${code}`,
@@ -182,17 +158,23 @@ function ShareMeetingBody({
               t('connection_copy_failed')
             )
           }
-        />
+        >
+          <ClipboardCopy aria-hidden className="size-4" />
+          <span className="truncate">{t('share.copy_invite')}</span>
+        </Button>
         {onMail && (
-          <ShareAction
-            icon={Mail}
-            label={t('share.email')}
-            hint={t('share.email_hint')}
+          <Button
+            type="button"
+            variant="outline"
+            className="min-w-0 flex-1"
             onClick={onMail}
-          />
+          >
+            <Mail aria-hidden className="size-4" />
+            <span className="truncate">{t('share.email')}</span>
+          </Button>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -232,10 +214,12 @@ export function ShareMeetingButton({
             </button>
           </DialogTrigger>
         </MeetingActionHint>
-        <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+        <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>{t('share.title')}</DialogTitle>
-            <DialogDescription>{meetingName}</DialogDescription>
+            <DialogDescription className="sr-only">
+              {meetingName}
+            </DialogDescription>
           </DialogHeader>
           {open && (
             <ShareMeetingBody

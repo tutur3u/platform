@@ -120,7 +120,7 @@ export function RoomMiraPopover({
   if (!active && !data?.canAccept && !session) return null;
   const label = active
     ? t('status_by', { name: active.acceptorName })
-    : t('status_off');
+    : undefined;
   const personalStatus = data?.pausing
     ? 'pausing'
     : busy
@@ -139,6 +139,7 @@ export function RoomMiraPopover({
               : 'off'
         }
         title={live('title')}
+        label={live('title')}
         description={active ? `${label}. ${t('room_notice')}` : undefined}
         open={open}
         onOpenChange={setOpen}

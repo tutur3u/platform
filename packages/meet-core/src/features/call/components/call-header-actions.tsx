@@ -20,7 +20,8 @@ type Slot = { label?: string; node: ReactNode };
 
 /**
  * The call header's controls. Wide screens, and phones without the redesigned
- * flow, get them in the original order. On a phone with the redesigned flow the
+ * flow, get them in the original order, except settings, which open from the
+ * call bar's More menu whenever the call links its settings dialog. On a phone with the redesigned flow the
  * top bar keeps the timers, the Mira control and Share, and everything else
  * moves into one More menu, so the header stays a single row.
  */
@@ -54,7 +55,13 @@ export function CallHeaderActions({
         {notice}
         {mira}
         {audio}
-        {settings}
+        {/* Settings open from the bar's More menu; the dialog stays mounted
+            here so links elsewhere in the call can still open it. */}
+        {settingsLinked ? (
+          <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
+        ) : (
+          settings
+        )}
         {clock}
         {share}
       </>

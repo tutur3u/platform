@@ -5,13 +5,15 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
+import { MiraAvatar } from './mira-profile';
 
 /**
- * The Mira popover's first row: whether room Mira is on and who turned it
- * on, and this person's own state as a badge, both announced as they change.
- * For the host, the row also holds the switch that turns room Mira on
- * (through its confirmation) or off, described by the reminder that each
- * person still turns Mira on for themselves.
+ * The Mira popover's header: the Mira mark, "Mira in this room", one status
+ * line (who turned it on, while it is on) and this person's own state as a badge,
+ * announced as they change. For the host, the row also holds the switch that
+ * turns room Mira on (through its confirmation) or off; the switch is
+ * described by the reminder that each person still turns Mira on for
+ * themselves.
  */
 export function RoomMiraStatusRow({
   on,
@@ -20,43 +22,46 @@ export function RoomMiraStatusRow({
   host,
 }: {
   on: boolean;
-  label: string;
+  /** Who turned room Mira on; absent while it is off. */
+  label?: string;
   badge?: string;
   host?: { disabled: boolean; onChange: (on: boolean) => void };
 }) {
   const t = useTranslations('meet.mira_consent');
   const reminderId = useId();
   const row = (
-    <div className="flex min-h-8 items-center gap-2 font-medium">
-      <span
-        aria-hidden
-        className={cn(
-          'size-2 shrink-0 rounded-full',
-          on ? 'bg-primary' : 'bg-muted-foreground'
-        )}
-      />
-      <span role="status" className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 flex-1 break-words">{label}</span>
-        {badge && (
-          <Badge variant="secondary" className="shrink-0">
-            {badge}
-          </Badge>
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="relative inline-flex shrink-0">
+        <MiraAvatar size={32} />
+        <span
+          aria-hidden
+          className={cn(
+            '-right-0.5 -bottom-0.5 absolute size-2.5 rounded-full ring-2 ring-popover',
+            on ? 'bg-primary' : 'bg-muted-foreground'
+          )}
+        />
+      </span>
+      <span role="status" className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{t('host_switch')}</span>
+        {(label || badge) && (
+          <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs">
+            {label && <span className="min-w-0 truncate">{label}</span>}
+            {badge && (
+              <Badge variant="secondary" className="shrink-0">
+                {badge}
+              </Badge>
+            )}
+          </span>
         )}
       </span>
       {host && (
-        <span className="flex shrink-0 items-center gap-1.5">
-          {/* Visible scope, so it never reads as the personal switch below. */}
-          <span aria-hidden className="text-muted-foreground text-xs">
-            {t('host_switch_scope')}
-          </span>
-          <Switch
-            aria-label={t('host_switch')}
-            aria-describedby={reminderId}
-            checked={on}
-            disabled={host.disabled}
-            onCheckedChange={host.onChange}
-          />
-        </span>
+        <Switch
+          aria-label={t('host_switch')}
+          aria-describedby={reminderId}
+          checked={on}
+          disabled={host.disabled}
+          onCheckedChange={host.onChange}
+        />
       )}
     </div>
   );
@@ -64,7 +69,7 @@ export function RoomMiraStatusRow({
   return (
     <section aria-label={t('host_section')}>
       {row}
-      <p id={reminderId} className="text-muted-foreground text-xs">
+      <p id={reminderId} className="sr-only">
         {t('host_each_person')}
       </p>
     </section>

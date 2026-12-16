@@ -134,9 +134,10 @@ export function MeetDocStage({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       onKeyDown={handleKeyDown}
-      className="flex min-h-0 flex-1 flex-col gap-3"
+      className="flex min-h-0 flex-1 flex-col"
+      data-activity-flush=""
     >
-      <div className="flex shrink-0 flex-col gap-2 empty:hidden">
+      <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 empty:hidden">
         <WorkspaceItemStageNotice notice={notice} onReload={onReload} />
         {!realtime && canEdit && (
           <DocSaveStatus
@@ -145,8 +146,9 @@ export function MeetDocStage({
           />
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto rounded-lg border bg-background">
-        <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-3 pt-4 md:px-6">
+      {/* Edge to edge: the pane is the frame, and the toolbar spans it. */}
+      <div className="@container flex min-h-0 flex-1 flex-col overflow-auto bg-background">
+        <div className="flex w-full flex-1 flex-col">
           <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
             <RichTextEditor
               content={initial}
@@ -160,8 +162,8 @@ export function MeetDocStage({
               workspaceId={content.wsId}
               flushPendingRef={realtime ? undefined : flushPendingRef}
               fillHeight
-              // oxlint-disable-next-line shadcn/no-restyle -- the stage frame draws the border
-              className="border-0 px-2 pb-16 focus-visible:outline-0 focus-visible:ring-0"
+              // oxlint-disable-next-line shadcn/no-restyle -- the pane is the frame
+              className="mx-auto w-full max-w-4xl rounded-none border-0 px-5 pt-4 pb-16 focus-visible:outline-0 focus-visible:ring-0 @lg:px-8"
             />
           </ToolbarLabelsProvider>
         </div>

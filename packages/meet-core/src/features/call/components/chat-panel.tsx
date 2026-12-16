@@ -4,14 +4,7 @@ import {
   useRoomChatScroll,
 } from '../lib/room-chat-jump';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Download,
-  FileText,
-  Loader2,
-  Paperclip,
-  RefreshCw,
-  Send,
-} from '@tuturuuu/icons';
+import { Download, FileText, Loader2, RefreshCw, Send } from '@tuturuuu/icons';
 import {
   listMeetAssistantReviews,
   readMeetChatFile,
@@ -52,13 +45,13 @@ import { useMiraDraftRequest } from '../lib/mira-draft-request';
 import { personInitial } from '../lib/person-initials';
 import { ProactiveAnswerTag } from './proactive-answer';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
-import { AskMiraMenu } from './ask-mira-menu';
 import { AssistantPrivateReview } from './assistant-private-review';
 import { ChatAssistantNotice } from './chat-assistant-notice';
 import {
   AssistantWorkspacePicker,
   useAssistantWorkspaceSelection,
 } from './assistant-workspace-picker';
+import { ChatComposerActions } from './chat-composer-actions';
 import { ChatComposerFiles, useChatComposerFiles } from './chat-composer-files';
 import { ChatMessageContent } from './chat-message-content';
 import { ChatAuthor } from './chat-author';
@@ -298,6 +291,8 @@ export function ChatPanel({
       if (activeSubmit.current !== token) return;
       attachments.clearSent(submittedIds);
       setDraft('');
+      // Sending keeps the person in the composer, ready for the next message.
+      requestAnimationFrame(() => composer.current?.focus());
       miraSearch.setChecked(false);
       if (hasMeetAssistantMention(body))
         await roomAsk.ask({
@@ -551,21 +546,12 @@ export function ChatPanel({
               event.target.value = '';
             }}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={busy}
-            onClick={() => input.current?.click()}
+          <ChatComposerActions
             className={composerButtonClass}
-            aria-label={t('attach_files')}
-          >
-            <Paperclip className="size-4" />
-          </Button>
-          <AskMiraMenu
-            iconButtonClassName={composerButtonClass}
-            disabled={busy || !!draft.trim()}
-            onPick={(action) => {
+            disabled={busy}
+            draftEmpty={!draft.trim()}
+            onAttach={() => input.current?.click()}
+            onAskMira={(action) => {
               setDraft(`@mira ${t(`${action}_prompt`)}`);
               composer.current?.focus();
             }}
@@ -599,12 +585,16 @@ export function ChatPanel({
             }
             maxLength={2000}
             rows={1}
-            disabled={busy}
+            // Read-only, not disabled, while sending: a disabled field drops
+            // focus, and the composer keeps it across sends.
+            readOnly={busy}
+            aria-busy={busy || undefined}
             aria-label={t('chat')}
             placeholder={t(placeholderKey)}
             className={cn(
-              'max-h-32 min-h-9 min-w-0 flex-1 resize-none',
-              meetUxV2 ? 'py-[5px] leading-6' : 'py-1.5'
+              // Grows with its content up to five lines, then scrolls.
+              'max-h-[calc(5lh+0.875rem)] min-h-9 min-w-0 flex-1 resize-none overflow-y-auto leading-6',
+              meetUxV2 ? 'py-[5px]' : 'py-1.5'
             )}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;

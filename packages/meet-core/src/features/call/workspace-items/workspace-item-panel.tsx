@@ -119,6 +119,7 @@ export function WorkspaceItemPanel({
         {loaded && (loaded.access.canManage || loaded.app === 'docs') && (
           <ToolAction
             icon={Share2}
+            variant="ghost"
             label={t('actions.share')}
             onClick={() => setSharing(true)}
           />
