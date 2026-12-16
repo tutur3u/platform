@@ -59,8 +59,7 @@ rollout or separate cutover PR. See
 
 Calendar, Mail, Apps and Finance are admitted in `productionPublicationPolicy`
 in `tuturuuu.ci.ts`. Each publishes by a `main` or release-tag release dispatch
-of `wave1-native-production.yaml` (`release: true`, exact `source_sha`); the
-planner's calls into it never publish. See
+of `wave1-native-production.yaml` (`release: true`, exact `source_sha`). See
 [Environments & Release Flow](/build/devops/environments-release-flow#production).
 Calendar stays held from automatic publication until its first staged release
 by manual dispatch is smoked and serving behind `calendar.tuturuuu.com`; see

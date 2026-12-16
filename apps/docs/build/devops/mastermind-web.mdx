@@ -555,9 +555,9 @@ It runs only while the deployment coordinator is in `enforce`:
    recorded only for an existing, configured Worker whose host check passed;
    the owner's signed-in acceptance on the live host stays a manual gate.
 
-The planner calls the workflow (`deploy-mastermind-cloudflare`) on the
-`production` ref when a production sync changes its inputs; the environment
-refuses that deploy job.
+Mastermind publishes by an operator `main` release dispatch of the workflow. Its
+`productionPublicationExemptions` record holds it from automatic publication
+until the main-follow driver is enabled.
 
 Traffic changes are serialized by the deploy concurrency group, and each
 assignment re-reads the serving version first (`--expect-current`). Run a

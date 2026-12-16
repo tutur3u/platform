@@ -60,9 +60,7 @@ only produces the sealed Worker bytes. Secret values never appear here, only nam
   install a scheduler or activate provider execution.
 - Production publication is gated by `productionPublicationPolicy` in `tuturuuu.ci.ts`
   and runs through a `main` or release-tag release dispatch of
-  `wave1-native-production.yaml` (`release: true`, exact `source_sha`). The
-  planner's calls through `calendar-cloudflare.yaml`, `mail-cloudflare.yaml` and
-  `apps-cloudflare.yaml` never publish. Calendar, Mail, Apps and Finance are
+  `wave1-native-production.yaml` (`release: true`, exact `source_sha`). Calendar, Mail, Apps and Finance are
   admitted, and each carries a `productionPublicationExemptions` record that
   holds it from automatic publication. Each run uses the protected GitHub environment
   `wave1-<app>-production` (`publish` only succeeds when `PUBLICATION_ENVIRONMENT` equals that

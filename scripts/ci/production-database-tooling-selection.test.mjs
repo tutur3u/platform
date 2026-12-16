@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { getWorkflowDecision } from '../../tuturuuu.ts';
+import { liftPlannerSelectionExemptions } from './planner-selection-test-exemptions.mjs';
 import {
   resolveProductionPlan,
   resolveProductionTargets,
@@ -13,6 +14,8 @@ import {
   readExtraWorkspaceEdges,
   readWorkspaceManifests,
 } from './workflow-config-core.ts';
+
+liftPlannerSelectionExemptions();
 
 const tasks = 'tasks-cloudflare.yaml';
 const database = 'supabase-production.yaml';

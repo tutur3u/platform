@@ -43,9 +43,8 @@ function routesAt(root, apps) {
 }
 
 // Every route change is a reviewed edit of this table. The main-follow
-// driver is disabled in the checked-in coordinator configuration, and the
-// planner cannot publish the apps it would release, so those carry
-// exemptions until it is enabled.
+// driver is disabled in the checked-in coordinator configuration and the
+// planner publishes nothing, so every other app carries an exemption.
 const AUTOMATIC_ROUTES = {
   admin: 'serving-workers',
   ai: 'serving-workers',
@@ -56,10 +55,6 @@ const AUTOMATIC_ROUTES = {
   roadmap: 'serving-workers',
   teach: 'serving-workers',
   tools: 'serving-workers',
-  coordination: 'planner',
-  'cron-control': 'planner',
-  'devbox-control': 'planner',
-  meet: 'planner',
 };
 
 function fixtureRoot(t, { driver = false } = {}) {
@@ -68,10 +63,6 @@ function fixtureRoot(t, { driver = false } = {}) {
   cpSync(join(rootDir, '.github/workflows'), join(root, '.github/workflows'), {
     recursive: true,
   });
-  cpSync(
-    join(rootDir, 'scripts/ci/wave1-native-profiles.json'),
-    join(root, 'scripts/ci/wave1-native-profiles.json')
-  );
   const config = 'apps/deploy-coordinator/cloudflare.config.ts';
   const source = readFileSync(join(rootDir, config), 'utf8');
   const enabled = source.replace(
@@ -126,9 +117,8 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
     assert.equal(routes[app], null, app);
 });
 
-test('Meet and the serving Workers publish automatically; the main-follow apps wait', () => {
+test('the serving Workers publish automatically; the planner apps wait on exemptions', () => {
   const routes = routesAt(rootDir);
-  assert.equal(routes.meet, 'planner');
   for (const app of [
     'apps',
     'mail',
@@ -136,12 +126,20 @@ test('Meet and the serving Workers publish automatically; the main-follow apps w
     'tasks',
     'mastermind',
     'deploy-coordinator',
+    'meet',
+    'coordination',
+    'cron-control',
+    'devbox-control',
   ]) {
     assert.equal(routes[app], null, app);
     assert.ok(productionPublicationExemptions[app], app);
   }
-  assert.equal(productionPublicationExemptions.meet, undefined);
+  // Meet's exemption holds only automatic routes; its operator release
+  // dispatch reads the policy alone.
   assert.equal(productionPublicationHold('meet-cloudflare.yaml'), undefined);
+  assert.ok(
+    productionPublicationHold('meet-cloudflare.yaml', { automatic: true })
+  );
   assert.equal(meetAiContainment.CONTAINMENT_IN_FORCE, true);
   assert.match(
     productionPublicationPolicy.meet.reason,
@@ -288,72 +286,14 @@ test('a main-follow release workflow without a release input loses the main-disp
   );
 });
 
-test('a reachability gate that refuses the production ref is no planner route', (t) => {
-  const [tasks] = productionPublicationCoverage(rootDir, ['tasks'], {});
-  assert.equal(tasks.route, null);
+test('a planner target without main-dispatch is no route', () => {
+  const [meet] = productionPublicationCoverage(rootDir, ['meet'], {});
+  assert.equal(meet.route, null);
   assert.ok(
-    tasks.gaps.includes(
-      "tasks-cloudflare.yaml refuses the planner's production ref before publishing"
+    meet.gaps.includes(
+      'the planner runs only on production, which no production environment admits'
     ),
-    tasks.gaps.join('; ')
-  );
-  const root = fixtureRoot(t);
-  const file = join(root, '.github/workflows/tasks-cloudflare.yaml');
-  const workflow = readFileSync(file, 'utf8');
-  const admitting = workflow.replace(
-    "          if (ref === 'refs/heads/main') {",
-    "          if (ref === 'refs/heads/main' || ref === 'refs/heads/production') {"
-  );
-  assert.notEqual(admitting, workflow);
-  writeFileSync(file, admitting);
-  assert.equal(unexemptTasks(root).route, 'planner');
-});
-
-test('a planner call through the wave-1 publisher is no route', (t) => {
-  const [mail] = productionPublicationCoverage(rootDir, ['mail'], {});
-  assert.equal(mail.route, null);
-  assert.ok(
-    mail.gaps.includes(
-      'the planner calls wave1-native-production.yaml, and a called run never publishes'
-    ),
-    mail.gaps.join('; ')
-  );
-  // A publisher whose called runs accept the release input would publish
-  // them, so the planner route would count again.
-  const root = fixtureRoot(t);
-  const file = join(root, '.github/workflows/wave1-native-production.yaml');
-  const workflow = readFileSync(file, 'utf8');
-  const opened = workflow.replace(
-    '  workflow_call:\n    inputs:\n',
-    '  workflow_call:\n    inputs:\n      release:\n        type: boolean\n'
-  );
-  assert.notEqual(opened, workflow);
-  writeFileSync(file, opened);
-  const [reopened] = productionPublicationCoverage(root, ['mail'], {});
-  assert.equal(reopened.route, 'planner');
-});
-
-test('an unreadable publisher condition counts as never publishing', (t) => {
-  const root = fixtureRoot(t);
-  const file = join(root, '.github/workflows/wave1-native-production.yaml');
-  const workflow = readFileSync(file, 'utf8');
-  const folded = workflow.replace(
-    /^ {4}if: (\$\{\{.*)$/gm,
-    '    if: >-\n      $1'
-  );
-  assert.notEqual(folded, workflow);
-  // Without the release requirement a readable condition would publish.
-  const opened = workflow.replaceAll(' && inputs.release == true', '');
-  assert.notEqual(opened, workflow);
-  writeFileSync(file, opened);
-  assert.equal(
-    productionPublicationCoverage(root, ['mail'], {})[0].route,
-    'planner'
-  );
-  writeFileSync(file, folded.replaceAll(' && inputs.release == true', ''));
-  assert.equal(
-    productionPublicationCoverage(root, ['mail'], {})[0].route,
-    null
+    meet.gaps.join('; ')
   );
 });
 
@@ -413,27 +353,19 @@ test('a negated or misparsed release-tag condition does not admit the tag', (t) 
   assert.equal(unexemptTasks(root).route, null);
 });
 
-function uncoveredWithoutPlanner(root) {
-  rmSync(join(root, '.github/workflows/vercel-production.yaml'));
-  return productionPublicationCoverageProblems({ rootDir: root })
-    .map((problem) => problem.split(':')[0])
-    .sort();
-}
-
-const plannerApps = (routes) =>
-  Object.entries(routes)
-    .filter(([, route]) => route === 'planner')
-    .map(([app]) => app)
-    .sort();
-
-test('removing the planner uncovers exactly the planner apps, driver on or off', (t) => {
-  const planned = plannerApps(AUTOMATIC_ROUTES);
-  assert.ok(planned.includes('meet'));
+test('removing the planner changes no route or problem, driver on or off', (t) => {
   for (const driver of [false, true]) {
     const root = fixtureRoot(t, { driver });
-    assert.deepEqual(uncoveredWithoutPlanner(root), planned, String(driver));
-    for (const [app, route] of Object.entries(routesAt(root)))
-      if (route) assert.equal(route, AUTOMATIC_ROUTES[app], app);
+    const before = productionPublicationCoverage(root, undefined, {});
+    rmSync(join(root, '.github/workflows/vercel-production.yaml'));
+    assert.deepEqual(
+      productionPublicationCoverage(root, undefined, {}),
+      before
+    );
+    assert.deepEqual(
+      productionPublicationCoverageProblems({ rootDir: root }),
+      []
+    );
   }
 });
 

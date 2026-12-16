@@ -31,7 +31,16 @@ function resolveFixtureTargets({
   markerPayload = 'explicit',
   workflowMarkers,
   includeEvidence = false,
-  liftExclusions = ['meet', 'mail', 'calendar', 'tasks'],
+  // Selection logic is exercised with these apps' exemptions lifted.
+  liftExclusions = [
+    'meet',
+    'mail',
+    'calendar',
+    'tasks',
+    'coordination',
+    'cron-control',
+    'devbox-control',
+  ],
   // Hold semantics are exercised against Meet; admission has its own test.
   publicationPolicy = { meet: { state: 'held', reason: 'held for test' } },
 }) {

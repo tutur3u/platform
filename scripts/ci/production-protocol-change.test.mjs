@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import test from 'node:test';
+import { liftPlannerSelectionExemptions } from './planner-selection-test-exemptions.mjs';
 import { resolveProductionPlan } from './resolve-production-targets.ts';
 import {
   commitFile,
@@ -8,6 +9,8 @@ import {
   initializeGitRepo,
   writeEventPayload,
 } from './workflow-config-test-helpers.js';
+
+liftPlannerSelectionExemptions();
 
 const control = 'cron-control-cloudflare.yaml';
 const app = 'tasks-cloudflare.yaml';

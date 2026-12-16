@@ -18,13 +18,15 @@ import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 // Every active production app reports one automatic production route or
 // carries a dated, owner-approved exemption. Active apps are the planner
 // targets, the production publication policy, the production app exclusions
-// and the serving Workers. An app may have more than one live route; the
-// report names the first, in precedence order:
+// and the serving Workers. An app may have both routes; the report names the
+// first, in precedence order:
 // - main-dispatch: the enabled main-follow driver dispatches the app's
 //   release workflow for each main SHA and the deploy coordinator admits
 //   that dispatch;
-// - serving-workers: serving-workers-production.yaml has a publish leg;
-// - planner: vercel-production.yaml calls the app's production workflow.
+// - serving-workers: serving-workers-production.yaml has a publish leg.
+// The production planner is no route: it runs only on the production
+// branch, and every production deployment environment admits only main and
+// release tags, so none of its calls publishes.
 export type ProductionPublicationExemption = {
   reason: string;
   owner: string;
@@ -33,7 +35,7 @@ export type ProductionPublicationExemption = {
   source: string;
 };
 
-export type PublicationRoute = 'main-dispatch' | 'serving-workers' | 'planner';
+export type PublicationRoute = 'main-dispatch' | 'serving-workers';
 
 export type AppCoverage = {
   app: string;
@@ -41,11 +43,8 @@ export type AppCoverage = {
   gaps: string[];
 };
 
-const PLANNER = '.github/workflows/vercel-production.yaml';
 const SERVING_WORKFLOW = 'serving-workers-production.yaml';
 const SERVING = `.github/workflows/${SERVING_WORKFLOW}`;
-const WAVE1_PUBLISHER =
-  'uses: ./.github/workflows/wave1-native-production.yaml';
 // An owner is a GitHub login or an @org/team handle that can be notified.
 // Lane and role labels such as prod-owner name no person, so they are refused
 // even though they fit the login shape.
@@ -125,15 +124,6 @@ function admitsReleaseRef(condition: string): boolean {
   return false;
 }
 
-// A verify-main-reachability gate that does not name refs/heads/production
-// refuses the planner's production-ref call, so that call never publishes.
-function refusesProductionRef(workflow: string): boolean {
-  const gate = jobBlocks(workflow).find((job) =>
-    /^ {2}verify-main-reachability:/.test(job)
-  );
-  return Boolean(gate && !gate.includes('refs/heads/production'));
-}
-
 // The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
 // every job that enters a deployment environment must admit that ref.
 function admitsReleaseTag(workflow: string): boolean {
@@ -142,26 +132,6 @@ function admitsReleaseTag(workflow: string): boolean {
     deploying.length > 0 &&
     deploying.every((job) => admitsReleaseRef(jobIf(job)))
   );
-}
-
-// A called run of the wave-1 publisher publishes only when workflow_call
-// declares the release input or a deploying job's single-line condition lacks
-// the release-dispatch requirement. Anything this cannot read counts as never
-// publishing, so coverage asks for an exemption instead of a planner route.
-function calledRunNeverPublishes(publisher: string): boolean {
-  const call =
-    /^ {2}workflow_call:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(publisher)?.[1] ?? '';
-  if (/^ {6}release:(?:\s|$)/m.test(call)) return false;
-  return !deployingJobs(publisher).some((job) => {
-    const condition = jobIf(job).trim();
-    return (
-      /^\$\{\{.*\}\}$/.test(condition) &&
-      !(
-        condition.includes("github.event_name == 'workflow_dispatch'") &&
-        condition.includes('inputs.release == true')
-      )
-    );
-  });
 }
 
 const DRIVER_CONFIG = 'apps/deploy-coordinator/cloudflare.config.ts';
@@ -222,18 +192,7 @@ export function productionPublicationCoverage(
   apps: readonly string[] = activeProductionApps(),
   exemptions: Record<string, unknown> = productionPublicationExemptions
 ): AppCoverage[] {
-  const planner = read(rootDir, PLANNER);
   const servingWorkflow = read(rootDir, SERVING);
-  const wave1Publisher = read(
-    rootDir,
-    '.github/workflows/wave1-native-production.yaml'
-  );
-  const wave1Apps = new Set(
-    Object.keys(
-      JSON.parse(read(rootDir, 'scripts/ci/wave1-native-profiles.json')).apps ??
-        {}
-    )
-  );
   return apps.map((app) => {
     const gaps: string[] = [];
     const target = cloudflareProductionTargets.find(
@@ -268,38 +227,13 @@ export function productionPublicationCoverage(
       } else if (!hold) {
         route = 'serving-workers';
       }
-    } else if (target) {
-      if (mainDispatch) gaps.push(mainDispatch);
-      if (!callsWorkflow(planner, target.productionWorkflow)) {
-        gaps.push('the planner selects it but has no job that calls it');
-      } else if (
-        wave1Apps.has(app) &&
-        !read(rootDir, `.github/workflows/${target.productionWorkflow}`)
-          .split('\n')
-          .some((line) => line.trim() === WAVE1_PUBLISHER)
-      ) {
-        gaps.push('its workflow never calls wave1-native-production.yaml');
-      } else if (
-        wave1Apps.has(app) &&
-        calledRunNeverPublishes(wave1Publisher)
-      ) {
-        gaps.push(
-          'the planner calls wave1-native-production.yaml, and a called run never publishes'
-        );
-      } else if (
-        refusesProductionRef(
-          read(rootDir, `.github/workflows/${target.productionWorkflow}`)
-        )
-      ) {
-        gaps.push(
-          `${target.productionWorkflow} refuses the planner's production ref before publishing`
-        );
-      } else if (!hold) {
-        route = 'planner';
-      }
     } else {
       if (mainDispatch && catalogWorkflow) gaps.push(mainDispatch);
-      gaps.push('no automatic production publisher exists');
+      gaps.push(
+        target
+          ? 'the planner runs only on production, which no production environment admits'
+          : 'no automatic production publisher exists'
+      );
     }
     return { app, route, gaps: route ? [] : gaps };
   });

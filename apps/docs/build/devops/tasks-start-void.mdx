@@ -43,10 +43,9 @@ refusal boundaries.
 ## Publish from main
 
 Tasks publishes from a `main` or release-tag release dispatch of
-`tasks-cloudflare.yaml` (`release: true`, exact `source_sha`). The Production
-Deployment Planner still selects the workflow, but its
-`verify-main-reachability` gate refuses the `production` ref, so a planner run
-publishes nothing. The publisher calls the `tasks-cutover-artifact` producer in
+`tasks-cloudflare.yaml` (`release: true`, exact `source_sha`). Its
+`productionPublicationExemptions` record holds it from automatic publication
+until the main-follow driver is enabled. The publisher calls the `tasks-cutover-artifact` producer in
 `mail-calendar-tasks-builds.yaml` for the source SHA and downloads
 `tasks-cutover-production-<sha>` from the same run. The producer keeps its regular
 push, dispatch and PR build paths. The legacy Vercel Tasks publisher is disabled.

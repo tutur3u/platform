@@ -433,6 +433,15 @@ export const productionServingTopology = {
 // automatic route has no record, or a record is unowned, undated or
 // malformed. The check never depends on the current date. Remove a record in
 // the change that wires the app into a publisher.
+// Publishes only by an operator main release dispatch of its workflow until
+// the main-follow driver is enabled.
+const untilMainFollow = (workflow: string): ProductionPublicationExemption => ({
+  reason: `Publishes by operator main release dispatch of ${workflow} until the main-follow driver is enabled (IRI-949)`,
+  owner: 'vhpx',
+  approvedOn: '2026-12-16',
+  source: 'none',
+});
+
 export const productionPublicationExemptions = {
   worlds: {
     reason:
@@ -487,21 +496,18 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-23',
     source: '5de7c0df7c',
   },
-  // The planner's call cannot publish these: a called wave-1 publisher run
-  // never publishes, and the Tasks and Mastermind reachability gates refuse
-  // the production ref. With the main-follow driver disabled they publish only
-  // by operator release dispatch. Remove these records in the change that
-  // enables the driver (IRI-949).
-  tasks: {
+  // No automatic route publishes these while the main-follow driver is
+  // disabled; the driver-enable change removes these records (IRI-949).
+  apps: untilMainFollow('wave1-native-production.yaml'),
+  mail: untilMainFollow('wave1-native-production.yaml'),
+  tasks: untilMainFollow('tasks-cloudflare.yaml'),
+  mastermind: untilMainFollow('mastermind-cloudflare.yaml'),
+  coordination: untilMainFollow('coordination-cloudflare.yaml'),
+  'cron-control': untilMainFollow('cron-control-cloudflare.yaml'),
+  'devbox-control': untilMainFollow('devbox-control-cloudflare.yaml'),
+  meet: {
     reason:
-      'Publishes by operator main release dispatch of tasks-cloudflare.yaml until the main-follow driver is enabled (IRI-949)',
-    owner: 'vhpx',
-    approvedOn: '2026-12-16',
-    source: 'none',
-  },
-  mastermind: {
-    reason:
-      'Publishes by operator main release dispatch of mastermind-cloudflare.yaml until the main-follow driver is enabled (IRI-949)',
+      'Publishes by operator main release dispatch until main-follow admits its release tags (IRI-958)',
     owner: 'vhpx',
     approvedOn: '2026-12-16',
     source: 'none',
@@ -511,20 +517,6 @@ export const productionPublicationExemptions = {
   'deploy-coordinator': {
     reason:
       'Publishes itself only by operator main release dispatch with previous_deployment_id and previous_version_id',
-    owner: 'vhpx',
-    approvedOn: '2026-12-16',
-    source: 'none',
-  },
-  apps: {
-    reason:
-      'Publishes by operator main release dispatch of wave1-native-production.yaml until the main-follow driver is enabled (IRI-949)',
-    owner: 'vhpx',
-    approvedOn: '2026-12-16',
-    source: 'none',
-  },
-  mail: {
-    reason:
-      'Publishes by operator main release dispatch of wave1-native-production.yaml until the main-follow driver is enabled (IRI-949)',
     owner: 'vhpx',
     approvedOn: '2026-12-16',
     source: 'none',

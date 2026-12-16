@@ -3,20 +3,20 @@ title: Meet standalone Cloudflare release
 description: Qualify and publish an exact main commit with a captured rollback pair.
 ---
 
-Meet reaches production by one of two routes. Both run the same `deploy` job in
-`meet-cloudflare.yaml`, which deploys signaling (`meet-realtime`) before the
-frontend (`tuturuuu-meet`), and both upload and verify a version before assigning it traffic.
-
-| Route | Dispatch | What guards it |
-| --- | --- | --- |
-| Planner | `production`-ref promotion through the Production Deployment Planner | The fast-forward of `production`, the exact promotion-range review, migration ordering and the Planner's CodeQL coverage gate |
-| Main standalone | `gh workflow run meet-cloudflare.yaml --ref main -f release=true -f source_sha=<40-char SHA>` | The [main release gates](#main-release-gates) in `scripts/ci/meet-standalone-release.mjs`, plus one required reviewer on the environment |
+Meet reaches production by a main release dispatch of `meet-cloudflare.yaml`
+(`gh workflow run meet-cloudflare.yaml --ref main -f release=true -f source_sha=<40-char SHA>`).
+Its `deploy` job deploys signaling (`meet-realtime`) before the frontend
+(`tuturuuu-meet`), and uploads and verifies a version before assigning it
+traffic. The [main release gates](#main-release-gates) in
+`scripts/ci/meet-standalone-release.mjs` and one required reviewer on the
+environment guard it. The Production Deployment Planner still calls the
+workflow on the `production` ref, but the Meet production environments admit
+only `main`, so those calls publish nothing.
 
 A main dispatch publishes the pinned `source_sha`, which must be a commit on
 main and need not be main's tip (`github.sha` is the dispatch head, which also
-supplies the admission scripts). Prefer the route that
-reaches production fastest while its gates are green; a main standalone release
-that a gate refuses ships through the Planner instead.
+supplies the admission scripts). A release that a gate refuses waits for a fix
+or a later green candidate.
 
 Build identity acceptance requires the Meet app name, exact source SHA, production
 environment, and production ref name. A mismatch reports only allowlisted identity
@@ -31,13 +31,10 @@ release authorization before another dispatch or rerun.
 Repository variable `MEET_DEDICATED_PRODUCTION_ENV_READY` is `true`, so the
 Meet `deploy` job uses the dedicated `meet-cloudflare-production` GitHub
 environment instead of `meet-production` (which Parley also deploys through).
-`meet-cloudflare-production` has a custom deployment branch policy and requires
-one reviewer. The Main standalone route needs the exact branch name `main` (no
-wildcard and no tag pattern) on that policy beside `production`, and
-`prevent_self_review` on, so that whoever dispatches cannot also approve. While
-the policy lists only `production`, a main dispatch stops at the environment
-approval with no runner and Meet ships through the Planner. `meet-production`
-stays `production`-only.
+`meet-cloudflare-production` has a custom deployment branch policy that admits
+the exact branch name `main` (no wildcard and no tag pattern), requires one
+reviewer and has `prevent_self_review` on, so that whoever dispatches cannot
+also approve. `meet-production` also admits only `main`.
 The `meet-cloudflare-production` environment holds
 `MEET_DEDICATED_CLOUDFLARE_API_TOKEN`, `MEET_REALTIME_TOKEN_SECRET` and
 `PRODUCTION_SUPABASE_SECRET_KEY`; the dedicated path has no shared or
@@ -77,8 +74,7 @@ narrow Type Check, Test shards or Oxc.
 
 CodeQL's diff-scoped main push scan and the nightly full scan surface new high
 or critical results. An open high or critical finding holds the release under
-the security default. A `production`-ref release does not re-check CodeQL
-here (the Planner owns that gate); a main standalone release does, see
+the security default. A main release re-checks CodeQL, see
 [Main release gates](#main-release-gates). The gate excludes the current
 release run. A successful Meet workflow whose `validate` job was skipped by the
 affected-path gate counts as green for this historical CI predicate. It is not
@@ -87,16 +83,15 @@ its own validation, restored-artifact checks and production-input provenance.
 
 ## Main release gates
 
-A main-ref dispatch skips what the `production` fast-forward gives the Planner
-route: the exact promotion-range review, migration ordering and CodeQL
-coverage. `scripts/ci/meet-standalone-release.mjs` (with
+A main-ref dispatch has no `production` fast-forward to supply the exact
+promotion-range review, migration ordering and CodeQL coverage.
+`scripts/ci/meet-standalone-release.mjs` (with
 `scripts/ci/meet-release-gates.mjs`) therefore re-establishes each one from
 GitHub evidence during admission, in the `production-policy` job and again in
 the `deploy` job. Admission loads these scripts from main's dispatch head, so a
 pinned source cannot carry its own rules. Any gate that is missing, unreadable
 or red stops the release with its own code, and the stop and every receipt are
-written to the run summary (and to `meet-release-admission.json`). The
-`production`-ref route skips these gates.
+written to the run summary (and to `meet-release-admission.json`).
 
 | Gate | Passes when | Stop codes |
 | --- | --- | --- |
@@ -155,7 +150,7 @@ expects it, and migrations added after the source are harmless. A
 migration that merged to main but has not yet been applied and recorded keeps
 the release stopped until the marker advances; applying it out of band through
 `supabase-production-migration-only.yaml` records no marker, so such a release
-ships through the Planner or waits for the next recorded marker. Meet code never
+waits for the next recorded marker. Meet code never
 reaches production ahead of its schema.
 
 The realtime-only dispatch (`meet-realtime-cloudflare.yaml`, `release=true`)
@@ -191,12 +186,8 @@ only when it shows `All main release gates passed`, its `Source` SHA is the
 candidate, and the EP-2, EP-3 and EP-4 receipts name the expected commits.
 Never approve from automation or in bulk: no fleet approve loop may approve
 `meet-cloudflare-production` deployments without reading those receipts, and a
-dispatcher should not approve their own dispatch. A refused gate means the
-Planner route; do not widen an allowlist or an exception to force a main
-release.
-
-The Planner route takes no dispatch input: a normal `production`-ref promotion
-runs the same `deploy` job under the `production` branch policy.
+dispatcher should not approve their own dispatch. A refused gate holds the
+release; do not widen an allowlist or an exception to force it.
 
 Both release paths use the fixed `meet-cloudflare-production-deploy` concurrency
 group. Admission repeats inside that group before provider operations. For a

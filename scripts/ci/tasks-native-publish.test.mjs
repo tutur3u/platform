@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { liftPlannerSelectionExemptions } from './planner-selection-test-exemptions.mjs';
 import { resolveProductionTargets } from './resolve-production-targets.ts';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
+
+liftPlannerSelectionExemptions();
 
 test('Tasks activation waits for two consecutive reads of its preview', async (t) => {
   const ids = ['previous', 'preview', 'previous', 'preview', 'preview'];

@@ -64,9 +64,9 @@ exact-SHA `workflow_dispatch` path, independent planner selection,
 publishes against the versions of Web and the other apps already serving.
 The target scopes failures and holds to the owning app.
 
-Calendar, Mail, Apps and Meet are among the [planner jobs that still wait for Web](https://github.com/tutur3u/platform/blob/4b2725fe0de07c9dc9bfa53664248e12bbdcf50a/.github/workflows/vercel-production.yaml#L200-L242).
-Use the app's admitted exact-SHA dispatch where one exists while its planner job
-still depends on Web.
+Calendar, Mail, Apps and Meet publish by their admitted exact-SHA `main`
+release dispatch. Their production planner jobs publish nothing, because every
+production environment admits only `main` and release tags.
 
 The fleet's fresh-context pre-landing review is the only release review. After
 landing, verify exact-SHA CI and the sealed artifact digest. Capture the serving

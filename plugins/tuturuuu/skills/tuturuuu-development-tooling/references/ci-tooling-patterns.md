@@ -776,15 +776,13 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   selects every consumer (`production-shared-package-selection.test.mjs`).
 - Every active production app has an automatic route (main-dispatch
   through the enabled main-follow driver and coordinator,
-  `serving-workers-production.yaml`, or the planner while it exists; the
-  coverage test pins the first by precedence), or carries a record in
+  or `serving-workers-production.yaml`; the coverage test pins the first by
+  precedence), or carries a record in
   `productionPublicationExemptions` (`reason`, `owner` as a GitHub login or
   `@org/team` handle, `approvedOn`, `source`). The coverage test treats a
-  record as holding every route; the planner honours it, the main-follow
-  driver does not, so keep `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` false
-  until it does. A planner call into the wave-1 publisher, or into a
-  workflow whose `verify-main-reachability` gate refuses the `production`
-  ref, is no route.
+  record as holding every route; the main-follow driver must skip a held
+  app before `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is enabled. The production planner is no route: every production environment
+  admits only `main` and release tags.
   `production-publication-coverage.test.mjs` fails on a missing, unowned,
   undated or malformed record and never reads the current date; do not add
   date-triggered failures. When adding a production target, policy entry or
