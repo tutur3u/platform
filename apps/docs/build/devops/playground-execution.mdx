@@ -9,7 +9,10 @@ Build the image in CI, never on a workstation. Dispatch the
 `Playground execution image` workflow (`playground-execution-image.yaml`) on
 `main` at the reviewed commit. It holds no Cloudflare credentials. The job
 builds the Dockerfile in `apps/playground-execution/container` for
-`linux/amd64` and then runs two qualifications:
+`linux/amd64` and then runs two qualifications. It pulls the public base image
+without a login, from Docker Hub or else from `mirror.gcr.io`, always by the
+digest pinned in the Dockerfile. The run summary names the registry that served
+it. The qualifications are:
 
 - `verify-image.mjs` runs every stock template under Docker's own isolation.
 - `qualify-launcher.mjs` runs the real launcher (`run.py`) as the slot does,

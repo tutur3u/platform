@@ -33,14 +33,36 @@ jobs:
           cat /sys/kernel/security/lsm || true
       # The base image is public. An empty Docker config pulls it anonymously, so
       # the build does not depend on the runner's preinstalled registry login.
+      # Each source is tried with the digest pinned in the Dockerfile, never a
+      # tag alone, so a mirror can only supply the same image.
       - name: Build the amd64 image
         run: |
           set -euo pipefail
           DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/docker-config.XXXXXX")"
           export DOCKER_CONFIG
-          docker build --platform linux/amd64 --pull \
+          context=apps/playground-execution/container
+          pinned="$(sed -n 's|^ARG BASE_IMAGE=docker\.io/||p' "$context/Dockerfile")"
+          if [[ ! "$pinned" =~ ^oven/bun:[a-z0-9.-]+@sha256:[a-f0-9]{64}$ ]]; then
+            echo '::error::The Dockerfile does not pin its base image by digest.'
+            exit 1
+          fi
+          base=''
+          for registry in docker.io mirror.gcr.io; do
+            if docker pull --platform linux/amd64 "$registry/$pinned"; then
+              base="$registry/$pinned"
+              break
+            fi
+            echo "::warning::$registry did not serve the base image."
+          done
+          if [ -z "$base" ]; then
+            echo '::error::No registry served the pinned base image.'
+            exit 1
+          fi
+          echo "Base image: $base" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker build --platform linux/amd64 \
+            --build-arg "BASE_IMAGE=$base" \
             --iidfile "$RUNNER_TEMP/image-id" \
-            apps/playground-execution/container
+            "$context"
           echo "PLAYGROUND_IMAGE_ID=$(cat "$RUNNER_TEMP/image-id")" >> "$GITHUB_ENV"
       - name: Report where the image size goes
         run: |
