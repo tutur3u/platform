@@ -45,9 +45,9 @@ function TimelineSkeleton({ srLabel }: { srLabel: string }) {
   return (
     <LoadingRegion srLabel={srLabel}>
       <div className="space-y-3">
-        <Skeleton className="h-20 w-full rounded-2xl" />
+        <Skeleton className="h-20 w-full" />
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-12 w-full rounded-xl" />
+          <Skeleton key={index} className="h-12 w-full" />
         ))}
       </div>
     </LoadingRegion>
