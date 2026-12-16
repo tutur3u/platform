@@ -1,7 +1,7 @@
 ---
 title: Production auto-publish reconciler
 description: The read-only Cron Control job that flags stale auto-publish stop fences, leftover split or staged Worker deployments and Workers off the production SHA, with its credentials, bounds, deduplication and stop fence.
-updatedAt: "2026-11-28"
+updatedAt: "2026-12-16"
 ---
 
 The `production-auto-publish-reconcile` job in
@@ -34,7 +34,8 @@ checked here; the token rotation reminder owns it.
 The automatic Workers are listed in
 `apps/cron-control/src/processors/auto-publish-reconcile/catalog.ts`. They are
 the serving Workers of `scripts/ci/serving-workers-apps.mjs`, read at each
-app's first origin, and a test fails when the two lists differ. Admin and the
+app's first origin, less any app behind a `liveMountGate`, which joins when
+its gate is removed, and a test fails when the two lists differ. Admin and the
 vinext families join when their own automatic publication lands.
 
 Windows can be tuned with optional text bindings, each a whole number within

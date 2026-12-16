@@ -28,6 +28,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PRODUCTION_FLEET } from './production-fleet.mjs';
+import { liveMountHeld } from './serving-workers-apps.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const RED = new Set(['STALE', 'FAILED', 'UNKNOWN', 'EXPIRED']);
@@ -64,7 +65,9 @@ export function readReceipts(dir) {
 /**
  * One app's verdict. `live` is the build the public identity reports (null
  * when unreadable); `equivalent(live)` says whether the app's inputs are
- * unchanged between that build and the round SHA.
+ * unchanged between that build and the round SHA. For an app behind a
+ * `liveMountGate`, `planned` says the round's plan selected it and
+ * `mountHeld` is liveMountHeld's answer for its identity.
  */
 export function verdict(
   app,
@@ -79,6 +82,8 @@ export function verdict(
     today,
     equivalent,
     running = new Map(),
+    planned = false,
+    mountHeld,
   }
 ) {
   const at = (name, reason) => ({
@@ -134,6 +139,20 @@ export function verdict(
       );
       if (restoreFailed)
         return at('FAILED', restoreFailed.message ?? 'restore failed');
+      // A planned gated app answers for its publish before its gate does.
+      if (entry.liveMountGate && planned) {
+        if (!receipt)
+          return at(
+            'FAILED',
+            buildFailure
+              ? `sealed build: ${buildFailure}`
+              : 'planned, but no publication receipt'
+          );
+        if (['started', 'uncertain'].includes(receipt.outcome))
+          return at('FAILED', `publication ${receipt.outcome}`);
+      }
+      if (entry.liveMountGate && !planned && mountHeld)
+        return at('HELD', mountHeld);
       if (mode === 'rehearse') {
         if (buildFailure) return at('FAILED', `sealed build: ${buildFailure}`);
         if (
@@ -177,8 +196,35 @@ export function verdict(
   }
 }
 
+function mountCommit({ body }) {
+  const info = JSON.parse(body);
+  return info.commitHash ?? info.commit;
+}
+
 export function isRed(row) {
   return RED.has(row.verdict);
+}
+
+/**
+ * A gated app's raw build-info answer, read as the serving plan reads it (no
+ * redirect followed): the first 200, else the last answer, else null.
+ */
+async function readMountInfo(url, attempts = 3) {
+  let last = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(`${url}?cb=${Date.now()}`, {
+        headers: { 'cache-control': 'no-cache' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+      });
+      last = { status: response.status, body: await response.text() };
+      if (last.status === 200) return last;
+    } catch {}
+    if (attempt < attempts)
+      await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+  }
+  return last;
 }
 
 async function readLive(url, attempts = 3) {
@@ -256,6 +302,8 @@ export async function summarize(
     buildFailures = new Map(),
     today,
     readIdentity = readLive,
+    readMount = readMountInfo,
+    planned = new Set(),
     equivalent,
     running = new Map(),
   }
@@ -272,13 +320,23 @@ export async function summarize(
   for (const [app, entry] of entries) {
     const probe =
       ['auto', 'special', 'manual'].includes(entry.class) && entry.identity;
+    const gated = entry.class === 'auto' && entry.liveMountGate;
+    // A gated app counts as live only when liveMountHeld admits its answer.
+    const mount = gated ? await readMount(entry.identity) : null;
+    const mountHeld = gated ? liveMountHeld(app, mount, entry) : undefined;
     // Manual apps are probed once, for the report only.
-    const live = probe
-      ? await readIdentity(entry.identity, entry.class === 'manual' ? 1 : 3)
-      : null;
+    const live = gated
+      ? mountHeld
+        ? null
+        : mountCommit(mount)
+      : probe
+        ? await readIdentity(entry.identity, entry.class === 'manual' ? 1 : 3)
+        : null;
     const row = verdict(app, entry, {
       sha,
       live,
+      planned: planned.has(app),
+      mountHeld,
       receipt: receipts[app],
       buildFailure: buildFailures.get(app),
       mode,
@@ -440,6 +498,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const mode = process.env.FLEET_MODE || 'publish';
     const rows = await summarize(sha, readReceipts(receiptsDir), {
       mode,
+      planned: new Set(JSON.parse(process.env.FLEET_PLANNED_APPS || '[]')),
       scope: process.env.FLEET_SCOPE || 'all',
       buildFailures,
       today: new Date().toISOString().slice(0, 10),

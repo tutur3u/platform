@@ -13,16 +13,25 @@
 // - manual: no automatic publisher yet. Each one carries the slice that
 //   automates it and an `until` date; after that date the app counts as stale.
 // - inactive: paused or not a Worker; listed and never probed.
-import { researchFleetEntry } from './research-publication-window.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const site = (host) => `https://${host}/api/build-info`;
 
+// A serving app behind a `liveMountGate` keeps its gate in the fleet entry:
+// fleet-freshness reads its identity with the serving plan's liveMountHeld
+// rule, so a dormant mount is held while a planned publish still answers.
 const auto = Object.fromEntries(
-  Object.entries(SERVING_WORKERS).map(([app, { worker, origins }]) => [
-    app,
-    { class: 'auto', worker, identity: `${origins[0]}/api/build-info` },
-  ])
+  Object.entries(SERVING_WORKERS).map(
+    ([app, { worker, origins, liveMountGate }]) => [
+      app,
+      {
+        class: 'auto',
+        worker,
+        identity: `${origins[0]}/api/build-info`,
+        ...(liveMountGate && { liveMountGate }),
+      },
+    ]
+  )
 );
 
 // `pipeline` is the top-level workflow whose production run publishes the app;
@@ -145,7 +154,6 @@ export const PRODUCTION_FLEET = {
     site('marketing.tuturuuu.com'),
     'marketing-cloudflare.yaml'
   ),
-  research: researchFleetEntry(),
 
   mail: manual('S2', S2, site('mail.tuturuuu.com'), 'mail-cloudflare.yaml'),
   apps: manual('S2', S2, site('apps.tuturuuu.com'), 'apps-cloudflare.yaml'),

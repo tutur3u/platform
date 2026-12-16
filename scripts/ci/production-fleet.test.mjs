@@ -9,7 +9,6 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import test from 'node:test';
 import { PRODUCTION_FLEET, registryProblems } from './production-fleet.mjs';
-import { researchPublicationOpen } from './research-publication-window.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -49,7 +48,6 @@ test('the fleet keeps the deliberate publication holds', () => {
     'lettin',
     'mind',
     'parley',
-    ...(researchPublicationOpen() ? [] : ['research']),
     'whiteboards',
   ]);
 });
@@ -60,6 +58,19 @@ test('auto is exactly the serving Workers', () => {
     .map(([app]) => app)
     .sort();
   assert.deepEqual(auto, Object.keys(SERVING_WORKERS).sort());
+});
+
+test('every serving app is probed at its first origin, a gated one with its gate', () => {
+  for (const [app, config] of Object.entries(SERVING_WORKERS)) {
+    assert.equal(
+      PRODUCTION_FLEET[app].identity,
+      `${config.origins[0]}/api/build-info`,
+      app
+    );
+    assert.equal(PRODUCTION_FLEET[app].liveMountGate, config.liveMountGate);
+  }
+  assert.equal(PRODUCTION_FLEET.research.liveMountGate, '/research');
+  assert.equal(Object.hasOwn(PRODUCTION_FLEET.learn, 'liveMountGate'), false);
 });
 
 test('broken variants are caught', () => {

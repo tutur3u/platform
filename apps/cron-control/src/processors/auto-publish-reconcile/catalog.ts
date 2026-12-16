@@ -11,7 +11,8 @@ export const RECONCILE_REPOSITORY = 'tutur3u/platform';
  * The Workers that publish automatically from the `production` ref, with the
  * public build-info endpoint the publisher itself checks (the first origin of
  * each app in scripts/ci/serving-workers-apps.mjs). A Worker joins this list
- * in the change that makes it an automatic publication member.
+ * in the change that makes it an automatic publication member; a serving app
+ * behind a `liveMountGate` joins in the change that removes its gate.
  */
 export const RECONCILE_WORKERS: readonly {
   buildInfo: string;

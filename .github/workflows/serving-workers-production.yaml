@@ -38,7 +38,7 @@ on:
       app:
         description: Serving app to publish
         type: choice
-        options: [all, roadmap, learn, teach, nova, tools, lms, admin, ai, git, contacts, track, wiki]
+        options: [all, roadmap, learn, teach, nova, tools, lms, admin, ai, git, contacts, track, wiki, research]
         default: all
       rehearse:
         description: Stage one app at 0%, smoke it and restore the serving deployment
@@ -285,8 +285,17 @@ jobs:
       contents: read
       deployments: read
 
+  build-research:
+    needs: plan
+    if: ${{ contains(fromJSON(needs.plan.outputs.apps || '[]'), 'research') }}
+    uses: ./.github/workflows/research-cloudflare.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+
   publish:
-    needs: [plan, build-roadmap, build-learn, build-teach, build-nova, build-tools, build-lms, build-admin, build-ai, build-git, build-contacts, build-track, build-wiki]
+    needs: [plan, build-roadmap, build-learn, build-teach, build-nova, build-tools, build-lms, build-admin, build-ai, build-git, build-contacts, build-track, build-wiki, build-research]
     # The called job gates each leg on that app's build result.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
     strategy:
@@ -315,7 +324,7 @@ jobs:
     # Only a full publish round's summary is named fleet-summary, the job the
     # next round's gate reads.
     name: ${{ inputs.rehearse && 'fleet-summary-rehearse' || ((inputs.app || 'all') == 'all') && 'fleet-summary' || 'fleet-summary-partial' }}
-    needs: [plan, publish, build-roadmap, build-learn, build-teach, build-nova, build-tools, build-lms, build-admin, build-ai, build-git, build-contacts, build-track, build-wiki]
+    needs: [plan, publish, build-roadmap, build-learn, build-teach, build-nova, build-tools, build-lms, build-admin, build-ai, build-git, build-contacts, build-track, build-wiki, build-research]
     if: ${{ always() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     # The summary waits up to 10 minutes for special apps' pipelines.

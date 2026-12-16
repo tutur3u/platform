@@ -1,6 +1,6 @@
 ---
 title: "Serving Worker republication"
-description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools, lms, admin, ai, git, contacts, track and wiki, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
+description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools, lms, admin, ai, git, contacts, track, wiki and research, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
 updatedAt: '2026-12-16'
 audience: developers
 ---
@@ -24,6 +24,7 @@ unshipped. `serving-workers-production.yaml` closes that gap.
 | contacts | `tuturuuu-contacts` | `tuturuuu.com/contacts` | `contacts-native-<sha>` |
 | track | `tuturuuu-track` | `track.tuturuuu.com` | `track-native-<sha>-production` |
 | wiki | `tuturuuu-wiki` | `tuturuuu.com/wiki` | `wiki-native-<sha>-production` |
+| research | `tuturuuu-research` | `tuturuuu.com/research` (`liveMountGate: '/research'`) | `research-worker-<sha>` |
 
 `scripts/ci/serving-workers-apps.mjs` holds this table. Each app also needs an
 `admitted` entry in `productionPublicationPolicy` (`tuturuuu.ci.ts`); a `held`
@@ -39,6 +40,22 @@ and `verify`, the Worker already exists with one version at 100%, and the
 candidate answers `/api/build-info` publicly. The publisher never creates a
 Worker; a first version comes from a reviewed operator upload. Any binding the
 serving version lacks needs an entry in `scripts/ci/strict-binding-allowance.mjs`.
+
+An app with a `liveMountGate` (Research, at `/research`) is selected only once
+the gateway serves that mount: `plan` skips it unless its first origin's
+`/api/build-info` answers `200` with JSON whose `appName` is the app and whose
+commit is 40-hex. A wrong or missing `appName`, another status, a failed or
+timed-out probe or a non-JSON body keeps it out of the round and logs
+`held: <app> waits for the live <mount> mount`. Such an app carries no
+`unreadableLiveBaseline`, `handUploadedBaseline` or `expectedProbes`, and its
+publish applies the same rule to the live build-info before reading the source
+decision or writing to Cloudflare, so a dispatch that bypasses `plan` stops
+too. The fleet probes its first origin like any `auto` app. When `plan`
+selected it, a missing, `started` or `uncertain` receipt is `FAILED`; when
+`plan` did not and its build-info fails the same rule, it is `HELD`. Once its
+build-info answers as the app, the ordinary verdicts apply. The production
+auto-publish reconciler's catalog leaves a gated app out; it joins that
+catalog in the change that removes its `liveMountGate` after cutover.
 
 Admin is built by `infrastructure-cloudflare.yaml` (`buildWorkflow`), so that
 workflow's switchboard entry also holds its publication. An app whose build
@@ -206,7 +223,7 @@ under `apps/`:
 
 | Class | Meaning | Verdicts |
 | --- | --- | --- |
-| `auto` | Published by this workflow | `FRESH`; `STALE`, `UNKNOWN` or `FAILED` fail the run |
+| `auto` | Published by this workflow | `FRESH`; `STALE`, `UNKNOWN` or `FAILED` fail the run; an unplanned app behind a `liveMountGate` whose mount does not answer as the app is `HELD` |
 | `special` | Its own reviewed publisher (web, gateway, tasks, Meet, Cron, ...) | `FRESH` or `FRESH-EQUIVALENT` (the planner's affected-path rules see no input change since the live build); `STALE` or `UNKNOWN` fail the run, `PENDING` does not; no public identity is reported as `UNVERIFIED` |
 | `held` | A deliberate hold (Lettin, Parley, Colab, Track, Mind, Drive, Contacts and Whiteboards) | `HELD`, reported as held by policy |
 | `manual` | No automatic publisher yet; carries the slice that automates it and an `until` date | `MANUAL`; `EXPIRED` after the date, which fails the run |

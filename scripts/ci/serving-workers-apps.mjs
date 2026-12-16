@@ -1,6 +1,8 @@
 // The Workers that already serve production traffic and are republished from
 // their own sealed production-SHA artifacts by serving-workers.mjs.
 
+const SHA = /^[0-9a-f]{40}$/;
+
 const nativeRestore = (app, { profile = true, env = {} } = {}) => ({
   script: `scripts/ci/${app}-native-artifact.py`,
   profile,
@@ -167,6 +169,17 @@ export const SERVING_WORKERS = {
     origins: ['https://tuturuuu.com/wiki'],
     probes: [''],
   },
+  // Published only while the gateway serves its mount (liveMountHeld). No
+  // baseline override: an unreadable live build refuses publication.
+  research: {
+    worker: 'tuturuuu-research',
+    artifact: (sha) => `research-worker-${sha}`,
+    archive: 'research-native-artifact.tar.gz',
+    restore: nativeRestore('research', { profile: false }),
+    origins: ['https://tuturuuu.com/research'],
+    probes: [''],
+    liveMountGate: '/research',
+  },
 };
 
 export function appConfig(app) {
@@ -195,4 +208,26 @@ export function servingPublicationHold(
       ? `held: ${app} seals its production artifact only on main`
       : undefined)
   );
+}
+
+/**
+ * The plan hold for an app with a `liveMountGate`: it stays held until its
+ * live build-info (`info`, the plan's probe of `${origins[0]}/api/build-info`)
+ * answers HTTP 200 with JSON naming this app and a 40-hex commit. A missing,
+ * failed, non-JSON or ambiguous answer keeps it held.
+ */
+export function liveMountHeld(app, info, config = SERVING_WORKERS[app]) {
+  const gate = config?.liveMountGate;
+  if (!gate) return undefined;
+  const held = `held: ${app} waits for the live ${gate} mount`;
+  if (info?.status !== 200) return held;
+  let body;
+  try {
+    body = JSON.parse(info.body);
+  } catch {
+    return held;
+  }
+  const commit = body?.commitHash ?? body?.commit;
+  if (body?.appName !== app) return held;
+  return typeof commit === 'string' && SHA.test(commit) ? undefined : held;
 }

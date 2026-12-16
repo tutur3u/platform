@@ -109,9 +109,17 @@ test('every serving worker declares an artifact, archive and app origin', () => 
 });
 
 test('plan lists every app whose public build is not the source', async () => {
+  // Each build-info names its own app, so a live mount gate admits it.
+  const appName = (url) =>
+    Object.keys(SERVING_WORKERS).find((app) =>
+      url.startsWith(`${SERVING_WORKERS[app].origins[0]}/`)
+    );
   const fetchImpl = async (url) =>
     new Response(
-      JSON.stringify({ commitHash: url.includes('learn') ? SHA : LIVE })
+      JSON.stringify({
+        appName: appName(url),
+        commitHash: url.includes('learn') ? SHA : LIVE,
+      })
     );
   const stale = await plan(SHA, { fetchImpl, sleep: noSleep });
   assert.deepEqual(

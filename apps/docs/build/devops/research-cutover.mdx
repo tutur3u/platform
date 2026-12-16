@@ -1,7 +1,7 @@
 ---
 title: 'Research cutover and rollback'
 description: 'How the Research Worker is admitted with routing off, how routing turns on, the readbacks, and the rollback.'
-updatedAt: '2026-12-07'
+updatedAt: '2026-12-16'
 audience: developers
 ---
 
@@ -42,9 +42,8 @@ The cutover commit admits the Worker with routing off:
 | Piece | Where |
 | --- | --- |
 | Routing off | Both switches above |
-| Publication admitted | `researchPublicationPolicy()` in `tuturuuu.ci.ts`: the `tuturuuu-research` Worker only, from its sealed `research-worker-<sha>` artifact, through a `research-cloudflare.yaml` `workflow_dispatch` at an exact `main` SHA. Research is off `productionAppExclusions` |
-| No automatic publisher | `productionPublicationExemptions.research` stays, so the planner never publishes it. No workflow with a push, schedule or chained trigger may publish Research |
-| Manual window | Open through 2026-12-20 (Asia/Ho_Chi_Minh). After it, or with an unreadable clock, the policy and the fleet entry (`scripts/ci/research-publication-window.mjs`) evaluate to held. Renewal needs a Security Desk ACK |
+| Publication admitted | `productionPublicationPolicy.research` in `tuturuuu.ci.ts` is a standing `admitted` record for the serving-worker path: `serving-workers-production.yaml` republishes `tuturuuu-research` from its sealed `research-worker-<sha>` artifact with the 0% smoke and one-step version rollback. Research is off `productionAppExclusions` and has no publication exemption |
+| Live-mount gate | `SERVING_WORKERS.research` carries `liveMountGate: '/research'`. The serving plan skips Research unless `tuturuuu.com/research/api/build-info` answers `200` with JSON naming `appName` `research` and a 40-hex commit; anything else, including an unreadable or failed probe, logs `held: research waits for the live /research mount`. Publish applies the same rule before any Cloudflare write, and the entry has no baseline override. The reconciler catalog omits Research until the gate is removed |
 
 The emitted Worker config binds exactly `ASSETS` and the `TUTURUUU_NOINDEX`
 variable. `scripts/ci/research-native-artifact.py` refuses an emitted config
@@ -57,13 +56,15 @@ The Worker is protected by construction rather than by the deny-list:
 `apps/research/void.config.ts` declares no route or custom domain, with
 `workers_dev` and preview URLs off, and the sealer rejects any emitted field
 outside its exact contract. `scripts/ci/research-admission.test.mjs` pins
-both, the exact admission scope, and the absence of any serving-worker entry
-or gateway mount.
+both, the exact admission scope, the serving entry's live-mount gate, and the
+absence of any gateway mount.
 
 The gateway mount itself is not part of it. A gateway service binding must
 point at a Worker in the production publication target set
 (`gateway-service-bindings.test.mjs`), and serving-worker republication smokes
-through `tuturuuu.com/research`, which Web answers while routing is off.
+through `tuturuuu.com/research`, which Web answers while routing is off. Web's
+answer never names `appName` `research`, so the live-mount gate keeps the
+serving plan away from the Worker until routing is on.
 
 `research-cloudflare.yaml` runs on pushes to `main`, labelled pull requests
 and `workflow_call`. On every trigger it only builds, seals and uploads
@@ -161,9 +162,10 @@ Routing on is a separate change with its own Desk ACK. It needs the binding
 packet (the Supabase and app-session configuration the Worker needs to sign
 anyone in, minimal and per call site), a size cap, rate limit and no billable
 fan-out on the CSP report sink, the `/research` and `/research/*` entries with
-`MOUNT_RESEARCH` after `MOUNT_AI`, Research in `SERVING_WORKERS`, and both
-switches set to `true`. The live readback below runs after it, and then the
-`research.tuturuuu.com` host packet.
+`MOUNT_RESEARCH` after `MOUNT_AI`, and both switches set to `true`. Once the
+mount answers Research's build-info, the next serving round admits Research
+through its live-mount gate with no further change. The live readback below
+runs after it, and then the `research.tuturuuu.com` host packet.
 
 ## Dormancy readback
 
@@ -243,8 +245,9 @@ back first and fixes forward after.
 - Routing on: set both switches back to `false` and promote. Every
   `/research` path, the legacy host and the workspace paths answer as Web
   does without Research.
-- Worker version: a manual rollback is the previous `tuturuuu-research`
-  version.
+- Worker version: a failed serving round restores the captured version on its
+  own; a manual rollback is the previous `tuturuuu-research` version. A
+  `held` `productionPublicationPolicy.research` record stops later rounds.
 - Legacy host: run the host packet's restore, which deletes exactly the
   records and rules it created and diffs the result against its preimage.
 - Data: none. The cutover adds no store, migration or binding.
@@ -260,8 +263,10 @@ back first and fixes forward after.
 | Dormancy readback checks, read from the built gateway deploy config | `scripts/ci/research-dormancy-readback.test.mjs`, `scripts/ci/gateway-deploy-config.test.mjs` |
 | Deploys and mount rollbacks keep the committed routing switch over a live or environment value | `scripts/ci/gateway-deploy-config.test.mjs`, `scripts/ci/gateway-mount-rollback.test.mjs` |
 | The artifact workflow only builds, seals and uploads on every trigger | `scripts/ci/research-workflow-build-only.test.mjs` |
-| No route, custom domain, `workers.dev` or preview URL; the admission names only the Worker, artifact and dispatch workflow; no serving-worker entry or gateway mount | `scripts/ci/research-admission.test.mjs` |
-| The manual window holds Research after 2026-12-20 or with an unreadable clock; only `workflow_dispatch` publishes | `scripts/ci/research-publication-window.test.mjs` |
+| No route, custom domain, `workers.dev` or preview URL; the standing admission names only the gated serving path; the serving plan holds Research while its build-info is unreadable; no gateway mount | `scripts/ci/research-admission.test.mjs` |
+| The live-mount gate holds Research on a wrong or missing `appName`, a non-40-hex commit, a non-`200` answer, a failed or timed-out probe and a non-JSON body, and admits it on Research's own build-info; publish has no baseline override | `scripts/ci/serving-workers-live-mount.test.mjs` |
+| Publish refuses Research on a wrong `appName`, a non-`200` JSON or an unreadable build-info with no Cloudflare write | `scripts/ci/serving-workers-live-mount.test.mjs` |
+| The fleet probes Research at `tuturuuu.com/research/api/build-info`: a planned publish with a missing, `started` or `uncertain` receipt is red, an unplanned dormant mount is `HELD`, a live mount gets `FRESH`, `STALE` or `REHEARSED` | `scripts/ci/fleet-freshness.test.mjs`, `scripts/ci/production-fleet.test.mjs` |
 | Readback checks: nonce, Trusted Types, noindex, cookie attributes, bindings, redirects, legacy-host cases | `scripts/ci/research-cutover-readback.test.mjs` |
 | The sealed Worker has only `ASSETS` and `TUTURUUU_NOINDEX`, no route or `workers_dev`, and no provisioned secret or stamped binding in its emitted config; the inventory is exactly the binding packet; the live readback requires the stamp binding | `scripts/ci/research-native-artifact.test.py`, `scripts/ci/research-cutover-readback.test.mjs` |
 | The admin client is read-only and limited to the four access lookups; every query's table, select list and filters are pinned, and an unrelated workspace secret never reaches Research | `apps/research/src/lib/access-admin-boundary.test.ts` |

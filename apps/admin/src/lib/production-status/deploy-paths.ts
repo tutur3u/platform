@@ -78,6 +78,7 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   contacts: servingRound,
   track: servingRound,
   wiki: servingRound,
+  research: servingRound,
 
   storefront: path('owner_manual'),
   rewise: path('owner_manual', 'qualify_before_release'),

@@ -23,6 +23,8 @@ const base = {
   scope: 'all',
   today: '2026-11-25',
   equivalent: () => false,
+  // The gated research mount answers nothing unless a test says otherwise.
+  readMount: async () => null,
 };
 const auto = { class: 'auto', identity: 'https://x/api/build-info' };
 const rehearsal = {
@@ -63,6 +65,142 @@ test('auto apps: fresh, stale, failed, rehearsed and out of scope', () => {
   assert.equal(
     verdict('a', auto, { ...base, live: OLD, scope: 'b' }).verdict,
     'NOT-IN-SCOPE'
+  );
+});
+
+const RESEARCH_INFO = 'https://tuturuuu.com/research/api/build-info';
+const DORMANT = async () => null;
+const mountAnswer =
+  (body, status = 200) =>
+  async (url) => {
+    assert.equal(url, RESEARCH_INFO);
+    return { status, body: JSON.stringify(body) };
+  };
+const researchLive = (commit) =>
+  mountAnswer({ appName: 'research', commitHash: commit });
+
+/** The research row of a summary scoped to research. */
+async function researchRow({
+  receipt,
+  planned = false,
+  readMount = DORMANT,
+  ...options
+} = {}) {
+  const rows = await summarize(SHA, receipt ? { research: receipt } : {}, {
+    ...base,
+    scope: 'research',
+    readIdentity: async () => SHA,
+    readMount,
+    planned: new Set(planned ? ['research'] : []),
+    ...options,
+  });
+  return rows.find((row) => row.app === 'research');
+}
+
+test('the fleet probes research at its real build-info identity behind its gate', () => {
+  assert.deepEqual(PRODUCTION_FLEET.research, {
+    class: 'auto',
+    worker: 'tuturuuu-research',
+    identity: RESEARCH_INFO,
+    liveMountGate: '/research',
+  });
+});
+
+test('a planned gated publish that is uncertain, started or missing is FAILED', async () => {
+  for (const readMount of [DORMANT, researchLive(SHA)]) {
+    for (const outcome of ['uncertain', 'started']) {
+      const row = await researchRow({
+        planned: true,
+        readMount,
+        receipt: { outcome, steps: [] },
+      });
+      assert.equal(row.verdict, 'FAILED', outcome);
+      assert.equal(row.reason, `publication ${outcome}`);
+    }
+    const missing = await researchRow({ planned: true, readMount });
+    assert.equal(missing.verdict, 'FAILED');
+    assert.equal(missing.reason, 'planned, but no publication receipt');
+  }
+  const unbuilt = await researchRow({
+    planned: true,
+    buildFailures: new Map([['research', 'failure']]),
+  });
+  assert.equal(unbuilt.verdict, 'FAILED');
+  assert.equal(unbuilt.reason, 'sealed build: failure');
+});
+
+test('an unplanned research with a dormant mount is HELD, not red', async () => {
+  for (const readMount of [
+    DORMANT,
+    mountAnswer({ appName: 'research', commitHash: SHA }, 404),
+    mountAnswer({ appName: 'web', commitHash: SHA }),
+    mountAnswer({ commitHash: SHA }),
+  ]) {
+    const row = await researchRow({ readMount });
+    assert.equal(row.verdict, 'HELD');
+    assert.equal(
+      row.reason,
+      'held: research waits for the live /research mount'
+    );
+    assert.equal(row.live, null);
+    assert.equal(isRed(row), false);
+  }
+});
+
+test('a live research mount gets the ordinary verdicts', async () => {
+  assert.equal(
+    (await researchRow({ readMount: researchLive(SHA) })).verdict,
+    'FRESH'
+  );
+  const stale = await researchRow({ readMount: researchLive(OLD) });
+  assert.equal(stale.verdict, 'STALE');
+  assert.equal(stale.live, OLD);
+  assert.equal(
+    (
+      await researchRow({
+        planned: true,
+        readMount: researchLive(SHA),
+        receipt: { outcome: 'published', steps: [] },
+      })
+    ).verdict,
+    'FRESH'
+  );
+  assert.equal(
+    (
+      await researchRow({
+        planned: true,
+        readMount: researchLive(OLD),
+        mode: 'rehearse',
+        receipt: rehearsal,
+      })
+    ).verdict,
+    'REHEARSED'
+  );
+});
+
+test('a planned publish whose mount then goes dormant stays red', async () => {
+  const row = await researchRow({
+    planned: true,
+    receipt: { outcome: 'published', steps: [] },
+  });
+  assert.equal(row.verdict, 'UNKNOWN');
+  assert.equal(isRed(row), true);
+});
+
+test('non-gated serving apps ignore the planned-receipt rule', async () => {
+  const rows = await summarize(
+    SHA,
+    {},
+    {
+      ...base,
+      planned: new Set(['learn']),
+      readIdentity: async (url) => (url.includes('learn') ? OLD : SHA),
+    }
+  );
+  assert.equal(rows.find((row) => row.app === 'learn').verdict, 'STALE');
+  assert.equal(
+    verdict('a', auto, { ...base, live: null, planned: true }).verdict,
+    'UNKNOWN'
   );
 });
 

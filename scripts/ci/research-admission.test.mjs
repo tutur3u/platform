@@ -1,17 +1,18 @@
 // The Research admission is protected by construction: the Worker it admits
 // has no public route, custom domain, workers.dev or preview URL, the sealer
-// rejects any emitted field outside its exact contract, and the admission
-// names exactly the tuturuuu-research Worker, its sealed artifact and its
-// dispatch-only workflow. Research is no serving Worker and has no gateway
-// mount, so nothing routes public traffic to it while routing is off.
+// rejects any emitted field outside its exact contract, and the standing
+// admission names the serving-worker path only. The serving plan holds the
+// Research Worker (liveMountGate) until the gateway serves /research and its
+// build-info answers as research, so no publication reaches it while the
+// mount is not live.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { readCommittedConfig } from '../active-app-mounts.mjs';
 import { PRODUCTION_FLEET } from './production-fleet.mjs';
-import { researchPublicationOpen } from './research-publication-window.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
+import { plan } from './serving-workers.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -21,11 +22,11 @@ function admission() {
     'bun',
     [
       '--eval',
-      `import { productionAppExclusions, productionPublicationExemptions, researchPublicationPolicy } from './tuturuuu.ci.ts';
+      `import { productionAppExclusions, productionPublicationExemptions, productionPublicationPolicy } from './tuturuuu.ci.ts';
        console.log(JSON.stringify({
          excluded: Object.hasOwn(productionAppExclusions, 'research'),
-         exemption: productionPublicationExemptions.research,
-         policy: researchPublicationPolicy(new Date('2026-12-06T09:00:00+07:00')),
+         exempted: Object.hasOwn(productionPublicationExemptions, 'research'),
+         policy: productionPublicationPolicy.research,
        }));`,
     ],
     { cwd: root, encoding: 'utf8' }
@@ -33,7 +34,7 @@ function admission() {
   return JSON.parse(out.trim().split('\n').at(-1));
 }
 
-/** Problems when a Research admission record reaches past its one Worker. */
+/** Problems when the Research admission reaches past its gated serving path. */
 export function admissionScopeProblems(policy) {
   const problems = [];
   if (policy?.state !== 'admitted') problems.push('not admitted');
@@ -41,14 +42,13 @@ export function admissionScopeProblems(policy) {
     problems.push(`surfaces ${JSON.stringify(policy?.surfaces)}`);
   const reason = String(policy?.reason ?? '');
   for (const required of [
-    /^tuturuuu-research Worker only, /u,
-    /\bsealed research-worker-<sha> artifact\b/u,
-    /\bresearch-cloudflare\.yaml workflow_dispatch at an exact main SHA\b/u,
-    /\bgateway mount stays dormant until RESEARCH_ROUTING_ENABLED is true$/u,
+    /^Research mounts at tuturuuu\.com\/research; /u,
+    /\bserving-worker republication is held by liveMountGate until the gateway serves \/research live\b/u,
+    /\b0% smoke and one-step version rollback$/u,
   ])
     if (!required.test(reason)) problems.push(`reason lacks ${required}`);
   if (
-    /\b(?:route|custom domain|workers\.dev|serving-worker|planner)\b/iu.test(
+    /\b(?:custom domain|workers\.dev|research\.tuturuuu\.com|planner|workflow_dispatch)\b/iu.test(
       reason
     )
   )
@@ -95,61 +95,46 @@ test('the sealer pins the same identity and rejects any other emitted field', ()
   assert.doesNotMatch(base, /"(?:routes?|custom_domain)"\s*:/u);
 });
 
-test('the admission names exactly the Research Worker, artifact and workflow', () => {
-  const { excluded, exemption, policy } = admission();
+test('the standing admission names the gated serving path only', () => {
+  const { excluded, exempted, policy } = admission();
   assert.equal(excluded, false);
+  // An automatic serving route needs no exemption record.
+  assert.equal(exempted, false);
   assert.deepEqual(admissionScopeProblems(policy), []);
-  assert.deepEqual(exemption, {
-    reason:
-      'Research routing stays off; the Worker is published by hand from its sealed artifact and has no automatic publisher',
-    owner: 'vhpx',
-    approvedOn: '2026-12-06',
-    source: 'none',
+  assert.deepEqual(PRODUCTION_FLEET.research, {
+    class: 'auto',
+    worker: 'tuturuuu-research',
+    identity: 'https://tuturuuu.com/research/api/build-info',
+    liveMountGate: '/research',
   });
-  assert.deepEqual(
-    PRODUCTION_FLEET.research,
-    researchPublicationOpen()
-      ? {
-          class: 'manual',
-          slice: 'Research routing on (serving-worker republication)',
-          until: '2026-12-20',
-          identity: null,
-          workflow: 'research-cloudflare.yaml',
-        }
-      : PRODUCTION_FLEET.research.class === 'held'
-        ? PRODUCTION_FLEET.research
-        : { class: 'held' }
-  );
 });
 
-test('a widened admission fails the scope check', () => {
+test('a widened or ungated admission fails the scope check', () => {
   const { policy } = admission();
   for (const widened of [
+    { ...policy, state: 'held' },
     { ...policy, surfaces: ['frontend', 'api'] },
     {
       ...policy,
-      reason: policy.reason.replace('tuturuuu-research Worker only, ', ''),
+      reason: policy.reason.replace(' is held by liveMountGate', ''),
     },
     {
       ...policy,
-      reason: policy.reason.replace('tuturuuu-research', 'tuturuuu-*'),
+      reason: policy.reason.replace('/research live', '/research'),
     },
     {
       ...policy,
-      reason: policy.reason.replace('research-worker-<sha>', 'any'),
-    },
-    { ...policy, reason: policy.reason.replace(' workflow_dispatch', ' push') },
-    {
-      ...policy,
-      reason: `${policy.reason} and its research.tuturuuu.com route`,
+      reason: policy.reason.replace(', with 0% smoke', ''),
     },
     {
       ...policy,
       reason: policy.reason.replace(
-        'dispatch at',
-        'dispatch or planner run at'
+        'Research mounts at tuturuuu.com/research',
+        'Research mounts at research.tuturuuu.com'
       ),
     },
+    { ...policy, reason: `${policy.reason} or a planner run` },
+    { ...policy, reason: `${policy.reason} and its custom domain` },
   ])
     assert.notDeepEqual(
       admissionScopeProblems(widened),
@@ -158,8 +143,17 @@ test('a widened admission fails the scope check', () => {
     );
 });
 
-test('nothing routes public traffic to the Research Worker', () => {
-  assert.equal(Object.hasOwn(SERVING_WORKERS, 'research'), false);
+test('nothing routes public traffic to the Research Worker', async () => {
+  assert.equal(SERVING_WORKERS.research?.liveMountGate, '/research');
+  const held = [];
+  const stale = await plan('a'.repeat(40), {
+    only: 'research',
+    fetchImpl: async () => new Response('Not Found', { status: 404 }),
+    sleep: async () => {},
+    log: (line) => held.push(line),
+  });
+  assert.deepEqual(stale, []);
+  assert.deepEqual(held, ['held: research waits for the live /research mount']);
   for (const active of [false, true]) {
     const config = readCommittedConfig(active);
     const paths = String(config.vars?.GATEWAY_MOUNTED_PATHS ?? '').split(',');

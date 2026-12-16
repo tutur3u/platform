@@ -38,6 +38,7 @@ const protectedCallers = {
   'nova-cloudflare.yaml': 'serving-workers-production.yaml',
   'pay-cloudflare.yaml': 'satellite-workers-production.yaml',
   'rewise-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'research-cloudflare.yaml': 'serving-workers-production.yaml',
   'shortener-cloudflare.yaml': 'satellite-workers-production.yaml',
   'storefront-cloudflare.yaml': 'satellite-workers-production.yaml',
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',

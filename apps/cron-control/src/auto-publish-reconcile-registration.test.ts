@@ -49,15 +49,22 @@ it('matches the automatic serving Workers and their build-info origins', async (
   const { SERVING_WORKERS } = (await import(
     /* @vite-ignore */ new URL(path, import.meta.url).href
   )) as {
-    SERVING_WORKERS: Record<string, { origins: string[]; worker: string }>;
+    SERVING_WORKERS: Record<
+      string,
+      { liveMountGate?: string; origins: string[]; worker: string }
+    >;
   };
   expect(
     RECONCILE_WORKERS.map(({ buildInfo, script }) => ({ buildInfo, script }))
   ).toEqual(
-    Object.values(SERVING_WORKERS).map((app) => ({
-      buildInfo: `${app.origins[0]}/api/build-info`,
-      script: app.worker,
-    }))
+    // A gated app is not served until its mount answers, so it would only
+    // read as unreadable; it joins once its liveMountGate is removed.
+    Object.values(SERVING_WORKERS)
+      .filter((app) => !app.liveMountGate)
+      .map((app) => ({
+        buildInfo: `${app.origins[0]}/api/build-info`,
+        script: app.worker,
+      }))
   );
   expect(RECONCILE_WORKERS.length).toBeLessThanOrEqual(MAX_WORKERS);
 });

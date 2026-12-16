@@ -55,6 +55,7 @@ const AUTOMATIC_ROUTES = {
   learn: 'serving-workers',
   lms: 'serving-workers',
   nova: 'serving-workers',
+  research: 'serving-workers',
   roadmap: 'serving-workers',
   teach: 'serving-workers',
   tools: 'serving-workers',

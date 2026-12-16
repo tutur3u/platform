@@ -31,6 +31,7 @@ import {
 } from './serving-worker-release-admission.mjs';
 import {
   appConfig,
+  liveMountHeld,
   SERVING_WORKERS,
   servingPublicationHold,
 } from './serving-workers-apps.mjs';
@@ -141,23 +142,21 @@ export function sameVersions(actual, expected) {
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
-/** Apps whose public build is not the production SHA yet. */
+/** Apps whose public build is not the production SHA yet, less held mounts. */
 export async function plan(
   sha,
-  { only, fetchImpl = fetch, sleep = wait } = {}
+  { only, fetchImpl = fetch, sleep = wait, log = console.log } = {}
 ) {
   const apps = only
     ? [[only, appConfig(only)]]
     : Object.entries(SERVING_WORKERS);
   const stale = [];
-  for (const [app, { origins }] of apps) {
-    const info = await probe(
-      `${origins[0]}/api/build-info`,
-      null,
-      fetchImpl,
-      sleep
-    ).catch(() => null);
-    if (buildCommit(info?.body ?? '') !== sha) stale.push(app);
+  for (const [app, config] of apps) {
+    const url = `${config.origins[0]}/api/build-info`;
+    const info = await probe(url, null, fetchImpl, sleep).catch(() => null);
+    const held = liveMountHeld(app, info, config);
+    if (held) log(held);
+    else if (buildCommit(info?.body ?? '') !== sha) stale.push(app);
   }
   return stale;
 }
@@ -313,7 +312,11 @@ export async function publish(
       );
     serving = before.versions[0].version_id;
     receipt.rollbackVersion = serving;
-    const live = buildCommit((await get(`${primary}/api/build-info`)).body);
+    // A gated app publishes only while its mount answers as this app.
+    const liveInfo = await get(`${primary}/api/build-info`);
+    const mountHeld = liveMountHeld(app, liveInfo, config);
+    if (mountHeld) throw new Error(mountHeld);
+    const live = buildCommit(liveInfo.body);
     const optional = (read) => read().catch(() => null);
     receipt.preimage = {
       deploymentId: before.id,

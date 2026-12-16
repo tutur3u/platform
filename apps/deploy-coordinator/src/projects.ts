@@ -279,6 +279,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('roadmap', SERVING_PRODUCTION),
   cutover('lms', SERVING_PRODUCTION),
   cutover('wiki', SERVING_PRODUCTION),
+  cutover('research', SERVING_PRODUCTION),
   cutover('workspace', [satelliteRule('workspace')]),
   mainDispatchWorker(
     'mastermind',
