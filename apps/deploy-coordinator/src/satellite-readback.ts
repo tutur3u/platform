@@ -1,14 +1,22 @@
+import { isSatelliteProduction } from './projects';
 import type { Deployment, SatelliteRecoveryProof } from './types';
 import { fetchWithoutRedirect } from './no-redirect-fetch';
 
 const providerId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const satelliteSlug = /^[a-z0-9][a-z0-9-]{0,31}$/u;
 
 export const SHORTENER_CF_ACCOUNT_ID = 'cd77f63702c0be69f64eef36e02563a3';
 
-const BUILD_INFO_ORIGINS: Readonly<Record<string, string>> = {
+export const BUILD_INFO_ORIGINS: Readonly<Record<string, string>> = {
+  'docs-app': 'https://tuturuuu.com/docs',
+  external: 'https://tuturuuu.com/external',
+  marketing: 'https://marketing.tuturuuu.com',
   rewise: 'https://rewise.tuturuuu.com',
+  sheets: 'https://tuturuuu.com/sheets',
   shortener: 'https://ttr.gg',
+  slides: 'https://tuturuuu.com/slides',
   storefront: 'https://store.tuturuuu.com',
+  workspace: 'https://workspace.tuturuuu.com',
 };
 
 export async function verifySatelliteReadback({
@@ -35,9 +43,8 @@ export async function verifySatelliteReadback({
   if (
     !targetToken ||
     !/^[a-f0-9]{32}$/u.test(targetAccount ?? '') ||
-    !/^(chat|cms|pay|forms|inventory|rewise|shortener|storefront)$/u.test(
-      app
-    ) ||
+    !satelliteSlug.test(app) ||
+    !isSatelliteProduction(app, 'production') ||
     !providerId.test(providerDeploymentId) ||
     deployment.status !== 'unknown'
   )

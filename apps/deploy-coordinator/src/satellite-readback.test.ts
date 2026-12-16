@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { isSatelliteProduction, PROJECTS } from './projects';
 import {
+  BUILD_INFO_ORIGINS,
   SHORTENER_CF_ACCOUNT_ID,
   verifySatelliteReadback,
 } from './satellite-readback';
@@ -172,5 +174,137 @@ it('refuses a redirect from the provider or the public build', async () => {
         })
       ).toBeUndefined();
     }
+  }
+});
+
+it('verifies all six newer satellites on their canonical origins and resolves workspace failed baseline without build-info', async () => {
+  for (const [app, buildInfoOrigin] of [
+    ['docs-app', 'https://tuturuuu.com/docs'],
+    ['external', 'https://tuturuuu.com/external'],
+    ['marketing', 'https://marketing.tuturuuu.com'],
+    ['sheets', 'https://tuturuuu.com/sheets'],
+    ['slides', 'https://tuturuuu.com/slides'],
+    ['workspace', 'https://workspace.tuturuuu.com'],
+  ] as const) {
+    expect(BUILD_INFO_ORIGINS[app]).toBe(buildInfoOrigin);
+    expect(
+      await verifySatelliteReadback({
+        ...request,
+        app,
+        outcome: 'succeeded',
+        fetcher: readback({ app, buildInfoOrigin }),
+      })
+    ).toEqual({ providerDeploymentId, versionId });
+  }
+
+  // Failed outcome checks exact baselineVersion without fetching public build-info.
+  let buildInfoFetched = false;
+  const baselineVersion = '2f109303-0000-4000-8000-000000000000';
+  const candidateVersion = '2b01ba03-0000-4000-8000-000000000000';
+  const workspaceFailFetch =
+    (activeVersionId: string) => async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/build-info')) {
+        buildInfoFetched = true;
+        return Response.json({ commitHash: sha });
+      }
+      if (url.endsWith('/deployments')) {
+        return Response.json({
+          success: true,
+          result: {
+            deployments: [
+              {
+                id: providerDeploymentId,
+                created_on: '2026-12-16T20:00:00Z',
+                versions: [{ version_id: activeVersionId, percentage: 100 }],
+              },
+            ],
+          },
+        });
+      }
+      return Response.json({
+        success: true,
+        result: { id: activeVersionId, annotations: {} },
+      });
+    };
+
+  expect(
+    await verifySatelliteReadback({
+      ...request,
+      app: 'workspace',
+      deployment: {
+        status: 'unknown',
+        sha,
+        satelliteWrites: [{ baselineVersion }],
+      } as Deployment,
+      outcome: 'failed',
+      fetcher: workspaceFailFetch(baselineVersion),
+    })
+  ).toEqual({ providerDeploymentId, versionId: baselineVersion });
+  expect(buildInfoFetched).toBe(false);
+
+  // Never resolves failed when Cloudflare is serving a non-baseline version.
+  expect(
+    await verifySatelliteReadback({
+      ...request,
+      app: 'workspace',
+      deployment: {
+        status: 'unknown',
+        sha,
+        satelliteWrites: [{ baselineVersion }],
+      } as Deployment,
+      outcome: 'failed',
+      fetcher: workspaceFailFetch(candidateVersion),
+    })
+  ).toBeUndefined();
+});
+
+it('admits every catalog isSatelliteProduction app and refuses non-satellite projects', async () => {
+  const satellites = PROJECTS.filter((project) =>
+    isSatelliteProduction(project.id, 'production')
+  );
+  expect(satellites.length).toBe(14);
+  for (const project of satellites) {
+    const isShortener = project.id === 'shortener';
+    const buildInfoOrigin =
+      BUILD_INFO_ORIGINS[project.id] ?? `https://${project.id}.tuturuuu.com`;
+    expect(
+      await verifySatelliteReadback({
+        ...request,
+        app: project.id,
+        ...(isShortener
+          ? { shortenerToken: 'synthetic-shortener-read-token' }
+          : {}),
+        outcome: 'succeeded',
+        fetcher: readback({
+          app: project.id,
+          ...(isShortener
+            ? {
+                account: SHORTENER_CF_ACCOUNT_ID,
+                expectedToken: 'synthetic-shortener-read-token',
+              }
+            : {}),
+          buildInfoOrigin,
+        }),
+      }),
+      project.id
+    ).toEqual({ providerDeploymentId, versionId });
+  }
+
+  for (const nonSatellite of ['calendar', 'wiki', 'not-a-satellite']) {
+    let called = false;
+    expect(
+      await verifySatelliteReadback({
+        ...request,
+        app: nonSatellite,
+        outcome: 'succeeded',
+        fetcher: async () => {
+          called = true;
+          return Response.json({ success: true });
+        },
+      }),
+      nonSatellite
+    ).toBeUndefined();
+    expect(called).toBe(false);
   }
 });
