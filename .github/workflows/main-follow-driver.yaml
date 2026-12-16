@@ -36,72 +36,192 @@ concurrency:
   queue: max
 
 jobs:
-  # N3: Fast-exit gate for scheduled retries/resumes. Runs BEFORE any checkout
-  # or setup; single 0-budget OIDC GET /v1/main-follow/state exits in <20s when idle.
+  # Canonical trigger trust gate + N3 fast-exit gate for scheduled retries/resumes.
+  # Runs BEFORE any checkout or setup; single 0-budget OIDC GET /v1/main-follow/state
+  # exits in <20s when idle on schedule.
   check-due:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.head_branch == 'main' &&
+         (github.event.workflow_run.event == 'push' ||
+          github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     permissions:
+      contents: read
       id-token: write
     outputs:
-      due: ${{ steps.probe.outputs.due || 'false' }}
+      trusted: ${{ steps.admit.outputs.trusted || 'false' }}
+      due: ${{ steps.admit.outputs.due || 'false' }}
     steps:
-      - id: probe
+      - name: Verify trusted trigger
+        id: trigger
+        if: github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRUSTED_DISPATCH_REF: refs/heads/main
+          # One producer per line: <workflow file> <workflow ID> <exact branch> <events> <conclusions>
+          TRUSTED_PRODUCERS: |
+            turbo-unit-tests.yaml 137637844 main push success
+            security-checks.yaml 393573666 main push success
+            type-check.yaml 213156135 main push success
+            serving-workers-production.yaml 425965063 main workflow_dispatch any
+            satellite-workers-production.yaml 436122244 main workflow_dispatch any
+            wave1-native-production.yaml 397479289 main workflow_dispatch any
+            tasks-cloudflare.yaml 424647416 main workflow_dispatch any
+            mastermind-cloudflare.yaml 401443717 main workflow_dispatch any
+        run: |
+          set -euo pipefail
+          # Expression `==` ignores case and workflow_run matches producers by name, so
+          # re-prove the trigger with exact comparisons before any privileged step runs.
+          # Values come from the event file and runner variables, never interpolation.
+          reject() {
+            echo "::error::Untrusted trigger: $1"
+            exit 1
+          }
+          field() {
+            jq -r "$1 // \"\" | tostring" "$GITHUB_EVENT_PATH"
+          }
+          listed() {
+            local item
+            local -a items
+            IFS=',' read -r -a items <<< "$2"
+            for item in "${items[@]}"; do
+              if [ "$item" = "$1" ] || [ "$item" = any ]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch)
+              if [ -z "${TRUSTED_DISPATCH_REF:-}" ] || [ "$GITHUB_REF" != "$TRUSTED_DISPATCH_REF" ]; then
+                reject "manual runs must start from ${TRUSTED_DISPATCH_REF:-a trusted producer}"
+              fi
+              branch="${TRUSTED_DISPATCH_REF#refs/heads/}"
+              head_sha="$GITHUB_SHA"
+              ;;
+            workflow_run)
+              run_path="$(field .workflow_run.path)"
+              file=""
+              while read -r candidate workflow_id branch events conclusions; do
+                if [ -n "$candidate" ] && [ "$run_path" = ".github/workflows/$candidate" ]; then
+                  file="$candidate"
+                  break
+                fi
+              done <<< "${TRUSTED_PRODUCERS:-}"
+              [ -n "$file" ] || reject "producer path '$run_path' is not trusted"
+              [ -n "$workflow_id" ] && [ "$(field .workflow_run.workflow_id)" = "$workflow_id" ] ||
+                reject "producer workflow ID is not $file's ID $workflow_id"
+              [ "$(field .workflow_run.head_branch)" = "$branch" ] ||
+                reject "producer branch is not exactly '$branch'"
+              listed "$(field .workflow_run.event)" "$events" ||
+                reject "producer event is not one of $events"
+              listed "$(field .workflow_run.conclusion)" "$conclusions" ||
+                reject "producer conclusion is not one of $conclusions"
+              [ "$(field .workflow_run.head_repository.full_name)" = "$GITHUB_REPOSITORY" ] &&
+                [ "$(field .workflow_run.head_repository.id)" = "$GITHUB_REPOSITORY_ID" ] ||
+                reject "producer head repository is not $GITHUB_REPOSITORY"
+              head_sha="$(field .workflow_run.head_sha)"
+              ;;
+            *)
+              reject "unsupported event '$GITHUB_EVENT_NAME'"
+              ;;
+          esac
+
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || reject "head SHA is not a full commit SHA"
+          # Compare against the fully qualified branch ref: a bare name resolves a
+          # same-named tag (refs/tags/<branch>) first. identical: the head SHA is the
+          # live branch tip; behind: it is reachable from the branch. Deploy
+          # consumers set REQUIRE_BRANCH_TIP so a re-run cannot redeploy an old commit.
+          # With TIP_TREE_PATH, a head behind the tip is still current when that
+          # directory's tree is unchanged at the tip (unrelated commits landed).
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/refs/heads/$branch...$head_sha" --jq .status)"
+          if [ "${REQUIRE_BRANCH_TIP:-false}" = true ]; then
+            if [ "$status" = behind ] && [ -n "${TIP_TREE_PATH:-}" ]; then
+              [[ "$TIP_TREE_PATH" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$ ]] ||
+                reject "TIP_TREE_PATH is not a nested repository path"
+              tree_sha() {
+                gh api "repos/$GITHUB_REPOSITORY/contents/${TIP_TREE_PATH%/*}?ref=$1" \
+                  --jq ".[] | select(.type == \"dir\" and .name == \"${TIP_TREE_PATH##*/}\") | .sha"
+              }
+              tip_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --jq .object.sha)"
+              [[ "$tip_sha" =~ ^[0-9a-f]{40}$ ]] || reject "cannot resolve the tip of $branch"
+              head_tree="$(tree_sha "$head_sha")"
+              [[ "$head_tree" =~ ^[0-9a-f]{40}$ ]] && [ "$head_tree" = "$(tree_sha "$tip_sha")" ] ||
+                reject "head SHA is behind $branch and $TIP_TREE_PATH changed since"
+            else
+              [ "$status" = identical ] || reject "head SHA is not the live tip of $branch"
+            fi
+          else
+            [ "$status" = identical ] || [ "$status" = behind ] ||
+              reject "head SHA is not reachable from $branch"
+          fi
+          {
+            echo "trusted=true"
+            echo "head_sha=$head_sha"
+            echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+          echo "Trusted trigger: $head_sha on $branch"
+
+      - name: Admit run and fast-exit probe
+        id: admit
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TRUSTED: ${{ steps.trigger.outputs.trusted }}
         run: |
           node -e '
             const fs = require("node:fs");
+            const out = (k, v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`);
             (async () => {
+              if (process.env.EVENT_NAME !== "schedule") {
+                const ok = process.env.TRUSTED === "true";
+                out("trusted", String(ok));
+                out("due", String(ok));
+                return;
+              }
               const origin = (process.env.DEPLOY_COORDINATOR_ORIGIN || "").replace(/\/+$/, "");
-              const out = (v) => process.env.GITHUB_OUTPUT && fs.appendFileSync(process.env.GITHUB_OUTPUT, `due=${v}\n`);
-              if (!/^https:\/\/[^/]+$/.test(origin)) { out("false"); return; }
+              if (!/^https:\/\/[^/]+$/.test(origin)) { out("due", "false"); out("trusted", "false"); return; }
               const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
               const bearer = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-              if (!url || !bearer) { out("false"); return; }
+              if (!url || !bearer) { out("due", "false"); out("trusted", "false"); return; }
               const sep = url.includes("?") ? "&" : "?";
               const tokRes = await fetch(`${url}${sep}audience=tuturuuu-main-follow`, {
                 headers: { Authorization: `Bearer ${bearer}` },
                 signal: AbortSignal.timeout(10000),
               });
-              if (!tokRes.ok) { out("false"); return; }
+              if (!tokRes.ok) { out("due", "false"); out("trusted", "false"); return; }
               const tok = (await tokRes.json())?.value;
-              if (!tok) { out("false"); return; }
+              if (!tok) { out("due", "false"); out("trusted", "false"); return; }
               const stRes = await fetch(`${origin}/v1/main-follow/state`, {
                 headers: { Authorization: `Bearer ${tok}` },
                 signal: AbortSignal.timeout(10000),
               });
-              if (!stRes.ok) { out("false"); return; }
+              if (!stRes.ok) { out("due", "false"); out("trusted", "false"); return; }
               const body = await stRes.json().catch(() => null);
               const due = Boolean(body && body.hasDueWork && !(body.meta && body.meta.stopped));
               console.log(`main-follow schedule probe: due=${due}`);
-              out(String(due));
+              out("due", String(due));
+              out("trusted", String(due));
             })().catch(() => {
-              if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, "due=false\n");
+              out("due", "false");
+              out("trusted", "false");
             });
           '
 
   plan-and-enqueue:
     needs: check-due
     if: >-
-      always() &&
+      needs.check-due.outputs.trusted == 'true' &&
       github.ref == 'refs/heads/main' &&
-      (
-        github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'schedule' &&
-          needs.check-due.result == 'success' &&
-          needs.check-due.outputs.due == 'true') ||
-        (github.event_name == 'workflow_run' &&
-          github.event.workflow_run.head_repository.full_name == github.repository &&
-          (
-            (github.event.workflow_run.event == 'push' &&
-              github.event.workflow_run.head_branch == 'main') ||
-            (github.event.workflow_run.event == 'workflow_dispatch' &&
-              (github.event.workflow_run.head_branch == 'main' ||
-                startsWith(github.event.workflow_run.head_branch, 'release/')))
-          ))
-      )
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'push' ||
+         github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -131,9 +251,10 @@ jobs:
   # built-ins only), claim data via env/RUNNER_TEMP JSON, and private key
   # scoped strictly to the isolated `mint-and-write` step.
   tag-and-dispatch:
-    needs: plan-and-enqueue
+    needs: [check-due, plan-and-enqueue]
     if: >-
       !cancelled() &&
+      needs.check-due.outputs.trusted == 'true' &&
       needs.plan-and-enqueue.result == 'success' &&
       needs.plan-and-enqueue.outputs.has_work == 'true' &&
       github.ref == 'refs/heads/main'

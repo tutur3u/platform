@@ -27,6 +27,40 @@ const { privateKey: PKCS1_PEM } = generateKeyPairSync('rsa', {
   publicKeyEncoding: { type: 'spki', format: 'pem' },
 });
 
+test('pemToPkcs8Der parses generated throwaway PKCS#8 and PKCS#1 RSA keys into importable PKCS#8 DER', async () => {
+  const { privateKey: keyObj } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+  });
+  const pkcs8Pem = keyObj.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const pkcs1Pem = keyObj.export({ type: 'pkcs1', format: 'pem' }).toString();
+  const expectedDer = new Uint8Array(
+    keyObj.export({ type: 'pkcs8', format: 'der' })
+  );
+
+  const fromPkcs8 = pemToPkcs8Der(pkcs8Pem);
+  const fromPkcs1 = pemToPkcs8Der(pkcs1Pem);
+  const fromEscaped = pemToPkcs8Der(pkcs8Pem.replace(/\n/gu, '\\n'));
+
+  assert.deepEqual(fromPkcs8, expectedDer);
+  assert.deepEqual(fromPkcs1, expectedDer);
+  assert.deepEqual(fromEscaped, expectedDer);
+
+  const imported = await crypto.subtle.importKey(
+    'pkcs8',
+    fromPkcs1,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    imported,
+    new TextEncoder().encode('throwaway-payload')
+  );
+  assert.ok(sig.byteLength > 0);
+  assert.throws(() => pemToPkcs8Der('not-a-pem'), /Unsupported or malformed/u);
+});
+
 test('H3 + Condition (3) + LOW 5: mints per-call narrowed tokens (contents:write OR actions:write) and refuses workflows or extra perms', async () => {
   assert.ok(pemToPkcs8Der(PKCS8_PEM).byteLength > 100);
   assert.ok(pemToPkcs8Der(PKCS1_PEM).byteLength > 100);

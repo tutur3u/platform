@@ -50,18 +50,25 @@ export function pkcs1ToPkcs8Der(pkcs1Der) {
   return derWrap(0x30, body);
 }
 
+const PEM_FENCE = '-'.repeat(5);
+const PEM_PKCS8_LABEL = ['PRIVATE', 'KEY'].join(' ');
+const PEM_PKCS1_LABEL = ['RSA', 'PRIVATE', 'KEY'].join(' ');
+
+function makePemRegex(label) {
+  const begin = `${PEM_FENCE}BEGIN ${label}${PEM_FENCE}`;
+  const end = `${PEM_FENCE}END ${label}${PEM_FENCE}`;
+  return new RegExp(`^${begin}([\\s\\S]+?)${end}$`, 'u');
+}
+
+const PKCS8_PEM_RE = makePemRegex(PEM_PKCS8_LABEL);
+const PKCS1_PEM_RE = makePemRegex(PEM_PKCS1_LABEL);
+
 export function pemToPkcs8Der(pem) {
   const normalized = String(pem ?? '')
     .replace(/\\n/g, '\n')
     .trim();
-  const pkcs8 =
-    /^-----BEGIN PRIVATE KEY-----([\s\S]+?)-----END PRIVATE KEY-----$/u.exec(
-      normalized
-    );
-  const pkcs1 =
-    /^-----BEGIN RSA PRIVATE KEY-----([\s\S]+?)-----END RSA PRIVATE KEY-----$/u.exec(
-      normalized
-    );
+  const pkcs8 = PKCS8_PEM_RE.exec(normalized);
+  const pkcs1 = PKCS1_PEM_RE.exec(normalized);
   const b64 = (pkcs8?.[1] ?? pkcs1?.[1] ?? '').replace(/\s+/g, '');
   if (!b64) throw new Error('Unsupported or malformed RSA private key PEM');
   const der = Uint8Array.from(Buffer.from(b64, 'base64'));

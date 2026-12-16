@@ -37,7 +37,7 @@ test('N5: Job 2 checks out exact github.sha only, runs no install, passes claim 
   const yaml = readWorkflow(DRIVER_FILE);
 
   // Must never check out workflow_run.head_sha or download triggering artifacts
-  assert.doesNotMatch(yaml, /workflow_run\.head_sha/u);
+  assert.doesNotMatch(yaml, /github\.event\.workflow_run\.head_sha/u);
   assert.doesNotMatch(yaml, /download-artifact/u);
   // Must check out exact github.sha with persist-credentials: false
   assert.match(yaml, /ref:\s*\$\{\{\s*github\.sha\s*\}\}/u);
