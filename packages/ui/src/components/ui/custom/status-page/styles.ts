@@ -6,12 +6,17 @@
  * mirror `--root-background`, `--foreground`, `--muted-foreground` and
  * `--border` in `@tuturuuu/ui/globals.css`.
  */
-const LIGHT = `--ttr-sp-bg:hsl(20 60% 98%);--ttr-sp-surface:hsl(0 0% 100%);--ttr-sp-fg:hsl(0 0% 3.9%);--ttr-sp-muted:hsl(0 0% 34%);--ttr-sp-faint:hsl(20 14% 84%);--ttr-sp-border:hsl(0 0% 87%);--ttr-sp-ring:hsl(0 0% 3.9%);color-scheme:light;`;
-const DARK = `--ttr-sp-bg:hsl(0 4% 8%);--ttr-sp-surface:hsl(0 0% 3.9%);--ttr-sp-fg:hsl(0 0% 98%);--ttr-sp-muted:hsl(0 0% 70%);--ttr-sp-faint:hsl(0 0% 22%);--ttr-sp-border:hsl(0 0% 18%);--ttr-sp-ring:hsl(0 0% 90%);color-scheme:dark;`;
+const LIGHT_BG = 'hsl(20 60% 98%)';
+const DARK_BG = 'hsl(0 4% 8%)';
+const LIGHT = `--ttr-sp-bg:${LIGHT_BG};--ttr-sp-surface:hsl(0 0% 100%);--ttr-sp-fg:hsl(0 0% 3.9%);--ttr-sp-muted:hsl(0 0% 34%);--ttr-sp-faint:hsl(20 14% 84%);--ttr-sp-border:hsl(0 0% 87%);--ttr-sp-ring:hsl(0 0% 3.9%);color-scheme:light;`;
+const DARK = `--ttr-sp-bg:${DARK_BG};--ttr-sp-surface:hsl(0 0% 3.9%);--ttr-sp-fg:hsl(0 0% 98%);--ttr-sp-muted:hsl(0 0% 70%);--ttr-sp-faint:hsl(0 0% 22%);--ttr-sp-border:hsl(0 0% 18%);--ttr-sp-ring:hsl(0 0% 90%);color-scheme:dark;`;
 
 export const STATUS_PAGE_STYLE_ID = 'tuturuuu-status-page';
 
 export const STATUS_PAGE_CSS = [
+  `html:has(.ttr-sp[data-chrome=page]),body:has(.ttr-sp[data-chrome=page]){margin:0;padding:0;background:${LIGHT_BG}}`,
+  `@media (prefers-color-scheme:dark){html:not(.light):has(.ttr-sp[data-chrome=page]),html:not(.light) body:has(.ttr-sp[data-chrome=page]){background:${DARK_BG}}}`,
+  `html.dark:has(.ttr-sp[data-chrome=page]),.dark body:has(.ttr-sp[data-chrome=page]){background:${DARK_BG}}`,
   `.ttr-sp{${LIGHT}box-sizing:border-box;display:flex;flex-direction:column;width:100%;min-height:100dvh;background:var(--ttr-sp-bg);color:var(--ttr-sp-fg);font-family:var(--font-sans,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif);line-height:1.5;-webkit-font-smoothing:antialiased;text-align:left}`,
   `@media (prefers-color-scheme:dark){.ttr-sp:not(.light *){${DARK}}}`,
   `.dark .ttr-sp{${DARK}}`,

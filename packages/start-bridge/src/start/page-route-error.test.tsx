@@ -48,4 +48,32 @@ describe('bridge page loader errors during SSR', () => {
     expect(html).not.toContain('Something went wrong!');
     expect(html).not.toContain('&lt;!doctype');
   });
+
+  it('renders a full-bleed 404 shell without default body margin', async () => {
+    const root = createRootRoute({
+      ...createBridgeRootRoute({ appName: 'Infrastructure' }),
+      component: Outlet,
+    });
+    const page = createRoute({
+      getParentRoute: () => root,
+      path: '$',
+      ...createBridgePageRoute({
+        load: async () => null,
+      }),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([page]),
+      history: createMemoryHistory({ initialEntries: ['/missing'] }),
+      isServer: true,
+    });
+
+    await router.load();
+    const html = renderToString(<RouterProvider router={router} />);
+
+    expect(html).toContain('data-status-page="not-found"');
+    expect(html).toContain('<body style="margin:0;padding:0">');
+    expect(html).toContain(
+      'html:has(.ttr-sp[data-chrome=page]),body:has(.ttr-sp[data-chrome=page]){margin:0;padding:0;'
+    );
+  });
 });

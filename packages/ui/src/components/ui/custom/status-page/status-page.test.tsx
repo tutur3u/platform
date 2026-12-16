@@ -90,6 +90,20 @@ describe('StatusPage', () => {
     }
   );
 
+  it('resets document margin and padding when rendered as a full page', () => {
+    const html = renderToStaticMarkup(
+      <StatusPageDocument
+        appHref="/admin"
+        appName="Infrastructure"
+        locale="en"
+        variant="not-found"
+      />
+    );
+    expect(html).toContain(
+      'html:has(.ttr-sp[data-chrome=page]),body:has(.ttr-sp[data-chrome=page]){margin:0;padding:0;'
+    );
+  });
+
   it('resolves the locale from tags, document lang and URL paths', () => {
     expect(resolveStatusPageLocale('vi-VN')).toBe('vi');
     expect(resolveStatusPageLocale('/vi/tasks/missing')).toBe('vi');

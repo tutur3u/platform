@@ -67,7 +67,10 @@ export function BridgeDocument({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body {...(page?.body ?? {})} suppressHydrationWarning>
+      <body
+        {...(page ? page.body : { style: { margin: 0, padding: 0 } })}
+        suppressHydrationWarning
+      >
         {children}
         <Scripts />
       </body>
