@@ -62,12 +62,7 @@ export default defineConfig(
             ],
           },
           secrets: {
-            required: [
-              'MEET_REALTIME_TOKEN_SECRET',
-              'NEXT_PUBLIC_SUPABASE_URL',
-              'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-              'SUPABASE_SECRET_KEY',
-            ],
+            required: ['MEET_REALTIME_TOKEN_SECRET', 'SUPABASE_SECRET_KEY'],
           },
           vars: sharedVars,
           assets: sharedAssets,
