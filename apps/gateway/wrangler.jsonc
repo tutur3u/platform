@@ -39,7 +39,7 @@
     // Each mount owns its bare path and optional subtree through its
     // MOUNT_<SEGMENT> service. Wave 4 mounts stay pending in Web until an
     // exact serving readback and signed-in acceptance. See ROLLBACK.md.
-    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*",
+    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*",
     // Research routing switch: a /research mount reaches tuturuuu-research
     // only when this reads "true". See apps/docs/build/devops/research-cutover.mdx.
     "RESEARCH_ROUTING_ENABLED": "false",
@@ -80,6 +80,9 @@
     { "binding": "MOUNT_FORMS", "service": "tuturuuu-forms" },
     { "binding": "MOUNT_GIT", "service": "tuturuuu-git" },
     { "binding": "MOUNT_AI", "service": "tuturuuu-ai" },
+    { "binding": "MOUNT_DOCS", "service": "tuturuuu-docs-app" },
+    { "binding": "MOUNT_SHEETS", "service": "tuturuuu-sheets" },
+    { "binding": "MOUNT_SLIDES", "service": "tuturuuu-slides" },
   ],
   // One service binding per web family, added at that family's cutover. The
   // family Worker has no routes of its own:

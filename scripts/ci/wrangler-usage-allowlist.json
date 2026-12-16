@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/8c8f6ec7a39d087a52291aeb04f7f0793c10983d",
-        "reason": "The gateway config adds the RESEARCH_ROUTING_ENABLED var set to \"false\", the routing switch that keeps any /research mount on Web. No mount, path or service binding changes. The filename remains the only Wrangler use."
+        "decision": "https://github.com/tutur3u/platform/commit/c15bbc1100cf6649c9146f914723d6dc544d500b",
+        "reason": "Mount /docs, /sheets, and /slides and their subtrees on tuturuuu-gateway through MOUNT_DOCS, MOUNT_SHEETS, and MOUNT_SLIDES."
       },
-      "digest": "478b31cd1c7c9565f62f31c2eb2810478d7601b46076543c793e66a8249f7068"
+      "digest": "97a5c944be768b7e3bac0e6c5335e4ab7fb871343b03a685c8e1e5e8b630172b"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

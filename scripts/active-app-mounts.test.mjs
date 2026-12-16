@@ -194,7 +194,7 @@ test('reports committed paths that are not live', () => {
 
 test('the committed inventory resolves, and the CLI checks it against live', () => {
   const out = execFileSync('node', [SCRIPT], { encoding: 'utf8' }).trim();
-  assert.match(out, /^[a-z]+(,[a-z]+)*$/u);
+  assert.match(out, /^[a-z-]+(,[a-z-]+)*$/u);
   assert.ok(out.split(',').includes('infra'));
 
   const dir = mkdtempSync(join(tmpdir(), 'active-mounts-'));
@@ -214,7 +214,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
   const redirect = readRedirectConfig(false);
   assert.equal(
     gateway.vars.GATEWAY_MOUNTED_PATHS,
-    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*'
+    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/docs,/docs/*,/sheets,/sheets/*,/slides,/slides/*'
   );
   assert.deepEqual(
     redirect.vars.SUBDOMAIN_REDIRECT_APPS.split(',').slice(0, 7),
@@ -230,6 +230,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
     [
       'calendar',
       'contacts',
+      'docs-app',
       'finance',
       'infra',
       'learn',
@@ -238,6 +239,8 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
       'nova',
       'tasks',
       'teach',
+      'sheets',
+      'slides',
     ]
   );
 });

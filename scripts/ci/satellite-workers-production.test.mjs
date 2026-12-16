@@ -190,6 +190,9 @@ test('Office satellites use apex mount after C2 and validated workers.dev or pre
     ['slides', '/slides', 'SLIDES'],
     ['sheets', '/sheets', 'SHEETS'],
   ]) {
+    const committed = satelliteConfig(app);
+    assert.deepEqual(committed.origins, [`https://tuturuuu.com${base}`]);
+
     const mounted = satelliteConfig(app, { mountedBases: [base] });
     assert.equal(mounted.worker, `tuturuuu-${app}`);
     assert.equal(mounted.archive, 'native.tar.gz');

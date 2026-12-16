@@ -42,6 +42,12 @@ const apps = {
   ],
 };
 
+export const SATELLITE_WORKERS = Object.freeze(
+  Object.fromEntries(
+    Object.keys(apps).map((app) => [app, { worker: `tuturuuu-${app}` }])
+  )
+);
+
 function envKeyPrefix(app) {
   return app.replace(/-/gu, '_').toUpperCase();
 }

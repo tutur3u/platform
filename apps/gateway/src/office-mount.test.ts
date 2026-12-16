@@ -392,4 +392,54 @@ describe('Slides and Sheets mounts', () => {
     expect(await (await t.request('/sheets/acme')).text()).toBe('sheets');
     expect(t.slides).not.toHaveBeenCalled();
   });
+
+  it.each(['docs', 'sheets', 'slides'])(
+    'switches the %s apex mount through a single gateway version and rejects alias hosts',
+    async (app) => {
+      const web = vi.fn(async () => new Response('web'));
+      vi.stubGlobal('fetch', web);
+      const mounted = vi.fn(
+        async (request: Request) => new Response(request.url)
+      );
+      const handle = createHandler({
+        cache: () => ({
+          async match() {
+            return undefined;
+          },
+          async put() {},
+        }),
+        manifest,
+        now: () => 0,
+      });
+      const baseEnv: Env = {
+        PUBLIC_HOST: 'tuturuuu.com',
+        ...withWebRest(),
+      };
+      const active = {
+        ...baseEnv,
+        GATEWAY_MOUNTED_PATHS: `/${app},/${app}/*`,
+        [`MOUNT_${app.toUpperCase()}`]: { fetch: mounted },
+      } as unknown as Env;
+
+      for (const path of [
+        `/${app}`,
+        `/${app}?x=1&x=%20`,
+        `/${app}/assets/chunk.js?x=1`,
+      ]) {
+        const url = `https://tuturuuu.com${path}`;
+        const routed = await handle(new Request(url), active);
+        expect(routed.headers.get('x-gateway-cache')).toBe('MOUNT');
+        expect(await routed.text()).toBe(url);
+
+        const restored = await handle(new Request(url), baseEnv);
+        expect(await restored.text()).toBe('web');
+      }
+
+      const alias = await handle(
+        new Request(`https://${app}.tuturuuu.com/`),
+        active
+      );
+      expect(alias.status).toBe(503);
+    }
+  );
 });

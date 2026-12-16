@@ -105,17 +105,17 @@ export const PRODUCTION_FLEET = {
   wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),
   'docs-app': special(
     'satellite-workers-production.yaml manual dispatch',
-    null,
+    site('tuturuuu.com/docs'),
     'docs-app-cloudflare.yaml'
   ),
   slides: special(
     'satellite-workers-production.yaml manual dispatch',
-    null,
+    site('tuturuuu.com/slides'),
     'slides-cloudflare.yaml'
   ),
   sheets: special(
     'satellite-workers-production.yaml manual dispatch',
-    null,
+    site('tuturuuu.com/sheets'),
     'sheets-cloudflare.yaml'
   ),
   research: researchFleetEntry(),

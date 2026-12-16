@@ -95,3 +95,18 @@ selective rollback. Remove `/git` and `/git/*` with `MOUNT_GIT`.
 
 Capture the prior version at the AI publish. Set `app=ai` for the
 selective rollback. Remove `/ai` and `/ai/*` with `MOUNT_AI`.
+
+## Docs
+
+Capture the prior version at the Docs publish. Set `app=docs` for the
+selective rollback. Remove `/docs` and `/docs/*` with `MOUNT_DOCS`.
+
+## Sheets
+
+Capture the prior version at the Sheets publish. Set `app=sheets` for the
+selective rollback. Remove `/sheets` and `/sheets/*` with `MOUNT_SHEETS`.
+
+## Slides
+
+Capture the prior version at the Slides publish. Set `app=slides` for the
+selective rollback. Remove `/slides` and `/slides/*` with `MOUNT_SLIDES`.

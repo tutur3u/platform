@@ -17,6 +17,7 @@ import {
   readRedirectConfig,
 } from '../active-app-mounts.mjs';
 import { PRODUCTION_FLEET } from './production-fleet.mjs';
+import { SATELLITE_WORKERS } from './satellite-workers-production.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const GATEWAY_DIR = fileURLToPath(
@@ -39,8 +40,13 @@ export function listGatewayWorkerConfigFiles(dir = GATEWAY_DIR) {
 
 function buildPublishedTargetMap() {
   const targets = new Map();
-  for (const [app, config] of Object.entries(SERVING_WORKERS)) {
-    targets.set(config.worker, { app, fleetApp: app });
+  for (const [app, config] of [
+    ...Object.entries(SERVING_WORKERS),
+    ...Object.entries(SATELLITE_WORKERS),
+  ]) {
+    if (!targets.has(config.worker)) {
+      targets.set(config.worker, { app, fleetApp: app });
+    }
   }
   for (const entry of [
     ...cloudflareProductionTargets,
