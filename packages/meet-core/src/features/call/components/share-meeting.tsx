@@ -17,7 +17,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { buildJoinUrl, encodeRoomCode } from '../lib/room-code';
 import { useCallShortLinks } from './call-short-link-context';
 import { CallShortLinkFields } from './call-short-link-fields';
@@ -199,12 +199,14 @@ export function ShareMeetingButton({
   const setOpen = shortLinks?.setShareOpen ?? setLocalOpen;
   const [mailOpen, setMailOpen] = useState(false);
   const mailAllowed = canMailInvite(mail);
+  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <Dialog open={open} onOpenChange={setOpen}>
         <MeetingActionHint label={t('share.button')}>
           <DialogTrigger asChild>
             <button
+              ref={trigger}
               aria-label={t('share.button')}
               className={topBarButtonClass}
               data-slot="share-meeting-trigger"
@@ -214,7 +216,20 @@ export function ShareMeetingButton({
             </button>
           </DialogTrigger>
         </MeetingActionHint>
-        <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg [&>*]:min-w-0">
+        <LocalizedDialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg [&>*]:min-w-0"
+          onCloseAutoFocus={(event) => {
+            // On narrow phones the trigger is hidden (Share lives in the
+            // header More), so focus goes to that More button instead.
+            if (trigger.current?.getClientRects().length) return;
+            const more = document.querySelector<HTMLElement>(
+              '[data-slot="header-more-trigger"]'
+            );
+            if (!more) return;
+            event.preventDefault();
+            more.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('share.title')}</DialogTitle>
             <DialogDescription className="sr-only">
