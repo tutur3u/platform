@@ -127,18 +127,73 @@ const BOOLEAN_TESTS = {
   IS_TRUE: SAME,
 };
 
-// The inner-join conditions of FROM items `items`, or null when one is
-// neither a named relation nor a join, so that its rows are unknown.
-function joinConditions(items, found = []) {
+// The join conditions that decide which rows FROM items `items` yield, or
+// null when those rows also depend on something else: a FROM item other
+// than a named relation or a join, or, where the condition holds when the
+// query returns no rows (`strict`), an outer, USING or NATURAL join. Every
+// row of an outer join's preserved side reaches its result, so conditions
+// inside its other side decide nothing.
+function joinConditions(items, strict, found = []) {
   for (const item of items ?? []) {
-    const join = item.JoinExpr;
     if (item.RangeVar) continue;
+    const join = item.JoinExpr;
     if (!join) return null;
-    if (join.jointype === 'JOIN_INNER' && join.quals) found.push(join.quals);
-    if (!joinConditions([join.larg, join.rarg], found)) return null;
+    const inner = join.jointype === 'JOIN_INNER';
+    if (strict && (!inner || join.usingClause || join.isNatural)) return null;
+    if (inner && join.quals) found.push(join.quals);
+    const sides = {
+      JOIN_INNER: [join.larg, join.rarg],
+      JOIN_LEFT: [join.larg],
+      JOIN_RIGHT: [join.rarg],
+    }[join.jointype];
+    if (!joinConditions(sides, strict, found)) return null;
   }
   return found;
 }
+
+// Whether `node` holds a node of kind `kind`.
+const holds = (node, kind) =>
+  JSON.stringify(node ?? null).includes(`"${kind}"`);
+
+// True when query `select` returns a row whatever its WHERE clause and join
+// conditions read: one that groups into a grand total (GROUP BY (), ROLLUP,
+// CUBE or GROUPING SETS), or has no GROUP BY but a HAVING clause or a call,
+// which may be an aggregate, outside its FROM and WHERE clauses.
+function totals(select) {
+  if (holds(select.groupClause, 'GroupingSet')) return true;
+  if ((select.groupClause ?? []).length > 0) return false;
+  return (
+    Boolean(select.havingClause) ||
+    holds(
+      [
+        select.targetList,
+        select.sortClause,
+        select.distinctClause,
+        select.windowClause,
+      ],
+      'FuncCall'
+    )
+  );
+}
+
+// True when LIMIT, OFFSET, a CTE or a locking clause (SKIP LOCKED) of query
+// `select` can take rows from it whatever its conditions read.
+const limited = (select) =>
+  Boolean(
+    select.withClause ||
+    select.limitCount ||
+    select.limitOffset ||
+    (select.lockingClause ?? []).length > 0
+  );
+
+// True when every value query `select` returns is a column or a constant: a
+// set-returning call there can return no rows whatever its conditions read.
+const plainValues = (select) =>
+  (select.targetList ?? []).every((target) => {
+    let value = target.ResTarget?.val;
+    while (value?.TypeCast) value = value.TypeCast.arg;
+    return Boolean(value?.ColumnRef || value?.A_Const);
+  });
 
 // Whether one of `checks` passes, keeping the unseen relations (see
 // deleteFilter) of the passing check with the fewest: the others need not
@@ -167,35 +222,43 @@ function allOf(checks) {
 // True when whether query `select` returns rows, which decides the condition
 // as `polarity` says, depends on a target column: through its WHERE and
 // HAVING clauses and inner-join conditions, or `extra` parts such as the
-// tested value of IN (functions of the query). Where the condition holds
-// when the query returns no rows, every such part must read one, and rows
-// that depend on anything else (a CTE, LIMIT, OFFSET or a FROM item other
-// than a relation) do not count. Each branch of a set operation must read
-// one.
+// tested value of IN (functions of the query). A query that returns a grand
+// total row (see totals) counts by its `extra` parts only. Where the
+// condition holds when the query returns no rows, every such part must read
+// one, and rows that depend on anything else do not count: a CTE, LIMIT,
+// OFFSET or locking clause, a FROM item other than a relation or inner join,
+// a value other than a column or constant, or a set operation other than
+// UNION. Each branch of a set operation must read one.
 function readsQuery(select, scope, polarity, extra = []) {
   if (!select) return false;
-  if (select.op && select.op !== 'SETOP_NONE')
+  const strict = polarity !== SAME;
+  if (select.op && select.op !== 'SETOP_NONE') {
+    if (strict && (select.op !== 'SETOP_UNION' || limited(select)))
+      return false;
     return allOf(
       [select.larg, select.rarg].map(
         (branch) => () => readsQuery(branch, scope, UNKNOWN, extra)
       )
     );
-  const joins = joinConditions(select.fromClause);
+  }
+  const joins = joinConditions(select.fromClause, strict);
   // Relations whose rows such a condition depends on as they are.
-  if (polarity !== SAME)
+  if (strict)
     JSON.stringify(select.fromClause ?? null, (key, value) => {
       if (key === 'RangeVar') scope.unseen.push(value.relname);
       return value;
     });
+  const own = totals(select)
+    ? []
+    : [select.whereClause, select.havingClause, ...(joins ?? [])];
   const parts = [
-    ...[select.whereClause, select.havingClause, ...(joins ?? [])]
+    ...own
       .filter(Boolean)
       .map((node) => () => reads(node, scope, false, polarity)),
     ...extra.map((part) => () => part(select)),
   ];
-  if (polarity === SAME) return anyOf(scope, parts);
-  const known =
-    joins && !select.withClause && !select.limitCount && !select.limitOffset;
+  if (!strict) return anyOf(scope, parts);
+  const known = joins && !limited(select) && plainValues(select);
   return Boolean(known) && parts.length > 0 && allOf(parts);
 }
 

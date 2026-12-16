@@ -90,6 +90,29 @@ for (const sql of [
   'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM public.t LEFT JOIN public.s ON s.u = users.id);',
   'DELETE FROM public.users WHERE NOT EXISTS (WITH c AS (SELECT 1 AS x WHERE false) SELECT 1 FROM c WHERE c.x = users.id);',
   'DELETE FROM public.users WHERE id <> ALL (SELECT 1 WHERE false);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM (pg_catalog.pg_class a JOIN pg_catalog.pg_class b ON b.oid = users.id) RIGHT JOIN pg_catalog.pg_database d ON true);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_database d FULL JOIN (pg_catalog.pg_class a JOIN pg_catalog.pg_class b ON b.oid = users.id) ON true);',
+  'DELETE FROM public.users WHERE NOT EXISTS ((SELECT 1 WHERE users.id = 1 UNION SELECT 1 WHERE users.id = 2) LIMIT 0);',
+  'DELETE FROM public.users WHERE NOT (id IN ((SELECT 1 UNION SELECT 2) LIMIT 0));',
+  'DELETE FROM public.users WHERE id <> ALL ((SELECT 1 UNION SELECT 2) LIMIT 0);',
+  'DELETE FROM public.users WHERE NOT EXISTS (WITH c AS (SELECT 1 AS x WHERE false) SELECT 1 FROM c WHERE c.x = users.id UNION SELECT 1 FROM c WHERE c.x = users.id);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 WHERE users.id = 1 INTERSECT SELECT 2 WHERE users.id = 1);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 WHERE users.id = 1 EXCEPT SELECT 1 WHERE users.id = users.id);',
+  "DELETE FROM public.users WHERE NOT (id IN (SELECT unnest('{}'::int[])));",
+  "DELETE FROM public.users WHERE id <> ALL (SELECT unnest('{}'::int[]));",
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT generate_series(1, 0) WHERE users.id = 1);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public.t WHERE t.u = users.id FOR UPDATE SKIP LOCKED);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT count(*) WHERE users.id = 1);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 WHERE users.id = 1 HAVING true);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 WHERE users.id = 1 GROUP BY ());',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE oid = users.id GROUP BY ROLLUP(oid));',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 WHERE users.id = 1 ORDER BY count(*));',
+  'DELETE FROM public.users WHERE EXISTS (SELECT coalesce(max(1), 0) WHERE users.id = 1);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_database LEFT JOIN (pg_catalog.pg_class a INNER JOIN pg_catalog.pg_class b ON b.oid = users.id) ON true);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_database t LEFT JOIN pg_catalog.pg_class s ON false WHERE s.oid = users.id);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_am a INNER JOIN pg_catalog.pg_tablespace b USING (oid) WHERE a.oid = users.id);',
+  'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_am a NATURAL JOIN pg_catalog.pg_tablespace b WHERE a.oid = users.id);',
+  'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM pg_catalog.pg_class a FULL JOIN pg_catalog.pg_class b ON b.oid = users.id);',
 ]) {
   test(`a subquery whose rows a target column does not decide refuses: ${sql}`, () => {
     assert.ok(kinds(sql).includes('delete-all'), kinds(sql).join(' | '));
@@ -105,6 +128,16 @@ for (const sql of [
   'DELETE FROM public.users WHERE EXISTS (SELECT 1 WHERE users.id = 1 UNION SELECT 1 WHERE users.id = 2);',
   'CREATE TABLE public.e (u int);\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = users.id) AND id = 1;',
   'ALTER FUNCTION public.f(int) RENAME TO g;',
+  'DELETE FROM public.a WHERE EXISTS (SELECT 1 FROM public.b LEFT JOIN public.c ON c.k = b.k WHERE b.a_id = a.id);',
+  'DELETE FROM public.a WHERE EXISTS (SELECT b.k FROM public.b WHERE b.a_id = a.id GROUP BY b.k HAVING count(*) > 1);',
+  'DELETE FROM public.a WHERE id IN (SELECT max(b.a_id) FROM public.b GROUP BY b.k);',
+  'DELETE FROM public.a WHERE id = ANY (SELECT max(b.a_id) FROM public.b);',
+  'DELETE FROM public.a WHERE NOT EXISTS (SELECT 1 FROM public.b JOIN public.c ON c.a = a.id WHERE b.id = a.b_id);',
+  'DELETE FROM public.a WHERE id NOT IN (SELECT b.a_id::uuid FROM public.b);',
+  'DELETE FROM public.a WHERE id NOT IN (SELECT a_id FROM public.b UNION SELECT a_id FROM public.c);',
+  'ALTER FUNCTION public.f() OWNER TO people_registry_definer;\nALTER TABLE public.t OWNER TO postgres;\nGRANT USAGE ON SCHEMA graphql TO anon;',
+  'WITH x AS (SELECT 1) SELECT * FROM x;\nDELETE FROM public.users WHERE id = 1;',
+  'DELETE FROM public.a WHERE EXISTS (SELECT 1 FROM public.b RIGHT JOIN public.c ON true JOIN public.d ON d.k = a.id);',
 ]) {
   test(`admits: ${sql}`, () => {
     assert.deepEqual(kinds(sql), []);
@@ -152,6 +185,47 @@ for (const [sql, kind] of [
   [
     'ALTER FUNCTION pg_catalog.length(text) RENAME TO x;',
     'unknown (RenameStmt of a SQL runner)',
+  ],
+  [
+    "CREATE FUNCTION pg_temp.run() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$\nBEGIN\n  RETURN resolve('x');\nEND $$;\nALTER FUNCTION pg_temp.run() OWNER TO graphql;\nSELECT pg_temp.run();",
+    'unknown (role named like a runner schema)',
+  ],
+  ['CREATE ROLE cron SUPERUSER;', 'unknown (role named like a runner schema)'],
+  [
+    'ALTER ROLE foo RENAME TO pgtle;',
+    'unknown (role named like a runner schema)',
+  ],
+  [
+    'ALTER TABLE public.t OWNER TO cron;',
+    'unknown (role named like a runner schema)',
+  ],
+  [
+    'CREATE SCHEMA s AUTHORIZATION graphql_public;',
+    'unknown (role named like a runner schema)',
+  ],
+  [
+    'CREATE FUNCTION public.f() RETURNS int LANGUAGE sql SECURITY DEFINER SET role = cron AS $$ SELECT 1 $$;',
+    'unknown (role named like a runner schema)',
+  ],
+  [
+    'WITH e AS (SELECT 1 AS u WHERE false)\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM e WHERE e.u = users.id);',
+    'delete-all (DELETE filtered by a relation a pending migration makes)',
+  ],
+  [
+    'DELETE FROM public.users WHERE EXISTS (WITH e AS (SELECT 1 AS u WHERE false) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM e WHERE e.u = users.id));',
+    'delete-all (DELETE filtered by a relation a pending migration makes)',
+  ],
+  [
+    'SELECT 1 AS u INTO pg_temp.e WHERE false;\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM pg_temp.e WHERE e.u = users.id);',
+    'delete-all (DELETE filtered by a relation a pending migration makes)',
+  ],
+  [
+    'CREATE TABLE pg_temp.h (id int);\nCREATE FUNCTION pg_temp.wipe() RETURNS trigger LANGUAGE plpgsql AS $$\nBEGIN\n  DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM new_rows WHERE new_rows.id = users.id);\n  RETURN NULL;\nEND $$;\nCREATE TRIGGER tr AFTER INSERT ON pg_temp.h REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION pg_temp.wipe();\nINSERT INTO pg_temp.h SELECT 1 WHERE false;',
+    'delete-all (DELETE filtered by a relation a pending migration makes)',
+  ],
+  [
+    'WITH e AS (SELECT 1 AS u WHERE false), d AS (DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM e WHERE e.u = users.id) RETURNING 1) SELECT 1;',
+    'delete-all (DELETE filtered by a relation a pending migration makes)',
   ],
 ]) {
   test(`refuses: ${sql.slice(0, 70)}`, () => {

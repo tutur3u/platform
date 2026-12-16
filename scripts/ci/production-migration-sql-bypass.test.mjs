@@ -634,6 +634,20 @@ test('a view made in one pending file refuses a DELETE through it in another', (
   );
 });
 
+test('a table SELECT INTO makes in one pending file refuses a DELETE it decides in another', () => {
+  assert.deepEqual(
+    pendingRefusals({
+      [migration('20990101000000_into')]:
+        'SELECT 1 AS u INTO public.e WHERE false;',
+      [migration('20990101000001_delete')]:
+        'DELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public.e WHERE e.u = users.id);',
+    }),
+    [
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE filtered by a relation a pending migration makes)`,
+    ]
+  );
+});
+
 test('pending files without joint effects keep their own findings', () => {
   assert.deepEqual(
     pendingRefusals({

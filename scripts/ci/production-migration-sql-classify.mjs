@@ -209,6 +209,11 @@ class Classifier {
       } else if (key === 'setstmt') {
         // ALTER ROLE/DATABASE ... SET carries an untagged VariableSetStmt.
         this.rule('VariableSetStmt', value, ctx);
+      } else if (typeof value?.rolename === 'string') {
+        // A RoleSpec, tagged or held in a typed field such as `newowner`.
+        this.role(value.rolename, ctx);
+      } else if (key === 'CommonTableExpr') {
+        this.relations.push(value?.ctename);
       } else if (typeof value?.relname === 'string') {
         // A RangeVar, tagged or held in a typed field such as `relation`,
         // `table`, `view` or `rel`.
@@ -221,6 +226,13 @@ class Classifier {
       }
       this.walk(value, inner);
     }
+  }
+
+  // A routine owned by a role, or a session in it, reads `$user` in the
+  // default search_path as that role's name.
+  role(name, ctx) {
+    if (settingFinding('role', name))
+      this.add(settingFinding('role', name), ctx.line);
   }
 
   relation(range, ctx) {
@@ -289,6 +301,17 @@ class Classifier {
       case 'CreateTableAsStmt':
         this.relations.push(body.into?.rel?.relname);
         return;
+      case 'SelectStmt':
+        // SELECT ... INTO makes a table.
+        if (body.intoClause) this.relations.push(body.intoClause.rel?.relname);
+        return;
+      case 'CreateTrigStmt':
+        // A transition table holds the rows the triggering statement changed.
+        for (const { TriggerTransition: item } of body.transitionRels ?? [])
+          this.relations.push(item?.name);
+        return;
+      case 'CreateRoleStmt':
+        return this.role(body.role, ctx);
       case 'VariableSetStmt': {
         const name = body.name?.toLowerCase();
         // RESET ALL restores every setting, the lexer's included.
@@ -311,6 +334,7 @@ class Classifier {
           this.views.push(relationRename(body));
           this.relations.push(relationRename(body));
         }
+        if (body.renameType === 'OBJECT_ROLE') this.role(body.newname, ctx);
         if (movesRunner(body))
           this.add(`unknown (${type} of a SQL runner)`, ctx.line);
         return;
