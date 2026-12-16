@@ -681,12 +681,17 @@ const handleLocale = ({ req }: { req: NextRequest }): NextResponse => {
   const isPrefixedPublicLogin = supportedLocales.some(
     (locale) => req.nextUrl.pathname === `/${locale}/login`
   );
+  // The mobile app trusts only the exact editor address it opened, so this
+  // page answers on its prefixed path instead of redirecting to a bare one.
+  const isPrefixedNativeEditor = supportedLocales.some(
+    (locale) => req.nextUrl.pathname === `/${locale}/native-collaboration`
+  );
 
   const nextIntlMiddleware = createIntlMiddleware({
     locales: supportedLocales,
     defaultLocale: isPrefixedPublicLogin ? defaultLocale : (locale as Locale),
     localeDetection: false,
-    localePrefix: 'as-needed',
+    localePrefix: isPrefixedNativeEditor ? 'always' : 'as-needed',
   });
 
   return nextIntlMiddleware(req);
