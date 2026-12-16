@@ -421,6 +421,29 @@ test('every sealed asset a page references is fetched, not only the first four',
   assert.match(capped.failures.join('; '), /more than 3 distinct assets/);
 });
 
+test('the asset bound applies to each origin, not to all origins together', async () => {
+  const names = ['a', 'b', 'c'].map((n) => `${n}-NEW.js`);
+  const page = names
+    .map((name) => `<script src="/roadmap/assets/${name}"></script>`)
+    .join('');
+  const seal = { names: new Set(names), paths: new Set() };
+  const fetched = [];
+  const get = async (url) => {
+    if (url.endsWith('/api/build-info')) return answer(SHA);
+    if (url.endsWith('.js')) {
+      fetched.push(url);
+      return { status: 200, build: NEW_STAMP, body: '' };
+    }
+    return { status: 200, build: NEW_STAMP, body: page };
+  };
+  const origins = [ORIGIN, 'https://roadmap.example.test'];
+  const result = await unit(get, { origins, sealed: seal, maxAssets: 3 });
+  assert.deepEqual(result.failures, []);
+  assert.equal(new Set(fetched).size, 6);
+  const capped = await unit(get, { origins, sealed: seal, maxAssets: 2 });
+  assert.match(capped.failures.join('; '), /more than 2 distinct assets/);
+});
+
 test('sealed assets match by name; only unsealed Cloudflare-injected paths are exempt', () => {
   const sealed = sealedAssets(
     sealedOutput({ extra: ['/cdn-cgi/scripts/tuturuuu/real.js'] })

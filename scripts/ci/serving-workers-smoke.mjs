@@ -11,7 +11,7 @@
 //   re-read inside the window and then fails, so a 200 from a lagging machine
 //   or from another Worker at the same commit never passes;
 // - every sealed script and stylesheet the pages reference is fetched, up to
-//   MAX_ASSET_CHECKS distinct URLs, beyond which the smoke fails;
+//   MAX_ASSET_CHECKS distinct URLs per origin, beyond which the smoke fails;
 // - every script and stylesheet an accepted page references must also be a
 //   file of the sealed build output, except Cloudflare's injected
 //   challenge-platform and scripts paths when the seal holds nothing there;
@@ -243,9 +243,11 @@ export async function smokeCandidate({
   });
   const failures = [];
   const reprobes = [];
-  // Every distinct sealed asset URL the pages reference, fetched once.
-  const checked = new Set();
   for (const origin of origins) {
+    // Every distinct sealed asset URL this origin's pages reference, fetched
+    // once; the bound applies per origin, so an app served on two origins
+    // checks every asset on both.
+    const checked = new Set();
     const info = await get(`${origin}/api/build-info`, override);
     if (buildCommit(info.body) !== sha || !fromCandidate(info, stamp))
       failures.push(`${origin} build-info is not ${sha} (${identity(info)})`);
