@@ -135,7 +135,11 @@ export const PRODUCTION_FLEET = {
     site('calendar.tuturuuu.com'),
     'calendar-cloudflare.yaml'
   ),
-  forms: manual('S4', S4, site('forms.tuturuuu.com'), 'forms-cloudflare.yaml'),
+  forms: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('tuturuuu.com/forms'),
+    'forms-cloudflare.yaml'
+  ),
   inventory: manual(
     'S4',
     S4,
@@ -143,8 +147,16 @@ export const PRODUCTION_FLEET = {
     'inventory-cloudflare.yaml'
   ),
   pay: manual('S4', S4, site('pay.tuturuuu.com'), 'pay-cloudflare.yaml'),
-  chat: manual('S4', S4, site('chat.tuturuuu.com'), 'chat-cloudflare.yaml'),
-  cms: manual('S4', S4, site('cms.tuturuuu.com'), 'cms-cloudflare.yaml'),
+  chat: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('tuturuuu.com/chat'),
+    'chat-cloudflare.yaml'
+  ),
+  cms: special(
+    'satellite-workers-production.yaml manual dispatch',
+    site('tuturuuu.com/cms'),
+    'cms-cloudflare.yaml'
+  ),
   storefront: manual(
     'S4',
     S4,

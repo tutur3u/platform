@@ -31,6 +31,18 @@ export const REDIRECT_CONFIG = CONFIG.replace(
 );
 const LIVE_REDIRECT_APPS = 'apps,mail,calendar,meet,tasks,finance,tools';
 const WAVE_THREE_REDIRECT_APPS = ['learn', 'teach', 'nova', 'admin'];
+// Apps whose legacy host joins the redirect through a declaration in
+// apps/gateway/redirect-apps/<app>.json: `service` names the bound Worker and
+// optional `status` ('307' canary, '301' after signed-in QA) renders
+// `<APP>_LEGACY_REDIRECT_STATUS`.
+const DECLARED_REDIRECT_APPS = [
+  ...WAVE_THREE_REDIRECT_APPS,
+  'chat',
+  'cms',
+  'inventory',
+  'pay',
+];
+const LEGACY_REDIRECT_STATUSES = new Set(['301', '307']);
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;
 
 // This CLI also runs from CommonJS-oriented checkouts. Read the one literal
@@ -261,7 +273,8 @@ export function readCommittedConfig(active = apexMigrationActive) {
 export function readRedirectConfig(active = apexMigrationActive) {
   const config = parseJsonc(readFileSync(REDIRECT_CONFIG, 'utf8'));
   const apps = LIVE_REDIRECT_APPS.split(',');
-  for (const app of WAVE_THREE_REDIRECT_APPS) {
+  const declared = [];
+  for (const app of DECLARED_REDIRECT_APPS) {
     const path = `${ROOT}apps/gateway/redirect-apps/${app}.json`;
     let declaration;
     try {
@@ -273,8 +286,15 @@ export function readRedirectConfig(active = apexMigrationActive) {
     const binding = legacyBindingName(app);
     if (typeof declaration?.service !== 'string' || !declaration.service.trim())
       throw new Error(`Missing ${binding} legacy redirect binding in ${path}`);
+    const { status, ...service } = declaration;
+    if (status !== undefined) {
+      if (!LEGACY_REDIRECT_STATUSES.has(status))
+        throw new Error(`Invalid legacy redirect status in ${path}`);
+      config.vars[`${legacyKey(app)}_LEGACY_REDIRECT_STATUS`] = status;
+    }
     apps.push(app);
-    config.services.push({ ...declaration, binding });
+    declared.push(app);
+    config.services.push({ ...service, binding });
   }
   config.vars.SUBDOMAIN_REDIRECT_APPS = apps.join(',');
   const rendered = active
@@ -282,7 +302,8 @@ export function readRedirectConfig(active = apexMigrationActive) {
         flag: 'SUBDOMAIN_REDIRECT_APPS',
         entries: Object.fromEntries(
           Object.entries(APEX_MIGRATION.legacyHosts).filter(
-            ([app]) => !WAVE_THREE_REDIRECT_APPS.includes(app)
+            ([app]) =>
+              !WAVE_THREE_REDIRECT_APPS.includes(app) && !declared.includes(app)
           )
         ),
         prefix: 'APP',
@@ -302,8 +323,12 @@ export function readRedirectConfig(active = apexMigrationActive) {
   return rendered;
 }
 
+function legacyKey(app) {
+  return app.replace(/-/gu, '_').toUpperCase();
+}
+
 function legacyBindingName(app) {
-  return `APP_${app.replace(/-/gu, '_').toUpperCase()}`;
+  return `APP_${legacyKey(app)}`;
 }
 
 /** Render the Tasks redirect Worker without attaching any hostname. */

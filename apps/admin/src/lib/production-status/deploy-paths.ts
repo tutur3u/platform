@@ -87,10 +87,10 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   colab: path('hold', 'dedicated_owner'),
   parley: path('hold', 'r2_qualification'),
 
-  chat: noPublisher,
-  cms: noPublisher,
+  chat: path('owner_manual'),
+  cms: path('owner_manual'),
   pay: noPublisher,
-  forms: noPublisher,
+  forms: path('owner_manual'),
   inventory: noPublisher,
 
   workspace: unproven,

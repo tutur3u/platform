@@ -1,27 +1,23 @@
 ---
 title: "CMS Start cutover packet"
-description: "Source and operator checklist for a future CMS Worker cutover."
-updatedAt: "2026-11-24"
+description: "CMS Worker identity, publication, smoke checks and rollback."
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
-CMS has a TanStack Start/Void candidate. Production publication and routing are
-held; this packet records the source target and checks required before Rex
-authorizes a cutover. It does not authorize deployment, provider changes or data
-writes.
+CMS runs on TanStack Start, Vite+ and Void. `satellite-workers-production.yaml`
+republishes the production Worker from the exact main SHA; the prior serving
+Worker version is the rollback target. Publication writes no data.
 
 ## Worker and configuration
 
 - Worker: `tuturuuu-cms` for production; the staging Worker name for
   staging.
-- Hosts: only the root hosts `cms.tuturuuu.com` and `cms.tutur3u.com`. The
-  `/cms` mount on `tuturuuu.com` is not served today: it is planned only after
-  Tasks and Calendar reach the apex (the end state is `tuturuuu.com/cms`, with
-  satellites moving to paths). The configuration rejects unknown hosts and
-  disables Workers.dev and preview URLs. Source of truth:
-  `apps/cms/start-bridge.config.ts` (`mountHosts: []`, `unknownHost: 'reject'`)
-  and `apps/cms/src/runtime/root-host-policy.test.ts`, which asserts
-  `https://tuturuuu.com/cms/...` returns 404.
+- Hosts: `cms.tuturuuu.com`, `cms.tutur3u.com` and the `/cms` mount on
+  `tuturuuu.com` (`apps/cms/start-bridge.config.ts`: `mountHosts:
+  ['tuturuuu.com']`, `basePath: '/cms'`, `unknownHost: 'reject'`). The gateway
+  routes `/cms` and `/cms/*` to the Worker through `MOUNT_CMS`. Workers.dev and
+  preview URLs are off.
 - Build: `cd apps/cms && bun run build:cloudflare`.
 - Static asset binding: `ASSETS`. Optional internal API origin variable:
   `INTERNAL_WEB_API_ORIGIN`. The build profile sets `TUTURUUU_NOINDEX`.
@@ -31,34 +27,37 @@ writes.
   values only in the protected runtime secret store; this page records names
   only.
 
-## Smoke checks
+## Publication and smoke checks
 
-After an authorized cutover, probe public deployment identity on the root host and
-verify the native runtime header and expected source SHA:
+Dispatch `satellite-workers-production.yaml` from `main` with `app=cms`,
+`release=true` and `source_sha` set to the main tip once its Security Checks,
+Type Check and Unit Tests pass. The publisher stages the version at 0%, probes
+it through the version override, promotes it and records the prior serving
+version as `rollbackVersion` in the retained receipt artifact.
 
 ```sh
-curl -fsS -D - https://cms.tuturuuu.com/api/build-info
+curl -fsS https://tuturuuu.com/cms/api/build-info   # the published SHA
+curl -fsS https://cms.tuturuuu.com/api/build-info   # same SHA on the legacy host
+curl -sI https://tuturuuu.com/cms                   # signed-out redirect to central login
 ```
 
-Run the existing isolated emitted-worker and cutover smoke checks before
-publication:
+Before publication, the isolated emitted-worker and cutover checks still apply:
 
 ```sh
 (cd apps/cms && CI=true CI_SOURCE_SHA="$(git rev-parse HEAD)" bun run test:runtime)
 node scripts/ci/cms-cutover-smoke.mjs
 ```
 
-Confirm anonymous `/` redirects to `/login`, unknown hosts are rejected, and
-the root-host build-info request returns the deployed identity.
+## Legacy host and rollback
 
-## Rollback
+`cms.tuturuuu.com` moves to the `tuturuuu-apex-redirect` Worker through
+`apps/gateway/redirect-apps/cms.json`; `"status": "307"` holds the canary and
+removing it pins `301` after signed-in QA. Machine paths, non-GET requests and
+fetches still reach the CMS Worker through `APP_CMS`.
 
-Before routing changes, Rex records the immutable Vercel deployment ID and the
-exact routes, custom domains and DNS records being replaced, plus the one-step
-restore command and rollback owner. No deployment ID is recorded in this
-repository, so Rex must capture it. Restore that routing to the prior deployment
-immediately if smoke or the post-cutover watch regresses. Keep the deployment
-available for the full release cycle.
+Roll back the Worker by assigning 100% to the receipt's `rollbackVersion`. Roll
+back the legacy host by restoring its captured attachment to `tuturuuu-cms` or
+removing `cms` from the rendered redirect allowlist.
 
 ## CMS caching and purge
 

@@ -33,7 +33,11 @@ export interface SubdomainRedirectEnv {
    * own Worker through the binding.
    */
   SUBDOMAIN_REDIRECT_APPS?: string;
-  /** Set to `301` after the Tasks `307` soak passes. */
+  /**
+   * `<APP>_LEGACY_REDIRECT_STATUS` (`TASKS_LEGACY_REDIRECT_STATUS`) selects
+   * `307` for an app's canary or `301` once its signed-in QA passes. Tasks
+   * defaults to `307`; an app without the variable answers `301`.
+   */
   TASKS_LEGACY_REDIRECT_STATUS?: string;
   [name: string]: string | ServiceBinding | undefined;
 }
@@ -108,6 +112,17 @@ function plain(status: number, body: string) {
     status,
     headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' },
   });
+}
+
+/** An app's legacy navigation status: its configured canary `307` or `301`. */
+function legacyRedirectStatus(app: string, env: SubdomainRedirectEnv) {
+  const configured =
+    env[`${app.replace(/-/gu, '_').toUpperCase()}_LEGACY_REDIRECT_STATUS`];
+  if (typeof configured === 'string' || app === 'tasks')
+    return parseOneOriginRedirectStatus(
+      typeof configured === 'string' ? configured : undefined
+    );
+  return 301;
 }
 
 /** The app binding for a `<app>.<SHARED_HOST>` request, by host label. */
@@ -185,9 +200,7 @@ export async function handleSubdomainRedirect(
       subdomainOrigin: `https://${url.host.toLowerCase()}`,
       mode: 'on',
       redirectStatus: target.binding
-        ? isTasks
-          ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
-          : 301
+        ? legacyRedirectStatus(target.app, env)
         : 302,
       basePathReady: true,
       requireDocumentNavigation: strict ? 'strict' : isTasks,

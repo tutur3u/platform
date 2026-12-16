@@ -507,6 +507,10 @@ custom domain to the redirect Worker. Capture the prior attachment first.
   own on mode enables the legacy 301 and the apex SEO policy together.
 - The [Tasks legacy hostname cutover](/build/devops/tasks-legacy-host-cutover)
   uses the same handler in a dedicated deployment and starts at `307`.
+- `<APP>_LEGACY_REDIRECT_STATUS` (`307` or `301`) sets one app's navigation
+  status. A declaration in `apps/gateway/redirect-apps/<app>.json` renders it
+  from `"status"`: `"307"` holds the canary, and removing the field pins `301`
+  once signed-in QA passes. Chat and CMS start their legacy redirects this way.
 - Learn, Teach, Nova and Admin each declare their binding in
   `apps/gateway/redirect-apps/`. These hosts require both
   `Sec-Fetch-Mode: navigate` and an Accept header that prefers `text/html`.
