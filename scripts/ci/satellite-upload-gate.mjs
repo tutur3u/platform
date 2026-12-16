@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import {
+  acknowledgeGatedScriptApiWrite,
+  GATE_READ_USER_AGENT,
+} from './satellite-upload-gate-ack.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
@@ -224,6 +228,29 @@ export async function gatedSatelliteUpload({
   let totalUploadBytes = 0;
   let assetAuthorization;
   let versionAttempted = false;
+  // At most one rewrite per gate run, even for overlapping services reads.
+  let acknowledged = false;
+  let acknowledging = false;
+  const accountBase = `${provider}/client/v4/accounts/${account}`;
+  const servicePath = `/client/v4/accounts/${account}/workers/services/${worker}`;
+  // The gate's own read-only history reads for the acknowledgement: same
+  // token, its own User-Agent, never a write.
+  const gateRead = async (target) => {
+    const url = new URL(target);
+    assert.equal(url.origin, provider);
+    const response = await cloudflare(url, {
+      method: 'GET',
+      headers: new Headers({
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'user-agent': GATE_READ_USER_AGENT,
+      }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Gate read failed: ${response.status}`);
+    return response.json();
+  };
   const server = createServer(async (request, response) => {
     const refuse = () => {
       // Method and path only: no query values, headers or bodies.
@@ -303,7 +330,28 @@ export async function gatedSatelliteUpload({
         redirect: 'error',
         signal: AbortSignal.timeout(90_000),
       });
-      const payload = Buffer.from(await result.arrayBuffer());
+      let payload = Buffer.from(await result.arrayBuffer());
+      if (read && url.pathname === servicePath && result.status === 200) {
+        let outcome;
+        const claim = !acknowledged && !acknowledging;
+        if (claim) acknowledging = true;
+        try {
+          outcome = await acknowledgeGatedScriptApiWrite({
+            payload,
+            base: accountBase,
+            worker,
+            read: gateRead,
+            allowRewrite: claim,
+          });
+        } catch {
+          // An unparseable services 200, or an unwritable audit summary.
+          return refuse();
+        } finally {
+          if (claim) acknowledging = false;
+        }
+        if (outcome.acknowledged) acknowledged = true;
+        payload = outcome.payload;
+      }
       if (assetSession && result.ok) {
         const jwt = JSON.parse(payload.toString('utf8')).result?.jwt;
         if (typeof jwt !== 'string' || !jwt) return refuse();
