@@ -5,6 +5,7 @@ const { dirname, join } = require('node:path');
 const test = require('node:test');
 const {
   checkMountedAssetMirror,
+  checkServerStartupBudget,
   validateOutput,
 } = require('./verify-meet-start-output');
 
@@ -65,5 +66,53 @@ test('the emitted artifact is rejected without the mounted mirror', async (t) =>
   assert.throws(
     () => validateOutput(f.app, { sha: sourceSHA }),
     /mounted assets must exist/
+  );
+});
+
+test('server bundle stays inside the startup budget without client-only modules', (t) => {
+  const server = (files) => client(t, files);
+  assert.doesNotThrow(() =>
+    checkServerStartupBudget(
+      server({
+        'index.js': 'export{}',
+        'assets/chunk-a.js': 'x',
+        'a.js.map': '',
+      })
+    )
+  );
+  for (const [name, files, pattern] of [
+    ['empty', { 'index.js.map': '' }, /server JavaScript must not be empty/],
+    [
+      'monaco worker',
+      { 'index.js': 'x', 'assets/ts.worker-abc.js': 'x' },
+      /client-only module in the server bundle: ts\.worker-abc\.js/,
+    ],
+    [
+      'formula engine',
+      { 'index.js': 'x', 'assets/formula-abc.js': 'x' },
+      /client-only module/,
+    ],
+    [
+      'office stage',
+      { 'index.js': 'x', 'assets/meet-sheets-stage-abc.js': 'x' },
+      /client-only module/,
+    ],
+    [
+      'over budget',
+      { 'index.js': Buffer.alloc(24 * 1024 * 1024 + 1) },
+      /over the 25165824 byte startup budget/,
+    ],
+  ])
+    assert.throws(() => checkServerStartupBudget(server(files)), pattern, name);
+});
+
+test('the emitted artifact is rejected with a client-only server chunk', async (t) => {
+  const { meetFixture, sourceSHA } = await import('./meet-native-fixture.mjs');
+  const f = await meetFixture(t);
+  writeFileSync(join(f.app, 'dist/ssr/xlsx-abc.js'), 'x');
+  await f.save();
+  assert.throws(
+    () => validateOutput(f.app, { sha: sourceSHA }),
+    /client-only module in the server bundle: xlsx-abc\.js/
   );
 });

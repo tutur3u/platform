@@ -46,6 +46,14 @@ retained source. This runtime has not fully removed the Next dependency.
 The Cloudflare OG adapter includes Wasm and font data modules; CI must qualify
 those emitted modules alongside the Worker and client assets.
 
+workerd loads every uploaded module when an isolate starts, so server-side
+JavaScript size is startup CPU. The server build replaces the loader of every
+`dynamic(loader, { ssr: false })` call with a stub
+(`src/runtime/ssr-client-only.ts`): those components render their fallback on
+the server, so editors, office engines and their workers stay in the browser
+bundle. `scripts/ci/verify-meet-start-output.js` fails the artifact when the
+server JavaScript exceeds its byte budget or contains a client-only chunk.
+
 ## Commands and artifacts
 
 `env.example` is the tracked placeholder template. For local development, copy

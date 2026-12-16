@@ -180,7 +180,43 @@ function readArtifact(appDirectory) {
   assert.ok(lstatSync(assets).isDirectory(), 'emitted assets must exist');
   assert.ok(readdirSync(assets).length > 0, 'emitted assets must not be empty');
   checkMountedAssetMirror(assets);
+  checkServerStartupBudget(dirname(main));
   return { app, config, configPath, main, assets, redirectPath };
+}
+
+/**
+ * workerd loads every uploaded module when an isolate starts, so server-side
+ * JavaScript size is startup CPU. Client-only editors, office engines and
+ * their workers belong in the browser bundle only.
+ */
+const SERVER_JS_BUDGET_BYTES = 24 * 1024 * 1024;
+const CLIENT_ONLY_SERVER_CHUNKS = [
+  /^editor\.api-/u,
+  /^(?:ts|css|html|json|editor)\.worker-/u,
+  /^formula-/u,
+  /^xlsx-/u,
+  /^meet-(?:doc|slides|sheets)-stage-/u,
+];
+function checkServerStartupBudget(server) {
+  let bytes = 0;
+  const visit = (path) => {
+    for (const name of readdirSync(path).sort()) {
+      const child = resolve(path, name);
+      const stat = lstatSync(child);
+      if (stat.isDirectory()) visit(child);
+      else if (/\.m?js$/u.test(name)) {
+        const chunk = CLIENT_ONLY_SERVER_CHUNKS.find((rule) => rule.test(name));
+        assert.ok(!chunk, `client-only module in the server bundle: ${name}`);
+        bytes += stat.size;
+      }
+    }
+  };
+  visit(server);
+  assert.ok(bytes > 0, 'emitted server JavaScript must not be empty');
+  assert.ok(
+    bytes <= SERVER_JS_BUDGET_BYTES,
+    `server JavaScript is ${bytes} bytes, over the ${SERVER_JS_BUDGET_BYTES} byte startup budget`
+  );
 }
 
 /**
@@ -411,6 +447,7 @@ if (require.main === module) {
 module.exports = {
   artifactManifest,
   checkMountedAssetMirror,
+  checkServerStartupBudget,
   configOutput,
   identity,
   secretNames,

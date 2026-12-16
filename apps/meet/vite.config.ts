@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite-plus';
 import { voidPlugin } from 'void';
 import { mirrorMountedAssets } from './src/runtime/mounted-assets';
+import { stubClientOnlyModulesOnServer } from './src/runtime/ssr-client-only';
 import { MEET_FUNCTION_BASE } from './src/runtime/native-function-config';
 
 const meetRequire = createRequire(import.meta.url);
@@ -47,6 +48,7 @@ export default defineConfig(({ command }) => ({
     react(),
     tailwindcss(),
     mirrorMountedAssets(),
+    stubClientOnlyModulesOnServer(),
   ],
   resolve: {
     tsconfigPaths: true,
