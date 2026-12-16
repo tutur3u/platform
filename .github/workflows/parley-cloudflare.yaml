@@ -97,8 +97,8 @@ jobs:
           NEXT_PUBLIC_MEETING_APP: parley
           NEXT_PUBLIC_APP_URL: https://parley.tuturuuu.com
           NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
-          NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name == 'pull_request' && 'https://parley-ci.supabase.invalid' || secrets.PRODUCTION_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'pull_request' && 'sb_publishable_parley_ci_placeholder' || secrets.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name == 'pull_request' && 'https://parley-ci.supabase.invalid' || vars.PRODUCTION_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name == 'pull_request' && 'sb_publishable_parley_ci_placeholder' || vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
         with:
           command: cd apps/parley && bun run build:cloudflare
           token: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
@@ -168,7 +168,7 @@ jobs:
       - name: Wait for production Parley schema
         if: steps.coordinator.outputs.publish != 'false'
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PRODUCTION_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
         run: bun packages/meet-core/scripts/verify-schema.ts
       # MEET_REALTIME_TOKEN_SECRET is published with the code below, so only the

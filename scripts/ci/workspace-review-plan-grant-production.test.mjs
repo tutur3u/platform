@@ -109,7 +109,7 @@ test('workflow is dispatch-only, protects production and defaults to dry run', (
   assert.equal(job.steps[3].run, 'curl --version');
   assert.deepEqual(job.steps[4].env, {
     DRY_RUN: '${{ inputs.dry_run }}',
-    PRODUCTION_SUPABASE_URL: '${{ secrets.PRODUCTION_SUPABASE_URL }}',
+    PRODUCTION_SUPABASE_URL: '${{ vars.PRODUCTION_SUPABASE_URL }}',
     PRODUCTION_SUPABASE_SECRET_KEY:
       '${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}',
   });

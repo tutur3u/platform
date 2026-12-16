@@ -125,6 +125,6 @@ jobs:
       - name: Check conflicts, apply once and verify the effective tier
         env:
           DRY_RUN: ${{ inputs.dry_run }}
-          PRODUCTION_SUPABASE_URL: ${{ secrets.PRODUCTION_SUPABASE_URL }}
+          PRODUCTION_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
           PRODUCTION_SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
         run: node scripts/ci/workspace-review-plan-grant-production.mjs

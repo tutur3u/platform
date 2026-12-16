@@ -672,8 +672,8 @@ test('Meet builds with production Supabase values only on the production ref', (
       key: build.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     },
     {
-      url: "${{ env.MEET_PRODUCTION != 'true' && 'https://meet-ci.supabase.invalid' || secrets.PRODUCTION_SUPABASE_URL }}",
-      key: "${{ env.MEET_PRODUCTION != 'true' && 'sb_publishable_meet_ci_placeholder' || secrets.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}",
+      url: "${{ env.MEET_PRODUCTION != 'true' && 'https://meet-ci.supabase.invalid' || vars.PRODUCTION_SUPABASE_URL }}",
+      key: "${{ env.MEET_PRODUCTION != 'true' && 'sb_publishable_meet_ci_placeholder' || vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}",
     }
   );
 });

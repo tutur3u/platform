@@ -50,7 +50,7 @@ function provider({ exists = true, stored = new Map() } = {}) {
   return { calls, fetchImpl };
 }
 
-test('writes the four bindings from their GitHub secrets and reads names back', async () => {
+test('writes the four bindings from their GitHub sources and reads names back', async () => {
   const { calls, fetchImpl } = provider();
   const lines = await writeSecrets({ token: 't', env: VALUES, fetchImpl });
 

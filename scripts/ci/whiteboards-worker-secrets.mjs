@@ -1,8 +1,9 @@
-// Sets the Worker secrets of the Whiteboards Worker from the GitHub
-// secrets of its protected environment, by name. Dispatch-only (see
-// .github/workflows/whiteboards-worker-secrets.yaml). The values travel only
-// in request bodies: they are never an argument, output, file or log line, and
-// no message here quotes a provider response. Fetch is injected for tests.
+// Sets the Worker secrets of the Whiteboards Worker, by name, from the GitHub
+// secrets of its protected environment and two public repository variables.
+// Dispatch-only (see .github/workflows/whiteboards-worker-secrets.yaml). The
+// values travel only in request bodies: they are never an argument, output,
+// file or log line, and no message here quotes a provider response. Fetch is
+// injected for tests.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 
@@ -23,7 +24,7 @@ export const OPTIONAL = Object.freeze([
   'APP_COORDINATION_TOKEN_SECRET',
 ]);
 export const BINDINGS = Object.freeze([...REQUIRED, ...OPTIONAL]);
-// Binding name -> the GitHub secret that holds its value.
+// Binding name -> the GitHub secret or repository variable that holds its value.
 export const SOURCES = Object.freeze({
   NEXT_PUBLIC_SUPABASE_URL: 'PRODUCTION_SUPABASE_URL',
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'PRODUCTION_SUPABASE_PUBLISHABLE_KEY',

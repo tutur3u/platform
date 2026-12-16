@@ -68,12 +68,12 @@ only produces the sealed Worker bytes. Secret values never appear here, only nam
   exact name) and must be dispatched from the `production` ref.
 - Environments the release owner creates (restrict each to the `production` branch and add a
   required reviewer): `wave1-calendar-production`,
-  `wave1-mail-production`, `wave1-apps-production`, `wave1-finance-production`. Each holds the same four secrets,
-  by name: `PRODUCTION_SUPABASE_URL`, `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` (public build
-  inputs), `WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN` (read-only topology, used by the
+  `wave1-mail-production`, `wave1-apps-production`, `wave1-finance-production`. Each holds the same two secrets,
+  by name: `WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN` (read-only topology, used by the
   preflight and verify steps) and `WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN` (upload only, used
-  by the upload step). The per-app Worker secrets listed below are set on the Worker, not
-  in GitHub.
+  by the upload step). The public build inputs `PRODUCTION_SUPABASE_URL` and
+  `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` are repository variables. The per-app Worker secrets
+  listed below are set on the Worker, not in GitHub.
 - The production planner contains no Vercel publishers.
 - Tasks and Track are not wave-1 profile apps. Their `mail-calendar-tasks-builds.yaml`
   (`tasks-cutover-artifact`) and `track-cloudflare.yaml` (`track-cutover-artifact`) jobs

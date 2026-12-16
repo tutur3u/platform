@@ -254,10 +254,10 @@ login works.
 
 The `Lettin Cloudflare` workflow validates pull requests and builds on `main` and
 `production`. Only its production-branch job uploads secrets, applies Lettin's D1
-migrations, and deploys the built artifact. It maps GitHub's
-`PRODUCTION_SUPABASE_URL`, `PRODUCTION_SUPABASE_PUBLISHABLE_KEY`, and
-`PRODUCTION_SUPABASE_SECRET_KEY` into the Worker secret names above. Optional
-coordination signing secrets retain their names. Use `LETTIN_CLOUDFLARE_API_TOKEN`
+migrations, and deploys the built artifact. It maps the repository variables
+`PRODUCTION_SUPABASE_URL` and `PRODUCTION_SUPABASE_PUBLISHABLE_KEY`, and the
+secret `PRODUCTION_SUPABASE_SECRET_KEY`, into the Worker secret names above.
+Optional coordination signing secrets retain their names. Use `LETTIN_CLOUDFLARE_API_TOKEN`
 for a dedicated deployment credential; the existing account credential is the
 bootstrap fallback. Secrets are passed over stdin without temporary files.
 Production pushes apply D1 migrations only when the promoted range changes

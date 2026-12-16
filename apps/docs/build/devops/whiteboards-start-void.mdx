@@ -62,15 +62,16 @@ separate reviewed change.
 
 `whiteboards-worker-secrets.yaml` is a dispatch-only job in the protected
 environment `wave1-whiteboards-production` (restricted to `main`). It writes the
-Worker secrets from GitHub secrets, by name, and reads the names and types back;
-no person or agent handles a value, GitHub masks them, and a value that is
-missing, shaped wrong or a placeholder stops the job before any write.
+Worker secrets from GitHub secrets and two public repository variables, by name,
+and reads the names and types back; no person or agent handles a secret value,
+GitHub masks the secrets, and a value that is missing, shaped wrong or a
+placeholder stops the job before any write.
 
-| Worker secret | GitHub secret | Needed |
+| Worker secret | GitHub source | Needed |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | `PRODUCTION_SUPABASE_URL` (repository, inherited) | required |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` (repository, inherited) | required |
-| `SUPABASE_SECRET_KEY` | `PRODUCTION_SUPABASE_SECRET_KEY` (repository, inherited) | required |
+| `NEXT_PUBLIC_SUPABASE_URL` | `PRODUCTION_SUPABASE_URL` (repository variable) | required |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` (repository variable) | required |
+| `SUPABASE_SECRET_KEY` | `PRODUCTION_SUPABASE_SECRET_KEY` (repository secret, inherited) | required |
 | `TUTURUUU_APP_COORDINATION_SECRET` | `TUTURUUU_APP_COORDINATION_SECRET` | optional |
 | `APP_COORDINATION_TOKEN_SECRET` | `APP_COORDINATION_TOKEN_SECRET` | optional |
 
