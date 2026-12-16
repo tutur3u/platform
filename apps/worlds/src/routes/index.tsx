@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ExploreHallView } from '../components/explore/ExploreHallView.tsx';
+import { FeaturedHall } from '../components/hub/FeaturedHall.tsx';
 import { WorldsHubView } from '../components/hub/WorldsHubView.tsx';
 import type { WorldsLocale } from '../i18n/messages.ts';
 import {
@@ -14,12 +14,12 @@ export type HomePageProps = {
   consolidationEnabled: boolean;
 };
 
-/** The hub with consolidation on; the EduFest hall viewer otherwise. */
 export function HomePage({ locale, consolidationEnabled }: HomePageProps) {
-  return consolidationEnabled ? (
-    <WorldsHubView locale={locale} />
-  ) : (
-    <ExploreHallView locale={locale} />
+  return (
+    <div className="space-y-8">
+      <FeaturedHall locale={locale} />
+      {consolidationEnabled && <WorldsHubView locale={locale} />}
+    </div>
   );
 }
 

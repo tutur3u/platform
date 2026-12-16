@@ -1,3 +1,5 @@
+import { mkdir, rename } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
@@ -25,5 +27,24 @@ export default defineConfig({
     tanstackStart(),
     react(),
     tailwindcss(),
+    {
+      // The gateway forwards /worlds/assets/* without stripping the mount.
+      // Vite's base prefixes asset URLs but leaves files at the output root.
+      name: 'worlds-mounted-assets',
+      apply: 'build',
+      applyToEnvironment: (environment) => environment.name === 'client',
+      async closeBundle() {
+        const environment = this.environment;
+        if (environment.name !== 'client') return;
+        const { root, build } = environment.config;
+        const out = resolve(root, build.outDir);
+        const mount = resolve(out, WORLDS_BASE_PATH.slice(1));
+        await mkdir(mount, { recursive: true });
+        await rename(
+          resolve(out, build.assetsDir),
+          resolve(mount, build.assetsDir)
+        );
+      },
+    },
   ],
 });

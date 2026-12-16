@@ -67,6 +67,14 @@
     "stage": "Stage",
     "title": "EduFest hall"
   },
+  "featured": {
+    "description": "Walk the exhibition floor, meet other visitors and explore each project booth.",
+    "enter": "Enter the hall",
+    "kicker": "B10 hall · {count} booths",
+    "next": "Next booth",
+    "previous": "Previous booth",
+    "title": "EduFest 2026"
+  },
   "hub": {
     "capabilities": {
       "ai": "AI generation",

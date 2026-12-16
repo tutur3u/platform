@@ -38,14 +38,6 @@ export function useWorldsLocation() {
   });
 }
 
-/**
- * The hub only exists with consolidation on; otherwise the root route shows
- * the Explore hall and the navigation marks Explore as active.
- */
-export function worldsSectionForRoute(
-  fullPath: string,
-  consolidationEnabled: boolean
-) {
-  const section = worldsSectionForPath(`${WORLDS_BASE_PATH}${fullPath}`);
-  return section === 'hub' && !consolidationEnabled ? 'explore' : section;
+export function worldsSectionForRoute(fullPath: string) {
+  return worldsSectionForPath(`${WORLDS_BASE_PATH}${fullPath}`);
 }

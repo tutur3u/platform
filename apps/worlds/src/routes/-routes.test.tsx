@@ -141,20 +141,29 @@ const titles = {
 describe.each(WORLDS_LOCALES)('Worlds routes in %s', (locale) => {
   const t = createWorldsTranslator(locale);
 
-  it('shows the Explore hall at the root while consolidation is off', () => {
-    const container = render(
-      <HomePage locale={locale} consolidationEnabled={false} />
-    );
-    expect(heading(container)).toBe(t('explore.title'));
-    expect(
-      container.querySelector('[data-testid="explore-hall-map"]')
-    ).not.toBeNull();
-  });
-
-  it('shows the hub at the root while consolidation is on', () => {
-    const container = render(<HomePage locale={locale} consolidationEnabled />);
-    expect(heading(container)).toBe(t('hub.title'));
-  });
+  it.each([false, true])(
+    'opens a featured booth with consolidation %s',
+    (enabled) => {
+      const container = render(
+        <HomePage locale={locale} consolidationEnabled={enabled} />
+      );
+      expect(heading(container)).toBe(t('featured.title'));
+      expect(container.querySelectorAll('[data-destination]')).toHaveLength(
+        enabled ? 4 : 0
+      );
+      const link = () =>
+        container.querySelector('a[aria-live]')?.getAttribute('href');
+      expect(link()).toBe(`/worlds/explore?lang=${locale}&booth=1`);
+      act(() =>
+        container
+          .querySelector<HTMLButtonElement>(
+            `button[aria-label="${t('featured.previous')}"]`
+          )
+          ?.click()
+      );
+      expect(link()).toBe(`/worlds/explore?lang=${locale}&booth=55`);
+    }
+  );
 
   it.each(Object.keys(surfaces))(
     'gates %s while consolidation is off',
@@ -221,11 +230,10 @@ describe('route state', () => {
     expect(validateWorldsSearch({ lang: 'fr' })).toEqual({});
   });
 
-  it('marks Explore active at the root while the hub is gated', () => {
-    expect(worldsSectionForRoute('/', false)).toBe('explore');
-    expect(worldsSectionForRoute('/', true)).toBe('hub');
-    expect(worldsSectionForRoute('/mind/$wsId/', false)).toBe('mind');
-    expect(worldsSectionForRoute('/studio/$wsId', true)).toBe('studio');
+  it('marks the product home active at the root', () => {
+    expect(worldsSectionForRoute('/')).toBe('hub');
+    expect(worldsSectionForRoute('/mind/$wsId/')).toBe('mind');
+    expect(worldsSectionForRoute('/studio/$wsId')).toBe('studio');
   });
 
   it('applies the stored theme before paint', () => {

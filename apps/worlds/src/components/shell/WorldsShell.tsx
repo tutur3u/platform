@@ -4,7 +4,7 @@ import {
   createWorldsTranslator,
   type WorldsLocale,
 } from '../../i18n/messages.ts';
-import { WorkspaceIcon } from './icons.tsx';
+import { ExploreIcon, WorkspaceIcon } from './icons.tsx';
 import {
   type WorldsSectionId,
   withWorldsLocale,
@@ -47,8 +47,11 @@ export function WorldsShell({
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:flex-nowrap md:px-6">
           <a
             href={withWorldsLocale(worldsSectionHref('hub'), locale)}
-            className="rounded-md font-semibold text-base tracking-tight focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex items-center gap-2 rounded-md font-semibold text-base tracking-tight focus-visible:ring-2 focus-visible:ring-ring"
           >
+            <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <ExploreIcon className="size-5" />
+            </span>
             {t('shell.brand')}
           </a>
           {preview && (

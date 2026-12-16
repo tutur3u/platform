@@ -66,7 +66,7 @@ function RootLayout() {
   return (
     <WorldsShell
       locale={locale}
-      activeSection={worldsSectionForRoute(fullPath, consolidationEnabled)}
+      activeSection={worldsSectionForRoute(fullPath)}
       currentHref={href}
       preview={consolidationEnabled}
     >

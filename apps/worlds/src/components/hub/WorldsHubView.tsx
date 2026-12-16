@@ -39,9 +39,9 @@ export function WorldsHubView({
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="font-semibold text-2xl tracking-tight">
+        <h2 className="font-semibold text-2xl tracking-tight">
           {t('hub.title')}
-        </h1>
+        </h2>
         <div role="search" className="relative w-full md:w-96">
           <label htmlFor={searchId} className="sr-only">
             {t('hub.search_label')}

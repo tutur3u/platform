@@ -39,15 +39,14 @@ it.each(['en', 'vi'])('retains only supported locale %s', (lang) => {
 });
 
 it.each([
-  ['/', false, 'explore'],
-  ['/', true, 'hub'],
-  ['/labs/server/', true, 'labs'],
-  ['/studio/drafts', true, 'studio'],
-  ['/mind', true, 'mind'],
-  ['/explore', false, 'explore'],
-  ['/labs-lookalike', true, 'hub'],
-] as const)('maps %s with consolidation %s', (path, enabled, section) => {
-  expect(worldsSectionForRoute(path, enabled)).toBe(section);
+  ['/', 'hub'],
+  ['/labs/server/', 'labs'],
+  ['/studio/drafts', 'studio'],
+  ['/mind', 'mind'],
+  ['/explore', 'explore'],
+  ['/labs-lookalike', 'hub'],
+] as const)('maps %s', (path, section) => {
+  expect(worldsSectionForRoute(path)).toBe(section);
 });
 
 it('selects the leaf and public href, falling back to the root without matches', () => {

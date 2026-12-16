@@ -46,6 +46,7 @@ describe('Worlds message bundles', () => {
     expect(Object.keys(getWorldsMessages('en')).sort()).toEqual([
       'common',
       'explore',
+      'featured',
       'hub',
       'labs',
       'mind',

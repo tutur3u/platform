@@ -25,23 +25,19 @@ describe('Worlds section URL contract', () => {
       WORLDS_BASE_PATH
     );
     expect(worldsSectionForPath(WORLDS_BASE_PATH)).toBe('hub');
-    expect(worldsSectionForRoute('/', false)).toBe('explore');
-    expect(worldsSectionForRoute('/', true)).toBe('hub');
+    expect(worldsSectionForRoute('/')).toBe('hub');
 
     for (const section of CANONICAL_SECTIONS) {
       const href = worldsSectionHref(section);
       expect(href).toBe(`${WORLDS_BASE_PATH}/${section}`);
       expect(resolveCanonicalWorldsPath(href)).toBe(href);
       expect(worldsSectionForPath(href)).toBe(section);
-      expect(worldsSectionForRoute(`/${section}`, true)).toBe(section);
-      expect(worldsSectionForRoute(`/${section}`, false)).toBe(section);
+      expect(worldsSectionForRoute(`/${section}`)).toBe(section);
 
       const nested = `${href}/ws_1/item-2`;
       expect(resolveCanonicalWorldsPath(nested)).toBe(nested);
       expect(worldsSectionForPath(nested)).toBe(section);
-      expect(worldsSectionForRoute(`/${section}/ws_1/item-2`, true)).toBe(
-        section
-      );
+      expect(worldsSectionForRoute(`/${section}/ws_1/item-2`)).toBe(section);
 
       for (const locale of ['en', 'vi'] as const) {
         const localized = withWorldsLocale(nested, locale);

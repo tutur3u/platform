@@ -67,6 +67,14 @@
     "stage": "Sân khấu",
     "title": "Hội trường EduFest"
   },
+  "featured": {
+    "description": "Dạo quanh sảnh triển lãm, gặp gỡ khách tham quan và khám phá từng gian dự án.",
+    "enter": "Vào sảnh",
+    "kicker": "Sảnh B10 · {count} gian",
+    "next": "Gian tiếp theo",
+    "previous": "Gian trước",
+    "title": "EduFest 2026"
+  },
   "hub": {
     "capabilities": {
       "ai": "Tạo bằng AI",
