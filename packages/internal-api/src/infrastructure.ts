@@ -9,6 +9,7 @@ export * from './infrastructure/blocked-ips';
 export * from './infrastructure/costs';
 export * from './infrastructure/cron';
 export * from './infrastructure/deployment-feed';
+export * from './infrastructure/deployment-timeline';
 export * from './infrastructure/deployments';
 export * from './infrastructure/desktop';
 export * from './infrastructure/employee-address-migration';

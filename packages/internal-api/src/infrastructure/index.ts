@@ -8,6 +8,7 @@ export * from './blocked-ips';
 export * from './costs';
 export * from './cron';
 export * from './deployment-feed';
+export * from './deployment-timeline';
 export * from './deployments';
 export * from './desktop';
 export * from './employee-address-migration';

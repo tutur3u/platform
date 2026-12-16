@@ -82,6 +82,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/cron/whitelist/domains", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/cron/whitelist/domains/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/deployment-feed", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployment-feed/route'), ["GET"]) },
   { pattern: "/api/v1/infrastructure/deployment-feed/runs/[runId]/gates", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployment-feed/runs/[runId]/gates/route'), ["GET"]) },
+  { pattern: "/api/v1/infrastructure/deployment-timeline", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployment-timeline/route'), ["GET"]) },
   { pattern: "/api/v1/infrastructure/deployments/[project]/[environment]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployments/[project]/[environment]/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/deployments/[project]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployments/[project]/route'), ["GET"]) },
   { pattern: "/api/v1/infrastructure/deployments", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/deployments/route'), ["GET"]) },
