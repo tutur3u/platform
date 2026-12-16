@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { ci } from '../../tuturuuu.ci.ts';
 import {
   computeAffectedMainFollowApps,
   computePerAppAffectedPlan,
@@ -386,5 +387,297 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
   );
   assert.ok(
     failClosedLogs.some((line) => line.includes('tuturuuu.ci.ts unreadable'))
+  );
+});
+
+test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue re-reads', async () => {
+  const mkClaim = (app) => ({
+    app,
+    sha: SHA2,
+    dispatchId: `${app}:${SHA2}:1:112233445566`,
+    observedCurrentSha: null,
+    stopRevision: 0,
+  });
+
+  // Behavioural reproducer: flip wave1-native-production.yaml=false in switchboard.
+  // An already-queued mail claim MUST be blocked at dispatch time (not dispatched!).
+  const prevWave1 = ci['wave1-native-production.yaml'];
+  ci['wave1-native-production.yaml'] = false;
+  try {
+    const tagged = [];
+    const dispatched = [];
+    const logs = [];
+    const res = await executePlannedItems({
+      planned: [mkClaim('mail')],
+      newestGreenSha: SHA2,
+      coordinator: {
+        verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+      },
+      tagger: {
+        verifyLiveNotAdvanced: async () => ({ ok: true }),
+        verifyGreenSha: async () => ({ ok: true }),
+        createReleaseTag: async ({ app }) => {
+          tagged.push(app);
+          return { ok: true };
+        },
+        dispatchWorkflow: async ({ app }) => {
+          dispatched.push(app);
+          return { ok: true, runId: 600 };
+        },
+      },
+      log: (line) => logs.push(line),
+    });
+    assert.deepEqual(tagged, []);
+    assert.deepEqual(dispatched, []);
+    assert.equal(res.dispatched, 0);
+    assert.equal(res.outcomes[0].kind, 'fail');
+    assert.equal(res.outcomes[0].payload.reason, 'PRODUCTION_PUBLICATION_HELD');
+    assert.ok(
+      logs.some((l) => l.includes('wave1-native-production.yaml')),
+      `Expected skip log naming sharedWorkflow; got: ${logs.join('\n')}`
+    );
+  } finally {
+    ci['wave1-native-production.yaml'] = prevWave1;
+  }
+
+  // Enqueue re-read MUST also pass sharedWorkflow='wave1-native-production.yaml' for mail.
+  const observedSharedWorkflows = [];
+  let enqueuedPayload = null;
+  await runPlanAndEnqueue({
+    env: {
+      DEPLOY_COORDINATOR_ORIGIN: 'https://coord.test',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.local/token',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'bearer',
+      GITHUB_EVENT_NAME: 'workflow_run',
+      MAIN_FOLLOW_SHA: SHA2,
+    },
+    fetch: async (url, init) => {
+      const u = String(url);
+      if (u.startsWith('https://oidc.local')) {
+        return Response.json({ value: 'oidc-jwt' });
+      }
+      if (u.includes('/v1/main-follow/state')) {
+        return Response.json({
+          meta: { stopped: false },
+          hasDueWork: false,
+          apps: MAIN_FOLLOW_ADMITTED_APPS.map((app) => ({
+            app,
+            liveSha: app === 'mail' ? SHA1 : SHA2,
+            dirty: app === 'mail',
+            inFlight: null,
+            queued: null,
+          })),
+        });
+      }
+      if (u.includes('/v1/main-follow/enqueue')) {
+        enqueuedPayload = JSON.parse(init.body);
+        return Response.json({ ok: true, results: [] });
+      }
+      return Response.json({}, { status: 404 });
+    },
+    gh: (args) => {
+      const endpoint = args[1] ?? '';
+      if (
+        endpoint.includes('/actions/workflows/') &&
+        endpoint.includes('/runs')
+      ) {
+        return {
+          workflow_runs: [
+            {
+              id: 200,
+              run_number: 1,
+              run_attempt: 1,
+              event: 'push',
+              head_sha: SHA2,
+              head_branch: 'main',
+              repository: { full_name: 'tutur3u/platform' },
+              head_repository: { full_name: 'tutur3u/platform' },
+              status: 'completed',
+              conclusion: 'success',
+            },
+          ],
+        };
+      }
+      if (endpoint.includes('/jobs')) {
+        return {
+          jobs: [
+            {
+              name: 'Run tests and collect coverage',
+              status: 'completed',
+              conclusion: 'success',
+            },
+          ],
+        };
+      }
+      if (endpoint.includes(`/compare/${SHA1}...${SHA2}`)) {
+        return {
+          status: 'ahead',
+          ahead_by: 1,
+          behind_by: 0,
+          merge_base_commit: { sha: SHA1 },
+        };
+      }
+      throw new Error(`Unexpected gh endpoint: ${endpoint}`);
+    },
+    git: () => SHA2,
+    sleep: async () => {},
+    checkHold: (app, opts) => {
+      if (app === 'mail') observedSharedWorkflows.push(opts?.sharedWorkflow);
+      return checkAutomaticPublicationHold(app, opts);
+    },
+    log: () => {},
+  });
+  assert.ok(observedSharedWorkflows.length >= 2);
+  for (const wf of observedSharedWorkflows) {
+    assert.equal(
+      wf,
+      'wave1-native-production.yaml',
+      'Both plan and enqueue checkHold calls must pass sharedWorkflow'
+    );
+  }
+  assert.deepEqual(
+    (enqueuedPayload?.items ?? []).map((i) => i.app),
+    ['mail']
+  );
+});
+
+test('L-A: malformed policy/hold results and smuggled fields fail closed across policy helper, plan, and dispatch', async () => {
+  // M6: malformed holdFn returns and non-string app inputs fail closed
+  for (const bad of [
+    {},
+    { reason: 'x' },
+    1,
+    true,
+    '',
+    '   ',
+    null,
+    ['held'],
+    Symbol('s'),
+  ]) {
+    const r = checkAutomaticPublicationHold('tasks', { holdFn: () => bad });
+    assert.equal(
+      r.held,
+      true,
+      `Expected fail-closed for holdFn -> ${typeof bad === 'symbol' ? 'symbol' : JSON.stringify(bad)}`
+    );
+  }
+  for (const badApp of [
+    undefined,
+    null,
+    42,
+    ['calendar'],
+    { toString: () => 'tasks' },
+  ]) {
+    assert.equal(checkAutomaticPublicationHold(badApp).held, true);
+  }
+
+  // M3: malformed checkPublicationHold results at dispatch time fail closed
+  const claim = (app) => ({
+    app,
+    sha: SHA2,
+    dispatchId: `${app}:${SHA2}:1:aabbccddeeff`,
+    observedCurrentSha: null,
+    stopRevision: 0,
+  });
+  for (const bad of [
+    undefined,
+    null,
+    'no',
+    0,
+    false,
+    {},
+    { held: 0 },
+    { held: 'false' },
+    { held: null },
+    { held: undefined, reason: { x: 1 } },
+  ]) {
+    const tagged = [];
+    const dispatched = [];
+    const res = await executePlannedItems({
+      planned: [claim('tasks')],
+      newestGreenSha: SHA2,
+      coordinator: {
+        verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+      },
+      tagger: {
+        verifyLiveNotAdvanced: async () => ({ ok: true }),
+        verifyGreenSha: async () => ({ ok: true }),
+        createReleaseTag: async ({ app }) => {
+          tagged.push(app);
+          return { ok: true };
+        },
+        dispatchWorkflow: async ({ app }) => {
+          dispatched.push(app);
+          return { ok: true, runId: 1 };
+        },
+      },
+      checkPublicationHold: async () => bad,
+      log: () => {},
+    });
+    assert.equal(
+      tagged.length + dispatched.length,
+      0,
+      `Dispatch must fail closed on bad=${JSON.stringify(bad)}`
+    );
+    assert.equal(res.outcomes[0].payload.reason, 'PRODUCTION_PUBLICATION_HELD');
+  }
+
+  // Smuggled non-string app variants never pass dispatch-time re-read
+  for (const raw of [
+    { ...claim('calendar'), app: ['calendar'] },
+    { ...claim('calendar'), app: { toString: () => 'calendar' } },
+    {
+      ...claim('calendar'),
+      workflow: 'tasks-cloudflare.yaml',
+      inputs: { app: 'calendar' },
+    },
+  ]) {
+    const tagged = [];
+    const dispatched = [];
+    await executePlannedItems({
+      planned: [raw],
+      newestGreenSha: SHA2,
+      coordinator: {
+        verifyStop: async () => ({ ok: true, value: { allowed: true } }),
+      },
+      tagger: {
+        verifyLiveNotAdvanced: async () => ({ ok: true }),
+        verifyGreenSha: async () => ({ ok: true }),
+        createReleaseTag: async ({ app }) => {
+          tagged.push(app);
+          return { ok: true };
+        },
+        dispatchWorkflow: async ({ app }) => {
+          dispatched.push(app);
+          return { ok: true, runId: 1 };
+        },
+      },
+      log: () => {},
+    });
+    assert.equal(tagged.length + dispatched.length, 0);
+  }
+
+  // M7: plan fails closed when checkHold throws or returns a malformed object
+  assert.deepEqual(
+    computePerAppAffectedPlan({
+      rootDir: REPO_ROOT,
+      headSha: SHA2,
+      appStates: [{ app: 'tasks', liveSha: null, dirty: true }],
+      checkHold: () => {
+        throw new Error('unreadable');
+      },
+      log: () => {},
+    }),
+    []
+  );
+  assert.deepEqual(
+    computePerAppAffectedPlan({
+      rootDir: REPO_ROOT,
+      headSha: SHA2,
+      appStates: [{ app: 'tasks', liveSha: null, dirty: true }],
+      checkHold: () => ({ held: 'no' }),
+      log: () => {},
+    }),
+    []
   );
 });

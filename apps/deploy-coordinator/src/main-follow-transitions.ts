@@ -199,7 +199,7 @@ export function failDispatch(
       ...entry,
       inFlight: null,
       queued: null,
-      dirty: true,
+      dirty: false,
       exhaustedSha: sha,
       lastOutcome: {
         sha,

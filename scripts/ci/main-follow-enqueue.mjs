@@ -8,6 +8,7 @@ import {
   computePerAppAffectedPlan,
   MAIN_FOLLOW_ADMITTED_APPS,
 } from './main-follow-affected.mjs';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
@@ -473,7 +474,10 @@ export async function runPlanAndEnqueue({
     for (const app of affectedApps) {
       let hold;
       try {
-        hold = checkHold(app);
+        const sharedWorkflow = Object.hasOwn(CATALOG_BY_APP, app)
+          ? CATALOG_BY_APP[app].workflow
+          : undefined;
+        hold = checkHold(app, { sharedWorkflow });
       } catch (error) {
         hold = {
           held: true,

@@ -109,7 +109,9 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/resume \
 
 ### Hold or release a single app
 
-Pause one app without affecting other apps:
+Pause one app without affecting other apps (do not call `release` on an app
+that still carries a `productionPublicationExemptions` entry in
+`tuturuuu.ci.ts` — remove the exemption in a reviewed change first):
 
 ```bash
 curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/hold \

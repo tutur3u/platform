@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import {
   assertAllowedDispatchTarget,
   buildCatalogDispatch,
+  CATALOG_BY_APP,
 } from './main-follow-catalog.mjs';
 import {
   checkAutomaticPublicationHold,
@@ -91,7 +92,10 @@ export async function executePlannedItems({
     // between plan and dispatch or serving route bypasses exemptions.
     let holdCheck;
     try {
-      holdCheck = await checkPublicationHold(rawApp);
+      const sharedWorkflow = Object.hasOwn(CATALOG_BY_APP, rawApp)
+        ? CATALOG_BY_APP[rawApp].workflow
+        : undefined;
+      holdCheck = await checkPublicationHold(rawApp, { sharedWorkflow });
     } catch (error) {
       holdCheck = {
         held: true,

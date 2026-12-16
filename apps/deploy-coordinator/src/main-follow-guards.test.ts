@@ -554,6 +554,14 @@ describe('main-follow production safety guards (liveSha authority, backoff, bloc
     expect(tasks.exhaustedSha).toBe(sha(1));
     expect(tasks.lastOutcome?.reason).toBe('PRODUCTION_PUBLICATION_HELD');
     expect(call({ op: 'state' }, T0 + 4).hasDueWork).toBe(false);
+    // L-C: operator releaseApp on a PRODUCTION_PUBLICATION_HELD app must NOT
+    // leave dirty=true to churn scheduled wakes on every tick.
+    call({ op: 'releaseApp', app: 'tasks' }, T0 + 5);
+    const afterRelease = call({ op: 'status' }, T0 + 6).apps.find(
+      (a: AppQueueState) => a.app === 'tasks'
+    );
+    expect(afterRelease.dirty).toBe(false);
+    expect(call({ op: 'state' }, T0 + 7).hasDueWork).toBe(false);
   });
 
   it('L1: LIVE_DIVERGED failDispatch re-queues as pause without burning retry attempts or exhausting SHA', () => {
