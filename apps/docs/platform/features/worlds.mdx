@@ -105,8 +105,9 @@ and fence cancellation and terminal jobs from further work.
 
 ### Workspace editor draft saves
 
-The dashboard editor stores one EduFest sample draft per workspace. Users with
-`manage_workspace_settings` can load and save geometry overrides. The first
+The dashboard editor stores one EduFest sample draft per workspace. Verified
+`@tuturuuu.com` staff with `manage_workspace_settings` can load and save
+geometry overrides. The first
 open shows the bundled sample at revision zero. Each successful save advances
 the revision. A stale save preserves local form values and prompts the user to
 load the latest saved draft. The draft does not affect the public viewer or the
@@ -171,5 +172,11 @@ The EduFest deployment remains separately owned through the 5 December workshop.
   [Repository validation procedure](https://github.com/tutur3u/platform/blob/main/plugins/tuturuuu/skills/tuturuuu-development-tooling/references/ci-tooling-patterns.md)
 
 ## Dashboard access
+
+The Worker calls the apex authorization endpoint with manual redirect handling.
+Only a direct 200 response with a valid workspace UUID can open the editor.
+Run the shortcut test in `apps/worlds/src/worker.test.ts` on workerd to verify
+that the platform accepts the request options. The test uses a local stand-in
+for the apex endpoint. The Web route tests cover session and permission checks.
 
 The dashboard shortcut resolves the signed-in session before checking workspace access. It redirects authorized staff to the canonical workspace editor. Missing sessions, unconfirmed email, domains other than exactly `@tuturuuu.com`, missing permissions and unavailable authorization all produce the same empty, uncached 403 response. The editor and draft actions use the same staff check. Public exploration remains open. The dashboard route and Worlds adapter tests cover the authorization boundary and reserved paths.

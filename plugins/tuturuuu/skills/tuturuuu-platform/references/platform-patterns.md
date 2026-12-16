@@ -397,6 +397,12 @@ protocol and its explicitly in-memory regression boundary.
 
 ## Routes, Auth, And API Boundaries
 
+- For Worker subrequests that must never follow redirects, use
+  `redirect: 'manual'` and accept only the expected success status.
+  Workerd rejects `redirect: 'error'` before sending the request. Exercise
+  the successful path on workerd with a local outbound service, since a
+  mocked fetch can hide that failure. See the Worlds dashboard shortcut in
+  `apps/worlds/src/worker.test.ts`.
 - Bind the Worker global fetch to `globalThis` when storing it as a
   dependency or client method. Workerd rejects a call with the dependency
   object as its receiver, even when Node-based mocks accept it. Use the
