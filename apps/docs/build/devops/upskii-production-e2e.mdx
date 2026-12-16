@@ -196,7 +196,7 @@ The `educator` and `learner` suites make at most one AI model call per run.
 | --- | --- |
 | `workflow_dispatch` (`mode: run`, optional `suites`) | The selected suites, then cleanup |
 | `workflow_dispatch` (`mode: sweep`) | Orphan cleanup only |
-| `workflow_run` after a successful `Production Deployment Planner` or `Meet Cloudflare` run from the `production` branch | All suites |
+| `workflow_run` after a successful `main` `workflow_dispatch` of `Cloudflare Web Production Marker` or `Meet Cloudflare` | All suites |
 | `repository_dispatch` `upskii-production-deployed`, sent by Upskii's production deploy | All suites |
 | Daily schedule (20:43 UTC) | Orphan cleanup only; the suites never run on a schedule |
 

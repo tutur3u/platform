@@ -20,12 +20,12 @@ on:
         description: Comma-separated subset of meet-flow,learner,educator,admin (or all)
         type: string
         default: all
-  # After Tuturuuu production deploys (web and Meet, both from production).
+  # After Tuturuuu production deploys: the Web marker run that proves the
+  # serving Workers and the Meet release, both exact main dispatches.
   workflow_run:
-    workflows: ["Production Deployment Planner", "Meet Cloudflare"]
+    workflows: ["Cloudflare Web Production Marker", "Meet Cloudflare"]
     types: [completed]
-    # Both producers deploy to production only from the production branch.
-    branches: [production]
+    branches: [main]
   # Sent by Upskii's production deploy job after it goes live.
   repository_dispatch:
     types: [upskii-production-deployed]
@@ -40,7 +40,7 @@ concurrency:
   # One run at a time across every admissible trigger; never cancel a run
   # mid-cleanup. Completions that the gate would refuse get their own group,
   # so they can never replace a queued production run.
-  group: ${{ ((github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'production' && ((github.event.workflow_run.name == 'Production Deployment Planner' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Meet Cloudflare' && github.event.workflow_run.event == 'push')))) && 'upskii-production-e2e' || format('upskii-production-e2e-ignored-{0}', github.run_id) }}
+  group: ${{ ((github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'workflow_dispatch' && (github.event.workflow_run.name == 'Cloudflare Web Production Marker' || github.event.workflow_run.name == 'Meet Cloudflare'))) && 'upskii-production-e2e' || format('upskii-production-e2e-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 
@@ -73,8 +73,8 @@ jobs:
           TRUSTED_DISPATCH_REF: refs/heads/main
           # One producer per line: <workflow file> <workflow ID> <exact branch> <events> <conclusions>
           TRUSTED_PRODUCERS: |
-            vercel-production.yaml 317228637 production push,workflow_dispatch success
-            meet-cloudflare.yaml 351494390 production push success
+            web-cloudflare-production.yaml 425950365 main workflow_dispatch success
+            meet-cloudflare.yaml 351494390 main workflow_dispatch success
         run: |
           set -euo pipefail
           # Expression `==` ignores case and workflow_run matches producers by name, so
