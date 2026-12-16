@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createPlayground,
   getPlayground,
+  openPlayground,
   savePlayground,
 } from './playground-service';
 
@@ -158,6 +159,51 @@ describe('personal Drive playground checkpoints', () => {
       mocks.upload.mock.calls[0]?.[1]
     );
     expect(mocks.remove.mock.calls[0]?.[1]).not.toContain('/previous/');
+  });
+  it('restores an archived playground when its owner opens it', async () => {
+    seed({ ...project(), archived_at: '2026-12-01T00:00:00Z' } as never);
+    mocks.download.mockImplementation(
+      async (_ws: string, _provider: string, path: string) => ({
+        buffer: Buffer.from(path.endsWith('main.py') ? 'old' : 'keep'),
+      })
+    );
+    await expect(openPlayground(actor, projectId)).resolves.toMatchObject({
+      id: projectId,
+      archivedAt: null,
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('restore_learn_playground', {
+      p_actor_id: actor,
+      p_id: projectId,
+    });
+  });
+  it('reads an archived playground without restoring it', async () => {
+    seed({ ...project(), archived_at: '2026-12-01T00:00:00Z' } as never);
+    mocks.download.mockImplementation(
+      async (_ws: string, _provider: string, path: string) => ({
+        buffer: Buffer.from(path.endsWith('main.py') ? 'old' : 'keep'),
+      })
+    );
+    await expect(getPlayground(actor, projectId)).resolves.toMatchObject({
+      archivedAt: '2026-12-01T00:00:00Z',
+    });
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      'restore_learn_playground',
+      expect.anything()
+    );
+  });
+  it('opens an active playground without restoring it', async () => {
+    mocks.download.mockImplementation(
+      async (_ws: string, _provider: string, path: string) => ({
+        buffer: Buffer.from(path.endsWith('main.py') ? 'old' : 'keep'),
+      })
+    );
+    await expect(openPlayground(actor, projectId)).resolves.toMatchObject({
+      archivedAt: null,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      'restore_learn_playground',
+      expect.anything()
+    );
   });
   it('detects external Drive changes instead of loading bytes under an obsolete manifest', async () => {
     mocks.download.mockResolvedValue({ buffer: Buffer.from('external edit') });

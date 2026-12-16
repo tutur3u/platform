@@ -28,6 +28,7 @@ import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import {
+  PLAYGROUND_PROJECT_LIMIT,
   PROGRAMMING_HOST_ACCESS_REQUIRED,
   PROGRAMMING_LEARNER_ACCESS_REQUIRED,
 } from '../lib/programming-access-codes';
@@ -84,6 +85,14 @@ function programmingAccessMessage(error: unknown, isHost: boolean) {
   if (code === PROGRAMMING_LEARNER_ACCESS_REQUIRED)
     return 'accessLearnerRequired';
   return 'accessError';
+}
+
+/** Names the check that refused a new playground (a switch or Start fresh). */
+export function programmingCreateMessage(error: unknown) {
+  const code = error instanceof InternalApiError ? error.code : undefined;
+  if (code === PLAYGROUND_PROJECT_LIMIT) return 'switchFailedLimit';
+  if (code === PROGRAMMING_HOST_ACCESS_REQUIRED) return 'accessHostOwnRequired';
+  return 'switchFailed';
 }
 
 export function ProgrammingPanel({
@@ -234,6 +243,10 @@ export function ProgrammingPanel({
   const create = useMutation({
     mutationFn: (nextLanguage?: ProgrammingLanguage) =>
       createPlayground(nextLanguage ?? language),
+    // The setup dialog shows its own failure; Start fresh names its check.
+    onError: (error) => {
+      if (!setupOpen) toast.error(t(programmingCreateMessage(error)));
+    },
     onSuccess: async (project) => {
       setId(project.id);
       setSetupOpen(false);
@@ -290,7 +303,7 @@ export function ProgrammingPanel({
       next.from.kind === 'problem'
         ? api.select(meetingId, { ...next.from, language: next.language })
         : switchPlayground(next.from, next.language),
-    onError: () => toast.error(t('switchFailed')),
+    onError: (error) => toast.error(t(programmingCreateMessage(error))),
     onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   });
   // A Mira block shows its own fix above the workbench instead.
@@ -351,7 +364,10 @@ export function ProgrammingPanel({
       {canManage && (
         <ProgrammingSetup
           open={setupOpen && paneVisible}
-          onOpenChange={setSetupOpen}
+          onOpenChange={(open) => {
+            setSetupOpen(open);
+            if (!open) create.reset();
+          }}
           wsId={wsId}
           accountId={accountId}
           kind={kind}

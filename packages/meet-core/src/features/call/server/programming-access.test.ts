@@ -231,6 +231,8 @@ describe('policy reaches new and reseeded code rooms', () => {
       expect.objectContaining({ role: 'owner', resourceId: projectId }),
       { downgrade: [], viewerCursors: true, revision: 2 }
     );
+    // Selecting opens the host's own playground, restoring it if archived.
+    expect(mocks.openPlayground).toHaveBeenCalledWith('actor', projectId);
   });
 
   it('does not wait on or log a push to a room that is not seeded yet', async () => {

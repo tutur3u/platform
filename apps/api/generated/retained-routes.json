@@ -3634,7 +3634,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/users/me/playgrounds/[projectId]/route.ts",
-    "sourceSha256": "11ea0115b97090a565bdf7d09e25625d3a76cdcaa0645ec27c113487ea3b9bbe",
+    "sourceSha256": "bbc53a0892270eecdea747a101cd9894048f6e0d2e6be073e8fdc16e548ae634",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

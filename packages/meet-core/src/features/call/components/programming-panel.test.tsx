@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { InternalApiError } from '@tuturuuu/internal-api';
 import type { RunnerAvailability } from '@tuturuuu/programming-ui';
+import { PLAYGROUND_LANGUAGES } from '@tuturuuu/types/primitives/playgrounds';
 import { toast } from '@tuturuuu/ui/sonner';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import {
+  PLAYGROUND_PROJECT_LIMIT,
+  PROGRAMMING_HOST_ACCESS_REQUIRED,
+} from '../lib/programming-access-codes';
+import { PROGRAMMING_LANGUAGE_LABELS } from './programming-languages';
 import {
   type meetingProgrammingApi,
   ProgrammingPanel,
@@ -240,21 +247,82 @@ it('switches a playground language by opening a new templated playground', async
   });
 });
 
-it('reports a failed language switch in a toast and keeps the workbench', async () => {
+// Every runtime the picker offers, including those behind "More".
+it.each(PLAYGROUND_LANGUAGES.filter((language) => language !== 'python'))(
+  'switches a playground to %s and selects it for the room',
+  async (language) => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
+    const client = api(true);
+    mount({ canManage: true, active: true, client });
+    await waitFor(() => expect(workbench.calls.length).toBeGreaterThan(0));
+    const meeting = workbench.calls.at(-1)!.meeting as {
+      onRuntime: (language: string) => void;
+    };
+    act(() => meeting.onRuntime(language));
+    await waitFor(() =>
+      expect(client.select).toHaveBeenCalledWith('meeting', {
+        kind: 'playground',
+        id: 'created',
+        language,
+      })
+    );
+    expect(client.create).toHaveBeenCalledWith('meeting', {
+      name: `${PROGRAMMING_LANGUAGE_LABELS[language]} playground`,
+      empty: false,
+      language,
+    });
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  }
+);
+
+it.each([
+  [PLAYGROUND_PROJECT_LIMIT, t.switchFailedLimit],
+  [PROGRAMMING_HOST_ACCESS_REQUIRED, t.accessHostOwnRequired],
+  [undefined, t.switchFailed],
+])(
+  'names the check that refused a switch in a toast (%s)',
+  async (code, text) => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
+    const client = api(true);
+    (client.create as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new InternalApiError('refused', code ? 409 : 500, code)
+    );
+    mount({ canManage: true, active: true, client });
+    await waitFor(() => expect(workbench.calls.length).toBeGreaterThan(0));
+    const meeting = workbench.calls.at(-1)!.meeting as {
+      onRuntime: (language: string) => void;
+    };
+    act(() => meeting.onRuntime('cpp'));
+    await waitFor(() => expect(error).toHaveBeenCalledWith(text));
+    expect(client.select).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('workbench')).toBeTruthy();
+    error.mockRestore();
+  }
+);
+
+it('names the check that refused Start fresh in a toast', async () => {
   const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
   const client = api(true);
-  client.create = vi.fn(async () => {
-    throw new Error('no');
-  }) as never;
+  (client.create as ReturnType<typeof vi.fn>).mockRejectedValue(
+    new InternalApiError('refused', 409, PLAYGROUND_PROJECT_LIMIT)
+  );
   mount({ canManage: true, active: true, client });
   await waitFor(() => expect(workbench.calls.length).toBeGreaterThan(0));
-  const meeting = workbench.calls.at(-1)!.meeting as {
-    onRuntime: (language: string) => void;
-  };
-  act(() => meeting.onRuntime('cpp'));
-  await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailed));
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByTestId('workbench')).toBeTruthy();
+  const actions = workbench.calls.at(-1)!.actions as {
+    id: string;
+    onSelect: () => void;
+  }[];
+  act(() =>
+    actions.find((action) => action.id === 'new-playground')!.onSelect()
+  );
+  act(() =>
+    screen
+      .getByRole('button', { name: messages.meet.coprogramming.reset_confirm })
+      .click()
+  );
+  await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
   error.mockRestore();
 });
 

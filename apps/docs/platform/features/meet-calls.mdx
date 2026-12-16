@@ -5599,8 +5599,15 @@ Learn uses the same workbench without the meeting-only controls.
   and selects it for the room. Switching back reopens the playground the room
   already used for that language, with its code; the host's browser tab remembers
   them for the session. Every playground stays in the host's projects. Other
-  participants see the language as plain text. A failed switch shows a toast and
-  leaves the code as it is.
+  participants see the language as plain text. A refused switch or **Start
+  fresh** keeps the current code and names the check in a toast: the playground
+  limit (`PLAYGROUND_PROJECT_LIMIT`, reachable only while every active
+  playground has a queued or running job) or a host account without
+  playgrounds (`PROGRAMMING_HOST_ACCESS_REQUIRED`). Only Mira actions on this
+  route answer with a Mira refusal; checkpoints keep their own code. Coverage:
+  every offered language in `programming-panel.test.tsx` and
+  `programming-create.test.ts`, the refusal scope in the programming
+  `route.test.ts`, and every starter template in `playground-templates.test.ts`.
 - **One toolbar.** The pane header names the activity and shows who is here. One
   row under it holds the language, the file tabs, Run (`Cmd/Ctrl+Enter`) and
   **More actions**. Stop appears only while there is something to stop, and a

@@ -1,5 +1,5 @@
 import {
-  getPlayground,
+  openPlayground,
   savePlayground,
 } from '@tuturuuu/storage-core/playground-service';
 import { connection } from 'next/server';
@@ -14,7 +14,7 @@ export const GET = withSessionAuth<{ projectId: string }>(
   async (_req, { user }, { projectId }) => {
     await connection();
     return playgroundResponse(() =>
-      getPlayground(user.id, playgroundId(projectId))
+      openPlayground(user.id, playgroundId(projectId))
     );
   },
   playgroundAuth

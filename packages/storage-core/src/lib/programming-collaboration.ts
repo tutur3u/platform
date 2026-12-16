@@ -14,6 +14,7 @@ import {
   getPlayground,
   getPlaygroundMetadata,
   getPlaygroundRun,
+  restorePlayground,
   savePlayground,
 } from './playground-service';
 
@@ -244,8 +245,14 @@ export async function playgroundCollaborationTicket(
     role: 'owner' | 'editor' | 'viewer';
   }>('playground_collaboration_scope', { p_actor_id: actorId, p_id: id });
   if (checkpoint && scope.role !== 'owner') throw new AccountServiceError(403);
+  const metadata = await getPlaygroundMetadata(scope.ownerId, id);
+  // Only the owner opening their own playground restores it; collaborators
+  // never change the owner's list.
+  const restore = scope.role === 'owner' && !!metadata.archivedAt;
+  if (restore) await restorePlayground(scope.ownerId, id);
   const project = {
-    ...(await getPlaygroundMetadata(scope.ownerId, id)),
+    ...metadata,
+    ...(restore ? { archivedAt: null } : {}),
     files: [],
   };
   const ticket = await programmingRoomTicket(

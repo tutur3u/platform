@@ -27,6 +27,8 @@ export interface PlaygroundProject {
   files: PlaygroundFile[];
   command: string;
   activeRun: { id: string; status: string } | null;
+  /** When the playground left the recent list; null while it is active. */
+  archivedAt?: string | null;
 }
 export interface PlaygroundIndex {
   actorId: string;

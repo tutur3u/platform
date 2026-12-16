@@ -13655,6 +13655,7 @@ export type Database = {
       learn_playgrounds: {
         Row: {
           actor_id: string;
+          archived_at: string | null;
           command: string;
           created_at: string;
           drive_path: string | null;
@@ -13670,6 +13671,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           actor_id: string;
+          archived_at?: string | null;
           command?: string;
           created_at?: string;
           drive_path?: string | null;
@@ -13684,6 +13686,7 @@ export type Database = {
         };
         Update: {
           actor_id?: string;
+          archived_at?: string | null;
           command?: string;
           created_at?: string;
           drive_path?: string | null;
@@ -31072,6 +31075,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      archive_idle_learn_playgrounds: {
+        Args: { p_actor_id: string; p_free: number; p_keep?: string };
+        Returns: number;
+      };
       assert_cross_app_token_apps: {
         Args: { p_origin_app: string; p_target_app: string };
         Returns: undefined;
@@ -37807,6 +37814,10 @@ export type Database = {
       restore_cascaded_user_group_attendance: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      restore_learn_playground: {
+        Args: { p_actor_id: string; p_id: string };
+        Returns: boolean;
       };
       restore_retained_personal_mailbox: {
         Args: { p_mailbox: string; p_user: string };

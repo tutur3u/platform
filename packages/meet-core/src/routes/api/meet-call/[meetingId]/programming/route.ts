@@ -45,11 +45,11 @@ export async function PUT(request: Request, { params }: Context) {
 }
 export async function POST(request: Request, { params }: Context) {
   const { meetingId } = await params;
+  const query = new URL(request.url).searchParams;
   return roomRoute(
     request,
     meetingId,
     async (access) => {
-      const query = new URL(request.url).searchParams;
       if (query.has('checkpoint')) return joinMeetingProgramming(access, true);
       if (query.has('mira')) {
         const input = await readPersonalChatBody(request);
@@ -73,6 +73,10 @@ export async function POST(request: Request, { params }: Context) {
               ? executeMeetingPlayground(access, body)
               : testMeetingProgramming(access, body);
     },
-    { aiRefusals: true }
+    // Only Mira actions answer with an AI refusal; a playground, checkpoint
+    // or Run refusal keeps its own code, so the workbench can name the check.
+    !query.has('checkpoint') && query.has('mira')
+      ? { aiRefusals: true }
+      : undefined
   );
 }

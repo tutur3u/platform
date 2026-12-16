@@ -20,11 +20,11 @@ import {
 } from '@tuturuuu/storage-core/cloud-playground';
 import { playgroundPreviewResponse } from '@tuturuuu/storage-core/playground-preview';
 import {
-  createPlayground,
   executePlayground,
   getPlayground,
   getPlaygroundMetadata,
   getPlaygroundRun,
+  openPlayground,
 } from '@tuturuuu/storage-core/playground-service';
 import { programmingRoomTicket } from '@tuturuuu/storage-core/programming-collaboration';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -55,6 +55,7 @@ import {
   requireHostPlaygroundAccess,
   requirePlaygroundAdmission,
 } from './programming-admission';
+import { createRoomPlayground } from './programming-create';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
 type Access = SignedInMeetCallAccess;
@@ -116,7 +117,8 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
   let resourceTitle: string | undefined;
   if (selection?.kind === 'playground') {
     await requireHostPlaygroundAccess(access, await elevated(access));
-    const project = await getPlayground(access.user.id, selection.id);
+    // The host selecting their own playground restores it when archived.
+    const project = await openPlayground(access.user.id, selection.id);
     if (project.language !== selection.language)
       throw new MeetCallAccessError(400, 'Invalid project language');
     resourceTitle = project.name;
@@ -208,7 +210,7 @@ export async function ensureMeetingProgramming(
   }
   const language = parsed?.language ?? 'python';
   const name = parsed?.name ?? 'Python playground';
-  const project = await createPlayground(
+  const project = await createRoomPlayground(
     access.user.id,
     { name, language },
     (await elevated(access)) ? access.meeting.id : undefined,
@@ -476,7 +478,7 @@ export async function createMeetingPlayground(
   const parsed = PlaygroundCreate.extend({
     empty: z.boolean().optional(),
   }).parse(payload);
-  return createPlayground(
+  return createRoomPlayground(
     access.user.id,
     { name: parsed.name, language: parsed.language },
     (await elevated(access)) ? access.meeting.id : undefined,

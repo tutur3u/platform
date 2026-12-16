@@ -1321,6 +1321,7 @@
     "runShortcut": "{action} ({shortcut})",
     "stdinPlaceholder": "Văn bản chương trình đọc từ đầu vào chuẩn",
     "switchFailed": "Không đổi được ngôn ngữ. Mã hiện tại của bạn vẫn giữ nguyên.",
+    "switchFailedLimit": "Tài khoản của bạn đã đạt giới hạn playground nên chưa thể tạo playground mới. Mã hiện tại của bạn vẫn giữ nguyên.",
     "switchingLanguage": "Đang đổi ngôn ngữ"
   },
   "reports": {

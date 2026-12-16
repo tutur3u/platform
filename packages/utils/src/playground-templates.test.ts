@@ -1,5 +1,6 @@
 import { PLAYGROUND_LANGUAGES } from '@tuturuuu/types/primitives/playgrounds';
 import { describe, expect, it } from 'vitest';
+import { PlaygroundSave } from './playground-schema';
 import { playgroundTemplates } from './playground-templates';
 
 // The execution contract: changing one of these changes what the sandbox runs.
@@ -40,6 +41,19 @@ const GO_IMPORTS = new Set([
 ]);
 
 describe('playground starter templates', () => {
+  // A new playground saves its template first; a template the save schema
+  // refuses would make every new playground in that language fail.
+  it.each(PLAYGROUND_LANGUAGES)('saves the %s template', (language) => {
+    const { path, content, command } = playgroundTemplates[language];
+    expect(
+      PlaygroundSave.safeParse({
+        revision: 0,
+        files: [{ path, content }],
+        command,
+      }).success
+    ).toBe(true);
+  });
+
   it('covers every language with the unchanged command', () => {
     expect(Object.keys(playgroundTemplates).sort()).toEqual(
       [...PLAYGROUND_LANGUAGES].sort()

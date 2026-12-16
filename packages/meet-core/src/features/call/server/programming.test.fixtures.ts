@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   room: vi.fn(),
   create: vi.fn(),
   getPlayground: vi.fn(),
+  openPlayground: vi.fn(),
   elevated: vi.fn(),
   metadata: vi.fn(),
   miraCode: vi.fn(),
@@ -41,6 +42,7 @@ vi.mock('@tuturuuu/storage-core/playground-service', () => ({
   getPlayground: mocks.getPlayground,
   getPlaygroundMetadata: mocks.metadata,
   getPlaygroundRun: vi.fn(),
+  openPlayground: mocks.openPlayground,
 }));
 vi.mock('@tuturuuu/storage-core/programming-collaboration', () => ({
   programmingRoomTicket: mocks.ticket,
@@ -122,6 +124,10 @@ beforeEach(() => {
   mocks.room.mockResolvedValue({ selection: null });
   mocks.elevated.mockResolvedValue(false);
   mocks.create.mockResolvedValue({ id: 'project' });
+  // Opening reads the same project; tests assert which entry point ran.
+  mocks.openPlayground.mockImplementation((...args: [string, string]) =>
+    mocks.getPlayground(...args)
+  );
 });
 
 export { mocks };

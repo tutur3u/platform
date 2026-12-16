@@ -187,6 +187,22 @@ acknowledged export does not upload unchanged bytes. This applies to personal
 Learn projects and admitted Meet programming rooms. Failed initial template saves
 release only an unpublished project's quota; existing projects are retained.
 
+### Archived playgrounds
+
+Scope: every personal playground, in Learn and in Meet Co-programming. An
+account keeps at most 20 active playgrounds. Creating one archives the owner's
+playgrounds unused for 14 days, then, at the limit, the least recently used
+one; use is the latest save, checkpoint or run. A playground with a queued or
+running job is never archived, so creation is refused only when all 20 have
+one. Archiving deletes nothing: the files, runs and access by id stay, and the
+playground leaves the recent list for the archived list. Opening an archived
+playground restores it as just used, archiving the least recently used other
+one at the limit. Lists show active playgrounds first, newest first, then archived ones
+(100 in all). Archiving runs only inside the create and restore functions;
+there is no scheduled job. Coverage: the `learn-playground-archive.sql` pgTAP
+suite (limit, least recently used, idle, run activity, pending jobs, restore
+and owner-only access) and `playground-service.test.ts`.
+
 Regression evidence: `runner-files.test.ts`, the local programming Worker probe,
 `playground-service.test.ts`, `programming-collaboration.test.ts`, and the
 hosted-playgrounds pgTAP suite.

@@ -43,6 +43,8 @@ interface StoredProject {
   file_manifest: FilePointer[];
   command: string;
   active_run: { id: string; status: string } | null;
+  /** Absent before the archive migration; null for an active playground. */
+  archived_at?: string | null;
 }
 interface StoredIndex {
   personalWorkspaceId: string;
@@ -66,6 +68,7 @@ function publicProject(
     drivePath: project.drive_path,
     command: project.command,
     activeRun: project.active_run,
+    archivedAt: project.archived_at ?? null,
   };
 }
 export async function listPlaygrounds(
@@ -97,6 +100,30 @@ async function ownedProject(
 }
 export async function getPlaygroundMetadata(actorId: string, id: string) {
   return publicProject((await ownedProject(actorId, id)).project);
+}
+/**
+ * Returns an archived playground to the owner's recent list. At the limit the
+ * owner's least recently used other playground is archived in its place.
+ */
+export async function restorePlayground(actorId: string, id: string) {
+  await accountPrivateRpc<boolean>('restore_learn_playground', {
+    p_actor_id: actorId,
+    p_id: id,
+  });
+}
+/**
+ * The owner opening their own playground, which restores it when archived.
+ * Reads for collaborators, rooms and runs use `getPlayground`, which never
+ * changes the owner's list.
+ */
+export async function openPlayground(
+  actorId: string,
+  id: string
+): Promise<PlaygroundProject> {
+  const project = await getPlayground(actorId, id);
+  if (!project.archivedAt) return project;
+  await restorePlayground(actorId, id);
+  return { ...project, archivedAt: null };
 }
 export async function getPlayground(
   actorId: string,

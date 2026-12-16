@@ -17034,6 +17034,7 @@
     "stdinPlaceholder": "Text your program reads from standard input",
     "stop": "Stop environment",
     "switchFailed": "Could not switch the language. Your current code is unchanged.",
+    "switchFailedLimit": "Your account has reached its playground limit, so a new playground cannot be made yet. Your current code is unchanged.",
     "switchingLanguage": "Switching language",
     "test": "Run public tests",
     "title": "Hosted playgrounds"
