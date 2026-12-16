@@ -212,11 +212,21 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   the production SHA. It is inert until its repository variable and
   environment secret exist; see
   [Serving Worker republication](/build/devops/serving-workers-publication).
-- Every active production app publishes through the planner or the serving
-  Workers, or has a record in `productionPublicationExemptions` (`reason`,
-  `owner`, `approvedOn`, `source`). The owner is a GitHub login or an
+- Every active production app has an automatic route, or a record in
+  `productionPublicationExemptions` (`reason`, `owner`, `approvedOn`,
+  `source`). The routes, in precedence order, are main-dispatch (the enabled
+  main-follow driver dispatches the app's release workflow for each main SHA
+  and the deploy coordinator admits that dispatch), the serving Workers, and
+  the planner while it exists. An app can have more than one live route; the
+  coverage test reports the first by precedence and pins it, so a route
+  change is a reviewed edit. It also proves which apps removing the planner
+  leaves uncovered, with the driver disabled and enabled. The owner is a GitHub login or an
   `@org/team` handle that can be notified, never a lane or role label. A
-  record also holds its app from automatic publication. `scripts/ci/production-publication-coverage.test.mjs`
+  record holds its app from every automatic route, the planner and the
+  main-follow driver alike; an operator release dispatch does not read it.
+  The main-follow driver stays disabled
+  (`DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` is `false`) until it skips apps
+  held this way. `scripts/ci/production-publication-coverage.test.mjs`
   runs in the Test workflow and fails for an excluded, held or
   publisher-less app without a record, or a record that is unowned, undated
   or malformed. It never depends on the current date. Remove the record in

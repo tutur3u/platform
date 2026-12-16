@@ -774,11 +774,15 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   them to `getWorkflowDecision` wherever the full checkout is available and
   keep the file in `ci-check.yml`'s sparse checkout. A shared package change
   selects every consumer (`production-shared-package-selection.test.mjs`).
-- Every active production app publishes on a production push through the
-  planner or `serving-workers-production.yaml`, or carries a record in
+- Every active production app has an automatic route (main-dispatch
+  through the enabled main-follow driver and coordinator,
+  `serving-workers-production.yaml`, or the planner while it exists; the
+  coverage test pins the first by precedence), or carries a record in
   `productionPublicationExemptions` (`reason`, `owner` as a GitHub login or
-  `@org/team` handle, `approvedOn`, `source`) that also holds it from
-  automatic publication.
+  `@org/team` handle, `approvedOn`, `source`) that holds it from every
+  automatic route, the planner and the main-follow driver alike. Keep
+  `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` false until the driver skips
+  apps held this way.
   `production-publication-coverage.test.mjs` fails on a missing, unowned,
   undated or malformed record and never reads the current date; do not add
   date-triggered failures. When adding a production target, policy entry or

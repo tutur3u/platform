@@ -5,14 +5,26 @@ import {
   productionPublicationExemptions,
   productionPublicationPolicy,
 } from '../../tuturuuu.ci.ts';
+import { findProject } from '../../apps/deploy-coordinator/src/projects.ts';
+import { findMainFollowTarget } from '../../apps/deploy-coordinator/src/main-follow-targets.ts';
 import { cloudflareProductionTargets } from '../../tuturuuu.ts';
-import { productionPublicationHold } from './production-publication-policy.ts';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
+import {
+  productionPublicationHold,
+  switchboardHold,
+} from './production-publication-policy.ts';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
-// Every active production app either publishes automatically on a production
-// push or carries a dated, owner-approved exemption. Active apps are the
-// planner targets, the production publication policy, the production app
-// exclusions and the serving Workers.
+// Every active production app reports one automatic production route or
+// carries a dated, owner-approved exemption. Active apps are the planner
+// targets, the production publication policy, the production app exclusions
+// and the serving Workers. An app may have more than one live route; the
+// report names the first, in precedence order:
+// - main-dispatch: the enabled main-follow driver dispatches the app's
+//   release workflow for each main SHA and the deploy coordinator admits
+//   that dispatch;
+// - serving-workers: serving-workers-production.yaml has a publish leg;
+// - planner: vercel-production.yaml calls the app's production workflow.
 export type ProductionPublicationExemption = {
   reason: string;
   owner: string;
@@ -21,7 +33,7 @@ export type ProductionPublicationExemption = {
   source: string;
 };
 
-export type PublicationRoute = 'planner' | 'serving-workers';
+export type PublicationRoute = 'main-dispatch' | 'serving-workers' | 'planner';
 
 export type AppCoverage = {
   app: string;
@@ -30,7 +42,8 @@ export type AppCoverage = {
 };
 
 const PLANNER = '.github/workflows/vercel-production.yaml';
-const SERVING = '.github/workflows/serving-workers-production.yaml';
+const SERVING_WORKFLOW = 'serving-workers-production.yaml';
+const SERVING = `.github/workflows/${SERVING_WORKFLOW}`;
 const WAVE1_PUBLISHER =
   'uses: ./.github/workflows/wave1-native-production.yaml';
 // An owner is a GitHub login or an @org/team handle that can be notified.
@@ -74,6 +87,72 @@ function hasServingWorkerPublisher(workflow: string, app: string): boolean {
   );
 }
 
+function dispatchesRelease(workflow: string): boolean {
+  const dispatch = /^  workflow_dispatch:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(
+    workflow
+  )?.[1];
+  return Boolean(dispatch && /^      release:$/m.test(dispatch));
+}
+
+// The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
+// every job that enters a deployment environment must admit that ref.
+function admitsReleaseTag(workflow: string): boolean {
+  const jobs = (workflow.split('\njobs:\n')[1] ?? '').split(
+    /^(?=  [a-z0-9-]+:$)/m
+  );
+  const deploying = jobs.filter((job) => /^    environment:/m.test(job));
+  return (
+    deploying.length > 0 &&
+    deploying.every((job) =>
+      (/^    if: (.*)$/m.exec(job)?.[1] ?? '').includes(
+        "startsWith(github.ref, 'refs/tags/release/')"
+      )
+    )
+  );
+}
+
+const DRIVER_CONFIG = 'apps/deploy-coordinator/cloudflare.config.ts';
+
+// The driver publishes nothing while its kill switch is off, so the
+// main-dispatch route exists only when the checked-in binding enables it.
+function mainFollowEnabled(rootDir: string): boolean {
+  return /^\s*DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings\.text\('true'\),$/m.test(
+    read(rootDir, DRIVER_CONFIG)
+  );
+}
+
+/**
+ * Why the main-follow driver cannot publish an app on its own, or undefined
+ * when it can: the driver dispatches the app's release workflow on its release
+ * tag, that workflow accepts a release dispatch from a release tag, and the
+ * coordinator admits a main dispatch of it for the app's production
+ * environment.
+ */
+function mainDispatchGap(rootDir: string, app: string): string | undefined {
+  const entry = (CATALOG_BY_APP as Record<string, { workflow: string }>)[app];
+  if (!entry) return 'the main-follow driver does not release it';
+  if (!mainFollowEnabled(rootDir)) return 'the main-follow driver is disabled';
+  const target = findMainFollowTarget(app);
+  if (!target?.autoDispatch || target.workflow !== entry.workflow)
+    return 'the coordinator main-follow targets do not auto-dispatch its catalog workflow';
+  const workflow = read(rootDir, `.github/workflows/${entry.workflow}`);
+  if (!dispatchesRelease(workflow))
+    return `${entry.workflow} has no release dispatch input`;
+  if (!admitsReleaseTag(workflow))
+    return `${entry.workflow} does not admit a release-tag dispatch`;
+  const admitted = findProject(
+    target.coordinatorProject
+  )?.workflows.production.some(
+    (rule) =>
+      typeof rule !== 'string' &&
+      rule.allowMainDispatch === true &&
+      rule.caller === entry.workflow
+  );
+  if (!admitted)
+    return `the coordinator admits no main dispatch of ${entry.workflow}`;
+  return undefined;
+}
+
 export function activeProductionApps(): string[] {
   return [
     ...new Set([
@@ -91,7 +170,7 @@ export function productionPublicationCoverage(
   exemptions: Record<string, unknown> = productionPublicationExemptions
 ): AppCoverage[] {
   const planner = read(rootDir, PLANNER);
-  const serving = read(rootDir, SERVING);
+  const servingWorkflow = read(rootDir, SERVING);
   const wave1Apps = new Set(
     Object.keys(
       JSON.parse(read(rootDir, 'scripts/ci/wave1-native-profiles.json')).apps ??
@@ -103,13 +182,37 @@ export function productionPublicationCoverage(
     const target = cloudflareProductionTargets.find(
       (entry) => entry.app === app
     );
-    const hold = productionPublicationHold(
-      target?.productionWorkflow ?? `${app}-cloudflare.yaml`,
-      { automatic: true, exemptions }
-    );
+    // The policy key is the app's own production workflow; a different
+    // workflow that builds or releases it is held by its switchboard entry.
+    const policyKey = target?.productionWorkflow ?? `${app}-cloudflare.yaml`;
+    const catalogWorkflow = (
+      CATALOG_BY_APP as Record<string, { workflow: string }>
+    )[app]?.workflow;
+    const serving = Object.hasOwn(SERVING_WORKERS, app)
+      ? (SERVING_WORKERS as Record<string, { buildWorkflow?: string }>)[app]
+      : undefined;
+    const releaseWorkflow = serving?.buildWorkflow ?? catalogWorkflow;
+    const hold =
+      productionPublicationHold(policyKey, { automatic: true, exemptions }) ??
+      (releaseWorkflow && releaseWorkflow !== policyKey
+        ? switchboardHold(releaseWorkflow)
+        : undefined);
     if (hold) gaps.push(hold);
     let route: PublicationRoute | null = null;
-    if (target) {
+    const mainDispatch =
+      catalogWorkflow && catalogWorkflow !== SERVING_WORKFLOW
+        ? mainDispatchGap(rootDir, app)
+        : 'the main-follow driver does not release it on its own workflow';
+    if (!mainDispatch && !hold) {
+      route = 'main-dispatch';
+    } else if (serving) {
+      if (!hasServingWorkerPublisher(servingWorkflow, app)) {
+        gaps.push('serving-workers-production.yaml has no publish matrix leg');
+      } else if (!hold) {
+        route = 'serving-workers';
+      }
+    } else if (target) {
+      if (mainDispatch) gaps.push(mainDispatch);
       if (!callsWorkflow(planner, target.productionWorkflow)) {
         gaps.push('the planner selects it but has no job that calls it');
       } else if (
@@ -122,13 +225,8 @@ export function productionPublicationCoverage(
       } else if (!hold) {
         route = 'planner';
       }
-    } else if (Object.hasOwn(SERVING_WORKERS, app)) {
-      if (!hasServingWorkerPublisher(serving, app)) {
-        gaps.push('serving-workers-production.yaml has no publish matrix leg');
-      } else if (!hold) {
-        route = 'serving-workers';
-      }
     } else {
+      if (mainDispatch && catalogWorkflow) gaps.push(mainDispatch);
       gaps.push('no automatic production publisher exists');
     }
     return { app, route, gaps: route ? [] : gaps };
