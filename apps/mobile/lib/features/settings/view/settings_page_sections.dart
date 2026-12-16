@@ -9,29 +9,59 @@ class _AboutSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
 
-    return SettingsSection(
-      title: '',
-      grouped: true,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsTile(
+        SettingsSection(
+          title: l10n.settingsSupportGroup,
           grouped: true,
-          icon: LucideIcons.sparkles,
-          title: l10n.settingsWhatsNew,
-          subtitle: l10n.settingsWhatsNewDescription,
-          onTap: () => context.push(Routes.settingsWhatsNew),
+          children: [
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.messageSquareText,
+              title: l10n.feedbackTitle,
+              onTap: () => context.push(Routes.settingsFeedback),
+            ),
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.sparkles,
+              title: l10n.settingsWhatsNew,
+              subtitle: l10n.settingsWhatsNewDescription,
+              wrapSupportingText: true,
+              onTap: () => context.push(Routes.settingsWhatsNew),
+            ),
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.compass,
+              title: l10n.connectedOnboardingSettingsTitle,
+              onTap: () => Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const OnboardingPage(replay: true),
+                ),
+              ),
+            ),
+          ],
         ),
-        SettingsTile(
+        const SizedBox(height: SettingsRowLayout.groupGap),
+        SettingsSection(
+          title: l10n.settingsAboutSectionTitle,
           grouped: true,
-          icon: LucideIcons.fileText,
-          title: l10n.settingsLicensesSectionTitle,
-          subtitle: l10n.settingsLicenseViewerDescription,
-          onTap: () => showSettingsLicensePage(
-            context: context,
-            applicationName: packageInfo?.appName ?? 'Tuturuuu',
-            applicationVersion: _formatVersionLabel(packageInfo),
-          ),
+          children: [
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.fileText,
+              title: l10n.settingsLicensesSectionTitle,
+              subtitle: l10n.settingsLicenseViewerDescription,
+              wrapSupportingText: true,
+              onTap: () => showSettingsLicensePage(
+                context: context,
+                applicationName: packageInfo?.appName ?? 'Tuturuuu',
+                applicationVersion: _formatVersionLabel(packageInfo),
+              ),
+            ),
+            SettingsDiagnostics(version: _formatVersionLabel(packageInfo)),
+          ],
         ),
-        SettingsDiagnostics(version: _formatVersionLabel(packageInfo)),
       ],
     );
   }
@@ -53,6 +83,7 @@ class _InfrastructureSection extends StatelessWidget {
           icon: LucideIcons.shieldUser,
           title: l10n.adminAccountsTitle,
           subtitle: l10n.adminAccountsDescription,
+          wrapSupportingText: true,
           onTap: () => context.push(Routes.settingsInternalAccounts),
         ),
         SettingsTile(
@@ -60,6 +91,7 @@ class _InfrastructureSection extends StatelessWidget {
           icon: LucideIcons.download,
           title: l10n.settingsMobileVersions,
           subtitle: l10n.settingsMobileVersionsTileDescription,
+          wrapSupportingText: true,
           onTap: () => context.push(Routes.settingsMobileVersions),
         ),
       ],

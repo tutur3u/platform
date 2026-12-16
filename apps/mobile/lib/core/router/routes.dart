@@ -180,6 +180,8 @@ abstract final class Routes {
 
   static const settingsPreferences = '/settings/preferences';
   static const settingsAppearance = '/settings/appearance';
+  static const settingsNotifications = '/settings/notifications';
+  static const settingsPrivacy = '/settings/privacy';
   static const settingsExperiments = '/settings/experiments';
   static const settingsInfrastructure = '/settings/infrastructure';
   static const settingsFeedback = '/settings/feedback';

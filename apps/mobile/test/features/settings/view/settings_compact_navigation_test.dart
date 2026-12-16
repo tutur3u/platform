@@ -195,7 +195,7 @@ void main() {
       'interaction.haptics.enabled',
       'Off',
       false,
-      Routes.settings,
+      Routes.settingsPreferences,
     ),
   ]) {
     testWidgets(
@@ -292,6 +292,7 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.get('theme-mode'), isNull);
       expect(prefs.get('appearance-v1'), isNull);
+      await _tapRow(tester, const ValueKey('settings-section-general'));
       await tester.ensureVisible(find.text('Language'));
       await _settle(tester);
       await tester.tap(find.text('Language'));
@@ -306,7 +307,7 @@ void main() {
   testWidgets(
     'timezone roles gate the child and scope change rejects stale selection',
     (tester) async {
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsPreferences);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
@@ -327,7 +328,11 @@ void main() {
       await _settle(tester);
       await tester.tap(find.text('Workspace timezone'));
       await _settle(tester);
-      expect(find.byType(TextField), findsNothing);
+      final sheetField = find.descendant(
+        of: find.byType(AppSheetScaffold),
+        matching: find.byType(TextField),
+      );
+      expect(sheetField, findsNothing);
       h.allowed = true;
       h.accounts.add(_account('admin'));
       await _settle(tester);
@@ -336,11 +341,11 @@ void main() {
       await _settle(tester);
       await tester.tap(find.text('Workspace timezone'));
       await _settle(tester);
-      expect(find.byType(TextField), findsOneWidget);
+      expect(sheetField, findsOneWidget);
       h.allowed = false;
       h.scopes.add(_workspace('other'));
       await _settle(tester);
-      expect(find.byType(TextField), findsNothing);
+      expect(sheetField, findsNothing);
       expect(workspaceTile().onTap, isNull);
       verifyNever(
         () => h.timezone.save(
@@ -356,7 +361,7 @@ void main() {
   testWidgets(
     'timezone loading, unknown, retry and effective summary remain visible',
     (tester) async {
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsPreferences);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
@@ -380,7 +385,13 @@ void main() {
       await tester.tap(find.text('Personal timezone'));
       await _settle(tester);
       verify(h.timezone.reload).called(1);
-      expect(find.byType(TextField), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppSheetScaffold),
+          matching: find.byType(TextField),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -390,7 +401,7 @@ void main() {
       'small viewport at scale $scale grows rows and opens child controls',
       (tester) async {
         _viewport(tester, const Size(320, 568));
-        final h = _SettingsHarness();
+        final h = _SettingsHarness(initial: Routes.settingsPreferences);
         addTearDown(() async {
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.pump();
@@ -400,7 +411,7 @@ void main() {
 
         await h.pump(tester, scale: scale);
         await _capture(tester, 'settings-root-small-$scale');
-        for (final key in ['settings-haptics-row', 'finance', 'tasks']) {
+        for (final key in ['settings-language-row', 'settings-haptics-row']) {
           await tester.scrollUntilVisible(
             find.byKey(ValueKey(key)),
             120,
@@ -502,7 +513,7 @@ void main() {
     tester,
   ) async {
     _viewport(tester, const Size(390, 844));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsPreferences);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -528,45 +539,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('expanded Settings preserves four preference categories', (
-    tester,
-  ) async {
-    _viewport(tester, const Size(1024, 768));
-    final h = _SettingsHarness();
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      await h.dispose();
-    });
-    await h.pump(tester);
-    final preferences = find.byWidgetPredicate(
-      (w) =>
-          w is SettingsCompactSection &&
-          const {
-            'Appearance & language',
-            'Time zone',
-            'Notifications & interaction',
-            'Privacy',
-          }.contains(w.title),
-    );
-    expect(
-      find.descendant(of: preferences, matching: find.byType(SettingsGroup)),
-      findsNWidgets(4),
-    );
-    expect(
-      tester.getRect(find.byKey(const ValueKey('settings-haptics-row'))).left,
-      greaterThan(tester.getRect(find.text('Appearance')).left),
-    );
-    expect(find.byType(shad.Switch), findsNothing);
-    await _capture(tester, 'settings-root-expanded');
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'expanded Settings uses unified sidebar with single-column body',
+    (tester) async {
+      _viewport(tester, const Size(1024, 768));
+      final h = _SettingsHarness(initial: Routes.settingsPreferences);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        await h.dispose();
+      });
+      await h.pump(tester);
+      expect(
+        find.byKey(const ValueKey('shell-navigation-rail')),
+        findsOneWidget,
+      );
+      final languageRect = tester.getRect(
+        find.byKey(const ValueKey('settings-language-row')),
+      );
+      final hapticsRect = tester.getRect(
+        find.byKey(const ValueKey('settings-haptics-row')),
+      );
+      // Single-column main content: rows stack vertically instead of 2 columns.
+      expect(hapticsRect.left, closeTo(languageRect.left, 2));
+      expect(hapticsRect.top, greaterThan(languageRect.bottom));
+      expect(find.byType(shad.Switch), findsNothing);
+      await _capture(tester, 'settings-root-expanded');
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('timezone search fits with large text and the keyboard', (
     tester,
   ) async {
     _viewport(tester, const Size(320, 568));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsPreferences);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -574,7 +581,6 @@ void main() {
     });
     await h.pump(tester, scale: 2);
     expect(_settingsDockOpacity(tester), 1);
-    // The header and search field put this row below the first screen.
     await tester.scrollUntilVisible(
       find.text('Personal timezone'),
       120,
@@ -604,7 +610,7 @@ void main() {
     await tester.tap(paris);
     await _settle(tester);
     verify(() => h.timezone.save('Europe/Paris')).called(1);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
 
     tester.view.resetViewInsets();
     await tester.pump();
@@ -639,7 +645,7 @@ void main() {
   });
 
   testWidgets(
-    'legacy Preferences and About deep links retain Settings Back and licenses',
+    'Preferences and About deep links retain Settings Back and licenses',
     (tester) async {
       final h = _SettingsHarness(initial: Routes.settingsPreferences);
       addTearDown(() async {
@@ -648,8 +654,14 @@ void main() {
         await h.dispose();
       });
       await h.pump(tester);
-      expect(h.router.state.matchedLocation, Routes.settings);
+      expect(h.router.state.matchedLocation, Routes.settingsPreferences);
       h.router.go(Routes.settingsAbout);
+      await _settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Open-source licenses'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await _settle(tester);
       await tester.tap(find.text('Open-source licenses'));
       await _settle(tester);

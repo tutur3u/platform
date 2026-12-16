@@ -1,15 +1,13 @@
 part of 'settings_page.dart';
 
-/// Device-wide preferences. Per-app settings live under Settings > Apps.
-class _PreferencesSection extends StatelessWidget {
-  const _PreferencesSection({
+/// Single-column General preferences: language, time zones, interaction,
+/// link browser, and desktop updates.
+class _GeneralPreferencesSection extends StatelessWidget {
+  const _GeneralPreferencesSection({
     required this.permissionsRepository,
     required this.permissionsRevision,
-    required this.appearanceTheme,
-    required this.appearanceIsNew,
     required this.languageLabel,
     required this.onChangeLanguage,
-    required this.onOpenAppearance,
     required this.hapticsEnabled,
     required this.onToggleHaptics,
     required this.anchors,
@@ -17,64 +15,34 @@ class _PreferencesSection extends StatelessWidget {
 
   final WorkspacePermissionsRepository permissionsRepository;
   final int permissionsRevision;
-  final String appearanceTheme;
-  final bool appearanceIsNew;
   final String languageLabel;
   final VoidCallback onChangeLanguage;
-  final VoidCallback onOpenAppearance;
   final bool hapticsEnabled;
   final VoidCallback onToggleHaptics;
-
-  /// Quick-jump targets keyed by group id.
   final GlobalKey Function(String id) anchors;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-
     final auth = context.watch<AuthCubit?>();
     final userId = auth == null ? currentCacheUserId() : auth.state.user?.id;
-    final canOpenMastermind =
-        context.watch<MastermindAccessCubit?>()?.state.visible ?? false;
     final workspaceId = context.select<WorkspaceCubit, String?>(
       (cubit) => cubit.state.currentWorkspace?.id,
     );
-    final personalZone = TimezoneSettingsTile(
-      userId: userId,
-      workspaceId: workspaceId,
-      grouped: true,
-    );
-    final appearance = SettingsTile(
-      key: const ValueKey('settings-appearance-row'),
-      grouped: true,
-      icon: LucideIcons.palette,
-      title: l10n.settingsAppearance,
-      trailingValue: appearanceTheme,
-      badge: appearanceIsNew ? l10n.appearanceNew : null,
-      onTap: onOpenAppearance,
-    );
+
     final language = SettingsTile(
+      key: const ValueKey('settings-language-row'),
       grouped: true,
       icon: LucideIcons.globe,
       title: l10n.settingsLanguage,
       value: languageLabel,
       onTap: onChangeLanguage,
     );
-    final notifications = SettingsTile(
+    final personalZone = TimezoneSettingsTile(
+      userId: userId,
+      workspaceId: workspaceId,
       grouped: true,
-      icon: LucideIcons.bellRing,
-      title: l10n.remindersTitle,
-      onTap: () => context.push(Routes.settingsReminders),
     );
-    final interaction = SettingsTile(
-      key: const ValueKey('settings-haptics-row'),
-      grouped: true,
-      icon: LucideIcons.vibrate,
-      title: l10n.settingsHaptics,
-      value: hapticsEnabled ? l10n.commonOn : l10n.commonOff,
-      onTap: onToggleHaptics,
-    );
-    final miraConsent = context.watch<MiraAiConsentProvision?>()?.controller;
     final workspaceZone = workspaceId == null
         ? null
         : WorkspaceTimezoneSettingsTile(
@@ -84,8 +52,17 @@ class _PreferencesSection extends StatelessWidget {
             refreshRevision: permissionsRevision,
             grouped: true,
           );
-    final groups = [
-      ('appearance', l10n.settingsAppearanceLanguage, [appearance, language]),
+    final haptics = SettingsTile(
+      key: const ValueKey('settings-haptics-row'),
+      grouped: true,
+      icon: LucideIcons.vibrate,
+      title: l10n.settingsHaptics,
+      trailingValue: hapticsEnabled ? l10n.commonOn : l10n.commonOff,
+      onTap: onToggleHaptics,
+    );
+
+    final groups = <(String, String, List<Widget>)>[
+      ('language', '', [language]),
       (
         'time-zone',
         l10n.settingsTimeZoneGroup,
@@ -93,13 +70,8 @@ class _PreferencesSection extends StatelessWidget {
       ),
       (
         'interaction',
-        l10n.settingsNotificationsInteraction,
-        [
-          const PushSettingsTile(),
-          notifications,
-          interaction,
-          const LinkBrowserSettingsTile(),
-        ],
+        l10n.settingsAppPreferences,
+        [haptics, const LinkBrowserSettingsTile()],
       ),
       if (DesktopUpdateSettings.available(context))
         (
@@ -107,71 +79,136 @@ class _PreferencesSection extends StatelessWidget {
           l10n.desktopUpdateTitle,
           [const DesktopUpdateSettings()],
         ),
-      if (canOpenMastermind && userId != null)
-        (
-          'mastermind-alerts',
-          l10n.settingsMastermindPushTitle,
-          [MastermindPushSettings(key: ValueKey(userId), userId: userId)],
-        ),
-      (
-        'privacy',
-        l10n.settingsPrivacy,
-        [
-          SettingsTile(
-            grouped: true,
-            icon: LucideIcons.cloudOff,
-            title: l10n.guestOffline,
-            onTap: () => scheduleOfflineLaunch(context),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < groups.length; index++) ...[
+          if (index > 0) const SizedBox(height: SettingsRowLayout.groupGap),
+          SettingsCompactSection(
+            key: anchors(groups[index].$1),
+            title: groups[index].$2,
+            children: groups[index].$3,
           ),
-          if (auth?.state.status == AuthStatus.authenticated &&
-              workspaceId != null)
+        ],
+      ],
+    );
+  }
+}
+
+/// Single-column Notifications section: push notifications, reminders, and
+/// Mastermind Inbox alerts when visible.
+class _NotificationsSection extends StatelessWidget {
+  const _NotificationsSection({required this.anchors});
+
+  final GlobalKey Function(String id) anchors;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final auth = context.watch<AuthCubit?>();
+    final userId = auth == null ? currentCacheUserId() : auth.state.user?.id;
+    final canOpenMastermind =
+        context.watch<MastermindAccessCubit?>()?.state.visible ?? false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsCompactSection(
+          key: anchors('notifications'),
+          title: l10n.settingsNotificationsTitle,
+          children: [
+            const PushSettingsTile(),
+            SettingsTile(
+              key: const ValueKey('settings-reminders-row'),
+              grouped: true,
+              icon: LucideIcons.bellRing,
+              title: l10n.remindersTitle,
+              onTap: () => context.push(Routes.settingsReminders),
+            ),
+          ],
+        ),
+        if (canOpenMastermind && userId != null) ...[
+          const SizedBox(height: SettingsRowLayout.groupGap),
+          SettingsCompactSection(
+            key: anchors('mastermind-alerts'),
+            title: l10n.settingsMastermindPushTitle,
+            children: [
+              MastermindPushSettings(key: ValueKey(userId), userId: userId),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Single-column Privacy & Offline section: offline storage, offline mode,
+/// guest sync, telemetry, Mira AI consent, and blocked people.
+class _PrivacyOfflineSection extends StatelessWidget {
+  const _PrivacyOfflineSection({required this.anchors});
+
+  final GlobalKey Function(String id) anchors;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final auth = context.watch<AuthCubit?>();
+    final userId = auth == null ? currentCacheUserId() : auth.state.user?.id;
+    final workspaceId = context.select<WorkspaceCubit, String?>(
+      (cubit) => cubit.state.currentWorkspace?.id,
+    );
+    final miraConsent = context.watch<MiraAiConsentProvision?>()?.controller;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsCompactSection(
+          key: anchors('offline'),
+          title: l10n.offlineSectionTitle,
+          children: [
+            SettingsTile(
+              key: const ValueKey('settings-offline-row'),
+              grouped: true,
+              icon: LucideIcons.hardDriveDownload,
+              title: l10n.offlineSectionTitle,
+              subtitle: l10n.settingsAppOfflineDataDescription,
+              wrapSupportingText: true,
+              onTap: () => context.push(Routes.settingsOffline),
+            ),
             SettingsTile(
               grouped: true,
-              icon: LucideIcons.cloudUpload,
-              title: l10n.guestSyncTitle,
-              onTap: () => showGuestSync(context),
+              icon: LucideIcons.cloudOff,
+              title: l10n.guestOffline,
+              onTap: () => scheduleOfflineLaunch(context),
             ),
-          const TelemetrySettingsTile(),
-          if (miraConsent != null && userId != null)
-            MiraAiConsentSettingsTile(
-              key: ValueKey(('mira-ai-consent', userId)),
-              controller: miraConsent,
-            ),
-          if (workspaceId != null)
-            BlockedPeopleSettingsTile(workspaceId: workspaceId),
-        ],
-      ),
-    ];
-    final sections = [
-      for (final group in groups)
-        SettingsCompactSection(
-          key: anchors(group.$1),
-          title: group.$2,
-          children: group.$3,
-        ),
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        Widget column(List<Widget> widgets) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var index = 0; index < widgets.length; index++) ...[
-              if (index > 0) const SizedBox(height: SettingsRowLayout.groupGap),
-              widgets[index],
-            ],
+            if (auth?.state.status == AuthStatus.authenticated &&
+                workspaceId != null)
+              SettingsTile(
+                grouped: true,
+                icon: LucideIcons.cloudUpload,
+                title: l10n.guestSyncTitle,
+                onTap: () => showGuestSync(context),
+              ),
           ],
-        );
-        return constraints.maxWidth >= 840
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: column(sections.take(2).toList())),
-                  const SizedBox(width: SettingsRowLayout.groupGap),
-                  Expanded(child: column(sections.skip(2).toList())),
-                ],
-              )
-            : column(sections);
-      },
+        ),
+        const SizedBox(height: SettingsRowLayout.groupGap),
+        SettingsCompactSection(
+          key: anchors('privacy'),
+          title: l10n.settingsPrivacy,
+          children: [
+            const TelemetrySettingsTile(),
+            if (miraConsent != null && userId != null)
+              MiraAiConsentSettingsTile(
+                key: ValueKey(('mira-ai-consent', userId)),
+                controller: miraConsent,
+              ),
+            if (workspaceId != null)
+              BlockedPeopleSettingsTile(workspaceId: workspaceId),
+          ],
+        ),
+      ],
     );
   }
 }

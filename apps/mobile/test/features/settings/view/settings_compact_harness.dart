@@ -115,7 +115,10 @@ class _SettingsHarness {
             ),
             GoRoute(
               path: Routes.settingsPreferences,
-              redirect: (_, _) => Routes.settings,
+              builder: (_, _) => SettingsPage(
+                section: SettingsSectionDestination.preferences,
+                permissionsRepository: permissions,
+              ),
             ),
             ...settingsRoutes().where(
               (route) =>

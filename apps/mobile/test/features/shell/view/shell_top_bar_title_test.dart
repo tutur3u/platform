@@ -122,5 +122,46 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('App'), findsNothing);
     });
+
+    testWidgets(
+      'desktop rail hides inline Settings titles but keeps detail titles',
+      (tester) async {
+        const state = WorkspaceState(status: WorkspaceStatus.loaded);
+        when(() => workspaceCubit.state).thenReturn(state);
+        whenListen(
+          workspaceCubit,
+          const Stream<WorkspaceState>.empty(),
+          initialState: state,
+        );
+
+        await tester.pumpApp(
+          BlocProvider.value(
+            value: workspaceCubit,
+            child: const Scaffold(
+              body: ShellTopBarTitle(
+                matchedLocation: Routes.settingsPreferences,
+                brandInSidebar: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(Text), findsNothing);
+
+        await tester.pumpApp(
+          BlocProvider.value(
+            value: workspaceCubit,
+            child: const Scaffold(
+              body: ShellTopBarTitle(
+                matchedLocation: Routes.settingsWorkspaceMembers,
+                brandInSidebar: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Members'), findsOneWidget);
+      },
+    );
   });
 }

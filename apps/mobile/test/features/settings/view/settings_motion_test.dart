@@ -152,6 +152,10 @@ void main() {
     testWidgets('app settings renders compact top-level sections', (
       tester,
     ) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       const state = WorkspaceState(
         status: WorkspaceStatus.loaded,
         currentWorkspace: Workspace(id: 'ws'),
@@ -214,31 +218,21 @@ void main() {
 
       expect(find.byType(StaggeredEntry), findsWidgets);
       expect(find.text('Settings'), findsNothing);
-      expect(find.text('Personal timezone'), findsOneWidget);
-      expect(find.text('Workspace timezone'), findsOneWidget);
-      verify(
-        () => permissions.getPermissions(wsId: 'ws', userId: 'user-1'),
-      ).called(1);
-      expect(find.text('Appearance'), findsOneWidget);
-      expect(find.text('Language'), findsOneWidget);
-      expect(find.text('Experiments'), findsNothing);
+      expect(find.text('Profile'), findsOneWidget);
+      expect(find.text('Appearance & Theme'), findsOneWidget);
+      expect(find.text('General'), findsWidgets);
       await tester.scrollUntilVisible(
-        find.text('About the app'),
+        find.text('Experiments'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('About the app'), findsOneWidget);
+      expect(find.text('Experiments'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Session'),
+        find.text('About & Support'),
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Session'), findsOneWidget);
-      await tester.ensureVisible(find.text('Open-source licenses'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Open-source licenses'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LicensePage), findsOneWidget);
+      expect(find.text('About & Support'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -307,13 +301,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(StaggeredEntry), findsOneWidget);
-      expect(find.text('Appearance & language'), findsOneWidget);
-      expect(find.text('Time zone'), findsOneWidget);
-      expect(find.text('Notifications & interaction'), findsOneWidget);
-      expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('Language'), findsOneWidget);
-      // Per-app rows live on their Settings > Apps sub-screens.
-      expect(find.text('App preferences'), findsNothing);
+      expect(find.text('Time zone'), findsOneWidget);
+      expect(find.text('App preferences'), findsOneWidget);
+      expect(find.text('Haptic feedback'), findsOneWidget);
       expect(find.text('Boards'), findsNothing);
       expect(find.text('About the app'), findsNothing);
       expect(find.text('Session'), findsNothing);

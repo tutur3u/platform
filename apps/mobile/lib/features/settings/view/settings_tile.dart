@@ -60,18 +60,12 @@ class SettingsTile extends StatelessWidget {
         (value?.trim().isNotEmpty ?? false) ||
         (subtitle?.trim().isNotEmpty ?? false);
     final end = trailingValue?.trim() ?? '';
-    final titleStyle = theme.typography.base.copyWith(
-      fontWeight: FontWeight.w600,
-      color: textColor,
-    );
+    final titleStyle = theme.typography.ui.copyWith(color: textColor);
     final badgeStyle = theme.typography.xSmall.copyWith(
       fontWeight: FontWeight.w600,
       color: theme.colorScheme.primaryForeground,
     );
-    final endStyle = theme.typography.base.copyWith(
-      color: muted,
-      fontWeight: FontWeight.w400,
-    );
+    final endStyle = theme.typography.bodySm.copyWith(color: muted);
 
     return Material(
       color: Colors.transparent,
@@ -79,15 +73,15 @@ class SettingsTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(grouped ? 0 : 14),
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            minHeight: SettingsRowLayout.minHeight,
+          constraints: BoxConstraints(
+            minHeight: SettingsRowLayout.minHeightFor(context),
           ),
           child: Ink(
             padding: const EdgeInsets.fromLTRB(
               SettingsRowLayout.inset,
-              8,
+              12,
               SettingsRowLayout.inset - 8,
-              8,
+              12,
             ),
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -173,7 +167,7 @@ class SettingsTile extends StatelessWidget {
                               const AppGap(2),
                               Text(
                                 end,
-                                style: theme.typography.small.copyWith(
+                                style: theme.typography.bodySm.copyWith(
                                   color: muted,
                                 ),
                               ),
@@ -184,9 +178,8 @@ class SettingsTile extends StatelessWidget {
                                 value!,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.typography.small.copyWith(
+                                style: theme.typography.bodySm.copyWith(
                                   color: textColor ?? muted,
-                                  fontWeight: FontWeight.w400,
                                 ),
                               ),
                             ],
@@ -197,14 +190,14 @@ class SettingsTile extends StatelessWidget {
                                 // lines) keep wrapping; no info sheet.
                                 Text(
                                   subtitle!,
-                                  style: theme.typography.small.copyWith(
+                                  style: theme.typography.bodySm.copyWith(
                                     color: muted,
                                   ),
                                 )
                               else
                                 LayoutBuilder(
                                   builder: (context, constraints) {
-                                    final style = theme.typography.small
+                                    final style = theme.typography.bodySm
                                         .copyWith(color: muted);
                                     final fullText = details ?? subtitle!;
                                     final learnMore =

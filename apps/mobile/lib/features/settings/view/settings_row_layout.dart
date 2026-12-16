@@ -18,8 +18,19 @@ abstract final class SettingsRowLayout {
 
   /// Captions sit just inside the card edge.
   static const double captionInset = 4;
-  static const double cardRadius = 24;
-  static const double groupGap = AppLayout.sectionGap;
+  static const double cardRadius = 18;
+  static const double groupGap = AppSpacing.lg;
+
+  /// Row minimum height: compact 44dp on desktop/rail, 52dp on touch phones.
+  static double minHeightFor(BuildContext context) =>
+      (MediaQuery.maybeSizeOf(context)?.width ?? 0) >=
+          AppLayout.navigationRailMinWidth
+      ? 44
+      : 52;
+
+  /// Grouped card radius following the active theme's Sorbet/classic shape.
+  static double cardRadiusFor(BuildContext context) =>
+      AppTokens.of(context).shapes.card;
 
   /// Inset dividers align with the title column, not the icon.
   static const double textColumn = inset + iconWidth + textGap;

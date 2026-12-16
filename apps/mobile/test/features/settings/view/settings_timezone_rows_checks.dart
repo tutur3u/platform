@@ -34,7 +34,7 @@ void registerSettingsTimezoneRowsChecks() {
       tester,
     ) async {
       _viewport(tester, const Size(390, 844));
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsPreferences);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

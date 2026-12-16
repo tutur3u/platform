@@ -5,7 +5,7 @@ void registerProductEditorChecks() {
     testWidgets('product $product opens its real editor and saves', (
       tester,
     ) async {
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsApps);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await h.dispose();
@@ -46,7 +46,7 @@ void registerProductEditorChecks() {
       'workspace ABA',
     ]) {
       testWidgets('product $product cancels on $transition', (tester) async {
-        final h = _SettingsHarness();
+        final h = _SettingsHarness(initial: Routes.settingsApps);
         addTearDown(() async {
           await tester.pumpWidget(const SizedBox.shrink());
           await h.dispose();

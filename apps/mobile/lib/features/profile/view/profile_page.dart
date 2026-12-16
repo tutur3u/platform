@@ -7,7 +7,6 @@ import 'package:intl/intl.dart';
 import 'package:mobile/core/input/platform_text_context_menu.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/responsive/adaptive_sheet.dart';
-import 'package:mobile/core/responsive/responsive_padding.dart';
 import 'package:mobile/core/responsive/responsive_values.dart';
 import 'package:mobile/core/responsive/responsive_wrapper.dart';
 import 'package:mobile/core/router/routes.dart';
@@ -23,7 +22,9 @@ import 'package:mobile/features/profile/view/profile_avatar_picker.dart';
 import 'package:mobile/features/profile/view/profile_avatar_removal.dart';
 import 'package:mobile/features/profile/view/profile_banner.dart';
 import 'package:mobile/features/profile/view/profile_media_recovery.dart';
+import 'package:mobile/features/settings/view/settings_delete_account_row.dart';
 import 'package:mobile/features/settings/view/settings_row_layout.dart';
+import 'package:mobile/features/settings/view/settings_section_header.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
 import 'package:mobile/features/shell/cubit/shell_profile_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -60,7 +61,7 @@ class ProfilePage extends StatelessWidget {
         return cubit;
       },
       child: ResponsiveWrapper(
-        maxWidth: ResponsivePadding.rootContentWidth(context.deviceClass),
+        maxWidth: settingsSingleColumnMaxWidth(context.deviceClass),
         child: _ProfileView(avatarPicker: avatarPicker),
       ),
     );

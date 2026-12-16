@@ -17,12 +17,16 @@ import 'package:mobile/data/repositories/workspace_permissions_repository.dart'
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/finance/widgets/finance_modal_scaffold.dart';
 import 'package:mobile/features/settings/view/settings_audience_mode_section.dart';
+import 'package:mobile/features/settings/view/settings_row_layout.dart';
+import 'package:mobile/features/settings/view/settings_section_header.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
 import 'package:mobile/features/settings/view/workspace_danger_zone_section.dart';
 import 'package:mobile/features/settings/view/workspace_deletion_sheet.dart';
 import 'package:mobile/features/settings/view/workspace_properties_dialog.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
+import 'package:mobile/features/workspace/widgets/hidden_workspaces_settings_row.dart';
 import 'package:mobile/features/workspace/widgets/workspace_picker_sheet.dart';
 import 'package:mobile/features/workspace/workspace_presentation.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -77,10 +81,17 @@ class _SettingsWorkspacePageState extends State<SettingsWorkspacePage> {
       child: NovaRefreshIndicator(
         onRefresh: () => _refresh(context),
         child: AppPageListView(
+          kind: AppPageKind.reading,
           physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics(),
           ),
           children: [
+            if (shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
+                ShellNavigationMode.rail)
+              SettingsSectionHeader(
+                title: context.l10n.settingsWorkspaceGeneralTitle,
+                description: context.l10n.settingsWorkspaceGeneralDescription,
+              ),
             SettingsWorkspaceSection(
               onSelectDefaultWorkspace: () => showWorkspacePickerSheet(
                 context,
@@ -112,7 +123,16 @@ class _SettingsWorkspacePageState extends State<SettingsWorkspacePage> {
                           ?.personal ??
                       false),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: SettingsRowLayout.groupGap),
+            const SettingsGroup(
+              children: [
+                HiddenWorkspacesSettingsRow(
+                  key: ValueKey('workspace-hidden-workspaces-row'),
+                  grouped: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: SettingsRowLayout.groupGap),
             SettingsAudienceModeSection(
               canManageWorkspaceSettings:
                   _canManageWorkspaceSettings && !_isWorkspacePermissionLoading,

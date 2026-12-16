@@ -1,105 +1,87 @@
 part of 'settings_page.dart';
 
-class _SettingsOverviewSection extends StatelessWidget {
-  const _SettingsOverviewSection({
+/// Compact/mobile Settings section list page: grouped section rows mirroring
+/// web Settings order and copy. Tapping any section pushes its single-column
+/// detail page.
+class _SettingsMobileSectionList extends StatelessWidget {
+  const _SettingsMobileSectionList({
     required this.showInfrastructure,
+    required this.appearanceIsNew,
+    required this.onOpenAppearance,
     required this.anchors,
   });
 
   final bool showInfrastructure;
+  final bool appearanceIsNew;
+  final VoidCallback onOpenAppearance;
   final GlobalKey Function(String id) anchors;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-
-    final general = SettingsCompactSection(
-      key: anchors('general'),
-      title: l10n.settingsGeneralGroup,
-      children: [
-        SettingsTile(
-          key: const ValueKey('settings-offline-row'),
-          grouped: true,
-          icon: LucideIcons.hardDriveDownload,
-          title: l10n.offlineSectionTitle,
-          onTap: () => context.push(Routes.settingsOffline),
-        ),
-        if (showInfrastructure)
-          SettingsTile(
-            grouped: true,
-            icon: LucideIcons.server,
-            title: l10n.settingsInfrastructureSectionTitle,
-            onTap: () => context.push(Routes.settingsInfrastructure),
-          ),
-      ],
+    final workspaceName = context.select<WorkspaceCubit, String?>(
+      (cubit) => cubit.state.currentWorkspace?.name,
     );
-    final support = SettingsCompactSection(
-      key: anchors('support'),
-      title: l10n.settingsSupportGroup,
+    final groups = buildSettingsSectionGroups(
+      context,
+      showInfrastructure: showInfrastructure,
+    );
+
+    Widget buildSectionTile(SettingsSectionSpec section) {
+      return switch (section.id) {
+        SettingsSectionId.profile => const SettingsProfileRow(
+          key: ValueKey('settings-profile-row'),
+        ),
+        SettingsSectionId.appearance => SettingsTile(
+          key: const ValueKey('settings-appearance-row'),
+          grouped: true,
+          icon: section.icon,
+          title: section.title,
+          subtitle: section.description,
+          wrapSupportingText: true,
+          badge: appearanceIsNew ? l10n.appearanceNew : null,
+          onTap: onOpenAppearance,
+        ),
+        SettingsSectionId.workspace => SettingsTile(
+          key: const ValueKey('settings-workspace-row'),
+          grouped: true,
+          icon: section.icon,
+          title: section.title,
+          subtitle: workspaceName ?? l10n.settingsNoWorkspaceSelected,
+          wrapSupportingText: true,
+          onTap: () => unawaited(context.push(section.route)),
+        ),
+        _ => SettingsTile(
+          key: ValueKey('settings-section-${section.id.name}'),
+          grouped: true,
+          icon: section.icon,
+          title: section.title,
+          subtitle: section.description,
+          wrapSupportingText: true,
+          onTap: () => unawaited(context.push(section.route)),
+        ),
+      };
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.messageSquareText,
-          title: l10n.feedbackTitle,
-          onTap: () => context.push(Routes.settingsFeedback),
-        ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.sparkles,
-          title: l10n.settingsWhatsNew,
-          onTap: () => context.push(Routes.settingsWhatsNew),
-        ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.compass,
-          title: l10n.connectedOnboardingSettingsTitle,
-          onTap: () => Navigator.of(context, rootNavigator: true).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const OnboardingPage(replay: true),
+        for (var index = 0; index < groups.length; index++) ...[
+          if (index > 0) const SizedBox(height: SettingsRowLayout.groupGap),
+          StaggeredEntry(
+            index: index,
+            playOnceKey: 'settings-mobile-group-${groups[index].id.name}',
+            child: SettingsCompactSection(
+              key: anchors('group-${groups[index].id.name}'),
+              title: groups[index].title,
+              children: [
+                for (final section in groups[index].sections)
+                  buildSectionTile(section),
+              ],
             ),
           ),
-        ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.fileText,
-          title: l10n.settingsLicensesSectionTitle,
-          onTap: () => showSettingsLicensePage(context: context),
-        ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.info,
-          title: l10n.settingsAboutSectionTitle,
-          onTap: () => context.push(Routes.settingsAbout),
-        ),
-        SettingsTile(
-          grouped: true,
-          icon: LucideIcons.logOut,
-          title: l10n.settingsDangerSectionTitle,
-          onTap: () => context.push(Routes.settingsSession),
-        ),
+        ],
       ],
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 840) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              general,
-              const AppGap(SettingsRowLayout.groupGap),
-              support,
-            ],
-          );
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: general),
-            const SizedBox(width: SettingsRowLayout.groupGap),
-            Expanded(child: support),
-          ],
-        );
-      },
     );
   }
 }

@@ -111,6 +111,12 @@ class _ProfileSettingsGroups extends StatelessWidget {
           ),
       ],
     );
+    final danger = SettingsCompactSection(
+      title: l10n.settingsDangerSectionTitle,
+      children: const [
+        SettingsDeleteAccountRow(key: ValueKey('profile-delete-account-row')),
+      ],
+    );
     final groups = [
       StaggeredEntry(
         index: 1,
@@ -120,28 +126,16 @@ class _ProfileSettingsGroups extends StatelessWidget {
       StaggeredEntry(index: 2, playOnceKey: 'profile-avatar', child: media),
       StaggeredEntry(index: 3, playOnceKey: 'profile-account', child: account),
       StaggeredEntry(index: 4, playOnceKey: 'profile-status', child: status),
+      StaggeredEntry(index: 5, playOnceKey: 'profile-danger', child: danger),
     ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        Widget column(Iterable<Widget> widgets) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, widget) in widgets.indexed) ...[
-              if (index > 0) const AppGap(SettingsRowLayout.groupGap),
-              widget,
-            ],
-          ],
-        );
-        if (constraints.maxWidth < 840) return column(groups);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: column(groups.take(2))),
-            const AppGap(SettingsRowLayout.groupGap),
-            Expanded(child: column(groups.skip(2))),
-          ],
-        );
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, widget) in groups.indexed) ...[
+          if (index > 0) const AppGap(SettingsRowLayout.groupGap),
+          widget,
+        ],
+      ],
     );
   }
 }

@@ -22918,4 +22918,94 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get appsHubSheetsDescription => 'Tạo bảng tính với công thức và nhiều trang tính.';
+
+  @override
+  String get settingsAboutSupportDescription => 'Phản hồi, ghi chú phát hành, giấy phép và phiên bản';
+
+  @override
+  String get settingsAboutSupportTitle => 'Giới thiệu & Hỗ trợ';
+
+  @override
+  String get settingsAccountsDescription => 'Quản lý nhiều tài khoản và chuyển đổi giữa chúng';
+
+  @override
+  String get settingsAccountsTitle => 'Tài khoản';
+
+  @override
+  String get settingsAppearanceThemeDescription => 'Tùy chỉnh giao diện và chủ đề của ứng dụng';
+
+  @override
+  String get settingsAppearanceThemeTitle => 'Giao diện & Chủ đề';
+
+  @override
+  String get settingsAppsDescription => 'Ứng dụng mặc định, lịch, tài chính và thư';
+
+  @override
+  String get settingsCurrentWorkspaceGroupTitle => 'Không gian làm việc hiện tại';
+
+  @override
+  String get settingsExperimentsDescription => 'Trải nghiệm các tính năng mới và nguyên mẫu trước khi phát hành';
+
+  @override
+  String get settingsExperimentsEmptyDescription => 'Chưa có tính năng thử nghiệm nào trong phiên bản này.';
+
+  @override
+  String get settingsExperimentsEmptyTitle => 'Chưa có thử nghiệm nào';
+
+  @override
+  String get settingsExperimentsTitle => 'Thử nghiệm';
+
+  @override
+  String get settingsGeneralPreferencesDescription => 'Ngôn ngữ, múi giờ, tương tác và hành vi ứng dụng';
+
+  @override
+  String get settingsInfrastructureDescription => 'Tài khoản quản trị và chính sách phiên bản di động';
+
+  @override
+  String get settingsInfrastructureTitle => 'Hạ tầng';
+
+  @override
+  String get settingsMiraDescription => 'Tùy chỉnh cách Mira giao tiếp và hoạt động';
+
+  @override
+  String get settingsMiraGroupTitle => 'Mira AI';
+
+  @override
+  String get settingsNotificationsDescription => 'Quản lý tùy chọn thông báo của bạn';
+
+  @override
+  String get settingsNotificationsTitle => 'Thông báo';
+
+  @override
+  String get settingsPrivacyOfflineDescription => 'Chế độ ngoại tuyến, dữ liệu đã lưu, đo từ xa và an toàn';
+
+  @override
+  String get settingsPrivacyOfflineTitle => 'Quyền riêng tư & Ngoại tuyến';
+
+  @override
+  String get settingsProfileSectionDescription => 'Quản lý thông tin hồ sơ của bạn';
+
+  @override
+  String get settingsSecurityDescription => 'Quản lý cài đặt bảo mật và tài khoản liên kết';
+
+  @override
+  String get settingsSecurityTitle => 'Bảo mật';
+
+  @override
+  String get settingsSessionsDescription => 'Quản lý các phiên đăng nhập và thiết bị đang hoạt động';
+
+  @override
+  String get settingsSessionsTitle => 'Phiên & Thiết bị';
+
+  @override
+  String get settingsSystemGroupTitle => 'Hệ thống';
+
+  @override
+  String get settingsUserGroupTitle => 'Hồ sơ';
+
+  @override
+  String get settingsWorkspaceGeneralDescription => 'Quản lý thông tin và cài đặt cơ bản của không gian làm việc';
+
+  @override
+  String get settingsWorkspaceGeneralTitle => 'Chung';
 }

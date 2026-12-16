@@ -2,9 +2,7 @@ part of 'settings_compact_navigation_test.dart';
 
 /// Settings > Apps rows, the routed app sub-screens and quick-jump search.
 void registerSettingsAppsChecks() {
-  testWidgets('legacy Experiments link opens the Settings overview', (
-    tester,
-  ) async {
+  testWidgets('Experiments link opens the Experiments section', (tester) async {
     _viewport(tester, const Size(390, 844));
     final h = _SettingsHarness(initial: Routes.settingsExperiments);
     addTearDown(() async {
@@ -13,16 +11,19 @@ void registerSettingsAppsChecks() {
       await h.dispose();
     });
     await h.pump(tester);
-    expect(h.router.state.matchedLocation, Routes.settings);
-    expect(find.byKey(const ValueKey('settings-search-field')), findsOneWidget);
-    expect(find.text('Experiments'), findsNothing);
+    expect(h.router.state.matchedLocation, Routes.settingsExperiments);
+    expect(find.text('Experiments'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-experiments-empty')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Apps rows summarize values and open central sub-screens', (
     tester,
   ) async {
     _viewport(tester, const Size(390, 844));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsApps);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -47,12 +48,11 @@ void registerSettingsAppsChecks() {
     expect(find.byKey(const ValueKey('settings-finance-row')), findsNothing);
     expect(find.byKey(const ValueKey('settings-task-board-row')), findsNothing);
     expect(find.byKey(const ValueKey('settings-you-row')), findsNothing);
-    // Manage accounts lives once, under Edit profile → Account.
+    // Manage accounts lives in Profile/Accounts, not Apps.
     expect(
       find.byKey(const ValueKey('settings-accounts-row'), skipOffstage: false),
       findsNothing,
     );
-    expect(find.text('General', skipOffstage: false), findsOneWidget);
     await _capture(tester, 'settings-root-apps');
 
     await _tapRow(tester, const ValueKey('tasks'));
@@ -68,7 +68,7 @@ void registerSettingsAppsChecks() {
     await _capture(tester, 'settings-app-tasks');
     await tester.tap(find.bySemanticsLabel('Back'));
     await _settle(tester);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsApps);
     expect(tester.takeException(), isNull);
   });
 
@@ -115,7 +115,10 @@ void registerSettingsAppsChecks() {
     );
     await tester.enterText(field, 'experiments');
     await _settle(tester);
-    expect(find.byKey(const ValueKey('settings-search-empty')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-search-experiments')),
+      findsOneWidget,
+    );
 
     await tester.enterText(field, 'amounts');
     await _settle(tester);
@@ -137,25 +140,18 @@ void registerSettingsAppsChecks() {
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('settings-search-timezone')));
     await _settle(tester);
-    expect(find.byKey(const ValueKey('settings-search-results')), findsNothing);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     final zone = tester.getRect(find.text('Personal timezone'));
     expect(zone.top, greaterThanOrEqualTo(0));
     expect(zone.bottom, lessThanOrEqualTo(844));
-    expect(h.router.state.matchedLocation, Routes.settings);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await _settle(tester);
 
-    // Groups far below the fold are built, so their jumps land too.
-    await tester.scrollUntilVisible(
-      field,
-      -200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.enterText(field, 'licenses');
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('settings-search-licenses')));
     await _settle(tester);
-    final licenses = tester.getRect(find.text('Open-source licenses'));
-    expect(licenses.top, greaterThanOrEqualTo(0));
-    expect(licenses.bottom, lessThanOrEqualTo(844));
+    expect(find.byType(LicensePage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -293,7 +289,7 @@ void registerSettingsAppsChecks() {
     await _settle(tester);
     verify(() => h.calendar.loadWorkspacePreference('other')).called(1);
     await _tapRow(tester, const ValueKey('settings-calendar-timezone-row'));
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     final zone = tester.getRect(find.text('Personal timezone'));
     expect(zone.top, greaterThanOrEqualTo(0));
     expect(zone.bottom, lessThanOrEqualTo(844));

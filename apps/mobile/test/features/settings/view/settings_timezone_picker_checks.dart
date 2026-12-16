@@ -12,7 +12,7 @@ void registerTimezonePickerChecks() {
     shad.ThemeMode mode = shad.ThemeMode.light,
   }) async {
     _viewport(tester, const Size(390, 844));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsPreferences);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -94,7 +94,7 @@ void registerTimezonePickerChecks() {
     await _settle(tester);
     expect(picker, findsNothing);
     expect(shellQuery, findsNothing);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     expect(h.actions.state.topmostModalOwner, isNull);
     verifyNever(() => h.timezone.save(any()));
     expect(tester.takeException(), isNull);
@@ -104,12 +104,12 @@ void registerTimezonePickerChecks() {
     tester,
   ) async {
     final h = await open(tester);
-    final back = h.actions.state.backForLocation(Routes.settings);
+    final back = h.actions.state.backForLocation(Routes.settingsPreferences);
     expect(back, isNotNull);
     await back!();
     await _settle(tester);
     expect(picker, findsNothing);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     expect(h.actions.state.topmostModalOwner, isNull);
     expect(tester.takeException(), isNull);
   });
@@ -137,7 +137,7 @@ void registerTimezonePickerChecks() {
     await gesture('commitBackGesture');
     await _settle(tester);
     expect(picker, findsNothing);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     expect(h.actions.state.topmostModalOwner, isNull);
     expect(tester.takeException(), isNull);
   });
@@ -175,7 +175,7 @@ void registerTimezonePickerChecks() {
     await _settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
     expect(picker, findsNothing);
-    expect(h.router.state.matchedLocation, Routes.settings);
+    expect(h.router.state.matchedLocation, Routes.settingsPreferences);
     expect(h.actions.state.topmostModalOwner, isNull);
     verifyNever(() => h.timezone.save(any()));
   });

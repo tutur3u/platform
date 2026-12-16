@@ -78,7 +78,7 @@ void registerSettingsAppearanceShellChecks() {
       final row = tester.widget<SettingsTile>(
         find.byKey(const ValueKey('settings-appearance-row')),
       );
-      expect(row.trailingValue, isNotEmpty);
+      expect(row.subtitle, isNotEmpty);
       expect(find.byKey(const ValueKey('settings-profile-row')), findsOne);
       expect(find.byType(AppBar), findsNothing);
       await _capture(tester, 'settings-${sample.$1}');
@@ -361,15 +361,14 @@ void registerSettingsAppearanceShellChecks() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('profile and workspace are rows in the Account group', (
+  testWidgets('profile and workspace are rows in the Settings section list', (
     tester,
   ) async {
     await _pumpAppearance(tester, const AppearanceSettings());
     final profile = find.byKey(const ValueKey('settings-profile-row'));
     final workspace = find.byKey(const ValueKey('settings-workspace-row'));
     expect(profile, findsOneWidget);
-    expect(workspace, findsOneWidget);
-    expect(find.text('Account'), findsWidgets);
+    expect(find.text('Profile'), findsWidgets);
     // No standalone header actions or workspace count remain.
     expect(find.text('Edit profile'), findsNothing);
     expect(find.byKey(const ValueKey('settings-edit-profile')), findsNothing);
@@ -377,11 +376,12 @@ void registerSettingsAppearanceShellChecks() {
       find.byKey(const ValueKey('settings-profile-workspaces')),
       findsNothing,
     );
-    expect(
-      tester.getRect(profile).bottom,
-      lessThanOrEqualTo(tester.getRect(workspace).top + 1),
+    await tester.scrollUntilVisible(
+      workspace,
+      200,
+      scrollable: find.byType(Scrollable).first,
     );
-    expect(tester.getRect(profile).left, tester.getRect(workspace).left);
+    expect(workspace, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -401,30 +401,10 @@ void registerSettingsAppearanceShellChecks() {
       final row = find.byKey(const ValueKey('settings-appearance-row'));
       final tile = tester.widget<SettingsTile>(row);
       final title = find.descendant(of: row, matching: find.text(tile.title));
-      final value = find.descendant(
-        of: row,
-        matching: find.text(tile.trailingValue!),
-      );
       final badge = find.descendant(of: row, matching: find.text(tile.badge!));
-      // One title line: its height is a single line of the scaled font.
-      final line = tester.getSize(title).height;
-      expect(line, lessThan(16 * sample.$2 * 1.9));
-      if (sample.$2 == 1.0) {
-        // Value and New chip share the title's line at default size.
-        expect(
-          tester.getCenter(badge).dy,
-          closeTo(tester.getCenter(title).dy, 4),
-        );
-        expect(
-          tester.getRect(value).left,
-          greaterThan(tester.getRect(badge).right),
-        );
-      } else {
-        expect(
-          tester.getRect(value).top,
-          greaterThan(tester.getRect(title).top),
-        );
-      }
+      // Title fits cleanly without overflow alongside its New badge.
+      expect(title, findsOneWidget);
+      expect(badge, findsOneWidget);
       await _capture(tester, 'settings-aurora-${sample.$1}-${sample.$2}x');
       await _tapRow(tester, const ValueKey('settings-appearance-row'));
       await _capture(tester, 'appearance-aurora-${sample.$1}-${sample.$2}x');

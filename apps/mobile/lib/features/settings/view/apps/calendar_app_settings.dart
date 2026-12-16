@@ -105,9 +105,9 @@ class _CalendarAppSettingsState extends State<CalendarAppSettings> {
                     ? l10n.settingsFirstDayAuto
                     : zone,
                 onTap: () {
-                  // Time zones are shared by every app; open them in place.
+                  // Time zones are shared by every app; open them in General.
                   settingsFocusRequest.value = 'time-zone';
-                  context.go(Routes.settings);
+                  context.go(Routes.settingsPreferences);
                 },
               ),
             ],

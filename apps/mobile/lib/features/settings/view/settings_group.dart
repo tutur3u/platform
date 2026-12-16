@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/settings/view/settings_row_layout.dart';
 
-/// Rows in one rounded card. Over an ambient appearance the card is
-/// translucent; dividers start at the title column, as on iOS settings.
+/// Rows in one rounded card separated by hairline dividers.
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({required this.children, super.key});
 
@@ -12,15 +11,15 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = AppTokens.of(context);
-    final radius = BorderRadius.circular(SettingsRowLayout.cardRadius);
+    final radius = BorderRadius.circular(
+      SettingsRowLayout.cardRadiusFor(context),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: SettingsRowLayout.groupFill(context),
         borderRadius: radius,
-        border: Border.all(
-          color: theme.colorScheme.border.withValues(alpha: 0.5),
-          width: 0.5,
-        ),
+        border: Border.all(color: theme.colorScheme.border),
+        boxShadow: theme.depth.selection,
       ),
       child: ClipRRect(
         borderRadius: radius,
@@ -44,7 +43,7 @@ class SettingsGroup extends StatelessWidget {
   }
 }
 
-/// Muted caption above a grouped card.
+/// Muted sentence-case caption above a grouped card.
 class SettingsCaption extends StatelessWidget {
   const SettingsCaption(this.text, {this.textAlign, super.key});
 
@@ -61,8 +60,7 @@ class SettingsCaption extends StatelessWidget {
       child: Text(
         text,
         textAlign: textAlign,
-        style: theme.typography.small.copyWith(
-          fontWeight: FontWeight.w500,
+        style: theme.typography.caption.copyWith(
           color: theme.colorScheme.mutedForeground,
         ),
       ),
@@ -70,42 +68,26 @@ class SettingsCaption extends StatelessWidget {
   }
 }
 
-/// Root navigation groups: a caption above one rounded card.
+/// Single-column settings group: a caption above one rounded card.
 class SettingsCompactSection extends StatelessWidget {
   const SettingsCompactSection({
     required this.title,
     required this.children,
-    this.columnSplit,
     super.key,
   });
 
   final String title;
   final List<Widget> children;
 
-  /// Expanded layouts retain the same compact groups in two columns.
-  final int? columnSplit;
-
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SettingsCaption(title),
-      const AppGap(8),
-      if (columnSplit case final split?)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SettingsGroup(children: children.take(split).toList()),
-            ),
-            const AppGap(16),
-            Expanded(
-              child: SettingsGroup(children: children.skip(split).toList()),
-            ),
-          ],
-        )
-      else
-        SettingsGroup(children: children),
+      if (title.trim().isNotEmpty) ...[
+        Semantics(header: true, child: SettingsCaption(title)),
+        const AppGap(AppSpacing.sm),
+      ],
+      SettingsGroup(children: children),
     ],
   );
 }

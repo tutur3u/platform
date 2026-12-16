@@ -42,7 +42,6 @@ const _initial = WorkspaceState(
 );
 // A device preference row; per-app rows moved to Settings > Apps.
 const ValueKey<String> _hapticsRow = ValueKey('settings-haptics-row');
-const ValueKey<String> _workspaceRow = ValueKey('settings-workspace-row');
 
 void main() {
   setUpAll(() async {
@@ -65,7 +64,6 @@ void main() {
     addTearDown(harness.dispose);
     await harness.pump(tester);
     expect(find.byKey(_hapticsRow), findsOneWidget);
-    expect(find.byKey(_workspaceRow), findsOneWidget);
 
     final rebuilds = <Key, int>{};
     final previous = debugOnRebuildDirtyWidget;
@@ -88,14 +86,7 @@ void main() {
       await tester.pump();
       await tester.pump();
     }
-    expect(
-      {
-        'haptics': rebuilds[_hapticsRow] ?? 0,
-        'workspace': rebuilds[_workspaceRow] ?? 0,
-      },
-      {'haptics': 0, 'workspace': 0},
-    );
-    expect(find.text('Original workspace'), findsOneWidget);
+    expect(rebuilds[_hapticsRow] ?? 0, 0);
     verify(
       () => harness.permissions.getPermissions(wsId: 'ws', userId: 'user'),
     ).called(1);
@@ -107,8 +98,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Renamed workspace'), findsOneWidget);
-    expect(rebuilds[_workspaceRow] ?? 0, greaterThan(0));
     expect(rebuilds[_hapticsRow] ?? 0, 0);
 
     rebuilds.clear();
@@ -118,7 +107,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Other workspace'), findsOneWidget);
     expect(rebuilds[_hapticsRow] ?? 0, greaterThan(0));
     verify(
       () => harness.permissions.getPermissions(wsId: 'other', userId: 'user'),
@@ -196,7 +184,10 @@ class _Harness {
           BlocProvider.value(value: theme),
           BlocProvider.value(value: locale),
         ],
-        child: SettingsPage(permissionsRepository: permissions),
+        child: SettingsPage(
+          section: SettingsSectionDestination.preferences,
+          permissionsRepository: permissions,
+        ),
       ),
     );
     await tester.pumpAndSettle();

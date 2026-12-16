@@ -62,7 +62,9 @@ class _PreviewPane extends StatelessWidget {
     final card = settings.hasAmbientBackground
         ? scheme.card.withValues(alpha: settings.surfaceOpacity)
         : SettingsRowLayout.solidGroupFill(scheme);
-    final radius = BorderRadius.circular(SettingsRowLayout.cardRadius);
+    final radius = BorderRadius.circular(
+      SettingsRowLayout.cardRadiusFor(context),
+    );
     final theme = l10n.appearanceTheme(settings.theme);
     return Semantics(
       container: true,

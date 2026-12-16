@@ -23,13 +23,12 @@ import 'package:mobile/features/mastermind/access/mastermind_access_cubit.dart';
 import 'package:mobile/features/onboarding/view/onboarding_page.dart';
 import 'package:mobile/features/settings/cubit/calendar_settings_cubit.dart';
 import 'package:mobile/features/settings/cubit/locale_cubit.dart';
-import 'package:mobile/features/settings/cubit/theme_cubit.dart';
-import 'package:mobile/features/settings/view/appearance/appearance_labels.dart';
 import 'package:mobile/features/settings/view/blocked_people_settings_tile.dart';
+import 'package:mobile/features/settings/view/experiments/experiments_settings_section.dart';
 import 'package:mobile/features/settings/view/link_browser_settings_tile.dart';
 import 'package:mobile/features/settings/view/mastermind_push_settings.dart';
 import 'package:mobile/features/settings/view/mira_ai_consent_settings_tile.dart';
-import 'package:mobile/features/settings/view/product_settings_registry.dart';
+import 'package:mobile/features/settings/view/product_settings_section.dart';
 import 'package:mobile/features/settings/view/push_settings_tile.dart';
 import 'package:mobile/features/settings/view/settings_account_section.dart';
 import 'package:mobile/features/settings/view/settings_diagnostics.dart';
@@ -37,11 +36,16 @@ import 'package:mobile/features/settings/view/settings_dialogs.dart';
 import 'package:mobile/features/settings/view/settings_dock_search.dart';
 import 'package:mobile/features/settings/view/settings_row_layout.dart';
 import 'package:mobile/features/settings/view/settings_search.dart';
+import 'package:mobile/features/settings/view/settings_search_catalog.dart';
+import 'package:mobile/features/settings/view/settings_section_header.dart';
+import 'package:mobile/features/settings/view/settings_sections_catalog.dart';
 import 'package:mobile/features/settings/view/settings_session_section.dart';
+import 'package:mobile/features/settings/view/settings_sidebar_nav.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
 import 'package:mobile/features/settings/view/telemetry_settings_tile.dart';
 import 'package:mobile/features/settings/view/timezone_settings_tile.dart';
 import 'package:mobile/features/settings/view/workspace_timezone_settings_tile.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 import 'package:mobile/features/workspace/workspace_presentation.dart';
@@ -60,6 +64,10 @@ part 'settings_preferences_section.dart';
 enum SettingsSectionDestination {
   overview,
   preferences,
+  notifications,
+  privacy,
+  apps,
+  experiments,
   infrastructure,
   about,
   session,
@@ -104,6 +112,22 @@ class _SettingsViewState extends State<_SettingsView>
   int _mobileVersionsAccessLoadToken = 0;
   int _timezonePermissionsRevision = 0;
 
+  bool get _needsPreferencesData =>
+      widget.section == SettingsSectionDestination.preferences ||
+      widget.section == SettingsSectionDestination.overview;
+
+  String get _sectionLocation => switch (widget.section) {
+    SettingsSectionDestination.overview => Routes.settings,
+    SettingsSectionDestination.preferences => Routes.settingsPreferences,
+    SettingsSectionDestination.notifications => Routes.settingsNotifications,
+    SettingsSectionDestination.privacy => Routes.settingsPrivacy,
+    SettingsSectionDestination.apps => Routes.settingsApps,
+    SettingsSectionDestination.experiments => Routes.settingsExperiments,
+    SettingsSectionDestination.infrastructure => Routes.settingsInfrastructure,
+    SettingsSectionDestination.about => Routes.settingsAbout,
+    SettingsSectionDestination.session => Routes.settingsSession,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -117,17 +141,20 @@ class _SettingsViewState extends State<_SettingsView>
         .state
         .currentWorkspace
         ?.id;
-    if ((widget.section == SettingsSectionDestination.preferences ||
-            widget.section == SettingsSectionDestination.overview) &&
+    if (widget.section == SettingsSectionDestination.preferences &&
         workspaceId != null) {
       unawaited(_loadWorkspaceCalendarPreference(workspaceId));
     }
-    if (widget.section == SettingsSectionDestination.preferences ||
-        widget.section == SettingsSectionDestination.overview) {
+    if (_needsPreferencesData) {
       unawaited(_loadAppearanceIntro());
     }
     if (widget.section == SettingsSectionDestination.overview) {
       unawaited(_loadMobileVersionsAccess(workspaceId, forceReload: true));
+    }
+    if (widget.section == SettingsSectionDestination.overview ||
+        widget.section == SettingsSectionDestination.preferences ||
+        widget.section == SettingsSectionDestination.notifications ||
+        widget.section == SettingsSectionDestination.privacy) {
       _listenForFocusRequests();
     }
   }
@@ -135,76 +162,87 @@ class _SettingsViewState extends State<_SettingsView>
   @override
   Widget build(BuildContext context) {
     final horizontalPadding = ResponsivePadding.horizontal(context.deviceClass);
-    return MultiBlocListener(
-      listeners: [
-        if (widget.section == SettingsSectionDestination.overview)
-          BlocListener<AuthCubit, AuthState>(
+    final railMode =
+        shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
+        ShellNavigationMode.rail;
+
+    return SettingsShellFrame(
+      locationOverride: _sectionLocation,
+      showInfrastructure: widget.section == SettingsSectionDestination.overview
+          ? _canManageMobileVersions
+          : null,
+      permissionsRepository: _workspacePermissionsRepository,
+      child: MultiBlocListener(
+        listeners: [
+          if ((widget.section == SettingsSectionDestination.overview ||
+                  widget.section == SettingsSectionDestination.preferences) &&
+              context.read<AuthCubit?>() != null)
+            BlocListener<AuthCubit, AuthState>(
+              listenWhen: (previous, current) =>
+                  previous.user?.id != current.user?.id ||
+                  previous.status != current.status,
+              listener: (context, state) {
+                _loadedWorkspaceId = null;
+                _mobileVersionsAccessWorkspaceId = null;
+                setState(() => _timezonePermissionsRevision++);
+                if (widget.section == SettingsSectionDestination.overview) {
+                  unawaited(
+                    _loadMobileVersionsAccess(
+                      context.read<WorkspaceCubit>().state.currentWorkspace?.id,
+                      forceReload: true,
+                    ),
+                  );
+                }
+              },
+            ),
+          BlocListener<WorkspaceCubit, WorkspaceState>(
             listenWhen: (previous, current) =>
-                previous.user?.id != current.user?.id ||
-                previous.status != current.status,
+                previous.currentWorkspace?.id != current.currentWorkspace?.id,
             listener: (context, state) {
-              _loadedWorkspaceId = null;
-              _mobileVersionsAccessWorkspaceId = null;
-              setState(() => _timezonePermissionsRevision++);
-              unawaited(
-                _loadMobileVersionsAccess(
-                  context.read<WorkspaceCubit>().state.currentWorkspace?.id,
-                  forceReload: true,
+              final workspaceId = state.currentWorkspace?.id;
+              if (widget.section == SettingsSectionDestination.preferences &&
+                  workspaceId != null) {
+                unawaited(_loadWorkspaceCalendarPreference(workspaceId));
+              }
+              if (widget.section == SettingsSectionDestination.overview) {
+                unawaited(_loadMobileVersionsAccess(workspaceId));
+              }
+            },
+          ),
+        ],
+        child: shad.Scaffold(
+          child: FutureBuilder<PackageInfo>(
+            future: _packageInfoFuture,
+            builder: (context, snapshot) {
+              final packageInfo = snapshot.data;
+              return NovaRefreshIndicator(
+                onRefresh: () => _refresh(context),
+                child: ResponsiveWrapper(
+                  maxWidth: settingsSingleColumnMaxWidth(context.deviceClass),
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    scrollCacheExtent:
+                        widget.section == SettingsSectionDestination.overview
+                        ? const ScrollCacheExtent.pixels(100000)
+                        : null,
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: SettingsRowLayout.scrollPadding(
+                      context,
+                      horizontalPadding,
+                    ),
+                    children: _buildSettingsChildren(
+                      context: context,
+                      packageInfo: packageInfo,
+                      railMode: railMode,
+                    ),
+                  ),
                 ),
               );
             },
           ),
-        BlocListener<WorkspaceCubit, WorkspaceState>(
-          listenWhen: (previous, current) =>
-              previous.currentWorkspace?.id != current.currentWorkspace?.id,
-          listener: (context, state) {
-            final workspaceId = state.currentWorkspace?.id;
-            if ((widget.section == SettingsSectionDestination.preferences ||
-                    widget.section == SettingsSectionDestination.overview) &&
-                workspaceId != null) {
-              unawaited(_loadWorkspaceCalendarPreference(workspaceId));
-            }
-            if (widget.section == SettingsSectionDestination.overview) {
-              unawaited(_loadMobileVersionsAccess(workspaceId));
-            }
-          },
-        ),
-      ],
-      child: shad.Scaffold(
-        child: FutureBuilder<PackageInfo>(
-          future: _packageInfoFuture,
-          builder: (context, snapshot) {
-            final packageInfo = snapshot.data;
-            return NovaRefreshIndicator(
-              onRefresh: () => _refresh(context),
-              child: ResponsiveWrapper(
-                maxWidth: ResponsivePadding.rootContentWidth(
-                  context.deviceClass,
-                ),
-                child: ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  // Search jumps need every root group built, not only the
-                  // visible ones; the root is a few dozen rows.
-                  scrollCacheExtent:
-                      widget.section == SettingsSectionDestination.overview
-                      ? const ScrollCacheExtent.pixels(100000)
-                      : null,
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
-                  padding: SettingsRowLayout.scrollPadding(
-                    context,
-                    horizontalPadding,
-                  ),
-                  children: _buildSettingsChildren(
-                    context: context,
-                    packageInfo: packageInfo,
-                  ),
-                ),
-              ),
-            );
-          },
         ),
       ),
     );
@@ -213,20 +251,17 @@ class _SettingsViewState extends State<_SettingsView>
   List<Widget> _buildSettingsChildren({
     required BuildContext context,
     required PackageInfo? packageInfo,
+    required bool railMode,
   }) {
+    final l10n = context.l10n;
     switch (widget.section) {
       case SettingsSectionDestination.overview:
         final searching = _searchQuery.trim().isNotEmpty;
+        final framedInRail =
+            railMode && SettingsShellFrame.isRailNavActive(context);
         return [
-          SettingsDockSearch(
-            ownerId: 'settings-root-search',
-            location: Routes.settings,
-            controller: _searchController,
-            hint: context.l10n.settingsSearchPlaceholder,
-            active: _searchActive,
-            onActiveChanged: (active) => setState(() => _searchActive = active),
-            onChanged: _onSearchChanged,
-            fallback: Padding(
+          if (railMode && !framedInRail)
+            Padding(
               padding: const EdgeInsets.only(
                 bottom: SettingsRowLayout.groupGap,
               ),
@@ -234,58 +269,138 @@ class _SettingsViewState extends State<_SettingsView>
                 controller: _searchController,
                 onChanged: _onSearchChanged,
               ),
+            )
+          else if (!railMode)
+            SettingsDockSearch(
+              ownerId: 'settings-root-search',
+              location: Routes.settings,
+              controller: _searchController,
+              hint: l10n.settingsSearchPlaceholder,
+              active: _searchActive,
+              onActiveChanged: (active) =>
+                  setState(() => _searchActive = active),
+              onChanged: _onSearchChanged,
+              fallback: Padding(
+                padding: const EdgeInsets.only(
+                  bottom: SettingsRowLayout.groupGap,
+                ),
+                child: SettingsSearchField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                ),
+              ),
             ),
-          ),
-          if (searching)
+          if (searching && !framedInRail)
             SettingsSearchResults(
               query: _searchQuery,
               results: filterSettingsSearch(
                 _searchEntries(
                   context,
                   showInfrastructure: _canManageMobileVersions,
+                  packageInfo: packageInfo,
                 ),
                 _searchQuery,
               ),
             )
-          else ...[
+          else if (railMode) ...[
+            SettingsSectionHeader(
+              title: l10n.settingsProfile,
+              description: l10n.settingsProfileSectionDescription,
+            ),
             StaggeredEntry(
               index: 0,
               playOnceKey: 'settings-root-account',
-              child: SettingsAccountSection(key: _anchor('account')),
-            ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            StaggeredEntry(
-              index: 1,
-              playOnceKey: 'settings-root-preferences',
-              child: _buildPreferencesSection(context),
-            ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            StaggeredEntry(
-              index: 2,
-              playOnceKey: 'settings-root-apps',
-              child: ProductSettingsSection(key: _anchor('apps')),
-            ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            StaggeredEntry(
-              index: 3,
-              playOnceKey: 'settings-section-overview',
-              child: _SettingsOverviewSection(
-                showInfrastructure: _canManageMobileVersions,
-                anchors: _anchor,
+              child: SettingsCompactSection(
+                key: _anchor('account'),
+                title: l10n.settingsAccountSectionTitle,
+                children: const [
+                  SettingsProfileRow(key: ValueKey('settings-profile-row')),
+                ],
               ),
             ),
-          ],
+          ] else
+            _SettingsMobileSectionList(
+              showInfrastructure: _canManageMobileVersions,
+              appearanceIsNew: !_appearanceIntroSeen,
+              onOpenAppearance: _openAppearance,
+              anchors: _anchor,
+            ),
         ];
       case SettingsSectionDestination.preferences:
         return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsGeneralGroup,
+              description: l10n.settingsGeneralPreferencesDescription,
+            ),
           StaggeredEntry(
             index: 0,
             playOnceKey: 'settings-preferences',
-            child: _buildPreferencesSection(context),
+            child: _buildGeneralPreferencesSection(context),
+          ),
+        ];
+      case SettingsSectionDestination.notifications:
+        return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsNotificationsTitle,
+              description: l10n.settingsNotificationsDescription,
+            ),
+          StaggeredEntry(
+            index: 0,
+            playOnceKey: 'settings-notifications',
+            child: _NotificationsSection(anchors: _anchor),
+          ),
+        ];
+      case SettingsSectionDestination.privacy:
+        return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsPrivacyOfflineTitle,
+              description: l10n.settingsPrivacyOfflineDescription,
+            ),
+          StaggeredEntry(
+            index: 0,
+            playOnceKey: 'settings-privacy',
+            child: _PrivacyOfflineSection(anchors: _anchor),
+          ),
+        ];
+      case SettingsSectionDestination.apps:
+        return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsAppsGroup,
+              description: l10n.settingsAppsDescription,
+            ),
+          StaggeredEntry(
+            index: 0,
+            playOnceKey: 'settings-apps',
+            child: ProductSettingsSection(
+              key: _anchor('apps'),
+              showCaption: false,
+            ),
+          ),
+        ];
+      case SettingsSectionDestination.experiments:
+        return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsExperimentsTitle,
+              description: l10n.settingsExperimentsDescription,
+            ),
+          StaggeredEntry(
+            index: 0,
+            playOnceKey: 'settings-experiments',
+            child: ExperimentsSettingsSection(key: _anchor('experiments')),
           ),
         ];
       case SettingsSectionDestination.infrastructure:
         return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsInfrastructureSectionTitle,
+              description: l10n.settingsInfrastructureSectionDescription,
+            ),
           const StaggeredEntry(
             index: 0,
             playOnceKey: 'settings-infrastructure',
@@ -294,6 +409,11 @@ class _SettingsViewState extends State<_SettingsView>
         ];
       case SettingsSectionDestination.about:
         return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsAboutSupportTitle,
+              description: l10n.settingsAboutSupportDescription,
+            ),
           StaggeredEntry(
             index: 0,
             playOnceKey: 'settings-about',
@@ -302,6 +422,11 @@ class _SettingsViewState extends State<_SettingsView>
         ];
       case SettingsSectionDestination.session:
         return [
+          if (railMode)
+            SettingsSectionHeader(
+              title: l10n.settingsSecurityTitle,
+              description: l10n.settingsSecurityDescription,
+            ),
           StaggeredEntry(
             index: 0,
             playOnceKey: 'settings-session',
@@ -313,22 +438,16 @@ class _SettingsViewState extends State<_SettingsView>
     }
   }
 
-  Widget _buildPreferencesSection(BuildContext context) {
-    final themeState = context.watch<ThemeCubit>().state;
-    return _PreferencesSection(
+  Widget _buildGeneralPreferencesSection(BuildContext context) {
+    return _GeneralPreferencesSection(
       permissionsRepository: _workspacePermissionsRepository,
       permissionsRevision: _timezonePermissionsRevision,
-      appearanceTheme: context.l10n.appearanceTheme(
-        themeState.appearance.theme,
-      ),
-      appearanceIsNew: !_appearanceIntroSeen,
       languageLabel: _localeDisplayName(
         Localizations.localeOf(context),
         context.read<LocaleCubit>().state.locale,
         context.l10n,
       ),
       onChangeLanguage: () => unawaited(_showLanguageDialog()),
-      onOpenAppearance: _openAppearance,
       hapticsEnabled: AppHaptics.enabled,
       onToggleHaptics: () => unawaited(_showHapticsDialog()),
       anchors: _anchor,
@@ -394,13 +513,11 @@ class _SettingsViewState extends State<_SettingsView>
     await Future.wait([
       workspaceCubit.loadWorkspaces(forceRefresh: true),
       workspaceCubit.refreshLimits(),
-      if (widget.section == SettingsSectionDestination.preferences ||
-          widget.section == SettingsSectionDestination.overview)
+      if (widget.section == SettingsSectionDestination.preferences)
         calendarCubit.loadUserPreference(),
       if (widget.section == SettingsSectionDestination.overview)
         _loadMobileVersionsAccess(currentWorkspaceId, forceReload: true),
-      if ((widget.section == SettingsSectionDestination.preferences ||
-              widget.section == SettingsSectionDestination.overview) &&
+      if (widget.section == SettingsSectionDestination.preferences &&
           currentWorkspaceId != null)
         calendarCubit.loadWorkspacePreference(currentWorkspaceId),
     ]);

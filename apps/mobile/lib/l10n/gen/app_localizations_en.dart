@@ -23183,4 +23183,94 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appsHubSheetsDescription => 'Build spreadsheets with formulas and multiple sheets.';
+
+  @override
+  String get settingsAboutSupportDescription => 'Feedback, release notes, licenses, and version';
+
+  @override
+  String get settingsAboutSupportTitle => 'About & Support';
+
+  @override
+  String get settingsAccountsDescription => 'Manage multiple accounts and switch between them';
+
+  @override
+  String get settingsAccountsTitle => 'Accounts';
+
+  @override
+  String get settingsAppearanceThemeDescription => 'Customize the look and feel of your interface';
+
+  @override
+  String get settingsAppearanceThemeTitle => 'Appearance & Theme';
+
+  @override
+  String get settingsAppsDescription => 'Default app, calendar, finance, and mail settings';
+
+  @override
+  String get settingsCurrentWorkspaceGroupTitle => 'Current workspace';
+
+  @override
+  String get settingsExperimentsDescription => 'Try upcoming features and prototypes before general release';
+
+  @override
+  String get settingsExperimentsEmptyDescription => 'No experiments are available in this build yet.';
+
+  @override
+  String get settingsExperimentsEmptyTitle => 'No experiments yet';
+
+  @override
+  String get settingsExperimentsTitle => 'Experiments';
+
+  @override
+  String get settingsGeneralPreferencesDescription => 'Language, time zones, interaction, and app behavior';
+
+  @override
+  String get settingsInfrastructureDescription => 'Admin accounts and mobile version policies';
+
+  @override
+  String get settingsInfrastructureTitle => 'Infrastructure';
+
+  @override
+  String get settingsMiraDescription => 'Customize how Mira communicates and behaves';
+
+  @override
+  String get settingsMiraGroupTitle => 'Mira AI';
+
+  @override
+  String get settingsNotificationsDescription => 'Manage your notification preferences';
+
+  @override
+  String get settingsNotificationsTitle => 'Notifications';
+
+  @override
+  String get settingsPrivacyOfflineDescription => 'Offline mode, saved data, telemetry, and safety';
+
+  @override
+  String get settingsPrivacyOfflineTitle => 'Privacy & Offline';
+
+  @override
+  String get settingsProfileSectionDescription => 'Manage your profile information';
+
+  @override
+  String get settingsSecurityDescription => 'Manage your security settings and linked accounts';
+
+  @override
+  String get settingsSecurityTitle => 'Security';
+
+  @override
+  String get settingsSessionsDescription => 'Manage your active sessions and devices';
+
+  @override
+  String get settingsSessionsTitle => 'Sessions & Devices';
+
+  @override
+  String get settingsSystemGroupTitle => 'System';
+
+  @override
+  String get settingsUserGroupTitle => 'Profile';
+
+  @override
+  String get settingsWorkspaceGeneralDescription => 'Manage basic workspace information and settings';
+
+  @override
+  String get settingsWorkspaceGeneralTitle => 'General';
 }

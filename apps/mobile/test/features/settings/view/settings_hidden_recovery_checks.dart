@@ -30,7 +30,7 @@ void registerHiddenRecoveryChecks() {
         tester,
         sample.$4 == 2 ? const Size(320, 568) : const Size(390, 844),
       );
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsWorkspace);
       final state = WorkspaceState(
         status: WorkspaceStatus.loaded,
         currentWorkspace: sample.$2,
@@ -63,7 +63,7 @@ void registerHiddenRecoveryChecks() {
         )!.miniAppNavItems.map((item) => item.route),
         [Routes.settings],
       );
-      await _tapRow(tester, const ValueKey('settings-hidden-workspaces-row'));
+      await _tapRow(tester, const ValueKey('workspace-hidden-workspaces-row'));
       await _settle(tester);
       await tester.scrollUntilVisible(
         find.byTooltip('Restore: Guest project'),
@@ -85,14 +85,14 @@ void registerHiddenRecoveryChecks() {
       await tester.binding.handlePopRoute();
       await _settle(tester);
       expect(find.byType(AppSheetScaffold), findsNothing);
-      expect(h.router.state.matchedLocation, Routes.settings);
+      expect(h.router.state.matchedLocation, Routes.settingsWorkspace);
       verifyNever(
         () => h.workspaces.setWorkspaceHidden(
           any(),
           hidden: any(named: 'hidden'),
         ),
       );
-      await _tapRow(tester, const ValueKey('settings-hidden-workspaces-row'));
+      await _tapRow(tester, const ValueKey('workspace-hidden-workspaces-row'));
       await _settle(tester);
       await tester.scrollUntilVisible(
         find.byTooltip('Restore: Guest project'),

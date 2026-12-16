@@ -5,7 +5,7 @@ void registerSettingsDesignChecks() {
     tester,
   ) async {
     _viewport(tester, const Size(390, 844));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsPreferences);
     when(() => h.auth.isClosed).thenReturn(false);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -14,7 +14,7 @@ void registerSettingsDesignChecks() {
     });
     await h.pump(tester);
     final section = find.byWidgetPredicate(
-      (widget) => widget.runtimeType.toString() == '_PreferencesSection',
+      (widget) => widget.runtimeType.toString() == '_GeneralPreferencesSection',
     );
     final tiles = find.descendant(
       of: section,
@@ -24,13 +24,13 @@ void registerSettingsDesignChecks() {
     final title = tester.widget<SettingsTile>(first).title;
     final icon = find.descendant(
       of: first,
-      matching: find.byIcon(LucideIcons.palette),
+      matching: find.byIcon(LucideIcons.globe),
     );
     // Captions sit just inside the rounded card; icons and titles keep a
     // fixed grid inside it.
-    final heading = find.text('Appearance & language');
+    final heading = find.text('Time zone');
     final card = tester.getRect(
-      find.descendant(of: section, matching: find.byType(SettingsGroup)).first,
+      find.descendant(of: section, matching: find.byType(SettingsGroup)).at(1),
     );
     expect(
       tester.getTopLeft(heading).dx,
@@ -53,7 +53,7 @@ void registerSettingsDesignChecks() {
             .dx,
         closeTo(titleX, 0.1),
       );
-      expect(tester.getSize(finder).height, greaterThanOrEqualTo(56));
+      expect(tester.getSize(finder).height, greaterThanOrEqualTo(52));
     }
     final chevron = find.descendant(
       of: first,
@@ -142,7 +142,7 @@ void registerSettingsDesignChecks() {
     tester,
   ) async {
     _viewport(tester, const Size(390, 844));
-    final h = _SettingsHarness();
+    final h = _SettingsHarness(initial: Routes.settingsPreferences);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -150,13 +150,13 @@ void registerSettingsDesignChecks() {
     });
     await h.pump(tester);
     final section = find.byWidgetPredicate(
-      (widget) => widget.runtimeType.toString() == '_PreferencesSection',
+      (widget) => widget.runtimeType.toString() == '_GeneralPreferencesSection',
     );
     final groups = find.descendant(
       of: section,
       matching: find.byType(SettingsGroup),
     );
-    expect(groups, findsNWidgets(4));
+    expect(groups, findsNWidgets(3));
     expect(
       tester.getRect(section).bottom - tester.getRect(groups.last).bottom,
       closeTo(0, 0.1),
@@ -182,9 +182,11 @@ void registerSettingsDesignChecks() {
         await h.theme.setThemeMode(mode);
         await h.pump(tester, scale: 2);
         final rows = find.byType(SettingsTile);
-        // The profile header precedes Preferences; scroll each row in.
-        // Per-app rows live under Settings > Apps.
-        for (final key in ['settings-haptics-row', 'finance']) {
+        for (final key in [
+          'settings-appearance-row',
+          'settings-section-privacy',
+          'settings-section-experiments',
+        ]) {
           await tester.scrollUntilVisible(
             find.byKey(ValueKey(key)),
             160,
@@ -205,6 +207,17 @@ void registerSettingsDesignChecks() {
         // Still reachable through the same shared shell with long translated
         // labels; the redesign does not add another interactive navbar.
         await _capture(tester, 'settings-$locale-${mode.name}-large-text');
+        await Scrollable.ensureVisible(
+          tester.element(
+            find.byKey(const ValueKey('settings-section-privacy')),
+          ),
+          alignment: 0.3,
+        );
+        await _settle(tester);
+        await tester.tap(
+          find.byKey(const ValueKey('settings-section-privacy')),
+        );
+        await _settle(tester);
         await _tapRow(tester, const ValueKey('settings-offline-row'));
         expect(find.byType(OfflinePage), findsOneWidget);
         expect(_settingsDockBack(), findsOneWidget);

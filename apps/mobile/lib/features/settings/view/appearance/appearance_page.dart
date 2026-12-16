@@ -25,7 +25,9 @@ import 'package:mobile/features/settings/view/appearance/appearance_text_section
 import 'package:mobile/features/settings/view/appearance/appearance_theme_gallery.dart';
 import 'package:mobile/features/settings/view/settings_profile_parts.dart';
 import 'package:mobile/features/settings/view/settings_row_layout.dart';
+import 'package:mobile/features/settings/view/settings_section_header.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
+import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Settings → Appearance: mode, curated themes, accent, background style,
@@ -85,13 +87,22 @@ class _AppearancePageState extends State<AppearancePage> {
       ],
     );
 
+    final railMode =
+        shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
+        ShellNavigationMode.rail;
+
     return AppScaffold(
       child: ResponsiveWrapper(
-        maxWidth: ResponsivePadding.rootContentWidth(context.deviceClass),
+        maxWidth: settingsSingleColumnMaxWidth(context.deviceClass),
         child: ListView(
           key: const ValueKey('appearance-page'),
           padding: SettingsRowLayout.scrollPadding(context, horizontal),
           children: [
+            if (railMode)
+              SettingsSectionHeader(
+                title: l10n.settingsAppearanceThemeTitle,
+                description: l10n.settingsAppearanceThemeDescription,
+              ),
             if (sorbet != null)
               AppearanceSorbetSection(state: sorbet.state, cubit: sorbet),
             if (classic)

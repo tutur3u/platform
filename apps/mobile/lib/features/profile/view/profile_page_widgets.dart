@@ -21,7 +21,9 @@ class _ProfileHeroCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: SettingsRowLayout.groupFill(context),
-        borderRadius: BorderRadius.circular(SettingsRowLayout.cardRadius),
+        borderRadius: BorderRadius.circular(
+          SettingsRowLayout.cardRadiusFor(context),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(SettingsRowLayout.inset),

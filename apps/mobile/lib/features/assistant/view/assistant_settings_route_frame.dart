@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/settings/view/settings_route_frame.dart';
+import 'package:mobile/features/settings/view/settings_sidebar_nav.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
 import 'package:mobile/features/shell/view/shell_mini_nav.dart';
@@ -87,6 +88,7 @@ class _AssistantSettingsRouteFrameState
         ? GoRouterState.of(context).matchedLocation
         : GoRouter.of(context).state.matchedLocation;
     final locations = widget.locations ?? {if (location != null) location};
+    final framedInSettingsRail = SettingsShellFrame.isRailNavActive(context);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -97,19 +99,20 @@ class _AssistantSettingsRouteFrameState
             locations: locations,
             title: widget.title,
           ),
-          ShellMiniNav(
-            ownerId: _ownerId,
-            locations: locations,
-            deepLinkBackRoute: Routes.settings,
-            items: [
-              ShellMiniNavItemSpec(
-                id: 'back',
-                icon: LucideIcons.chevronLeft,
-                label: context.l10n.navBack,
-                onPressed: () => unawaited(_back()),
-              ),
-            ],
-          ),
+          if (!framedInSettingsRail)
+            ShellMiniNav(
+              ownerId: _ownerId,
+              locations: locations,
+              deepLinkBackRoute: Routes.settings,
+              items: [
+                ShellMiniNavItemSpec(
+                  id: 'back',
+                  icon: LucideIcons.chevronLeft,
+                  label: context.l10n.navBack,
+                  onPressed: () => unawaited(_back()),
+                ),
+              ],
+            ),
           ShellChromeActions(
             ownerId: _ownerId,
             locations: locations,

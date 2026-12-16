@@ -39,7 +39,7 @@ void registerSettingsSearchKeyboardChecks() {
         )
         .first;
     final l10n = tester.element(list).l10n;
-    final finalAction = find.text(l10n.settingsDangerSectionTitle);
+    final finalAction = find.text(l10n.settingsAboutSupportTitle);
     final scroll = tester.state<ScrollableState>(
       find.descendant(of: list, matching: find.byType(Scrollable)).first,
     );

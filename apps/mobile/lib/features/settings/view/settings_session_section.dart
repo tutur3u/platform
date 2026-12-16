@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:mobile/core/layout/layout_tokens.dart';
-import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/security/cubit/app_lock_cubit.dart';
@@ -16,12 +14,6 @@ import 'package:mobile/features/settings/view/settings_row_layout.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
-
-/// Content width of the security hub: the detail page kind's expanded width
-/// minus its gutters, so desktop rows keep their controls near their labels.
-final double _hubMaxWidth =
-    AppLayout.maxContentWidth(AppPageKind.detail, DeviceClass.expanded)! -
-    2 * AppLayout.gutter(DeviceClass.expanded);
 
 class SessionSettingsSection extends StatefulWidget {
   const SessionSettingsSection({
@@ -180,111 +172,101 @@ class _SessionSettingsSectionState extends State<SessionSettingsSection> {
     final appLockState = context.watch<AppLockCubit>().state;
     final appLockEnabled = appLockState.enabled;
 
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: _hubMaxWidth),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSection(
+          title: l10n.securityHubSignInSection,
+          grouped: true,
           children: [
-            SettingsSection(
-              title: l10n.securityHubSignInSection,
+            SettingsTile(
               grouped: true,
-              children: [
-                SettingsTile(
-                  grouped: true,
-                  icon: LucideIcons.smartphone,
-                  title: l10n.deviceMfaTitle,
-                  subtitle: l10n.deviceMfaHubSubtitle,
-                  onTap: () => unawaited(showDeviceMfaSheet(context)),
-                ),
-                SettingsTile(
-                  grouped: true,
-                  icon: LucideIcons.monitorSmartphone,
-                  title: l10n.securitySessionsTitle,
-                  subtitle: l10n.securitySessionsHubSubtitle,
-                  onTap: () => context.push(Routes.settingsAccountSecurity),
-                ),
-              ],
+              icon: LucideIcons.smartphone,
+              title: l10n.deviceMfaTitle,
+              subtitle: l10n.deviceMfaHubSubtitle,
+              onTap: () => unawaited(showDeviceMfaSheet(context)),
             ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            SettingsSection(
-              title: l10n.securityHubProtectionSection,
+            SettingsTile(
               grouped: true,
-              children: [
-                Semantics(
-                  toggled: appLockEnabled,
-                  child: SettingsTile(
-                    grouped: true,
-                    icon: LucideIcons.lock,
-                    title: l10n.appLockSettingsTitle,
-                    subtitle: appLockState.status != AppLockStatus.unavailable
-                        ? l10n.appLockHubSubtitle
-                        : appLockState.error == appLockSaveFailedError
-                        ? l10n.appLockSaveFailedDescription
-                        : l10n.appLockUnavailableDescription,
-                    showChevron: false,
-                    trailingWidth: 60,
-                    // The row owns focus and activation; the switch only
-                    // shows the state, so keyboard users get one stop.
-                    trailing: ExcludeFocus(
-                      child: ExcludeSemantics(
-                        child: IgnorePointer(
-                          child: AppSwitch(
-                            value: appLockEnabled,
-                            onChanged: (_) {},
-                          ),
-                        ),
-                      ),
-                    ),
-                    onTap: () => _toggleAppLock(appLockEnabled),
-                  ),
-                ),
-                if (appLockEnabled)
-                  SettingsTile(
-                    grouped: true,
-                    icon: LucideIcons.timer,
-                    title: l10n.appLockDelayTitle,
-                    trailingValue: _appLockDelayLabel(
-                      context,
-                      appLockState.delay,
-                    ),
-                    onTap: () =>
-                        unawaited(_chooseAppLockDelay(appLockState.delay)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            SettingsSection(
-              title: l10n.securityHubOtherSection,
-              grouped: true,
-              children: [
-                SettingsTile(
-                  grouped: true,
-                  icon: LucideIcons.scanQrCode,
-                  title: l10n.qrLoginSettingsTitle,
-                  subtitle: l10n.qrLoginHubSubtitle,
-                  onTap: () => context.push(Routes.settingsQrLoginScan),
-                ),
-                _buildMfaApprovalTile(context),
-              ],
-            ),
-            const SizedBox(height: SettingsRowLayout.groupGap),
-            SettingsGroup(
-              children: [
-                SettingsTile(
-                  grouped: true,
-                  icon: LucideIcons.logOut,
-                  title: l10n.authLogOutCurrent,
-                  isDestructive: true,
-                  showChevron: false,
-                  onTap: widget.onSignOut,
-                ),
-              ],
+              icon: LucideIcons.monitorSmartphone,
+              title: l10n.securitySessionsTitle,
+              subtitle: l10n.securitySessionsHubSubtitle,
+              onTap: () => context.push(Routes.settingsAccountSecurity),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: SettingsRowLayout.groupGap),
+        SettingsSection(
+          title: l10n.securityHubProtectionSection,
+          grouped: true,
+          children: [
+            Semantics(
+              toggled: appLockEnabled,
+              child: SettingsTile(
+                grouped: true,
+                icon: LucideIcons.lock,
+                title: l10n.appLockSettingsTitle,
+                subtitle: appLockState.status != AppLockStatus.unavailable
+                    ? l10n.appLockHubSubtitle
+                    : appLockState.error == appLockSaveFailedError
+                    ? l10n.appLockSaveFailedDescription
+                    : l10n.appLockUnavailableDescription,
+                showChevron: false,
+                trailingWidth: 60,
+                // The row owns focus and activation; the switch only
+                // shows the state, so keyboard users get one stop.
+                trailing: ExcludeFocus(
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: AppSwitch(
+                        value: appLockEnabled,
+                        onChanged: (_) {},
+                      ),
+                    ),
+                  ),
+                ),
+                onTap: () => _toggleAppLock(appLockEnabled),
+              ),
+            ),
+            if (appLockEnabled)
+              SettingsTile(
+                grouped: true,
+                icon: LucideIcons.timer,
+                title: l10n.appLockDelayTitle,
+                trailingValue: _appLockDelayLabel(context, appLockState.delay),
+                onTap: () => unawaited(_chooseAppLockDelay(appLockState.delay)),
+              ),
+          ],
+        ),
+        const SizedBox(height: SettingsRowLayout.groupGap),
+        SettingsSection(
+          title: l10n.securityHubOtherSection,
+          grouped: true,
+          children: [
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.scanQrCode,
+              title: l10n.qrLoginSettingsTitle,
+              subtitle: l10n.qrLoginHubSubtitle,
+              onTap: () => context.push(Routes.settingsQrLoginScan),
+            ),
+            _buildMfaApprovalTile(context),
+          ],
+        ),
+        const SizedBox(height: SettingsRowLayout.groupGap),
+        SettingsGroup(
+          children: [
+            SettingsTile(
+              grouped: true,
+              icon: LucideIcons.logOut,
+              title: l10n.authLogOutCurrent,
+              isDestructive: true,
+              showChevron: false,
+              onTap: widget.onSignOut,
+            ),
+          ],
+        ),
+      ],
     );
   }
 

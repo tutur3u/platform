@@ -114,12 +114,21 @@ extension _ShellPageLayout on _ShellPageState {
     ShellMiniNavRegistration? injectedMiniNavRegistration,
   }) {
     final l10n = context.l10n;
+    final windowSize = MediaQuery.sizeOf(context);
+    final railMode =
+        shellNavigationModeFor(windowSize) == ShellNavigationMode.rail;
     final isSettingsRoute =
         widget.matchedLocation != Routes.profileRoot &&
         Routes.isSettingsHubLocation(widget.matchedLocation);
+    final hasSettingsSidebarNav =
+        isSettingsRoute &&
+        railMode &&
+        injectedMiniNavRegistration != null &&
+        injectedMiniNavRegistration.items.any((item) => !item.isBack);
     final isMiniAppRoute =
-        !isSettingsRoute &&
-        (activeModule != null || injectedMiniNavRegistration != null);
+        hasSettingsSidebarNav ||
+        (!isSettingsRoute &&
+            (activeModule != null || injectedMiniNavRegistration != null));
     final activeMiniNavItems = isMiniAppRoute
         ? activeModule?.miniAppNavItemsFor(context) ?? const <MiniAppNavItem>[]
         : const <MiniAppNavItem>[];
@@ -178,7 +187,7 @@ extension _ShellPageLayout on _ShellPageState {
             injectedMiniNavRegistration!.ownerId,
             injectedBack.id,
           );
-    final injectedSettingsBack = isSettingsRoute
+    final injectedSettingsBack = isSettingsRoute && !hasSettingsSidebarNav
         ? injectedItems.where((item) => item.key == backKey).firstOrNull
         : null;
     final navChildren = [
@@ -225,9 +234,6 @@ extension _ShellPageLayout on _ShellPageState {
       child: navContent,
     );
     final globalBody = _buildGlobalBody();
-    final windowSize = MediaQuery.sizeOf(context);
-    final railMode =
-        shellNavigationModeFor(windowSize) == ShellNavigationMode.rail;
     final railVisible = railMode && showBottomNav;
     final destinations = navChildren
         .where((item) => item.key != backKey)
@@ -247,7 +253,11 @@ extension _ShellPageLayout on _ShellPageState {
       location: widget.matchedLocation,
       showSidebar: railVisible,
       includeWorkspacePicker: railVisible,
-      moduleTitle: isMiniAppRoute ? activeModule?.label(l10n) : null,
+      moduleTitle: hasSettingsSidebarNav
+          ? null
+          : isMiniAppRoute
+          ? activeModule?.label(l10n)
+          : null,
       showApps: _isRootTabLocation(widget.matchedLocation) && !isMiniAppRoute,
       onHome: () => _onItemTapped(Routes.home, context),
       onLaunch: () {
@@ -256,8 +266,10 @@ extension _ShellPageLayout on _ShellPageState {
       },
       settingsSelected: isSettingsRoute,
       onSettings: () {
-        if (widget.matchedLocation != Routes.settings) {
+        if (!isSettingsRoute) {
           unawaited(context.push<void>(Routes.settings));
+        } else if (widget.matchedLocation != Routes.settings) {
+          context.go(Routes.settings);
         }
       },
       compactFooter:
@@ -270,7 +282,8 @@ extension _ShellPageLayout on _ShellPageState {
           .toList(),
       selectedKey: selectedKey,
       onSelected: (key) {
-        if ((isMiniAppRoute || key == ShellRootTab.apps.key) &&
+        if (!hasSettingsSidebarNav &&
+            (isMiniAppRoute || key == ShellRootTab.apps.key) &&
             !canLaunchFromSidebar()) {
           return;
         }

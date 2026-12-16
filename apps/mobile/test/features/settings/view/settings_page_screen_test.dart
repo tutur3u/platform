@@ -129,6 +129,15 @@ void main() {
               routedTestPage(SettingsPage(permissionsRepository: permissions)),
         ),
         GoRoute(
+          path: Routes.settingsPreferences,
+          builder: (_, _) => routedTestPage(
+            SettingsPage(
+              section: SettingsSectionDestination.preferences,
+              permissionsRepository: permissions,
+            ),
+          ),
+        ),
+        GoRoute(
           path: Routes.settingsAppearance,
           builder: (_, _) => const Center(child: Text('appearance-route')),
         ),
@@ -140,6 +149,10 @@ void main() {
           path: Routes.settingsSession,
           builder: (_, _) => const Center(child: Text('session-route')),
         ),
+        GoRoute(
+          path: Routes.settingsAbout,
+          builder: (_, _) => const Center(child: Text('about-route')),
+        ),
       ],
     );
 
@@ -149,7 +162,7 @@ void main() {
   testWidgets('covers loading, empty workspace, error and loaded data states', (
     tester,
   ) async {
-    // Loading state: workspace and timezone loading.
+    // Loading state: workspace loading shows fallback subtitle in workspace.
     final (loadingHandle, _) = await pumpSettings(
       tester,
       workspaceState: const WorkspaceState(status: WorkspaceStatus.loading),
@@ -157,6 +170,11 @@ void main() {
     );
     expectSingleTopNavbarAndDockBack(tester);
     final loadingL10n = screenL10n(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-workspace-row')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text(loadingL10n.settingsNoWorkspaceSelected), findsOneWidget);
     expectNoLayoutOrFrameworkErrors(tester);
     await loadingHandle.dispose(tester);
@@ -172,7 +190,7 @@ void main() {
       ),
     );
     final errorL10n = screenL10n(tester);
-    expect(find.text(errorL10n.settingsAccountSectionTitle), findsOneWidget);
+    expect(find.text(errorL10n.settingsUserGroupTitle), findsOneWidget);
     expect(
       find.text(errorL10n.settingsInfrastructureSectionTitle),
       findsNothing,
@@ -184,8 +202,13 @@ void main() {
     final (dataHandle, _) = await pumpSettings(tester);
     final l10n = screenL10n(tester);
     expect(find.text('Minh Nguyen'), findsOneWidget);
+    expect(find.text(l10n.settingsAppearanceThemeTitle), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('settings-workspace-row')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Studio Workspace'), findsOneWidget);
-    expect(find.text(l10n.settingsAppearance), findsOneWidget);
 
     final searchAction = dataHandle.chromeActions.state
         .resolveForLocation(Routes.settings)
@@ -212,7 +235,9 @@ void main() {
     expectSingleTopNavbarAndDockBack(tester);
 
     // Primary action 1: tap Workspace row -> navigates to workspace settings.
-    await tester.tap(find.byKey(const ValueKey('settings-workspace-row')));
+    final workspaceRow = find.byKey(const ValueKey('settings-workspace-row'));
+    await expectReachableAboveFloatingDock(tester, workspaceRow);
+    await tester.tap(workspaceRow);
     await pumpScreenFrames(tester);
     expect(handle.currentPath, Routes.settingsWorkspace);
     expect(find.text('workspace-route'), findsOneWidget);
@@ -222,6 +247,9 @@ void main() {
     expect(handle.currentPath, Routes.settings);
 
     // Primary action 2: tap Appearance row -> navigates to appearance settings.
+    final listScroll = find.byType(Scrollable).first;
+    tester.state<ScrollableState>(listScroll).position.jumpTo(0);
+    await pumpScreenFrames(tester);
     await tester.tap(find.byKey(const ValueKey('settings-appearance-row')));
     await pumpScreenFrames(tester);
     expect(handle.currentPath, Routes.settingsAppearance);
@@ -231,14 +259,24 @@ void main() {
     await pumpScreenFrames(tester);
     expect(handle.currentPath, Routes.settings);
 
-    // Primary action 3: tap Language row -> pick Vietnamese -> updates cubit.
-    await tester.tap(find.text(l10n.settingsLanguage));
+    // Primary action 3: open General -> tap Language row -> pick Vietnamese.
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-section-general')),
+    );
+    await pumpScreenFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('settings-section-general')));
+    await pumpScreenFrames(tester);
+    expect(handle.currentPath, Routes.settingsPreferences);
+    await tester.tap(find.byKey(const ValueKey('settings-language-row')));
     await pumpScreenFrames(tester);
     await tester.tap(find.text(l10n.settingsLanguageVietnamese).last);
     await pumpScreenFrames(tester);
     expect(localeCubit.state.locale, const Locale('vi'));
 
-    // Dock back exits Settings.
+    // Dock back returns to Settings list, then exits Settings.
+    await tester.tap(find.byKey(const ValueKey('shell-dock-back')));
+    await pumpScreenFrames(tester);
+    expect(handle.currentPath, Routes.settings);
     await tester.tap(find.byKey(const ValueKey('shell-dock-back')));
     await pumpScreenFrames(tester);
     expect(handle.currentPath, isNot(Routes.settings));
@@ -250,13 +288,13 @@ void main() {
     for (final locale in const [Locale('en'), Locale('vi')]) {
       final (handle, _) = await pumpSettings(tester, locale: locale);
       final l10n = screenL10n(tester);
-      expect(find.text(l10n.settingsAccountSectionTitle), findsOneWidget);
-      expect(find.text(l10n.settingsAppearance), findsOneWidget);
-      expect(find.text(l10n.settingsLanguage), findsOneWidget);
+      expect(find.text(l10n.settingsUserGroupTitle), findsOneWidget);
+      expect(find.text(l10n.settingsAppearanceThemeTitle), findsOneWidget);
+      expect(find.text(l10n.settingsNotificationsTitle), findsOneWidget);
       labelsByLocale[locale.languageCode] = (
-        l10n.settingsAccountSectionTitle,
-        l10n.settingsAppearance,
-        l10n.settingsLanguage,
+        l10n.settingsUserGroupTitle,
+        l10n.settingsAppearanceThemeTitle,
+        l10n.settingsNotificationsTitle,
       );
       expectNoLayoutOrFrameworkErrors(tester);
       await handle.dispose(tester);
@@ -278,7 +316,6 @@ void main() {
         );
         expectSingleTopNavbarAndDockBack(tester);
         expect(find.text('Minh Nguyen'), findsOneWidget);
-        expect(find.text('Studio Workspace'), findsOneWidget);
         expectNoLayoutOrFrameworkErrors(tester);
       },
     );
@@ -292,13 +329,13 @@ void main() {
       surfaceSize: compactPhoneSize,
     );
     final l10n = screenL10n(tester);
-    final lastRow = find.text(l10n.settingsDangerSectionTitle);
+    final lastRow = find.text(l10n.settingsAboutSupportTitle);
     await expectReachableAboveFloatingDock(tester, lastRow);
 
     await tester.tap(lastRow);
     await pumpScreenFrames(tester);
-    expect(handle.currentPath, Routes.settingsSession);
-    expect(find.text('session-route'), findsOneWidget);
+    expect(handle.currentPath, Routes.settingsAbout);
+    expect(find.text('about-route'), findsOneWidget);
     expectNoLayoutOrFrameworkErrors(tester);
   });
 }

@@ -241,7 +241,6 @@ void main() {
           tester,
           initialAuth: _signedIn('synthetic-actor'),
           root: true,
-          section: SettingsSectionDestination.overview,
           timezoneRepository: h.repository,
           deviceLoader: () async => 'UTC',
           showSettings: showSettings,

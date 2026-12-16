@@ -83,9 +83,9 @@ void main() {
     '/calendar/settings': '/settings/apps/calendar',
     '/finance/settings': '/settings/apps/finance',
     '/timer/settings': '/settings/apps/timer',
-    '/settings/apps': Routes.settings,
-    '/settings/apps/mail': Routes.settings,
-    '/settings/apps/unknown': Routes.settings,
+    '/settings/apps': Routes.settingsApps,
+    '/settings/apps/mail': Routes.settingsApps,
+    '/settings/apps/unknown': Routes.settingsApps,
     '/settings/apps/finance': '/settings/apps/finance',
   }.entries) {
     testWidgets('${entry.key} opens ${entry.value}', (tester) async {

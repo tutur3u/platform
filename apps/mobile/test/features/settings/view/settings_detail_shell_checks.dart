@@ -5,7 +5,7 @@ void registerSettingsDetailShellChecks() {
     'Offline inherits one shell title, background and dock clearance',
     (tester) async {
       _viewport(tester, const Size(390, 844));
-      final h = _SettingsHarness();
+      final h = _SettingsHarness(initial: Routes.settingsPrivacy);
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
@@ -52,7 +52,7 @@ void registerSettingsDetailShellChecks() {
       );
       await tester.tap(_settingsDockBack());
       await _settle(tester);
-      expect(h.router.state.matchedLocation, Routes.settings);
+      expect(h.router.state.matchedLocation, Routes.settingsPrivacy);
       expect(tester.takeException(), isNull);
     },
   );

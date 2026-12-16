@@ -53,7 +53,7 @@ class AppSettingsPage extends StatelessWidget {
     return AppScaffold(
       child: AppPageListView(
         key: ValueKey('app-settings-$appId'),
-        kind: AppPageKind.root,
+        kind: AppPageKind.reading,
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),

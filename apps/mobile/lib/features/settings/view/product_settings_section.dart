@@ -11,9 +11,14 @@ import 'package:mobile/l10n/l10n.dart';
 
 /// Settings > Apps: one row per app, each with a summary of current values.
 class ProductSettingsSection extends StatefulWidget {
-  const ProductSettingsSection({this.timeTrackerRepository, super.key});
+  const ProductSettingsSection({
+    this.timeTrackerRepository,
+    this.showCaption = true,
+    super.key,
+  });
 
   final ITimeTrackerRepository? timeTrackerRepository;
+  final bool showCaption;
 
   @override
   State<ProductSettingsSection> createState() => _ProductSettingsSectionState();
@@ -56,7 +61,7 @@ class _ProductSettingsSectionState extends State<ProductSettingsSection> {
         .toList();
     if (entries.isEmpty) return const SizedBox.shrink();
     return SettingsCompactSection(
-      title: context.l10n.settingsAppsGroup,
+      title: widget.showCaption ? context.l10n.settingsAppsGroup : '',
       children: [
         for (final entry in entries)
           SettingsTile(

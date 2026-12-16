@@ -106,16 +106,16 @@ class SettingsProfileRow extends StatelessWidget {
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: tokens.typography.base.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: tokens.typography.ui,
                       ),
                       if (email != null && email.isNotEmpty)
                         Text(
                           email,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: tokens.typography.small.copyWith(color: muted),
+                          style: tokens.typography.bodySm.copyWith(
+                            color: muted,
+                          ),
                         ),
                     ],
                   ),

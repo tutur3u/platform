@@ -17,6 +17,22 @@ import 'package:mobile/widgets/app_dialog_scaffold.dart';
 import 'package:mobile/widgets/nova_loading_indicator.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' as shad;
 
+/// Settings routes that draw their own `SettingsSectionHeader` on desktop
+/// rail layouts, where a separate top-bar title would duplicate the heading.
+const Set<String> _desktopInlineHeaderSettingsRoutes = {
+  Routes.settings,
+  Routes.settingsPreferences,
+  Routes.settingsNotifications,
+  Routes.settingsPrivacy,
+  Routes.settingsAppearance,
+  Routes.settingsApps,
+  Routes.settingsWorkspace,
+  Routes.settingsExperiments,
+  Routes.settingsInfrastructure,
+  Routes.settingsAbout,
+  Routes.settingsSession,
+};
+
 class ShellTopBarTitle extends StatelessWidget {
   const ShellTopBarTitle({
     required this.matchedLocation,
@@ -42,14 +58,22 @@ class ShellTopBarTitle extends StatelessWidget {
       );
     }
     final config = ShellChromeConfig.forLocation(context, matchedLocation);
+    final normalizedLocation = Routes.normalizeLocation(matchedLocation);
+    final hasInlineSettingsHeader =
+        brandInSidebar &&
+        _desktopInlineHeaderSettingsRoutes.contains(normalizedLocation);
+    final defaultTitle = config.title;
     final resolvedFallback = Routes.isSettingsHubLocation(matchedLocation)
         ? null
         : fallbackTitle;
     final titleOverrideCubit = lookupShellTitleOverrideCubit(context);
 
     if (titleOverrideCubit == null) {
+      if (hasInlineSettingsHeader) {
+        return const SizedBox.shrink();
+      }
       return _ShellTopBarTitleContent(
-        title: resolvedFallback ?? config.title,
+        title: resolvedFallback ?? defaultTitle,
         showLeadingBrand: true,
         brandInSidebar: brandInSidebar,
       );
@@ -65,10 +89,11 @@ class ShellTopBarTitle extends StatelessWidget {
           previous.canEditTitleForLocation(matchedLocation) !=
               current.canEditTitleForLocation(matchedLocation),
       builder: (context, state) {
-        final title =
-            state.resolveForLocation(matchedLocation) ??
-            resolvedFallback ??
-            config.title;
+        final overrideTitle = state.resolveForLocation(matchedLocation);
+        if (hasInlineSettingsHeader && overrideTitle == null) {
+          return const SizedBox.shrink();
+        }
+        final title = overrideTitle ?? resolvedFallback ?? defaultTitle;
         return _ShellTopBarTitleContent(
           title: title,
           showLeadingBrand: state.showLeadingBrandForLocation(matchedLocation),

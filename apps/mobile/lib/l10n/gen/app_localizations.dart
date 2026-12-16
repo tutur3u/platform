@@ -42318,6 +42318,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Build spreadsheets with formulas and multiple sheets.'**
   String get appsHubSheetsDescription;
+
+  /// No description provided for @settingsAboutSupportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Feedback, release notes, licenses, and version'**
+  String get settingsAboutSupportDescription;
+
+  /// No description provided for @settingsAboutSupportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About & Support'**
+  String get settingsAboutSupportTitle;
+
+  /// No description provided for @settingsAccountsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage multiple accounts and switch between them'**
+  String get settingsAccountsDescription;
+
+  /// No description provided for @settingsAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Accounts'**
+  String get settingsAccountsTitle;
+
+  /// No description provided for @settingsAppearanceThemeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize the look and feel of your interface'**
+  String get settingsAppearanceThemeDescription;
+
+  /// No description provided for @settingsAppearanceThemeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance & Theme'**
+  String get settingsAppearanceThemeTitle;
+
+  /// No description provided for @settingsAppsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Default app, calendar, finance, and mail settings'**
+  String get settingsAppsDescription;
+
+  /// No description provided for @settingsCurrentWorkspaceGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Current workspace'**
+  String get settingsCurrentWorkspaceGroupTitle;
+
+  /// No description provided for @settingsExperimentsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Try upcoming features and prototypes before general release'**
+  String get settingsExperimentsDescription;
+
+  /// No description provided for @settingsExperimentsEmptyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'No experiments are available in this build yet.'**
+  String get settingsExperimentsEmptyDescription;
+
+  /// No description provided for @settingsExperimentsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No experiments yet'**
+  String get settingsExperimentsEmptyTitle;
+
+  /// No description provided for @settingsExperimentsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Experiments'**
+  String get settingsExperimentsTitle;
+
+  /// No description provided for @settingsGeneralPreferencesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Language, time zones, interaction, and app behavior'**
+  String get settingsGeneralPreferencesDescription;
+
+  /// No description provided for @settingsInfrastructureDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin accounts and mobile version policies'**
+  String get settingsInfrastructureDescription;
+
+  /// No description provided for @settingsInfrastructureTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Infrastructure'**
+  String get settingsInfrastructureTitle;
+
+  /// No description provided for @settingsMiraDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize how Mira communicates and behaves'**
+  String get settingsMiraDescription;
+
+  /// No description provided for @settingsMiraGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mira AI'**
+  String get settingsMiraGroupTitle;
+
+  /// No description provided for @settingsNotificationsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your notification preferences'**
+  String get settingsNotificationsDescription;
+
+  /// No description provided for @settingsNotificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get settingsNotificationsTitle;
+
+  /// No description provided for @settingsPrivacyOfflineDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode, saved data, telemetry, and safety'**
+  String get settingsPrivacyOfflineDescription;
+
+  /// No description provided for @settingsPrivacyOfflineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & Offline'**
+  String get settingsPrivacyOfflineTitle;
+
+  /// No description provided for @settingsProfileSectionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your profile information'**
+  String get settingsProfileSectionDescription;
+
+  /// No description provided for @settingsSecurityDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your security settings and linked accounts'**
+  String get settingsSecurityDescription;
+
+  /// No description provided for @settingsSecurityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get settingsSecurityTitle;
+
+  /// No description provided for @settingsSessionsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your active sessions and devices'**
+  String get settingsSessionsDescription;
+
+  /// No description provided for @settingsSessionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions & Devices'**
+  String get settingsSessionsTitle;
+
+  /// No description provided for @settingsSystemGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get settingsSystemGroupTitle;
+
+  /// No description provided for @settingsUserGroupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get settingsUserGroupTitle;
+
+  /// No description provided for @settingsWorkspaceGeneralDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage basic workspace information and settings'**
+  String get settingsWorkspaceGeneralDescription;
+
+  /// No description provided for @settingsWorkspaceGeneralTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get settingsWorkspaceGeneralTitle;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
