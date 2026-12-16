@@ -65,11 +65,14 @@ for (const locale of ['en', 'vi'] as const) {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/?scene=polish&locale=${locale}&theme=dark&ui=sorbet`, {
-      waitUntil: 'networkidle',
-    });
+    await page.goto(`/?scene=polish&locale=${locale}&theme=dark&ui=sorbet`);
 
     // 1. Q&A composer
+    await expect(
+      page
+        .getByTestId('polish-qa-container')
+        .getByPlaceholder(m.live_activities.qa.composer_placeholder)
+    ).toBeVisible();
     await assertPlaceholdersInScope(
       page,
       '[data-testid="polish-qa-container"]',
@@ -144,9 +147,7 @@ for (const locale of ['en', 'vi'] as const) {
 
 test('timer chip ticks without per-second aria-live spam', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet');
 
   const chip = page.locator('[data-slot="class-timer-chip"]').first();
   await expect(chip).toBeVisible();
@@ -159,9 +160,7 @@ test('timer chip ticks without per-second aria-live spam', async ({ page }) => {
   expect(ancestorLive).toBeNull();
 
   const initialText = await chip.textContent();
-  await page.waitForTimeout(1250);
-  const nextText = await chip.textContent();
-  expect(nextText).not.toBe(initialText);
+  await expect(chip).not.toHaveText(initialText ?? '');
 
   // The sibling polite status stays silent across routine second ticks.
   const statusText = await page
@@ -175,9 +174,7 @@ test('pressing Escape while a dialog is open inside focus view does not exit foc
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet');
 
   const tile = page.getByTestId(
     'participant-00000000-0000-4000-8000-000000000001-screen'

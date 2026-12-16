@@ -220,7 +220,9 @@ test.describe('User group session calendar', () => {
         cellBox!.y + cellBox!.height / 2,
         { steps: 8 }
       );
-      await page.waitForTimeout(100);
+      // The card writes a translate3d offset onto its inline style once the
+      // drag passes its movement threshold and lands on a new slot.
+      await expect(recurringCard).toHaveAttribute('style', /translate3d\(/);
       await page.mouse.up();
       await expect(page.getByRole('dialog')).toContainText(
         'Apply recurring change'

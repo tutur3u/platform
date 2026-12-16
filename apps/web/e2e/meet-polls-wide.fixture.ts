@@ -9,12 +9,11 @@ const OPEN_POLL =
   'article[aria-label="Why does a plant cell not burst in pure water?"]';
 
 async function open(page: Page, view = 'wide', theme = 'light') {
-  await page.goto(`/?scene=polls&view=${view}&layout=stage&theme=${theme}`, {
-    waitUntil: 'networkidle',
-  });
+  await page.goto(`/?scene=polls&view=${view}&layout=stage&theme=${theme}`);
   await expect(page.getByTestId('polls-scene')).toBeVisible({
     timeout: 15_000,
   });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
 async function box(page: Page, selector: string) {

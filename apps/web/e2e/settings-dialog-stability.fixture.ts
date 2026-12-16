@@ -67,6 +67,9 @@ async function startFrameProbe(page: Page) {
     sample();
     const timer = window.setInterval(sample, 100);
     (
+      window as unknown as { __settingsFrameSamples: () => number }
+    ).__settingsFrameSamples = () => samples.length;
+    (
       window as unknown as { __settingsFrame: () => FrameReport }
     ).__settingsFrame = () => {
       window.clearInterval(timer);
@@ -90,6 +93,22 @@ async function stopFrameProbe(page: Page) {
       window as unknown as { __settingsFrame: () => FrameReport }
     ).__settingsFrame()
   );
+}
+
+/**
+ * Waits until the probe has sampled the frame `count` more times, so each
+ * section stays under observation long enough to catch a late remount or a
+ * replayed fade-in.
+ */
+async function observeFrames(page: Page, count = 3) {
+  const sampleCount = () =>
+    page.evaluate(() =>
+      (
+        window as unknown as { __settingsFrameSamples: () => number }
+      ).__settingsFrameSamples()
+    );
+  const target = (await sampleCount()) + count;
+  await expect.poll(sampleCount).toBeGreaterThanOrEqual(target);
 }
 
 /** Waits until the dialog's open animation has finished. */
@@ -151,7 +170,7 @@ test('Meet account settings: the shared satellite host keeps its backdrop while 
     await dialog.getByRole('button', { exact: true, name: label }).click();
     await expect(panel).toBeVisible();
     await expect(page).toHaveURL(/settingsTab=/);
-    await page.waitForTimeout(300);
+    await observeFrames(page);
   }
 
   expectStableFrame(await stopFrameProbe(page));
@@ -161,9 +180,7 @@ test('Meet Activities: the in-call settings shell keeps its backdrop while movin
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=polish&locale=en&theme=dark&ui=sorbet');
   await page
     .getByRole('button', { name: new RegExp(`^${call.activities.button}`) })
     .click();
@@ -188,7 +205,7 @@ test('Meet Activities: the in-call settings shell keeps its backdrop while movin
       .getByRole('button', { exact: true, name: label })
       .click();
     await expect(panel.first()).toBeVisible();
-    await page.waitForTimeout(300);
+    await observeFrames(page);
   }
 
   expectStableFrame(await stopFrameProbe(page));

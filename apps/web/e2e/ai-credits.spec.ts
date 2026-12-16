@@ -668,16 +668,16 @@ test.describe('Error Handling', () => {
   test('Tasks page loads successfully with credit system active', async ({
     page,
   }) => {
-    await page.goto('/en/personal/tasks', { waitUntil: 'commit' });
-    await page
-      .waitForSelector('text=AI Credits', { timeout: 30000 })
-      .catch(() => {});
-
-    // Page should not show any uncaught errors
+    // Page should not show any uncaught errors at any point while it loads.
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
-    // Wait a moment for any async errors
+    await page.goto('/en/personal/tasks', { waitUntil: 'load' });
+    await page
+      .waitForSelector('text=AI Credits', { timeout: 30000 })
+      .catch(() => {});
+    // Observation window: errors thrown by queries that settle shortly after
+    // the panel renders must still be recorded.
     await page.waitForTimeout(1000);
 
     // Filter out expected errors (like network failures in test env)

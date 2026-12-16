@@ -39,15 +39,15 @@ test('host drafts flashcards and icebreaker with Mira in English with placeholde
     });
   });
 
-  await page.goto('/?scene=mira-draft&locale=en&role=host', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=mira-draft&locale=en&role=host');
+
+  // Flashcards Mira draft journey
+  const flashcards = page.getByTestId('mira-flashcards-host');
+  await expect(flashcards).toBeVisible();
 
   // Never mix Vietnamese copy in English locale
   await expect(page.getByText('Soạn cùng Mira')).toHaveCount(0);
 
-  // Flashcards Mira draft journey
-  const flashcards = page.getByTestId('mira-flashcards-host');
   await flashcards.getByRole('button', { name: 'Draft with Mira' }).click();
 
   const dialog = page.getByRole('dialog');
@@ -114,14 +114,14 @@ test('host drafts flashcards in Vietnamese with localized placeholders and zero 
     });
   });
 
-  await page.goto('/?scene=mira-draft&locale=vi&role=host', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=mira-draft&locale=vi&role=host');
+
+  const flashcards = page.getByTestId('mira-flashcards-host');
+  await expect(flashcards).toBeVisible();
 
   // Never mix English copy in Vietnamese locale
   await expect(page.getByText('Draft with Mira')).toHaveCount(0);
 
-  const flashcards = page.getByTestId('mira-flashcards-host');
   await flashcards.getByRole('button', { name: 'Soạn cùng Mira' }).click();
 
   const dialog = page.getByRole('dialog');
@@ -147,9 +147,9 @@ test('host drafts flashcards in Vietnamese with localized placeholders and zero 
 
 test('guests never see the Draft with Mira trigger', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=mira-draft&locale=en&role=guest', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=mira-draft&locale=en&role=guest');
+  // The scene mounts both panels in one render once its room is ready.
+  await expect(page.getByTestId('mira-flashcards-host')).toBeVisible();
 
   await expect(
     page.getByRole('button', { name: 'Draft with Mira' })

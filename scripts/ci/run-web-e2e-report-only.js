@@ -348,7 +348,7 @@ async function main() {
       // The nightly step continues on error; the annotation keeps an
       // expired quarantine visible on the run summary.
       console.log(
-        '::error title=E2E quarantine hygiene::Expired or unregistered @quarantine entries; see scripts/e2e/quarantine.json.'
+        '::error title=E2E hygiene::Quarantine registry or sync baseline check failed; see scripts/e2e/quarantine.json and scripts/e2e/sync-baseline.json.'
       );
     }
     console.error(

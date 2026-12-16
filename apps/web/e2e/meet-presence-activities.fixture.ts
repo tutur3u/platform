@@ -30,9 +30,7 @@ test('desktop EN: presence-only room highlights live activities with presence ba
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=presence&locale=en&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=presence&locale=en&theme=dark&ui=sorbet');
 
   const liveSection = page.getByTestId('presence-live-activities');
   await expect(liveSection).toBeVisible();
@@ -92,9 +90,7 @@ test('mobile EN (390x844): presence-only live activity cards fit cleanly and ope
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/?scene=presence&locale=en&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=presence&locale=en&theme=dark&ui=sorbet');
 
   const liveSection = page.getByTestId('presence-live-activities');
   await expect(liveSection).toBeVisible();
@@ -125,9 +121,7 @@ test('desktop and mobile VI: presence-only live activities render Vietnamese onl
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto('/?scene=presence&locale=vi&theme=dark&ui=sorbet', {
-      waitUntil: 'networkidle',
-    });
+    await page.goto('/?scene=presence&locale=vi&theme=dark&ui=sorbet');
 
     const liveSection = page.getByTestId('presence-live-activities');
     await expect(liveSection).toBeVisible();
@@ -156,8 +150,7 @@ test('restricted participant respects tool permissions and can still join shortc
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(
-    '/?scene=presence&locale=en&canBrowse=0&theme=dark&ui=sorbet',
-    { waitUntil: 'networkidle' }
+    '/?scene=presence&locale=en&canBrowse=0&theme=dark&ui=sorbet'
   );
 
   const liveSection = page.getByTestId('presence-live-activities');
@@ -193,15 +186,13 @@ test('empty presence scene falls back to roster shortcuts without More activitie
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=presence&locale=en&empty=1&theme=dark&ui=sorbet', {
-    waitUntil: 'networkidle',
-  });
-
-  await expect(page.getByTestId('presence-live-activities')).toHaveCount(0);
-  await expect(page.getByText('More activities')).toHaveCount(0);
+  await page.goto('/?scene=presence&locale=en&empty=1&theme=dark&ui=sorbet');
 
   const secondary = page.getByTestId('presence-secondary-activities');
   await expect(secondary).toBeVisible();
+
+  await expect(page.getByTestId('presence-live-activities')).toHaveCount(0);
+  await expect(page.getByText('More activities')).toHaveCount(0);
   await expect(
     secondary.getByRole('button', { name: 'Co-programming' })
   ).toBeVisible();

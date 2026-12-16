@@ -8,9 +8,7 @@ test('opens Private Apps panel, switches all 5 tabs, filters Chat and Drive, and
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=private-apps&locale=en&theme=dark', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=private-apps&locale=en&theme=dark');
 
   await page.getByTestId('open-private-apps').click();
 
@@ -78,9 +76,7 @@ test('renders Private Apps panel in Vietnamese with localized placeholders and n
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?scene=private-apps&locale=vi&theme=dark', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?scene=private-apps&locale=vi&theme=dark');
 
   await page.getByTestId('open-private-apps').click();
 

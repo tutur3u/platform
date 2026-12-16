@@ -64,10 +64,11 @@ test('a maximized document pane keeps the text flush-left at a reading measure',
   page,
 }) => {
   await page.setViewportSize({ width: 1732, height: 1000 });
-  await page.goto('/?theme=light&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=light&ui=sorbet');
   const scroll = page.getByTestId('doc-scroll');
   const surface = scroll.locator('.ProseMirror').first();
   await expect(surface).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Beside Q&A the pane is narrow, and the text uses the pane's width.
   const sideBySide = (await scroll.boundingBox())!;
   expect((await surface.boundingBox())!.width).toBeGreaterThan(
@@ -95,8 +96,9 @@ test('whiteboard boards become cards three to a row on a wide pane and one per r
         items.map((item) => Math.round(item.getBoundingClientRect().left))
       );
   await page.setViewportSize({ width: 1700, height: 800 });
-  await page.goto('/?scene=boards&theme=light', { waitUntil: 'networkidle' });
+  await page.goto('/?scene=boards&theme=light');
   await expect(page.getByTestId('boards-scene')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect(new Set(await lefts()).size).toBe(3);
 
   await page.setViewportSize({ width: 390, height: 844 });

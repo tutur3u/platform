@@ -365,13 +365,32 @@ export async function miraRoom(ctx: BrowserContext, meetingId: string) {
  * carries the join default; a disabled one carries nothing.
  */
 export async function miraAvailable(ctx: BrowserContext, meetingId: string) {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const mira = await miraRoom(ctx, meetingId);
-    if (mira.available) return true;
-    if (!('joinDefault' in mira) || Date.now() > deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
+  let state = 'pending' as 'available' | 'disabled' | 'pending';
+  // A failed read (non-200) ends the poll and fails the test; only a read
+  // that stays on the join default past the window counts as unavailable.
+  let readFailure: unknown = null;
+  await expect
+    .poll(
+      async () => {
+        try {
+          const mira = await miraRoom(ctx, meetingId);
+          state = mira.available
+            ? 'available'
+            : 'joinDefault' in mira
+              ? 'pending'
+              : 'disabled';
+          return state;
+        } catch (error) {
+          readFailure = error;
+          return 'failed';
+        }
+      },
+      { intervals: [1_000], timeout: 15_000 }
+    )
+    .not.toBe('pending')
+    .catch(() => undefined);
+  if (readFailure) throw readFailure;
+  return state === 'available';
 }
 
 /** Host: header chip "Turn on Mira" → 18+ confirmation → accept. */

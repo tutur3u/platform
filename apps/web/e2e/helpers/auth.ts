@@ -10,6 +10,7 @@ import { resetDbRateLimits, setWebOtpEnabled } from './rate-limits';
 /** Mailpit API base URL for retrieving OTP codes in local dev/E2E. */
 const MAILPIT_API_URL = 'http://localhost:8004/api/v1';
 const DEV_SESSION_URL = '/api/auth/dev-session';
+const SUPABASE_AUTH_COOKIE = /^sb-.+-auth-token(?:\.\d+)?$/;
 
 let previousOtpState: boolean | null = null;
 
@@ -22,13 +23,13 @@ export async function fetchOtpCodeFromMailpit(
   options: { timeout?: number; pollInterval?: number } = {}
 ): Promise<string | null> {
   const { timeout = 15_000, pollInterval = 1_000 } = options;
-  const deadline = Date.now() + timeout;
   const seenIds = new Set<string>();
+  let code: string | null = null;
 
-  while (Date.now() < deadline) {
+  const readNewestUnseenCode = async (): Promise<string | null> => {
     try {
       const response = await fetch(`${MAILPIT_API_URL}/messages`);
-      if (!response.ok) continue;
+      if (!response.ok) return null;
 
       const data = (await response.json()) as {
         messages: Array<{
@@ -61,18 +62,31 @@ export async function fetchOtpCodeFromMailpit(
         };
         const text = `${msgData.Text || ''}\n${msgData.HTML || ''}`;
         const codeMatch = text.match(/\b(\d{6})\b/);
-        if (codeMatch) {
+        if (codeMatch?.[1]) {
           return codeMatch[1];
         }
       }
     } catch {
       // Mailpit not available or parse error — keep polling
     }
+    return null;
+  };
 
-    await new Promise((resolve) => setTimeout(resolve, pollInterval));
+  try {
+    await expect
+      .poll(
+        async () => {
+          code = await readNewestUnseenCode();
+          return code;
+        },
+        { intervals: [pollInterval], timeout }
+      )
+      .not.toBeNull();
+  } catch {
+    return null;
   }
 
-  return null;
+  return code;
 }
 
 export async function clearMailpitMessages(): Promise<void> {
@@ -210,7 +224,17 @@ async function verifyAuthenticatedSession(page: Page): Promise<void> {
     { timeout: 60_000, waitUntil: 'domcontentloaded' }
   );
 
-  await page.waitForTimeout(1_000);
+  // The storage state saved by setup must carry the Supabase session cookie
+  // (possibly chunked as `.0`, `.1`, ...) that the redirects above set.
+  await expect
+    .poll(
+      async () =>
+        (await page.context().cookies()).some((cookie) =>
+          SUPABASE_AUTH_COOKIE.test(cookie.name)
+        ),
+      { timeout: 15_000 }
+    )
+    .toBe(true);
 }
 
 /**
@@ -248,29 +272,31 @@ export async function openPasswordStage(
 
     // The login shell can become visible before React hydrates. Filling during
     // that window succeeds at the DOM level, then hydration resets the
-    // controlled input to an empty value. Retry the user action until both the
-    // value and submit state remain stable across a hydration turn.
+    // controlled input to an empty value. The form's fieldset stays disabled
+    // until hydration, so fill only once the input is enabled, and retry the
+    // user action until the value and submit state hold.
     await expect(async () => {
+      await expect(emailInput).toBeEnabled();
       await emailInput.fill(email);
       await expect(emailInput).toHaveValue(email);
       await expect(continueButton).toBeEnabled();
-      await page.waitForTimeout(250);
-      await expect(emailInput).toHaveValue(email);
     }).toPass({ timeout: 60_000 });
     await continueButton.click();
 
-    // Wait for the form transition to complete.
-    await page.waitForTimeout(1_000);
+    // The identify step also offers "Use password instead" when OTP is
+    // enabled, so wait for it to leave before choosing the next stage.
+    await expect(continueButton).toBeHidden({ timeout: 30_000 });
 
     // If OTP is enabled, the form transitions to an OTP entry stage.
     // Click "Use password instead" to fall back to password authentication.
     const usePasswordInstead = page.getByRole('button', {
       name: /use password instead/i,
     });
+    await expect(passwordInput.or(usePasswordInstead).first()).toBeVisible({
+      timeout: 30_000,
+    });
 
-    if (
-      await usePasswordInstead.isVisible({ timeout: 5_000 }).catch(() => false)
-    ) {
+    if (await usePasswordInstead.isVisible()) {
       await usePasswordInstead.click();
     }
   }

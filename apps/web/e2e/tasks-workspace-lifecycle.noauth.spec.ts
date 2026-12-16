@@ -41,15 +41,15 @@ type TaskListRow = {
 
 async function submitEmailOtp(page: Page, email: string): Promise<void> {
   let submittedEmail: string | undefined;
-  await page
-    .waitForLoadState('networkidle', { timeout: 30_000 })
-    .catch(() => undefined);
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const emailInput = page
       .getByPlaceholder('Enter your email or username')
       .first();
     await expect(emailInput).toBeVisible({ timeout: 120_000 });
+    // The login fieldset stays disabled until React hydrates, and hydration
+    // resets any value typed before then.
+    await expect(emailInput).toBeEnabled({ timeout: 30_000 });
     await emailInput.clear();
     await emailInput.fill(email);
     await expect(emailInput).toHaveValue(email);

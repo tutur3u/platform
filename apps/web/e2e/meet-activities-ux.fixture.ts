@@ -30,7 +30,7 @@ test('multiplayer caret labels near the top flip below and clear the sticky tool
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=dark&ui=sorbet');
 
   const topLabel = page.locator(
     '.collaboration-carets__label[data-user-id="u-player-2"]'
@@ -39,6 +39,8 @@ test('multiplayer caret labels near the top flip below and clear the sticky tool
     '.collaboration-carets__label[data-user-id="u-player-3"]'
   );
   await expect(topLabel).toBeVisible();
+  // Measure only after web fonts for the rendered labels have loaded.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(topLabel).toHaveAttribute('data-placement', 'bottom');
   await expect(lowerLabel).toHaveAttribute('data-placement', 'top');
 
@@ -79,7 +81,7 @@ test('dark-mode focused pane marks focus with the primary token border and a sof
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=dark&ui=sorbet');
 
   const qaPane = page.locator(QA_PANE);
   await expect(qaPane).toHaveAttribute('data-focused', 'true');
@@ -101,12 +103,15 @@ test('every activity pane shows one consistent set of window controls', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=dark&ui=sorbet');
 
   // Each pane shows exactly one full screen control: the pane-level one for the
   // document, and Q&A's own header action (the pane-level one is suppressed).
   const fullscreenCount = { [DOC_PANE]: 1, [QA_PANE]: 1 } as const;
   for (const pane of [DOC_PANE, QA_PANE]) {
+    await expect(
+      page.locator(`${pane} > header button[aria-label^="Close "]`)
+    ).toHaveCount(1);
     const names = await page
       .locator(`${pane} > header button`)
       .evaluateAll((buttons) =>
@@ -131,7 +136,7 @@ test('closing an activity opens a menu; members see only "Close for me" and no n
   page.on('dialog', () => {
     nativeDialog = true;
   });
-  await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=dark&ui=sorbet');
 
   const qaPane = page.locator(QA_PANE);
   await qaPane.getByRole('button', { name: 'Close Q&A' }).click();
@@ -152,9 +157,7 @@ test('hosts see "Close for everyone" in the same menu and it closes the activity
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?theme=dark&ui=sorbet&role=host', {
-    waitUntil: 'networkidle',
-  });
+  await page.goto('/?theme=dark&ui=sorbet&role=host');
 
   const qaPane = page.locator(QA_PANE);
   await qaPane.getByRole('button', { name: 'Close Q&A' }).click();
@@ -180,7 +183,7 @@ test('presence shows in every activity header, on the Activities dock, and on pa
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
+  await page.goto('/?theme=dark&ui=sorbet');
 
   // One presence row per activity header, using the same component.
   await expect(

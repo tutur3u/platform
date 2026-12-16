@@ -213,14 +213,20 @@ test.describe('Authentication (unauthenticated)', () => {
       const submitButton = page.getByRole('button', { name: /sign in/i });
       await submitButton.click();
 
+      // Settle on whichever comes first: leaving the login page or a
+      // failure message on it.
       await Promise.race([
         page
           .waitForURL((url) => !url.pathname.includes('/login'), {
-            timeout: 60_000,
+            timeout: 15_000,
             waitUntil: 'domcontentloaded',
           })
           .catch(() => {}),
-        page.waitForTimeout(15_000),
+        page
+          .getByText(/Invalid credentials|Internal Server Error/)
+          .first()
+          .waitFor({ timeout: 15_000 })
+          .catch(() => {}),
       ]);
 
       const bodyText = await page.locator('body').textContent();

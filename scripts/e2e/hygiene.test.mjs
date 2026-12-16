@@ -153,6 +153,21 @@ test('sync patterns count fixed waits and networkidle', () => {
   );
 });
 
+test('test timeout setters are budgets, not timers', () => {
+  assert.deepEqual(
+    countSyncPatterns(`
+      test.setTimeout(120_000);
+      test.setTimeout(smoke ? 240_000 : 600_000);
+      testInfo.setTimeout(testInfo.timeout + 30_000);
+      info.setTimeout(60_000);
+      window.setTimeout(done, 10);
+      await new Promise((r) => info.setTimeout(r, 500));
+      await new Promise((r) => test.setTimeout(r, 500));
+    `),
+    { timer: 3 }
+  );
+});
+
 test('a new fixed wait above the baseline fails', () => {
   const sources = new Map([[FILE, 'await page.waitForTimeout(1);']]);
   assert.match(

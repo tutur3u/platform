@@ -14,20 +14,8 @@
   "apps/web/e2e/ai-credits.spec.ts": {
     "waitForTimeout": 1
   },
-  "apps/web/e2e/auth.noauth.spec.ts": {
-    "waitForTimeout": 1
-  },
   "apps/web/e2e/docs-concurrent-edit.noauth.spec.ts": {
     "waitForTimeout": 2
-  },
-  "apps/web/e2e/docs-editor-shell-layout.fixture.ts": {
-    "waitForTimeout": 2
-  },
-  "apps/web/e2e/finance-invoice-currency-defaults.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/finance-subscription-advance-month.noauth.spec.ts": {
-    "timer": 1
   },
   "apps/web/e2e/fixtures/employee-web-session-config.test.ts": {
     "timer": 1
@@ -41,30 +29,14 @@
   "apps/web/e2e/fixtures/employee-web-session-support.ts": {
     "timer": 3
   },
-  "apps/web/e2e/helpers/auth.ts": {
-    "timer": 1,
-    "waitForTimeout": 3
-  },
   "apps/web/e2e/helpers/lettin-context-cleanup.ts": {
     "timer": 1
   },
   "apps/web/e2e/helpers/rate-limits.ts": {
     "timer": 1
   },
-  "apps/web/e2e/lettin-wiki.noauth.spec.ts": {
-    "timer": 6
-  },
   "apps/web/e2e/meet-activities-live-room.fixture.ts": {
     "waitForTimeout": 3
-  },
-  "apps/web/e2e/meet-activities-mira-draft.fixture.ts": {
-    "networkidle": 3
-  },
-  "apps/web/e2e/meet-activities-ux.fixture.ts": {
-    "networkidle": 6
-  },
-  "apps/web/e2e/meet-activities-wide.fixture.ts": {
-    "networkidle": 2
   },
   "apps/web/e2e/meet-instant-lobby.fixture.ts": {
     "waitForTimeout": 1
@@ -72,88 +44,15 @@
   "apps/web/e2e/meet-live-room-harness.ts": {
     "timer": 1
   },
-  "apps/web/e2e/meet-polls-wide.fixture.ts": {
-    "networkidle": 1
-  },
-  "apps/web/e2e/meet-presence-activities.fixture.ts": {
-    "networkidle": 5
-  },
-  "apps/web/e2e/meet-private-apps.fixture.ts": {
-    "networkidle": 2
-  },
-  "apps/web/e2e/meet-ux-polish.fixture.ts": {
-    "networkidle": 3,
-    "waitForTimeout": 1
-  },
-  "apps/web/e2e/multi-account.noauth.spec.ts": {
-    "timer": 1,
-    "waitForTimeout": 3
-  },
   "apps/web/e2e/perf/shell-benchmark.mjs": {
     "timer": 1,
     "waitForTimeout": 5
-  },
-  "apps/web/e2e/post-email-queue-production-scale.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/referral-discount-cap-invoice-flow.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/settings-dialog-stability.fixture.ts": {
-    "networkidle": 1,
-    "waitForTimeout": 2
-  },
-  "apps/web/e2e/task-plans-personal-kanban.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/task-templates.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/tasks-workspace-lifecycle.noauth.spec.ts": {
-    "networkidle": 1,
-    "timer": 2
   },
   "apps/web/e2e/theme-switch.noauth.spec.ts": {
     "timer": 2
   },
   "apps/web/e2e/turnstile-safari.webkit.fixture.ts": {
     "waitForTimeout": 1
-  },
-  "apps/web/e2e/user-group-session-calendar.spec.ts": {
-    "waitForTimeout": 1
-  },
-  "apps/web/e2e/wiki-authoring.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/wiki-edufest-prep.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/wiki-links-search.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/wiki-permissions.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/workspace-invite-account-shapes.noauth.spec.ts": {
-    "timer": 2
-  },
-  "apps/web/e2e/workspace-invite-cross-app-access.noauth.spec.ts": {
-    "timer": 2
-  },
-  "apps/web/e2e/workspace-invite-finance-access.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/workspace-invite-mail-access.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e/workspace-invite-tasks-access.noauth.spec.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e-upskii-production/suites/learner.e2e.ts": {
-    "timer": 1
-  },
-  "apps/web/e2e-upskii-production/suites/meet-flow-helpers.ts": {
-    "timer": 1
   },
   "apps/web/e2e-upskii-production/suites/meet-flow.e2e.ts": {
     "waitForTimeout": 1

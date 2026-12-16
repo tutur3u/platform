@@ -57,42 +57,39 @@ function getExpectedBrowserAuthCookieNames() {
 
 async function expectBrowserReadableAuthCookie(page: Page) {
   const expectedCookieNames = getExpectedBrowserAuthCookieNames();
-  const deadline = Date.now() + 15_000;
   let lastAuthCookieNames: string[] = [];
 
-  while (Date.now() < deadline) {
-    const cookies = await page.context().cookies();
-    const matchingCookieNames = cookies
-      .filter((cookie) =>
-        expectedCookieNames.some(
-          (expectedCookieName) =>
-            cookie.httpOnly !== true &&
-            (cookie.name === expectedCookieName ||
-              cookie.name.startsWith(`${expectedCookieName}.`))
-        )
+  try {
+    await expect
+      .poll(
+        async () => {
+          const cookies = await page.context().cookies();
+          lastAuthCookieNames = cookies
+            .filter((cookie) => cookie.name.startsWith('sb-'))
+            .map(
+              (cookie) =>
+                `${cookie.name}${cookie.httpOnly ? ' (httpOnly)' : ''} @ ${cookie.domain}${cookie.path}`
+            )
+            .sort();
+          return cookies.some((cookie) =>
+            expectedCookieNames.some(
+              (expectedCookieName) =>
+                cookie.httpOnly !== true &&
+                (cookie.name === expectedCookieName ||
+                  cookie.name.startsWith(`${expectedCookieName}.`))
+            )
+          );
+        },
+        { timeout: 15_000 }
       )
-      .map((cookie) => cookie.name)
-      .sort();
-
-    if (matchingCookieNames.length > 0) {
-      return;
-    }
-
-    lastAuthCookieNames = cookies
-      .filter((cookie) => cookie.name.startsWith('sb-'))
-      .map(
-        (cookie) =>
-          `${cookie.name}${cookie.httpOnly ? ' (httpOnly)' : ''} @ ${cookie.domain}${cookie.path}`
-      )
-      .sort();
-    await page.waitForTimeout(250);
+      .toBe(true);
+  } catch {
+    throw new Error(
+      `Expected browser-readable Supabase auth cookie for ${expectedCookieNames.join(', ')}; saw ${
+        lastAuthCookieNames.join(', ') || 'no sb-* cookies'
+      }`
+    );
   }
-
-  throw new Error(
-    `Expected browser-readable Supabase auth cookie for ${expectedCookieNames.join(', ')}; saw ${
-      lastAuthCookieNames.join(', ') || 'no sb-* cookies'
-    }`
-  );
 }
 
 async function waitForLoginSurfaceOrInvalidReturnUrl(page: Page) {
@@ -100,21 +97,18 @@ async function waitForLoginSurfaceOrInvalidReturnUrl(page: Page) {
   const clearReturnUrlButton = page.getByRole('button', {
     name: /clear return url/i,
   });
-  const deadline = Date.now() + 30_000;
 
-  while (Date.now() < deadline) {
-    if (await emailInput.isVisible().catch(() => false)) {
-      return 'login' as const;
-    }
-
-    if (await clearReturnUrlButton.isVisible().catch(() => false)) {
-      return 'invalid-return-url' as const;
-    }
-
-    await page.waitForTimeout(100);
+  try {
+    await expect(emailInput.or(clearReturnUrlButton).first()).toBeVisible({
+      timeout: 30_000,
+    });
+  } catch {
+    throw new Error('Timed out waiting for login form or invalid return URL');
   }
 
-  throw new Error('Timed out waiting for login form or invalid return URL');
+  return (await emailInput.isVisible())
+    ? ('login' as const)
+    : ('invalid-return-url' as const);
 }
 
 async function clearInvalidReturnUrlIfShown(page: Page) {
@@ -123,20 +117,19 @@ async function clearInvalidReturnUrlIfShown(page: Page) {
     name: /clear return url/i,
   });
 
+  // A returnUrl the app rejects shows its warning after the login form
+  // renders, so give that warning a bounded chance to appear.
   if (
     surface === 'login' &&
-    new URL(page.url()).searchParams.has('returnUrl')
+    new URL(page.url()).searchParams.has('returnUrl') &&
+    (await clearReturnUrlButton
+      .waitFor({ state: 'visible', timeout: 5000 })
+      .then(
+        () => true,
+        () => false
+      ))
   ) {
-    const deadline = Date.now() + 5000;
-
-    while (Date.now() < deadline) {
-      if (await clearReturnUrlButton.isVisible().catch(() => false)) {
-        surface = 'invalid-return-url';
-        break;
-      }
-
-      await page.waitForTimeout(100);
-    }
+    surface = 'invalid-return-url';
   }
 
   if (surface === 'invalid-return-url') {

@@ -46,6 +46,12 @@ export const SYNC_PATTERNS = {
   waitForTimeout: /\bwaitForTimeout\s*\(/g,
 };
 
+// Playwright's single-argument time limit setters (`test.setTimeout(ms)`,
+// `testInfo.setTimeout(ms)`, `info.setTimeout(ms)`) set a budget, not a
+// sleep. A call with a second argument is a timer and still counts.
+const TIME_LIMIT_SETTER =
+  /\b(?:test|testInfo|info)\.setTimeout\s*\(\s*[\w.+\-*?: ]+\s*\)/g;
+
 export function listE2EFiles(repoRoot) {
   const appsDir = path.join(repoRoot, 'apps');
   const files = [];
@@ -161,8 +167,12 @@ export function checkQuarantine({
 export function countSyncPatterns(source) {
   const counts = {};
   for (const [name, pattern] of Object.entries(SYNC_PATTERNS)) {
-    const matches = source.match(new RegExp(pattern.source, pattern.flags));
-    if (matches?.length) counts[name] = matches.length;
+    let count = (source.match(new RegExp(pattern.source, pattern.flags)) ?? [])
+      .length;
+    if (name === 'timer') {
+      count -= (source.match(TIME_LIMIT_SETTER) ?? []).length;
+    }
+    if (count > 0) counts[name] = count;
   }
   return counts;
 }

@@ -17,8 +17,22 @@ type Box = { left: number; top: number; right: number; bottom: number };
 async function open(page: Page, query: string) {
   await page.goto(`/?${query}`);
   await expect(page.locator('.ProseMirror')).toBeVisible();
-  // The hover panel and drawer fade in; measure their settled state.
-  await page.waitForTimeout(400);
+  // The hover panel and drawer fade in; measure once every finite animation
+  // and transition on the page has finished.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === 'running' &&
+                animation.effect?.getComputedTiming().iterations !== Infinity
+            ).length
+      )
+    )
+    .toBe(0);
 }
 
 /** The shell surfaces and the editor's chrome, as viewport boxes. */
@@ -130,7 +144,9 @@ for (const theme of THEMES) {
         before.viewport.height - 120
       );
       await page.mouse.wheel(0, 1600);
-      await page.waitForTimeout(250);
+      await expect
+        .poll(async () => (await measure(page)).body!.top)
+        .toBeLessThan(before.body!.top - 200);
       const after = await measure(page);
       expect(after.body!.top, 'document scrolled').toBeLessThan(
         before.body!.top - 200

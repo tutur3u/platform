@@ -76,10 +76,11 @@ and enforces two rules for every active `apps/*/e2e*` directory.
   or in any other text. The report-only runners exclude `@quarantine`.
 - **No sleeps as synchronisation.** `waitForTimeout`, timers (`setTimeout`,
   `node:timers/promises`) and `networkidle` waits are counted per file against
-  the shrink-only `scripts/e2e/sync-baseline.json`. New waits fail. When you
-  remove one, lower the baseline in the same commit. Wait for a visible state
-  with a web-first assertion such as `expect(locator).toBeVisible()`, or poll
-  with `expect.poll()`.
+  the shrink-only `scripts/e2e/sync-baseline.json`. Test time limits
+  (`test.setTimeout`, `testInfo.setTimeout`) are not counted. New waits fail.
+  When you remove one, lower the baseline in the same commit. Wait for a
+  visible state with a web-first assertion such as
+  `expect(locator).toBeVisible()`, or poll with `expect.poll()`.
 
 ## Deleting a test
 
