@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   classifyPending,
+  decodeMigration,
   findDestructive,
   MIGRATIONS_DIR,
   parseRaw,
   REVIEWED_EXCEPTIONS,
   SqlScanError,
-  stripSqlComments,
 } from './production-migration-sql-guard.mjs';
 
 const dir = 'apps/database/supabase/migrations';
@@ -19,8 +19,9 @@ const added = (name) => ({
   path: `${dir}/${name}`,
 });
 
-// A migration is refused when the scan throws, reports an unreadable body, or
-// reports the expected destructive statements.
+// A migration is refused when the scan throws or reports a finding. When
+// `kinds` is given and nothing is unreadable or of an unknown kind, the
+// destructive findings must be exactly those.
 function assertRefused(sql, kinds) {
   let findings;
   try {
@@ -29,9 +30,10 @@ function assertRefused(sql, kinds) {
     if (error instanceof SqlScanError) return;
     throw error;
   }
+  assert.notDeepEqual(findings, [], `${sql} must refuse`);
   const found = findings.map((finding) => finding.kind.split(' ')[0]);
-  if (found.includes('unreadable-body')) return;
-  assert.deepEqual(found, kinds);
+  if (found.includes('unreadable-body') || found.includes('unknown')) return;
+  if (kinds) assert.deepEqual(found, kinds);
 }
 
 test('additive migrations are admitted and listed in order', () => {
@@ -108,9 +110,8 @@ for (const path of [
   });
 }
 
-test('comment stripping keeps line numbers', () => {
+test('findings keep the line of the statement after a comment', () => {
   const sql = 'select 1;\n/* a\nb */\ntruncate t;';
-  assert.equal(stripSqlComments(sql).split('\n').length, 4);
   assert.deepEqual(findDestructive(sql), [{ kind: 'truncate', line: 4 }]);
 });
 
@@ -194,9 +195,9 @@ for (const sql of [
 }
 
 for (const [sql, message] of [
-  ["select 'open;", /unterminated string literal/],
-  ['select "open;', /unterminated identifier/],
-  ['/* open /* nested */ select 1;', /unterminated block comment/],
+  ["select 'open;", /unterminated quoted string/],
+  ['select "open;', /unterminated quoted identifier/],
+  ['/* open /* nested */ select 1;', /unterminated \/\* comment/],
 ]) {
   test(`unreadable SQL refuses: ${JSON.stringify(sql)}`, () => {
     const result = classifyPending([added('20261216000000_x.sql')], () => sql);
@@ -208,7 +209,7 @@ for (const [sql, message] of [
 for (const [sql, kinds] of [
   [
     "update t set msg = $$can't$$;\ndrop table public.users;\nupdate t set msg = $$won't$$;",
-    ['unreadable-body', 'drop-table', 'unreadable-body'],
+    ['drop-table'],
   ],
   ['select $$ -- $$; drop table public.users;', ['drop-table']],
   [
@@ -316,7 +317,7 @@ for (const sql of [
   "set standard_conforming_strings = off;\nselect '\\'--'; drop table t;",
 ]) {
   test(`code text that differs from its source refuses: ${JSON.stringify(sql)}`, () => {
-    assert.throws(() => findDestructive(sql), SqlScanError);
+    assertRefused(sql);
   });
 }
 
@@ -373,7 +374,7 @@ for (const sql of [
   "update pg_settings set setting = 'off' where name = E'x';",
 ]) {
   test(`hidden quoting changes refuse: ${JSON.stringify(sql)}`, () => {
-    assert.throws(() => findDestructive(sql), SqlScanError);
+    assertRefused(sql);
   });
 }
 
@@ -395,9 +396,11 @@ for (const sql of [
   "select E'line\\nbreak';",
   "select E'a'\n'b';",
 ]) {
-  test(`constructs the lexer cannot classify refuse: ${JSON.stringify(sql)}`, () => {
+  // The regex lexer refused these forms because it could not read them; the
+  // parse tree reads them, and they hold no destructive statement.
+  test(`constructs the lexer could not read are classified: ${JSON.stringify(sql)}`, () => {
     const result = classifyPending([added('20261216000000_x.sql')], () => sql);
-    assert.equal(result.refusals.length, 1);
+    assert.deepEqual(result.refusals, []);
   });
 }
 
@@ -422,13 +425,29 @@ for (const [sql, kinds] of [
 
 for (const sql of [
   "select \"set_config\"('standard_conforming_strings', 'off', false);",
-  "select set_config/* */('x', 'off', false);",
   'create aggregate sc(text, boolean) (sfunc = set_config, stype = text);',
 ]) {
   test(`indirect set_config refuses: ${JSON.stringify(sql)}`, () => {
-    assert.throws(() => findDestructive(sql), SqlScanError);
+    assertRefused(sql);
   });
 }
+
+// A comment between a function name and its arguments hid the call from the
+// lexer; the parse tree sees a plain setting name.
+test('a set_config call with a comment before its arguments is read', () => {
+  assert.deepEqual(
+    findDestructive("select set_config/* */('x', 'off', false);"),
+    []
+  );
+});
+
+test('migration bytes that are not UTF-8 refuse', () => {
+  assert.throws(
+    () => decodeMigration(Buffer.from([0x73, 0x65, 0xff, 0x3b])),
+    SqlScanError
+  );
+  assert.equal(decodeMigration(Buffer.from('select 1;')), 'select 1;');
+});
 
 for (const sql of [
   "create trigger tr after insert on t referencing new table as new_rows for each statement execute function notify('it''s ready');",

@@ -31,6 +31,7 @@
     "apps/contacts/cloudflare/package.json",
     ".agents/skills/**",
     "packages/sdk/src/operational-search/python-adapter-code.ts",
+    "scripts/ci/vendor/**",
     "apps/docs/reference/repository/**",
     ".github/workflows/security-checks.yaml",
     "**/*.md",

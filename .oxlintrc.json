@@ -64,6 +64,7 @@
     "apps/contacts/cloudflare/.void/**",
     "apps/contacts/cloudflare/package.json",
     ".agents/skills/**",
-    "packages/sdk/src/operational-search/python-adapter-code.ts"
+    "packages/sdk/src/operational-search/python-adapter-code.ts",
+    "scripts/ci/vendor/**"
   ]
 }

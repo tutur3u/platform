@@ -1,23 +1,31 @@
 #!/usr/bin/env node
 // Classifies the migration SQL pending between the last production migration
 // marker and the target. Automatic production application admits only newly
-// added, regular, timestamped migration files without destructive statements.
-// Edited, deleted or renamed migrations, symlinks, unexpected files, SQL the
-// scanner cannot read and destructive statements refuse, so they go through a
-// reviewed manual path with a verified backup.
+// added, regular, timestamped migration files whose every statement, read
+// from PostgreSQL's own parse tree, is of an admitted kind. Edited, deleted or
+// renamed migrations, symlinks, unexpected files, SQL that cannot be read as
+// written, destructive statements and statements of any other kind refuse, so
+// they go through a reviewed manual path with a verified backup.
+// Classification: production-migration-sql-classify.mjs.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
+import {
+  classifyMigrationSql,
+  SqlScanError,
+} from './production-migration-sql-classify.mjs';
+
+export { SqlScanError };
+export const findDestructive = classifyMigrationSql;
 
 export const MIGRATIONS_DIR = 'apps/database/supabase/migrations';
 const MIGRATION_FILE =
   /^apps\/database\/supabase\/migrations\/\d{14}_[a-z0-9_]+\.sql$/;
 const SHA = /^[0-9a-f]{40}$/;
 const REGULAR_FILE_MODE = '100644';
-
-// Added migrations the scanner refuses but an independent SQL review admitted,
+// Added migrations the guard refuses but an independent SQL review admitted,
 // each as one exact path and the sha256 of its exact git blob bytes. Any other
-// path, and any byte change to a listed file, is scanned as usual.
+// path, and any byte change to a listed file, is classified as usual.
 export const REVIEWED_EXCEPTIONS = Object.freeze([
   Object.freeze({
     // A DO block seeding the shared mailboxes; staging has applied it.
@@ -39,269 +47,16 @@ const isReviewedException = (path, bytes) => {
   );
 };
 
-const IDENT_CHAR = /[A-Za-z0-9_$\u0080-￿]/;
-const DOLLAR_TAG = /\$(?:[A-Za-z_\u0080-￿][A-Za-z0-9_\u0080-￿]*)?\$/y;
-const NOT_IDENT = String.raw`(?![A-Za-z0-9_$\u0080-\uffff])`;
-// PostgreSQL joins string literals separated by whitespace that holds a
-// newline (line comments allowed), keeping the first piece's escape mode.
-const STRING_CONTINUATION =
-  /[ \t\f\v]*(?:--[^\n]*)?\n(?:[ \t\n\f\v]|--[^\n]*\n)*'/y;
-// set_config must name its setting with one plain literal, so the lexer can
-// see that standard_conforming_strings keeps its default.
-const PLAIN_SETTING = /\s*\(\s*'[A-Za-z0-9_.]*'\s*,/y;
-// TRUNCATE is destructive everywhere except as a privilege (GRANT, REVOKE,
-// privilege lists) or as a trigger event (BEFORE/AFTER ... OR TRUNCATE).
-const BENIGN_BEFORE_TRUNCATE = /(?:\b(?:grant|revoke|for|before|after|or)|,)$/i;
-const NAME_PART = String.raw`(?:"[^"]*"|[^\s",;()*.]+)`;
-const ALTER_TABLE_TARGET = new RegExp(
-  String.raw`^\s*(?:if\s+exists\s+)?(?:only\s*\(\s*${NAME_PART}(?:\s*\.\s*${NAME_PART})*\s*\)|(?:only\s+)?${NAME_PART}(?:\s*\.\s*${NAME_PART})*(?:\s*\*)?)`,
-  'i'
-);
-// Within ALTER TABLE, a DROP removes a column unless it drops a constraint or
-// its action starts with ALTER (ALTER [COLUMN] c DROP DEFAULT|NOT NULL|
-// IDENTITY|EXPRESSION keeps the data).
-const DROP_IN_ACTION = new RegExp(
-  String.raw`\bdrop${NOT_IDENT}(?!\s*constraint${NOT_IDENT})`,
-  'gi'
-);
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-// A single-quoted literal is scanned as SQL when its statement is a DO block
-// (at the top level or after a PL/pgSQL block keyword or label), an EXECUTE,
-// a pg_cron job command, or a routine definition after AS. A trigger's
-// EXECUTE FUNCTION|PROCEDURE arguments are data.
-function isCodeString(head) {
-  const statement = head.slice(head.lastIndexOf(';') + 1);
-  if (
-    /^\s*create\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b/i.test(
-      statement
-    )
-  )
-    return false;
-  return (
-    /(?:^|\b(?:begin|atomic|then|else|loop)\b|>>)\s*do\b/i.test(statement) ||
-    /\bexecute\b/i.test(statement) ||
-    /\bcron\s*\.\s*(?:schedule|schedule_in_database|alter_job)\b/i.test(
-      statement
-    ) ||
-    (/\b(?:function|procedure)\b/i.test(statement) && /\bas\b/i.test(statement))
-  );
-}
-
-export class SqlScanError extends Error {}
-
-const blank = (text) => text.replace(/[^\n]/g, ' ');
-
-function unescapeLiteral(body, escapes) {
-  let out = '';
-  for (let i = 0; i < body.length; i += 1) {
-    if (escapes && body[i] === '\\') {
-      i += 1;
-      out += body[i] ?? '';
-    } else if (body[i] === "'" && body[i + 1] === "'") {
-      out += "'";
-      i += 1;
-    } else out += body[i];
+// The CLI sends the file's bytes; text that is not UTF-8 cannot be read the
+// same way here.
+export function decodeMigration(bytes) {
+  try {
+    return utf8.decode(bytes);
+  } catch {
+    throw new SqlScanError('migration is not valid UTF-8');
   }
-  return out;
-}
-
-function skipBlockComment(sql, i) {
-  let depth = 0;
-  let j = i;
-  while (j < sql.length) {
-    if (sql.startsWith('/*', j)) {
-      depth += 1;
-      j += 2;
-    } else if (sql.startsWith('*/', j)) {
-      depth -= 1;
-      j += 2;
-      if (depth === 0) return j;
-    } else j += 1;
-  }
-  throw new SqlScanError('unterminated block comment');
-}
-
-function quotedEnd(sql, i, escapes) {
-  const quote = sql[i];
-  let j = i + 1;
-  for (;;) {
-    if (j >= sql.length)
-      throw new SqlScanError(
-        quote === "'"
-          ? 'unterminated string literal'
-          : 'unterminated identifier'
-      );
-    if (escapes && sql[j] === '\\') j += 2;
-    else if (sql[j] === quote && sql[j + 1] === quote) j += 2;
-    else if (sql[j] === quote) return j;
-    else j += 1;
-  }
-}
-
-// Lexes SQL with PostgreSQL's quoting rules. Returns the text with comments
-// removed and every literal and quoted identifier blanked (newlines kept, so
-// offsets match the normalized source), plus the bodies of dollar-quoted
-// literals and of single-quoted code literals, which are scanned on their own.
-// CR and CRLF become LF first, since both end a line comment.
-//
-// Constructs the lexer cannot classify with confidence refuse outright, so
-// the migration goes to a reviewed manual apply: DO blocks, tagged or nested
-// dollar quotes, U& escapes, and E'' strings with backslashes or continued
-// pieces. `nested` marks a body inside another literal.
-export function lexSql(source, nested = false, allCode = false) {
-  const sql = source.replace(/\r\n?/g, '\n');
-  // Turning standard_conforming_strings off changes how quotes end. Unicode
-  // identifiers, pg_settings and computed set_config names could hide it.
-  if (/standard_conforming_strings|\bpg_settings\b|[uU]&"/i.test(sql))
-    throw new SqlScanError(
-      'standard_conforming_strings, pg_settings or U&"..." is not supported'
-    );
-  for (const call of sql.matchAll(/\bset_config\b/gi)) {
-    PLAIN_SETTING.lastIndex = call.index + call[0].length;
-    if (!PLAIN_SETTING.test(sql))
-      throw new SqlScanError('set_config needs a plain setting name');
-  }
-  let text = '';
-  const bodies = [];
-  let i = 0;
-  while (i < sql.length) {
-    const char = sql[i];
-    // The previous token as lexed: a closed literal ends in a quote here.
-    const prev = text.at(-1) ?? '';
-    if (sql.startsWith('--', i)) {
-      const end = sql.indexOf('\n', i);
-      const stop = end === -1 ? sql.length : end;
-      text += blank(sql.slice(i, stop));
-      i = stop;
-    } else if (sql.startsWith('/*', i)) {
-      const end = skipBlockComment(sql, i);
-      text += blank(sql.slice(i, end));
-      i = end;
-    } else if (char === '$' && !IDENT_CHAR.test(prev)) {
-      DOLLAR_TAG.lastIndex = i;
-      const tag = DOLLAR_TAG.exec(sql)?.[0];
-      if (!tag) {
-        text += char;
-        i += 1;
-        continue;
-      }
-      if (nested)
-        throw new SqlScanError('nested dollar quote is not supported');
-      if (tag.length > 2)
-        throw new SqlScanError('tagged dollar quote is not supported');
-      const start = i + tag.length;
-      const end = sql.indexOf(tag, start);
-      if (end === -1)
-        throw new SqlScanError('unterminated dollar-quoted string');
-      bodies.push({ text: sql.slice(start, end), offset: start });
-      text += `'${blank(sql.slice(i + 1, end + tag.length - 1))}'`;
-      i = end + tag.length;
-    } else if (char === "'" || char === '"') {
-      // Backslash escapes apply only to E'...' strings, where E is a token of
-      // its own rather than the last letter of a word.
-      const escapes =
-        char === "'" &&
-        /[eE]/.test(prev) &&
-        !IDENT_CHAR.test(text.at(-2) ?? '');
-      const unicode = prev === '&' && /[uU]/.test(text.at(-2) ?? '');
-      let end = quotedEnd(sql, i, escapes);
-      let continued = false;
-      for (;;) {
-        STRING_CONTINUATION.lastIndex = end + 1;
-        if (char !== "'" || !STRING_CONTINUATION.test(sql)) break;
-        continued = true;
-        end = quotedEnd(sql, STRING_CONTINUATION.lastIndex - 1, escapes);
-      }
-      const head = escapes ? text.slice(0, -1) : text;
-      const raw = sql.slice(i + 1, end);
-      if (unicode) throw new SqlScanError('U& escape is not supported');
-      if (escapes && (continued || raw.includes('\\')))
-        throw new SqlScanError(
-          "E'' string with backslash escapes or continuation is not supported"
-        );
-      if (char === "'" && (allCode || isCodeString(head))) {
-        // Code is scanned as written, so a body whose text differs from its
-        // source (escapes, Unicode escapes, joined pieces) refuses.
-        if (unicode || continued || (escapes && /\\[^\\']/.test(raw)))
-          throw new SqlScanError(
-            'escaped or continued code string is not supported'
-          );
-        bodies.push({ text: unescapeLiteral(raw, escapes), offset: i + 1 });
-      }
-      text += char + blank(sql.slice(i + 1, end)) + char;
-      i = end + 1;
-    } else {
-      text += char;
-      i += 1;
-    }
-  }
-  if (/(?:^|;|\b(?:begin|atomic|then|else|loop)\b|>>)\s*do\b/i.test(text))
-    throw new SqlScanError('DO block is not supported');
-  return { sql, text, bodies };
-}
-
-export const stripSqlComments = (sql) => lexSql(sql).text;
-
-// Splits ALTER TABLE actions at top-level commas.
-function* alterTableDrops(text) {
-  for (const statement of text.matchAll(
-    /\balter\s+(?:foreign\s+)?table\b([^;]*)/gi
-  )) {
-    const body = statement[1];
-    const bodyAt = statement.index + statement[0].length - body.length;
-    const target = ALTER_TABLE_TARGET.exec(body);
-    let start = target ? target[0].length : 0;
-    let depth = 0;
-    for (let j = start; j <= body.length; j += 1) {
-      const char = body[j];
-      if (char === '(') depth += 1;
-      else if (char === ')') depth -= 1;
-      else if (j === body.length || (char === ',' && depth === 0)) {
-        const action = body.slice(start, j);
-        if (!/^\s*alter\b/i.test(action))
-          for (const drop of action.matchAll(DROP_IN_ACTION))
-            yield bodyAt + start + drop.index;
-        start = j + 1;
-      }
-    }
-  }
-}
-
-function lineAt(text, index) {
-  return text.slice(0, index).split('\n').length;
-}
-
-export function findDestructive(source, firstLine = 1, nested = false) {
-  let lexed = lexSql(source, nested);
-  // A body that runs EXECUTE may run any string it holds, such as a static
-  // statement kept in a variable, so every literal in it is read as SQL.
-  if (nested && /\bexecute\b/i.test(lexed.text))
-    lexed = lexSql(source, nested, true);
-  const { sql, text, bodies } = lexed;
-  const findings = [];
-  const add = (kind, index) =>
-    findings.push({ kind, line: firstLine + lineAt(text, index) - 1 });
-  for (const match of text.matchAll(/\bdrop\s+table\b/gi))
-    add('drop-table', match.index);
-  for (const match of text.matchAll(/\bdrop\s+schema\b/gi))
-    add('drop-schema', match.index);
-  for (const match of text.matchAll(/\btruncate\b/gi)) {
-    let k = match.index;
-    while (k > 0 && /\s/.test(text[k - 1])) k -= 1;
-    if (!BENIGN_BEFORE_TRUNCATE.test(text.slice(Math.max(0, k - 16), k)))
-      add('truncate', match.index);
-  }
-  for (const index of alterTableDrops(text)) add('drop-column', index);
-  for (const body of bodies) {
-    const line = firstLine + lineAt(sql, body.offset) - 1;
-    try {
-      findings.push(...findDestructive(body.text, line, true));
-    } catch (error) {
-      if (!(error instanceof SqlScanError)) throw error;
-      findings.push({ kind: `unreadable-body (${error.message})`, line });
-    }
-  }
-  return findings.sort((a, b) => a.line - b.line);
 }
 
 // entries: [{ status, mode, path }] from `git diff --raw`.
@@ -327,16 +82,14 @@ export function classifyPending(entries, readFile) {
       continue;
     }
     const content = readFile(path);
-    const bytes = Buffer.isBuffer(content)
-      ? content
-      : Buffer.from(content, 'utf8');
+    const bytes = Buffer.from(content);
     pending.push(path);
     if (isReviewedException(path, bytes)) {
       reviewed.push(path);
       continue;
     }
     try {
-      for (const { kind, line } of findDestructive(bytes.toString('utf8')))
+      for (const { kind, line } of classifyMigrationSql(decodeMigration(bytes)))
         refusals.push(`${path}:${line}: ${kind}`);
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
