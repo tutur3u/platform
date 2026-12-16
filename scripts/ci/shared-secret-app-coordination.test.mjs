@@ -46,6 +46,7 @@ const names = (plan) => plan.workers.map(({ name }) => name);
 
 const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
 const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
+const FLOORED = ['tuturuuu-worlds'];
 
 /**
  * Cloudflare double: `bound` maps a Worker to the secret names its newest
@@ -53,11 +54,13 @@ const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
  * the gateways whose serving version binds it (`gateways`, or `split` for the
  * 10% side of a split rollout), a secret only a serving version still holds
  * (`servingSecret`) and a missing deployment (`undeployed`). Every Worker
- * also has a staged 0% version that binds nothing.
+ * also has a staged 0% version that binds nothing, except a slot verifier
+ * with a floor, which serves its newest version, an upload naming a commit.
  */
 function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
   const calls = [];
-  const json = (result) => new Response(JSON.stringify({ result }));
+  const json = (result) =>
+    new Response(JSON.stringify({ success: true, result }));
   const ids = new Map();
   const versionId = (key) => {
     if (!ids.has(key))
@@ -97,7 +100,11 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
             { version_id: versionId(`${name}/split`), percentage: 10 },
           ]
         : [{ version_id: versionId(`${name}/main`), percentage: 100 }];
-      versions.push({ version_id: versionId(`${name}/staged`), percentage: 0 });
+      if (!FLOORED.includes(name))
+        versions.push({
+          version_id: versionId(`${name}/staged`),
+          percentage: 0,
+        });
       return json({
         deployments: [
           {
@@ -108,13 +115,23 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
         ],
       });
     }
+    if (/\/versions\?per_page=\d+$/u.test(href))
+      return json({ items: [{ id: versionId(`${name}/main`), number: 1 }] });
     const version = href.match(/\/versions\/([^/?]+)$/u)?.[1];
     if (version) {
       const side = keyOf(version)?.split('/')[1];
       const bindings = side === 'staged' ? [] : bindsTo(name, side);
       if (side === 'main' && exposed[name]?.servingSecret)
         bindings.push({ type: 'secret_text', name: PRIMARY });
-      return json({ id: version, resources: { bindings } });
+      return json({
+        id: version,
+        number: 1,
+        annotations: {
+          'workers/triggered_by': 'upload',
+          'workers/message': 'c'.repeat(40),
+        },
+        resources: { bindings, script: { etag: 'e1' } },
+      });
     }
     if (href.endsWith('/subdomain'))
       return json({
@@ -577,7 +594,7 @@ test('a verifier not yet shown deployed with the slot blocks next, never current
   const signer = resolve(SIGNER);
   assert.deepEqual(
     signer.blockers.map(({ worker }) => worker),
-    ['tuturuuu-mastermind', 'tuturuuu-worlds']
+    ['tuturuuu-mastermind']
   );
   const provider = cloudflare({ bound: () => [SLOT] });
   await assert.rejects(
@@ -586,7 +603,7 @@ test('a verifier not yet shown deployed with the slot blocks next, never current
       ...provider,
       log: () => {},
     }),
-    /deployed version of these verifiers is not yet shown to resolve the accept-only slot: tuturuuu-mastermind, tuturuuu-worlds/u
+    /deployed version of these verifiers is not yet shown to resolve the accept-only slot: tuturuuu-mastermind$/u
   );
   assert.equal(provider.puts().length, 0);
   // Returning to the current signer is always possible.
@@ -623,13 +640,12 @@ test('a verifier not yet shown deployed with the slot blocks next, never current
 });
 
 // The entries record missing deployment evidence, not a source defect: this
-// pins that both listed sources resolve the slot, so publishing them is what
+// pins that each listed source resolves the slot, so publishing it is what
 // remains before an entry can be removed.
 test('verifiers awaiting deployed-version evidence resolve the slot in source', async () => {
   const { COORDINATION_SLOT_IGNORING } = await inventory();
   assert.deepEqual(COORDINATION_SLOT_IGNORING, {
     mastermind: 'apps/mastermind/src/native/auth.ts',
-    worlds: 'apps/worlds/src/session/session.ts',
   });
   for (const source of Object.values(COORDINATION_SLOT_IGNORING)) {
     const text = readFileSync(join(repoRoot, source), 'utf8');

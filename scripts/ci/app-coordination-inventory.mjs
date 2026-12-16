@@ -171,7 +171,23 @@ export const COORDINATION_NON_CONSUMER_WORKERS = Object.freeze({
  */
 export const COORDINATION_SLOT_IGNORING = Object.freeze({
   mastermind: 'apps/mastermind/src/native/auth.ts',
-  worlds: 'apps/worlds/src/session/session.ts',
+});
+
+/**
+ * Verifiers shown, as deployed, to resolve the accept-only slot. `floor` is
+ * the first commit whose `source` resolves it through
+ * `resolveCoordinationSecrets` with a literal signer match. The slot mint and
+ * a `next` signer are refused unless each Worker serves its newest version,
+ * released from a commit that contains `floor`, so a version below it blocks
+ * the write instead of being deployed by it. Nothing here stops a later
+ * rollback, including one to a version from before the mint, which drops the
+ * slot binding; the rollout runbook fences that.
+ */
+export const COORDINATION_SLOT_FLOORS = Object.freeze({
+  worlds: Object.freeze({
+    source: 'apps/worlds/src/session/session.ts',
+    floor: 'ff33620a47369526dec8311cf3f404dab6909eda',
+  }),
 });
 
 export function assertWorkerNameSources(
@@ -190,6 +206,17 @@ export function assertWorkerNameSources(
       `${nameSource} does not name ${worker}`
     );
   }
+}
+
+export function slotFloorWorkers() {
+  return Object.entries(COORDINATION_SLOT_FLOORS).map(
+    ([app, { source, floor }]) => ({
+      worker: COORDINATION_SATELLITES[app].worker,
+      app,
+      source,
+      floor,
+    })
+  );
 }
 
 export function slotIgnoringWorkers() {

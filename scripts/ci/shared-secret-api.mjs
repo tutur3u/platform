@@ -58,7 +58,12 @@ function codes(body) {
   return list.length ? ` (codes ${list.join(', ')})` : '';
 }
 
-async function send(fetchImpl, label, url, { token, method = 'GET', body }) {
+export async function send(
+  fetchImpl,
+  label,
+  url,
+  { token, method = 'GET', body }
+) {
   const response = await fetchImpl(url, {
     method,
     redirect: 'error',
@@ -84,7 +89,7 @@ async function send(fetchImpl, label, url, { token, method = 'GET', body }) {
   return parsed;
 }
 
-const worker = (name) =>
+export const worker = (name) =>
   `${CLOUDFLARE_API}/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${encodeURIComponent(name)}`;
 
 // Cloudflare ---------------------------------------------------------------
@@ -158,7 +163,7 @@ export const SERVING_GATEWAYS = Object.freeze([
   'tuturuuu-apex-redirect',
 ]);
 
-const VERSION_ID =
+export const VERSION_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -243,7 +248,7 @@ export async function unroutedExposure({ token, name, fetchImpl = fetch }) {
   return exposure;
 }
 
-const COMMIT = /^[0-9a-f]{40}$/u;
+export const COMMIT = /^[0-9a-f]{40}$/u;
 // Edges converge on a new deployment within minutes; a younger one may still
 // be answering from the version it replaced.
 export const SETTLED_MS = 10 * 60 * 1000;

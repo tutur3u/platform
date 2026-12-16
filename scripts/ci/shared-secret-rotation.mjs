@@ -188,6 +188,10 @@ export function formatRotationPlan(plan) {
     lines.push(
       `blocks next: ${worker} deployed version not yet shown to resolve the slot (${source})`
     );
+  for (const { worker, floor } of plan.slotFloors ?? [])
+    lines.push(
+      `slot floor: ${plan.mode === 'switch' ? 'next' : 'the mint'} is refused unless ${worker} serves its newest version, released from a commit containing ${floor.slice(0, 10)}`
+    );
   for (const worker of plan.unrouted ?? [])
     lines.push(
       `unrouted: ${worker} holds no slot; next is refused while it is reachable or binds a secret`

@@ -13,6 +13,7 @@ import {
   COORDINATION_UNROUTED_WORKERS,
   COORDINATION_WEB_DELEGATED,
   readCoordinationFamilyWorkers,
+  slotFloorWorkers,
   slotIgnoringWorkers,
 } from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
@@ -184,7 +185,10 @@ const coordinationEntry = (binding, rules) => ({
  * targets that a switch to `next` reads live and refuses while any is exposed.
  * `webDelegated` lists Workers outside the targets that defer assurance to
  * Web; a switch to `next` reads each live and refuses unless it serves one
- * build that contains its `floor`.
+ * build that contains its `floor`. `slotFloors` lists targets shown, as
+ * deployed, to resolve the slot; the slot mint and a switch to `next` read
+ * each live, before all writes and again before its own, and refuse unless
+ * it serves its newest version, released from a commit containing `floor`.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).
@@ -194,7 +198,11 @@ export const SHARED_SECRETS = Object.freeze({
   APP_COORDINATION_TOKEN_NEXT_SECRET: coordinationEntry(
     'APP_COORDINATION_TOKEN_NEXT_SECRET',
     // A second mint after a promotion would reject tokens the slot signed.
-    { mode: 'mint', refuseWhenBound: 'APP_COORDINATION_TOKEN_SIGNER' }
+    {
+      mode: 'mint',
+      refuseWhenBound: 'APP_COORDINATION_TOKEN_SIGNER',
+      slotFloors: slotFloorWorkers,
+    }
   ),
   APP_COORDINATION_TOKEN_SIGNER: coordinationEntry(
     'APP_COORDINATION_TOKEN_SIGNER',
@@ -202,6 +210,7 @@ export const SHARED_SECRETS = Object.freeze({
       mode: 'switch',
       requireBound: 'APP_COORDINATION_TOKEN_NEXT_SECRET',
       blockers: slotIgnoringWorkers,
+      slotFloors: slotFloorWorkers,
       unrouted: () => Object.keys(COORDINATION_UNROUTED_WORKERS),
       webDelegated: () =>
         Object.values(COORDINATION_WEB_DELEGATED).map(
@@ -426,6 +435,7 @@ export function resolveSharedSecret({
     ...(entry.blockers && { blockers: entry.blockers() }),
     ...(entry.unrouted && { unrouted: entry.unrouted() }),
     ...(entry.webDelegated && { webDelegated: entry.webDelegated() }),
+    ...(entry.slotFloors && { slotFloors: entry.slotFloors() }),
     workers: entry
       .targets(root, environment)
       .filter((item) => scope === 'all' || item.group === 'web')

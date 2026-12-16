@@ -32,6 +32,7 @@ import {
   webDelegatedCommit,
   workerExists,
 } from './shared-secret-api.mjs';
+import { assertSlotFloors } from './shared-secret-floor.mjs';
 import { formatRotationPlan } from './shared-secret-rotation.mjs';
 import { resolveSharedSecret } from './shared-secret-targets.mjs';
 
@@ -146,16 +147,30 @@ export async function switchSigner(
       );
       log(`web-delegated ${name} serves ${commit}`);
     }
+  // A verifier rolled back below its floor would ignore the slot and reject
+  // `next` tokens.
+  const floors = { token, fetchImpl, now, contains, log };
+  if (selection === 'next')
+    await assertSlotFloors(plan.slotFloors ?? [], floors);
   for (const { name, binding } of plan.workers) {
+    // The writes before this one take time; read the verifier again right
+    // before its own write deploys a copy of its newest version.
+    if (selection === 'next')
+      await assertSlotFloors(floorsOf(plan, name), floors);
     await putWorkerSwitch({ token, name, binding, selection, fetchImpl });
     log(`wrote ${name}: ${binding}=${selection}`);
   }
 }
 
+/** The slot floors of `name` in `plan`. */
+function floorsOf(plan, name) {
+  return (plan.slotFloors ?? []).filter(({ worker }) => worker === name);
+}
+
 export async function writeWorkers(
   plan,
   value,
-  { env, fetchImpl = fetch, log }
+  { env, fetchImpl = fetch, log, contains = gitContains, now = Date.now }
 ) {
   const token = requiredEnv(env, 'CLOUDFLARE_API_TOKEN');
   assert.ok(plan.mode !== 'switch', `${plan.secret} is a switch, not a value`);
@@ -167,7 +182,13 @@ export async function writeWorkers(
   );
   // A guarded mint checks every target again, even when preflight was skipped.
   if (plan.refuseWhenBound) await preflight(plan, { env, fetchImpl, log });
+  // A secret write deploys a copy of the newest version, so a slot verifier
+  // is written only while it serves its newest version above its floor.
+  const floors = { token, fetchImpl, now, contains, log };
+  for (const { name } of plan.workers)
+    await assertSlotFloors(floorsOf(plan, name), floors);
   for (const { name, binding } of plan.workers) {
+    await assertSlotFloors(floorsOf(plan, name), floors);
     await putWorkerSecret({ token, name, binding, value, fetchImpl });
     log(`wrote ${name}: ${binding} (secret_text)`);
   }
