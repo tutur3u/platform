@@ -25,11 +25,10 @@ function singleAssetUploads(jwt) {
 }
 
 /**
- * The asset upload plan from one session exchange: the hashes the provider
- * asked for (each one requested in the session manifest), the upload mode,
- * and the POST budget. Throws on anything malformed.
+ * The hashes a session request asks about, checked before the session is
+ * fenced or forwarded. Throws on anything malformed.
  */
-export function assetUploadPlan(requestBody, responseBody) {
+export function assetManifest(requestBody) {
   const manifest = JSON.parse(requestBody.toString('utf8'))?.manifest;
   assert.ok(
     manifest !== null &&
@@ -43,6 +42,15 @@ export function assetUploadPlan(requestBody, responseBody) {
     assert.match(entry?.hash ?? '', ASSET_HASH);
     requested.add(entry.hash);
   }
+  return requested;
+}
+
+/**
+ * The asset upload plan from the provider's session answer: the hashes it
+ * asked for (each one requested, each in one bucket), the upload mode, and
+ * the POST budget. Throws on anything malformed.
+ */
+export function assetSessionPlan(requested, responseBody) {
   const result = JSON.parse(responseBody.toString('utf8'))?.result;
   assert.ok(typeof result?.jwt === 'string' && result.jwt.length > 0);
   const buckets = result.buckets ?? [];
@@ -51,7 +59,8 @@ export function assetUploadPlan(requestBody, responseBody) {
   for (const bucket of buckets) {
     assert.ok(Array.isArray(bucket) && bucket.length > 0);
     for (const hash of bucket) {
-      assert.ok(requested.has(hash));
+      // A hash in two buckets would inflate the bulk budget.
+      assert.ok(requested.has(hash) && !hashes.has(hash));
       hashes.add(hash);
     }
   }
@@ -62,4 +71,9 @@ export function assetUploadPlan(requestBody, responseBody) {
     hashes,
     budget: (perFile ? hashes.size : buckets.length) * ASSET_ATTEMPTS,
   };
+}
+
+/** One session exchange: the request manifest and the provider's answer. */
+export function assetUploadPlan(requestBody, responseBody) {
+  return assetSessionPlan(assetManifest(requestBody), responseBody);
 }

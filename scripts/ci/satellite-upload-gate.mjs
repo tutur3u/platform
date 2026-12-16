@@ -6,7 +6,8 @@ import { createServer } from 'node:http';
 import {
   ASSET_ATTEMPTS,
   ASSET_FENCE_REUSE_MS,
-  assetUploadPlan,
+  assetManifest,
+  assetSessionPlan,
 } from './satellite-upload-gate-assets.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
@@ -219,7 +220,8 @@ export async function gatedSatelliteUpload({
   verifyDeployment,
   revalidate,
   cloudflare = fetch,
-  now = Date.now,
+  // Monotonic: a wall-clock step must not stretch a fence's reuse window.
+  now = () => performance.now(),
 }) {
   assert.match(account, ACCOUNT_PATTERN);
   assert.ok(isAllowedWorker(worker));
@@ -229,12 +231,36 @@ export async function gatedSatelliteUpload({
   let assetPlan;
   let assetPosts = 0;
   const attemptsByHash = new Map();
-  let lastFence = 0;
+  // When the newest successful fence started; a failed fence ends all writes.
+  let lastFence = -Infinity;
+  let fenceFailed = false;
+  let refencing;
   const assetsPath = `/client/v4/accounts/${account}/workers/assets/upload`;
   let totalUploadBytes = 0;
   let versionAttempted = false;
   let sessionInFlight = false;
+  let sessionAttempts = 0;
+  let requested;
+  let assetsInFlight = 0;
+  const fence = async (phase) => {
+    const startedAt = now();
+    try {
+      await reserve(phase);
+      await verifyDeployment();
+      await revalidate();
+    } catch (error) {
+      fenceFailed = true;
+      throw error;
+    }
+    lastFence = startedAt;
+  };
+  // Concurrent asset POSTs past the reuse window share one refence.
+  const refence = () =>
+    (refencing ??= fence('assets').finally(() => {
+      refencing = undefined;
+    }));
   const server = createServer(async (request, response) => {
+    let assetHeld = false;
     const refuse = () => {
       // Method and path only: no query values, headers or bodies.
       console.error(
@@ -280,9 +306,11 @@ export async function gatedSatelliteUpload({
       const headers = new Headers({ 'user-agent': userAgent });
       for (const name of ['accept', 'content-type'])
         if (request.headers[name]) headers.set(name, request.headers[name]);
-      if (accountAuth) headers.set('authorization', `Bearer ${token}`);
-      else if (request.headers.authorization)
-        headers.set('authorization', request.headers.authorization);
+      // The real token never rides an asset POST.
+      headers.set(
+        'authorization',
+        assetPost ? request.headers.authorization : `Bearer ${token}`
+      );
       let body;
       if (!read) {
         const chunks = [];
@@ -295,17 +323,30 @@ export async function gatedSatelliteUpload({
           chunks.push(chunk);
         }
         body = Buffer.concat(chunks);
-        if (versionAttempted) return refuse();
+        // Writes end for good after the version POST or a failed fence.
+        if (versionAttempted || fenceFailed) return refuse();
         if (versionPost) {
+          // The version POST goes last and alone.
+          if (sessionInFlight || assetsInFlight > 0) return refuse();
           versionAttempted = true;
-          await reserve('upload');
+          await fence('upload');
         } else if (assetSession) {
-          // One session per run, counting one still in flight: a second
-          // plan could double the budget. A failed session may retry; one
-          // that throws keeps the gate closed.
-          if (assetPlan || sessionInFlight) return refuse();
+          // One session per run, counting one in flight: a second plan could
+          // double the budget. A refused session may retry; one that throws
+          // or answers a bad plan keeps the gate closed.
+          if (
+            assetPlan ||
+            sessionInFlight ||
+            ++sessionAttempts > ASSET_ATTEMPTS
+          )
+            return refuse();
+          try {
+            requested = assetManifest(body);
+          } catch {
+            return refuse();
+          }
           sessionInFlight = true;
-          await reserve('assets');
+          await fence('assets');
         } else {
           if (++assetPosts > assetPlan.budget) return refuse();
           const tail = url.pathname.slice(assetsPath.length);
@@ -322,13 +363,12 @@ export async function gatedSatelliteUpload({
           } else if (tail !== '' || url.search !== '?base64=true') {
             return refuse();
           }
+          assetsInFlight += 1;
+          assetHeld = true;
+          if (now() - lastFence >= ASSET_FENCE_REUSE_MS) await refence();
         }
-        if (!assetPost || now() - lastFence >= ASSET_FENCE_REUSE_MS) {
-          if (assetPost) await reserve('assets');
-          await verifyDeployment();
-          await revalidate();
-          lastFence = now();
-        }
+        // Another write may have ended the run while this one awaited.
+        if (fenceFailed || (versionAttempted && !versionPost)) return refuse();
       }
       const result = await cloudflare(url, {
         method,
@@ -338,14 +378,14 @@ export async function gatedSatelliteUpload({
         signal: AbortSignal.timeout(90_000),
       });
       const payload = Buffer.from(await result.arrayBuffer());
-      if (assetSession) sessionInFlight = false;
       if (assetSession && result.ok) {
         try {
-          assetPlan = assetUploadPlan(body, payload);
+          assetPlan = assetSessionPlan(requested, payload);
         } catch {
           return refuse();
         }
       }
+      if (assetSession) sessionInFlight = false;
       response.writeHead(result.status, {
         'content-type':
           result.headers.get('content-type') ?? 'application/json',
@@ -353,6 +393,8 @@ export async function gatedSatelliteUpload({
       response.end(payload);
     } catch {
       refuse();
+    } finally {
+      if (assetHeld) assetsInFlight -= 1;
     }
   });
   server.listen(0, '127.0.0.1');
