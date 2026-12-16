@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import {
   assertDeclaredIdentity,
   assertSecretValue,
+  assertSupabaseKeyName,
   deleteSupabaseKey,
   listSupabaseKeys,
   readBack,
@@ -49,7 +50,6 @@ const TABLE_FILE = new URL(
   './supabase-service-key-targets.json',
   import.meta.url
 );
-const KEY_NAME = /^[a-z][a-z0-9-]{2,40}$/;
 const WORKER_NAME = /^tuturuuu-[a-z0-9][a-z0-9-]{0,62}$/;
 const BINDING_NAME = /^[A-Z][A-Z0-9_]{2,63}$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
@@ -57,14 +57,14 @@ const SHA256_HEX = /^[0-9a-f]{64}$/i;
 /** Validated copy of the reviewed target table. */
 export function readTargetTable(text = readFileSync(TABLE_FILE, 'utf8')) {
   const { family, targets } = JSON.parse(text);
-  assert.ok(KEY_NAME.test(family), 'invalid key family');
+  assertSupabaseKeyName(family);
   const names = Object.keys(targets ?? {});
   assert.ok(names.length > 0, 'the target table is empty');
   for (const name of names) {
     const { worker, binding, ...rest } = targets[name];
-    assert.ok(KEY_NAME.test(name), 'invalid key name in the target table');
+    assertSupabaseKeyName(name);
     assert.ok(
-      name === family || name.startsWith(`${family}-`),
+      name === family || name.startsWith(`${family}_`),
       `${name} is outside the ${family} key family`
     );
     assert.ok(WORKER_NAME.test(worker), `invalid Worker for ${name}`);
@@ -91,7 +91,7 @@ export function resolveServiceKeyPlan(keyName, table = readTargetTable()) {
 
 const inFamily = (plan, name) =>
   typeof name === 'string' &&
-  (name === plan.family || name.startsWith(`${plan.family}-`));
+  (name === plan.family || name.startsWith(`${plan.family}_`));
 
 /**
  * Readback line naming the family's keys; fails when more than `max` exist.

@@ -1,6 +1,6 @@
 name: Supabase Family Key
 
-# Dispatch-only operator job. It creates the `cf-web-families` Supabase secret
+# Dispatch-only operator job. It creates the `cf_web_families` Supabase secret
 # key once and writes its value to SUPABASE_SECRET_KEY on opted-in web
 # route family Workers (apps/web/cloudflare/opennext/families.json). The value is
 # held in a shell variable only: never a GitHub secret, output, environment

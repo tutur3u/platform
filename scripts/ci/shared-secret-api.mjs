@@ -12,8 +12,19 @@ const CLOUDFLARE_API = 'https://api.cloudflare.com/client/v4';
 const SUPABASE_API = 'https://api.supabase.com';
 const TIMEOUT_MS = 30_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Supabase Management API rejects hyphenated key names with HTTP 400; use
+// lowercase alphanumeric words separated by underscores.
+export const SUPABASE_KEY_NAME = /^[a-z][a-z0-9_]{2,40}$/;
 // Output of `openssl rand -base64 48` and Supabase API keys.
 export const SECRET_VALUE = /^[A-Za-z0-9+/=._-]{32,512}$/;
+
+export function assertSupabaseKeyName(name) {
+  assert.ok(
+    typeof name === 'string' && SUPABASE_KEY_NAME.test(name),
+    'Supabase key name must be lowercase alphanumeric with underscores only'
+  );
+  return name;
+}
 
 export function assertSecretValue(value) {
   assert.ok(
@@ -168,6 +179,7 @@ export async function createSupabaseKey({
   name,
   fetchImpl = fetch,
 }) {
+  assertSupabaseKeyName(name);
   const body = await send(
     fetchImpl,
     'Supabase key creation',

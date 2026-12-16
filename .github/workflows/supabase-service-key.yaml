@@ -2,7 +2,7 @@ name: Supabase Service Key
 
 # Dispatch-only operator job for a dedicated Supabase secret key with one
 # recipient Worker. The target table is scripts/ci/supabase-service-key-targets.json:
-# the first and only family is `cf-research`, delivered to SUPABASE_SECRET_KEY
+# the first and only family is `cf_research`, delivered to SUPABASE_SECRET_KEY
 # on tuturuuu-research. `key` is a fixed choice of the table's names; a rotation
 # is a create of the next name followed by a revoke of the old one by exact
 # name, never an in-place overwrite of a key.
@@ -35,10 +35,10 @@ on:
         required: true
         type: choice
         options:
-          - cf-research
-          - cf-research-2
-          - cf-research-3
-          - cf-research-4
+          - cf_research
+          - cf_research_2
+          - cf_research_3
+          - cf_research_4
 
 permissions:
   contents: read

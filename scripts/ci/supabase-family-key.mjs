@@ -2,7 +2,7 @@
 // Operator CLI behind .github/workflows/supabase-family-key.yaml.
 //
 //   preflight   the key does not exist yet and every family Worker exists
-//   create      creates the `cf-web-families` secret key; the new value is the
+//   create      creates the `cf_web_families` secret key; the new value is the
 //               only stdout, for the caller to capture into a variable
 //   put         value on stdin -> SUPABASE_SECRET_KEY on every family Worker
 //   verify      name/id/type readback of the key and each Worker secret
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import {
   assertDeclaredIdentity,
   assertSecretValue,
+  assertSupabaseKeyName,
   createSupabaseKey,
   deleteSupabaseKey,
   listSupabaseKeys,
@@ -38,6 +39,7 @@ function requiredEnv(env, name) {
 }
 
 async function assertKeyAbsent({ plan, env, fetchImpl }) {
+  assertSupabaseKeyName(plan.keyName);
   const keys = await listSupabaseKeys({
     token: requiredEnv(env, 'SUPABASE_ACCESS_TOKEN'),
     ref: plan.projectRef,

@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { SUPABASE_KEY_NAME } from './shared-secret-api.mjs';
+import { SUPABASE_FAMILY_KEY_NAME } from './shared-secret-targets.mjs';
 
 const require = createRequire(import.meta.url);
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
@@ -70,7 +72,7 @@ const WORKFLOWS = {
     assignment: 'value="$(',
     inputs: {
       action: ['create', 'revoke'],
-      key: ['cf-research', 'cf-research-2', 'cf-research-3', 'cf-research-4'],
+      key: ['cf_research', 'cf_research_2', 'cf_research_3', 'cf_research_4'],
     },
   },
 };
@@ -229,7 +231,9 @@ test('shared-secret-write: assignment generates the value in memory', () => {
   assert.ok(run.includes(`value="$(openssl rand -base64 48 | tr -d '\\n')"`));
 });
 
-test('supabase-family-key: refuses a second key before creating one', () => {
+test('supabase-family-key: refuses a second key before creating one and uses underscore naming', () => {
+  assert.match(SUPABASE_FAMILY_KEY_NAME, SUPABASE_KEY_NAME);
+  assert.ok(!SUPABASE_FAMILY_KEY_NAME.includes('-'));
   const { run } = readWorkflow('supabase-family-key.yaml', {
     raw: true,
   }).jobs.manage.steps.at(-1);

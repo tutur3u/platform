@@ -17,7 +17,7 @@ import { readJsonc } from './gateway-deploy-config.mjs';
 
 export const CLOUDFLARE_ACCOUNT_ID = 'e8912e2867beecc673d171907bf09649';
 export const SUPABASE_PROJECT_REF = 'nzamlzqfdwaaxdefwraj';
-export const SUPABASE_FAMILY_KEY_NAME = 'cf-web-families';
+export const SUPABASE_FAMILY_KEY_NAME = 'cf_web_families';
 export const SUPABASE_FAMILY_BINDING = 'SUPABASE_SECRET_KEY';
 
 export const FAMILIES_FILE = 'apps/web/cloudflare/opennext/families.json';

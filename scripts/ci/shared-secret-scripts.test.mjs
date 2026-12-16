@@ -426,7 +426,7 @@ test('preflight refuses a missing Worker before any write', async () => {
 const KEY_ENV = { CLOUDFLARE_API_TOKEN: 'cf', SUPABASE_ACCESS_TOKEN: 'sb' };
 const keyPlan = {
   projectRef: 'nzamlzqfdwaaxdefwraj',
-  keyName: 'cf-web-families',
+  keyName: 'cf_web_families',
   workers: [
     {
       name: 'tuturuuu-web-api-identity',
@@ -436,6 +436,37 @@ const keyPlan = {
   ],
 };
 
+test('hyphenated Supabase key names are refused before any provider call', async () => {
+  for (const badName of ['cf-web-families', 'cf-research', 'cf_research-2']) {
+    const { calls, fetchImpl } = provider([]);
+    await assert.rejects(
+      familyKey.create(
+        { ...keyPlan, keyName: badName },
+        { env: KEY_ENV, fetchImpl }
+      ),
+      /underscores only/
+    );
+    await assert.rejects(
+      familyKey.preflight(
+        { ...keyPlan, keyName: badName },
+        {
+          env: KEY_ENV,
+          fetchImpl: async (url, init) => {
+            if (String(url).includes('/settings'))
+              return new Response(JSON.stringify({ result: {} }), {
+                status: 200,
+              });
+            return fetchImpl(url, init);
+          },
+          log: () => {},
+        }
+      ),
+      /underscores only/
+    );
+    assert.deepEqual(calls, []);
+  }
+});
+
 test('a second family key is never created', async () => {
   const { calls, fetchImpl } = provider([
     {
@@ -443,7 +474,7 @@ test('a second family key is never created', async () => {
       reply: {
         body: [
           {
-            name: 'cf-web-families',
+            name: 'cf_web_families',
             id: '123e4567-e89b-12d3-a456-426614174000',
             type: 'secret',
           },
@@ -491,7 +522,7 @@ test('family key readback prints key name, id and type, and each Worker secret',
   const { fetchImpl } = provider([
     {
       match: 'api-keys',
-      reply: { body: [{ name: 'cf-web-families', id, type: 'secret' }] },
+      reply: { body: [{ name: 'cf_web_families', id, type: 'secret' }] },
     },
     {
       match: '/secrets',
@@ -510,7 +541,7 @@ test('family key readback prints key name, id and type, and each Worker secret',
     retry: { attempts: 1, delayMs: 0 },
   });
   assert.deepEqual(out.lines, [
-    `supabase key cf-web-families id ${id} (secret)`,
+    `supabase key cf_web_families id ${id} (secret)`,
     'tuturuuu-web-api-identity: SUPABASE_SECRET_KEY (secret_text)',
   ]);
 });
@@ -518,7 +549,7 @@ test('family key readback prints key name, id and type, and each Worker secret',
 test('revoke deletes only the matching secret key and reads absence back', async () => {
   const id = '123e4567-e89b-12d3-a456-426614174000';
   const key = { name: keyPlan.keyName, id, type: 'secret' };
-  const other = { ...key, name: 'another-family' };
+  const other = { ...key, name: 'another_family' };
   let listed = [key, { ...other, id: 'a23e4567-e89b-12d3-a456-426614174000' }];
   const { fetchImpl, calls } = provider([
     { match: 'api-keys', reply: () => ({ body: listed }) },
@@ -547,7 +578,7 @@ test('revoke deletes only the matching secret key and reads absence back', async
     `https://api.supabase.com/v1/projects/${keyPlan.projectRef}/api-keys/${id}?reveal=false`
   );
   assert.equal(calls[1].init.body, undefined);
-  assert.deepEqual(out.lines, ['key cf-web-families revoked']);
+  assert.deepEqual(out.lines, ['key cf_web_families revoked']);
 });
 
 test('revoke is a no-op when absent and refuses ambiguous or invalid matches', async () => {

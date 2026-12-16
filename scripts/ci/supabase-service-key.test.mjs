@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as serviceKey from './supabase-service-key.mjs';
+import { SUPABASE_KEY_NAME } from './shared-secret-api.mjs';
 
 const require = createRequire(import.meta.url);
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
@@ -31,9 +32,9 @@ const sha = (value) => createHash('sha256').update(value).digest('hex');
 const ENV = serviceKey.managementEnv({
   CLOUDFLARE_API_TOKEN: 'cf',
   SUPABASE_KEY_MANAGEMENT_TOKEN: 'sb',
-  KEY_NAME: 'cf-research',
+  KEY_NAME: 'cf_research',
 });
-const plan = serviceKey.resolveServiceKeyPlan('cf-research');
+const plan = serviceKey.resolveServiceKeyPlan('cf_research');
 
 function provider(routes) {
   const calls = [];
@@ -128,10 +129,17 @@ test('SK-2: the key choices equal the reviewed target table', () => {
     Object.keys(table.targets)
   );
   assert.equal(step.env.KEY_NAME, '$' + '{{ inputs.key }}');
-  assert.deepEqual(table.targets['cf-research'], {
+  assert.deepEqual(table.targets.cf_research, {
     worker: 'tuturuuu-research',
     binding: 'SUPABASE_SECRET_KEY',
   });
+  for (const option of workflow.on.workflow_dispatch.inputs.key.options) {
+    assert.match(option, SUPABASE_KEY_NAME);
+    assert.ok(
+      !option.includes('-'),
+      `hyphenated key choice forbidden: ${option}`
+    );
+  }
   assert.deepEqual(
     [...new Set(Object.values(table.targets).map((t) => t.worker))],
     ['tuturuuu-research']
@@ -194,14 +202,16 @@ test('revoke: same protections, no Cloudflare credential, exits after revoke', (
 
 // Script behavior -----------------------------------------------------------
 
-test('only listed key names resolve; the table rejects strays', () => {
+test('only listed key names resolve; the table rejects strays and hyphenated names', () => {
   for (const bad of [
-    'cf-web-families',
-    'cf-research-9',
+    'cf_web_families',
+    'cf-research',
+    'cf-research-2',
+    'cf_research_9',
     '',
     undefined,
     'toString',
-    'cf-research*',
+    'cf_research*',
   ]) {
     assert.throws(
       () => serviceKey.resolveServiceKeyPlan(bad),
@@ -215,31 +225,39 @@ test('only listed key names resolve; the table rejects strays', () => {
       type: 'secret_text',
     },
   ]);
-  const stray = (targets) => JSON.stringify({ family: 'cf-research', targets });
+  const stray = (targets, family = 'cf_research') =>
+    JSON.stringify({ family, targets });
   const row = { worker: 'tuturuuu-research', binding: 'SUPABASE_SECRET_KEY' };
   assert.throws(
-    () => serviceKey.readTargetTable(stray({ 'cf-web-families': row })),
-    /outside the cf-research key family/
+    () =>
+      serviceKey.readTargetTable(stray({ 'cf-research': row }, 'cf-research')),
+    /underscores only/
+  );
+  assert.throws(
+    () => serviceKey.readTargetTable(stray({ 'cf_research-2': row })),
+    /underscores only/
+  );
+  assert.throws(
+    () => serviceKey.readTargetTable(stray({ cf_web_families: row })),
+    /outside the cf_research key family/
   );
   assert.throws(
     () =>
       serviceKey.readTargetTable(
-        stray({ 'cf-research': { ...row, worker: 'other' } })
+        stray({ cf_research: { ...row, worker: 'other' } })
       ),
     /invalid Worker/
   );
   assert.throws(
     () =>
-      serviceKey.readTargetTable(
-        stray({ 'cf-research': { ...row, extra: 1 } })
-      ),
+      serviceKey.readTargetTable(stray({ cf_research: { ...row, extra: 1 } })),
     /unexpected field/
   );
 });
 
-test('a second create of the same name is refused before any write', async () => {
+test('a second create of an existing key is refused before any write', async () => {
   const { calls, fetchImpl } = provider([
-    { match: 'api-keys', reply: { body: [key(1, 'cf-research')] } },
+    { match: 'api-keys', reply: { body: [key(1, 'cf_research')] } },
   ]);
   await assert.rejects(
     serviceKey.create(plan, { env: ENV, fetchImpl }),
@@ -260,7 +278,7 @@ test('preflight refuses a missing recipient Worker and an existing key', async (
   );
   const present = provider([
     { match: '/settings', reply: { body: { result: {} } } },
-    { match: 'api-keys', reply: { body: [key(1, 'cf-research')] } },
+    { match: 'api-keys', reply: { body: [key(1, 'cf_research')] } },
   ]);
   await assert.rejects(
     serviceKey.preflight(plan, {
@@ -272,14 +290,14 @@ test('preflight refuses a missing recipient Worker and an existing key', async (
   );
 });
 
-const listing = (others = []) => [key(1, 'cf-research'), ...others];
+const listing = (others = []) => [key(1, 'cf_research'), ...others];
 
 test('equality with another key stops the run, by recorded hash or id', async () => {
   const cases = [
-    [key(2, 'cf-web-families', { hash: sha(VALUE) })],
-    [key(2, 'cf-web-families', { hash: sha(VALUE).toUpperCase() })],
+    [key(2, 'cf_web_families', { hash: sha(VALUE) })],
+    [key(2, 'cf_web_families', { hash: sha(VALUE).toUpperCase() })],
     [{ ...key(2, 'service_role', { type: 'legacy' }), hash: sha(VALUE) }],
-    [{ ...key(1, 'cf-web-families') }],
+    [{ ...key(1, 'cf_web_families') }],
   ];
   for (const others of cases) {
     const { fetchImpl } = provider([
@@ -297,7 +315,7 @@ test('equality with another key stops the run, by recorded hash or id', async ()
 
 test('distinct prints names and verdicts only, never a hash, id or value', async () => {
   const others = [
-    key(2, 'cf-web-families'),
+    key(2, 'cf_web_families'),
     key(3, 'recorded', { hash: sha(OTHER) }),
     key(4, 'masked', { api_key: 'sb_secret_abcd****' }),
     { ...key(5, 'anon', { type: 'publishable', hash: sha(VALUE) }) },
@@ -308,7 +326,7 @@ test('distinct prints names and verdicts only, never a hash, id or value', async
   const { out, log } = capture();
   await serviceKey.distinct(plan, VALUE, { env: ENV, fetchImpl, log });
   assert.deepEqual(out, [
-    'compare cf-web-families: id-only',
+    'compare cf_web_families: id-only',
     'compare recorded: match',
     'compare masked: id-only',
     'dedicated match',
@@ -332,13 +350,13 @@ test('distinct never asks the provider to reveal values and ignores any api_key'
     {
       match: 'api-keys',
       reply: {
-        body: listing([key(2, 'cf-web-families', { api_key: VALUE })]),
+        body: listing([key(2, 'cf_web_families', { api_key: VALUE })]),
       },
     },
   ]);
   const { out, log } = capture();
   await serviceKey.distinct(plan, VALUE, { env: ENV, fetchImpl, log });
-  assert.equal(out[0], 'compare cf-web-families: id-only');
+  assert.equal(out[0], 'compare cf_web_families: id-only');
   assert.equal(calls.length, 1);
   assert.ok(calls[0].url.endsWith('/api-keys?reveal=false'));
   assert.ok(!calls.some(({ url }) => /reveal=true/.test(url)));
@@ -393,19 +411,19 @@ test('readback fails closed on zero or duplicate keys of the exact name', async 
   };
   await assert.rejects(run([]), /exactly one entry/);
   await assert.rejects(
-    run([key(1, 'cf-research'), key(2, 'cf-research')]),
+    run([key(1, 'cf_research'), key(2, 'cf_research')]),
     /exactly one entry/
   );
   await assert.rejects(
-    run([key(1, 'cf-research'), key(2, 'cf-research-2')]),
+    run([key(1, 'cf_research'), key(2, 'cf_research_2')]),
     /at most 1 allowed/
   );
-  await run([key(1, 'cf-research'), key(2, 'cf-web-families')]);
+  await run([key(1, 'cf_research'), key(2, 'cf_web_families')]);
 });
 
 test('readback prints key name, id and type, the family count, and the Worker secret', async () => {
   const { fetchImpl } = provider([
-    { match: 'api-keys', reply: { body: [key(1, 'cf-research')] } },
+    { match: 'api-keys', reply: { body: [key(1, 'cf_research')] } },
     {
       match: '/secrets',
       reply: {
@@ -423,19 +441,19 @@ test('readback prints key name, id and type, the family count, and the Worker se
     retry: { attempts: 1, delayMs: 0 },
   });
   assert.deepEqual(out, [
-    `supabase key cf-research id ${ID(1)} (secret)`,
+    `supabase key cf_research id ${ID(1)} (secret)`,
     'tuturuuu-research: SUPABASE_SECRET_KEY (secret_text)',
-    'cf-research* keys: 1 (cf-research)',
+    'cf_research* keys: 1 (cf_research)',
   ]);
 });
 
 test('rotation window: the next name may coexist with the old key, no more', async () => {
-  const next = serviceKey.resolveServiceKeyPlan('cf-research-2');
+  const next = serviceKey.resolveServiceKeyPlan('cf_research_2');
   const ok = [{ name: 'SUPABASE_SECRET_KEY', type: 'secret_text' }];
   const { fetchImpl } = provider([
     {
       match: 'api-keys',
-      reply: { body: [key(1, 'cf-research'), key(2, 'cf-research-2')] },
+      reply: { body: [key(1, 'cf_research'), key(2, 'cf_research_2')] },
     },
     { match: '/secrets', reply: { body: { result: ok } } },
   ]);
@@ -446,14 +464,14 @@ test('rotation window: the next name may coexist with the old key, no more', asy
     log,
     retry: { attempts: 1, delayMs: 0 },
   });
-  assert.equal(out.at(-1), 'cf-research* keys: 2 (cf-research, cf-research-2)');
+  assert.equal(out.at(-1), 'cf_research* keys: 2 (cf_research, cf_research_2)');
 });
 
 test('revoke deletes by exact name only and reads absence back', async () => {
   let listed = [
-    key(2, 'cf-research-2'),
-    key(3, 'cf-web-families'),
-    key(1, 'cf-research'),
+    key(2, 'cf_research_2'),
+    key(3, 'cf_web_families'),
+    key(1, 'cf_research'),
   ];
   const { fetchImpl, calls } = provider([
     { match: 'api-keys', reply: () => ({ body: listed }) },
@@ -480,20 +498,20 @@ test('revoke deletes by exact name only and reads absence back', async () => {
   assert.ok(calls[1].url.includes(`/api-keys/${ID(1)}?`));
   assert.equal(calls[1].init.body, undefined);
   assert.deepEqual(out, [
-    'key cf-research revoked; cf-research* keys: 1 (cf-research-2)',
+    'key cf_research revoked; cf_research* keys: 1 (cf_research_2)',
   ]);
   assert.ok(!out.join('').includes(VALUE));
 });
 
 test('revoke of a missing key is already revoked; ambiguity and leftovers fail', async () => {
   const none = provider([
-    { match: 'api-keys', reply: { body: [key(2, 'cf-research-2')] } },
+    { match: 'api-keys', reply: { body: [key(2, 'cf_research_2')] } },
   ]);
   const { out, log } = capture();
   await serviceKey.revoke(plan, { env: ENV, fetchImpl: none.fetchImpl, log });
   assert.deepEqual(out, [
-    'key cf-research already absent',
-    'cf-research* keys: 1 (cf-research-2)',
+    'key cf_research already absent',
+    'cf_research* keys: 1 (cf_research_2)',
   ]);
   assert.deepEqual(
     none.calls.map(({ init }) => init.method),
@@ -502,7 +520,7 @@ test('revoke of a missing key is already revoked; ambiguity and leftovers fail',
   const twice = provider([
     {
       match: 'api-keys',
-      reply: { body: [key(1, 'cf-research'), key(2, 'cf-research')] },
+      reply: { body: [key(1, 'cf_research'), key(2, 'cf_research')] },
     },
   ]);
   await assert.rejects(
@@ -521,10 +539,11 @@ test('revoke of a missing key is already revoked; ambiguity and leftovers fail',
 
 test('the real CLI rejects empty or malformed stdin and an unlisted key without output', () => {
   for (const [args, input, env] of [
-    [['put'], '', { KEY_NAME: 'cf-research' }],
-    [['distinct'], 'short', { KEY_NAME: 'cf-research' }],
-    [['put'], `${VALUE} extra`, { KEY_NAME: 'cf-research' }],
-    [['put'], VALUE, { KEY_NAME: 'cf-web-families' }],
+    [['put'], '', { KEY_NAME: 'cf_research' }],
+    [['distinct'], 'short', { KEY_NAME: 'cf_research' }],
+    [['put'], `${VALUE} extra`, { KEY_NAME: 'cf_research' }],
+    [['put'], VALUE, { KEY_NAME: 'cf_web_families' }],
+    [['put'], VALUE, { KEY_NAME: 'cf-research' }],
     [['put'], VALUE, {}],
   ]) {
     const run = spawnSync(

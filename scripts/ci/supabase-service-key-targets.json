@@ -1,19 +1,19 @@
 {
-  "family": "cf-research",
+  "family": "cf_research",
   "targets": {
-    "cf-research": {
+    "cf_research": {
       "worker": "tuturuuu-research",
       "binding": "SUPABASE_SECRET_KEY"
     },
-    "cf-research-2": {
+    "cf_research_2": {
       "worker": "tuturuuu-research",
       "binding": "SUPABASE_SECRET_KEY"
     },
-    "cf-research-3": {
+    "cf_research_3": {
       "worker": "tuturuuu-research",
       "binding": "SUPABASE_SECRET_KEY"
     },
-    "cf-research-4": {
+    "cf_research_4": {
       "worker": "tuturuuu-research",
       "binding": "SUPABASE_SECRET_KEY"
     }
