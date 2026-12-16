@@ -254,4 +254,73 @@ describe('web proxy Mira address', () => {
 
     expect(response.status).not.toBe(308);
   });
+
+  it.each(['GET', 'HEAD'])(
+    'rewrites %s /mira/api/build-info to /api/build-info without auth or locale cookies',
+    async (method) => {
+      const { proxy } = await import('../proxy');
+      const response = await proxy(
+        new NextRequest('http://localhost/mira/api/build-info', {
+          method,
+          headers: {
+            cookie: AUTH_COOKIE_HEADER,
+            authorization: 'Bearer sensitive-token',
+          },
+        })
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('location')).toBeNull();
+      expect(response.headers.get('set-cookie')).toBeNull();
+      expect(response.headers.get('x-middleware-rewrite')).toBe(
+        'http://localhost/api/build-info'
+      );
+      expect(response.headers.get('x-middleware-request-cookie')).toBeNull();
+      expect(
+        response.headers.get('x-middleware-request-authorization')
+      ).toBeNull();
+      expect(mocks.authProxy).not.toHaveBeenCalled();
+      expect(mocks.guardApiProxyRequest).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('rewrites an anonymous GET /mira/api/build-info probe without browser headers', async () => {
+    const { proxy } = await import('../proxy');
+    const response = await proxy(
+      new NextRequest('http://localhost/mira/api/build-info')
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('x-middleware-rewrite')).toBe(
+      'http://localhost/api/build-info'
+    );
+    expect(mocks.authProxy).not.toHaveBeenCalled();
+  });
+
+  it('enforces the API rate-limit guard on /mira/api/build-info', async () => {
+    mocks.guardApiProxyRequest.mockResolvedValue(
+      NextResponse.json({ error: 'Too many requests' }, { status: 429 })
+    );
+    const { proxy } = await import('../proxy');
+    const response = await proxy(
+      new NextRequest('http://localhost/mira/api/build-info')
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('does not rewrite non-GET/HEAD requests to /mira/api/build-info', async () => {
+    const { proxy } = await import('../proxy');
+    const response = await proxy(
+      new NextRequest('http://localhost/mira/api/build-info', {
+        method: 'POST',
+      })
+    );
+
+    expect(response.headers.get('x-middleware-rewrite')).not.toBe(
+      'http://localhost/api/build-info'
+    );
+  });
 });

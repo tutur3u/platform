@@ -11,6 +11,29 @@ export const MIRA_PATH = '/mira';
 /** Rewise is now Mira; its former apex path family redirects to Mira. */
 const LEGACY_REWISE_SEGMENT = 'rewise';
 
+const MIRA_BUILD_INFO_PATH = `${MIRA_PATH}/api/build-info`;
+
+/** True for unlocalized `GET`/`HEAD /mira/api/build-info`. */
+export function isMiraBuildInfoRequest(req: NextRequest): boolean {
+  return (
+    req.nextUrl.pathname === MIRA_BUILD_INFO_PATH &&
+    (req.method === 'GET' || req.method === 'HEAD')
+  );
+}
+
+/**
+ * Rewrites `/mira/api/build-info` in-place to Web's `/api/build-info` probe
+ * (kept in every Web Worker family via `PROBE_ENTRIES`) without ambient auth.
+ */
+export function rewriteMiraBuildInfoRequest(req: NextRequest): NextResponse {
+  const headers = new Headers(req.headers);
+  headers.delete('cookie');
+  headers.delete('authorization');
+  return NextResponse.rewrite(new URL('/api/build-info', req.url), {
+    request: { headers },
+  });
+}
+
 function splitLocale(pathname: string) {
   const segments = pathname.split('/').filter(Boolean);
   const first = segments[0] ?? '';
