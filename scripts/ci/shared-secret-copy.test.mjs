@@ -20,7 +20,7 @@ const workflow = readWorkflow(FILE, { raw: true });
 
 const JOBS = {
   'copy-repo-secret': {
-    environment: 'colab-production',
+    environment: 'web-secret-copy-production',
     when: "inputs.secret != 'MEET_REALTIME_TOKEN_SECRET'",
     sources: [
       ['CRON_CONTROL_DELIVERY_TOKEN', 'CRON_CONTROL_DELIVERY_TOKEN'],
