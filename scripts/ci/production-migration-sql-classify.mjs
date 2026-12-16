@@ -117,6 +117,20 @@ const ESCAPED_CODE = 'unknown (code with a backslash must be dollar-quoted)';
 
 class Classifier {
   findings = [];
+  // Routine and block names that qualify parameters and variables in the
+  // body being read.
+  variables = new Set();
+
+  // Runs `read` with `names` added to the variable qualifiers.
+  withVariables(names, read) {
+    const saved = this.variables;
+    this.variables = new Set([...saved, ...names]);
+    try {
+      return read();
+    } finally {
+      this.variables = saved;
+    }
+  }
 
   add(kind, line) {
     this.findings.push({ kind, line });
@@ -173,7 +187,9 @@ class Classifier {
       } else if (key === 'setstmt') {
         // ALTER ROLE/DATABASE ... SET carries an untagged VariableSetStmt.
         this.rule('VariableSetStmt', value, ctx);
-      } else if (key === 'RangeVar' || key === 'relation') {
+      } else if (typeof value?.relname === 'string') {
+        // A RangeVar, tagged or held in a typed field such as `relation`,
+        // `table`, `view` or `rel`.
         this.relation(value, ctx);
       } else if (
         key === 'String' &&
@@ -208,13 +224,17 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt':
-        if (!filtersRows(body)) this.add('delete-all', ctx.line);
+        if (!filtersRows(body, this.variables))
+          this.add('delete-all', ctx.line);
         return;
       case 'DropStmt':
         return this.drop(body, ctx);
       case 'AlterTableStmt':
         for (const { AlterTableCmd: cmd } of body.cmds ?? []) {
-          if (cmd?.subtype === 'AT_DropColumn')
+          // CASCADE also drops dependent views, and columns of their type.
+          if (cmd?.behavior === 'DROP_CASCADE')
+            this.add(`drop-cascade (ALTER TABLE ${cmd.subtype})`, ctx.line);
+          else if (cmd?.subtype === 'AT_DropColumn')
             this.add('drop-column', ctx.line);
           // A type change converts every stored value and can lose
           // precision, range or content, whatever its USING expression.
@@ -287,11 +307,10 @@ class Classifier {
   drop(body, ctx) {
     const kind = body.removeType;
     if (DROP_DESTRUCTIVE[kind]) this.add(DROP_DESTRUCTIVE[kind], ctx.line);
-    else if (DROP_RESTRICT_ONLY.has(kind)) {
-      if (body.behavior === 'DROP_CASCADE')
-        this.add(`drop-cascade (${kind})`, ctx.line);
-    } else if (!DROP_ANY.has(kind))
+    else if (!DROP_RESTRICT_ONLY.has(kind) && !DROP_ANY.has(kind))
       this.add(`unknown (DROP ${kind})`, ctx.line);
+    else if (body.behavior === 'DROP_CASCADE')
+      this.add(`drop-cascade (${kind})`, ctx.line);
     return false;
   }
 
@@ -358,6 +377,13 @@ class Classifier {
       return this.add('unknown (routine inside a BEGIN ATOMIC body)', ctx.line);
     const option = optionReader(body.options);
     if (!option) return this.add('unknown (repeated routine option)', ctx.line);
+    const [name] = names(body.funcname).reverse();
+    return this.withVariables([name], () =>
+      this.routineBody(body, ctx, option)
+    );
+  }
+
+  routineBody(body, ctx, option) {
     if (body.sql_body) {
       for (const [key, value] of Object.entries(body))
         this.walk(value, key === 'sql_body' ? { ...ctx, atomic: true } : ctx);
@@ -419,10 +445,19 @@ class Classifier {
       return this.add('unreadable-body (no PL/pgSQL routine)', line);
     // The parser drops record initializers: read them from the declarations,
     // which must be exactly the record variables the parser found.
+    // A FOR loop over a bound cursor declares its record itself.
     const key = (name, lineno) => `${lineno} ${name}`;
+    const loops = new Set();
+    const labels = [];
+    JSON.stringify(functions[0], (field, value) => {
+      if (field === 'PLpgSQL_stmt_forc') loops.add(value.var?.PLpgSQL_rec?.dno);
+      if (field === 'label' && typeof value === 'string') labels.push(value);
+      return value;
+    });
     const records = (functions[0].PLpgSQL_function?.datums ?? [])
       .map((datum) => datum.PLpgSQL_rec)
       .filter((record) => record?.lineno !== undefined)
+      .filter((record) => !loops.has(record.dno))
       .map((record) => key(record.refname, record.lineno));
     if (records.length > 0) {
       let declared;
@@ -445,7 +480,9 @@ class Classifier {
         if (initializer !== null)
           this.sqlText(`SELECT ${initializer}`, line + at - 1, depth);
     }
-    this.plWalk(functions[0], line, line, depth);
+    this.withVariables(labels, () =>
+      this.plWalk(functions[0], line, line, depth)
+    );
   }
 
   // `dynamicField` names the field of `node` that holds a query run as text.

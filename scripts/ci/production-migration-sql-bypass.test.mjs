@@ -310,6 +310,96 @@ for (const sql of [
   });
 }
 
+// A fake DECLARE section after `>>` or a SQL CASE, with a cursor loop's
+// implicit record standing in for the retyped declaration.
+const fakeSection = (opener, hidden) => `DO $$
+DECLARE
+  "set" pg_catalog.pg_class%rowtype;
+  c CURSOR FOR SELECT 1;
+BEGIN
+  PERFORM ${opener} FROM (SELECT 1 AS declare, 1 AS x) t;
+  ${hidden}; BEGIN FOR "set" IN c LOOP END LOOP; IF false THEN "set".relname := 'x'; END IF; END;
+END $$;`;
+
+for (const [sql, expected] of [
+  [
+    "SELECT set_config('search_path_x'::varchar(11), 'cron', false);",
+    /plain setting name/u,
+  ],
+  [
+    "SELECT set_config('search_path', 'cron_x'::varchar(4), false);",
+    /search_path/u,
+  ],
+  [
+    "DO $$ BEGIN EXECUTE 'DELETE FROM public.users WHERE id = 1'::varchar(24); END $$;",
+    /computed string/u,
+  ],
+  [
+    "SELECT cron.schedule('j', '* * * * *', 'DELETE FROM public.users WHERE id = 1'::name);",
+    /not a constant/u,
+  ],
+  [fakeSection('1 >> declare', 'SET search_path = cron'), /search_path/u],
+  [
+    fakeSection(
+      'CASE WHEN true THEN declare ELSE 1 END',
+      'SET standard_conforming_strings = off'
+    ),
+    /record declaration|standard_conforming_strings/u,
+  ],
+  [
+    'DELETE FROM public.users AS generate_series WHERE EXISTS (SELECT 1 FROM generate_series(1, 1) WHERE generate_series.generate_series = 1);',
+    /delete-all/u,
+  ],
+  [
+    'DELETE FROM public.users WHERE EXISTS (SELECT 1 FROM pg_temp.users() WHERE users.x = 1);',
+    /delete-all/u,
+  ],
+  [
+    `DELETE FROM public.users AS xmltable WHERE EXISTS (SELECT 1 FROM XMLTABLE('/a' PASSING ('<a/>'::xml) COLUMNS x text PATH '.') WHERE xmltable.x = 'a');`,
+    /delete-all/u,
+  ],
+  [
+    'CREATE FUNCTION pg_temp.users(x int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE users.x = 1; $$;',
+    /delete-all/u,
+  ],
+  [
+    'DO $$\n#variable_conflict use_variable\n<<users>>\nDECLARE\n  x int := 1;\nBEGIN\n  DELETE FROM public.users WHERE users.x = 1;\nEND $$;',
+    /delete-all/u,
+  ],
+  [
+    'ALTER TABLE public.users DROP CONSTRAINT users_pkey CASCADE;',
+    /drop-cascade/u,
+  ],
+  ['DROP INDEX public.users_idx CASCADE;', /drop-cascade/u],
+  ["SELECT pg_background_submit('DROP TABLE public.users');", /runs SQL text/u],
+  [
+    "SELECT _temptable('SELECT 1; DROP TABLE public.users', 't');",
+    /runs SQL text/u,
+  ],
+  ['CREATE POLICY p ON cron.job USING (true);', /cron\.job outside a read/u],
+]) {
+  test(`refuses: ${sql.slice(0, 90)}`, () => {
+    const found = refusal(sql);
+    assert.ok(
+      found.some((kind) => expected.test(kind)),
+      found.join(' | ')
+    );
+  });
+}
+
+for (const sql of [
+  "DO $$ BEGIN EXECUTE 'SELECT 1'::text; END $$;",
+  "DO $$\nDECLARE\n  c CURSOR FOR SELECT 1 AS a;\nBEGIN\n  FOR r IN c LOOP RAISE NOTICE '%', r.a; END LOOP;\nEND $$;",
+  'DO $$\nBEGIN\n  <<inner>>\n  DECLARE r record := ROW(1);\n  BEGIN\n  END;\nEND $$;',
+  'CREATE FUNCTION public.prune(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.t WHERE t.id = p; $$;',
+  'DO $$\r\nDECLARE\r\n  r record := ROW(1);\r\nBEGIN\r\nEND $$;',
+  'DROP INDEX public.i; ALTER TABLE public.t DROP CONSTRAINT c;',
+]) {
+  test(`admits: ${sql.slice(0, 90)}`, () => {
+    assert.deepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
 test('the scanner refuses output that does not match the text', () => {
   assert.equal(scanSql("select 'a' -- c").length, 3);
   assert.throws(() => scanSql(`select '${'x'.repeat(5000)}'`), SqlParseError);

@@ -100,9 +100,9 @@ export const ADMITTED_ALTER_TABLE = new Set([
   'AT_ValidateConstraint',
 ]);
 
-// DROP kinds that remove no stored data. Routines, types, domains and views
-// may be dropped only with RESTRICT: CASCADE also drops the columns that
-// depend on them (typed and generated columns; a view is also a row type).
+// DROP kinds that remove no stored data, dropped with RESTRICT: CASCADE also
+// drops what depends on them, such as views and the columns typed with a
+// routine's, type's or view's row type.
 export const DROP_RESTRICT_ONLY = new Set([
   'OBJECT_AGGREGATE',
   'OBJECT_DOMAIN',
@@ -155,6 +155,8 @@ export const RUNNER_SCHEMAS = new Set([
 // Functions that run SQL passed to them as text, by name, and by schema for
 // names too common to refuse alone. pgTAP's assertions run their arguments.
 export const SQL_RUNNERS = new Set([
+  '_runner',
+  '_temptable',
   'bag_eq',
   'bag_has',
   'bag_hasnt',
@@ -168,12 +170,16 @@ export const SQL_RUNNERS = new Set([
   'dblink_exec',
   'dblink_open',
   'dblink_send_query',
+  'do_tap',
   'is_empty',
   'isnt_empty',
   'lives_ok',
   'performs_ok',
   'performs_within',
   'pg_background_launch',
+  'pg_background_launch_v2',
+  'pg_background_submit',
+  'pg_background_submit_v2',
   'query_to_xml',
   'query_to_xml_and_xmlschema',
   'query_to_xmlschema',

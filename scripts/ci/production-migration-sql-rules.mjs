@@ -10,8 +10,20 @@ import {
 
 export const names = (list) =>
   (list ?? []).map((item) => item.String?.sval?.toLowerCase() ?? '');
-export const constant = (node) =>
-  (node?.TypeCast ? node.TypeCast.arg : node)?.A_Const;
+// A constant, also under a cast to plain `text`: a cast to a type with a
+// length, such as varchar(n), char(n) or name, may truncate the string.
+export const constant = (node) => {
+  const cast = node?.TypeCast;
+  if (!cast) return node?.A_Const;
+  const type = cast.typeName;
+  const plain =
+    names(type?.names)
+      .join('.')
+      .replace(/^pg_catalog\./u, '') === 'text' &&
+    !type.typmods &&
+    !type.arrayBounds;
+  return plain ? cast.arg?.A_Const : undefined;
+};
 export const stringConst = (node) => constant(node)?.sval?.sval;
 
 // A search_path that names a schema of SQL or job runners, or that the
@@ -71,11 +83,21 @@ function columns(node, outer = true, found = []) {
   return found;
 }
 
-// Names that ranges in `node` (FROM items and subqueries) bring into scope.
+// FROM items whose range name PostgreSQL derives from their content.
+const IMPLICIT_RANGES = new Set([
+  'JsonTable',
+  'RangeFunction',
+  'RangeTableFunc',
+  'RangeTableSample',
+]);
+
+// Names that ranges in `node` (FROM items and subqueries) bring into scope;
+// `*` when one takes a name the guard does not read.
 function rangeNames(node, found = new Set()) {
   if (Array.isArray(node)) for (const item of node) rangeNames(item, found);
   else if (node && typeof node === 'object')
     for (const [key, value] of Object.entries(node)) {
+      if (IMPLICIT_RANGES.has(key)) found.add('*');
       if (key === 'RangeVar')
         found.add((value.alias?.aliasname ?? value.relname)?.toLowerCase());
       else if (key === 'alias') found.add(value?.aliasname?.toLowerCase());
@@ -90,15 +112,19 @@ function rangeNames(node, found = new Set()) {
 // as TRUNCATE does. Outside subqueries a column counts when qualified by
 // the table's name, or unqualified when no USING list brings other columns
 // into scope. Inside one it counts when qualified by the table's name and
-// no range in the condition reuses that name.
-export function filtersRows(body) {
+// no range in the condition reuses that name. In a routine, `variables`
+// holds the routine and block names that can qualify a parameter or
+// variable instead of a column.
+export function filtersRows(body, variables = new Set()) {
   const where = body.whereClause;
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval) return true;
   if (!where) return false;
   const table = (
     body.relation?.alias?.aliasname ?? body.relation?.relname
   )?.toLowerCase();
-  const shadowed = rangeNames(where).has(table);
+  if (variables.has(table)) return false;
+  const ranges = rangeNames(where);
+  const shadowed = ranges.has(table) || ranges.has('*');
   const using = (body.usingClause ?? []).length > 0;
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||

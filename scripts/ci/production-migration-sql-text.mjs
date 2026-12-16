@@ -169,7 +169,9 @@ function declarationStarts(tokens) {
     else if (text === ')' || text === ']') depth -= 1;
     if (depth < 0) return null;
     if (depth > 0) continue;
-    if (text === 'declare' && BLOCK_OPENERS.has(previous)) section = true;
+    const label = previous !== '>>' || tokens[i - 3]?.text === '<<';
+    if (text === 'declare' && BLOCK_OPENERS.has(previous) && label)
+      section = true;
     else if (section && text === 'begin') {
       if (previous !== ';' && previous !== 'declare') return null;
       section = false;
@@ -235,7 +237,8 @@ function declarations(body, tokens) {
     if (name === undefined) return null;
     let j = i + 1;
     if (tokens[j]?.text.toLowerCase() === 'constant') j += 1;
-    const line = lineOf(body, charOffset(body, tokens[i].start));
+    // PL/pgSQL numbers lines by newline characters alone.
+    const line = sliceBytes(buffer, 0, tokens[i].start).split('\n').length;
     // Aliases and cursors hold no value of their own; their text runs to
     // the `;` that declarationStarts found.
     if (NOT_VARIABLE.has(tokens[j]?.text.toLowerCase())) {
