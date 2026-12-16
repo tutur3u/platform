@@ -68,10 +68,9 @@ export function compareTransition(candidate, expected, serving) {
   if (difference || expected.fromStatus === undefined) return difference;
   if (serving.status === expected.fromStatus) return undefined;
   if (compareProbe(serving, expected) === undefined) return undefined;
-  const answered = serving.location
-    ? `${serving.status} to ${serving.location}`
-    : `${serving.status}`;
-  return `serving ${answered} is neither the declared ${expected.fromStatus} nor ${expected.status} to ${expected.location}`;
+  const answer = (status, location) =>
+    location ? `${status} to ${location}` : `${status}`;
+  return `serving ${answer(serving.status, serving.location)} is neither the declared ${expected.fromStatus} nor ${answer(expected.status, expected.location)}`;
 }
 
 export function buildCommit(body) {

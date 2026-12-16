@@ -187,3 +187,9 @@ test('compareTransition without fromStatus needs no serving response', () => {
     /status 307 differs/
   );
 });
+
+test('a declared transition without a location names only its status', () => {
+  const expected = { fromStatus: 200, status: 410 };
+  const problem = compareTransition(page(410, 'x'), expected, page(500, 'x'));
+  assert.equal(problem, 'serving 500 is neither the declared 200 nor 410');
+});
