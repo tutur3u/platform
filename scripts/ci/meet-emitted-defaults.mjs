@@ -202,7 +202,7 @@ export function checkPolicy(config, identity, secretNames, input = false) {
     'assets'
   );
   equal(config.assets.binding, 'ASSETS', 'assets');
-  equal(config.assets.run_worker_first, true, 'assets');
+  equal(config.assets.run_worker_first, ['/*', '!/assets/*'], 'assets');
   equal(config.assets.not_found_handling, 'none', 'assets');
   if (
     typeof config.main !== 'string' ||

@@ -223,7 +223,15 @@ export async function inspectArtifact(options) {
     );
     assert.equal(await realpath(assets), assets);
     assert.equal(typeof config.assets.binding, 'string');
-    assert.equal(config.assets.run_worker_first, true);
+    const runWorkerFirst = config.assets.run_worker_first;
+    assert.ok(
+      runWorkerFirst === true ||
+        (Array.isArray(runWorkerFirst) &&
+          runWorkerFirst.length === 2 &&
+          runWorkerFirst[0] === '/*' &&
+          runWorkerFirst[1] === '!/assets/*'),
+      'run_worker_first must be true or ["/*", "!/assets/*"]'
+    );
     assert.ok(
       [
         'auto-trailing-slash',

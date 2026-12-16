@@ -50,7 +50,7 @@ function emitted() {
     assets: {
       binding: 'ASSETS',
       directory: '../client',
-      run_worker_first: true,
+      run_worker_first: ['/*', '!/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames] },
@@ -77,7 +77,7 @@ function authored() {
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',
-      run_worker_first: true,
+      run_worker_first: ['/*', '!/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames].reverse() },
