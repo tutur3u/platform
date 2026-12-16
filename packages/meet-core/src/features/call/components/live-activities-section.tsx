@@ -8,13 +8,18 @@ import type { LiveActivitiesApi } from '../hooks/use-live-activities';
 import type { ActivityTile } from './activities-pages';
 import { LiveActivityLaunch } from './live-activity-launch';
 
-/** The live entries with the tile that opens each, oldest first. */
+/**
+ * The live entries with the tile that opens each, oldest first. A tile held
+ * back from this person (`unavailable`) opens nothing, so it is not listed.
+ */
 export function liveActivityTiles(
   live: readonly MeetLiveRoomActivity[],
   tiles: readonly ActivityTile[]
 ) {
   return live.flatMap((entry) => {
-    const tile = tiles.find((candidate) => candidate.stageId === entry.id);
+    const tile = tiles.find(
+      (candidate) => candidate.stageId === entry.id && !candidate.unavailable
+    );
     return tile ? [{ entry, tile }] : [];
   });
 }

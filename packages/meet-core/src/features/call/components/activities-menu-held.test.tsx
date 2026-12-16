@@ -7,6 +7,7 @@ import enMessages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
 import type { MeetToolDefinition } from '../tools/registry';
 import { ActivitiesMenu } from './activities-menu';
+import { liveActivityTiles } from './live-activities-section';
 
 const ux = vi.hoisted(() => ({ v2: true }));
 vi.mock('../prejoin/prejoin-context', () => ({
@@ -106,4 +107,19 @@ it('says why in Vietnamese too', () => {
   const vi = viMessages.meet.call.activities.unavailable;
   expect(screen.getByText(vi.whiteboard_guests)).toBeTruthy();
   expect(screen.getByText(vi.hosts_only)).toBeTruthy();
+});
+
+it('never lists a held tile as a live entry to join', () => {
+  const live = [{ id: 'board', startedBy: 'p1', startedAt: 1 }];
+  const heldBoard = {
+    id: 'whiteboard',
+    stageId: 'board',
+    label: 'Whiteboard',
+    icon,
+    active: false,
+    unavailable: held.whiteboard_guests,
+  };
+  expect(liveActivityTiles(live, [heldBoard])).toEqual([]);
+  const { unavailable: _reason, ...openBoard } = heldBoard;
+  expect(liveActivityTiles(live, [openBoard])).toHaveLength(1);
 });

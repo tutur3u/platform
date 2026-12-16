@@ -242,6 +242,7 @@ export function AllActivitiesPage({
   onLaunch,
   onFeedback,
   placementPreference,
+  heldReason,
 }: {
   tiles: readonly ActivityTile[];
   onLaunch: (
@@ -260,11 +261,12 @@ export function AllActivitiesPage({
   const roomT = useTranslations('meet.call.room_tools');
   const live = useLiveActivities();
   const liveIds = new Set(live?.live.map((entry) => entry.id));
+  // A held tile keeps its reason here even while its activity is live.
   const startable = tiles.filter(
     (tile) =>
       !tile.active &&
       tile.listed !== false &&
-      !(tile.stageId && liveIds.has(tile.stageId))
+      (!!tile.unavailable || !(tile.stageId && liveIds.has(tile.stageId)))
   );
   return (
     <div className="space-y-8">
