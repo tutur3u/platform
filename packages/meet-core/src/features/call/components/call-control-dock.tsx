@@ -1,5 +1,6 @@
 'use client';
 import { QrCode } from '@tuturuuu/icons';
+import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { MEET_REACTION_EMOJI_SUPPORTED } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
@@ -168,6 +169,10 @@ export function CallControlDock({
         roomTools.canUse ? { programming, document, board } : undefined
       }
       board={soloBoardAction({ boardEntry }, roomTools.canUse, board)}
+      boardHeld={!board}
+      toolsHeld={
+        MEETING_APP === 'meet' && !roomTools.canUse && !roomTools.showPreview
+      }
       preview={
         roomTools.showPreview
           ? { onFeedback: () => onDrawer('feedback') }

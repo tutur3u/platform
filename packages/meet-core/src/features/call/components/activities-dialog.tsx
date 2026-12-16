@@ -38,6 +38,7 @@ export function ActivitiesDialog({
   onRevealForRoom,
   onFeedback,
   placementPreference,
+  heldReason,
 }: {
   tiles: readonly ActivityTile[];
   /** The `activitiesTab` URL value, owned by the trigger that clears it. */
@@ -48,6 +49,8 @@ export function ActivitiesDialog({
   onRevealForRoom?: (activityId: string, label: string) => void;
   onFeedback?: () => void;
   placementPreference?: ActivityPlacementControl;
+  /** Why this person can start nothing (`AllActivitiesPage`). */
+  heldReason?: string;
 }) {
   const t = useTranslations('meet.call.activities');
   const root = useTranslations();
@@ -143,6 +146,7 @@ export function ActivitiesDialog({
           onLaunch={launch}
           onFeedback={onFeedback}
           placementPreference={placementPreference}
+          heldReason={heldReason}
         />
       ) : current.page ? (
         current.page(() => onClose())

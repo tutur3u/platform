@@ -5490,7 +5490,11 @@
         "start_named": "Start {name}",
         "start_section": "Start an activity",
         "started_by": "Started by {name}",
-        "title": "Activities"
+        "title": "Activities",
+        "unavailable": {
+          "whiteboard_guests": "The Whiteboard is not available to guests in this room",
+          "hosts_only": "Only hosts can start activities in this room"
+        }
       },
       "presence_roster": {
         "live_join": "Join",

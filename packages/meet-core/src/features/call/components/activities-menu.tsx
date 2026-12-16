@@ -25,6 +25,7 @@ import {
   toolActivityId,
   toolIdOf,
 } from '../stage-layout/activity-ids';
+import { MERGED_TILE_ID } from '../stage-layout/merged-activities';
 import {
   ActivityDockPresence,
   type ActivityPresencePerson,
@@ -72,6 +73,8 @@ export function ActivitiesMenu({
   penBoardFirst = false,
   dockPresence = [],
   placementPreference,
+  boardHeld = false,
+  toolsHeld = false,
 }: {
   tools: readonly MeetToolDefinition[];
   /** Ids of the tools open on the stage. */
@@ -102,6 +105,14 @@ export function ActivitiesMenu({
   dockPresence?: readonly ActivityPresencePerson[];
   /** Session preference for opening a new activity while others are open. */
   placementPreference?: ActivityPlacementControl;
+  /**
+   * Meet UX v2 holds the Whiteboard back from this person: they are outside
+   * the workspace while the guest whiteboard switch is off. It is listed with
+   * that reason instead of disappearing.
+   */
+  boardHeld?: boolean;
+  /** The room keeps its tools to hosts and this person is not one. */
+  toolsHeld?: boolean;
 }) {
   const t = useTranslations('meet.call.activities');
   const programmingT = useTranslations('programmingPlayground');
@@ -249,12 +260,30 @@ export function ActivitiesMenu({
       };
     return undefined;
   });
-  const tiles = listed.map((tile) => ({
+  const heldBoard: ActivityTile[] =
+    merged &&
+    boardHeld &&
+    !listed.some(
+      (tile) => tile.id === MERGED_TILE_ID.whiteboard || tile.id === 'board'
+    )
+      ? [
+          {
+            id: MERGED_TILE_ID.whiteboard,
+            stageId: BOARD_ACTIVITY,
+            ...mergedCopy.whiteboard,
+            active: false,
+            unavailable: t('unavailable.whiteboard_guests'),
+          },
+        ]
+      : [];
+  const tiles = [...listed, ...heldBoard].map((tile) => ({
     ...tile,
     description: tile.description ?? describe(tile.id),
   }));
+  const heldReason = toolsHeld ? t('unavailable.hosts_only') : undefined;
   const register = request?.register;
-  const hasTiles = tiles.length > 0;
+  // A person the room holds back still gets the menu, to read why.
+  const hasTiles = tiles.length > 0 || !!heldReason;
   useEffect(() => (hasTiles ? register?.() : undefined), [hasTiles, register]);
   // A request counts only while this menu has something to show.
   if (request && request.count !== handled) {
@@ -327,6 +356,7 @@ export function ActivitiesMenu({
               onReveal={navigation?.reveal}
               onRevealForRoom={navigation?.revealForRoom}
               placementPreference={placementPreference}
+              heldReason={heldReason}
               onFeedback={
                 preview
                   ? () => {

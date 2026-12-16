@@ -3670,9 +3670,21 @@ Summon and the join behavior stay as described above.
   - **Whiteboard exception.** An anonymous guest, a signed-in non-member and
     anyone whose presence has not reached the room yet reach a live
     Whiteboard only while the guest whiteboard switch is on, because the
-    server holds them to it. With it off the entry is not listed for them.
+    server holds them to it. With it off the live entry is not listed for
+    them, and the Whiteboard card says why instead.
   - **Classroom entries** such as Breakouts are not room activities and show
     neither **Start for everyone** nor the grant.
+- **Unavailable reasons.** With `MEET_UX_V2`, the Whiteboard is not hidden
+  from someone outside the workspace while the guest whiteboard switch is
+  off: its card reads "The Whiteboard is not available to guests in this
+  room" ("Bảng trắng chưa mở cho khách trong phòng này") in place of
+  **Open**. A participant in a hosts-only room who can start nothing keeps
+  the Activities button, and the dialog says "Only hosts can start
+  activities in this room" ("Chỉ chủ phòng mới có thể bắt đầu hoạt động trong
+  phòng này"); the line is not shown while anything is startable. Both
+  follow the Workspace picker's Docs 503 copy: one short reason, no action.
+  Parley rooms never show the hosts-only line. Coverage:
+  `activities-menu-held.test.tsx`.
 - **Start grant.** Hosts and co-hosts see a settings button on each card that
   opens the activity's grant: **All**, then signed-in participants one by
   one with square checkboxes (a search box appears for longer lists). Guests,

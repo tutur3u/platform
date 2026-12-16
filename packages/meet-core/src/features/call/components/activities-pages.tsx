@@ -3,6 +3,7 @@
 import { MessageSquare } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { Empty } from '@tuturuuu/ui/empty';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
@@ -50,6 +51,8 @@ export type ActivityTile = {
   listed?: boolean;
   /** Offered only as Start for everyone, through a start grant. */
   startOnly?: boolean;
+  /** Why this person cannot open it; shown in place of a launch action. */
+  unavailable?: string;
 };
 
 function OpenBadge() {
@@ -79,6 +82,10 @@ function LaunchButton({
   const t = useTranslations('meet.call.activities');
   const { legacyAllowed, navigation } = useContext(ActivitiesNavigationContext);
   const live = useLiveActivities();
+  if (tile.unavailable)
+    return (
+      <p className="text-muted-foreground text-sm">{tile.unavailable}</p>
+    );
   if (!tile.open && !tile.page && !tile.startOnly) return null;
   if (live && tile.stageId && !tile.page)
     return (
@@ -246,11 +253,19 @@ export function AllActivitiesPage({
   onFeedback?: () => void;
   /** Session preference for opening an activity while others are open. */
   placementPreference?: ActivityPlacementControl;
+  /** Why this person can start nothing, shown when nothing is startable. */
+  heldReason?: string;
 }) {
   const t = useTranslations('meet.call.activities');
   const roomT = useTranslations('meet.call.room_tools');
   const live = useLiveActivities();
   const liveIds = new Set(live?.live.map((entry) => entry.id));
+  const startable = tiles.filter(
+    (tile) =>
+      !tile.active &&
+      tile.listed !== false &&
+      !(tile.stageId && liveIds.has(tile.stageId))
+  );
   return (
     <div className="space-y-8">
       {placementPreference && (
@@ -291,14 +306,12 @@ export function AllActivitiesPage({
       />
       <ActivitySection
         title={t('start_section')}
-        tiles={tiles.filter(
-          (tile) =>
-            !tile.active &&
-            tile.listed !== false &&
-            !(tile.stageId && liveIds.has(tile.stageId))
-        )}
+        tiles={startable}
         onLaunch={onLaunch}
       />
+      {heldReason && !startable.some((tile) => !tile.unavailable) && (
+        <Empty compact announce title={heldReason} />
+      )}
     </div>
   );
 }
@@ -327,7 +340,7 @@ export function ActivityDetailPage({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {tile.active && <OpenBadge />}
-        {!tile.open && !tile.page && (
+        {!tile.open && !tile.page && !tile.unavailable && (
           <Badge variant="outline">{roomT('preview')}</Badge>
         )}
       </div>

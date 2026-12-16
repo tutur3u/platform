@@ -5490,7 +5490,11 @@
         "start_named": "Bắt đầu {name}",
         "start_section": "Bắt đầu hoạt động",
         "started_by": "{name} đã bắt đầu",
-        "title": "Hoạt động"
+        "title": "Hoạt động",
+        "unavailable": {
+          "whiteboard_guests": "Bảng trắng chưa mở cho khách trong phòng này",
+          "hosts_only": "Chỉ chủ phòng mới có thể bắt đầu hoạt động trong phòng này"
+        }
       },
       "presence_roster": {
         "live_join": "Tham gia",
