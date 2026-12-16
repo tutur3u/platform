@@ -5435,7 +5435,7 @@
           "timers": "Private countdown on this device",
           "upskii": "Present a lesson or assessment from Upskii",
           "whiteboard": "Draw and explain on a shared board",
-          "workspace-item": "Share an item from your workspace"
+          "workspace-item": "Create or open Docs, Slides and Sheets, or share Tasks and Calendar items"
         },
         "follow_summon_more": "Follow & Summon…",
         "follow_summon_named": "Follow & Summon for {name}",
@@ -6396,7 +6396,103 @@
         "close_item": "Close",
         "open": "Open",
         "generic_title": "A workspace item was shared",
-        "card_source": "{app} · {kind}"
+        "card_source": "{app} · {kind}",
+        "access": {
+          "check": "Check access",
+          "guest_description": "Sign in with a workspace account to open it, or ask the presenter to share their screen.",
+          "request": "Request access",
+          "request_chat": "I'd like access to the shared workspace item.",
+          "request_failed": "Couldn't send the request. Try again.",
+          "request_sent": "Access request sent",
+          "restricted_description": "You don't have access to this item yet."
+        },
+        "actions": {
+          "open_in": "Open in {app}",
+          "share": "Share",
+          "switch": "Switch or create"
+        },
+        "create": {
+          "cancel": "Cancel",
+          "creating": "Creating…",
+          "new": {
+            "docs": "New doc",
+            "sheets": "New sheet",
+            "slides": "New slide deck"
+          },
+          "submit": "Create & open",
+          "title_label": "Title",
+          "untitled": {
+            "docs": "Untitled document",
+            "sheets": "Untitled sheet",
+            "slides": "Untitled slide deck"
+          },
+          "visibility": {
+            "restricted": "Only me",
+            "workspace": "Workspace"
+          },
+          "visibility_label": "Who can open it"
+        },
+        "launcher": {
+          "create_title": "Start something new",
+          "open_title": "Open existing"
+        },
+        "sharing": {
+          "add_member": "Add workspace member",
+          "copy_failed": "Couldn't copy the link",
+          "copy_link": "Copy link",
+          "description": "Choose who can open this item.",
+          "explain": {
+            "docs": "Everyone in this workspace who can manage documents can open this doc.",
+            "manage_required": "Only people who manage this item can change who can open it.",
+            "personal": "This item is in a personal workspace, so only its owner can open it."
+          },
+          "grant": "Grant",
+          "link_copied": "Link copied",
+          "loading": "Loading sharing settings",
+          "member_placeholder": "Choose a member",
+          "members_title": "People with access",
+          "no_candidates": "Everyone already has access",
+          "no_members": "No one has been added yet.",
+          "remove": "Remove {name}",
+          "role_label": "Role",
+          "role_placeholder": "Choose a role",
+          "roles": {
+            "admin": "Admin",
+            "editor": "Editor",
+            "viewer": "Viewer"
+          },
+          "title": "Share",
+          "visibility": {
+            "restricted": "Restricted",
+            "workspace": "Workspace"
+          },
+          "visibility_hint": {
+            "restricted": "Only people added below can open it.",
+            "wider": "Anyone with the link can open it. Choose an option to narrow access.",
+            "workspace": "Everyone in this workspace can open it."
+          },
+          "visibility_label": "General access"
+        },
+        "stage": {
+          "collaborator": "Collaborator",
+          "conflict_description": "Someone saved a newer version, so your recent edits weren't saved.",
+          "conflict_title": "This item changed",
+          "discard_and_reload": "Discard my edits and reload",
+          "doc_placeholder": "Start writing…",
+          "loading": "Loading the shared item",
+          "newer_available": "A newer version is available.",
+          "newer_with_edits": "A teammate saved a newer version. Reloading discards your unsaved edits.",
+          "realtime_connecting": "Connecting to live editing…",
+          "realtime_offline": "Reconnecting. Your edits will sync when the connection returns.",
+          "realtime_unavailable": "Live editing is unavailable, so this doc is read-only for now.",
+          "reload": "Reload",
+          "reload_latest": "Reload latest",
+          "retry_save": "Retry",
+          "save_failed": "Couldn't save",
+          "saved": "Saved",
+          "saving": "Saving…",
+          "view_only": "View only"
+        }
       }
     },
     "collaboration": {
@@ -12295,6 +12391,160 @@
       "remove_access_action": "Remove access",
       "roles_empty_description": "Create an access level when a teammate needs a custom editing or publishing scope.",
       "roles_empty_title": "No access levels yet"
+    }
+  },
+  "office-workspace": {
+    "assist": {
+      "empty": "No suggestions yet.",
+      "failed": "Mira couldn’t generate a suggestion. Try again.",
+      "generate": "Generate suggestion",
+      "generating": "Generating…",
+      "sheets_description": "Copy the suggested formula into a cell to use it.",
+      "sheets_placeholder": "For example, sum the values in B2 through B12",
+      "sheets_prompt": "Describe the formula you need",
+      "slides_description": "Copy the suggested Markdown into your deck to use it.",
+      "slides_placeholder": "List the main points for your presentation",
+      "slides_prompt": "Slide outline",
+      "title": "Ask Mira"
+    },
+    "conflict": {
+      "description": "Your draft is still in this tab. Open the latest version before saving again.",
+      "open_latest": "Open latest version",
+      "title": "A newer version is available"
+    },
+    "item": {
+      "read_only": "Read only"
+    },
+    "new": {
+      "create": "Create",
+      "sheet_placeholder": "Enter a workbook title",
+      "slides_placeholder": "Enter a deck title",
+      "title_label": "Title"
+    },
+    "presenter_route": {
+      "back_to_deck": "Back to deck",
+      "empty_description": "Add slides to the deck to present it.",
+      "empty_title": "No slides to present",
+      "open": "Present"
+    },
+    "sheet": {
+      "empty_description": "Create a workbook to get started.",
+      "empty_title": "No workbooks yet",
+      "new": "New workbook",
+      "next_page": "More workbooks",
+      "title": "Sheets"
+    },
+    "sheets_editor": {
+      "cell_editor": "Edit cell",
+      "file": {
+        "errors": {
+          "csv_parse": "Could not read this CSV file.",
+          "dimensions": "The workbook exceeds the supported size.",
+          "input_bytes": "This file is too large to import.",
+          "output_bytes": "This workbook is too large to export.",
+          "unknown": "Could not complete the file action.",
+          "value": "A cell contains an unsupported value.",
+          "xlsx_archive": "This XLSX file uses an unsupported format or exceeds the import limits."
+        },
+        "export_csv": "Export CSV",
+        "export_xlsx": "Export XLSX",
+        "import_file": "Import CSV or XLSX",
+        "menu": "File",
+        "working": "Processing file…"
+      },
+      "formula_bar": {
+        "formula": "Cell contents",
+        "formula_placeholder": "Enter a value or formula",
+        "invalid_reference": "Invalid cell reference",
+        "name_box": "Cell reference",
+        "name_box_placeholder": "Enter a cell or range"
+      },
+      "grid": {
+        "select_all": "Select all cells"
+      },
+      "new_sheet_name": "Sheet {position}",
+      "save": {
+        "failed": "Could not save",
+        "save": "Save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "tabs": {
+        "add_sheet": "Add sheet",
+        "tab_list": "Worksheets"
+      }
+    },
+    "slides": {
+      "empty_description": "Create a deck to get started.",
+      "empty_title": "No decks yet",
+      "new": "New deck",
+      "next_page": "More decks",
+      "title": "Slides"
+    },
+    "slides_editor": {
+      "notes": {
+        "empty": "No speaker notes",
+        "label": "Speaker notes"
+      },
+      "presentation": {
+        "exit_fullscreen": "Exit fullscreen",
+        "fullscreen": "Enter fullscreen",
+        "fullscreen_unavailable": "Fullscreen is unavailable"
+      },
+      "presenter": {
+        "controls": {
+          "exit": "Exit presentation",
+          "label": "Presenter controls",
+          "next": "Next slide",
+          "previous": "Previous slide"
+        },
+        "current": "Current slide",
+        "end": "End of deck",
+        "next": "Next slide",
+        "timer": {
+          "label": "Timer",
+          "pause": "Pause",
+          "reset": "Reset",
+          "resume": "Resume",
+          "start": "Start"
+        }
+      },
+      "preview": {
+        "empty_title": "No slide to preview",
+        "label": "Preview"
+      },
+      "slide_position": "Slide {position} of {total}",
+      "slides": {
+        "empty_description": "Add Markdown to create a slide.",
+        "empty_title": "No slides yet",
+        "label": "Slides"
+      },
+      "source": {
+        "label": "Markdown source",
+        "placeholder": "Write your slides in Markdown"
+      },
+      "status": {
+        "dirty": "Unsaved changes",
+        "error": "Could not save",
+        "saved": "Saved",
+        "saving": "Saving…"
+      },
+      "toolbar": {
+        "label": "Deck actions",
+        "present": "Present",
+        "print": "Print",
+        "save": "Save"
+      }
+    },
+    "states": {
+      "error_description": "Something went wrong while loading. Try again.",
+      "error_title": "Couldn't load this page",
+      "loading": "Loading",
+      "retry": "Try again"
+    },
+    "unsupported": {
+      "description": "The editor does not support this content version.",
+      "title": "This file cannot be opened"
     }
   }
 }

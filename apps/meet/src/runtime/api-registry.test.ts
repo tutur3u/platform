@@ -255,17 +255,43 @@ it('dispatches /api/meet-call/[meetingId]/activity-instances for GET and POST on
   ).toBe(405);
 });
 
-it('registers the workspace item picker as read-only', async () => {
-  const url =
+it('registers workspace-items for GET/POST, content for GET/PUT, and share for GET/POST', async () => {
+  const base =
     'https://meet.test/api/meet-call/7f2a528e-3bff-40ee-bfda-5b944ad03ed8/workspace-items';
-  const options = await dispatchMeetEndpoint(
-    new NextRequest(url, { method: 'OPTIONS' })
+  const listOptions = await dispatchMeetEndpoint(
+    new NextRequest(base, { method: 'OPTIONS' })
   );
-  expect(options?.status).toBe(204);
-  expect(options?.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+  expect(listOptions?.status).toBe(204);
+  expect(listOptions?.headers.get('Allow')).toBe('GET, POST, HEAD, OPTIONS');
   expect(
-    (await dispatchMeetEndpoint(new NextRequest(url, { method: 'POST' })))
+    (await dispatchMeetEndpoint(new NextRequest(base, { method: 'DELETE' })))
       ?.status
+  ).toBe(405);
+
+  const contentOptions = await dispatchMeetEndpoint(
+    new NextRequest(`${base}/content`, { method: 'OPTIONS' })
+  );
+  expect(contentOptions?.status).toBe(204);
+  expect(contentOptions?.headers.get('Allow')).toBe('GET, PUT, HEAD, OPTIONS');
+  expect(
+    (
+      await dispatchMeetEndpoint(
+        new NextRequest(`${base}/content`, { method: 'DELETE' })
+      )
+    )?.status
+  ).toBe(405);
+
+  const shareOptions = await dispatchMeetEndpoint(
+    new NextRequest(`${base}/share`, { method: 'OPTIONS' })
+  );
+  expect(shareOptions?.status).toBe(204);
+  expect(shareOptions?.headers.get('Allow')).toBe('GET, POST, HEAD, OPTIONS');
+  expect(
+    (
+      await dispatchMeetEndpoint(
+        new NextRequest(`${base}/share`, { method: 'DELETE' })
+      )
+    )?.status
   ).toBe(405);
 });
 

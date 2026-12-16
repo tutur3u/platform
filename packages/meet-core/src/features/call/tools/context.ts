@@ -27,6 +27,8 @@ export type MeetToolContextValue = {
   clockSkew?: number;
   /** The room language the host set, when it is English or Vietnamese. */
   language?: 'en' | 'vi';
+  /** Posts a room-visible chat notice (e.g. an access request). */
+  sendRoomMessage?: (text: string) => Promise<unknown>;
   close: () => void;
 };
 

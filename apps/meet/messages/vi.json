@@ -4652,7 +4652,7 @@
           "timers": "Đếm ngược riêng trên thiết bị này",
           "upskii": "Trình bày bài học hoặc bài kiểm tra từ Upskii",
           "whiteboard": "Vẽ và giải thích trên bảng chung",
-          "workspace-item": "Chia sẻ một mục từ không gian làm việc"
+          "workspace-item": "Tạo hoặc mở Tài liệu, Trình chiếu và Bảng tính, hoặc chia sẻ Công việc và Lịch"
         },
         "follow_summon_more": "Theo dõi & Triệu tập…",
         "follow_summon_named": "Theo dõi & Triệu tập cho {name}",
@@ -7060,6 +7060,20 @@
       "waiting_media": "Đang chờ phương tiện — tự động khôi phục kết nối",
       "waiting_room": "Đang chờ vào ({count})",
       "workspace_items": {
+        "access": {
+          "check": "Kiểm tra quyền",
+          "guest_description": "Đăng nhập bằng tài khoản không gian làm việc để mở, hoặc nhờ người trình bày chia sẻ màn hình.",
+          "request": "Yêu cầu quyền truy cập",
+          "request_chat": "Tôi muốn được truy cập mục đang được chia sẻ.",
+          "request_failed": "Không gửi được yêu cầu. Hãy thử lại.",
+          "request_sent": "Đã gửi yêu cầu truy cập",
+          "restricted_description": "Bạn chưa có quyền truy cập mục này."
+        },
+        "actions": {
+          "open_in": "Mở trong {app}",
+          "share": "Chia sẻ",
+          "switch": "Đổi hoặc tạo mới"
+        },
         "apps": {
           "calendar": "Lịch",
           "docs": "Tài liệu",
@@ -7071,6 +7085,27 @@
         "close": "Đóng",
         "close_item": "Đóng",
         "close_panel": "Đóng bảng Không gian làm việc",
+        "create": {
+          "cancel": "Hủy",
+          "creating": "Đang tạo…",
+          "new": {
+            "docs": "Tài liệu mới",
+            "sheets": "Bảng tính mới",
+            "slides": "Bản trình chiếu mới"
+          },
+          "submit": "Tạo và mở",
+          "title_label": "Tiêu đề",
+          "untitled": {
+            "docs": "Tài liệu chưa đặt tên",
+            "sheets": "Bảng tính chưa đặt tên",
+            "slides": "Bản trình chiếu chưa đặt tên"
+          },
+          "visibility": {
+            "restricted": "Chỉ mình tôi",
+            "workspace": "Không gian làm việc"
+          },
+          "visibility_label": "Ai có thể mở"
+        },
         "empty": "Chưa có mục nào để chia sẻ",
         "errors": {
           "failed": "Không tải được các mục",
@@ -7087,6 +7122,10 @@
           "event": "Sự kiện",
           "sheet": "Bảng tính",
           "task": "Công việc"
+        },
+        "launcher": {
+          "create_title": "Tạo mới",
+          "open_title": "Mở mục có sẵn"
         },
         "load_more": "Tải thêm",
         "loading": "Đang tải các mục",
@@ -7105,6 +7144,63 @@
           "tasks": "Tìm công việc"
         },
         "share": "Chia sẻ một mục",
+        "sharing": {
+          "add_member": "Thêm thành viên",
+          "copy_failed": "Không sao chép được liên kết",
+          "copy_link": "Sao chép liên kết",
+          "description": "Chọn người có thể mở mục này.",
+          "explain": {
+            "docs": "Mọi người trong không gian làm việc có quyền quản lý tài liệu đều có thể mở tài liệu này.",
+            "manage_required": "Chỉ người quản lý mục này mới có thể thay đổi ai được mở.",
+            "personal": "Mục này nằm trong không gian cá nhân nên chỉ chủ sở hữu mới mở được."
+          },
+          "grant": "Cấp quyền",
+          "link_copied": "Đã sao chép liên kết",
+          "loading": "Đang tải cài đặt chia sẻ",
+          "member_placeholder": "Chọn thành viên",
+          "members_title": "Người có quyền truy cập",
+          "no_candidates": "Mọi người đều đã có quyền",
+          "no_members": "Chưa thêm ai.",
+          "remove": "Xóa {name}",
+          "role_label": "Vai trò",
+          "role_placeholder": "Chọn vai trò",
+          "roles": {
+            "admin": "Quản trị",
+            "editor": "Biên tập",
+            "viewer": "Người xem"
+          },
+          "title": "Chia sẻ",
+          "visibility": {
+            "restricted": "Hạn chế",
+            "workspace": "Không gian làm việc"
+          },
+          "visibility_hint": {
+            "restricted": "Chỉ những người được thêm bên dưới mới mở được.",
+            "wider": "Bất kỳ ai có liên kết đều mở được. Chọn một tùy chọn để thu hẹp quyền truy cập.",
+            "workspace": "Mọi người trong không gian làm việc đều mở được."
+          },
+          "visibility_label": "Quyền truy cập chung"
+        },
+        "stage": {
+          "collaborator": "Cộng tác viên",
+          "conflict_description": "Có người đã lưu phiên bản mới hơn nên các chỉnh sửa gần đây của bạn chưa được lưu.",
+          "conflict_title": "Mục này đã thay đổi",
+          "discard_and_reload": "Bỏ chỉnh sửa và tải lại",
+          "doc_placeholder": "Bắt đầu viết…",
+          "loading": "Đang tải mục được chia sẻ",
+          "newer_available": "Đã có phiên bản mới hơn.",
+          "newer_with_edits": "Một đồng đội đã lưu phiên bản mới hơn. Tải lại sẽ bỏ các chỉnh sửa chưa lưu của bạn.",
+          "realtime_connecting": "Đang kết nối chỉnh sửa trực tiếp…",
+          "realtime_offline": "Đang kết nối lại. Chỉnh sửa của bạn sẽ được đồng bộ khi có kết nối.",
+          "realtime_unavailable": "Chỉnh sửa trực tiếp hiện không khả dụng nên tài liệu này tạm thời chỉ xem.",
+          "reload": "Tải lại",
+          "reload_latest": "Tải bản mới nhất",
+          "retry_save": "Thử lại",
+          "save_failed": "Không lưu được",
+          "saved": "Đã lưu",
+          "saving": "Đang lưu…",
+          "view_only": "Chỉ xem"
+        },
         "switch": "Đổi mục",
         "title": "Không gian làm việc"
       },
@@ -8485,6 +8581,160 @@
     "workspace-invite-accepted": "Đã tham gia",
     "workspace-invite-declined": "Đã từ chối lời mời",
     "yesterday": "Hôm qua"
+  },
+  "office-workspace": {
+    "assist": {
+      "empty": "Chưa có gợi ý.",
+      "failed": "Mira chưa tạo được gợi ý. Hãy thử lại.",
+      "generate": "Tạo gợi ý",
+      "generating": "Đang tạo…",
+      "sheets_description": "Sao chép công thức được gợi ý vào ô để sử dụng.",
+      "sheets_placeholder": "Ví dụ: tính tổng các giá trị từ B2 đến B12",
+      "sheets_prompt": "Mô tả công thức bạn cần",
+      "slides_description": "Sao chép Markdown được gợi ý vào bài trình chiếu để sử dụng.",
+      "slides_placeholder": "Liệt kê các ý chính cho bài trình chiếu",
+      "slides_prompt": "Dàn ý bài trình chiếu",
+      "title": "Hỏi Mira"
+    },
+    "conflict": {
+      "description": "Bản nháp vẫn ở trong thẻ này. Hãy mở phiên bản mới nhất trước khi lưu lại.",
+      "open_latest": "Mở phiên bản mới nhất",
+      "title": "Đã có phiên bản mới hơn"
+    },
+    "item": {
+      "read_only": "Chỉ đọc"
+    },
+    "new": {
+      "create": "Tạo",
+      "sheet_placeholder": "Nhập tiêu đề bảng tính",
+      "slides_placeholder": "Nhập tiêu đề bài trình chiếu",
+      "title_label": "Tiêu đề"
+    },
+    "presenter_route": {
+      "back_to_deck": "Quay lại bài trình chiếu",
+      "empty_description": "Thêm trang vào bài để trình chiếu.",
+      "empty_title": "Chưa có trang nào để trình chiếu",
+      "open": "Trình chiếu"
+    },
+    "sheet": {
+      "empty_description": "Tạo một bảng tính để bắt đầu.",
+      "empty_title": "Chưa có bảng tính",
+      "new": "Bảng tính mới",
+      "next_page": "Xem thêm bảng tính",
+      "title": "Bảng tính"
+    },
+    "sheets_editor": {
+      "cell_editor": "Chỉnh sửa ô",
+      "file": {
+        "errors": {
+          "csv_parse": "Không thể đọc tệp CSV này.",
+          "dimensions": "Bảng tính vượt quá kích thước được hỗ trợ.",
+          "input_bytes": "Tệp quá lớn để nhập.",
+          "output_bytes": "Bảng tính quá lớn để xuất.",
+          "unknown": "Không thể hoàn tất thao tác với tệp.",
+          "value": "Một ô chứa giá trị không được hỗ trợ.",
+          "xlsx_archive": "Tệp XLSX dùng định dạng không được hỗ trợ hoặc vượt quá giới hạn nhập."
+        },
+        "export_csv": "Xuất CSV",
+        "export_xlsx": "Xuất XLSX",
+        "import_file": "Nhập CSV hoặc XLSX",
+        "menu": "Tệp",
+        "working": "Đang xử lý tệp…"
+      },
+      "formula_bar": {
+        "formula": "Nội dung ô",
+        "formula_placeholder": "Nhập giá trị hoặc công thức",
+        "invalid_reference": "Tham chiếu ô không hợp lệ",
+        "name_box": "Tham chiếu ô",
+        "name_box_placeholder": "Nhập ô hoặc vùng ô"
+      },
+      "grid": {
+        "select_all": "Chọn tất cả ô"
+      },
+      "new_sheet_name": "Trang tính {position}",
+      "save": {
+        "failed": "Không thể lưu",
+        "save": "Lưu",
+        "saved": "Đã lưu",
+        "saving": "Đang lưu…"
+      },
+      "tabs": {
+        "add_sheet": "Thêm trang tính",
+        "tab_list": "Trang tính"
+      }
+    },
+    "slides": {
+      "empty_description": "Tạo một bài trình chiếu để bắt đầu.",
+      "empty_title": "Chưa có bài trình chiếu",
+      "new": "Bài trình chiếu mới",
+      "next_page": "Xem thêm bài trình chiếu",
+      "title": "Bài trình chiếu"
+    },
+    "slides_editor": {
+      "notes": {
+        "empty": "Không có ghi chú thuyết trình",
+        "label": "Ghi chú thuyết trình"
+      },
+      "presentation": {
+        "exit_fullscreen": "Thoát toàn màn hình",
+        "fullscreen": "Mở toàn màn hình",
+        "fullscreen_unavailable": "Không thể mở toàn màn hình"
+      },
+      "presenter": {
+        "controls": {
+          "exit": "Thoát trình chiếu",
+          "label": "Điều khiển trình chiếu",
+          "next": "Trang tiếp theo",
+          "previous": "Trang trước"
+        },
+        "current": "Trang hiện tại",
+        "end": "Hết bài trình chiếu",
+        "next": "Trang tiếp theo",
+        "timer": {
+          "label": "Đồng hồ",
+          "pause": "Tạm dừng",
+          "reset": "Đặt lại",
+          "resume": "Tiếp tục",
+          "start": "Bắt đầu"
+        }
+      },
+      "preview": {
+        "empty_title": "Không có trang chiếu để xem trước",
+        "label": "Xem trước"
+      },
+      "slide_position": "Trang chiếu {position}/{total}",
+      "slides": {
+        "empty_description": "Thêm Markdown để tạo trang chiếu.",
+        "empty_title": "Chưa có trang chiếu",
+        "label": "Trang chiếu"
+      },
+      "source": {
+        "label": "Nguồn Markdown",
+        "placeholder": "Viết nội dung trình chiếu bằng Markdown"
+      },
+      "status": {
+        "dirty": "Thay đổi chưa lưu",
+        "error": "Không thể lưu",
+        "saved": "Đã lưu",
+        "saving": "Đang lưu…"
+      },
+      "toolbar": {
+        "label": "Thao tác bài trình chiếu",
+        "present": "Trình chiếu",
+        "print": "In",
+        "save": "Lưu"
+      }
+    },
+    "states": {
+      "error_description": "Đã xảy ra lỗi khi tải. Hãy thử lại.",
+      "error_title": "Không thể tải trang này",
+      "loading": "Đang tải",
+      "retry": "Thử lại"
+    },
+    "unsupported": {
+      "description": "Trình chỉnh sửa chưa hỗ trợ phiên bản nội dung này.",
+      "title": "Không thể mở tệp này"
+    }
   },
   "onboarding": {
     "account-info": "Thông tin tài khoản",

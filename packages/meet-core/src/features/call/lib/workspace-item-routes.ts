@@ -2,9 +2,11 @@
  * The fixed route table for `workspace-item` deep links. This is the ONE place
  * the per-app routes live; the owning apps' owners correct it here.
  *
- *   docs/doc        <web>/<wsSlug>/documents/<id>
- *   sheets/sheet    <web>/<wsSlug>/office/sheets/<id>
- *   slides/deck     <web>/<wsSlug>/office/slides/<id>
+ * When a dedicated app mount (`docs-app`, `sheets`, `slides`) is active, its
+ * origin is supplied and deep links target the dedicated app directly:
+ *   docs/doc        <docs>/<wsSlug>/<id>       (fallback <web>/<wsSlug>/documents/<id>)
+ *   sheets/sheet    <sheets>/<wsSlug>/<id>     (fallback <web>/<wsSlug>/office/sheets/<id>)
+ *   slides/deck     <slides>/<wsSlug>/<id>     (fallback <web>/<wsSlug>/office/slides/<id>)
  *   tasks/task      <tasks>/<wsSlug>/tasks/<id>
  *   calendar/event  <calendar>/<wsSlug>?eventId=<id>
  *   calendar/agenda <calendar>/<wsSlug>
@@ -17,8 +19,14 @@ import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { parseWorkspaceItemRef } from './workspace-item';
 
 export interface WorkspaceItemOrigins {
-  /** Web (Docs, Sheets and Slides). */
+  /** Web fallback origin when dedicated Docs, Sheets or Slides mounts are inactive. */
   web: string;
+  /** Dedicated Docs app base when mounted, e.g. `https://tuturuuu.com/docs`. */
+  docs?: string;
+  /** Dedicated Sheets app base when mounted, e.g. `https://tuturuuu.com/sheets`. */
+  sheets?: string;
+  /** Dedicated Slides app base when mounted, e.g. `https://tuturuuu.com/slides`. */
+  slides?: string;
   /** Tasks base, already following the shared-origin mount when active. */
   tasks: string;
   calendar: string;
@@ -69,11 +77,17 @@ export function buildWorkspaceItemHref(
   const slug = toWorkspaceSlug(ref.wsId, { personal: input.personal === true });
   switch (`${ref.app}/${ref.itemKind}`) {
     case 'docs/doc':
-      return join(origins.web, [slug, 'documents', ref.itemId]);
+      return origins.docs
+        ? join(origins.docs, [slug, ref.itemId])
+        : join(origins.web, [slug, 'documents', ref.itemId]);
     case 'sheets/sheet':
-      return join(origins.web, [slug, 'office', 'sheets', ref.itemId]);
+      return origins.sheets
+        ? join(origins.sheets, [slug, ref.itemId])
+        : join(origins.web, [slug, 'office', 'sheets', ref.itemId]);
     case 'slides/deck':
-      return join(origins.web, [slug, 'office', 'slides', ref.itemId]);
+      return origins.slides
+        ? join(origins.slides, [slug, ref.itemId])
+        : join(origins.web, [slug, 'office', 'slides', ref.itemId]);
     case 'tasks/task':
       return join(origins.tasks, [slug, 'tasks', ref.itemId]);
     case 'calendar/event':

@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   listMeetActivityInstances: vi.fn(),
   updateMeetActivityInstances: vi.fn(),
   listMeetWorkspaceItems: vi.fn(),
+  createMeetWorkspaceItem: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/meet-call', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -62,7 +63,12 @@ const listed = (
 });
 
 function renderPanel(
-  role: { canManage?: boolean; runs?: boolean; guest?: boolean } = {}
+  role: {
+    canManage?: boolean;
+    runs?: boolean;
+    guest?: boolean;
+    sendRoomMessage?: (text: string) => Promise<unknown>;
+  } = {}
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -84,6 +90,7 @@ function renderPanel(
             enabled: true,
             canManage: role.canManage === true,
             canRunActivities: role.runs === true,
+            sendRoomMessage: role.sendRoomMessage,
             close: () => undefined,
           }}
         >
@@ -122,17 +129,17 @@ it('shows a participant the card and never the picker or host controls', async (
   expect(api.listMeetWorkspaceItems).not.toHaveBeenCalled();
 });
 
-it('offers no share action to a non-runner even when the server would', async () => {
+it('offers no launcher to a non-runner even when the server would', async () => {
   api.listMeetActivityInstances.mockResolvedValue(listed(true));
   renderPanel();
   expect(await screen.findByText('No item shared')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Share an item' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New doc' })).toBeNull();
   cleanup();
   // A runner the server does not let manage gets no picker either.
   api.listMeetActivityInstances.mockResolvedValue(listed(false));
   renderPanel({ canManage: true });
   expect(await screen.findByText('No item shared')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Share an item' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New doc' })).toBeNull();
 });
 
 it('shows a signed-out guest only the generic card without asking the server', () => {
@@ -162,9 +169,9 @@ it('lets a runner pick a task, then links and switches to it', async () => {
     .mockResolvedValueOnce({ instance: instance(fullCard) })
     .mockResolvedValueOnce({ instance: instance(fullCard) });
   renderPanel({ runs: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
-  expect(screen.getByRole('dialog')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Calendar' })).toBeTruthy();
+  // The launcher opens existing items right on the stage, no dialog.
+  expect(await screen.findByRole('tab', { name: 'Calendar' })).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Tasks' }));
   expect(
     screen
@@ -190,14 +197,12 @@ it('lets a runner pick a task, then links and switches to it', async () => {
     meetingId,
     { action: 'switch', instanceId: 'i1' },
   ]);
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('gives the picker one reason for each empty or refused list', async () => {
+it('gives the launcher one reason for each empty or refused list', async () => {
   api.listMeetActivityInstances.mockResolvedValue(listed(true));
   api.listMeetWorkspaceItems.mockResolvedValue({ wsId, rows: [] });
   renderPanel({ canManage: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
   expect(await screen.findByText('Nothing to share here yet')).toBeTruthy();
   api.listMeetWorkspaceItems.mockRejectedValue(
     new InternalApiError('Forbidden', 403, 'workspace_item_forbidden')
@@ -216,8 +221,7 @@ it('lists the calendar agenda before events and shares it as the workspace', asy
     instance: instance(fullCard),
   });
   renderPanel({ canManage: true });
-  fireEvent.click(await screen.findByRole('button', { name: 'Share an item' }));
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Calendar' }));
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Calendar' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Agenda' }));
   await waitFor(() =>
     expect(api.updateMeetActivityInstances.mock.calls[0]?.[1]).toMatchObject({
@@ -225,4 +229,63 @@ it('lists the calendar agenda before events and shares it as the workspace', asy
       metadata: { app: 'calendar', itemKind: 'agenda', wsId, itemId: wsId },
     })
   );
+});
+
+it('creates a doc without a visibility and a slide deck with the chosen one', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(listed(true));
+  api.listMeetWorkspaceItems.mockResolvedValue({ wsId, rows: [] });
+  api.createMeetWorkspaceItem.mockResolvedValue({
+    instance: instance(fullCard),
+  });
+  renderPanel({ runs: true });
+  fireEvent.click(await screen.findByRole('button', { name: 'New doc' }));
+  expect(screen.queryByRole('radio', { name: 'Only me' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Create & open' }));
+  await waitFor(() =>
+    expect(api.createMeetWorkspaceItem).toHaveBeenCalledWith(meetingId, {
+      app: 'docs',
+      title: 'Untitled document',
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'New slide deck' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), {
+    target: { value: 'Kickoff' },
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Only me' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create & open' }));
+  await waitFor(() =>
+    expect(api.createMeetWorkspaceItem).toHaveBeenLastCalledWith(meetingId, {
+      app: 'slides',
+      title: 'Kickoff',
+      visibility: 'restricted',
+    })
+  );
+});
+
+it('lets a viewer without access ask the room once, naming nothing about the item', async () => {
+  api.listMeetActivityInstances.mockResolvedValue(
+    listed(false, instance({ access: 'generic' }))
+  );
+  const sendRoomMessage = vi.fn().mockResolvedValue(undefined);
+  renderPanel({ sendRoomMessage });
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Request access' })
+  );
+  expect(await screen.findByText('Access request sent')).toBeTruthy();
+  expect(sendRoomMessage).toHaveBeenCalledTimes(1);
+  expect(sendRoomMessage.mock.calls[0]?.[0]).not.toContain('Ship v1');
+  expect(screen.queryByText('Ship v1')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Check access' })).toBeTruthy();
+});
+
+it('shows an outside attendee who receives 403 the access-required state with Request access', async () => {
+  api.listMeetActivityInstances.mockRejectedValue(
+    new InternalApiError('Forbidden', 403, 'workspace_item_forbidden')
+  );
+  const sendRoomMessage = vi.fn().mockResolvedValue(undefined);
+  renderPanel({ sendRoomMessage });
+  expect(await screen.findByText('A workspace item was shared')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Request access' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Check access' })).toBeTruthy();
 });

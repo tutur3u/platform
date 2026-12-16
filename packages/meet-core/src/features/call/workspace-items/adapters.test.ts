@@ -20,9 +20,10 @@ const itemId = '22222222-2222-4222-8222-222222222222';
 beforeEach(() => listMeetWorkspaceItems.mockReset());
 
 describe('workspace item adapters', () => {
-  it('offers Sheets, Slides, Tasks and Calendar, holding Docs back by default', () => {
-    expect(WORKSPACE_ITEM_DOCS_ENABLED).toBe(false);
+  it('offers Docs, Sheets, Slides, Tasks and Calendar by default', () => {
+    expect(WORKSPACE_ITEM_DOCS_ENABLED).toBe(true);
     expect(workspaceItemAdapters.map((adapter) => adapter.app)).toEqual([
+      'docs',
       'sheets',
       'slides',
       'tasks',
@@ -30,13 +31,14 @@ describe('workspace item adapters', () => {
     ]);
     for (const adapter of workspaceItemAdapters)
       expect(findWorkspaceItemAdapter(adapter.app)).toBe(adapter);
-    // Docs stays registered for labels and icons of an existing card.
-    const docs = findWorkspaceItemAdapter('docs')!;
-    expect(docs.app).toBe('docs');
     expect(findWorkspaceItemAdapter(null)).toBeNull();
-    const all = [docs, ...workspaceItemAdapters];
-    expect(enabledWorkspaceItemAdapters(all)).toEqual(workspaceItemAdapters);
-    expect(enabledWorkspaceItemAdapters(all, true)[0]).toBe(docs);
+    // Holding Docs keeps it registered for labels and icons of an existing
+    // card while the picker drops its tab.
+    const docs = findWorkspaceItemAdapter('docs')!;
+    expect(enabledWorkspaceItemAdapters(workspaceItemAdapters, false)).toEqual(
+      workspaceItemAdapters.filter((adapter) => adapter !== docs)
+    );
+    expect(enabledWorkspaceItemAdapters(workspaceItemAdapters)[0]).toBe(docs);
   });
 
   it.each([

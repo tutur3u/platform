@@ -1,6 +1,7 @@
 {
   "extends": "@tuturuuu/typescript-config/nextjs.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "paths": {
       "@tuturuuu/meet-core/*": ["./src/*"]
     }

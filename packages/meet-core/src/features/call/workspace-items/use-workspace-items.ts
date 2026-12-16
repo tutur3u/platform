@@ -7,8 +7,15 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
+  createMeetWorkspaceItem,
+  getMeetWorkspaceItemContent,
+  getMeetWorkspaceItemSharing,
   listMeetActivityInstances,
+  type MeetWorkspaceItemCreateCommand,
+  type MeetWorkspaceItemShareCommand,
+  type MeetWorkspaceItemSharingState,
   updateMeetActivityInstances,
+  updateMeetWorkspaceItemSharing,
 } from '@tuturuuu/internal-api/meet-call';
 import {
   type WorkspaceItemAdapter,
@@ -39,6 +46,22 @@ const instancesKey = (meetingId: string) => [
   'meet-workspace-item-instances',
   meetingId,
 ];
+const contentKey = (meetingId: string, instanceId: string) => [
+  'meet-workspace-item-content',
+  meetingId,
+  instanceId,
+];
+const sharingKey = (meetingId: string, instanceId: string) => [
+  'meet-workspace-item-sharing',
+  meetingId,
+  instanceId,
+];
+
+/** A refused read is final until the viewer asks again; others retry once. */
+const retryUnlessRefused = (count: number, error: unknown) => {
+  const failure = workspaceItemFailure(error);
+  return failure !== 'forbidden' && failure !== 'unavailable' && count < 1;
+};
 
 /**
  * The room's shared item as this viewer may see it. Cards are resolved per
@@ -120,5 +143,91 @@ export function useAvailableWorkspaceItemAdapters(
     return !(
       probe?.isError && workspaceItemFailure(probe.error) === 'unavailable'
     );
+  });
+}
+
+/**
+ * Creates a Doc, Slide deck or Sheet in the meeting's workspace. The server
+ * links it and makes it the room's shared item in the same request.
+ */
+export function useCreateWorkspaceItem(meetingId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (command: MeetWorkspaceItemCreateCommand) =>
+      createMeetWorkspaceItem(meetingId, command),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: instancesKey(meetingId) }),
+  });
+}
+
+/**
+ * The shared Doc, Slide deck or Sheet with this viewer's capabilities. Access
+ * is checked on every read, and the bounded poll lets the stage notice a
+ * newer revision saved by someone else while the page is visible.
+ */
+export function useWorkspaceItemContent(
+  meetingId: string,
+  instanceId: string,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: contentKey(meetingId, instanceId),
+    enabled,
+    gcTime: 0,
+    staleTime: 5_000,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+    retry: retryUnlessRefused,
+    queryFn: ({ signal }) =>
+      getMeetWorkspaceItemContent(meetingId, instanceId, undefined, signal),
+  });
+}
+
+/** Who may open the shared item, for the share dialog. */
+export function useWorkspaceItemSharing(
+  meetingId: string,
+  instanceId: string,
+  enabled: boolean
+) {
+  return useQuery({
+    queryKey: sharingKey(meetingId, instanceId),
+    enabled,
+    gcTime: 0,
+    staleTime: 5_000,
+    retry: retryUnlessRefused,
+    queryFn: ({ signal }) =>
+      getMeetWorkspaceItemSharing(meetingId, instanceId, undefined, signal),
+  });
+}
+
+type ShareChange = MeetWorkspaceItemShareCommand extends infer Command
+  ? Command extends MeetWorkspaceItemShareCommand
+    ? Omit<Command, 'instanceId'>
+    : never
+  : never;
+
+/**
+ * Applies one explicit visibility or member change. The answer replaces the
+ * cached sharing state, and the content is read again because its access
+ * may have changed.
+ */
+export function useUpdateWorkspaceItemSharing(
+  meetingId: string,
+  instanceId: string
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (change: ShareChange) =>
+      updateMeetWorkspaceItemSharing(meetingId, {
+        ...change,
+        instanceId,
+      } as MeetWorkspaceItemShareCommand),
+    onSuccess: (next: MeetWorkspaceItemSharingState) => {
+      client.setQueryData(sharingKey(meetingId, instanceId), next);
+      void client.invalidateQueries({
+        queryKey: contentKey(meetingId, instanceId),
+      });
+    },
   });
 }

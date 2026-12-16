@@ -61,6 +61,7 @@ export function useMeetTools({
   people,
   clockSkew,
   language,
+  sendRoomMessage,
   tools = meetTools,
 }: {
   stage: ActivityStage;
@@ -80,6 +81,8 @@ export function useMeetTools({
   clockSkew?: number;
   /** The room language for room-shared AI output, when English or Vietnamese. */
   language?: 'en' | 'vi';
+  /** Posts a room-visible chat notice (e.g. an access request). */
+  sendRoomMessage?: (text: string) => Promise<unknown>;
   /** Whether this person may browse the hub (live shortcuts still open tools). */
   available: boolean;
   /**
@@ -114,6 +117,7 @@ export function useMeetTools({
       people,
       clockSkew,
       language,
+      sendRoomMessage,
       close,
     };
     const same =

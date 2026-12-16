@@ -1,6 +1,7 @@
 import 'server-only';
 import {
   getAppProductionBaseUrl,
+  isAppMounted,
   parseActiveAppMounts,
 } from '@tuturuuu/utils/app-mounts';
 import {
@@ -32,12 +33,47 @@ export const WORKSPACE_ITEM_VIEWER_MODE: WorkspaceItemViewerMode = 'per-viewer';
  * instances server never need.
  */
 export async function workspaceItemOrigins(): Promise<WorkspaceItemOrigins> {
-  const { CALENDAR_URL, TASKS_URL, TTR_URL } =
-    await import('../../../../constants/common');
+  const common = await import('../../../../constants/common');
+  const activeMounts = parseActiveAppMounts();
+  const docsFallback =
+    'DOCS_URL' in common && common.DOCS_URL
+      ? common.DOCS_URL
+      : `${common.TTR_URL}/docs`;
+  const sheetsFallback =
+    'SHEETS_URL' in common && common.SHEETS_URL
+      ? common.SHEETS_URL
+      : `${common.TTR_URL}/sheets`;
+  const slidesFallback =
+    'SLIDES_URL' in common && common.SLIDES_URL
+      ? common.SLIDES_URL
+      : `${common.TTR_URL}/slides`;
   return {
-    web: TTR_URL,
-    tasks: getAppProductionBaseUrl('tasks', TASKS_URL, parseActiveAppMounts()),
-    calendar: CALENDAR_URL,
+    web: common.TTR_URL,
+    ...(isAppMounted('docs-app', activeMounts)
+      ? {
+          docs: getAppProductionBaseUrl('docs-app', docsFallback, activeMounts),
+        }
+      : {}),
+    ...(isAppMounted('sheets', activeMounts)
+      ? {
+          sheets: getAppProductionBaseUrl(
+            'sheets',
+            sheetsFallback,
+            activeMounts
+          ),
+        }
+      : {}),
+    ...(isAppMounted('slides', activeMounts)
+      ? {
+          slides: getAppProductionBaseUrl(
+            'slides',
+            slidesFallback,
+            activeMounts
+          ),
+        }
+      : {}),
+    tasks: getAppProductionBaseUrl('tasks', common.TASKS_URL, activeMounts),
+    calendar: common.CALENDAR_URL,
   };
 }
 

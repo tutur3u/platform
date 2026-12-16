@@ -1,1 +1,4 @@
-export { GET } from '@tuturuuu/meet-core/routes/api/meet-call/[meetingId]/workspace-items/route';
+export {
+  GET,
+  POST,
+} from '@tuturuuu/meet-core/routes/api/meet-call/[meetingId]/workspace-items/route';

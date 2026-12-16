@@ -31,6 +31,9 @@ const DEFAULT_CALENDAR_APP_URL = PROD_MODE
 const DEFAULT_TASKS_APP_URL = PROD_MODE
   ? 'https://tasks.tuturuuu.com'
   : getLocalInternalAppUrl('tasks', 'http://localhost:7809');
+const DEFAULT_DOCS_APP_URL = `${DEFAULT_WEB_APP_URL}/docs`;
+const DEFAULT_SHEETS_APP_URL = `${DEFAULT_WEB_APP_URL}/sheets`;
+const DEFAULT_SLIDES_APP_URL = `${DEFAULT_WEB_APP_URL}/slides`;
 
 export const BASE_URL = resolveInternalAppUrl({
   appName: MEETING_APP,
@@ -61,6 +64,30 @@ export const TASKS_URL = resolveInternalAppUrl({
     process.env.NEXT_PUBLIC_TASKS_APP_URL,
   ],
   fallback: DEFAULT_TASKS_APP_URL,
+});
+
+export const DOCS_URL = resolveInternalAppUrl({
+  appName: 'docs-app',
+  candidates: [process.env.DOCS_APP_URL, process.env.NEXT_PUBLIC_DOCS_APP_URL],
+  fallback: DEFAULT_DOCS_APP_URL,
+});
+
+export const SHEETS_URL = resolveInternalAppUrl({
+  appName: 'sheets',
+  candidates: [
+    process.env.SHEETS_APP_URL,
+    process.env.NEXT_PUBLIC_SHEETS_APP_URL,
+  ],
+  fallback: DEFAULT_SHEETS_APP_URL,
+});
+
+export const SLIDES_URL = resolveInternalAppUrl({
+  appName: 'slides',
+  candidates: [
+    process.env.SLIDES_APP_URL,
+    process.env.NEXT_PUBLIC_SLIDES_APP_URL,
+  ],
+  fallback: DEFAULT_SLIDES_APP_URL,
 });
 
 export const TTR_URL = resolveInternalAppUrl({

@@ -9,6 +9,9 @@ import enMessages from '../../../../../../apps/meet/messages/en.json';
 import { workspaceItemAdapters } from './adapters';
 import { WorkspaceItemPicker } from './workspace-item-picker';
 
+// These cases cover the picker while Docs is held; the Docs tab itself is
+// covered by workspace-item-picker-docs.test.tsx.
+vi.mock('./constants', () => ({ WORKSPACE_ITEM_DOCS_ENABLED: false }));
 const listMeetWorkspaceItems = vi.hoisted(() => vi.fn());
 vi.mock('@tuturuuu/internal-api/meet-call', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -57,7 +60,7 @@ const tabs = () =>
 beforeEach(() => listMeetWorkspaceItems.mockReset());
 afterEach(cleanup);
 
-it('offers every app the route serves and never a Docs tab by default', async () => {
+it('offers every app the route serves and no Docs tab while Docs is held', async () => {
   answer([]);
   renderPicker();
   await waitFor(() =>

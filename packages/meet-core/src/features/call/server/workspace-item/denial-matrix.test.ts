@@ -536,10 +536,10 @@ describe('workspace item denial matrix', () => {
       expect(body).not.toContain(leak);
   });
 
-  it('Docs while dark: the shipped constant is false', async () => {
+  it('ships with Docs enabled (kill-switch remains tested above)', async () => {
     const actual = await vi.importActual<
       typeof import('../../workspace-items/constants')
     >('../../workspace-items/constants');
-    expect(actual.WORKSPACE_ITEM_DOCS_ENABLED).toBe(false);
+    expect(actual.WORKSPACE_ITEM_DOCS_ENABLED).toBe(true);
   });
 });

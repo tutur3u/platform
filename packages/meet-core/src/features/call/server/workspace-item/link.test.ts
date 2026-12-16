@@ -201,11 +201,11 @@ describe('linkWorkspaceItem', () => {
     });
   });
 
-  it('ships with Docs held (GH-1038)', async () => {
+  it('ships with Docs enabled while keeping the kill-switch path verified', async () => {
     const actual = await vi.importActual<
       typeof import('../../workspace-items/constants')
     >('../../workspace-items/constants');
-    expect(actual.WORKSPACE_ITEM_DOCS_ENABLED).toBe(false);
+    expect(actual.WORKSPACE_ITEM_DOCS_ENABLED).toBe(true);
   });
 
   it('never checks access for a workspace other than the meeting one', async () => {

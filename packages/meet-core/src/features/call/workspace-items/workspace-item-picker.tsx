@@ -1,31 +1,30 @@
 'use client';
 
-import { Search } from '@tuturuuu/icons';
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
+import { Plus } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
 import {
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
-import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
-import { Empty } from '@tuturuuu/ui/empty';
-import { Input } from '@tuturuuu/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { type WorkspaceItemAdapter, workspaceItemAdapters } from './adapters';
 import {
-  useAvailableWorkspaceItemAdapters,
-  useShareWorkspaceItem,
-  workspaceItemFailure,
-} from './use-workspace-items';
-import { WorkspaceItemList } from './workspace-item-list';
+  type CreatableWorkspaceItemApp,
+  isCreatableWorkspaceItemApp,
+} from './creatable-apps';
+import { useAvailableWorkspaceItemAdapters } from './use-workspace-items';
+import { WorkspaceItemBrowser } from './workspace-item-browser';
+import { WorkspaceItemCreateForm } from './workspace-item-create-form';
 
 /**
- * The host's picker: one tab per app, a search, and the app's items from the
- * meeting's workspace. Choosing an item shares it with the room and closes
- * the picker. Render it inside a `Dialog` only for people who run activities.
+ * The runner's picker for switching the shared item: one tab per app, a
+ * search and the app's items from the meeting's workspace. Docs, Slides and
+ * Sheets tabs also create a new item. Choosing or creating an item shares it
+ * with the room and closes the picker. Render it inside a `Dialog` only for
+ * people who run activities.
  */
 export function WorkspaceItemPicker({
   meetingId,
@@ -38,11 +37,9 @@ export function WorkspaceItemPicker({
 }) {
   const t = useTranslations('meet.call.workspace_items');
   const adapters = useAvailableWorkspaceItemAdapters(meetingId, registered);
-  const [app, setApp] = useState(registered[0]?.app ?? '');
-  const [search, setSearch] = useState('');
-  const [q] = useDebounce(search, 250);
-  const adapter = adapters.find((entry) => entry.app === app) ?? adapters[0];
-  const share = useShareWorkspaceItem(meetingId);
+  const [creating, setCreating] = useState<CreatableWorkspaceItemApp | null>(
+    null
+  );
 
   return (
     <DialogContent closeLabel={t('close')} className="sm:max-w-xl">
@@ -52,56 +49,45 @@ export function WorkspaceItemPicker({
           {t('picker_description')}
         </DialogDescription>
       </DialogHeader>
-      {adapter && (
-        <Tabs
-          value={adapter?.app}
-          onValueChange={(next) => {
-            setApp(next);
-            setSearch('');
-            share.reset();
-          }}
-        >
-          <TabsList>
-            {adapters.map((entry) => (
-              <TabsTrigger key={entry.app} value={entry.app}>
-                <entry.icon className="size-4" />
-                {t(`apps.${entry.labelKey}`)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
-      {!adapter && <Empty compact announce title={t('errors.unavailable')} />}
-      {adapter && (
-        <>
-          <Input
-            aria-label={t('search_label')}
-            startAdornment={<Search />}
-            placeholder={t(`search_placeholder.${adapter.labelKey}`)}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {share.isError && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {t(`errors.${workspaceItemFailure(share.error)}`)}
-              </AlertDescription>
-            </Alert>
-          )}
-          <div className="max-h-80 min-h-32 overflow-y-auto">
-            <WorkspaceItemList
-              key={adapter.app}
-              adapter={adapter}
-              meetingId={meetingId}
-              q={q}
-              busy={share.isPending}
-              onPick={(choice, wsId) =>
-                share.mutate({ adapter, choice, wsId }, { onSuccess: onShared })
+      <WorkspaceItemBrowser
+        meetingId={meetingId}
+        adapters={adapters}
+        initialApp={registered[0]?.app}
+        onShared={onShared}
+        toolbar={(adapter) =>
+          isCreatableWorkspaceItemApp(adapter.app) && (
+            <Button
+              type="button"
+              size="sm"
+              variant={creating === adapter.app ? 'secondary' : 'outline'}
+              aria-expanded={creating === adapter.app}
+              onClick={() =>
+                setCreating((current) =>
+                  current === adapter.app
+                    ? null
+                    : (adapter.app as CreatableWorkspaceItemApp)
+                )
               }
+            >
+              <Plus className="size-4" />
+              {t(`create.new.${adapter.app}`)}
+            </Button>
+          )
+        }
+      >
+        {(adapter) =>
+          creating !== null &&
+          creating === adapter.app && (
+            <WorkspaceItemCreateForm
+              key={creating}
+              meetingId={meetingId}
+              app={creating}
+              onCreated={onShared}
+              onCancel={() => setCreating(null)}
             />
-          </div>
-        </>
-      )}
+          )
+        }
+      </WorkspaceItemBrowser>
     </DialogContent>
   );
 }

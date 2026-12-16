@@ -505,6 +505,9 @@
     },
     "./office/hooks/*": "./src/components/ui/office/hooks/*.ts",
     "./office/lib/*": "./src/components/ui/office/lib/*.ts",
+    "./office/sheets/use-sheet-formulas": "./src/components/ui/office/sheets/use-sheet-formulas.ts",
+    "./office/sheets/workbook-model": "./src/components/ui/office/sheets/workbook-model.ts",
+    "./office/sheets/workbook-types": "./src/components/ui/office/sheets/workbook-types.ts",
     "./*": "./src/components/ui/*.tsx",
     "./lib/task-personal-external": {
       "types": "./src/lib/task-personal-external.ts",

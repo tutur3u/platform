@@ -306,6 +306,7 @@ function CallShellContent({
     ...toolAccess,
     canRunActivities: runsRoomActivities(state),
     canDraftWithMira: !requiresAccount && canReadWorkspace,
+    sendRoomMessage: room.sendChat,
     ...meetToolRoom(state),
   });
   const activities = useCallActivities({
