@@ -2,6 +2,7 @@ import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/features/cms/cubit/cms_access_cubit.dart';
 import 'package:mobile/features/education/cubit/education_access_cubit.dart';
 import 'package:mobile/features/habits/cubit/habits_access_cubit.dart';
+import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
 import 'package:mobile/features/mastermind/access/mastermind_access_state.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
 
@@ -54,3 +55,14 @@ bool shouldRedirectUnavailableCmsRoutes(
     cmsAccessState != null &&
     cmsAccessState.isUnavailable &&
     Routes.miniAppRootForLocation(matchedLocation) == Routes.cms;
+
+/// Holds `/lumen*` deep links while [LumenExperimentCubit] is loading from
+/// preferences, and redirects away once confirmed disabled.
+bool shouldRedirectDisabledLumenRoutes(
+  String matchedLocation,
+  LumenExperimentState? lumenState,
+) =>
+    lumenState != null &&
+    lumenState.loaded &&
+    !lumenState.enabled &&
+    Routes.miniAppRootForLocation(matchedLocation) == Routes.lumen;

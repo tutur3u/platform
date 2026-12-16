@@ -23,6 +23,10 @@ import 'package:mobile/features/documents/view/document_detail_page.dart';
 import 'package:mobile/features/education/cubit/education_access_cubit.dart';
 import 'package:mobile/features/habits/cubit/habits_access_cubit.dart';
 import 'package:mobile/features/inventory/cubit/inventory_access_cubit.dart';
+import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
+import 'package:mobile/features/lumen/cubit/lumen_workspace_cubit.dart';
+import 'package:mobile/features/lumen/data/lumen_store.dart';
+import 'package:mobile/features/lumen/security/lumen_secret_store.dart';
 import 'package:mobile/features/mastermind/access/mastermind_access_cubit.dart';
 import 'package:mobile/features/mastermind/cubit/mastermind_snapshot_cubit.dart';
 import 'package:mobile/features/mastermind/fleet_access/cubit/fleet_access_cubit.dart';
@@ -51,6 +55,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as supa;
 
 import '../../../helpers/mastermind_view_harness.dart';
 import '../../../helpers/pump_app.dart';
+import '../../lumen/lumen_test_fakes.dart';
 import '../../mastermind/fleet_access/fleet_access_fakes.dart';
 
 const _workspace = Workspace(id: 'smoke-workspace', name: 'Smoke workspace');
@@ -506,12 +511,21 @@ class _DestinationHarness {
       apps,
       mastermindAccessCubit: mastermind.access,
       fleetAccessCubit: fleet,
+      lumenExperimentCubit: lumenExperiment,
       initialLocation: destination,
     );
   }
 
   // A live Fleet grant, so the Fleet route builds rather than redirects.
   final fleet = FleetAccessCubit(source: FakeFleetAccessSource());
+  final lumenExperiment = LumenExperimentCubit(
+    initialEnabled: true,
+    initiallyLoaded: true,
+  );
+  final lumenWorkspace = LumenWorkspaceCubit(
+    storeOpener: LumenStore.inMemory,
+    secretStore: LumenSecretStore(storage: InMemorySecureStorage()),
+  );
 
   final AuthCubit auth;
   final workspace = _Workspace();
@@ -546,6 +560,8 @@ class _DestinationHarness {
       BlocProvider<AppLockCubit>.value(value: lock),
       BlocProvider<MastermindAccessCubit>.value(value: mastermind.access),
       BlocProvider<FleetAccessCubit>.value(value: fleet),
+      BlocProvider<LumenExperimentCubit>.value(value: lumenExperiment),
+      BlocProvider<LumenWorkspaceCubit>.value(value: lumenWorkspace),
       BlocProvider<MastermindSnapshotCubit>.value(value: mastermind.snapshot),
       RepositoryProvider<MastermindRuntime>.value(value: mastermind.runtime),
       BlocProvider.value(value: apps),
@@ -582,6 +598,8 @@ class _DestinationHarness {
       lock.close(),
       mastermind.dispose(),
       fleet.close(),
+      lumenExperiment.close(),
+      lumenWorkspace.close(),
       apps.close(),
       finance.close(),
       locale.close(),

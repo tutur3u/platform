@@ -43,6 +43,8 @@ import 'package:mobile/features/inventory/view/inventory_product_detail_view.dar
 import 'package:mobile/features/inventory/view/inventory_product_editor_page.dart';
 import 'package:mobile/features/inventory/view/inventory_products_page.dart';
 import 'package:mobile/features/inventory/view/inventory_sales_page.dart';
+import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
+import 'package:mobile/features/lumen/lumen_module.dart';
 import 'package:mobile/features/mastermind/access/mastermind_access_cubit.dart';
 import 'package:mobile/features/mastermind/fleet_access/cubit/fleet_access_cubit.dart';
 import 'package:mobile/features/mastermind/fleet_access/fleet_access_routes.dart';
@@ -78,6 +80,7 @@ export 'package:mobile/core/router/app_router_access_redirects.dart'
     show
         shouldRedirectDisabledEducationRoutes,
         shouldRedirectDisabledHabitsRoutes,
+        shouldRedirectDisabledLumenRoutes,
         shouldRedirectDisabledMastermindRoutes,
         shouldRedirectPersonalTimerRequests;
 export 'package:mobile/features/onboarding/data/onboarding_gate.dart'
@@ -182,6 +185,7 @@ GoRouter createAppRouter(
   MastermindAccessCubit? mastermindAccessCubit,
   FleetAccessCubit? fleetAccessCubit,
   CmsAccessCubit? cmsAccessCubit,
+  LumenExperimentCubit? lumenExperimentCubit,
   String? initialLocation,
   TelemetryPreference? telemetryConsent,
   OnboardingGate? onboardingGate,
@@ -217,6 +221,7 @@ GoRouter createAppRouter(
         ?mastermindAccessCubit?.stream,
         ?fleetAccessCubit?.stream,
         ?cmsAccessCubit?.stream,
+        ?lumenExperimentCubit?.stream,
       ]),
       if (telemetryConsent != null) telemetryConsent,
       ?onboardingGate,
@@ -361,6 +366,13 @@ GoRouter createAppRouter(
         return Routes.apps;
       }
 
+      if (shouldRedirectDisabledLumenRoutes(
+        state.matchedLocation,
+        lumenExperimentCubit?.state,
+      )) {
+        return Routes.settingsExperiments;
+      }
+
       // On workspace-select but already has a workspace → go home
       if (isWsSelectRoute && wsState.hasWorkspace) {
         return Routes.home;
@@ -479,6 +491,7 @@ GoRouter createAppRouter(
             builder: (_, _) => const TasksProgressPage(),
           ),
           ...AppRegistry.routes,
+          ...lumenTabRoutes,
           ...mastermindTabRoutes,
           GoRoute(
             path: Routes.habits,

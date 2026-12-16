@@ -1,0 +1,177 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/features/lumen/data/lumen_data_transfer.dart';
+import 'package:mobile/features/lumen/data/lumen_store.dart';
+import 'package:mobile/features/lumen/models/lumen_workspace_models.dart';
+
+void main() {
+  group('LumenStore & Studio revocation', () {
+    test(
+      'seeds default collections, isolates projects, and revokes Studio edit',
+      () async {
+        final store = await LumenStore.inMemory();
+        addTearDown(store.close);
+
+        final snap = store.loadSnapshot(store.activeProjectId());
+        expect(
+          snap.collections.map((c) => c.id),
+          containsAll(['default-notes', 'default-tasks', 'default-contacts']),
+        );
+
+        final rec = await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {'title': 'Alpha', 'body': 'Body', 'tags': 'research'},
+        );
+        await store.updateRecord(store.activeProjectId(), rec.id, const {
+          'title': 'Alpha v2',
+          'body': 'Updated',
+          'tags': 'research',
+        });
+        final afterEdit = store.loadSnapshot(store.activeProjectId());
+        expect(afterEdit.records.first.history, hasLength(1));
+
+        // Studio edit revokes selection from existing chat threads.
+        final mem = await store.upsertStudioEntry(
+          store.activeProjectId(),
+          kind: LumenStudioKind.memory,
+          title: 'Rules',
+          body: 'Original instructions',
+        );
+        await store.saveThreads(store.activeProjectId(), [
+          LumenChatThread(
+            id: 't1',
+            title: 'Thread 1',
+            createdAt: 1,
+            updatedAt: 1,
+            selectedStudioEntryIds: [mem.id],
+          ),
+        ]);
+        await store.upsertStudioEntry(
+          store.activeProjectId(),
+          id: mem.id,
+          kind: LumenStudioKind.memory,
+          title: 'Rules',
+          body: 'Edited instructions',
+        );
+        final afterStudioEdit = store.loadSnapshot(store.activeProjectId());
+        expect(afterStudioEdit.threads.first.selectedStudioEntryIds, isEmpty);
+
+        // Multi-project isolation.
+        final proj2 = await store.createProject(
+          workspaceName: 'Lab',
+          name: 'Graph',
+        );
+        expect(store.loadSnapshot(proj2.id).records, isEmpty);
+      },
+    );
+  });
+
+  group('LumenDataTransfer', () {
+    test(
+      'round-trips lumen-export v1 JSON and neutralizes CSV formulas',
+      () async {
+        final store = await LumenStore.inMemory();
+        addTearDown(store.close);
+        final transfer = LumenDataTransfer();
+
+        final n1 = await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {
+            'title': '=SUM(A1:A5)',
+            'body': '+cmd|calc',
+            'tags': 'csv',
+          },
+        );
+        final n2 = await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {'title': 'Normal', 'body': 'Text', 'tags': 'csv'},
+        );
+        await store.createRelationship(
+          store.activeProjectId(),
+          sourceId: n1.id,
+          targetId: n2.id,
+          label: 'references',
+        );
+
+        final snap = store.loadSnapshot(store.activeProjectId());
+        final csv = transfer.exportCollectionCsv(
+          snap.collections.first,
+          snap.records,
+        );
+        expect(csv, contains("'=SUM(A1:A5)"));
+        expect(csv, contains("'+cmd|calc"));
+
+        final exportedJson = transfer.exportJsonSnapshot(snap);
+        final store2 = await LumenStore.inMemory();
+        addTearDown(store2.close);
+        final imported = await transfer.importJsonSnapshot(
+          store2,
+          store2.activeProjectId(),
+          exportedJson,
+        );
+        expect(imported.records, 2);
+        final snap2 = store2.loadSnapshot(store2.activeProjectId());
+        expect(snap2.relationships.where((r) => !r.removed), hasLength(1));
+      },
+    );
+
+    test(
+      'encrypted backup round-trips and fails closed on wrong passphrase',
+      () async {
+        final store = await LumenStore.inMemory();
+        addTearDown(store.close);
+        await store.createRecord(
+          store.activeProjectId(),
+          collectionId: 'default-notes',
+          data: const {'title': 'Secret Note', 'body': 'Protected payload'},
+        );
+        final transfer = LumenDataTransfer();
+        final snap = store.loadSnapshot(store.activeProjectId());
+
+        await expectLater(
+          transfer.createEncryptedBackup(snap, passphrase: 'short'),
+          throwsFormatException,
+        );
+
+        const passphrase = 'correct-horse-battery-staple';
+        final envelope = await transfer.createEncryptedBackup(
+          snap,
+          passphrase: passphrase,
+        );
+        final decrypted = await transfer.decryptEncryptedBackup(
+          envelope,
+          passphrase: passphrase,
+        );
+        expect(decrypted, contains('Secret Note'));
+
+        await expectLater(
+          transfer.decryptEncryptedBackup(
+            envelope,
+            passphrase: 'wrong-passphrase-123',
+          ),
+          throwsA(anything),
+        );
+
+        // Tamper with AAD header revision -> MAC check must fail.
+        final tampered = Map<String, dynamic>.from(
+          jsonDecode(envelope) as Map<String, dynamic>,
+        );
+        final header = Map<String, dynamic>.from(
+          tampered['header'] as Map<String, dynamic>,
+        )..['revision'] = 99;
+        tampered['header'] = header;
+        await expectLater(
+          transfer.decryptEncryptedBackup(
+            jsonEncode(tampered),
+            passphrase: passphrase,
+          ),
+          throwsA(anything),
+        );
+      },
+    );
+  });
+}

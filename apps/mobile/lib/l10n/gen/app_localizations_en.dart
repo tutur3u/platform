@@ -23360,4 +23360,561 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWorkspaceGeneralTitle => 'General';
+
+  @override
+  String get appsHubLumenDescription => 'Local-first structured data, knowledge graph, and BYOK AI research workspace';
+
+  @override
+  String get commonClose => 'Close';
+
+  @override
+  String get commonRemove => 'Remove';
+
+  @override
+  String get settingsExperimentsSubtitle => 'Try early features before general release. All experiments start off by default.';
+
+  @override
+  String get settingsExperimentsBadge => 'Experiment';
+
+  @override
+  String get settingsExperimentsEmpty => 'No experiments are available yet.';
+
+  @override
+  String get lumenTitle => 'Lumen';
+
+  @override
+  String get lumenExperimentDescription => 'Enable Lumen as a dedicated local-first structured data, graph, and AI research app.';
+
+  @override
+  String get lumenNavData => 'Data';
+
+  @override
+  String get lumenNavChat => 'Chat';
+
+  @override
+  String get lumenNavStudio => 'Studio';
+
+  @override
+  String get lumenNavGraph => 'Graph';
+
+  @override
+  String get lumenNavInsights => 'Insights';
+
+  @override
+  String get lumenNavLogs => 'Logs';
+
+  @override
+  String get lumenNavGuide => 'Guide';
+
+  @override
+  String get lumenNavSettings => 'Lumen settings';
+
+  @override
+  String get lumenProjectsTitle => 'Lumen projects';
+
+  @override
+  String get lumenProjectNew => 'New project';
+
+  @override
+  String get lumenProjectWorkspaceLabel => 'Workspace group';
+
+  @override
+  String get lumenProjectWorkspacePlaceholder => 'Personal';
+
+  @override
+  String get lumenProjectNameLabel => 'Project name';
+
+  @override
+  String get lumenProjectNamePlaceholder => 'Enter project name';
+
+  @override
+  String get lumenAllData => 'All data';
+
+  @override
+  String get lumenNewDatasetAction => 'New dataset';
+
+  @override
+  String get lumenNewDatasetTitle => 'New custom dataset';
+
+  @override
+  String get lumenDatasetNameLabel => 'Dataset name';
+
+  @override
+  String get lumenDatasetNamePlaceholder => 'e.g. Research papers';
+
+  @override
+  String get lumenFieldsTitle => 'Fields';
+
+  @override
+  String get lumenAddFieldPlaceholder => 'Field label';
+
+  @override
+  String get lumenFieldTypePlaceholder => 'Type';
+
+  @override
+  String get lumenAddFieldAction => 'Add field';
+
+  @override
+  String get lumenSearchRecordsPlaceholder => 'Search records...';
+
+  @override
+  String get lumenAddAction => 'Add';
+
+  @override
+  String get lumenGenerateAction => 'Generate';
+
+  @override
+  String get lumenAnalyzeAction => 'Analyze';
+
+  @override
+  String get lumenImportExportAction => 'Import / Export';
+
+  @override
+  String get lumenAskAction => 'Ask';
+
+  @override
+  String lumenClearTagFilter(String tag) {
+    return 'Tag: #$tag ×';
+  }
+
+  @override
+  String get lumenRecordDeletedNotice => 'Record deleted.';
+
+  @override
+  String get lumenUndoAction => 'Undo';
+
+  @override
+  String get lumenEmptyDataTitle => 'No records yet';
+
+  @override
+  String get lumenEmptyDataBody => 'Create a record, generate structured data offline or with your own AI keys, or load a starter scenario.';
+
+  @override
+  String get lumenLoadStarterScenario => 'Load starter scenario';
+
+  @override
+  String get lumenSyntheticBadge => 'Synthetic';
+
+  @override
+  String lumenAddRecordTitle(String collection) {
+    return 'New $collection';
+  }
+
+  @override
+  String get lumenCopyMarkdown => 'Copy MD';
+
+  @override
+  String get lumenCopiedMarkdown => 'Copied record as Markdown.';
+
+  @override
+  String get lumenDuplicate => 'Duplicate';
+
+  @override
+  String get lumenConnectionsTitle => 'Connections';
+
+  @override
+  String get lumenLinkAction => 'Link';
+
+  @override
+  String get lumenNoConnections => 'No direct links yet.';
+
+  @override
+  String get lumenLinkRecordTitle => 'Link another record';
+
+  @override
+  String get lumenLinkTargetPlaceholder => 'Select target record';
+
+  @override
+  String get lumenLinkLabel => 'Relationship label';
+
+  @override
+  String get lumenLinkLabelPlaceholder => 'e.g. depends on, references';
+
+  @override
+  String lumenHistoryTitle(int count) {
+    return 'Revision history ($count)';
+  }
+
+  @override
+  String lumenFieldSelectPlaceholder(String field) {
+    return 'Select $field';
+  }
+
+  @override
+  String lumenFieldTextPlaceholder(String field) {
+    return 'Enter $field';
+  }
+
+  @override
+  String lumenFieldNumberPlaceholder(String field) {
+    return 'Enter number for $field';
+  }
+
+  @override
+  String get lumenWikilinkHint => 'Use [[Record title]] to link records across collections.';
+
+  @override
+  String lumenGenerateTitle(String collection) {
+    return 'Generate $collection';
+  }
+
+  @override
+  String get lumenProviderPlaceholder => 'Select provider';
+
+  @override
+  String get lumenProviderOfflineSample => 'Offline sample';
+
+  @override
+  String get lumenGeneratePromptLabel => 'Instruction';
+
+  @override
+  String get lumenGeneratePromptPlaceholder => 'Describe the structured records to generate...';
+
+  @override
+  String get lumenGenerateCountLabel => 'Record count (1–50)';
+
+  @override
+  String get lumenReviewBeforeAdding => 'Review before adding';
+
+  @override
+  String lumenPreviewCount(int count) {
+    return 'Preview ($count generated)';
+  }
+
+  @override
+  String lumenKeepSelected(int count) {
+    return 'Keep $count';
+  }
+
+  @override
+  String lumenAnalyzeTitle(String collection) {
+    return 'Analyze $collection';
+  }
+
+  @override
+  String lumenAnalyzeSummary(int total, int synthetic) {
+    return '$total records ($synthetic synthetic)';
+  }
+
+  @override
+  String lumenAnalyzeFieldStats(int filled, int missing, int unique) {
+    return '$filled filled · $missing missing · $unique unique';
+  }
+
+  @override
+  String get lumenImportExportTitle => 'Import & Export';
+
+  @override
+  String get lumenExportJson => 'Export JSON';
+
+  @override
+  String get lumenExportCsv => 'Export CSV';
+
+  @override
+  String get lumenExportCopiedJson => 'Copied lumen-export v1 JSON to clipboard.';
+
+  @override
+  String get lumenExportCopiedCsv => 'Copied CSV to clipboard.';
+
+  @override
+  String get lumenImportPasteLabel => 'Paste lumen-export JSON or CSV';
+
+  @override
+  String get lumenImportPastePlaceholder => 'Paste JSON or CSV content here...';
+
+  @override
+  String get lumenImportAction => 'Import';
+
+  @override
+  String lumenImportSuccess(int records, int collections) {
+    return 'Imported $records record(s) across $collections collection(s).';
+  }
+
+  @override
+  String get lumenChatNew => 'New chat';
+
+  @override
+  String get lumenChatScopeTitle => 'Conversation scope';
+
+  @override
+  String get lumenStudioContextHint => 'Select Studio memories or skills to share with this chat:';
+
+  @override
+  String get lumenScopeAll => 'Scope: All data';
+
+  @override
+  String get lumenModeResearch => 'Research';
+
+  @override
+  String get lumenModeThinking => 'Thinking';
+
+  @override
+  String get lumenModeActionPlan => 'Action plan';
+
+  @override
+  String get lumenChatEmptyTitle => 'Ask your local records';
+
+  @override
+  String get lumenChatEmptyBody => 'Start a conversation scoped to your collections, linked records, and Studio memories.';
+
+  @override
+  String get lumenChatInputPlaceholder => 'Ask about your records...';
+
+  @override
+  String get lumenSendAction => 'Send';
+
+  @override
+  String get lumenActionPlanTitle => 'Proposed record actions';
+
+  @override
+  String get lumenConfirmPlanAction => 'Confirm & apply';
+
+  @override
+  String get lumenAcceptAction => 'Accept';
+
+  @override
+  String get lumenSkipAction => 'Skip';
+
+  @override
+  String get lumenStudioSubtitle => 'Project-local memories, skills, and Dreaming link discovery.';
+
+  @override
+  String get lumenStudioMemoriesTitle => 'Memories';
+
+  @override
+  String get lumenStudioSkillsTitle => 'Skills';
+
+  @override
+  String get lumenStudioNewMemory => 'New memory';
+
+  @override
+  String get lumenStudioNewSkill => 'New skill';
+
+  @override
+  String get lumenStudioNoMemories => 'No memories yet. Add reusable context to share with specific chats.';
+
+  @override
+  String get lumenStudioNoSkills => 'No skills yet. Add reusable instructions for specific chats.';
+
+  @override
+  String get lumenStudioEntryTitleLabel => 'Title';
+
+  @override
+  String get lumenStudioEntryTitlePlaceholder => 'Short descriptive title';
+
+  @override
+  String get lumenStudioEntryBodyLabel => 'Content';
+
+  @override
+  String get lumenStudioEntryBodyPlaceholder => 'Enter memory or skill instructions...';
+
+  @override
+  String get lumenDreamingTitle => 'Dreaming';
+
+  @override
+  String get lumenDreamingSubtitle => 'Scan recent records on demand for suggested connections. Review before linking.';
+
+  @override
+  String get lumenDreamingRunAction => 'Find links';
+
+  @override
+  String get lumenDreamingNone => 'No new link suggestions right now.';
+
+  @override
+  String get lumenDismissAction => 'Dismiss';
+
+  @override
+  String get lumenGraphSearchPlaceholder => 'Find node by title...';
+
+  @override
+  String lumenGraphReviewCount(int count) {
+    return 'Review ($count)';
+  }
+
+  @override
+  String get lumenGraphEmpty => 'Add or generate records to explore your knowledge graph.';
+
+  @override
+  String lumenGraphReviewSummary(int count) {
+    return '$count review item(s) found';
+  }
+
+  @override
+  String lumenReviewQuickApply(int count) {
+    return 'Quick apply ($count)';
+  }
+
+  @override
+  String get lumenGraphReviewEmpty => 'No pending suggestions, duplicates, or gaps.';
+
+  @override
+  String get lumenReviewCompareAction => 'Compare';
+
+  @override
+  String get lumenReviewCompareTitle => 'Compare duplicate records';
+
+  @override
+  String get lumenReviewCompareHint => 'Copy missing fields into the first record. Originals are never deleted automatically.';
+
+  @override
+  String get lumenReviewCopyMissingAction => 'Copy missing fields';
+
+  @override
+  String get lumenInsightsUsageTab => 'Usage';
+
+  @override
+  String get lumenInsightsAuditTab => 'Audit';
+
+  @override
+  String get lumenInsightsRetentionTab => 'Retention';
+
+  @override
+  String get lumenInsightsMonthlySpend => 'Current month spend';
+
+  @override
+  String lumenBudgetAlertLabel(String amount, String currency) {
+    return 'Monthly alert threshold: $amount $currency';
+  }
+
+  @override
+  String get lumenInsightsNoUsage => 'No AI model usage recorded yet.';
+
+  @override
+  String get lumenInsightsNoAudit => 'No audit events recorded yet.';
+
+  @override
+  String get lumenRetentionTitle => 'Log retention';
+
+  @override
+  String lumenRetentionDescription(int days) {
+    return 'Keep redacted operational logs for $days days before pruning.';
+  }
+
+  @override
+  String get lumenRetentionPruneAction => 'Prune old logs';
+
+  @override
+  String lumenRetentionPruned(int count) {
+    return 'Pruned $count expired log entries.';
+  }
+
+  @override
+  String get lumenLogsSearchPlaceholder => 'Search logs...';
+
+  @override
+  String get lumenLogsCopied => 'Copied redacted logs as JSONL.';
+
+  @override
+  String get lumenLogsClearAction => 'Clear';
+
+  @override
+  String get lumenLogsEmpty => 'No operational logs recorded yet.';
+
+  @override
+  String get lumenGuideWelcomeTitle => 'Welcome to Lumen';
+
+  @override
+  String get lumenGuideWelcomeBody => 'Create structured records locally, connect them with [[wikilinks]] and Graph Review, ask scoped questions, and keep full control of your own AI keys in the OS keychain.';
+
+  @override
+  String get lumenGuideConfigureModels => 'Configure models & keys';
+
+  @override
+  String get lumenChangelogTitle => 'Changelog';
+
+  @override
+  String get lumenSettingsKeysSection => 'AI provider keys (OS keychain)';
+
+  @override
+  String lumenKeyStatusActive(String label) {
+    return 'Active key: $label';
+  }
+
+  @override
+  String get lumenKeyStatusNotSet => 'No active key';
+
+  @override
+  String get lumenAddKeyAction => 'Add key';
+
+  @override
+  String lumenAddKeyTitle(String provider) {
+    return 'Add $provider key';
+  }
+
+  @override
+  String get lumenKeychainNotice => 'Stored exclusively in your OS keychain. Keys never enter exports, logs, or UI readback.';
+
+  @override
+  String get lumenKeyNameLabel => 'Key label';
+
+  @override
+  String get lumenKeyNamePlaceholder => 'Default, Work, Study...';
+
+  @override
+  String get lumenKeySecretLabel => 'API key';
+
+  @override
+  String get lumenKeySecretPlaceholder => 'Paste provider API key';
+
+  @override
+  String get lumenSettingsLocalModelsSection => 'Local models (loopback & private LAN only)';
+
+  @override
+  String get lumenProbeAction => 'Probe';
+
+  @override
+  String lumenLocalRunning(int count) {
+    return 'Running · $count model(s) detected';
+  }
+
+  @override
+  String get lumenLocalOffline => 'Offline or unreachable';
+
+  @override
+  String get lumenSettingsRetrievalSection => 'Retrieval & benchmarks';
+
+  @override
+  String get lumenRunBenchmarkAction => 'Run EN/VI benchmark';
+
+  @override
+  String get lumenSettingsChatBudgetSection => 'Chat, budget & encrypted backups';
+
+  @override
+  String get lumenResumeLastChat => 'Resume last chat automatically';
+
+  @override
+  String get lumenLearningModeLabel => 'Automatic learning';
+
+  @override
+  String get lumenMonthlyBudgetLabel => 'Monthly spending alert';
+
+  @override
+  String get lumenBudgetSaved => 'Budget alert saved.';
+
+  @override
+  String get lumenEncryptedBackupTitle => 'Encrypted backup';
+
+  @override
+  String get lumenEncryptedBackupNotice => 'AES-256-GCM encrypted with your passphrase (minimum 12 characters). Passphrases are never stored.';
+
+  @override
+  String get lumenPassphraseLabel => 'Passphrase';
+
+  @override
+  String get lumenPassphrasePlaceholder => 'At least 12 characters';
+
+  @override
+  String get lumenRestoreEnvelopeLabel => 'Backup envelope (for restore)';
+
+  @override
+  String get lumenRestoreEnvelopePlaceholder => 'Paste encrypted .lumenbak JSON envelope...';
+
+  @override
+  String get lumenBackupCopiedNotice => 'Copied encrypted backup envelope to clipboard.';
+
+  @override
+  String get lumenCreateBackupAction => 'Create backup';
+
+  @override
+  String get lumenRestoreBackupAction => 'Restore backup';
 }

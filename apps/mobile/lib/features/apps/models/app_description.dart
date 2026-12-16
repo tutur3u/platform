@@ -19,6 +19,7 @@ String appDescription(BuildContext context, String moduleId) {
     'crm' => context.l10n.appsHubCrmDescription,
     'mastermind' => context.l10n.appsHubMastermindDescription,
     'fleet_access' => context.l10n.mastermindFleetAccessAppDescription,
+    'lumen' => context.l10n.appsHubLumenDescription,
     'meet' => context.l10n.appsHubMeetDescription,
     'inventory' => context.l10n.appsHubInventoryDescription,
     'settings' => context.l10n.appsHubSettingsDescription,

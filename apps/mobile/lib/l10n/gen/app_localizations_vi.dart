@@ -23083,4 +23083,561 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get settingsWorkspaceGeneralTitle => 'Chung';
+
+  @override
+  String get appsHubLumenDescription => 'Dữ liệu có cấu trúc cục bộ, đồ thị tri thức và không gian nghiên cứu AI dùng khóa riêng';
+
+  @override
+  String get commonClose => 'Đóng';
+
+  @override
+  String get commonRemove => 'Gỡ bỏ';
+
+  @override
+  String get settingsExperimentsSubtitle => 'Trải nghiệm các tính năng mới trước khi phát hành rộng rãi. Mặc định đều tắt.';
+
+  @override
+  String get settingsExperimentsBadge => 'Thử nghiệm';
+
+  @override
+  String get settingsExperimentsEmpty => 'Chưa có tính năng thử nghiệm nào.';
+
+  @override
+  String get lumenTitle => 'Lumen';
+
+  @override
+  String get lumenExperimentDescription => 'Bật Lumen như một ứng dụng chuyên biệt cho dữ liệu có cấu trúc cục bộ, đồ thị tri thức và nghiên cứu AI.';
+
+  @override
+  String get lumenNavData => 'Dữ liệu';
+
+  @override
+  String get lumenNavChat => 'Trò chuyện';
+
+  @override
+  String get lumenNavStudio => 'Studio';
+
+  @override
+  String get lumenNavGraph => 'Đồ thị';
+
+  @override
+  String get lumenNavInsights => 'Phân tích';
+
+  @override
+  String get lumenNavLogs => 'Nhật ký';
+
+  @override
+  String get lumenNavGuide => 'Hướng dẫn';
+
+  @override
+  String get lumenNavSettings => 'Cài đặt Lumen';
+
+  @override
+  String get lumenProjectsTitle => 'Dự án Lumen';
+
+  @override
+  String get lumenProjectNew => 'Dự án mới';
+
+  @override
+  String get lumenProjectWorkspaceLabel => 'Nhóm không gian';
+
+  @override
+  String get lumenProjectWorkspacePlaceholder => 'Cá nhân';
+
+  @override
+  String get lumenProjectNameLabel => 'Tên dự án';
+
+  @override
+  String get lumenProjectNamePlaceholder => 'Nhập tên dự án';
+
+  @override
+  String get lumenAllData => 'Tất cả dữ liệu';
+
+  @override
+  String get lumenNewDatasetAction => 'Bộ dữ liệu mới';
+
+  @override
+  String get lumenNewDatasetTitle => 'Tạo bộ dữ liệu tùy chỉnh';
+
+  @override
+  String get lumenDatasetNameLabel => 'Tên bộ dữ liệu';
+
+  @override
+  String get lumenDatasetNamePlaceholder => 'VD: Bài báo nghiên cứu';
+
+  @override
+  String get lumenFieldsTitle => 'Các trường';
+
+  @override
+  String get lumenAddFieldPlaceholder => 'Tên trường';
+
+  @override
+  String get lumenFieldTypePlaceholder => 'Kiểu';
+
+  @override
+  String get lumenAddFieldAction => 'Thêm trường';
+
+  @override
+  String get lumenSearchRecordsPlaceholder => 'Tìm bản ghi...';
+
+  @override
+  String get lumenAddAction => 'Thêm';
+
+  @override
+  String get lumenGenerateAction => 'Tạo bằng AI';
+
+  @override
+  String get lumenAnalyzeAction => 'Phân tích';
+
+  @override
+  String get lumenImportExportAction => 'Nhập / Xuất';
+
+  @override
+  String get lumenAskAction => 'Hỏi AI';
+
+  @override
+  String lumenClearTagFilter(String tag) {
+    return 'Thẻ: #$tag ×';
+  }
+
+  @override
+  String get lumenRecordDeletedNotice => 'Đã xóa bản ghi.';
+
+  @override
+  String get lumenUndoAction => 'Hoàn tác';
+
+  @override
+  String get lumenEmptyDataTitle => 'Chưa có bản ghi nào';
+
+  @override
+  String get lumenEmptyDataBody => 'Tạo bản ghi thủ công, sinh dữ liệu mẫu ngoại tuyến hoặc bằng khóa AI của bạn, hay nạp kịch bản mẫu.';
+
+  @override
+  String get lumenLoadStarterScenario => 'Nạp dữ liệu mẫu';
+
+  @override
+  String get lumenSyntheticBadge => 'Tổng hợp';
+
+  @override
+  String lumenAddRecordTitle(String collection) {
+    return 'Thêm vào $collection';
+  }
+
+  @override
+  String get lumenCopyMarkdown => 'Sao chép MD';
+
+  @override
+  String get lumenCopiedMarkdown => 'Đã sao chép bản ghi dạng Markdown.';
+
+  @override
+  String get lumenDuplicate => 'Nhân bản';
+
+  @override
+  String get lumenConnectionsTitle => 'Liên kết';
+
+  @override
+  String get lumenLinkAction => 'Liên kết';
+
+  @override
+  String get lumenNoConnections => 'Chưa có liên kết trực tiếp nào.';
+
+  @override
+  String get lumenLinkRecordTitle => 'Liên kết bản ghi khác';
+
+  @override
+  String get lumenLinkTargetPlaceholder => 'Chọn bản ghi đích';
+
+  @override
+  String get lumenLinkLabel => 'Nhãn liên kết';
+
+  @override
+  String get lumenLinkLabelPlaceholder => 'VD: phụ thuộc, tham chiếu';
+
+  @override
+  String lumenHistoryTitle(int count) {
+    return 'Lịch sử chỉnh sửa ($count)';
+  }
+
+  @override
+  String lumenFieldSelectPlaceholder(String field) {
+    return 'Chọn $field';
+  }
+
+  @override
+  String lumenFieldTextPlaceholder(String field) {
+    return 'Nhập $field';
+  }
+
+  @override
+  String lumenFieldNumberPlaceholder(String field) {
+    return 'Nhập số cho $field';
+  }
+
+  @override
+  String get lumenWikilinkHint => 'Dùng [[Tên bản ghi]] để liên kết giữa các bộ sưu tập.';
+
+  @override
+  String lumenGenerateTitle(String collection) {
+    return 'Tạo dữ liệu cho $collection';
+  }
+
+  @override
+  String get lumenProviderPlaceholder => 'Chọn nhà cung cấp';
+
+  @override
+  String get lumenProviderOfflineSample => 'Dữ liệu mẫu ngoại tuyến';
+
+  @override
+  String get lumenGeneratePromptLabel => 'Mô tả yêu cầu';
+
+  @override
+  String get lumenGeneratePromptPlaceholder => 'Mô tả các bản ghi có cấu trúc cần tạo...';
+
+  @override
+  String get lumenGenerateCountLabel => 'Số lượng bản ghi (1–50)';
+
+  @override
+  String get lumenReviewBeforeAdding => 'Xem lại trước khi lưu';
+
+  @override
+  String lumenPreviewCount(int count) {
+    return 'Xem trước ($count bản ghi)';
+  }
+
+  @override
+  String lumenKeepSelected(int count) {
+    return 'Lưu $count mục';
+  }
+
+  @override
+  String lumenAnalyzeTitle(String collection) {
+    return 'Phân tích $collection';
+  }
+
+  @override
+  String lumenAnalyzeSummary(int total, int synthetic) {
+    return '$total bản ghi ($synthetic tổng hợp)';
+  }
+
+  @override
+  String lumenAnalyzeFieldStats(int filled, int missing, int unique) {
+    return '$filled có giá trị · $missing trống · $unique duy nhất';
+  }
+
+  @override
+  String get lumenImportExportTitle => 'Nhập & Xuất dữ liệu';
+
+  @override
+  String get lumenExportJson => 'Xuất JSON';
+
+  @override
+  String get lumenExportCsv => 'Xuất CSV';
+
+  @override
+  String get lumenExportCopiedJson => 'Đã sao chép JSON lumen-export v1 vào bộ nhớ tạm.';
+
+  @override
+  String get lumenExportCopiedCsv => 'Đã sao chép CSV vào bộ nhớ tạm.';
+
+  @override
+  String get lumenImportPasteLabel => 'Dán JSON lumen-export hoặc CSV';
+
+  @override
+  String get lumenImportPastePlaceholder => 'Dán nội dung JSON hoặc CSV tại đây...';
+
+  @override
+  String get lumenImportAction => 'Nhập';
+
+  @override
+  String lumenImportSuccess(int records, int collections) {
+    return 'Đã nhập $records bản ghi vào $collections bộ sưu tập.';
+  }
+
+  @override
+  String get lumenChatNew => 'Cuộc trò chuyện mới';
+
+  @override
+  String get lumenChatScopeTitle => 'Phạm vi trò chuyện';
+
+  @override
+  String get lumenStudioContextHint => 'Chọn ký ức hoặc kỹ năng Studio chia sẻ với cuộc trò chuyện này:';
+
+  @override
+  String get lumenScopeAll => 'Phạm vi: Tất cả dữ liệu';
+
+  @override
+  String get lumenModeResearch => 'Nghiên cứu';
+
+  @override
+  String get lumenModeThinking => 'Suy luận';
+
+  @override
+  String get lumenModeActionPlan => 'Kế hoạch hành động';
+
+  @override
+  String get lumenChatEmptyTitle => 'Hỏi đáp trên dữ liệu cục bộ';
+
+  @override
+  String get lumenChatEmptyBody => 'Bắt đầu cuộc trò chuyện gắn với các bộ sưu tập, bản ghi liên kết và ký ức Studio.';
+
+  @override
+  String get lumenChatInputPlaceholder => 'Đặt câu hỏi về dữ liệu của bạn...';
+
+  @override
+  String get lumenSendAction => 'Gửi';
+
+  @override
+  String get lumenActionPlanTitle => 'Đề xuất cập nhật bản ghi';
+
+  @override
+  String get lumenConfirmPlanAction => 'Xác nhận & áp dụng';
+
+  @override
+  String get lumenAcceptAction => 'Chấp nhận';
+
+  @override
+  String get lumenSkipAction => 'Bỏ qua';
+
+  @override
+  String get lumenStudioSubtitle => 'Ký ức, kỹ năng cục bộ theo dự án và Dreaming gợi ý liên kết.';
+
+  @override
+  String get lumenStudioMemoriesTitle => 'Ký ức';
+
+  @override
+  String get lumenStudioSkillsTitle => 'Kỹ năng';
+
+  @override
+  String get lumenStudioNewMemory => 'Ký ức mới';
+
+  @override
+  String get lumenStudioNewSkill => 'Kỹ năng mới';
+
+  @override
+  String get lumenStudioNoMemories => 'Chưa có ký ức nào. Thêm ngữ cảnh dùng lại cho các cuộc trò chuyện cụ thể.';
+
+  @override
+  String get lumenStudioNoSkills => 'Chưa có kỹ năng nào. Thêm hướng dẫn dùng lại cho các cuộc trò chuyện cụ thể.';
+
+  @override
+  String get lumenStudioEntryTitleLabel => 'Tiêu đề';
+
+  @override
+  String get lumenStudioEntryTitlePlaceholder => 'Tiêu đề ngắn gọn';
+
+  @override
+  String get lumenStudioEntryBodyLabel => 'Nội dung';
+
+  @override
+  String get lumenStudioEntryBodyPlaceholder => 'Nhập nội dung ký ức hoặc hướng dẫn kỹ năng...';
+
+  @override
+  String get lumenDreamingTitle => 'Dreaming';
+
+  @override
+  String get lumenDreamingSubtitle => 'Quét các bản ghi gần đây theo yêu cầu để gợi ý liên kết. Xem duyệt trước khi lưu.';
+
+  @override
+  String get lumenDreamingRunAction => 'Tìm liên kết';
+
+  @override
+  String get lumenDreamingNone => 'Hiện chưa có gợi ý liên kết mới.';
+
+  @override
+  String get lumenDismissAction => 'Bỏ qua';
+
+  @override
+  String get lumenGraphSearchPlaceholder => 'Tìm nút theo tiêu đề...';
+
+  @override
+  String lumenGraphReviewCount(int count) {
+    return 'Rà soát ($count)';
+  }
+
+  @override
+  String get lumenGraphEmpty => 'Thêm hoặc tạo bản ghi để khám phá đồ thị tri thức.';
+
+  @override
+  String lumenGraphReviewSummary(int count) {
+    return 'Tìm thấy $count mục cần rà soát';
+  }
+
+  @override
+  String lumenReviewQuickApply(int count) {
+    return 'Áp dụng nhanh ($count)';
+  }
+
+  @override
+  String get lumenGraphReviewEmpty => 'Không có gợi ý liên kết, trùng lặp hay bản ghi cô lập nào.';
+
+  @override
+  String get lumenReviewCompareAction => 'So sánh';
+
+  @override
+  String get lumenReviewCompareTitle => 'So sánh bản ghi trùng lặp';
+
+  @override
+  String get lumenReviewCompareHint => 'Sao chép các trường còn thiếu sang bản ghi đầu tiên. Bản gốc không bị xóa tự động.';
+
+  @override
+  String get lumenReviewCopyMissingAction => 'Sao chép trường thiếu';
+
+  @override
+  String get lumenInsightsUsageTab => 'Sử dụng';
+
+  @override
+  String get lumenInsightsAuditTab => 'Kiểm toán';
+
+  @override
+  String get lumenInsightsRetentionTab => 'Lưu trữ';
+
+  @override
+  String get lumenInsightsMonthlySpend => 'Chi tiêu tháng hiện tại';
+
+  @override
+  String lumenBudgetAlertLabel(String amount, String currency) {
+    return 'Ngưỡng cảnh báo tháng: $amount $currency';
+  }
+
+  @override
+  String get lumenInsightsNoUsage => 'Chưa ghi nhận lượt gọi mô hình AI nào.';
+
+  @override
+  String get lumenInsightsNoAudit => 'Chưa ghi nhận sự kiện kiểm toán nào.';
+
+  @override
+  String get lumenRetentionTitle => 'Thời hạn lưu nhật ký';
+
+  @override
+  String lumenRetentionDescription(int days) {
+    return 'Giữ nhật ký vận hành đã che khóa trong $days ngày trước khi dọn.';
+  }
+
+  @override
+  String get lumenRetentionPruneAction => 'Dọn nhật ký cũ';
+
+  @override
+  String lumenRetentionPruned(int count) {
+    return 'Đã dọn $count dòng nhật ký hết hạn.';
+  }
+
+  @override
+  String get lumenLogsSearchPlaceholder => 'Tìm trong nhật ký...';
+
+  @override
+  String get lumenLogsCopied => 'Đã sao chép nhật ký đã che khóa dạng JSONL.';
+
+  @override
+  String get lumenLogsClearAction => 'Xóa hết';
+
+  @override
+  String get lumenLogsEmpty => 'Chưa có nhật ký vận hành nào.';
+
+  @override
+  String get lumenGuideWelcomeTitle => 'Chào mừng đến với Lumen';
+
+  @override
+  String get lumenGuideWelcomeBody => 'Tạo bản ghi có cấu trúc cục bộ, liên kết bằng [[wikilinks]] và Rà soát đồ thị, hỏi đáp theo phạm vi và giữ toàn quyền kiểm soát khóa AI trong chuỗi khóa hệ thống.';
+
+  @override
+  String get lumenGuideConfigureModels => 'Cấu hình mô hình & khóa AI';
+
+  @override
+  String get lumenChangelogTitle => 'Nhật ký thay đổi';
+
+  @override
+  String get lumenSettingsKeysSection => 'Khóa nhà cung cấp AI (chuỗi khóa hệ thống)';
+
+  @override
+  String lumenKeyStatusActive(String label) {
+    return 'Khóa đang dùng: $label';
+  }
+
+  @override
+  String get lumenKeyStatusNotSet => 'Chưa chọn khóa';
+
+  @override
+  String get lumenAddKeyAction => 'Thêm khóa';
+
+  @override
+  String lumenAddKeyTitle(String provider) {
+    return 'Thêm khóa $provider';
+  }
+
+  @override
+  String get lumenKeychainNotice => 'Lưu hoàn toàn trong chuỗi khóa hệ thống. Không bao giờ xuất ra tệp, nhật ký hay giao diện.';
+
+  @override
+  String get lumenKeyNameLabel => 'Tên khóa';
+
+  @override
+  String get lumenKeyNamePlaceholder => 'Mặc định, Công việc, Học tập...';
+
+  @override
+  String get lumenKeySecretLabel => 'Khóa API';
+
+  @override
+  String get lumenKeySecretPlaceholder => 'Dán khóa API của nhà cung cấp';
+
+  @override
+  String get lumenSettingsLocalModelsSection => 'Mô hình cục bộ (chỉ loopback & mạng nội bộ)';
+
+  @override
+  String get lumenProbeAction => 'Kiểm tra';
+
+  @override
+  String lumenLocalRunning(int count) {
+    return 'Đang chạy · phát hiện $count mô hình';
+  }
+
+  @override
+  String get lumenLocalOffline => 'Ngoại tuyến hoặc không thể kết nối';
+
+  @override
+  String get lumenSettingsRetrievalSection => 'Truy xuất & kiểm chuẩn';
+
+  @override
+  String get lumenRunBenchmarkAction => 'Chạy kiểm chuẩn EN/VI';
+
+  @override
+  String get lumenSettingsChatBudgetSection => 'Trò chuyện, ngân sách & sao lưu mã hóa';
+
+  @override
+  String get lumenResumeLastChat => 'Tự động mở lại cuộc trò chuyện gần nhất';
+
+  @override
+  String get lumenLearningModeLabel => 'Tự động học từ trò chuyện';
+
+  @override
+  String get lumenMonthlyBudgetLabel => 'Cảnh báo chi tiêu hàng tháng';
+
+  @override
+  String get lumenBudgetSaved => 'Đã lưu ngưỡng ngân sách.';
+
+  @override
+  String get lumenEncryptedBackupTitle => 'Sao lưu mã hóa';
+
+  @override
+  String get lumenEncryptedBackupNotice => 'Mã hóa AES-256-GCM bằng cụm mật khẩu của bạn (tối thiểu 12 ký tự). Không bao giờ lưu cụm mật khẩu.';
+
+  @override
+  String get lumenPassphraseLabel => 'Cụm mật khẩu';
+
+  @override
+  String get lumenPassphrasePlaceholder => 'Ít nhất 12 ký tự';
+
+  @override
+  String get lumenRestoreEnvelopeLabel => 'Gói sao lưu (để khôi phục)';
+
+  @override
+  String get lumenRestoreEnvelopePlaceholder => 'Dán gói JSON .lumenbak đã mã hóa...';
+
+  @override
+  String get lumenBackupCopiedNotice => 'Đã sao chép gói sao lưu mã hóa vào bộ nhớ tạm.';
+
+  @override
+  String get lumenCreateBackupAction => 'Tạo sao lưu';
+
+  @override
+  String get lumenRestoreBackupAction => 'Khôi phục';
 }

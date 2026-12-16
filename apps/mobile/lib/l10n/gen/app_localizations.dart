@@ -42612,6 +42612,1032 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'General'**
   String get settingsWorkspaceGeneralTitle;
+
+  /// No description provided for @appsHubLumenDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Local-first structured data, knowledge graph, and BYOK AI research workspace'**
+  String get appsHubLumenDescription;
+
+  /// No description provided for @commonClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get commonClose;
+
+  /// No description provided for @commonRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get commonRemove;
+
+  /// No description provided for @settingsExperimentsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Try early features before general release. All experiments start off by default.'**
+  String get settingsExperimentsSubtitle;
+
+  /// No description provided for @settingsExperimentsBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Experiment'**
+  String get settingsExperimentsBadge;
+
+  /// No description provided for @settingsExperimentsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No experiments are available yet.'**
+  String get settingsExperimentsEmpty;
+
+  /// No description provided for @lumenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lumen'**
+  String get lumenTitle;
+
+  /// No description provided for @lumenExperimentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable Lumen as a dedicated local-first structured data, graph, and AI research app.'**
+  String get lumenExperimentDescription;
+
+  /// No description provided for @lumenNavData.
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get lumenNavData;
+
+  /// No description provided for @lumenNavChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat'**
+  String get lumenNavChat;
+
+  /// No description provided for @lumenNavStudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Studio'**
+  String get lumenNavStudio;
+
+  /// No description provided for @lumenNavGraph.
+  ///
+  /// In en, this message translates to:
+  /// **'Graph'**
+  String get lumenNavGraph;
+
+  /// No description provided for @lumenNavInsights.
+  ///
+  /// In en, this message translates to:
+  /// **'Insights'**
+  String get lumenNavInsights;
+
+  /// No description provided for @lumenNavLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs'**
+  String get lumenNavLogs;
+
+  /// No description provided for @lumenNavGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Guide'**
+  String get lumenNavGuide;
+
+  /// No description provided for @lumenNavSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Lumen settings'**
+  String get lumenNavSettings;
+
+  /// No description provided for @lumenProjectsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Lumen projects'**
+  String get lumenProjectsTitle;
+
+  /// No description provided for @lumenProjectNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get lumenProjectNew;
+
+  /// No description provided for @lumenProjectWorkspaceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace group'**
+  String get lumenProjectWorkspaceLabel;
+
+  /// No description provided for @lumenProjectWorkspacePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get lumenProjectWorkspacePlaceholder;
+
+  /// No description provided for @lumenProjectNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Project name'**
+  String get lumenProjectNameLabel;
+
+  /// No description provided for @lumenProjectNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter project name'**
+  String get lumenProjectNamePlaceholder;
+
+  /// No description provided for @lumenAllData.
+  ///
+  /// In en, this message translates to:
+  /// **'All data'**
+  String get lumenAllData;
+
+  /// No description provided for @lumenNewDatasetAction.
+  ///
+  /// In en, this message translates to:
+  /// **'New dataset'**
+  String get lumenNewDatasetAction;
+
+  /// No description provided for @lumenNewDatasetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New custom dataset'**
+  String get lumenNewDatasetTitle;
+
+  /// No description provided for @lumenDatasetNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dataset name'**
+  String get lumenDatasetNameLabel;
+
+  /// No description provided for @lumenDatasetNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Research papers'**
+  String get lumenDatasetNamePlaceholder;
+
+  /// No description provided for @lumenFieldsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields'**
+  String get lumenFieldsTitle;
+
+  /// No description provided for @lumenAddFieldPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Field label'**
+  String get lumenAddFieldPlaceholder;
+
+  /// No description provided for @lumenFieldTypePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get lumenFieldTypePlaceholder;
+
+  /// No description provided for @lumenAddFieldAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add field'**
+  String get lumenAddFieldAction;
+
+  /// No description provided for @lumenSearchRecordsPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search records...'**
+  String get lumenSearchRecordsPlaceholder;
+
+  /// No description provided for @lumenAddAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get lumenAddAction;
+
+  /// No description provided for @lumenGenerateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate'**
+  String get lumenGenerateAction;
+
+  /// No description provided for @lumenAnalyzeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyze'**
+  String get lumenAnalyzeAction;
+
+  /// No description provided for @lumenImportExportAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import / Export'**
+  String get lumenImportExportAction;
+
+  /// No description provided for @lumenAskAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask'**
+  String get lumenAskAction;
+
+  /// No description provided for @lumenClearTagFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag: #{tag} ×'**
+  String lumenClearTagFilter(String tag);
+
+  /// No description provided for @lumenRecordDeletedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Record deleted.'**
+  String get lumenRecordDeletedNotice;
+
+  /// No description provided for @lumenUndoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get lumenUndoAction;
+
+  /// No description provided for @lumenEmptyDataTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No records yet'**
+  String get lumenEmptyDataTitle;
+
+  /// No description provided for @lumenEmptyDataBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a record, generate structured data offline or with your own AI keys, or load a starter scenario.'**
+  String get lumenEmptyDataBody;
+
+  /// No description provided for @lumenLoadStarterScenario.
+  ///
+  /// In en, this message translates to:
+  /// **'Load starter scenario'**
+  String get lumenLoadStarterScenario;
+
+  /// No description provided for @lumenSyntheticBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Synthetic'**
+  String get lumenSyntheticBadge;
+
+  /// No description provided for @lumenAddRecordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New {collection}'**
+  String lumenAddRecordTitle(String collection);
+
+  /// No description provided for @lumenCopyMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy MD'**
+  String get lumenCopyMarkdown;
+
+  /// No description provided for @lumenCopiedMarkdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied record as Markdown.'**
+  String get lumenCopiedMarkdown;
+
+  /// No description provided for @lumenDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate'**
+  String get lumenDuplicate;
+
+  /// No description provided for @lumenConnectionsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get lumenConnectionsTitle;
+
+  /// No description provided for @lumenLinkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get lumenLinkAction;
+
+  /// No description provided for @lumenNoConnections.
+  ///
+  /// In en, this message translates to:
+  /// **'No direct links yet.'**
+  String get lumenNoConnections;
+
+  /// No description provided for @lumenLinkRecordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link another record'**
+  String get lumenLinkRecordTitle;
+
+  /// No description provided for @lumenLinkTargetPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select target record'**
+  String get lumenLinkTargetPlaceholder;
+
+  /// No description provided for @lumenLinkLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Relationship label'**
+  String get lumenLinkLabel;
+
+  /// No description provided for @lumenLinkLabelPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. depends on, references'**
+  String get lumenLinkLabelPlaceholder;
+
+  /// No description provided for @lumenHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Revision history ({count})'**
+  String lumenHistoryTitle(int count);
+
+  /// No description provided for @lumenFieldSelectPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select {field}'**
+  String lumenFieldSelectPlaceholder(String field);
+
+  /// No description provided for @lumenFieldTextPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter {field}'**
+  String lumenFieldTextPlaceholder(String field);
+
+  /// No description provided for @lumenFieldNumberPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter number for {field}'**
+  String lumenFieldNumberPlaceholder(String field);
+
+  /// No description provided for @lumenWikilinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use [[Record title]] to link records across collections.'**
+  String get lumenWikilinkHint;
+
+  /// No description provided for @lumenGenerateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate {collection}'**
+  String lumenGenerateTitle(String collection);
+
+  /// No description provided for @lumenProviderPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select provider'**
+  String get lumenProviderPlaceholder;
+
+  /// No description provided for @lumenProviderOfflineSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline sample'**
+  String get lumenProviderOfflineSample;
+
+  /// No description provided for @lumenGeneratePromptLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instruction'**
+  String get lumenGeneratePromptLabel;
+
+  /// No description provided for @lumenGeneratePromptPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the structured records to generate...'**
+  String get lumenGeneratePromptPlaceholder;
+
+  /// No description provided for @lumenGenerateCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Record count (1–50)'**
+  String get lumenGenerateCountLabel;
+
+  /// No description provided for @lumenReviewBeforeAdding.
+  ///
+  /// In en, this message translates to:
+  /// **'Review before adding'**
+  String get lumenReviewBeforeAdding;
+
+  /// No description provided for @lumenPreviewCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview ({count} generated)'**
+  String lumenPreviewCount(int count);
+
+  /// No description provided for @lumenKeepSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep {count}'**
+  String lumenKeepSelected(int count);
+
+  /// No description provided for @lumenAnalyzeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyze {collection}'**
+  String lumenAnalyzeTitle(String collection);
+
+  /// No description provided for @lumenAnalyzeSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} records ({synthetic} synthetic)'**
+  String lumenAnalyzeSummary(int total, int synthetic);
+
+  /// No description provided for @lumenAnalyzeFieldStats.
+  ///
+  /// In en, this message translates to:
+  /// **'{filled} filled · {missing} missing · {unique} unique'**
+  String lumenAnalyzeFieldStats(int filled, int missing, int unique);
+
+  /// No description provided for @lumenImportExportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import & Export'**
+  String get lumenImportExportTitle;
+
+  /// No description provided for @lumenExportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Export JSON'**
+  String get lumenExportJson;
+
+  /// No description provided for @lumenExportCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Export CSV'**
+  String get lumenExportCsv;
+
+  /// No description provided for @lumenExportCopiedJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied lumen-export v1 JSON to clipboard.'**
+  String get lumenExportCopiedJson;
+
+  /// No description provided for @lumenExportCopiedCsv.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied CSV to clipboard.'**
+  String get lumenExportCopiedCsv;
+
+  /// No description provided for @lumenImportPasteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste lumen-export JSON or CSV'**
+  String get lumenImportPasteLabel;
+
+  /// No description provided for @lumenImportPastePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste JSON or CSV content here...'**
+  String get lumenImportPastePlaceholder;
+
+  /// No description provided for @lumenImportAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get lumenImportAction;
+
+  /// No description provided for @lumenImportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported {records} record(s) across {collections} collection(s).'**
+  String lumenImportSuccess(int records, int collections);
+
+  /// No description provided for @lumenChatNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get lumenChatNew;
+
+  /// No description provided for @lumenChatScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation scope'**
+  String get lumenChatScopeTitle;
+
+  /// No description provided for @lumenStudioContextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Studio memories or skills to share with this chat:'**
+  String get lumenStudioContextHint;
+
+  /// No description provided for @lumenScopeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope: All data'**
+  String get lumenScopeAll;
+
+  /// No description provided for @lumenModeResearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Research'**
+  String get lumenModeResearch;
+
+  /// No description provided for @lumenModeThinking.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking'**
+  String get lumenModeThinking;
+
+  /// No description provided for @lumenModeActionPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Action plan'**
+  String get lumenModeActionPlan;
+
+  /// No description provided for @lumenChatEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask your local records'**
+  String get lumenChatEmptyTitle;
+
+  /// No description provided for @lumenChatEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a conversation scoped to your collections, linked records, and Studio memories.'**
+  String get lumenChatEmptyBody;
+
+  /// No description provided for @lumenChatInputPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about your records...'**
+  String get lumenChatInputPlaceholder;
+
+  /// No description provided for @lumenSendAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get lumenSendAction;
+
+  /// No description provided for @lumenActionPlanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Proposed record actions'**
+  String get lumenActionPlanTitle;
+
+  /// No description provided for @lumenConfirmPlanAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & apply'**
+  String get lumenConfirmPlanAction;
+
+  /// No description provided for @lumenAcceptAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get lumenAcceptAction;
+
+  /// No description provided for @lumenSkipAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get lumenSkipAction;
+
+  /// No description provided for @lumenStudioSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Project-local memories, skills, and Dreaming link discovery.'**
+  String get lumenStudioSubtitle;
+
+  /// No description provided for @lumenStudioMemoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Memories'**
+  String get lumenStudioMemoriesTitle;
+
+  /// No description provided for @lumenStudioSkillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get lumenStudioSkillsTitle;
+
+  /// No description provided for @lumenStudioNewMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'New memory'**
+  String get lumenStudioNewMemory;
+
+  /// No description provided for @lumenStudioNewSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'New skill'**
+  String get lumenStudioNewSkill;
+
+  /// No description provided for @lumenStudioNoMemories.
+  ///
+  /// In en, this message translates to:
+  /// **'No memories yet. Add reusable context to share with specific chats.'**
+  String get lumenStudioNoMemories;
+
+  /// No description provided for @lumenStudioNoSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'No skills yet. Add reusable instructions for specific chats.'**
+  String get lumenStudioNoSkills;
+
+  /// No description provided for @lumenStudioEntryTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get lumenStudioEntryTitleLabel;
+
+  /// No description provided for @lumenStudioEntryTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Short descriptive title'**
+  String get lumenStudioEntryTitlePlaceholder;
+
+  /// No description provided for @lumenStudioEntryBodyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Content'**
+  String get lumenStudioEntryBodyLabel;
+
+  /// No description provided for @lumenStudioEntryBodyPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter memory or skill instructions...'**
+  String get lumenStudioEntryBodyPlaceholder;
+
+  /// No description provided for @lumenDreamingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dreaming'**
+  String get lumenDreamingTitle;
+
+  /// No description provided for @lumenDreamingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan recent records on demand for suggested connections. Review before linking.'**
+  String get lumenDreamingSubtitle;
+
+  /// No description provided for @lumenDreamingRunAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Find links'**
+  String get lumenDreamingRunAction;
+
+  /// No description provided for @lumenDreamingNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No new link suggestions right now.'**
+  String get lumenDreamingNone;
+
+  /// No description provided for @lumenDismissAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get lumenDismissAction;
+
+  /// No description provided for @lumenGraphSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Find node by title...'**
+  String get lumenGraphSearchPlaceholder;
+
+  /// No description provided for @lumenGraphReviewCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Review ({count})'**
+  String lumenGraphReviewCount(int count);
+
+  /// No description provided for @lumenGraphEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add or generate records to explore your knowledge graph.'**
+  String get lumenGraphEmpty;
+
+  /// No description provided for @lumenGraphReviewSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} review item(s) found'**
+  String lumenGraphReviewSummary(int count);
+
+  /// No description provided for @lumenReviewQuickApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick apply ({count})'**
+  String lumenReviewQuickApply(int count);
+
+  /// No description provided for @lumenGraphReviewEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending suggestions, duplicates, or gaps.'**
+  String get lumenGraphReviewEmpty;
+
+  /// No description provided for @lumenReviewCompareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare'**
+  String get lumenReviewCompareAction;
+
+  /// No description provided for @lumenReviewCompareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare duplicate records'**
+  String get lumenReviewCompareTitle;
+
+  /// No description provided for @lumenReviewCompareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy missing fields into the first record. Originals are never deleted automatically.'**
+  String get lumenReviewCompareHint;
+
+  /// No description provided for @lumenReviewCopyMissingAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy missing fields'**
+  String get lumenReviewCopyMissingAction;
+
+  /// No description provided for @lumenInsightsUsageTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get lumenInsightsUsageTab;
+
+  /// No description provided for @lumenInsightsAuditTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Audit'**
+  String get lumenInsightsAuditTab;
+
+  /// No description provided for @lumenInsightsRetentionTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Retention'**
+  String get lumenInsightsRetentionTab;
+
+  /// No description provided for @lumenInsightsMonthlySpend.
+  ///
+  /// In en, this message translates to:
+  /// **'Current month spend'**
+  String get lumenInsightsMonthlySpend;
+
+  /// No description provided for @lumenBudgetAlertLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly alert threshold: {amount} {currency}'**
+  String lumenBudgetAlertLabel(String amount, String currency);
+
+  /// No description provided for @lumenInsightsNoUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'No AI model usage recorded yet.'**
+  String get lumenInsightsNoUsage;
+
+  /// No description provided for @lumenInsightsNoAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'No audit events recorded yet.'**
+  String get lumenInsightsNoAudit;
+
+  /// No description provided for @lumenRetentionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Log retention'**
+  String get lumenRetentionTitle;
+
+  /// No description provided for @lumenRetentionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep redacted operational logs for {days} days before pruning.'**
+  String lumenRetentionDescription(int days);
+
+  /// No description provided for @lumenRetentionPruneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Prune old logs'**
+  String get lumenRetentionPruneAction;
+
+  /// No description provided for @lumenRetentionPruned.
+  ///
+  /// In en, this message translates to:
+  /// **'Pruned {count} expired log entries.'**
+  String lumenRetentionPruned(int count);
+
+  /// No description provided for @lumenLogsSearchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search logs...'**
+  String get lumenLogsSearchPlaceholder;
+
+  /// No description provided for @lumenLogsCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied redacted logs as JSONL.'**
+  String get lumenLogsCopied;
+
+  /// No description provided for @lumenLogsClearAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get lumenLogsClearAction;
+
+  /// No description provided for @lumenLogsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No operational logs recorded yet.'**
+  String get lumenLogsEmpty;
+
+  /// No description provided for @lumenGuideWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to Lumen'**
+  String get lumenGuideWelcomeTitle;
+
+  /// No description provided for @lumenGuideWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Create structured records locally, connect them with [[wikilinks]] and Graph Review, ask scoped questions, and keep full control of your own AI keys in the OS keychain.'**
+  String get lumenGuideWelcomeBody;
+
+  /// No description provided for @lumenGuideConfigureModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure models & keys'**
+  String get lumenGuideConfigureModels;
+
+  /// No description provided for @lumenChangelogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Changelog'**
+  String get lumenChangelogTitle;
+
+  /// No description provided for @lumenSettingsKeysSection.
+  ///
+  /// In en, this message translates to:
+  /// **'AI provider keys (OS keychain)'**
+  String get lumenSettingsKeysSection;
+
+  /// No description provided for @lumenKeyStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active key: {label}'**
+  String lumenKeyStatusActive(String label);
+
+  /// No description provided for @lumenKeyStatusNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'No active key'**
+  String get lumenKeyStatusNotSet;
+
+  /// No description provided for @lumenAddKeyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Add key'**
+  String get lumenAddKeyAction;
+
+  /// No description provided for @lumenAddKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {provider} key'**
+  String lumenAddKeyTitle(String provider);
+
+  /// No description provided for @lumenKeychainNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored exclusively in your OS keychain. Keys never enter exports, logs, or UI readback.'**
+  String get lumenKeychainNotice;
+
+  /// No description provided for @lumenKeyNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Key label'**
+  String get lumenKeyNameLabel;
+
+  /// No description provided for @lumenKeyNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Default, Work, Study...'**
+  String get lumenKeyNamePlaceholder;
+
+  /// No description provided for @lumenKeySecretLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get lumenKeySecretLabel;
+
+  /// No description provided for @lumenKeySecretPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste provider API key'**
+  String get lumenKeySecretPlaceholder;
+
+  /// No description provided for @lumenSettingsLocalModelsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models (loopback & private LAN only)'**
+  String get lumenSettingsLocalModelsSection;
+
+  /// No description provided for @lumenProbeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Probe'**
+  String get lumenProbeAction;
+
+  /// No description provided for @lumenLocalRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running · {count} model(s) detected'**
+  String lumenLocalRunning(int count);
+
+  /// No description provided for @lumenLocalOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline or unreachable'**
+  String get lumenLocalOffline;
+
+  /// No description provided for @lumenSettingsRetrievalSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrieval & benchmarks'**
+  String get lumenSettingsRetrievalSection;
+
+  /// No description provided for @lumenRunBenchmarkAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Run EN/VI benchmark'**
+  String get lumenRunBenchmarkAction;
+
+  /// No description provided for @lumenSettingsChatBudgetSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat, budget & encrypted backups'**
+  String get lumenSettingsChatBudgetSection;
+
+  /// No description provided for @lumenResumeLastChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume last chat automatically'**
+  String get lumenResumeLastChat;
+
+  /// No description provided for @lumenLearningModeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic learning'**
+  String get lumenLearningModeLabel;
+
+  /// No description provided for @lumenMonthlyBudgetLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly spending alert'**
+  String get lumenMonthlyBudgetLabel;
+
+  /// No description provided for @lumenBudgetSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Budget alert saved.'**
+  String get lumenBudgetSaved;
+
+  /// No description provided for @lumenEncryptedBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup'**
+  String get lumenEncryptedBackupTitle;
+
+  /// No description provided for @lumenEncryptedBackupNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'AES-256-GCM encrypted with your passphrase (minimum 12 characters). Passphrases are never stored.'**
+  String get lumenEncryptedBackupNotice;
+
+  /// No description provided for @lumenPassphraseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase'**
+  String get lumenPassphraseLabel;
+
+  /// No description provided for @lumenPassphrasePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'At least 12 characters'**
+  String get lumenPassphrasePlaceholder;
+
+  /// No description provided for @lumenRestoreEnvelopeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup envelope (for restore)'**
+  String get lumenRestoreEnvelopeLabel;
+
+  /// No description provided for @lumenRestoreEnvelopePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste encrypted .lumenbak JSON envelope...'**
+  String get lumenRestoreEnvelopePlaceholder;
+
+  /// No description provided for @lumenBackupCopiedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied encrypted backup envelope to clipboard.'**
+  String get lumenBackupCopiedNotice;
+
+  /// No description provided for @lumenCreateBackupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Create backup'**
+  String get lumenCreateBackupAction;
+
+  /// No description provided for @lumenRestoreBackupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore backup'**
+  String get lumenRestoreBackupAction;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

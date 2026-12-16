@@ -297,6 +297,9 @@ void main() {
   testWidgets(
     'desktop search works from non-Profile sections and filters hidden items',
     (tester) async {
+      final savedEntries = List<SettingsExperimentEntry>.of(
+        experimentSettingsRegistry,
+      );
       experimentSettingsRegistry.addAll([
         SettingsExperimentEntry(
           id: 'visible-exp',
@@ -317,7 +320,11 @@ void main() {
           visible: (_) => false,
         ),
       ]);
-      addTearDown(experimentSettingsRegistry.clear);
+      addTearDown(() {
+        experimentSettingsRegistry
+          ..clear()
+          ..addAll(savedEntries);
+      });
 
       final handle = await pumpShell(
         tester,

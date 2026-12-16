@@ -87,6 +87,24 @@ abstract final class Routes {
   static const crm = '/crm';
   static const Set<String> contactLocations = {contacts, crm};
   static const meet = '/meet';
+  static const lumen = '/lumen';
+  static const lumenChat = '/lumen/chat';
+  static const lumenStudio = '/lumen/studio';
+  static const lumenGraph = '/lumen/graph';
+  static const lumenInsights = '/lumen/insights';
+  static const lumenLogs = '/lumen/logs';
+  static const lumenGuide = '/lumen/guide';
+  static const lumenSettings = '/lumen/settings';
+  static const Set<String> lumenLocations = {
+    lumen,
+    lumenChat,
+    lumenStudio,
+    lumenGraph,
+    lumenInsights,
+    lumenLogs,
+    lumenGuide,
+    lumenSettings,
+  };
   static const mastermind = '/mastermind';
   static const mastermindInbox = '/mastermind/inbox';
   static const mastermindWork = '/mastermind/work';
@@ -374,6 +392,9 @@ abstract final class Routes {
     }
     if (normalized == meet || normalized.startsWith('$meet/')) {
       return meet;
+    }
+    if (normalized == lumen || normalized.startsWith('$lumen/')) {
+      return lumen;
     }
     if (normalized == mastermind || normalized.startsWith('$mastermind/')) {
       return mastermind;

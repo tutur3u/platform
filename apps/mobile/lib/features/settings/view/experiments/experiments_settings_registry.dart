@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile/core/ui/icons/app_icons.dart';
+import 'package:mobile/features/lumen/cubit/lumen_experiment_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Declarative descriptor for an opt-in experiment rendered in
@@ -40,4 +43,26 @@ class SettingsExperimentEntry {
 
 /// Registered opt-in experiments shown in Settings -> Experiments.
 final List<SettingsExperimentEntry> experimentSettingsRegistry =
-    <SettingsExperimentEntry>[];
+    <SettingsExperimentEntry>[
+      SettingsExperimentEntry(
+        id: 'lumen',
+        icon: LucideIcons.sparkles,
+        titleBuilder: (context) => context.l10n.lumenTitle,
+        descriptionBuilder: (context) =>
+            context.l10n.lumenExperimentDescription,
+        badgeBuilder: (context) => context.l10n.settingsExperimentsBadge,
+        visible: (context) => context.read<LumenExperimentCubit?>() != null,
+        isEnabled: (context) => context.select<LumenExperimentCubit?, bool>(
+          (cubit) => cubit?.state.enabled ?? false,
+        ),
+        onChanged: (context, enabled) =>
+            context.read<LumenExperimentCubit?>()?.setEnabled(enabled),
+        keywords: (l10n) => [
+          l10n.lumenTitle,
+          l10n.lumenExperimentDescription,
+          'lumen',
+          'local-first',
+          'knowledge graph',
+        ],
+      ),
+    ];

@@ -19,6 +19,7 @@ import 'package:mobile/features/habits/cubit/habits_access_cubit.dart';
 import 'package:mobile/features/habits/view/habits_page.dart';
 import 'package:mobile/features/inventory/cubit/inventory_access_cubit.dart';
 import 'package:mobile/features/inventory/view/inventory_page.dart';
+import 'package:mobile/features/lumen/lumen_module.dart';
 import 'package:mobile/features/mail/mail_module.dart';
 import 'package:mobile/features/mastermind/fleet_access/fleet_access_module.dart';
 import 'package:mobile/features/mastermind/mastermind_module.dart';
@@ -170,6 +171,7 @@ class AppRegistry {
     ),
     fleetAccessModule,
     mastermindModule,
+    lumenModule,
     AppModule(
       id: 'timer',
       route: Routes.timer,

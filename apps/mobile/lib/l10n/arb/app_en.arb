@@ -1,49 +1,49 @@
 {
   "@remindersTaskDue": {
-      "placeholders": {
-        "occurrence": {
-          "type": "String"
-        }
+    "placeholders": {
+      "occurrence": {
+        "type": "String"
       }
-    },
+    }
+  },
   "@remindersTaskDueIn": {
-      "placeholders": {
-        "leadTime": {
-          "type": "String"
-        },
-        "occurrence": {
-          "type": "String"
-        }
+    "placeholders": {
+      "leadTime": {
+        "type": "String"
+      },
+      "occurrence": {
+        "type": "String"
       }
-    },
+    }
+  },
   "@remindersTaskGroupMore": {
-      "placeholders": {
-        "count": {
-          "type": "int"
-        }
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
-    },
+    }
+  },
   "@remindersTaskGroupTitle": {
-      "placeholders": {
-        "count": {
-          "type": "int"
-        }
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
-    },
+    }
+  },
   "@remindersTaskOverdue": {
-      "placeholders": {
-        "occurrence": {
-          "type": "String"
-        }
+    "placeholders": {
+      "occurrence": {
+        "type": "String"
       }
-    },
+    }
+  },
   "@remindersTaskOverdueGroupTitle": {
-      "placeholders": {
-        "count": {
-          "type": "int"
-        }
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
-    },
+    }
+  },
   "mastermindAskedBy": "From {by}",
   "@mastermindAskedBy": {
     "placeholders": {
@@ -2567,7 +2567,16 @@
   "contactsReportSaveUncertain": "Could not confirm the save. Close and refresh before trying again.",
   "contactsReportContent": "Report content",
   "contactsReportPage": "Page {page} of {total}",
-  "@contactsReportPage": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+  "@contactsReportPage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "contactsReportPeriod": "Reporting period",
   "contactsReportEmptyBody": "This report has no content or feedback yet.",
   "contactsReports": "Reports",
@@ -4242,7 +4251,9 @@
   "mailSelectionCount": "{count} selected",
   "@mailSelectionCount": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "mailSelectAll": "Select all loaded messages",
@@ -11325,32 +11336,64 @@
   "taskCollabRemoveLink": "Remove link",
   "taskCollabLegacyLinkHint": "Edited through the task links field",
   "taskCollabLinkKind": "{kind, select, pullRequest{Pull requests} commit{Commits} ciRun{CI runs} issue{Issues} doc{Docs} other{Links}}",
-  "@taskCollabLinkKind": {"placeholders": {"kind": {}}},
+  "@taskCollabLinkKind": {
+    "placeholders": {
+      "kind": {}
+    }
+  },
   "taskCollabLinkState": "{state, select, open{Open} closed{Closed} merged{Merged} draft{Draft} success{Success} failure{Failure} pending{Pending} cancelled{Cancelled} other{}}",
-  "@taskCollabLinkState": {"placeholders": {"state": {}}},
+  "@taskCollabLinkState": {
+    "placeholders": {
+      "state": {}
+    }
+  },
   "taskCollabActivity": "Activity",
   "taskCollabNoActivity": "No activity yet",
   "taskCollabActivityLoadFailed": "Failed to load activity",
   "taskCollabEvent": "{type, select, comment_added{commented} comment_updated{edited a comment} comment_deleted{deleted a comment} link_added{linked} link_removed{removed the link} external_imported{imported from} external_event{updated the issue} task_created{created task} assignee_added{assigned} assignee_removed{unassigned} label_added{added label} label_removed{removed label} project_linked{linked to project} project_unlinked{unlinked from project} other{made an unknown change}}",
-  "@taskCollabEvent": {"placeholders": {"type": {}}},
+  "@taskCollabEvent": {
+    "placeholders": {
+      "type": {}
+    }
+  },
   "taskCollabFieldUpdated": "{field, select, name{updated the name} description{updated the description} priority{changed priority} end_date{updated due date} start_date{set start date} estimation_points{updated estimation} list_id{moved task} completed{changed status} other{updated a field}}",
-  "@taskCollabFieldUpdated": {"placeholders": {"field": {}}},
+  "@taskCollabFieldUpdated": {
+    "placeholders": {
+      "field": {}
+    }
+  },
   "taskCollabViewSnapshot": "View snapshot & revert",
   "taskCollabSnapshotTitle": "Task Snapshot",
   "taskCollabSnapshotLoadFailed": "Failed to load snapshot",
   "taskCollabNoChanges": "No changes from current",
   "taskCollabFieldsChanged": "{count} fields different",
-  "@taskCollabFieldsChanged": {"placeholders": {"count": {"type": "int"}}},
+  "@taskCollabFieldsChanged": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "taskCollabSelectAll": "Select all",
   "taskCollabDeselectAll": "Deselect all",
   "taskCollabRevertWarning": "This action will create a new history entry recording the revert.",
   "taskCollabRevertSelected": "Revert {count} fields",
-  "@taskCollabRevertSelected": {"placeholders": {"count": {"type": "int"}}},
+  "@taskCollabRevertSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "taskCollabReverting": "Reverting...",
   "taskCollabRevertSuccess": "Successfully reverted selected fields",
   "taskCollabRevertFailed": "Revert failed",
   "taskCollabField": "{field, select, name{Name} description{Description} priority{Priority} startDate{Start Date} endDate{Due Date} estimationPoints{Estimation} listId{List} completed{Completed} assignees{Assignees} labels{Labels} projects{Projects} other{Field}}",
-  "@taskCollabField": {"placeholders": {"field": {}}},
+  "@taskCollabField": {
+    "placeholders": {
+      "field": {}
+    }
+  },
   "taskCollabCompleted": "Completed",
   "taskCollabIncomplete": "Incomplete",
   "taskCollabContentChanged": "Content changed",
@@ -11386,7 +11429,11 @@
   "taskShareLoadFailed": "This section could not be loaded. Check your connection and try again.",
   "boardShareAction": "Share board",
   "boardShareTitle": "Share {name}",
-  "@boardShareTitle": {"placeholders": {"name": {}}},
+  "@boardShareTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "boardSharePublicTitle": "Public link",
   "boardSharePublicDescription": "Anyone with this link can view a sanitized read-only board without signing in.",
   "boardSharePublicEnable": "Enable public link",
@@ -11511,7 +11558,13 @@
   "officeRename": "Rename",
   "officeArchive": "Archive",
   "officeArchiveTitle": "Archive \"{title}\"?",
-  "@officeArchiveTitle": {"placeholders": {"title": {"type": "String"}}},
+  "@officeArchiveTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "officeArchiveMessage": "It leaves this list for everyone in the workspace.",
   "officeItemActions": "More actions",
   "officeReadOnly": "Read only",
@@ -11539,9 +11592,24 @@
   "slidesNotes": "Speaker notes",
   "slidesNotesEmpty": "No speaker notes",
   "slidesNewHeading": "Slide {position}",
-  "@slidesNewHeading": {"placeholders": {"position": {"type": "int"}}},
+  "@slidesNewHeading": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "slidesPosition": "Slide {position} of {total}",
-  "@slidesPosition": {"placeholders": {"position": {"type": "int"}, "total": {"type": "int"}}},
+  "@slidesPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "slidesPresent": "Present",
   "slidesPresentEmptyTitle": "No slides to present",
   "slidesPresentEmptyDescription": "Add slides to the deck to present it.",
@@ -11551,14 +11619,26 @@
   "slidesAddSlide": "Add slide",
   "slidesEditTab": "Edit",
   "slidesCount": "{count, plural, =1{1 slide} other{{count} slides}}",
-  "@slidesCount": {"placeholders": {"count": {"type": "int"}}},
+  "@slidesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sheetsFormula": "Cell contents",
   "sheetsFormulaPlaceholder": "Enter a value or formula",
   "sheetsNameBox": "Cell reference",
   "sheetsAddSheet": "Add sheet",
   "sheetsTabList": "Sheets",
   "sheetsNewSheetName": "Sheet {position}",
-  "@sheetsNewSheetName": {"placeholders": {"position": {"type": "int"}}},
+  "@sheetsNewSheetName": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "sheetsCellEditor": "Edit cell",
   "sheetsFormulaWebOnly": "Calculated on the web",
   "officeGroupToday": "Today",
@@ -11605,5 +11685,345 @@
   "settingsSystemGroupTitle": "System",
   "settingsUserGroupTitle": "Profile",
   "settingsWorkspaceGeneralDescription": "Manage basic workspace information and settings",
-  "settingsWorkspaceGeneralTitle": "General"
+  "settingsWorkspaceGeneralTitle": "General",
+  "appsHubLumenDescription": "Local-first structured data, knowledge graph, and BYOK AI research workspace",
+  "commonClose": "Close",
+  "commonRemove": "Remove",
+  "settingsExperimentsSubtitle": "Try early features before general release. All experiments start off by default.",
+  "settingsExperimentsBadge": "Experiment",
+  "settingsExperimentsEmpty": "No experiments are available yet.",
+  "lumenTitle": "Lumen",
+  "lumenExperimentDescription": "Enable Lumen as a dedicated local-first structured data, graph, and AI research app.",
+  "lumenNavData": "Data",
+  "lumenNavChat": "Chat",
+  "lumenNavStudio": "Studio",
+  "lumenNavGraph": "Graph",
+  "lumenNavInsights": "Insights",
+  "lumenNavLogs": "Logs",
+  "lumenNavGuide": "Guide",
+  "lumenNavSettings": "Lumen settings",
+  "lumenProjectsTitle": "Lumen projects",
+  "lumenProjectNew": "New project",
+  "lumenProjectWorkspaceLabel": "Workspace group",
+  "lumenProjectWorkspacePlaceholder": "Personal",
+  "lumenProjectNameLabel": "Project name",
+  "lumenProjectNamePlaceholder": "Enter project name",
+  "lumenAllData": "All data",
+  "lumenNewDatasetAction": "New dataset",
+  "lumenNewDatasetTitle": "New custom dataset",
+  "lumenDatasetNameLabel": "Dataset name",
+  "lumenDatasetNamePlaceholder": "e.g. Research papers",
+  "lumenFieldsTitle": "Fields",
+  "lumenAddFieldPlaceholder": "Field label",
+  "lumenFieldTypePlaceholder": "Type",
+  "lumenAddFieldAction": "Add field",
+  "lumenSearchRecordsPlaceholder": "Search records...",
+  "lumenAddAction": "Add",
+  "lumenGenerateAction": "Generate",
+  "lumenAnalyzeAction": "Analyze",
+  "lumenImportExportAction": "Import / Export",
+  "lumenAskAction": "Ask",
+  "lumenClearTagFilter": "Tag: #{tag} ×",
+  "@lumenClearTagFilter": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenRecordDeletedNotice": "Record deleted.",
+  "lumenUndoAction": "Undo",
+  "lumenEmptyDataTitle": "No records yet",
+  "lumenEmptyDataBody": "Create a record, generate structured data offline or with your own AI keys, or load a starter scenario.",
+  "lumenLoadStarterScenario": "Load starter scenario",
+  "lumenSyntheticBadge": "Synthetic",
+  "lumenAddRecordTitle": "New {collection}",
+  "@lumenAddRecordTitle": {
+    "placeholders": {
+      "collection": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenCopyMarkdown": "Copy MD",
+  "lumenCopiedMarkdown": "Copied record as Markdown.",
+  "lumenDuplicate": "Duplicate",
+  "lumenConnectionsTitle": "Connections",
+  "lumenLinkAction": "Link",
+  "lumenNoConnections": "No direct links yet.",
+  "lumenLinkRecordTitle": "Link another record",
+  "lumenLinkTargetPlaceholder": "Select target record",
+  "lumenLinkLabel": "Relationship label",
+  "lumenLinkLabelPlaceholder": "e.g. depends on, references",
+  "lumenHistoryTitle": "Revision history ({count})",
+  "@lumenHistoryTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenFieldSelectPlaceholder": "Select {field}",
+  "@lumenFieldSelectPlaceholder": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenFieldTextPlaceholder": "Enter {field}",
+  "@lumenFieldTextPlaceholder": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenFieldNumberPlaceholder": "Enter number for {field}",
+  "@lumenFieldNumberPlaceholder": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenWikilinkHint": "Use [[Record title]] to link records across collections.",
+  "lumenGenerateTitle": "Generate {collection}",
+  "@lumenGenerateTitle": {
+    "placeholders": {
+      "collection": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenProviderPlaceholder": "Select provider",
+  "lumenProviderOfflineSample": "Offline sample",
+  "lumenGeneratePromptLabel": "Instruction",
+  "lumenGeneratePromptPlaceholder": "Describe the structured records to generate...",
+  "lumenGenerateCountLabel": "Record count (1–50)",
+  "lumenReviewBeforeAdding": "Review before adding",
+  "lumenPreviewCount": "Preview ({count} generated)",
+  "@lumenPreviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenKeepSelected": "Keep {count}",
+  "@lumenKeepSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenAnalyzeTitle": "Analyze {collection}",
+  "@lumenAnalyzeTitle": {
+    "placeholders": {
+      "collection": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenAnalyzeSummary": "{total} records ({synthetic} synthetic)",
+  "@lumenAnalyzeSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "synthetic": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenAnalyzeFieldStats": "{filled} filled · {missing} missing · {unique} unique",
+  "@lumenAnalyzeFieldStats": {
+    "placeholders": {
+      "filled": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      },
+      "unique": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenImportExportTitle": "Import & Export",
+  "lumenExportJson": "Export JSON",
+  "lumenExportCsv": "Export CSV",
+  "lumenExportCopiedJson": "Copied lumen-export v1 JSON to clipboard.",
+  "lumenExportCopiedCsv": "Copied CSV to clipboard.",
+  "lumenImportPasteLabel": "Paste lumen-export JSON or CSV",
+  "lumenImportPastePlaceholder": "Paste JSON or CSV content here...",
+  "lumenImportAction": "Import",
+  "lumenImportSuccess": "Imported {records} record(s) across {collections} collection(s).",
+  "@lumenImportSuccess": {
+    "placeholders": {
+      "records": {
+        "type": "int"
+      },
+      "collections": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenChatNew": "New chat",
+  "lumenChatScopeTitle": "Conversation scope",
+  "lumenStudioContextHint": "Select Studio memories or skills to share with this chat:",
+  "lumenScopeAll": "Scope: All data",
+  "lumenModeResearch": "Research",
+  "lumenModeThinking": "Thinking",
+  "lumenModeActionPlan": "Action plan",
+  "lumenChatEmptyTitle": "Ask your local records",
+  "lumenChatEmptyBody": "Start a conversation scoped to your collections, linked records, and Studio memories.",
+  "lumenChatInputPlaceholder": "Ask about your records...",
+  "lumenSendAction": "Send",
+  "lumenActionPlanTitle": "Proposed record actions",
+  "lumenConfirmPlanAction": "Confirm & apply",
+  "lumenAcceptAction": "Accept",
+  "lumenSkipAction": "Skip",
+  "lumenStudioSubtitle": "Project-local memories, skills, and Dreaming link discovery.",
+  "lumenStudioMemoriesTitle": "Memories",
+  "lumenStudioSkillsTitle": "Skills",
+  "lumenStudioNewMemory": "New memory",
+  "lumenStudioNewSkill": "New skill",
+  "lumenStudioNoMemories": "No memories yet. Add reusable context to share with specific chats.",
+  "lumenStudioNoSkills": "No skills yet. Add reusable instructions for specific chats.",
+  "lumenStudioEntryTitleLabel": "Title",
+  "lumenStudioEntryTitlePlaceholder": "Short descriptive title",
+  "lumenStudioEntryBodyLabel": "Content",
+  "lumenStudioEntryBodyPlaceholder": "Enter memory or skill instructions...",
+  "lumenDreamingTitle": "Dreaming",
+  "lumenDreamingSubtitle": "Scan recent records on demand for suggested connections. Review before linking.",
+  "lumenDreamingRunAction": "Find links",
+  "lumenDreamingNone": "No new link suggestions right now.",
+  "lumenDismissAction": "Dismiss",
+  "lumenGraphSearchPlaceholder": "Find node by title...",
+  "lumenGraphReviewCount": "Review ({count})",
+  "@lumenGraphReviewCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenGraphEmpty": "Add or generate records to explore your knowledge graph.",
+  "lumenGraphReviewSummary": "{count} review item(s) found",
+  "@lumenGraphReviewSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenReviewQuickApply": "Quick apply ({count})",
+  "@lumenReviewQuickApply": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenGraphReviewEmpty": "No pending suggestions, duplicates, or gaps.",
+  "lumenReviewCompareAction": "Compare",
+  "lumenReviewCompareTitle": "Compare duplicate records",
+  "lumenReviewCompareHint": "Copy missing fields into the first record. Originals are never deleted automatically.",
+  "lumenReviewCopyMissingAction": "Copy missing fields",
+  "lumenInsightsUsageTab": "Usage",
+  "lumenInsightsAuditTab": "Audit",
+  "lumenInsightsRetentionTab": "Retention",
+  "lumenInsightsMonthlySpend": "Current month spend",
+  "lumenBudgetAlertLabel": "Monthly alert threshold: {amount} {currency}",
+  "@lumenBudgetAlertLabel": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "currency": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenInsightsNoUsage": "No AI model usage recorded yet.",
+  "lumenInsightsNoAudit": "No audit events recorded yet.",
+  "lumenRetentionTitle": "Log retention",
+  "lumenRetentionDescription": "Keep redacted operational logs for {days} days before pruning.",
+  "@lumenRetentionDescription": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenRetentionPruneAction": "Prune old logs",
+  "lumenRetentionPruned": "Pruned {count} expired log entries.",
+  "@lumenRetentionPruned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenLogsSearchPlaceholder": "Search logs...",
+  "lumenLogsCopied": "Copied redacted logs as JSONL.",
+  "lumenLogsClearAction": "Clear",
+  "lumenLogsEmpty": "No operational logs recorded yet.",
+  "lumenGuideWelcomeTitle": "Welcome to Lumen",
+  "lumenGuideWelcomeBody": "Create structured records locally, connect them with [[wikilinks]] and Graph Review, ask scoped questions, and keep full control of your own AI keys in the OS keychain.",
+  "lumenGuideConfigureModels": "Configure models & keys",
+  "lumenChangelogTitle": "Changelog",
+  "lumenSettingsKeysSection": "AI provider keys (OS keychain)",
+  "lumenKeyStatusActive": "Active key: {label}",
+  "@lumenKeyStatusActive": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenKeyStatusNotSet": "No active key",
+  "lumenAddKeyAction": "Add key",
+  "lumenAddKeyTitle": "Add {provider} key",
+  "@lumenAddKeyTitle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "lumenKeychainNotice": "Stored exclusively in your OS keychain. Keys never enter exports, logs, or UI readback.",
+  "lumenKeyNameLabel": "Key label",
+  "lumenKeyNamePlaceholder": "Default, Work, Study...",
+  "lumenKeySecretLabel": "API key",
+  "lumenKeySecretPlaceholder": "Paste provider API key",
+  "lumenSettingsLocalModelsSection": "Local models (loopback & private LAN only)",
+  "lumenProbeAction": "Probe",
+  "lumenLocalRunning": "Running · {count} model(s) detected",
+  "@lumenLocalRunning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lumenLocalOffline": "Offline or unreachable",
+  "lumenSettingsRetrievalSection": "Retrieval & benchmarks",
+  "lumenRunBenchmarkAction": "Run EN/VI benchmark",
+  "lumenSettingsChatBudgetSection": "Chat, budget & encrypted backups",
+  "lumenResumeLastChat": "Resume last chat automatically",
+  "lumenLearningModeLabel": "Automatic learning",
+  "lumenMonthlyBudgetLabel": "Monthly spending alert",
+  "lumenBudgetSaved": "Budget alert saved.",
+  "lumenEncryptedBackupTitle": "Encrypted backup",
+  "lumenEncryptedBackupNotice": "AES-256-GCM encrypted with your passphrase (minimum 12 characters). Passphrases are never stored.",
+  "lumenPassphraseLabel": "Passphrase",
+  "lumenPassphrasePlaceholder": "At least 12 characters",
+  "lumenRestoreEnvelopeLabel": "Backup envelope (for restore)",
+  "lumenRestoreEnvelopePlaceholder": "Paste encrypted .lumenbak JSON envelope...",
+  "lumenBackupCopiedNotice": "Copied encrypted backup envelope to clipboard.",
+  "lumenCreateBackupAction": "Create backup",
+  "lumenRestoreBackupAction": "Restore backup"
 }
