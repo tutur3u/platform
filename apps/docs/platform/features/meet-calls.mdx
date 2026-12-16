@@ -899,6 +899,18 @@ one. Leaving an instant meeting, from its
 pre-join stage or after the call, returns to the Meetings page. Every other
 way into a room keeps the preparation screen while it loads.
 
+On every pre-join stage, the server-rendered **Join now** is disabled and busy
+(spinner, `aria-busy`) until the page hydrates, so a press is never silently
+dropped; once hydrated, a press turns it pending in the same frame. **New
+meeting** on the Meetings page (both halves of the split button) and on the
+ended screen follows the same rule. Regression coverage:
+`prejoin-join-hydration.test.tsx`, `new-meeting-hydration.test.tsx`, and the
+live check
+`apps/web/e2e/meet-join-feedback.live.ts` (run with
+`playwright.meet-join-feedback.config.ts` and a `ttr qa session` host state),
+which asserts the busy server HTML and feedback within 100 ms of a press, and
+records the time to reach the call.
+
 An instant meeting is titled "{name}'s meeting" (Vietnamese: "Cuộc họp của
 {name}") when the host has a saved display name, the account's metadata name
 otherwise, and stays "Untitled meeting" when neither exists. The title is stored
