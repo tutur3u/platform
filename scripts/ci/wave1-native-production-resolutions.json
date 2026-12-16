@@ -94,5 +94,29 @@
       "Retained receipt artifact wave1-finance-production-publication-52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf-49717240784-1 (sha256:2f418063ac160bdd4e79c47de5c3bb5ad0e0f5f821c8a1e62d41650cd18b47e0) holds exactly {schema 2, app finance, worker tuturuuu-finance, sha, runId 49717240784, runAttempt 1, state preflight}; recovery returns a preflight receipt unchanged",
       "Digest is artifactDigest(receipt) of build artifact wave1-finance-production-52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf (artifact 16962202302, sha256:011881b0d3ff90e056ffc65b28605bb21e295e722aa3e4dbcc3575ed7f27d634), restored with wave1-native-archive.py at the source SHA and accepted by verify()"
     ]
+  },
+  {
+    "repository": "tutur3u/platform",
+    "app": "finance",
+    "worker": "tuturuuu-finance",
+    "runId": "49722631984",
+    "runAttempt": "1",
+    "sha": "886a62fe2fe7a610293cc998e52cfda9230ee596",
+    "digest": "62e3eed44b1e82e1b026f903dc9e2f3bb60d4b75e1e2aafc265f96cedeaf206a",
+    "versionId": "c6c3fd78-1080-41cf-b353-8a017b609685",
+    "versionNumber": 21,
+    "receiptBaselineDeploymentId": "63ab6cfd-4061-449e-b682-12ae8dd1be5c",
+    "receiptBaselineVersionId": "07a6dca1-64dc-419c-a177-7d9f43b1e7ab",
+    "refusal": "Satellite upload gate refused the request [code: 1] after the version POST (preview-subdomain read)",
+    "outcome": "uploaded-not-serving",
+    "authority": "Iris release authority, IRI-804, 16 December 2026; Security Desk ACK-READ 12:12 ICT",
+    "evidence": [
+      "Run 49722631984 attempt 1, job publish-finance, step 'Upload once without attaching serving topology' concluded failure with log line: uploadFailure={\"exitCode\":null,\"signal\":null,\"cfCode\":1}; the recovery step concluded success without a rollback write because the receipt stayed pending",
+      "Retained receipt artifact wave1-finance-production-publication-886a62fe2fe7a610293cc998e52cfda9230ee596-49722631984-1 (sha256:d3574f69bb4cba39e50642e8237485ca068d1ee8cf58b40cc397b098a7d69ab7) holds exactly {schema 2, app, worker, sha, runId, runAttempt, state pending, digest 62e3eed4..., versionRecorded false, rollbackFingerprint 748611c9...}; that fingerprint equals noWriteRollbackFingerprint for deployment 63ab6cfd-4061-449e-b682-12ae8dd1be5c serving version 07a6dca1-64dc-419c-a177-7d9f43b1e7ab at 100%",
+      "Root cause: cf workers versions create read GET /accounts/{account}/workers/workers/{worker} after the version POST because the upload response reported has_preview; the satellite upload gate refused that read with code 1, after the version was created (fixed in c0ff908e74ac949efd3deb8c4e06757bf5e05b29)",
+      "Desk-acknowledged read-only provider read 2026-12-16T05:28Z (12:28 ICT): tuturuuu-finance version c6c3fd78-1080-41cf-b353-8a017b609685, number 21, created 2026-12-16T05:06:14.527245Z, annotations workers/message 886a62fe2fe7a610293cc998e52cfda9230ee596, workers/tag 62e3eed44b1e82e1b026f903dc9e2f3bb60d4b75e1e2aafc265f96cedeaf206a, workers/triggered_by version_upload",
+      "Same read: active deployment 63ab6cfd-4061-449e-b682-12ae8dd1be5c still serves version 07a6dca1-64dc-419c-a177-7d9f43b1e7ab (number 20, message 23a5e41e...) at 100%; 21 versions in total; no version exists for 52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf",
+      "The version is expected to stay hosted, so assertResolvedVersionsAbsent does not apply; preflight admits only this exact never-deployed version as an inactive newer version"
+    ]
   }
 ]

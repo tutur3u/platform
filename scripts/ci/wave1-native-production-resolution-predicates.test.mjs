@@ -7,8 +7,12 @@ import {
   isResolvedFailedNoWrite,
   matchesFailedNoWriteResolution,
   matchesRefusedBeforeWriteResolution,
+  matchesUploadedNotServingResolution,
+  matchesUploadedNotServingVersion,
+  resolvedUploadedNotServingIds,
   uploadStepName,
 } from './wave1-native-production-resolution.mjs';
+import { noWriteRollbackFingerprint } from './wave1-native-publication-receipt.mjs';
 
 const RECEIPT_BASELINE = {
   deployment: 'e77a63b0-ec5d-46bf-bb89-b1829066ba90',
@@ -679,5 +683,421 @@ test('an unrelated finance version is not a resolved identity', () => {
         },
       ],
     })
+  );
+});
+
+// Finance run 49722631984 attempt 1 wrote version c6c3fd78 (number 21), then
+// failed before recording it; deployment 63ab6cfd still serves 07a6dca1.
+const ORPHAN = {
+  repository: 'tutur3u/platform',
+  app: 'finance',
+  worker: 'tuturuuu-finance',
+  runId: '49722631984',
+  runAttempt: '1',
+  sha: '886a62fe2fe7a610293cc998e52cfda9230ee596',
+  digest: '62e3eed44b1e82e1b026f903dc9e2f3bb60d4b75e1e2aafc265f96cedeaf206a',
+  versionId: 'c6c3fd78-1080-41cf-b353-8a017b609685',
+  versionNumber: 21,
+  receiptBaselineDeploymentId: '63ab6cfd-4061-449e-b682-12ae8dd1be5c',
+  receiptBaselineVersionId: '07a6dca1-64dc-419c-a177-7d9f43b1e7ab',
+};
+const orphanRecords = reviewedRecords.filter(
+  (r) => r.outcome === 'uploaded-not-serving'
+);
+const orphanBaseline = () => ({
+  id: ORPHAN.receiptBaselineDeploymentId,
+  versions: [{ version_id: ORPHAN.receiptBaselineVersionId, percentage: 100 }],
+});
+const refingerprint = (receipt) => {
+  receipt.rollbackFingerprint = noWriteRollbackFingerprint(
+    receipt,
+    orphanBaseline()
+  );
+};
+
+function orphanFixture() {
+  const [resolution] = orphanRecords.map((record) => structuredClone(record));
+  const context = {
+    env: {
+      GITHUB_REPOSITORY: 'tutur3u/platform',
+      GITHUB_RUN_ID: '49722640000',
+    },
+    app: 'finance',
+    worker: 'tuturuuu-finance',
+    run: { id: 49722631984, head_sha: ORPHAN.sha },
+    job: {
+      run_id: 49722631984,
+      run_attempt: 1,
+      steps: [
+        { name: 'Read-only production preflight', conclusion: 'success' },
+        { name: uploadStepName, status: 'completed', conclusion: 'failure' },
+        {
+          name: 'Restore the rollback deployment after an interrupted upload',
+          conclusion: 'success',
+        },
+      ],
+    },
+    // The retained receipt, byte for byte.
+    receipt: {
+      schema: 2,
+      app: 'finance',
+      worker: 'tuturuuu-finance',
+      sha: ORPHAN.sha,
+      runId: '49722631984',
+      runAttempt: '1',
+      state: 'pending',
+      digest: ORPHAN.digest,
+      versionRecorded: false,
+      rollbackFingerprint:
+        '748611c9fefba49d48034ef9f1e899f5488f367966f9fc3fb515a8b7cc58286c',
+    },
+    rollback: orphanBaseline(),
+  };
+  return { resolution, context };
+}
+
+test('uploaded-not-serving: one reviewed record pins the exact finance upload', () => {
+  assert.equal(orphanRecords.length, 1);
+  const [record] = orphanRecords;
+  for (const [key, value] of Object.entries(ORPHAN))
+    assert.equal(record[key], value, key);
+  assert.match(record.refusal, /code: 1/u);
+  assert.ok(!Object.keys(record).some((key) => key.startsWith('baseline')));
+});
+
+test('uploaded-not-serving: the retained fingerprint proves the reviewed baseline', () => {
+  const { context } = orphanFixture();
+  assert.equal(
+    noWriteRollbackFingerprint(context.receipt, orphanBaseline()),
+    context.receipt.rollbackFingerprint
+  );
+});
+
+test('uploaded-not-serving: the exact retained receipt and context match', () => {
+  const { resolution, context } = orphanFixture();
+  assert.equal(matchesUploadedNotServingResolution(resolution, context), true);
+  assert.equal(isResolvedFailedNoWrite(context), true);
+  assert.equal(matchesFailedNoWriteResolution(resolution, context), false);
+  assert.equal(matchesRefusedBeforeWriteResolution(resolution, context), false);
+});
+
+// Indexed in the predicate's conjunct order; the mutation harness relies on
+// it. Receipt mutations re-derive the fingerprint unless the case is about it,
+// so each case is refused by its own conjunct alone.
+const orphanCases = [
+  ['outcome', ({ resolution: r }) => (r.outcome = 'failed-no-write')],
+  ['repository', ({ context: c }) => (c.env.GITHUB_REPOSITORY = 'other/repo')],
+  [
+    'original-run exclusion',
+    ({ context: c }) => (c.env.GITHUB_RUN_ID = ORPHAN.runId),
+  ],
+  [
+    'requested app',
+    ({ context: c }) => {
+      c.app = 'mail';
+      c.receipt.app = 'mail';
+    },
+  ],
+  ['receipt app', ({ context: c }) => (c.receipt.app = 'mail')],
+  [
+    'requested Worker',
+    ({ context: c }) => {
+      c.worker = 'tuturuuu-mail';
+      c.receipt.worker = 'tuturuuu-mail';
+    },
+  ],
+  ['receipt Worker', ({ context: c }) => (c.receipt.worker = 'tuturuuu-mail')],
+  ['run id', ({ context: c }) => (c.run.id = 49722631983)],
+  ['job run id', ({ context: c }) => (c.job.run_id = 49722631983)],
+  ['receipt run id', ({ context: c }) => (c.receipt.runId = '49722631983')],
+  ['job attempt', ({ context: c }) => (c.job.run_attempt = 2)],
+  ['receipt attempt', ({ context: c }) => (c.receipt.runAttempt = '2')],
+  ['run SHA', ({ context: c }) => (c.run.head_sha = 'b'.repeat(40))],
+  ['receipt SHA', ({ context: c }) => (c.receipt.sha = 'b'.repeat(40))],
+  ['schema 1 receipt', ({ context: c }) => (c.receipt.schema = 1)],
+  [
+    'extra receipt key',
+    ({ context: c }) => (c.receipt.servingSha = 'e'.repeat(40)),
+  ],
+  ['superseded state', ({ context: c }) => (c.receipt.state = 'superseded')],
+  ['recorded version', ({ context: c }) => (c.receipt.versionRecorded = true)],
+  ['receipt digest', ({ context: c }) => (c.receipt.digest = 'b'.repeat(64))],
+  [
+    'unprovable receipt baseline',
+    ({ resolution: r, context: c }) => {
+      r.receiptBaselineDeploymentId = 'not-a-deployment';
+      c.rollback.id = 'not-a-deployment';
+      c.receipt.rollbackFingerprint = undefined;
+    },
+    { keepFingerprint: true },
+  ],
+  [
+    'receipt fingerprint',
+    ({ context: c }) => (c.receipt.rollbackFingerprint = 'f'.repeat(64)),
+    { keepFingerprint: true },
+  ],
+  [
+    'live deployment id',
+    ({ context: c }) =>
+      (c.rollback.id = '22222222-2222-4222-8222-222222222222'),
+  ],
+  [
+    'live version split',
+    ({ context: c }) =>
+      (c.rollback.versions = [
+        {
+          version_id: ORPHAN.versionId,
+          percentage: 100,
+        },
+      ]),
+  ],
+  [
+    'second upload step',
+    ({ context: c }) =>
+      c.job.steps.push({ name: uploadStepName, conclusion: 'success' }),
+  ],
+  [
+    'successful upload step',
+    ({ context: c }) =>
+      (c.job.steps.find((s) => s.name === uploadStepName).conclusion =
+        'success'),
+  ],
+];
+for (const [index, [name, mutate, options]] of orphanCases.entries())
+  test(`uploaded-not-serving predicate ${String(index + 1).padStart(2, '0')}: ${name} refuses`, () => {
+    const p = orphanFixture();
+    mutate(p);
+    if (!options?.keepFingerprint) refingerprint(p.context.receipt);
+    assert.equal(
+      matchesUploadedNotServingResolution(p.resolution, p.context),
+      false
+    );
+    if (isDeepStrictEqual(p.resolution, orphanRecords[0]))
+      assert.equal(isResolvedFailedNoWrite(p.context), false);
+  });
+
+for (const [name, mutate] of [
+  [
+    'receipt without rollbackFingerprint',
+    (c) => delete c.receipt.rollbackFingerprint,
+  ],
+  ['receipt without versionRecorded', (c) => delete c.receipt.versionRecorded],
+  ['receipt without digest', (c) => delete c.receipt.digest],
+  ['receipt versionFingerprint', (c) => (c.receipt.versionFingerprint = 'x')],
+  ['preflight state', (c) => (c.receipt.state = 'preflight')],
+  ['accepted-private state', (c) => (c.receipt.state = 'accepted-private')],
+  ['rolled-back state', (c) => (c.receipt.state = 'rolled-back')],
+  [
+    'split live baseline',
+    (c) => c.rollback.versions.push(c.rollback.versions[0]),
+  ],
+  ['live baseline at 50%', (c) => (c.rollback.versions[0].percentage = 50)],
+  ['no live rollback', (c) => delete c.rollback],
+  [
+    'cancelled upload step',
+    (c) =>
+      (c.job.steps.find((s) => s.name === uploadStepName).conclusion =
+        'cancelled'),
+  ],
+  [
+    'missing upload step',
+    (c) => (c.job.steps = c.job.steps.filter((s) => s.name !== uploadStepName)),
+  ],
+  ['no job steps', (c) => delete c.job.steps],
+])
+  test(`uploaded-not-serving: ${name} refuses`, () => {
+    const p = orphanFixture();
+    mutate(p.context);
+    assert.equal(
+      matchesUploadedNotServingResolution(p.resolution, p.context),
+      false
+    );
+    assert.equal(isResolvedFailedNoWrite(p.context), false);
+  });
+
+test('uploaded-not-serving: mixed-case live baseline UUIDs still match', () => {
+  const { resolution, context } = orphanFixture();
+  context.rollback.id = context.rollback.id.toUpperCase();
+  context.rollback.versions[0].version_id =
+    context.rollback.versions[0].version_id.toUpperCase();
+  assert.equal(matchesUploadedNotServingResolution(resolution, context), true);
+});
+
+test('uploaded-not-serving: no other record matches the orphan receipt, and it matches no other receipt', () => {
+  const { context } = orphanFixture();
+  for (const record of reviewedRecords.filter(
+    (r) => r.outcome !== 'uploaded-not-serving'
+  )) {
+    assert.equal(matchesFailedNoWriteResolution(record, context), false);
+    assert.equal(matchesRefusedBeforeWriteResolution(record, context), false);
+    assert.equal(matchesUploadedNotServingResolution(record, context), false);
+  }
+  const refused = refusedFixture().context;
+  const calendar = originalFixture().context;
+  for (const record of reviewedRecords) {
+    assert.equal(matchesUploadedNotServingResolution(record, refused), false);
+    assert.equal(matchesUploadedNotServingResolution(record, calendar), false);
+  }
+});
+
+// The hosted orphan exactly as the desk-acknowledged provider read saw it.
+function orphanVersionFixture() {
+  const [resolution] = orphanRecords.map((record) => structuredClone(record));
+  const context = {
+    repository: 'tutur3u/platform',
+    app: 'finance',
+    worker: 'tuturuuu-finance',
+    version: {
+      id: ORPHAN.versionId,
+      number: 21,
+      annotations: {
+        'workers/message': ORPHAN.sha,
+        'workers/tag': ORPHAN.digest,
+        'workers/triggered_by': 'version_upload',
+      },
+    },
+    deployments: [
+      {
+        id: ORPHAN.receiptBaselineDeploymentId,
+        versions: [
+          { version_id: ORPHAN.receiptBaselineVersionId, percentage: 100 },
+        ],
+      },
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        versions: [
+          {
+            version_id: '44444444-4444-4444-8444-444444444444',
+            percentage: 100,
+          },
+        ],
+      },
+    ],
+  };
+  return { resolution, context };
+}
+
+test('uploaded-not-serving version: the exact hosted orphan matches', () => {
+  const { resolution, context } = orphanVersionFixture();
+  assert.equal(matchesUploadedNotServingVersion(resolution, context), true);
+  const ids = resolvedUploadedNotServingIds({
+    ...context,
+    versions: [context.version],
+  });
+  assert.deepEqual([...ids], [ORPHAN.versionId]);
+  context.version.id = context.version.id.toUpperCase();
+  assert.deepEqual(
+    [
+      ...resolvedUploadedNotServingIds({
+        ...context,
+        versions: [context.version],
+      }),
+    ],
+    [ORPHAN.versionId]
+  );
+});
+
+// Indexed in the version matcher's conjunct order for the mutation harness.
+const orphanVersionCases = [
+  ['outcome', ({ resolution: r }) => (r.outcome = 'failed-no-write')],
+  ['repository', ({ context: c }) => (c.repository = 'other/repo')],
+  ['app', ({ context: c }) => (c.app = 'mail')],
+  ['Worker', ({ context: c }) => (c.worker = 'tuturuuu-mail')],
+  [
+    'record without a version id',
+    ({ resolution: r, context: c }) => {
+      delete r.versionId;
+      delete c.version.id;
+    },
+  ],
+  [
+    'another version id',
+    ({ context: c }) => (c.version.id = '55555555-5555-4555-8555-555555555555'),
+  ],
+  ['another version number', ({ context: c }) => (c.version.number = 22)],
+  [
+    'non-integer version number',
+    ({ resolution: r, context: c }) => {
+      r.versionNumber = '21';
+      c.version.number = '21';
+    },
+  ],
+  [
+    'extra annotation',
+    ({ context: c }) => (c.version.annotations['workers/alias'] = 'x'),
+  ],
+  [
+    'another source SHA',
+    ({ context: c }) =>
+      (c.version.annotations['workers/message'] = 'b'.repeat(40)),
+  ],
+  [
+    'another digest',
+    ({ context: c }) => (c.version.annotations['workers/tag'] = 'b'.repeat(64)),
+  ],
+  [
+    'another trigger',
+    ({ context: c }) =>
+      (c.version.annotations['workers/triggered_by'] = 'deployment'),
+  ],
+  [
+    'deployments not a list',
+    ({ context: c }) => (c.deployments = { length: 1, every: () => true }),
+  ],
+  ['empty deployment history', ({ context: c }) => (c.deployments = [])],
+  [
+    'orphan named by a historical deployment',
+    ({ context: c }) =>
+      c.deployments[1].versions.push({
+        version_id: ORPHAN.versionId.toUpperCase(),
+        percentage: 0,
+      }),
+  ],
+];
+for (const [index, [name, mutate]] of orphanVersionCases.entries())
+  test(`uploaded-not-serving version ${String(index + 1).padStart(2, '0')}: ${name} refuses`, () => {
+    const p = orphanVersionFixture();
+    mutate(p);
+    assert.equal(
+      matchesUploadedNotServingVersion(p.resolution, p.context),
+      false
+    );
+    if (isDeepStrictEqual(p.resolution, orphanRecords[0]))
+      assert.equal(
+        resolvedUploadedNotServingIds({
+          ...p.context,
+          versions: [p.context.version],
+        }).size,
+        0
+      );
+  });
+
+test('uploaded-not-serving version: a serving orphan refuses', () => {
+  const { resolution, context } = orphanVersionFixture();
+  context.deployments[0].versions = [
+    { version_id: ORPHAN.versionId, percentage: 100 },
+  ];
+  assert.equal(matchesUploadedNotServingVersion(resolution, context), false);
+});
+
+test('uploaded-not-serving version: hosted orphan does not trip the absence guard', () => {
+  const { context } = orphanVersionFixture();
+  assert.doesNotThrow(() =>
+    assertResolvedVersionsAbsent({
+      app: 'finance',
+      versions: [context.version],
+    })
+  );
+  // The other finance record still refuses its own identities.
+  assert.throws(
+    () =>
+      assertResolvedVersionsAbsent({
+        app: 'finance',
+        versions: [
+          context.version,
+          { annotations: { 'workers/message': REFUSED.sha } },
+        ],
+      }),
+    /owner reconciliation required/u
   );
 });

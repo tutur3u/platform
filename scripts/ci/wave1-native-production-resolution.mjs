@@ -1,4 +1,7 @@
-import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
+import {
+  canonicalDeploymentId,
+  UUID_PATTERN,
+} from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
@@ -39,6 +42,24 @@ const refusedBeforeWriteReceiptKeys = [
   'sha',
   'state',
   'worker',
+];
+// An upload that wrote a version and then failed keeps its pending receipt.
+const uploadedNotServingReceiptKeys = [
+  'app',
+  'digest',
+  'rollbackFingerprint',
+  'runAttempt',
+  'runId',
+  'schema',
+  'sha',
+  'state',
+  'versionRecorded',
+  'worker',
+];
+const versionAnnotationKeys = [
+  'workers/message',
+  'workers/tag',
+  'workers/triggered_by',
 ];
 
 /**
@@ -142,12 +163,133 @@ export function matchesRefusedBeforeWriteResolution(
   );
 }
 
+/**
+ * Match one reviewed upload that wrote a version, failed before recording it,
+ * and never served. The minimized pending receipt must hold exactly its
+ * identity, digest and the no-write rollback proof of the reviewed baseline,
+ * and that baseline must still serve: any other serving state needs review.
+ */
+export function matchesUploadedNotServingResolution(
+  resolution,
+  { env, app, worker, run, job, receipt, rollback }
+) {
+  const receiptBaseline = [
+    { version_id: resolution.receiptBaselineVersionId, percentage: 100 },
+  ];
+  const receiptBaselineProof = noWriteRollbackFingerprint(receipt, {
+    id: resolution.receiptBaselineDeploymentId,
+    versions: receiptBaseline,
+  });
+  const uploadSteps = Array.isArray(job.steps)
+    ? job.steps.filter((step) => step?.name === uploadStepName)
+    : [];
+  return (
+    resolution.outcome === 'uploaded-not-serving' &&
+    env.GITHUB_REPOSITORY === resolution.repository &&
+    env.GITHUB_RUN_ID !== resolution.runId &&
+    app === resolution.app &&
+    receipt.app === app &&
+    worker === resolution.worker &&
+    receipt.worker === worker &&
+    String(run.id) === resolution.runId &&
+    String(job.run_id) === resolution.runId &&
+    receipt.runId === resolution.runId &&
+    String(job.run_attempt) === resolution.runAttempt &&
+    receipt.runAttempt === resolution.runAttempt &&
+    run.head_sha === resolution.sha &&
+    receipt.sha === resolution.sha &&
+    isMinimizedReceipt(receipt) &&
+    isDeepStrictEqual(
+      Object.keys(receipt).sort(),
+      uploadedNotServingReceiptKeys
+    ) &&
+    receipt.state === 'pending' &&
+    receipt.versionRecorded === false &&
+    receipt.digest === resolution.digest &&
+    receiptBaselineProof !== undefined &&
+    receipt.rollbackFingerprint === receiptBaselineProof &&
+    canonicalDeploymentId(rollback?.id) ===
+      canonicalDeploymentId(resolution.receiptBaselineDeploymentId) &&
+    isDeepStrictEqual(
+      canonicalSplit(rollback?.versions),
+      canonicalSplit(receiptBaseline)
+    ) &&
+    uploadSteps.length === 1 &&
+    uploadSteps[0]?.conclusion === 'failure'
+  );
+}
+
+/**
+ * Match the exact hosted version a reviewed uploaded-not-serving record pins:
+ * its id, number and upload annotations, for the same app and Worker, while
+ * no deployment, active or historical, has ever named it.
+ */
+export function matchesUploadedNotServingVersion(
+  resolution,
+  { repository, app, worker, version, deployments }
+) {
+  const annotations = version?.annotations;
+  const annotationKeys =
+    annotations !== null && typeof annotations === 'object'
+      ? Object.keys(annotations).sort()
+      : [];
+  const id = canonicalDeploymentId(version?.id);
+  return (
+    resolution.outcome === 'uploaded-not-serving' &&
+    repository === resolution.repository &&
+    app === resolution.app &&
+    worker === resolution.worker &&
+    UUID_PATTERN.test(resolution.versionId ?? '') &&
+    id === canonicalDeploymentId(resolution.versionId) &&
+    version.number === resolution.versionNumber &&
+    Number.isSafeInteger(version.number) &&
+    isDeepStrictEqual(annotationKeys, versionAnnotationKeys) &&
+    annotations?.['workers/message'] === resolution.sha &&
+    annotations?.['workers/tag'] === resolution.digest &&
+    annotations?.['workers/triggered_by'] === 'version_upload' &&
+    Array.isArray(deployments) &&
+    deployments.length > 0 &&
+    deployments.every(
+      (deployment) =>
+        Array.isArray(deployment?.versions) &&
+        deployment.versions.every(
+          (entry) => canonicalDeploymentId(entry?.version_id) !== id
+        )
+    )
+  );
+}
+
+/** Canonical ids of hosted versions that exactly match a reviewed record. */
+export function resolvedUploadedNotServingIds({
+  repository,
+  app,
+  worker,
+  versions,
+  deployments,
+}) {
+  const ids = new Set();
+  for (const resolution of resolutions)
+    for (const version of versions)
+      if (
+        matchesUploadedNotServingVersion(resolution, {
+          repository,
+          app,
+          worker,
+          version,
+          deployments,
+        })
+      )
+        ids.add(canonicalDeploymentId(version.id));
+  return ids;
+}
+
 /** Reviewed append-only resolutions apply to one immutable receipt, never a run range. */
 export function isResolvedFailedNoWrite(context) {
   return resolutions.some(
     (resolution) =>
       matchesFailedNoWriteResolution(resolution, context) ||
-      matchesRefusedBeforeWriteResolution(resolution, context)
+      matchesRefusedBeforeWriteResolution(resolution, context) ||
+      matchesUploadedNotServingResolution(resolution, context)
   );
 }
 
@@ -157,7 +299,9 @@ export function isResolvedFailedNoWrite(context) {
  * whose name differs from the one recorded in the resolution. Only the bypass
  * predicate above is pinned to the recorded Worker. This check stays required
  * for every split-baseline record, so a hosted version blocks admission even
- * when both baselines match.
+ * when both baselines match. Uploaded-not-serving records are exempt: their
+ * reviewed version is expected to stay hosted, and only its exact pinned
+ * version is admitted (see matchesUploadedNotServingVersion).
  */
 export function assertResolvedVersionsAbsent({ app, versions }) {
   for (const resolution of resolutions) {

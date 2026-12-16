@@ -429,6 +429,7 @@ async function publish({
         matches,
         sha,
         digest,
+        repository: env.GITHUB_REPOSITORY,
         app,
         worker: p.name,
         rollback,

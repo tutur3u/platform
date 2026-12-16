@@ -86,6 +86,22 @@ assert.equal(
   20,
   'Update the refused-before-write mutation inventory when the fence changes'
 );
+const uploadedNotServing = conjunctsOf('matchesUploadedNotServingResolution');
+assert.equal(
+  uploadedNotServing.parts.length,
+  25,
+  'Update the uploaded-not-serving mutation inventory when the fence changes'
+);
+const uploadedNotServingVersion = conjunctsOf(
+  'matchesUploadedNotServingVersion'
+);
+assert.equal(
+  uploadedNotServingVersion.parts.length,
+  15,
+  'Update the uploaded-not-serving version mutation inventory when it changes'
+);
+const candidateModule = 'wave1-native-candidate.mjs';
+const orphanTest = 'wave1-native-production-uploaded-not-serving.test.mjs';
 const scratch = mkdtempSync(join(tmpdir(), 'wave1-fence-mutations-'));
 try {
   for (const name of [
@@ -115,7 +131,7 @@ try {
     ].join('\n')
   );
   const mutationTargets = Object.fromEntries(
-    [moduleName, guardsModule].map((name) => {
+    [moduleName, guardsModule, candidateModule].map((name) => {
       writeFileSync(
         join(scratch, name),
         readFileSync(join(root, name), 'utf8')
@@ -244,6 +260,115 @@ try {
     assert.ok(killedBy(run(), prefix), `Mutation survived: ${label}`);
     rows.push({ guard: label, result: 'killed' });
   }
+  // Each uploaded-not-serving conjunct must be refused by its own numbered case.
+  for (const [label, fence] of [
+    ['uploaded-not-serving predicate', uploadedNotServing],
+    ['uploaded-not-serving version', uploadedNotServingVersion],
+  ])
+    for (const [index, predicate] of fence.parts.entries()) {
+      writeFileSync(join(scratch, moduleName), fence.mutant(index));
+      const prefix = `${label} ${String(index + 1).padStart(2, '0')}:`;
+      assert.ok(
+        killedBy(run(), prefix),
+        `Mutation ${label} ${index + 1} survived: ${predicate}`
+      );
+      rows.push({
+        [label]: index + 1,
+        expression: predicate.replace(/\s+/gu, ' '),
+        result: 'killed',
+      });
+    }
+  const functionBody = (name, body) => {
+    const fnStart = source.indexOf(`export function ${name}(`);
+    const fnEnd = source.indexOf('\n}\n', fnStart) + 3;
+    assert.ok(fnStart > 0 && fnEnd > fnStart, `${name} must exist`);
+    return `${source.slice(0, fnStart)}export function ${name}() {\n  ${body}\n}\n${source.slice(fnEnd)}`;
+  };
+  for (const [label, prefix, mutated] of [
+    [
+      'uploaded-not-serving predicate always matches',
+      'uploaded-not-serving predicate',
+      functionBody('matchesUploadedNotServingResolution', 'return true;'),
+    ],
+    [
+      'uploaded-not-serving predicate never matches',
+      'uploaded-not-serving: the exact retained receipt',
+      functionBody('matchesUploadedNotServingResolution', 'return false;'),
+    ],
+    [
+      'uploaded-not-serving predicate dropped from isResolvedFailedNoWrite',
+      'uploaded-not-serving: the exact retained receipt',
+      source.replace(
+        ' ||\n      matchesUploadedNotServingResolution(resolution, context)',
+        ''
+      ),
+    ],
+    [
+      'uploaded-not-serving version always matches',
+      'uploaded-not-serving version',
+      functionBody('matchesUploadedNotServingVersion', 'return true;'),
+    ],
+    [
+      'uploaded-not-serving pinned ids never returned',
+      'uploaded-not-serving version: the exact hosted orphan',
+      functionBody('resolvedUploadedNotServingIds', 'return new Set();'),
+    ],
+    [
+      'uploaded-not-serving records checked by assertResolvedVersionsAbsent',
+      'uploaded-not-serving version: hosted orphan does not trip',
+      source.replace(
+        "  'refused-before-write',\n]);",
+        "  'refused-before-write',\n  'uploaded-not-serving',\n]);"
+      ),
+    ],
+  ]) {
+    assert.notEqual(mutated, source, `Mutator had no effect: ${label}`);
+    writeFileSync(join(scratch, moduleName), mutated);
+    assert.ok(killedBy(run(), prefix), `Mutation survived: ${label}`);
+    rows.push({ guard: label, result: 'killed' });
+  }
+  writeFileSync(join(scratch, moduleName), source);
+  // The candidate gate admits only the pinned orphan, never a current match.
+  const candidateSource = readFileSync(join(root, candidateModule), 'utf8');
+  for (const [label, prefix, mutated] of [
+    [
+      'candidate gate ignores the pinned orphan exemption',
+      'uploaded-not-serving candidate: the pinned orphan is admitted',
+      candidateSource.replace(
+        '\n      .filter((id) => !pinnedOrphans.has(id))',
+        ''
+      ),
+    ],
+    [
+      'candidate gate exempts the orphan as a current match',
+      'uploaded-not-serving candidate: the orphan source published again',
+      candidateSource.replace(
+        '    ...inactiveMatches,\n    ...newerInactive',
+        '    ...inactiveMatches.filter((id) => !pinnedOrphans.has(id)),\n    ...newerInactive'
+      ),
+    ],
+    [
+      'candidate gate passes another repository',
+      'uploaded-not-serving candidate: another repository',
+      candidateSource.replace(
+        '    repository,\n    app,\n    worker,\n    versions: newerInactive,',
+        "    repository: 'tutur3u/platform',\n    app,\n    worker,\n    versions: newerInactive,"
+      ),
+    ],
+  ]) {
+    assert.notEqual(
+      mutated,
+      candidateSource,
+      `Mutator had no effect: ${label}`
+    );
+    writeFileSync(join(scratch, candidateModule), mutated);
+    assert.ok(
+      killedBy(runTest(orphanTest), prefix),
+      `Mutation survived: ${label}`
+    );
+    rows.push({ guard: label, result: 'killed' });
+  }
+  writeFileSync(join(scratch, candidateModule), candidateSource);
   // Neutralizing the hosted-version guard must be caught by its own predicate-suite tests.
   const guardStart = source.indexOf(
     'export function assertResolvedVersionsAbsent'
@@ -639,6 +764,16 @@ try {
       'wave1-native-production-fence.test.mjs',
       'F2:',
       (s) => s.replace(/await verifyDeployment\(\);/u, '/* mutated */'),
+    ],
+    [
+      'call-site repository dropped from the candidate gate',
+      orphanTest,
+      'uploaded-not-serving preflight: the next finance dispatch',
+      (s) =>
+        s.replace(
+          '        repository: env.GITHUB_REPOSITORY,\n        app,',
+          '        app,'
+        ),
     ],
   ]) {
     const mutated = mutator(prodSource);
