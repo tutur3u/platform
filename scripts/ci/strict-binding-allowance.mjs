@@ -46,6 +46,19 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'tuturuuu-rewise',
     }),
   }),
+  // Public URLs the native build binds as plain text, absent from the
+  // hand-uploaded serving version (apps/storefront/cloudflare/
+  // native-profiles.json, production vars).
+  'tuturuuu-storefront': Object.freeze({
+    NEXT_PUBLIC_STOREFRONT_APP_URL: Object.freeze({
+      type: 'plain_text',
+      text: 'https://store.tuturuuu.com',
+    }),
+    NEXT_PUBLIC_SUPABASE_URL: Object.freeze({
+      type: 'plain_text',
+      text: 'https://nzamlzqfdwaaxdefwraj.supabase.co',
+    }),
+  }),
   // The abuse guard added after the serving build
   // (apps/git/cloudflare/deployment-profile.mjs).
   'tuturuuu-git': Object.freeze({

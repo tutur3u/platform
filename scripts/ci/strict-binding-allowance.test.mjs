@@ -8,6 +8,8 @@ import { verifyVersion } from './void-cf-publisher.mjs';
 
 const ROADMAP = 'tuturuuu-roadmap';
 const DAY_PLAN_URL = 'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan';
+const STORE = 'https://store.tuturuuu.com';
+const SUPABASE = 'https://nzamlzqfdwaaxdefwraj.supabase.co';
 
 const tasks = (overrides = {}) => ({
   name: 'ROADMAP_TASKS',
@@ -78,6 +80,13 @@ test('the allowance lists exactly the reviewed bindings', () => {
     'tuturuuu-rewise': {
       AI_BYOK_ENABLED: { type: 'plain_text', text: 'false' },
       TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-rewise' },
+    },
+    'tuturuuu-storefront': {
+      NEXT_PUBLIC_STOREFRONT_APP_URL: {
+        type: 'plain_text',
+        text: STORE,
+      },
+      NEXT_PUBLIC_SUPABASE_URL: { type: 'plain_text', text: SUPABASE },
     },
     'tuturuuu-git': {
       ABUSE_GUARD: {
@@ -250,6 +259,36 @@ test('Rewise admits only its service name and BYOK off', () => {
   for (const worker of ['tuturuuu-ai', 'tuturuuu-web', 'rewise'])
     assert.equal(
       allowedNewBinding(worker, text('AI_BYOK_ENABLED', 'false')),
+      false
+    );
+});
+
+test('Storefront admits only its two public URLs, exactly', () => {
+  const STOREFRONT = 'tuturuuu-storefront';
+  const text = (name, value) => ({ name, type: 'plain_text', text: value });
+  assert.equal(
+    allowedNewBinding(
+      STOREFRONT,
+      text('NEXT_PUBLIC_STOREFRONT_APP_URL', STORE)
+    ),
+    true
+  );
+  assert.equal(
+    allowedNewBinding(STOREFRONT, text('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)),
+    true
+  );
+  for (const binding of [
+    text('NEXT_PUBLIC_STOREFRONT_APP_URL', 'https://store.tuturuuu.com/'),
+    text('NEXT_PUBLIC_STOREFRONT_APP_URL', 'https://evil.example'),
+    text('NEXT_PUBLIC_SUPABASE_URL', 'https://other.supabase.co'),
+    text('INTERNAL_WEB_API_ORIGIN', 'https://tuturuuu.com'),
+    text('NEXT_PUBLIC_APP_URL', STORE),
+    { name: 'NEXT_PUBLIC_SUPABASE_URL', type: 'secret_text' },
+  ])
+    assert.equal(allowedNewBinding(STOREFRONT, binding), false, binding.name);
+  for (const worker of ['tuturuuu-rewise', 'tuturuuu-inventory', 'storefront'])
+    assert.equal(
+      allowedNewBinding(worker, text('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)),
       false
     );
 });
