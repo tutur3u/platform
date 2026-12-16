@@ -325,6 +325,28 @@ function reads(node, scope, outer = true, polarity = SAME) {
       polarity * (BOOLEAN_TESTS[node.BooleanTest.booltesttype] ?? UNKNOWN)
     );
   const values = (select) => reads(select.targetList, scope, false, UNKNOWN);
+  // `x op ANY (ARRAY(query))` holds as `x op ANY (query)`, and likewise
+  // ALL. Every row satisfies ALL over an empty array, so under ALL, or ANY
+  // where the condition holds when it is false, only a constant array
+  // decides by the tested value.
+  const quantified = node.A_Expr?.kind;
+  if (quantified === 'AEXPR_OP_ANY' || quantified === 'AEXPR_OP_ALL') {
+    const { lexpr, rexpr } = node.A_Expr;
+    const next = quantified === 'AEXPR_OP_ALL' ? -polarity : polarity;
+    const tested = [() => reads(lexpr, scope, outer, UNKNOWN)];
+    if (rexpr?.SubLink?.subLinkType === 'ARRAY_SUBLINK')
+      return readsQuery(
+        rexpr.SubLink.subselect?.SelectStmt,
+        scope,
+        next,
+        tested
+      );
+    if (
+      next !== SAME &&
+      /"(?:SubLink|SelectStmt)"/u.test(JSON.stringify(rexpr))
+    )
+      return false;
+  }
   const link = node.SubLink;
   if (link) {
     const query = link.subselect?.SelectStmt;

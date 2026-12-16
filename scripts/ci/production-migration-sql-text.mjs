@@ -83,8 +83,10 @@ const LINE_END = /[\r\n]/gu;
 // after a letter, digit, `_` or `$` continues a name, so the text after it
 // is read as code; any doubt reads more text as code.
 const NAME = /(?:[\w$]|[^\x00-\x7F])+/uy;
-// A number or parameter ends before a `$`, which may open a dollar quote.
-const NUMBER = /\$?\d\w*/uy;
+// A parameter is `$` and digits, and a number has no letter but a radix
+// prefix and an exponent: a `$` after either may open a dollar quote.
+const NUMBER =
+  /\$\d+|0[xXoObB][\da-fA-F_]*|\d[\d_]*(?:\.[\d_]*)?(?:[eE]\d[\d_]*)?/uy;
 const TAG = /\$(?:(?:[A-Za-z_]|[^\x00-\x7F])(?:\w|[^\x00-\x7F])*)?\$/uy;
 function* codeWords(text) {
   const end = (index) => (index === -1 ? text.length : index);
@@ -464,6 +466,8 @@ export function plDeclarations(body, func) {
     if (field === 'PLpgSQL_expr') queries.push(value.query ?? '');
     if (field === 'PLpgSQL_stmt_forc')
       implicit.add(value.var?.PLpgSQL_rec?.dno);
+    // A simple CASE statement keeps its value in a variable of its own.
+    if (field === 'PLpgSQL_stmt_case') implicit.add(value.t_varno);
     if (field === 'PLpgSQL_stmt_fori') {
       const loop = JSON.stringify(value.var);
       implicit.add(
@@ -503,6 +507,11 @@ export function plDeclarations(body, func) {
   const aliased = codeWordCount(body, 'alias') > 0;
   if (!aliased && records.length === 0) return { aliases: [], records: [] };
   const tokens = scan(body).filter((token) => !isComment(token));
+  // PostgreSQL's scanner must read the keywords the counts above read.
+  const count = (word) =>
+    tokens.filter((token) => token.text.toLowerCase() === word).length;
+  if (count('begin') !== blocks) return 'block';
+  if (count('alias') > 0 !== aliased) return 'declaration';
   const found = declarations(body, tokens);
   if (!found) return 'declaration';
   for (const { name, line, alias } of found) {
