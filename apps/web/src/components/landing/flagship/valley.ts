@@ -1,6 +1,7 @@
 export const valley = `<svg class="valley" aria-hidden="true" viewBox="0 0 1600 620" width="1600" height="620" xmlns="http://www.w3.org/2000/svg">
 <defs>
   <linearGradient id="sun" x2="0" y2="1"><stop stop-color="var(--sun)"/><stop offset="1" stop-color="var(--orange)"/></linearGradient>
+  <radialGradient id="glow"><stop offset=".47" stop-color="var(--sun)" stop-opacity=".4"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient>
   <linearGradient id="lake" x2="0" y2="1"><stop stop-color="var(--water)"/><stop offset="1" stop-color="var(--river)"/></linearGradient>
   <path id="fir" d="M0 0-5-1-4-11-18-8-12-17-15-17-8-27-13-25-8-34-11-33-6-42-8-41 0-66 7-43 5-44 12-33 8-35 14-24 9-26 16-16 12-18 20-8 3-11 4 0Z"/>
   <g id="grove"><use href="#fir"/><use href="#fir" transform="translate(19 4) scale(.72)"/><use href="#fir" transform="translate(33 2) scale(1.25)"/><use href="#fir" transform="translate(56 4) scale(.84)"/><use href="#fir" transform="translate(74 3) scale(.64)"/></g>
@@ -14,7 +15,7 @@ export const valley = `<svg class="valley" aria-hidden="true" viewBox="0 0 1600 
 </defs>
 <g class="float"><use href="#balloon" transform="translate(1300 177) scale(1.13)"/><use href="#balloon" transform="translate(331 181) scale(.57)"/></g>
 <use class="birds" href="#flock" transform="translate(410 177)"/><use class="birds2" href="#flock" transform="translate(1123 279) scale(-.65 .65)"/>
-<circle cx="800" cy="400" r="157" fill="var(--sun)" opacity=".18"/><circle cx="800" cy="400" r="126" fill="var(--sun)" opacity=".24"/><circle cx="800" cy="400" r="100" fill="url(#sun)"/>
+<circle cx="800" cy="400" r="210" fill="url(#glow)"/><circle cx="800" cy="400" r="100" fill="url(#sun)"/>
 <path fill="var(--mist)" d="M0 250 127 227 219 279 247 271 378 319 470 306 592 358 624 356 734 403 831 422 932 378 1011 354 1064 358 1212 293 1253 295 1410 224 1520 242 1600 176V620H0Z"/>
 <path fill="var(--far)" d="M0 143 122 186 234 289 290 310 365 361 443 353 548 390 632 396 719 417 807 461 952 415 1061 395 1120 365 1152 371 1242 333 1344 319 1470 229 1600 203V620H0Z"/>
 <path fill="var(--ridge)" d="M0 239Q110 252 176 326L298 371 397 416 510 438 592 427 776 462H938Q1026 403 1137 407T1328 364L1403 328 1500 315 1600 265V620H0Z"/>
