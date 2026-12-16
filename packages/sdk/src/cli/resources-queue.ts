@@ -9,6 +9,7 @@ import {
   admissionResourceConfig,
   burstEligibility,
 } from './resources-adaptive';
+import { inspectAdmissionState } from './resources-admission-fence';
 import {
   budgetStatus,
   selectBudgetTicket,
@@ -44,6 +45,7 @@ import {
   nestedOwner,
   newOwner,
   occupancy,
+  occupancyWithStale,
   processGroupAlive,
   processLineage,
   type ResourceOwner,
@@ -72,7 +74,8 @@ export async function resourceQueueStatus(
   const resolvedAging = aging ?? resolvePriorityAging(config);
   const baseLanes = resourceLanes(config);
   const maxLanes = resourceMaxLanes(config);
-  const state = await occupancy(home, false, configured);
+  const state = await occupancyWithStale(home, configured);
+  const admissionIssue = await inspectAdmissionState(home);
   const burst =
     maxLanes === baseLanes
       ? { eligible: false, reason: 'Burst lanes are not configured' }
@@ -111,6 +114,8 @@ export async function resourceQueueStatus(
     // Preserve the old field without representing multiple owners as idle.
     owner: state.owners[0] ?? null,
     occupied: state.occupied.length,
+    staleSlots: state.staleSlots,
+    admissionIssue: admissionIssue ?? null,
     waiting,
   };
 }
@@ -126,7 +131,7 @@ export async function spawnResourceCommand(
   args: string[],
   env: NodeJS.ProcessEnv,
   owned = false,
-  onSpawn?: (pid: number) => Promise<void>
+  onSpawn?: (pid: number, isExited?: () => boolean) => Promise<boolean | void>
 ) {
   return new Promise<number>((resolve, reject) => {
     // An owned group waits on fd 3 until its PID receipt is durable. If the
@@ -161,11 +166,15 @@ export async function spawnResourceCommand(
       process.on(signal, handler);
       return handler;
     });
-    const clean = () =>
+    let exited = false;
+    const clean = () => {
       signals.forEach((signal, i) => {
         const handler = handlers[i];
         if (handler) process.removeListener(signal, handler);
       });
+      if (gate && 'destroy' in gate && typeof gate.destroy === 'function')
+        gate.destroy();
+    };
     let receipt: Promise<unknown> = Promise.resolve();
     child.once('spawn', () => {
       if (owned && child.pid) {
@@ -175,8 +184,16 @@ export async function spawnResourceCommand(
           /* Advisory priority. */
         }
       }
-      receipt = (child.pid && onSpawn ? onSpawn(child.pid) : Promise.resolve())
-        .then(() => {
+      receipt = (
+        child.pid && onSpawn
+          ? onSpawn(child.pid, () => exited)
+          : Promise.resolve()
+      )
+        .then((proceed) => {
+          if (proceed === false) {
+            if (child.pid && owned) signalChild(child.pid, 'SIGTERM');
+            return;
+          }
           if (gate instanceof Writable) gate.end('launch');
         })
         .catch((error) => {
@@ -187,10 +204,12 @@ export async function spawnResourceCommand(
       void receipt.catch(() => {});
     });
     child.once('error', (error) => {
+      exited = true;
       clean();
       reject(error);
     });
     child.once('exit', (code, signal) => {
+      exited = true;
       void (async () => {
         try {
           if (owned && child.pid)
@@ -538,21 +557,31 @@ export async function queuedResourceCommand(
         CARGO_BUILD_JOBS: String(owner.limits?.buildJobs),
       },
       true,
-      async (pid) => {
+      async (pid, isExited) => {
         owner.childPid = pid;
-        await withAdmission(home, async () => {
-          if (
-            (await readOwner(join(ownedSlot, 'owner.json')))?.token !==
-            owner.token
-          )
-            throw new Error(
-              'Owned resource slot changed before child receipt.'
-            );
-          await atomicJson(join(ownedSlot, 'owner.json'), owner);
-        });
+        const recorded = await withAdmission(
+          home,
+          async () => {
+            if (
+              (await readOwner(join(ownedSlot, 'owner.json')))?.token !==
+              owner.token
+            )
+              throw new Error(
+                'Owned resource slot changed before child receipt.'
+              );
+            await atomicJson(join(ownedSlot, 'owner.json'), owner);
+            return true;
+          },
+          () => Boolean(cancelled) || isExited?.() === true
+        );
+        if (!recorded) return false;
         stopSampler = startActivitySampler(ownedSlot, owner);
-        if (cancelled) signalChild(pid, cancelled);
-        else await onSpawn?.(pid);
+        if (cancelled) {
+          signalChild(pid, cancelled);
+          return false;
+        }
+        await onSpawn?.(pid);
+        return true;
       }
     );
     process.stderr.write(`[ttr resources] finished; exit ${code}\n`);

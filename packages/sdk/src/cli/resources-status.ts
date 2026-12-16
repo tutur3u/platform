@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import {
   idleFor,
   idleWarningMs,
@@ -5,6 +6,7 @@ import {
   processCpuTable,
   readActivity,
 } from './resources-activity';
+import type { AdmissionIssue, StaleSlot } from './resources-admission-fence';
 import type { budgetStatus } from './resources-budget';
 import {
   defaultPriorityAging,
@@ -34,6 +36,8 @@ export async function resourceStatusDetails(
   state: {
     owners: ResourceOwner[];
     ownerSlots: string[];
+    staleSlots?: StaleSlot[];
+    admissionIssue?: AdmissionIssue | null;
     waiting: (ResourceOwner & { effectivePriority?: ResourcePriority })[];
   },
   now = Date.now(),
@@ -68,12 +72,21 @@ export async function resourceStatusDetails(
       };
     })
   );
-  const warnings = ownerDetails
-    .filter((owner) => (owner.idleSeconds ?? 0) * 1000 > idleWarningMs)
-    .map(
-      (owner) =>
-        `Owner PID ${owner.pid} (${owner.tool}) has been idle at 0% CPU for ${formatDuration(owner.idleSeconds ?? 0)} (> ${idleWarningMs / 60_000}m). Inspect it; it may be waiting on input or deadlocked. ttr resources never kills owners automatically.`
-    );
+  const staleWarnings = (state.staleSlots ?? []).map((entry) =>
+    entry.kind === 'dead-owner'
+      ? `Dead owner in slot ${basename(entry.slot)} (PID ${entry.pid}${entry.childPid ? `/${entry.childPid}` : ''}, ${entry.tool ?? 'unknown'}): slot is counted as occupied until reclaimed. Run \`ttr resources reclaim --apply\` to inspect and clear dead slots.`
+      : `Uninitialized slot ${basename(entry.slot)} exceeded initialization grace and is counted as occupied until reclaimed. Run \`ttr resources reclaim --apply\` or admit a new job.`
+  );
+  const warnings = [
+    ...ownerDetails
+      .filter((owner) => (owner.idleSeconds ?? 0) * 1000 > idleWarningMs)
+      .map(
+        (owner) =>
+          `Owner PID ${owner.pid} (${owner.tool}) has been idle at 0% CPU for ${formatDuration(owner.idleSeconds ?? 0)} (> ${idleWarningMs / 60_000}m). Inspect it; it may be waiting on input or deadlocked. ttr resources never kills owners automatically.`
+      ),
+    ...staleWarnings,
+    ...(state.admissionIssue ? [state.admissionIssue.message] : []),
+  ];
   const waitingDetails = state.waiting.map((ticket) => {
     const priority = ticketPriority(ticket);
     const effectivePriority =
@@ -106,6 +119,7 @@ export function renderResourceStatus(result: {
   maxLanes: number;
   effectiveLanes: number;
   occupied: number;
+  staleSlots?: StaleSlot[];
   burst: { eligible: boolean; reason: string };
   ownerDetails: Awaited<
     ReturnType<typeof resourceStatusDetails>
@@ -142,8 +156,17 @@ export function renderResourceStatus(result: {
       );
   } else
     lines.push(
-      `Running: ${result.occupied ? 'initializing or awaiting stale-owner inspection' : 'none'}`
+      `Running: ${result.staleSlots?.length ? `none (${result.staleSlots.length} stale slot(s) occupied; run \`ttr resources reclaim --apply\`)` : result.occupied ? 'initializing or awaiting stale-owner inspection' : 'none'}`
     );
+  if (result.staleSlots?.length) {
+    lines.push(`Stale slots (${result.staleSlots.length}):`);
+    for (const entry of result.staleSlots)
+      lines.push(
+        entry.kind === 'dead-owner'
+          ? `  slot ${basename(entry.slot)} (dead owner PID ${entry.pid}${entry.childPid ? `/${entry.childPid}` : ''}): ${entry.command ?? entry.tool ?? 'unknown'} (${entry.cwd ?? 'unknown'})`
+          : `  slot ${basename(entry.slot)} (stale initializing directory)`
+      );
+  }
   lines.push(`Waiting: ${result.waitingDetails.length}`);
   for (const ticket of result.waitingDetails) {
     const priority =

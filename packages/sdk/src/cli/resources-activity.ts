@@ -132,6 +132,7 @@ export function startActivitySampler(
   let stopped = false;
   const sample = () => {
     pending = pending.then(async () => {
+      if (stopped) return;
       const table = await processCpuTable();
       if (!table || stopped) return;
       previous = nextActivity(

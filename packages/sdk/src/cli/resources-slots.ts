@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { constants, readFileSync } from 'node:fs';
+import { constants } from 'node:fs';
 import {
   link,
   lstat,
@@ -16,26 +16,42 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import {
   acquireReclaimFence,
+  budgetFence,
+  inspectAdmissionState,
+  publishBudgetFence,
   retireAdmission,
+  retireSlot,
+  type StaleSlot,
+  slotReleaseAdmissionTimeoutMs,
+  unidentifiedFenceWarnMs,
 } from './resources-admission-fence';
-import { assertBudgetLaunchers } from './resources-compatibility';
 import {
   type ResourceConfig,
   readResourceConfig,
   resourceMaxLanes,
 } from './resources-config';
+
+export { budgetFence } from './resources-admission-fence';
 import type { ResourcePriority } from './resources-priority';
 import {
   errno,
+  type ProcessLineage,
   processAlive,
+  processGroupAlive,
+  processIsZombie,
+  processLineage,
   processTargetAlive,
-  trustedPs,
 } from './resources-process';
 
 export {
   errno,
+  isAncestor,
+  type ProcessLineage,
   processAlive,
+  processGroupAlive,
+  processLineage,
   processTargetAlive,
+  procLineage,
   trustedPs,
 } from './resources-process';
 
@@ -74,28 +90,17 @@ export type OwnerState =
   | { kind: 'owner'; owner: ResourceOwner };
 export const initializationGrace = 30_000;
 
-export function processGroupAlive(pid: number) {
-  try {
-    process.kill(-pid, 0);
-  } catch (error) {
-    return !errno(error, 'ESRCH');
-  }
-  try {
-    return trustedPs(['-axo', 'pgid=,stat='], 3000)
-      .split('\n')
-      .some((row) => {
-        const [group, state] = row.trim().split(/\s+/);
-        return Number(group) === pid && state && !state.startsWith('Z');
-      });
-  } catch {
-    return true;
-  }
-}
 export function ownerAlive(owner: ResourceOwner) {
   return (
     processAlive(owner.pid) ||
     processAlive(owner.childPid) ||
     (owner.childPid !== undefined && processGroupAlive(owner.childPid))
+  );
+}
+function admissionOwnerAlive(owner: ResourceOwner, checkZombie: boolean) {
+  return (
+    ownerAlive(owner) &&
+    !(checkZombie && owner.childPid === undefined && processIsZombie(owner.pid))
   );
 }
 export async function ownerState(path: string): Promise<OwnerState> {
@@ -117,75 +122,6 @@ export async function readOwner(path: string) {
   return state.kind === 'owner' ? state.owner : undefined;
 }
 export const admittedMarker = 'TTR_RESOURCES_ADMITTED';
-export interface ProcessLineage {
-  pids: Set<number>;
-  group?: number;
-}
-let lineage: ProcessLineage | undefined;
-// Ancestors only change when they exit, so a successful snapshot is reused.
-// Failed snapshots are not cached; callers retry on their next check.
-export function processLineage(refresh = false): ProcessLineage | undefined {
-  if (lineage && !refresh) return lineage;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const rows = trustedPs(['-axo', 'pid=,ppid=,pgid='], 5000)
-        .trim()
-        .split('\n');
-      const table = new Map<number, { parent: number; group: number }>();
-      for (const row of rows) {
-        const [child, parent, group] = row.trim().split(/\s+/).map(Number);
-        if (child && parent) table.set(child, { parent, group: group || 0 });
-      }
-      const pids = new Set<number>();
-      let parent = process.ppid;
-      while (parent > 1 && !pids.has(parent)) {
-        pids.add(parent);
-        parent = table.get(parent)?.parent || 1;
-      }
-      lineage = { pids, group: table.get(process.pid)?.group || undefined };
-      return lineage;
-    } catch {
-      /* Retry once; missing evidence never permits nesting by itself. */
-    }
-  }
-  // Linux without a trusted ps: the kernel's /proc is not PATH-controlled.
-  const fallback = procLineage();
-  if (fallback) lineage = fallback;
-  return fallback;
-}
-// Parent and process group from /proc/<pid>/stat. The command name (field 2)
-// may contain spaces and parentheses, so fields are read after its last ')'.
-function procStat(pid: number | 'self') {
-  const text = readFileSync(`/proc/${pid}/stat`, 'utf8');
-  const fields = text.slice(text.lastIndexOf(')') + 2).split(' ');
-  const parent = Number(fields[1]);
-  const group = Number(fields[2]);
-  if (!Number.isInteger(parent) || !Number.isInteger(group))
-    throw new Error('unreadable /proc stat');
-  return { parent, group };
-}
-export function procLineage(): ProcessLineage | undefined {
-  if (process.platform !== 'linux') return undefined;
-  try {
-    const pids = new Set<number>();
-    let parent = process.ppid;
-    while (parent > 1 && !pids.has(parent)) {
-      pids.add(parent);
-      try {
-        parent = procStat(parent).parent || 1;
-      } catch {
-        // The ancestor exited between reads; the chain above it is gone.
-        break;
-      }
-    }
-    return { pids, group: procStat('self').group || undefined };
-  } catch {
-    return undefined;
-  }
-}
-export function isAncestor(pid: number) {
-  return processLineage()?.pids.has(pid) ?? false;
-}
 // The owned launcher is a detached session and group leader, so a process in
 // its group descends from the admitted job even after an intermediate parent
 // exits and the process is reparented.
@@ -225,7 +161,7 @@ async function resourceDirectory(path: string) {
   }
 }
 
-async function reclaimMutex(path: string) {
+async function reclaimMutex(path: string, checkZombie = false) {
   const directory = await open(
     path,
     constants.O_RDONLY | constants.O_DIRECTORY
@@ -235,7 +171,11 @@ async function reclaimMutex(path: string) {
     const before = await ownerState(join(path, 'owner.json'));
     if (before.kind === 'invalid')
       throw new Error('Malformed admission mutex; admission is closed.');
-    if (before.kind === 'owner' && ownerAlive(before.owner)) return;
+    if (
+      before.kind === 'owner' &&
+      admissionOwnerAlive(before.owner, checkZombie)
+    )
+      return;
     if (before.kind === 'owner' && before.owner.tool === 'rollout') {
       const mutated = await lstat(join(path, 'mutation.json'))
         .then(() => true)
@@ -264,7 +204,7 @@ async function reclaimMutex(path: string) {
         identity.dev !== currentIdentity.dev ||
         current.kind !== before.kind ||
         (current.kind === 'owner' &&
-          (ownerAlive(current.owner) ||
+          (admissionOwnerAlive(current.owner, checkZombie) ||
             before.kind !== 'owner' ||
             current.owner.token !== before.owner.token))
       )
@@ -276,69 +216,6 @@ async function reclaimMutex(path: string) {
     }
   } finally {
     await directory.close();
-  }
-}
-// Legacy schedulers reject unknown slot names, even after all owners drain.
-// Keep this marker across config changes; downgrades require an idle migration.
-export const budgetFence = 'budget-v3';
-async function validBudgetFence(path: string) {
-  let file: Awaited<ReturnType<typeof open>> | undefined;
-  try {
-    file = await open(
-      path,
-      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
-    );
-    const stat = await file.stat();
-    if (
-      !stat.isFile() ||
-      stat.size !== 2 ||
-      (await file.readFile('utf8')) !== '3\n'
-    )
-      throw new Error(
-        'Malformed budget compatibility fence; admission is closed.'
-      );
-    return true;
-  } catch (error) {
-    if (errno(error, 'ENOENT')) return false;
-    throw error;
-  } finally {
-    await file?.close();
-  }
-}
-async function publishBudgetFence(home: string) {
-  // The admission lock is held: no live publisher can own one of these stages.
-  for (const name of await readdir(home)) {
-    if (/^budget-fence\..+\.tmp$/u.test(name))
-      await rm(join(home, name), { force: true });
-  }
-  const slots = join(home, 'slots');
-  const target = join(slots, budgetFence);
-  if (await validBudgetFence(target)) return;
-  await assertBudgetLaunchers(home);
-  await mkdir(slots, { recursive: true, mode: 0o700 });
-  const staged = join(home, `budget-fence.${randomUUID()}.tmp`);
-  try {
-    const file = await open(staged, 'wx', 0o600);
-    try {
-      await file.writeFile('3\n');
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    try {
-      await link(staged, target);
-      process.stderr.write(
-        '[ttr resources] Published budget protocol 3. ttr 0.28.0 and old shims are now incompatible ("Unknown resource slot"). Upgrade every global CLI and refresh shims with setup using the existing roots. Idle rollback requires stopping all new clients and removing slots/budget-v3 per the runbook.\n'
-      );
-    } catch (error) {
-      if (!errno(error, 'EEXIST')) throw error;
-      if (!(await validBudgetFence(target)))
-        throw new Error(
-          'Budget compatibility fence disappeared; admission is closed.'
-        );
-    }
-  } finally {
-    await rm(staged, { force: true });
   }
 }
 
@@ -357,6 +234,8 @@ export async function withAdmission<T>(
     flag: 'wx',
   });
   let release: (() => Promise<void>) | undefined;
+  let nextDiagnosticAt = Date.now() + unidentifiedFenceWarnMs;
+  let warnedUnidentified = false;
   try {
     while (!release) {
       if (cancelled()) return undefined;
@@ -364,9 +243,19 @@ export async function withAdmission<T>(
         await mkdir(path, { mode: 0o700 });
       } catch (error) {
         if (!errno(error, 'EEXIST')) throw error;
-        await reclaimMutex(path).catch((error) => {
+        const probeDue = Date.now() >= nextDiagnosticAt;
+        if (probeDue)
+          nextDiagnosticAt = Date.now() + slotReleaseAdmissionTimeoutMs;
+        await reclaimMutex(path, probeDue).catch((error) => {
           if (!errno(error, 'ENOENT')) throw error;
         });
+        if (probeDue && !warnedUnidentified) {
+          const issue = await inspectAdmissionState(home, initializationGrace);
+          if (issue?.kind === 'unidentified-reclaim-fence') {
+            warnedUnidentified = true;
+            process.stderr.write(`[ttr resources] ${issue.message}\n`);
+          }
+        }
         await sleep(25);
         continue;
       }
@@ -570,7 +459,7 @@ export async function reclaimResourceSlots(home: string, apply: boolean) {
   );
 }
 
-export async function occupancy(
+async function observeOccupancy(
   home: string,
   reclaim = false,
   configured?: ResourceConfig
@@ -579,6 +468,7 @@ export async function occupancy(
   const owners: ResourceOwner[] = [];
   const ownerSlots: string[] = [];
   const occupied: string[] = [];
+  const staleSlots: StaleSlot[] = [];
   let legacy = false;
   let initializing = false;
   for (const path of [join(home, 'lock'), ...paths]) {
@@ -612,12 +502,51 @@ export async function occupancy(
       await rm(path, { recursive: true });
     } else {
       occupied.push(path);
+      staleSlots.push(
+        state.kind === 'owner'
+          ? {
+              slot: path,
+              kind: 'dead-owner',
+              pid: state.owner.pid,
+              childPid: state.owner.childPid ?? null,
+              tool: state.owner.tool,
+              command: state.owner.command ?? state.owner.tool,
+              cwd: state.owner.cwd,
+            }
+          : {
+              slot: path,
+              kind: 'stale-initializing',
+              pid: null,
+              childPid: null,
+              tool: null,
+              command: null,
+              cwd: null,
+            }
+      );
     }
     if (path === join(home, 'lock') && occupied.includes(path)) legacy = true;
   }
   if (legacy && occupied.some((path) => path !== join(home, 'lock')))
     throw new Error('Mixed legacy and slot owners; admission is closed.');
-  return { owners, ownerSlots, occupied, legacy, initializing };
+  return { owners, ownerSlots, occupied, legacy, initializing, staleSlots };
+}
+export async function occupancy(
+  home: string,
+  reclaim = false,
+  configured?: ResourceConfig
+) {
+  const { staleSlots: _staleSlots, ...state } = await observeOccupancy(
+    home,
+    reclaim,
+    configured
+  );
+  return state;
+}
+export async function occupancyWithStale(
+  home: string,
+  configured?: ResourceConfig
+) {
+  return observeOccupancy(home, false, configured);
 }
 export async function tickets(home: string, prune = false) {
   const queue = join(home, 'queue');
@@ -674,9 +603,45 @@ export async function nestedOwner(
   }
   return undefined;
 }
-export async function releaseSlot(home: string, path: string, token: string) {
-  await withAdmission(home, async () => {
-    if ((await readOwner(join(path, 'owner.json')))?.token === token)
-      await rm(path, { recursive: true });
-  });
+export async function releaseSlot(
+  home: string,
+  path: string,
+  token: string,
+  admissionTimeoutMs = slotReleaseAdmissionTimeoutMs
+) {
+  const deadline = Date.now() + admissionTimeoutMs;
+  let completed = false;
+  try {
+    completed =
+      (await withAdmission(
+        home,
+        async () => {
+          if ((await readOwner(join(path, 'owner.json')))?.token === token)
+            await retireSlot(home, path);
+          return true;
+        },
+        () => Date.now() >= deadline,
+        'setup'
+      )) === true;
+  } catch {
+    completed = false;
+  }
+  if (completed) return;
+  // A live owner's slot cannot be reclaimed or reallocated by another process
+  // while process.pid is alive, so atomic rename out of slots/ is safe if
+  // admission is wedged or closed. Never bypass for a foreign PID or token.
+  const owner = await readOwner(join(path, 'owner.json'));
+  if (owner?.token === token && owner.pid === process.pid) {
+    try {
+      await retireSlot(home, path);
+      process.stderr.write(
+        '[ttr resources] admission mutex unavailable during slot release; retired owned slot directly.\n'
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      process.stderr.write(
+        `[ttr resources] admission mutex unavailable and direct slot release failed (${detail}); slot may require \`ttr resources reclaim --apply\`.\n`
+      );
+    }
+  }
 }

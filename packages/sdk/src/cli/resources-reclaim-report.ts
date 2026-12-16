@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { inspectAdmissionState } from './resources-admission-fence';
 import {
   numberedSlotPaths,
   ownerAndGroupGone,
@@ -88,5 +89,7 @@ export async function reclaimReport(
       `Warning: could not inspect remaining resource slots: ${detail}\n`
     );
   }
+  const admissionIssue = await inspectAdmissionState(home);
+  if (admissionIssue) lines.push(`Warning: ${admissionIssue.message}\n`);
   return lines.join('');
 }

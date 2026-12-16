@@ -2129,17 +2129,31 @@ below the floor. It passes no disk override to the install or its children.
 ### Recover dead resource slots
 
 The admission mutex records the reclaim holder's PID, process start identity and
-lock time. A waiter can take over when the PID is gone or now belongs to a
-different process. If the start identity is unavailable, the PID must be gone
-before takeover. A live holder keeps the lock regardless of age. Legacy empty
-or unreadable reclaim markers require operator investigation after all broker
-and rollout processes have drained. An interrupted SDK rollout with a mutation
+lock time, staged and fsynced before atomic hard-link publication. A waiter can
+take over when the PID is gone, is a zombie (`Z` state), or now belongs to a
+different process. If the start identity is unavailable, the PID must be gone or
+a zombie before takeover. A live holder keeps the lock regardless of age. Legacy
+empty or unreadable reclaim markers remain fail-closed and require operator
+investigation after all broker and rollout processes have drained; `status`,
+`reclaim`, and waiting `withAdmission` callers emit diagnostics when an
+unidentified fence blocks admission. An interrupted SDK rollout with a mutation
 marker still requires its backed-up rollback script.
-`scripts/sdk-rollout-admission-race.test.js` covers crashes during reclaim,
-PID reuse, competing waiters and a slow live holder.
+`scripts/sdk-rollout-admission-race.test.js` and
+`packages/sdk/src/cli/resources-wedge-recovery.test.ts` cover crashes during
+reclaim, zombie creators, PID reuse, competing waiters, a slow live holder, and
+bounded self-owned slot retirement when admission is wedged after a child exits.
 
 A broker that exits unexpectedly can leave an occupied numbered lane with no
-live owner. Inspect and recover it with the owning installed CLI.
+live owner. `ttr resources status [--json]` stays strictly read-only and keeps
+dead slots counted in `occupied` until reclaimed, while flagging them under
+`staleSlots`, `Stale slots (N):`, and `warnings` (without exposing owner
+tokens). When a running job finishes and its child process group drains, slot
+release waits up to 5 seconds for the admission mutex and, if admission is
+wedged or closed, verifies `owner.token` and `owner.pid === process.pid` before
+atomically renaming its own slot directory out of `slots/` so the post-exit
+cleanup releases its lane and preserves the child's exit code (logging a
+warning instead of overwriting the exit code if direct retirement also fails).
+Inspect and recover dead slots with the owning installed CLI.
 
 ```sh
 ttr resources status
