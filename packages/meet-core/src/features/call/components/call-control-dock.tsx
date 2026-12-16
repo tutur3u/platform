@@ -32,7 +32,6 @@ import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlButton } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
 import { JoinQrDialog } from './join-qr-dialog';
-import { MeetingTierBadgeContainer } from './meeting-tier-badge';
 import { useRoomNavigationControls } from './room-navigation-controls';
 
 type Device = 'microphone' | 'camera' | 'screen';
@@ -198,11 +197,7 @@ export function CallControlDock({
           settingsLinked ? () => settingsDialog.setOpen(true) : undefined
         }
         leading={
-          <CallTimers
-            align="start"
-            badge={<MeetingTierBadgeContainer meetingId={meetingId} />}
-            state={state}
-          />
+          <CallTimers align="start" meetingId={meetingId} state={state} />
         }
         peopleAtStart={callUx}
         liveActivity={activities.liveControl}

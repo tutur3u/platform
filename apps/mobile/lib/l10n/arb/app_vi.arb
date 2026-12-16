@@ -4078,7 +4078,92 @@
   "meetSubtitle": "Lên lịch họp và truy cập bản ghi nhanh chóng.",
   "meetSwitchCamera": "Đổi máy ảnh",
   "meetSwitchDevice": "Chuyển sang thiết bị này",
+  "meetTimeAnnounceCritical": "Cuộc họp còn 1 phút.",
+  "meetTimeAnnounceRevealed": "Đã hiện đồng hồ cuộc họp. Còn dưới 1 giờ.",
+  "meetTimeAnnounceWarning": "Cuộc họp còn 5 phút.",
+  "meetTimeDeadline": "Cuộc họp kết thúc lúc {time}.",
+  "@meetTimeDeadline": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimeExpired": "Đã hết thời lượng cuộc họp",
+  "meetTimeInfoAction": "Thời gian và gói cuộc họp",
+  "meetTimeLimitDays": "{days} ngày",
+  "@meetTimeLimitDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitHours": "{hours} giờ",
+  "@meetTimeLimitHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitLabel": "Giới hạn cuộc họp",
+  "meetTimeLimitMinutes": "{minutes} phút",
+  "@meetTimeLimitMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitUnlimited": "Không giới hạn",
+  "meetTimePlanLabel": "Gói {tier}",
+  "@meetTimePlanLabel": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimePlanSource": "Không gian làm việc: {workspace}",
+  "@meetTimePlanSource": {
+    "placeholders": {
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimePlanUpgradeHint": "Nâng cấp gói để họp lâu hơn và dùng tính năng AI.",
   "meetTimeRemaining": "Thời gian họp còn lại",
+  "meetTimeRemainingHours": "Còn {hours} giờ {minutes} phút",
+  "@meetTimeRemainingHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeRemainingLabel": "Thời gian còn lại",
+  "meetTimeRemainingMinutes": "Còn {minutes} phút",
+  "@meetTimeRemainingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeRemainingSeconds": "Còn {seconds} giây",
+  "@meetTimeRemainingSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeUnlimited": "Không giới hạn thời gian",
   "meetTitle": "Meet",
   "meetUnmute": "Bật micrô",
   "meetUntitledMeeting": "Cuộc họp chưa đặt tên",

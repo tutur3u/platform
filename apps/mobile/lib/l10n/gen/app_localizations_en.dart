@@ -8361,7 +8361,94 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetSwitchDevice => 'Switch to this device';
 
   @override
+  String get meetTimeAnnounceCritical => '1 minute remaining in this meeting.';
+
+  @override
+  String get meetTimeAnnounceRevealed => 'Meeting timer shown. Less than 1 hour remaining.';
+
+  @override
+  String get meetTimeAnnounceWarning => '5 minutes remaining in this meeting.';
+
+  @override
+  String meetTimeDeadline(String time) {
+    return 'This meeting ends at $time.';
+  }
+
+  @override
+  String get meetTimeExpired => 'Meeting time limit reached';
+
+  @override
+  String get meetTimeInfoAction => 'Meeting time and plan';
+
+  @override
+  String meetTimeLimitDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '$days day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String meetTimeLimitHours(int hours) {
+    String _temp0 = intl.Intl.pluralLogic(
+      hours,
+      locale: localeName,
+      other: '$hours hours',
+      one: '$hours hour',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get meetTimeLimitLabel => 'Meeting limit';
+
+  @override
+  String meetTimeLimitMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get meetTimeLimitUnlimited => 'Unlimited';
+
+  @override
+  String meetTimePlanLabel(String tier) {
+    return '$tier plan';
+  }
+
+  @override
+  String meetTimePlanSource(String workspace) {
+    return 'Provided by workspace: $workspace';
+  }
+
+  @override
+  String get meetTimePlanUpgradeHint => 'Upgrade your plan for longer meetings and AI features.';
+
+  @override
   String get meetTimeRemaining => 'Meeting time remaining';
+
+  @override
+  String meetTimeRemainingHours(int hours, int minutes) {
+    return '${hours}h ${minutes}m left';
+  }
+
+  @override
+  String get meetTimeRemainingLabel => 'Time remaining';
+
+  @override
+  String meetTimeRemainingMinutes(int minutes) {
+    return '$minutes min left';
+  }
+
+  @override
+  String meetTimeRemainingSeconds(int seconds) {
+    return '${seconds}s left';
+  }
+
+  @override
+  String get meetTimeUnlimited => 'No time limit';
 
   @override
   String get meetTitle => 'Meet';

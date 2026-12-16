@@ -4443,7 +4443,92 @@
   "meetSubtitle": "Schedule meetings and keep recordings in reach.",
   "meetSwitchCamera": "Switch camera",
   "meetSwitchDevice": "Switch to this device",
+  "meetTimeAnnounceCritical": "1 minute remaining in this meeting.",
+  "meetTimeAnnounceRevealed": "Meeting timer shown. Less than 1 hour remaining.",
+  "meetTimeAnnounceWarning": "5 minutes remaining in this meeting.",
+  "meetTimeDeadline": "This meeting ends at {time}.",
+  "@meetTimeDeadline": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimeExpired": "Meeting time limit reached",
+  "meetTimeInfoAction": "Meeting time and plan",
+  "meetTimeLimitDays": "{days, plural, one{{days} day} other{{days} days}}",
+  "@meetTimeLimitDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitHours": "{hours, plural, one{{hours} hour} other{{hours} hours}}",
+  "@meetTimeLimitHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitLabel": "Meeting limit",
+  "meetTimeLimitMinutes": "{minutes} min",
+  "@meetTimeLimitMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeLimitUnlimited": "Unlimited",
+  "meetTimePlanLabel": "{tier} plan",
+  "@meetTimePlanLabel": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimePlanSource": "Provided by workspace: {workspace}",
+  "@meetTimePlanSource": {
+    "placeholders": {
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "meetTimePlanUpgradeHint": "Upgrade your plan for longer meetings and AI features.",
   "meetTimeRemaining": "Meeting time remaining",
+  "meetTimeRemainingHours": "{hours}h {minutes}m left",
+  "@meetTimeRemainingHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeRemainingLabel": "Time remaining",
+  "meetTimeRemainingMinutes": "{minutes} min left",
+  "@meetTimeRemainingMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeRemainingSeconds": "{seconds}s left",
+  "@meetTimeRemainingSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "meetTimeUnlimited": "No time limit",
   "meetTitle": "Meet",
   "meetUnmute": "Unmute microphone",
   "meetUntitledMeeting": "Untitled meeting",

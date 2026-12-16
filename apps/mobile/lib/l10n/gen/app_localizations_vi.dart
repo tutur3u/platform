@@ -8281,7 +8281,82 @@ class AppLocalizationsVi extends AppLocalizations {
   String get meetSwitchDevice => 'Chuyển sang thiết bị này';
 
   @override
+  String get meetTimeAnnounceCritical => 'Cuộc họp còn 1 phút.';
+
+  @override
+  String get meetTimeAnnounceRevealed => 'Đã hiện đồng hồ cuộc họp. Còn dưới 1 giờ.';
+
+  @override
+  String get meetTimeAnnounceWarning => 'Cuộc họp còn 5 phút.';
+
+  @override
+  String meetTimeDeadline(String time) {
+    return 'Cuộc họp kết thúc lúc $time.';
+  }
+
+  @override
+  String get meetTimeExpired => 'Đã hết thời lượng cuộc họp';
+
+  @override
+  String get meetTimeInfoAction => 'Thời gian và gói cuộc họp';
+
+  @override
+  String meetTimeLimitDays(int days) {
+    return '$days ngày';
+  }
+
+  @override
+  String meetTimeLimitHours(int hours) {
+    return '$hours giờ';
+  }
+
+  @override
+  String get meetTimeLimitLabel => 'Giới hạn cuộc họp';
+
+  @override
+  String meetTimeLimitMinutes(int minutes) {
+    return '$minutes phút';
+  }
+
+  @override
+  String get meetTimeLimitUnlimited => 'Không giới hạn';
+
+  @override
+  String meetTimePlanLabel(String tier) {
+    return 'Gói $tier';
+  }
+
+  @override
+  String meetTimePlanSource(String workspace) {
+    return 'Không gian làm việc: $workspace';
+  }
+
+  @override
+  String get meetTimePlanUpgradeHint => 'Nâng cấp gói để họp lâu hơn và dùng tính năng AI.';
+
+  @override
   String get meetTimeRemaining => 'Thời gian họp còn lại';
+
+  @override
+  String meetTimeRemainingHours(int hours, int minutes) {
+    return 'Còn $hours giờ $minutes phút';
+  }
+
+  @override
+  String get meetTimeRemainingLabel => 'Thời gian còn lại';
+
+  @override
+  String meetTimeRemainingMinutes(int minutes) {
+    return 'Còn $minutes phút';
+  }
+
+  @override
+  String meetTimeRemainingSeconds(int seconds) {
+    return 'Còn $seconds giây';
+  }
+
+  @override
+  String get meetTimeUnlimited => 'Không giới hạn thời gian';
 
   @override
   String get meetTitle => 'Meet';

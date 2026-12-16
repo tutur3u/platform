@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/responsive/breakpoints.dart';
 import 'package:mobile/core/router/routes.dart';
+import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/meet_repository.dart';
 import 'package:mobile/features/meet/data/meet_call_controller.dart';
 import 'package:mobile/features/meet/view/meet_ai_consent_gate.dart';
@@ -21,6 +23,7 @@ import 'package:mobile/features/meet/view/meet_room_notices.dart';
 import 'package:mobile/features/meet/view/meet_room_sheets.dart';
 import 'package:mobile/features/shell/cubit/shell_chrome_actions_cubit.dart';
 import 'package:mobile/features/shell/view/shell_chrome_actions.dart';
+import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:mobile/widgets/nova_loading_indicator.dart';
 
@@ -349,11 +352,26 @@ class _MeetNativeRoomPageState extends State<MeetNativeRoomPage>
     }
   }
 
+  Workspace? _resolveCurrentWorkspace(BuildContext context) {
+    try {
+      final state = BlocProvider.of<WorkspaceCubit>(context).state;
+      final current = state.currentWorkspace;
+      if (current != null && current.id == widget.workspaceId) return current;
+      for (final workspace in state.workspaces) {
+        if (workspace.id == widget.workspaceId) return workspace;
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _call,
     builder: (context, _) {
       final l10n = context.l10n;
+      final workspace = _resolveCurrentWorkspace(context);
       final joined = _call.admission == 'admitted';
       final localName =
           _call.participants[_call.selfUserId]?['displayName'] as String? ??
@@ -386,6 +404,8 @@ class _MeetNativeRoomPageState extends State<MeetNativeRoomPage>
                     joinRequested: _joinRequested,
                     onLeave: () => unawaited(_leave()),
                     fallbackTitle: widget.title,
+                    workspaceTier: workspace?.tier,
+                    workspaceName: workspace?.name,
                   ),
                   if (_call.waiting.isNotEmpty && _call.role == 'host')
                     ListTile(

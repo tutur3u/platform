@@ -57,6 +57,7 @@ class MeetCallController extends ChangeNotifier {
   String? title;
   String? error;
   DateTime? roomExpiresAt;
+  int? maxRoomDurationSeconds;
   final settings = <String, dynamic>{};
   final stage = <String, dynamic>{};
   final approved = <Map<String, dynamic>>[];
@@ -119,6 +120,13 @@ class MeetCallController extends ChangeNotifier {
     if (_disposed) return;
     requiresDeviceChoice = session['requiresDeviceChoice'] == true;
     otherDeviceCount = session['otherDeviceCount'] as int? ?? 0;
+    final sessionLimits = session['limits'];
+    if (sessionLimits is Map) {
+      final rawDuration = sessionLimits['maxRoomDurationSeconds'];
+      if (rawDuration is num && rawDuration > 0) {
+        maxRoomDurationSeconds = rawDuration.toInt();
+      }
+    }
     if (requiresDeviceChoice) {
       status = 'device-choice';
       notifyListeners();
@@ -207,6 +215,13 @@ class MeetCallController extends ChangeNotifier {
         roomExpiresAt = DateTime.tryParse(
           message['roomExpiresAt'] as String? ?? '',
         );
+        final readyLimits = message['limits'];
+        if (readyLimits is Map) {
+          final rawDuration = readyLimits['maxRoomDurationSeconds'];
+          if (rawDuration is num && rawDuration > 0) {
+            maxRoomDurationSeconds = rawDuration.toInt();
+          }
+        }
         stage
           ..clear()
           ..addAll(Map<String, dynamic>.from(message['stage'] as Map? ?? {}));

@@ -15745,11 +15745,125 @@ abstract class AppLocalizations {
   /// **'Switch to this device'**
   String get meetSwitchDevice;
 
+  /// No description provided for @meetTimeAnnounceCritical.
+  ///
+  /// In en, this message translates to:
+  /// **'1 minute remaining in this meeting.'**
+  String get meetTimeAnnounceCritical;
+
+  /// No description provided for @meetTimeAnnounceRevealed.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting timer shown. Less than 1 hour remaining.'**
+  String get meetTimeAnnounceRevealed;
+
+  /// No description provided for @meetTimeAnnounceWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'5 minutes remaining in this meeting.'**
+  String get meetTimeAnnounceWarning;
+
+  /// No description provided for @meetTimeDeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'This meeting ends at {time}.'**
+  String meetTimeDeadline(String time);
+
+  /// No description provided for @meetTimeExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting time limit reached'**
+  String get meetTimeExpired;
+
+  /// No description provided for @meetTimeInfoAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting time and plan'**
+  String get meetTimeInfoAction;
+
+  /// No description provided for @meetTimeLimitDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, one{{days} day} other{{days} days}}'**
+  String meetTimeLimitDays(int days);
+
+  /// No description provided for @meetTimeLimitHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours, plural, one{{hours} hour} other{{hours} hours}}'**
+  String meetTimeLimitHours(int hours);
+
+  /// No description provided for @meetTimeLimitLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Meeting limit'**
+  String get meetTimeLimitLabel;
+
+  /// No description provided for @meetTimeLimitMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String meetTimeLimitMinutes(int minutes);
+
+  /// No description provided for @meetTimeLimitUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get meetTimeLimitUnlimited;
+
+  /// No description provided for @meetTimePlanLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{tier} plan'**
+  String meetTimePlanLabel(String tier);
+
+  /// No description provided for @meetTimePlanSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Provided by workspace: {workspace}'**
+  String meetTimePlanSource(String workspace);
+
+  /// No description provided for @meetTimePlanUpgradeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade your plan for longer meetings and AI features.'**
+  String get meetTimePlanUpgradeHint;
+
   /// No description provided for @meetTimeRemaining.
   ///
   /// In en, this message translates to:
   /// **'Meeting time remaining'**
   String get meetTimeRemaining;
+
+  /// No description provided for @meetTimeRemainingHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{hours}h {minutes}m left'**
+  String meetTimeRemainingHours(int hours, int minutes);
+
+  /// No description provided for @meetTimeRemainingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time remaining'**
+  String get meetTimeRemainingLabel;
+
+  /// No description provided for @meetTimeRemainingMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min left'**
+  String meetTimeRemainingMinutes(int minutes);
+
+  /// No description provided for @meetTimeRemainingSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s left'**
+  String meetTimeRemainingSeconds(int seconds);
+
+  /// No description provided for @meetTimeUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'No time limit'**
+  String get meetTimeUnlimited;
 
   /// No description provided for @meetTitle.
   ///

@@ -3718,19 +3718,34 @@ Regression coverage exercises the [transcription and notes entry points](https:/
 [workspace authority](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts),
 and [Private Live grants](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/cloudflare/live/workspace-gate.test.ts).
 
-### Transcript and notes availability
+### Meeting duration timer and plan disclosure
 
-Decision (29 November 2026): from `lg` up, the control bar's clocks end with
-the meeting workspace's plan badge (Free, Plus, Pro or Enterprise, in the
-shared workspace tier colors). Hover or keyboard focus opens a tooltip with
-the plan and whether live transcription, Mira and live assessments are
-included. The badge reads `GET /api/meet-call/[meetingId]/workspace-tier`,
-the same resolution the transcription entitlement uses, so the badge and the
-entitlement cannot disagree. Phones keep the clocks in the header without the
-badge. A loading, unknown or refused read leaves its fixed-width slot empty, so
-nothing beside it moves. Included features describe the plan only; account,
-consent and room gates still apply. Coverage:
-`packages/meet-core/src/features/call/components/meeting-tier-badge.test.tsx`.
+Decision (16 December 2026): across Tuturuuu Meet on Web and Flutter (phone and
+desktop), the in-meeting duration countdown stays hidden while 60 minutes or
+more remain (`ROOM_COUNTDOWN_REVEAL_THRESHOLD_SECONDS = 3600` on web;
+`meetRoomTimerRevealThreshold = Duration(hours: 1)` on Flutter) and is never
+shown for unlimited meetings. When remaining time drops below 60 minutes
+(`59:59` down to `00:00`), the compact Sorbet timer pill appears smoothly
+(respecting reduced motion) through normal, 5-minute warning, and 1-minute
+critical states, with polite announcements on reveal, 5-minute warning, and
+1-minute warning.
+
+The workspace plan/tier badge (`FREE`, `PLUS`, `PRO`, `ENTERPRISE`) is removed
+from meeting chrome and rendered only inside the timer control's tooltip and
+popover (hover or focus on web; tap on Flutter), alongside time remaining, the
+server-provided meeting limit, and an upgrade hint for Free workspaces (web
+also lists server-resolved AI features inside the popover). While the timer is
+hidden (>= 1 hour left or unlimited with known plan), a quiet circular clock
+affordance stays in the same slot so the tier and limit remain discoverable.
+Time limits and plan entitlements remain enforced exclusively server-side.
+Coverage:
+`packages/meet-core/src/features/call/lib/room-countdown-policy.test.ts`,
+`packages/meet-core/src/features/call/components/room-countdown.test.tsx`,
+`packages/meet-core/src/features/call/components/call-clock.test.tsx`,
+`packages/meet-core/src/features/call/components/meeting-tier-badge.test.tsx`,
+and `apps/mobile/test/features/meet/view/meet_room_timer_control_test.dart`.
+
+### Transcript and notes availability
 
 The host's browser mixes every participant's audio in room capture.
 `readMeetTranscriptionAvailability` supplies the workspace decision to the

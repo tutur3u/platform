@@ -6128,7 +6128,8 @@
         "not_included": "Không có",
         "source_workspace": "Từ không gian làm việc: {workspace}",
         "tier": "Gói {tier}",
-        "transcription": "Chép lời trực tiếp"
+        "transcription": "Chép lời trực tiếp",
+        "upgrade_hint": "Nâng cấp gói để họp lâu hơn và dùng tính năng AI."
       },
       "activity_instances": {
         "action_failed": "Không thể cập nhật phiên bản hoạt động. Vui lòng thử lại.",
@@ -6493,7 +6494,21 @@
           "saving": "Đang lưu…",
           "view_only": "Chỉ xem"
         }
-      }
+      },
+      "room_time_announce_critical": "Cuộc họp còn 1 phút.",
+      "room_time_announce_revealed": "Đã hiện đồng hồ cuộc họp. Còn dưới 1 giờ.",
+      "room_time_announce_warning": "Cuộc họp còn 5 phút.",
+      "room_time_info_action": "Thời gian và gói cuộc họp",
+      "room_time_limit_days": "{days} ngày",
+      "room_time_limit_hours": "{hours} giờ",
+      "room_time_limit_label": "Giới hạn cuộc họp",
+      "room_time_limit_minutes": "{minutes} phút",
+      "room_time_limit_unlimited": "Không giới hạn",
+      "room_time_remaining_label": "Thời gian còn lại",
+      "room_time_unlimited": "Không giới hạn thời gian",
+      "room_time_left_hours": "Còn {hours} giờ {minutes} phút",
+      "room_time_left_minutes": "Còn {minutes} phút",
+      "room_time_left_seconds": "Còn {seconds} giây"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

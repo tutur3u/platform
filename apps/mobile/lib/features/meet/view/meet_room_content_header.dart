@@ -5,7 +5,7 @@ import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/features/meet/data/meet_call_controller.dart';
 import 'package:mobile/features/meet/view/meet_room_exit_actions.dart';
 import 'package:mobile/features/meet/view/meet_room_sheets.dart';
-import 'package:mobile/features/meet/view/meet_time_format.dart';
+import 'package:mobile/features/meet/view/meet_room_timer_control.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 class MeetRoomContentHeader extends StatelessWidget {
@@ -14,6 +14,9 @@ class MeetRoomContentHeader extends StatelessWidget {
     required this.joinRequested,
     required this.onLeave,
     this.fallbackTitle,
+    this.workspaceTier,
+    this.workspaceName,
+    this.now,
     super.key,
   });
 
@@ -21,6 +24,9 @@ class MeetRoomContentHeader extends StatelessWidget {
   final bool joinRequested;
   final VoidCallback onLeave;
   final String? fallbackTitle;
+  final String? workspaceTier;
+  final String? workspaceName;
+  final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +41,6 @@ class MeetRoomContentHeader extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context, double gutter) {
     final l10n = context.l10n;
-    final remaining = formatMeetRemainingTime(call.roomExpiresAt);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         gutter,
@@ -52,14 +57,15 @@ class MeetRoomContentHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (remaining != null)
-            Semantics(
-              label: l10n.meetTimeRemaining,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(remaining),
-              ),
-            ),
+          const SizedBox(width: AppSpacing.xs),
+          MeetRoomTimerControl(
+            expiresAt: call.roomExpiresAt,
+            maxRoomDurationSeconds: call.maxRoomDurationSeconds,
+            workspaceTier: workspaceTier,
+            workspaceName: workspaceName,
+            now: now,
+          ),
+          const SizedBox(width: AppSpacing.xs),
           IconButton(
             tooltip: l10n.meetParticipantsAndInvite,
             onPressed: () =>

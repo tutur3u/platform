@@ -1,17 +1,23 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { MeetingWorkspaceTier } from '@tuturuuu/internal-api';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { NextIntlClientProvider } from 'next-intl';
-import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
-import { INITIAL_CALL_STATE, type CallState } from '../lib/call-state';
+import { type CallState, INITIAL_CALL_STATE } from '../lib/call-state';
 import { CallClock, CallTimers } from './call-clock';
-import { MeetingTierBadge } from './meeting-tier-badge';
 
 vi.mock('@tuturuuu/internal-api/meet-call', () => ({
   getMeetAttendance: vi.fn(async () => ({ rows: [] })),
+}));
+vi.mock('@tuturuuu/internal-api', () => ({
+  getMeetingWorkspaceTier: vi.fn(async () => ({
+    tier: 'PRO',
+    workspaceName: 'Acme',
+    features: { liveTranscription: true, mira: true, liveAssessments: true },
+  })),
 }));
 vi.mock('./meeting-local-time', () => ({
   useMeetingTimeZone: () => 'Asia/Ho_Chi_Minh',
@@ -21,6 +27,12 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
+
+const PRO_PLAN: MeetingWorkspaceTier = {
+  tier: 'PRO',
+  workspaceName: 'Acme',
+  features: { liveTranscription: true, mira: true, liveAssessments: true },
+};
 
 function renderClock(state: CallState) {
   const client = new QueryClient({
@@ -152,8 +164,6 @@ it('hides the header timers from lg up, where the call bar shows them', () => {
   vi.setSystemTime(new Date(NOW));
   renderClock(running('participant'));
   const chip = screen.getByTitle('Timer · 05:00 left');
-  // The header placement is display:none from lg up; the polite status
-  // lives inside it, so only the bar's copy is exposed there.
   const placement = chip.closest('.lg\\:hidden');
   expect(placement).not.toBeNull();
   expect(placement?.querySelector('[role=status]')).not.toBeNull();
@@ -165,22 +175,19 @@ it('hides the header timers from lg up, where the call bar shows them', () => {
   ).toBeNull();
 });
 
-it('groups the room countdown, class timer, and tier badge inside one h-11 dock pill', () => {
+it('keeps the tier badge out of the dock chrome and surfaces it only inside the timer popover', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
   const state: CallState = {
     ...running('host'),
     roomExpiresAt: '2026-09-15T10:42:00.000Z',
+    maxRoomDurationSeconds: 86_400,
   };
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <TooltipProvider>
-          <CallTimers
-            align="start"
-            badge={<MeetingTierBadge tier="PRO" workspaceName="Acme" />}
-            state={state}
-          />
+          <CallTimers align="start" plan={PRO_PLAN} state={state} />
         </TooltipProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -198,41 +205,43 @@ it('groups the room countdown, class timer, and tier badge inside one h-11 dock 
   expect(
     container.querySelector('[data-slot="class-timer-chip"]')
   ).not.toBeNull();
+  // Standalone tier badge is removed from the meeting chrome.
   expect(
-    container.querySelector('[data-slot="timers-tier-divider"]')
-  ).not.toBeNull();
-  expect(
-    container.querySelector('[data-slot="meeting-tier-badge"]')?.textContent
-  ).toBe('PRO');
+    container.querySelector('[data-slot="meeting-tier-badge"]')
+  ).toBeNull();
+
+  // Opening the timer popover shows the tier badge and limit.
+  const trigger = screen.getByRole('button', { name: 'Meeting ends in' });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.textContent).toContain('PRO plan');
+  expect(dialog.textContent).toContain('1 day');
 });
 
-it('omits the class-timer divider when only room countdown and tier badge render', () => {
+it('hides the room countdown at >= 1h while keeping the subtle clock affordance', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(NOW));
   const state: CallState = {
     ...INITIAL_CALL_STATE,
-    roomExpiresAt: '2026-09-15T10:30:00.000Z',
+    roomExpiresAt: '2026-09-15T11:30:00.000Z',
+    maxRoomDurationSeconds: 7200,
   };
   const { container } = render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <TooltipProvider>
-          <CallTimers
-            align="start"
-            badge={<MeetingTierBadge tier="PLUS" />}
-            state={state}
-          />
+          <CallTimers align="start" plan={PRO_PLAN} state={state} />
         </TooltipProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
+  const trigger = container.querySelector('[data-slot="room-countdown"]');
+  expect(trigger?.getAttribute('data-timer-visible')).toBe('false');
+  expect(trigger?.textContent).toBe('');
   expect(container.querySelector('[data-slot="timers-divider"]')).toBeNull();
   expect(
-    container.querySelector('[data-slot="timers-tier-divider"]')
-  ).not.toBeNull();
-  expect(
-    container.querySelector('[data-slot="meeting-tier-badge"]')?.textContent
-  ).toBe('PLUS');
+    container.querySelector('[data-slot="meeting-tier-badge"]')
+  ).toBeNull();
 });
 
 it('drops the class-timer divider when the timer has ended and its chip steps aside', () => {
@@ -252,18 +261,11 @@ it('drops the class-timer divider when the timer has ended and its chip steps as
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <TooltipProvider>
-          <CallTimers
-            align="start"
-            badge={<MeetingTierBadge tier="PRO" workspaceName="Acme" />}
-            state={state}
-          />
+          <CallTimers align="start" plan={PRO_PLAN} state={state} />
         </TooltipProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
   expect(container.querySelector('[data-slot="class-timer-chip"]')).toBeNull();
   expect(container.querySelector('[data-slot="timers-divider"]')).toBeNull();
-  expect(
-    container.querySelector('[data-slot="timers-tier-divider"]')
-  ).not.toBeNull();
 });

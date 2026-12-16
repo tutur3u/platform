@@ -105,6 +105,8 @@ export interface CallState {
   miraSpokenMissedId?: string;
   title?: string;
   roomExpiresAt?: string;
+  /** Server-signed room duration ceiling in seconds from the join ready payload. */
+  maxRoomDurationSeconds?: number;
   maxParticipants?: number;
   classViewersAvailable?: boolean;
   eventHost?: true;
@@ -296,6 +298,7 @@ export function reduceCallState(
         admission: message.admission === 'waiting' ? 'waiting' : 'admitted',
         admissionReason: undefined,
         roomExpiresAt: message.roomExpiresAt,
+        maxRoomDurationSeconds: message.limits?.maxRoomDurationSeconds,
         maxParticipants: message.limits?.maxParticipants,
         classViewersAvailable: message.classViewersAvailable,
         eventHost: message.eventHost,

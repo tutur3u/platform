@@ -6128,7 +6128,8 @@
         "not_included": "Not included",
         "source_workspace": "Provided by workspace: {workspace}",
         "tier": "{tier} plan",
-        "transcription": "Live transcription"
+        "transcription": "Live transcription",
+        "upgrade_hint": "Upgrade your plan for longer meetings and AI features."
       },
       "activity_instances": {
         "action_failed": "Could not update activity instance. Try again.",
@@ -6493,7 +6494,21 @@
           "saving": "Saving…",
           "view_only": "View only"
         }
-      }
+      },
+      "room_time_announce_critical": "1 minute remaining in this meeting.",
+      "room_time_announce_revealed": "Meeting timer shown. Less than 1 hour remaining.",
+      "room_time_announce_warning": "5 minutes remaining in this meeting.",
+      "room_time_info_action": "Meeting time and plan",
+      "room_time_limit_days": "{days, plural, one {# day} other {# days}}",
+      "room_time_limit_hours": "{hours, plural, one {# hour} other {# hours}}",
+      "room_time_limit_label": "Meeting limit",
+      "room_time_limit_minutes": "{minutes} min",
+      "room_time_limit_unlimited": "Unlimited",
+      "room_time_remaining_label": "Time remaining",
+      "room_time_unlimited": "No time limit",
+      "room_time_left_hours": "{hours}h {minutes}m left",
+      "room_time_left_minutes": "{minutes} min left",
+      "room_time_left_seconds": "{seconds}s left"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",
