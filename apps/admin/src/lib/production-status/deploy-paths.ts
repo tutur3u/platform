@@ -72,12 +72,14 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   nova: servingRound,
   tools: servingRound,
   lms: servingRound,
+  admin: servingRound,
+  ai: servingRound,
+  git: servingRound,
+  contacts: servingRound,
+  track: servingRound,
 
-  admin: path('owner_manual'),
-  ai: path('owner_manual'),
   storefront: path('owner_manual'),
   rewise: path('owner_manual', 'qualify_before_release'),
-  git: path('owner_manual', 'sealed_artifact'),
   shortener: path('owner_manual', 'route_free'),
   'docs-app': path('owner_manual'),
   slides: path('owner_manual'),
@@ -85,7 +87,6 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
   marketing: path('owner_manual'),
   workspace: path('owner_manual'),
 
-  track: path('hold', 'dedicated_owner'),
   colab: path('hold', 'dedicated_owner'),
   parley: path('hold', 'r2_qualification'),
 
@@ -97,7 +98,6 @@ export const DEPLOY_PATHS: Readonly<Record<string, DeployPath>> = {
 
   mastermind: unproven,
   lettin: unproven,
-  contacts: unproven,
   hive: unproven,
   mind: unproven,
   whiteboards: unproven,

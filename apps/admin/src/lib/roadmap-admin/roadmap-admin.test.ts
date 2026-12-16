@@ -66,7 +66,7 @@ const production: ProductionStatusSnapshot = {
       OLD
     ),
     project(
-      'track',
+      'colab',
       {
         kind: 'behind',
         commits: 4000,
@@ -115,10 +115,10 @@ const tracks: Track[] = [
             fallback: 'planned',
           },
           {
-            id: 'track-held',
-            title: 'Track item',
+            id: 'colab-held',
+            title: 'Colab item',
             prs: [3],
-            app: 'track',
+            app: 'colab',
             fallback: 'planned',
           },
           {
@@ -176,7 +176,7 @@ describe('buildRoadmapAdminView', () => {
   });
 
   it('names the deploy path that holds merged work', () => {
-    expect(row('track-held')?.blocker).toEqual({
+    expect(row('colab-held')?.blocker).toEqual({
       kind: 'deploy_path',
       path: { category: 'hold', reason: 'dedicated_owner' },
     });

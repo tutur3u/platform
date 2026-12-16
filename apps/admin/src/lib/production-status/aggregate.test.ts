@@ -162,7 +162,7 @@ describe('probeProject', () => {
   it('reads the admin build in-process', async () => {
     await expect(
       probeProject(
-        { kind: 'self' },
+        { kind: 'self', url: 'https://tuturuuu.com/admin/api/build-info' },
         {
           fetcher: vi.fn<Fetcher>(),
           selfBuild: () => ({ sha: PIN, builtAt: null, version: '1.0.0' }),

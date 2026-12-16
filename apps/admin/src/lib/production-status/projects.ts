@@ -12,8 +12,11 @@ export type ProjectProbe =
   | { kind: 'build-info'; url: string }
   /** Any response from a Web Vinext family carries `x-tuturuuu-build`. */
   | { kind: 'build-header'; url: string }
-  /** The admin app reports its own build in-process. */
-  | { kind: 'self' }
+  /**
+   * The admin app reports its own build in-process; `url` is the public
+   * build-info identity the publication fleet checks for the same build.
+   */
+  | { kind: 'self'; url: string }
   /** No public identity exists; the board says so instead of guessing. */
   | { kind: 'none' };
 
@@ -100,7 +103,7 @@ export const PRODUCTION_PROJECTS: readonly ProductionProject[] = [
     name: 'Admin',
     group: 'satellite',
     href: 'https://tuturuuu.com/admin',
-    probe: { kind: 'self' },
+    probe: { kind: 'self', url: 'https://tuturuuu.com/admin/api/build-info' },
   },
   satellite('tasks', 'Tasks', 'https://tasks.tuturuuu.com'),
   satellite('calendar', 'Calendar', 'https://calendar.tuturuuu.com'),
@@ -116,9 +119,7 @@ export const PRODUCTION_PROJECTS: readonly ProductionProject[] = [
   },
   satellite('apps', 'Apps', 'https://apps.tuturuuu.com'),
   satellite('drive', 'Drive', 'https://drive.tuturuuu.com'),
-  satellite('contacts', 'Contacts', 'https://tuturuuu.com/contacts', {
-    held: true,
-  }),
+  satellite('contacts', 'Contacts', 'https://tuturuuu.com/contacts'),
   satellite('learn', 'Learn', 'https://learn.tuturuuu.com'),
   satellite('teach', 'Teach', 'https://teach.tuturuuu.com'),
   satellite('lms', 'LMS', 'https://tuturuuu.com/lms'),
@@ -140,14 +141,14 @@ export const PRODUCTION_PROJECTS: readonly ProductionProject[] = [
   satellite('ai', 'AI', 'https://ai.tuturuuu.com'),
   satellite('git', 'Git', 'https://git.tuturuuu.com'),
   satellite('shortener', 'Shortener', 'https://ttr.gg'),
+  satellite('track', 'Track', 'https://track.tuturuuu.com'),
   unproven('mastermind', 'Mastermind'),
   unproven('lettin', 'Lettin', { held: true }),
-  unproven('hive', 'Hive'),
+  unproven('hive', 'Hive', { held: true }),
   unproven('mind', 'Mind', { held: true }),
   unproven('whiteboards', 'Whiteboards', { held: true }),
   unproven('playground', 'Playground'),
   unproven('office', 'Office'),
-  unproven('track', 'Track', { held: true }),
   unproven('colab', 'Colab', { held: true }),
   unproven('parley', 'Parley', { held: true }),
   {
