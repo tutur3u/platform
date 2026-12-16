@@ -143,7 +143,12 @@ On every push to `production`:
    without it came from another version, or from another Worker such as Web,
    whose `x-tuturuuu-build` names the same commit. It is re-read, then fails. Build-info must report the
    SHA on every origin, each probe must match the serving status and redirect,
-   and each page's scripts and stylesheets must be files of the sealed build
+   except a path the app declares in `expectedProbes`: there the candidate must
+   answer exactly the declared status and `Location`, and with `fromStatus` the
+   serving version must still answer that status or already answer the
+   declared response. LMS declares `/lms`: serving 200, candidate 302 to
+   `https://tuturuuu.com/products/lms`, removed once the serving version
+   redirects too. Each page's scripts and stylesheets must be files of the sealed build
    and answer 200 from the candidate. Afterwards the serving version is
    restored alone and must read back steadily, so nothing changes for readers
    yet. `serving-workers-smoke.mjs` owns the smoke.

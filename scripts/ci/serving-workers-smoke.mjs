@@ -56,6 +56,24 @@ export function compareProbe(candidate, serving) {
   return undefined;
 }
 
+/**
+ * Compare a candidate probe with a declared transition (an app's
+ * `expectedProbes` entry) instead of the serving version. The candidate must
+ * answer exactly the declared `status` and `location`. With `fromStatus`, the
+ * serving version must still answer that status or already answer the
+ * declared response, so the entry only covers the transition it names.
+ */
+export function compareTransition(candidate, expected, serving) {
+  const difference = compareProbe(candidate, expected);
+  if (difference || expected.fromStatus === undefined) return difference;
+  if (serving.status === expected.fromStatus) return undefined;
+  if (compareProbe(serving, expected) === undefined) return undefined;
+  const answered = serving.location
+    ? `${serving.status} to ${serving.location}`
+    : `${serving.status}`;
+  return `serving ${answered} is neither the declared ${expected.fromStatus} nor ${expected.status} to ${expected.location}`;
+}
+
 export function buildCommit(body) {
   try {
     const info = JSON.parse(body);
@@ -268,10 +286,13 @@ export async function smokeCandidate({
         expectedProbes && Object.hasOwn(expectedProbes, route)
           ? expectedProbes[route]
           : null;
-      const difference = compareProbe(
-        read.page,
-        expected ?? (await get(target))
-      );
+      const difference = expected
+        ? compareTransition(
+            read.page,
+            expected,
+            expected.fromStatus === undefined ? null : await get(target)
+          )
+        : compareProbe(read.page, await get(target));
       if (difference) failures.push(`${target}: ${difference}`);
       if (!read.ok) {
         failures.push(pageFailure(target, read, stamp));

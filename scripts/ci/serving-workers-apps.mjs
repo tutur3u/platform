@@ -73,6 +73,17 @@ export const SERVING_WORKERS = {
     restore: nativeRestore('lms', { profile: false }),
     origins: ['https://tuturuuu.com/lms'],
     probes: ['', '/login'],
+    // The LMS Worker answers page requests on /lms with a 302 to the
+    // products page (apps/lms/cloudflare/routing.ts) while the serving
+    // version still renders it. Remove this entry once the serving version
+    // redirects too; /login stays compared with the serving version.
+    expectedProbes: {
+      '': {
+        fromStatus: 200,
+        status: 302,
+        location: 'https://tuturuuu.com/products/lms',
+      },
+    },
   },
   // apps/admin builds the tuturuuu-infrastructure Worker, served at
   // tuturuuu.com/admin.
