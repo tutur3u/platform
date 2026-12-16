@@ -9,9 +9,10 @@
  *     Creates only the planned missing products (private), reads each back and
  *     writes bindings.json. Refuses if the recomputed plan hash differs.
  *   ... --publish --approve-plan <sha256>
- *     Sets exactly the bound products public, only when this checkout's active
- *     bound catalog matches every product and price id and the production pay
- *     and web builds already contain this checkout's HEAD.
+ *     Sets exactly the bound products public, only when this clean checkout's
+ *     active bound catalog matches every product and price id, the production
+ *     pay and web builds descend from HEAD with identical catalog sources, and
+ *     the catalog webhook is enabled, raw and subscribed to product events.
  *
  * Never edits, archives or deletes legacy products, subscriptions or customers.
  * POLAR_ACCESS_TOKEN is read from the environment and never printed.
@@ -19,7 +20,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Product } from '@tuturuuu/payment/polar';
 import { createPolarClient } from '../packages/payment/src/polar/server';
 import legacyCatalog from '../packages/payment-core/src/approved-workspace-prices.json';
@@ -34,39 +35,84 @@ import {
   WORKSPACE_CATALOG_VERSION,
 } from '../packages/payment-core/src/workspace-catalog';
 
-// Apps whose production build must contain this checkout's bound catalog
-// before publishing: pay projects product webhooks, web serves public prices.
-const DEPLOYED_BUILD_INFO = [
-  'https://pay.tuturuuu.com/api/build-info',
-  'https://tuturuuu.com/api/build-info',
+// Production apps that must serve this checkout's catalog before publishing:
+// pay projects product webhooks, web serves public prices.
+const DEPLOYED_APPS = [
+  { app: 'pay', url: 'https://pay.tuturuuu.com/api/build-info' },
+  { app: 'web', url: 'https://tuturuuu.com/api/build-info' },
+] as const;
+// Files whose content decides what the deployed code projects and serves.
+const CATALOG_SOURCES = [
+  'packages/payment-core/src/workspace-catalog.ts',
+  'packages/payment-core/src/approved-workspace-prices.json',
 ];
+// Git always runs in the repository this script and its imports come from.
+const REPO_ROOT = resolve(import.meta.dirname, '..');
+const git = (args: string[]) =>
+  execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
+const gitOk = (args: string[]) => {
+  try {
+    execFileSync('git', args, { cwd: REPO_ROOT, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
-async function assertDeployedContainsHead() {
-  const head = execFileSync('git', ['rev-parse', 'HEAD'], {
-    encoding: 'utf8',
-  }).trim();
-  for (const url of DEPLOYED_BUILD_INFO) {
+/**
+ * Publishing is safe only when the imported catalog is the committed HEAD
+ * and each deployed app serves a descendant of HEAD whose catalog sources
+ * are byte-identical to HEAD.
+ */
+async function assertDeployedServesThisCatalog() {
+  if (git(['status', '--porcelain']) !== '')
+    throw new Error('Working tree is not clean; nothing published');
+  const head = git(['rev-parse', 'HEAD']);
+  for (const { app, url } of DEPLOYED_APPS) {
     const response = await fetch(url, {
       redirect: 'error',
       signal: AbortSignal.timeout(10000),
     });
-    const body: unknown = await response.json().catch(() => null);
-    const commit =
-      body && typeof body === 'object' && 'commitHash' in body
-        ? body.commitHash
-        : null;
-    if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit))
-      throw new Error(`No deployed commit at ${url}; nothing published`);
-    try {
-      execFileSync('git', ['merge-base', '--is-ancestor', head, commit], {
-        stdio: 'ignore',
-      });
-    } catch {
+    const body: unknown = response.ok
+      ? await response.json().catch(() => null)
+      : null;
+    const info =
+      body && typeof body === 'object'
+        ? (body as { appName?: unknown; commitHash?: unknown })
+        : {};
+    const commit = info.commitHash;
+    if (
+      info.appName !== app ||
+      typeof commit !== 'string' ||
+      !/^[0-9a-f]{40}$/.test(commit)
+    )
+      throw new Error(`No ${app} build info at ${url}; nothing published`);
+    if (
+      !gitOk(['merge-base', '--is-ancestor', head, commit]) ||
+      !gitOk(['diff', '--quiet', head, commit, '--', ...CATALOG_SOURCES])
+    )
       throw new Error(
-        `${url} serves ${commit.slice(0, 12)}, which does not contain this checkout; nothing published`
+        `${app} serves ${commit.slice(0, 12)}, which does not serve this catalog; nothing published`
       );
-    }
   }
+}
+
+type WebhookSummary = {
+  endpointsInOrganization: number;
+  catalogEndpoints: { enabled: boolean; format: string; events: string[] }[];
+};
+
+function assertCatalogWebhookReady(webhook: WebhookSummary) {
+  const [endpoint, ...rest] = webhook.catalogEndpoints;
+  if (
+    !endpoint ||
+    rest.length > 0 ||
+    !endpoint.enabled ||
+    endpoint.format !== 'raw' ||
+    !endpoint.events.includes('product.created') ||
+    !endpoint.events.includes('product.updated')
+  )
+    throw new Error('Catalog webhook is not ready; nothing published');
 }
 
 async function writePrivate(path: string, value: unknown) {
@@ -131,9 +177,11 @@ async function main() {
   }))
     endpoints.push(...page.result.items);
   const catalogEndpoints = endpoints.filter(
-    (endpoint) => endpoint.url === PRODUCTION_CATALOG_WEBHOOK_URL
+    (endpoint) =>
+      endpoint.organizationId === organizationId &&
+      endpoint.url === PRODUCTION_CATALOG_WEBHOOK_URL
   );
-  const webhook = {
+  const webhook: WebhookSummary = {
     endpointsInOrganization: endpoints.length,
     catalogEndpoints: catalogEndpoints.map((endpoint) => ({
       enabled: endpoint.enabled,
@@ -165,6 +213,7 @@ async function main() {
     catalogVersion: WORKSPACE_CATALOG_VERSION,
     organizationId,
     actions: planCatalogV2Provision(products, organizationId),
+    webhook,
   };
   const planHash = sha256(plan);
   await mkdir(out, { recursive: true, mode: 0o700 });
@@ -240,10 +289,12 @@ async function main() {
     return;
   }
 
-  // --publish: every slot is retained, equals the active bound catalog in this
-  // checkout, and that checkout is already deployed to pay and web.
+  // --publish: every slot is retained and equals the active bound catalog of
+  // this clean checkout, pay and web serve that same catalog, and the webhook
+  // that projects the change is ready.
   assertPublishMatchesBoundCatalog(plan.actions, activeWorkspaceCatalog());
-  await assertDeployedContainsHead();
+  await assertDeployedServesThisCatalog();
+  assertCatalogWebhookReady(webhook);
   const published = [];
   for (const action of plan.actions) {
     if (action.kind !== 'retain') continue;

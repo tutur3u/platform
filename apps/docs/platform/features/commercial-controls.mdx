@@ -127,8 +127,10 @@ read-only in every mode until `--approve-plan` is given. It reads products and
 legacy subscription counts only, and prints a mode-specific plan hash.
 `--apply --approve-plan HASH` creates only missing products as private and
 writes the read-back bindings. `--publish --approve-plan HASH` sets the bound
-products public only when this checkout's enabled catalog matches every product
-and price id and the production pay and web builds contain this checkout.
+products public only when the checkout is clean, its enabled catalog matches
+every product and price id, the production pay and web builds descend from it
+with identical catalog sources, and the catalog webhook is enabled, raw and
+subscribed to product events.
 Publishing earlier would project the products as archived at that provider
 version and strand them until each product is modified again in Polar. It never edits,
 archives or deletes legacy products. Regression coverage:
