@@ -1,26 +1,28 @@
 ---
 title: "Wave-1 production publication"
 description: "How Mail, Calendar, Apps, Finance and Drive publish to production: version upload, 0% staged smoke, traffic switch, health gate and automatic rollback."
-updatedAt: "2026-11-28"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
 `wave1-native-production.yaml` publishes the wave-1 native Workers (Mail,
-Calendar, Apps, Finance and Drive). The Production Deployment Planner calls it
-through each app's `<app>-cloudflare.yaml` when a production push selects the
-app; a dispatch of `wave1-native-production.yaml` from `production` is the only
-manual route. A direct dispatch of `<app>-cloudflare.yaml` on `production`
-never publishes: its run is not part of the upload history.
+Calendar, Apps, Finance and Drive) from an exact main or release-tag release
+dispatch (`release: true`, `source_sha`, `app`) under coordinator
+enforcement. An operator dispatch supplies those inputs. The main-follow
+driver can issue the same dispatch for each main SHA, but it stays disabled
+until it skips every app held from automatic publication. The Production
+Deployment Planner still calls the publisher through each app's
+`<app>-cloudflare.yaml` on `production`; a called run never publishes. The
+deploy coordinator admits a wave-1 production report only from the release
+dispatch in the app's `wave1-<app>-production` environment.
 
 ## Admission
 
-- `productionPublicationPolicy` in `tuturuuu.ci.ts` admits the app. The caller's
-  `production-policy` job, the called workflow's `production-policy` job and
-  the publisher itself all check it.
-- A called run defaults its `automatic` input to true, so an app with a
-  `productionPublicationExemptions` record is held. Calendar has such a record
-  until its first staged release by manual dispatch is smoked and serving;
-  remove the record to let the planner publish it.
+- `productionPublicationPolicy` in `tuturuuu.ci.ts` admits the app. The
+  publisher's `production-policy` job and the publish job both check it.
+- An app with a `productionPublicationExemptions` record is held from every
+  automatic route and publishes only by operator dispatch. Calendar has one
+  until its first staged release by manual dispatch is smoked and serving.
 - A Worker that already serves through a Custom Domain or zone route publishes
   only when `productionServingTopology` records exactly that topology. Calendar's
   record is `calendar.tuturuuu.com` with no routes. Every other wave-1 Worker
@@ -291,11 +293,10 @@ still apply. The retry uploads a fresh version; the never-staged one stays
 unused in the history. `module-mismatch` never qualifies. Its uploaded
 modules were proven wrong, so a release owner reconciles it.
 
-The planner only republishes an app when a production push selects it. After
-a failed staged attempt, a later push that does not touch the app does not
-retry it: dispatch `wave1-native-production.yaml` with the app from
-`production` to publish it again. A rerun of the failed SHA refuses because
-its version is already in the Worker's history; ship the fix on a new SHA.
+After a failed staged attempt, publish the app again with a release dispatch
+of `wave1-native-production.yaml` from `main` for the app and a new exact
+`source_sha`. A rerun of the failed SHA refuses because its version is
+already in the Worker's history; ship the fix on a new SHA.
 
 ## Abuse guard coverage
 
@@ -342,7 +343,7 @@ app: not measured.
 
 Builds of one app and SHA share a queue (`wave1-native-production-<app>-<sha>`);
 uploads of one app share another (`wave1-native-upload-<app>`). Neither cancels
-a run. Callers use a group per run on `production`, so no planner callee
+a run. Planner callers use a group per run on `production`, so no called run
 replaces another.
 
 ## Regression coverage

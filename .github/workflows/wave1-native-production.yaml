@@ -11,7 +11,7 @@ on:
         type: string
         required: true
       # Kept for the remaining callers. A called run never publishes:
-      # policy, qualify and publish run only for a main or release-tag
+      # production-policy and publish run only for a main or release-tag
       # release dispatch, which has no such input and reads the source
       # policy alone.
       automatic:

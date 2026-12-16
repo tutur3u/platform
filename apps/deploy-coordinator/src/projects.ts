@@ -48,8 +48,8 @@ const vercel = (
 });
 
 // Native production upload through the shared wave-1 publisher, from an
-// exact main release dispatch of the publisher itself in the app's
-// wave1-<app>-production environment.
+// exact main or release-tag release dispatch of the publisher itself in the
+// app's wave1-<app>-production environment.
 const wave1MainDispatch = (app: string): WorkflowRule => ({
   reusable: 'wave1-native-production.yaml',
   caller: 'wave1-native-production.yaml',
@@ -60,7 +60,8 @@ const wave1MainDispatch = (app: string): WorkflowRule => ({
 // Native staging through the shared wave-1 publisher, called on main from the
 // app's own `<app>-cloudflare.yaml`, and native production as above.
 // Staging reports come from main pushes, so these projects cannot be
-// mainDispatchOnly; production lists only the main release dispatch.
+// mainDispatchOnly; production lists only the main or release-tag release
+// dispatch.
 const wave1 = (app: string) =>
   vercel(app, {
     staging: [
