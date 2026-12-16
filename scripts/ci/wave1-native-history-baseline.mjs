@@ -86,7 +86,8 @@ export async function readOwnerBaseline({
   read,
   readCompare,
   observeRead,
-  baselinePins = pins,
+  // The committed pins name production tags; another repository has none.
+  baselinePins = env.GITHUB_REPOSITORY === productionRepository ? pins : {},
   requireOwnerBaseline = false,
 }) {
   const repository = env.GITHUB_REPOSITORY;

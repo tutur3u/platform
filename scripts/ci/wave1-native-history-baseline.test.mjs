@@ -12,12 +12,14 @@ import {
   markerVersionFingerprint,
   needsOwnerBaseline,
   ownerBaselineOutcome,
+  readOwnerBaseline,
 } from './wave1-native-history-baseline.mjs';
 import {
   assertNoEarlierUpload,
   runPageSize,
   uploadStepName,
 } from './wave1-native-production-history.mjs';
+import committedPins from './wave1-native-history-baseline-pins.json' with { type: 'json' };
 import { setup, sha } from './wave1-native-production-test-helper.mjs';
 
 const repository = 'tutur3u/platform';
@@ -228,6 +230,13 @@ test('the canonical manual-only publishers require a reviewed baseline before a 
   await assert.rejects(h.run({ baselinePins: {} }), baselineError('missing'));
   assert.deepEqual(h.reads, []);
 
+  // Every manual app is pinned in the committed file; unpin calendar here so
+  // the real preflight path meets a missing pin.
+  const pinned = committedPins.calendar;
+  delete committedPins.calendar;
+  t.after(() => {
+    committedPins.calendar = pinned;
+  });
   const p = setup(t);
   const release = { ...p.env, ...env };
   const summaryPath = join(release.RUNNER_TEMP, 'summary.md');
@@ -250,6 +259,29 @@ test('the canonical manual-only publishers require a reviewed baseline before a 
     /baseline refused \(missing\)/u
   );
   assert.equal(p.state.writes, 0);
+});
+
+test('committed production pins bind only the production repository', async () => {
+  const reads = [];
+  const read = async (url) => {
+    reads.push(url);
+    throw new Error('unexpected read ' + url);
+  };
+  const owner = (repo) =>
+    readOwnerBaseline({
+      env: { GITHUB_REPOSITORY: repo },
+      app,
+      worker,
+      sha,
+      read,
+      readCompare: read,
+      observeRead: (_url, operation) => operation(),
+    });
+  assert.ok(committedPins[app], 'calendar is pinned in the committed file');
+  assert.equal(await owner('fixture/repo'), undefined);
+  assert.deepEqual(reads, []);
+  await assert.rejects(owner(repository), /unexpected read/u);
+  assert.match(reads[0], /\/git\/ref\/tags\/wave1-baseline\/calendar$/u);
 });
 
 test('a matching signed-off baseline clears only the covered job history', async () => {
