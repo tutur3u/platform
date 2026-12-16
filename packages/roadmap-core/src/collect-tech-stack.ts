@@ -134,6 +134,20 @@ function cfPublishedApps(root: string): Set<string> {
   ) {
     published.add('tasks');
   }
+  const webOpenNext =
+    read(join(root, '.github/workflows/web-opennext.yaml')) ?? '';
+  if (
+    webOpenNext
+      .split('\n')
+      .some(
+        (line) =>
+          !line.trimStart().startsWith('#') &&
+          /\bgateway-cf-publication\.mjs\s+publish-version-only\b/.test(line) &&
+          !/\b(?:dry-run|rehearse)\b/.test(line)
+      )
+  ) {
+    published.add('gateway');
+  }
   return published;
 }
 
@@ -172,6 +186,13 @@ function selectDeployCli(
       })
     ) {
       return 'cf';
+    }
+    const legacyCli = selectDeployCli('openNext', '');
+    const legacyDeploy = new RegExp(
+      `\\b${legacyCli}\\s+(?:deploy|versions\\s+(?:deploy|upload))\\b`
+    );
+    if (!activeLines.some((line) => legacyDeploy.test(line))) {
+      return null;
     }
   }
   return 'wrangler';
@@ -303,6 +324,9 @@ export function collectTechStack(root: string): AppTechStack[] {
       const workflow = [
         read(join(root, '.github/workflows', `${id}-cloudflare.yaml`)),
         read(join(root, '.github/workflows', `${id}-production.yaml`)),
+        id === 'meet-realtime'
+          ? read(join(root, '.github/workflows/meet-cloudflare.yaml'))
+          : undefined,
       ]
         .filter((source): source is string => source !== undefined)
         .join('\n');

@@ -108,7 +108,7 @@ describe('roadmap tech stack', () => {
           framework: 'start',
           bundler: 'vitePlusVoid',
           hosting: 'nativeWorker',
-          deployCli: 'wrangler',
+          deployCli: null,
           url: 'https://tuturuuu.com/start',
         },
       });
@@ -131,7 +131,8 @@ describe('roadmap tech stack', () => {
           url: null,
         },
       });
-      expect(row('legacy-worker')?.current.deployCli).toBe('wrangler');
+      // A nativeWorker with no deploy evidence stays null instead of guessing a CLI.
+      expect(row('legacy-worker')?.current.deployCli).toBeNull();
       expect(row('mobile')?.status).toBe('outside');
       expect(row('tanstack-web')).toMatchObject({
         status: 'paused',
@@ -165,6 +166,7 @@ describe('roadmap tech stack', () => {
       'slides',
       'sheets',
       'docs-app',
+      'gateway',
       'mastermind',
       'marketing',
       'worlds',
@@ -174,7 +176,13 @@ describe('roadmap tech stack', () => {
     expect(byId('web')?.current.hosting).toBe('openNext');
     expect(byId('web')?.current.deployCli).not.toBe('cf');
     expect(byId('meet')?.current.deployCli).not.toBe('cf');
+    expect(byId('meet')?.current.deployCli).not.toBeNull();
+    expect(byId('meet-realtime')?.current.deployCli).not.toBe('cf');
+    expect(byId('meet-realtime')?.current.deployCli).not.toBeNull();
     expect(byId('colab')?.current.deployCli).not.toBe('cf');
+    expect(byId('colab')?.current.deployCli).not.toBeNull();
+    // Native workers without a non-dry-run publisher report null.
+    expect(byId('workspace-domains')?.current.deployCli).toBeNull();
 
     // Canonical targets & probes.
     expect(byId('slides')).toMatchObject({

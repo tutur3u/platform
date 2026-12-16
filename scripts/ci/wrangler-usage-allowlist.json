@@ -2408,14 +2408,14 @@
       "digest": "d9637cef47fa0a8a185fa046533365d21ccd62953ff20e4452a47b39a95341b5"
     },
     "packages/roadmap-core/src/tech-stack.test.ts": {
-      "lines": 7,
-      "uses": 7,
+      "lines": 5,
+      "uses": 5,
       "gap": "producer-inventory",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/6c36b7f5b8f7d0ec0d43e9815b8ec0a5a2e06e48",
-        "reason": "Fixtures assert wrangler versus cf deployCli classification; no CLI invocation."
+        "decision": "https://github.com/tutur3u/platform/commit/643c2c402e245a7e5882f752a09daaffb3039234",
+        "reason": "Ratchet down tech-stack.test.ts (7 -> 5) after unconfigured nativeWorker deployCli changed to null; no CLI invocation."
       },
-      "digest": "1429ac90f428ce3cf550bc295601a2b6e350be59d8abc975a5ae6e5f07f66112"
+      "digest": "a0ebb8dc4a069cf6aedc451a3ee8f3cc3eafb68fbccd290c409e56a97a422d4a"
     },
     "packages/roadmap-core/src/tech-stack.ts": {
       "lines": 1,
