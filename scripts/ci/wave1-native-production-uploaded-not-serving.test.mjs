@@ -376,6 +376,23 @@ for (const [name, mutate, error] of [
     },
     /Earlier upload is not accepted; never replay/u,
   ],
+  [
+    // #21 is never a rollback target: a deployment that once served it and
+    // was rolled back still disqualifies the pinned orphan.
+    'the orphan in an earlier deployment',
+    (state) => {
+      const [active, ...earlier] = state.deployments;
+      state.deployments = [
+        active,
+        {
+          id: 'a0000000-0000-4000-8000-000000000021',
+          versions: [{ version_id: record.versionId, percentage: 100 }],
+        },
+        ...earlier,
+      ];
+    },
+    /Unexpected inactive version newer than active deployment/u,
+  ],
 ])
   test(`uploaded-not-serving preflight: ${name} refuses`, async (t) => {
     const f = preflight(t, mutate);
