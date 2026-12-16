@@ -243,6 +243,23 @@ function anyOf(scope, checks) {
   return best !== undefined;
 }
 
+// Adds every relation `node` reads to the unseen relations.
+function relationsUnder(node, scope) {
+  JSON.stringify(node ?? null, (key, value) => {
+    if (key === 'RangeVar') scope.unseen.push(value.relname);
+    return value;
+  });
+}
+
+// Whether one of `checks`, on the operands of `node`, passes. Which operand
+// decides the value is unknown, so every relation any of them reads stays
+// unseen.
+function anyOperand(scope, node, checks) {
+  const passes = anyOf(scope, checks);
+  relationsUnder(node, scope);
+  return passes;
+}
+
 // Whether all of `checks` pass, keeping the unseen relations of all.
 function allOf(checks) {
   let passes = true;
@@ -277,11 +294,7 @@ function readsQuery(select, scope, polarity, extra = []) {
   if (polarity === UNKNOWN && totals(select)) return false;
   const joins = joinConditions(select.fromClause, strict);
   // Relations whose rows such a condition depends on as they are.
-  if (strict)
-    JSON.stringify(select.fromClause ?? null, (key, value) => {
-      if (key === 'RangeVar') scope.unseen.push(value.relname);
-      return value;
-    });
+  if (strict) relationsUnder(select.fromClause, scope);
   const own =
     !strict && totals(select)
       ? []
@@ -366,7 +379,7 @@ function reads(node, scope, outer = true, polarity = SAME) {
   // A query outside a SubLink, such as that of JSON_ARRAY(SELECT ...).
   if (node.SelectStmt)
     return readsQuery(node.SelectStmt, scope, UNKNOWN, [values]);
-  return anyOf(scope, each(Object.values(node), UNKNOWN));
+  return anyOperand(scope, node, each(Object.values(node), UNKNOWN));
 }
 
 // FROM items whose range name PostgreSQL derives from their content.

@@ -34,24 +34,43 @@ for (const sql of [
   });
 }
 
-test('an array over a relation a pending migration makes refuses', () => {
+const pendingRefusals = (deletion) => {
   const files = {
     '20990101000000_e.sql': 'CREATE TABLE public.e (u int);',
-    '20990101000001_del.sql':
-      'DELETE FROM public.users WHERE id <> ALL (ARRAY(SELECT u FROM public.e WHERE e.u = users.id));',
+    '20990101000001_del.sql': deletion,
   };
-  const { refusals } = classifyPending(
+  return classifyPending(
     Object.keys(files).map((name) => ({
       status: 'A',
       mode: '100644',
       path: `apps/database/supabase/migrations/${name}`,
     })),
     (path) => files[path.split('/').pop()]
-  );
-  assert.ok(
-    refusals.some((line) =>
-      line.includes('relation a pending migration makes')
+  ).refusals;
+};
+
+for (const sql of [
+  'DELETE FROM public.users WHERE id <> ALL (ARRAY(SELECT u FROM public.e WHERE e.u = users.id));',
+  'DELETE FROM public.users WHERE ARRAY[id] @> ARRAY(SELECT u FROM public.e WHERE e.u = users.id);',
+  'DELETE FROM public.users WHERE jsonb_build_array(id) @> JSON_ARRAY(SELECT u FROM public.e WHERE e.u = users.id RETURNING jsonb);',
+  'DELETE FROM public.users WHERE coalesce(id, (SELECT u FROM public.e LIMIT 1)) > 0;',
+]) {
+  test(`an operand over a relation a pending migration makes refuses: ${sql}`, () => {
+    const refusals = pendingRefusals(sql);
+    assert.ok(
+      refusals.some((line) =>
+        line.includes('relation a pending migration makes')
+      ),
+      refusals.join('\n')
+    );
+  });
+}
+
+test('a relation no pending migration makes admits', () => {
+  assert.deepEqual(
+    pendingRefusals(
+      'DELETE FROM public.users WHERE ARRAY[id] @> ARRAY(SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id);'
     ),
-    refusals.join('\n')
+    []
   );
 });
