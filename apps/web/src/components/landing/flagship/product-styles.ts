@@ -61,6 +61,8 @@ export const productStyles = `
 .td .d-bars div::after{content:"";grid-column:1/-1;height:22px;border-radius:4px 11px 11px 4px;width:calc(var(--v)*100%);background:var(--purple-ink);transform-origin:0}
 .td-mira .d-asks{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding-top:18px;border-top:2px solid var(--border)}
 .td-mira .d-asks label{border-radius:99px}
+.td-mira .d-asks label:has(>input:focus-visible){outline-offset:-4px;outline-color:currentColor}
+.td-mira .d-asks label:has(>input:focus-visible:checked){outline-color:var(--primary-foreground)}
 .td-mira .d-asks span{display:flex;align-items:center;min-height:46px;padding:0 18px;border-radius:99px;background:var(--surface-sunken);font-weight:700}
 .td-mira .d-asks :checked+span{background:var(--primary);color:var(--primary-foreground)}
 @container (max-width:460px){.td-mira .d-dr p .d-bean{height:64px}
@@ -117,6 +119,7 @@ export const productStyles = `
 .td-meet .d-sl b{position:relative;z-index:1;width:100%;text-align:center;padding:9px 0 11px;background:var(--surface-sunken);border-radius:0 0 24px 24px;font-weight:800;font-size:16px}
 .td-meet .d-sl label:has(:checked),.td-meet .d-sl label:has(:checked) b{background:var(--pop-y);color:var(--pop-ink)}
 .td-meet .d-sl .d-best:has(:checked),.td-meet .d-sl .d-best:has(:checked) b{background:var(--pop-g);color:var(--pop-ink)}
+.td-meet .d-best:has(:checked) .d-st .d-bean{filter:drop-shadow(0 1px 1px var(--green-ink))}
 .td-meet .d-poll p{margin-top:14px;font-weight:700;font-size:15px;min-height:42px}
 .td-meet .d-yes .d-tick{margin-right:6px}
 .td-meet .d-yes,.td-meet:has(.d-best :checked) .d-no{display:none}
@@ -239,6 +242,7 @@ export const productStyles = `
 .td-drive .d-fan{position:absolute;left:0;right:0;top:6px;display:flex;justify-content:center;gap:0}
 .td-drive .d-f{width:118px;height:140px;border-radius:20px;background:var(--surface);box-shadow:var(--shadow-md);padding:12px;font-weight:800;font-size:15px;margin:38px -34px 0;transition:translate .36s var(--ease,ease),rotate .36s var(--ease,ease)}
 .td-drive .d-f svg{display:block;width:100%;height:64px;border-radius:12px;background:var(--k);padding:12px;margin-bottom:6px;fill:none;stroke:var(--ki);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.td-drive input:not(:checked)~.d-fan .d-f{color:transparent}
 .td-drive .d-f:nth-child(1){rotate:-5deg}
 .td-drive .d-f:nth-child(3){rotate:5deg}
 .td-drive :checked~.d-fan .d-f:nth-child(1){translate:-52px -64px;rotate:-10deg}
@@ -279,6 +283,10 @@ export const productStyles = `
 .td-mind span:nth-of-type(3){top:51px}
 .td-mind .d-sug{top:102px;background:none;color:var(--foreground);box-shadow:inset 0 0 0 3px var(--purple-ink);overflow:hidden}
 .td-mind .d-bean{height:44px;margin-left:auto;align-self:flex-end}
+@container(max-width:334px){
+.td-mind span:not(.d-hub){padding-inline:10px;font-size:clamp(13px,5cqi,15px);line-height:1.1}
+.td-mind .d-bean{display:none}
+}
 
 /* Worlds */
 .td-world .hall{display:block;width:100%;max-width:none;overflow:visible}
@@ -397,6 +405,6 @@ to{scale:1.35;translate:0 52px;opacity:0}}
 .td-hp label b{font-size:11.5px}
 .td-hp label{gap:6px;padding:6px 7px}
 .td-hp label>i:not(.d-cf){width:20px;height:20px;border-width:2.5px;border-radius:7px}}
-@container (max-width:95px){.td-hm .td-go{padding-inline:6px;font-size:13px}
+@container (max-width:95px){.td-hm .td-go{padding-inline:0;font-size:13px}
 .td-hm .td-go span{padding-inline:0}}
 `;

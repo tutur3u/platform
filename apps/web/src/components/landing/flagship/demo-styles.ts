@@ -77,7 +77,7 @@ export const previewStyles = `
 .td-hm header{justify-content:center;gap:4px;font-size:15px}
 .td-hm .d-mk{width:24px;height:24px}
 .td-hm .d-ask{text-align:center;font-size:15px;margin:8px 0}
-.td-hm .td-go{font-size:14px;min-height:44px}
+.td-hm .td-go{font-size:14px;min-height:44px;padding-inline:2px;white-space:nowrap}
 .td-hm .d-scr{padding-bottom:70px}}
 /* hero: Calendar */
 .td-cal{--row:clamp(17px,5.7cqi,24px);--g:30px;background:var(--surface);border-radius:clamp(18px,6cqi,28px) clamp(18px,6cqi,28px) 0 0;padding:12px 10px 60px 4px;box-shadow:var(--shadow-lg)}
@@ -175,6 +175,7 @@ export const previewStyles = `
 .follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-gap{background:var(--pop-p);box-shadow:none;color:var(--pop-ink);font-size:clamp(12px,2.3cqi,15px)}
 .follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-gap .d-free{display:none}
 .follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-got{display:grid;justify-items:center;align-self:end;gap:3px}
+.td-day .d-got i{font-style:normal}
 .td-day .d-got .d-bean{height:42px;order:2}
 .td-day .d-hrs{display:grid;grid-template-columns:repeat(18,minmax(0,1fr));font-size:13px;font-weight:700;color:var(--muted-foreground);padding-top:5px}
 .td-day .d-hrs span{grid-column:span 4;white-space:nowrap;text-indent:2px}
@@ -182,10 +183,10 @@ export const previewStyles = `
 .td-day .d-act{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .td-day .d-res span{display:none;font-weight:600}
 .follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-res span{display:block}
-@container (max-width:460px){.td-day .d-rule li:not(.d-gap) span{writing-mode:vertical-rl;rotate:180deg}
+@container (max-width:660px){.td-day .d-rule li:not(.d-gap) span{writing-mode:vertical-rl;rotate:180deg}
 .td-day .d-rule ol{height:128px}
-.td-day .d-got i{font-style:normal;writing-mode:vertical-rl;rotate:180deg}
-.td-day .d-got{gap:6px}
+.td-day .d-got i{writing-mode:vertical-rl;rotate:180deg;font-size:min(1em,13px)}
+.td-day .d-got .d-bean{height:28px}
 .td-day .d-rule li:not(.d-gap){padding:4px 0}
 .td-day .d-rule .d-gap{font-size:15px}}
 `;

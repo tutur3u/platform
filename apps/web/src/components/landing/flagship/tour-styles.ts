@@ -5,7 +5,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .head{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 64px;align-items:end}
 .head p{font-size:clamp(17px,1.45vw,20px);line-height:1.45;max-width:32em}
 .steps{position:relative;margin-top:clamp(28px,3.4vw,48px);view-timeline:--steps}
-.steps ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,2.4vw,34px)}
+.steps>ol{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,2.4vw,34px)}
 .track{position:absolute;left:0;right:0;top:20px;height:16px;border-radius:99px;background:var(--surface-sunken)}
 .track i{position:absolute;inset:0;border-radius:99px;background:var(--u1);transform-origin:0 50%}
 .track b{position:absolute;left:100%;top:50%;width:48px;height:48px;margin:-24px 0 0 -44px;border-radius:50%;background:var(--green);color:var(--green-ink);display:grid;place-items:center}
@@ -21,10 +21,9 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .box>svg{width:38px;height:38px;color:var(--surface);opacity:0}
 .box>svg path{stroke-width:3.4}
 .tick label:hover .box>svg{opacity:.5;color:var(--pink-ink)}
-.tick-label{background:linear-gradient(currentColor,currentColor) 0 54%/0 3px no-repeat;transition:background-size .35s var(--ease)}
 .tick p{font-size:17px}
 .tick .done{display:none;font-weight:700}
-.follow:has(#tick:checked) .tick{background:var(--green)}.follow:has(#tick:checked) .tick label .box,.follow:has(#tick:checked) .tick label:hover .box{background:var(--green-ink);box-shadow:none}.follow:has(#tick:checked) .tick label .box>svg,.follow:has(#tick:checked) .tick label:hover .box>svg{opacity:1;color:var(--surface)}.follow:has(#tick:checked) .tick label .tick-label{background-size:100% 3px}
+.follow:has(#tick:checked) .tick{background:var(--green)}.follow:has(#tick:checked) .tick label .box,.follow:has(#tick:checked) .tick label:hover .box{background:var(--green-ink);box-shadow:none}.follow:has(#tick:checked) .tick label .box>svg,.follow:has(#tick:checked) .tick label:hover .box>svg{opacity:1;color:var(--surface)}.follow:has(#tick:checked) .tick label .tick-label{text-decoration:line-through;text-decoration-thickness:3px}
 .follow:has(#tick:checked) .tick .todo{display:none}
 .follow:has(#tick:checked) .tick .done{display:block}
 .follow .after-review,.follow:has(#tick:checked) .before-review{display:none}
@@ -35,7 +34,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .follow:has(#tick:checked) .d-chip.d-star{background:var(--green)}
 @media(min-width:821px){
   @supports(grid-template-rows:subgrid){
-    .steps ol{grid-template-rows:56px auto auto 1fr;row-gap:0}
+    .steps>ol{grid-template-rows:56px auto auto 1fr;row-gap:0}
     .step{grid-row:span 4;grid-template-rows:subgrid}
   }
 }
@@ -75,7 +74,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 @media(max-width:820px){
   .head,.line .head,.hero2,.trio{grid-template-columns:1fr}
   .track{display:none}
-.steps ol{grid-template-columns:minmax(0,1fr);gap:40px}
+.steps>ol{grid-template-columns:minmax(0,1fr);gap:40px}
 .step+.step::before{content:"";position:absolute;left:22px;top:-40px;width:12px;height:40px;background:var(--u1);transform-origin:50% 0}
 .step{grid-template-columns:56px 1fr;grid-template-rows:auto auto auto;column-gap:16px}
 .step .n{grid-row:1/3;box-shadow:none}
@@ -103,11 +102,11 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .bento [data-demo=tasks],.bento [data-demo=mira],.bento [data-demo=finance]{padding:16px clamp(22px,2.4vw,34px) clamp(22px,2.4vw,34px);margin-top:auto}.bento [data-demo=meet]{padding:16px clamp(16px,1.8vw,26px) clamp(16px,1.8vw,26px);margin-top:auto}
 .bento [data-demo=mira] .td-mira{background:none;box-shadow:none;padding:0}
 .bento [data-demo=office]{padding:clamp(20px,2.4vw,32px) clamp(20px,2.4vw,32px) clamp(20px,2.4vw,32px) 0}
-.office [data-demo=drive]{overflow:visible;margin-top:24px;max-width:330px}.office .td-drive{--td-folder:var(--pop-b)}
+.office [data-demo=drive]{width:100%;max-width:330px;overflow:visible;padding:0;margin:32px auto 0}.office .td-drive{--td-folder:var(--pop-b)}
 @media(max-width:1100px){.bento [data-demo=office]{padding-left:clamp(20px,2.4vw,32px);padding-top:8px}}
 @media(max-width:820px){.bento [data-demo=office]{padding-right:0}}
 @media(max-width:600px){.you .wrap [data-demo=phones]{margin-bottom:-12px}}
-@media(min-width:601px) and (max-width:1100px){.office .txt{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:24px;align-content:start}.office [data-demo=drive]{grid-area:1/2/span 4;margin-top:-34px}}
+@media(min-width:601px) and (max-width:1100px){.office .txt{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:24px;align-content:start}.office [data-demo=drive]{grid-area:1/2/span 4;align-self:center;margin:0}}
 
 .u>.in .td{pointer-events:auto}
 .td-world .sh{fill:var(--scrim)}
@@ -141,7 +140,6 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .u.c .slot{width:100%;max-width:580px}
 }
 @media(min-width:1101px) and (max-width:1380px){.office .txt{padding-right:4px}}
-.office [data-demo=drive]{padding:0;margin:32px auto 0}
 .td-drive .d-fo b{white-space:normal;overflow-wrap:anywhere;line-height:1.12}
 @container (max-width:312px){
 .td-drive .d-fo{flex-direction:column;justify-content:center;align-items:flex-start;gap:8px}

@@ -164,15 +164,15 @@ function world(t: Copy, demos: Demos) {
       <a href="/worlds" class="btn">${t.seeWorlds}</a>
     </div>${slot('world', demos.worlds)}</div>
     <div class="trio">
-      <article class="t3" style="background:var(--yellow)"><h3>${t.education}</h3><p>${t.educationCopy}</p>
+      <a class="t3" href="/products/lms" style="background:var(--yellow)"><h3>${t.education}</h3><p>${t.educationCopy}</p>
         <div class="art">${demos.learn}</div>
-      </article>
-      <article class="t3" style="background:var(--blue)"><h3>Hive</h3><p>${t.hiveCopy}</p>
+      </a>
+      <a class="t3" href="/products/hive" style="background:var(--blue)"><h3>Hive</h3><p>${t.hiveCopy}</p>
         <div class="art">${demos.hive}</div>
-      </article>
-      <article class="t3" style="background:var(--purple)"><h3>Mind</h3><p>${t.mindCopy}</p>
+      </a>
+      <a class="t3" href="/worlds#worlds-mind" style="background:var(--purple)"><h3>Mind</h3><p>${t.mindCopy}</p>
         <div class="art">${demos.mind}</div>
-      </article>
+      </a>
     </div>
   </div></section>`;
 }

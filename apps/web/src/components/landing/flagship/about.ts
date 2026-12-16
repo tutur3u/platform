@@ -29,7 +29,7 @@ const links: Record<Listed, string> = {
   slides: '/products/documents',
   drive: '/products/drive',
   wiki: '/wiki',
-  mind: '/mind',
+  mind: '/worlds#worlds-mind',
   finance: '/products/finance',
   contacts: '/products/crm',
   inventory: '/products/inventory',
@@ -41,9 +41,9 @@ const links: Record<Listed, string> = {
   nova: '/nova',
   worlds: '/worlds',
   hive: '/products/hive',
-  tulletin: '/tulletin',
+  tulletin: '/roadmap#track-tulletin',
   mira: '/products/ai',
-  studio: '/studio',
+  studio: '/products/ai',
   tools: '/tools',
 };
 
