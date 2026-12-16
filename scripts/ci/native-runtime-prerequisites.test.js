@@ -345,7 +345,7 @@ test('native build identity records the environment its caller declares', () => 
     'lettin-cloudflare.yaml:production-artifact',
     'marketing-cloudflare.yaml:production-artifact',
     'parley-cloudflare.yaml:mounted-artifact',
-    'playground-cloudflare.yaml:native',
+    'playground-cloudflare.yaml:production-artifact',
     'sheets-cloudflare.yaml:mounted-artifact',
     'shortener-cloudflare.yaml:native-production',
     'slides-cloudflare.yaml:mounted-artifact',
