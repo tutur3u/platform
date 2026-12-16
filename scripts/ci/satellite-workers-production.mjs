@@ -34,6 +34,22 @@ const apps = {
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
   pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
   inventory: ['inventory-cutover', 'inventory-native-production.tar.gz', false],
+  marketing: [
+    'marketing-native',
+    'native.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      origins: ['https://marketing.tuturuuu.com'],
+      probes: [''],
+      handUploadedBaseline: {
+        commit: '7fd0dbae7ed3b7e1b69824e806eca8b019797204',
+        versionId: '1614f72a-e564-420e-9f0a-c879747abea2',
+        reason:
+          'First satellite-workers-production publish replacing the hand-uploaded Marketing Worker build (deployment 675c8e64-4bc3-48bb-8d43-04ff7c1a4383) whose /api/build-info proxied to web',
+      },
+    },
+  ],
   rewise: [
     'rewise-cutover-production',
     'rewise-cutover.tar.gz',
@@ -92,6 +108,22 @@ const apps = {
         versionId: 'b79242bf-838f-40b6-ae41-437116b69d64',
         reason:
           'First satellite-workers-production publish replacing the 2026-11-12 hand-uploaded Storefront Worker build (deployment 64bc0c88-93ed-40f2-9e1e-ab436a298eca)',
+      },
+    },
+  ],
+  workspace: [
+    'workspace-native',
+    'native.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      origins: ['https://workspace.tuturuuu.com'],
+      probes: ['', '/login'],
+      handUploadedBaseline: {
+        commit: '7fd0dbae7ed3b7e1b69824e806eca8b019797204',
+        versionId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
+        reason:
+          'First satellite-workers-production publish replacing the hand-uploaded Workspace Worker build (deployment cb77a331-c4f1-4163-94a9-aac35d17a8ed) whose /api/build-info proxied to web',
       },
     },
   ],

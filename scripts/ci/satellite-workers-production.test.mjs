@@ -354,3 +354,61 @@ test('storefront, shortener and rewise register explicit origins, probes and han
     );
   }
 });
+
+test('marketing and workspace register explicit origins, probes and hand-uploaded baselines', () => {
+  const marketing = satelliteConfig('marketing');
+  assert.equal(marketing.worker, 'tuturuuu-marketing');
+  assert.equal(marketing.archive, 'native.tar.gz');
+  assert.equal(marketing.artifact(sha), `marketing-native-${sha}-production`);
+  assert.deepEqual(marketing.origins, ['https://marketing.tuturuuu.com']);
+  assert.deepEqual(marketing.probes, ['']);
+  assert.equal(
+    marketing.handUploadedBaseline.commit,
+    '7fd0dbae7ed3b7e1b69824e806eca8b019797204'
+  );
+  assert.equal(
+    marketing.handUploadedBaseline.versionId,
+    '1614f72a-e564-420e-9f0a-c879747abea2'
+  );
+
+  const workspace = satelliteConfig('workspace');
+  assert.equal(workspace.worker, 'tuturuuu-workspace');
+  assert.equal(workspace.archive, 'native.tar.gz');
+  assert.equal(workspace.artifact(sha), `workspace-native-${sha}-production`);
+  assert.deepEqual(workspace.origins, ['https://workspace.tuturuuu.com']);
+  assert.deepEqual(workspace.probes, ['', '/login']);
+  assert.equal(
+    workspace.handUploadedBaseline.commit,
+    '7fd0dbae7ed3b7e1b69824e806eca8b019797204'
+  );
+  assert.equal(
+    workspace.handUploadedBaseline.versionId,
+    '2f109303-6d07-4e90-b26f-52e1b62523bd'
+  );
+
+  const workflow = readFileSync(
+    new URL(
+      '../../.github/workflows/satellite-workers-production.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  for (const app of ['marketing', 'workspace']) {
+    assert.match(workflow, new RegExp(`^ {2}build-${app}:$`, 'm'));
+    assert.match(
+      workflow,
+      new RegExp(`uses: \\./\\.github/workflows/${app}-cloudflare\\.yaml`)
+    );
+    const worker = `tuturuuu-${app}`;
+    const account = 'a'.repeat(32);
+    const target = resolveSatelliteUpstreamUrl(
+      `/client/v4/accounts/${account}/workers/scripts/${worker}/versions?bindings_inherit=strict`,
+      'POST',
+      { account, worker }
+    );
+    assert.equal(
+      target?.url.pathname,
+      `/client/v4/accounts/${account}/workers/scripts/${worker}/versions`
+    );
+  }
+});

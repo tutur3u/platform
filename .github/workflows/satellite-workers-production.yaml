@@ -11,12 +11,14 @@ on:
             docs-app,
             forms,
             inventory,
+            marketing,
             pay,
             rewise,
             sheets,
             shortener,
             slides,
             storefront,
+            workspace,
             all,
           ]
         required: true
@@ -163,6 +165,24 @@ jobs:
       actions: read
       deployments: read
 
+  build-marketing:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'marketing')
+    uses: ./.github/workflows/marketing-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
+  build-workspace:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'workspace')
+    uses: ./.github/workflows/workspace-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+
   publish:
     needs:
       [
@@ -172,12 +192,14 @@ jobs:
         build-docs-app,
         build-forms,
         build-inventory,
+        build-marketing,
         build-pay,
         build-rewise,
         build-sheets,
         build-shortener,
         build-slides,
         build-storefront,
+        build-workspace,
       ]
     if: ${{ !cancelled() && needs.plan.result == 'success' && (github.ref == 'refs/heads/production' || (github.ref == 'refs/heads/main' && inputs.release)) }}
     strategy:

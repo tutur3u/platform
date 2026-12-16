@@ -31,7 +31,7 @@ export function expectedCfUserAgent(packagePath = wave1CfPackagePath) {
 }
 const ACCOUNT_PATTERN = /^[a-f0-9]{32}$/u;
 const SATELLITE_WORKER_PATTERN =
-  /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks|rewise|shortener|storefront)$/u;
+  /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks|rewise|shortener|storefront|marketing|workspace)$/u;
 const ASSET_BUCKET_PATTERN = /^[a-f0-9]{32,64}$/u;
 const VERSION_UUID_PATTERN = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 function hasUnsafeTargetChar(value) {

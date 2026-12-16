@@ -25,6 +25,7 @@ const protectedCallers = {
   'learn-cloudflare.yaml': 'serving-workers-production.yaml',
   'lms-cloudflare.yaml': 'serving-workers-production.yaml',
   'mail-calendar-tasks-builds.yaml': 'tasks-cloudflare.yaml',
+  'marketing-cloudflare.yaml': 'satellite-workers-production.yaml',
   'nova-cloudflare.yaml': 'serving-workers-production.yaml',
   'pay-cloudflare.yaml': 'satellite-workers-production.yaml',
   'rewise-cloudflare.yaml': 'satellite-workers-production.yaml',
@@ -32,6 +33,7 @@ const protectedCallers = {
   'storefront-cloudflare.yaml': 'satellite-workers-production.yaml',
   'teach-cloudflare.yaml': 'serving-workers-production.yaml',
   'tools-cloudflare.yaml': 'serving-workers-production.yaml',
+  'workspace-cloudflare.yaml': 'satellite-workers-production.yaml',
 };
 
 function concurrencyRun(policy, github, vars = {}) {
