@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
+  mountedSession: vi.fn(),
   web: vi.fn(),
   supabase: vi.fn(),
   propagate: vi.fn(),
@@ -15,6 +16,12 @@ vi.mock('@tuturuuu/auth/app-session', () => ({
 vi.mock('@tuturuuu/auth/proxy', async () => ({
   ...(await vi.importActual('../../../packages/auth/src/proxy/redirect-path')),
   ...(await vi.importActual('../../../packages/auth/src/proxy/mfa-failure')),
+  createMountedAppAuth: () => ({
+    isMounted: (request: NextRequest) =>
+      request.nextUrl.origin === 'https://tuturuuu.com' &&
+      request.nextUrl.basePath === '/lettin',
+    resolveSession: mocks.mountedSession,
+  }),
   refreshAppSessionForRequest: mocks.refresh,
   propagateAuthCookies: mocks.propagate,
 }));
@@ -23,11 +30,15 @@ vi.mock('./constants/common', () => ({
   WEB_APP_URL: 'https://web.synthetic.test',
 }));
 
-import { getLoginRedirect } from './login-redirect';
+import { getLoginRedirect, normalizeMountedNextPath } from './login-redirect';
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.refresh.mockResolvedValue({ ok: false, error: 'Missing app session' });
+  mocks.mountedSession.mockResolvedValue({
+    ok: false,
+    error: 'Shared session unavailable',
+  });
   mocks.web.mockReturnValue(false);
   mocks.supabase.mockReturnValue(false);
 });
@@ -209,4 +220,107 @@ it('keeps unavailable refresh distinct from a new login', async () => {
   expect(response.headers.get('location')).toBeNull();
   expect(response.headers.get('set-cookie')).toBeNull();
   expect(mocks.propagate).not.toHaveBeenCalled();
+});
+
+function mountedLoginRequest(search = '') {
+  return new NextRequest(
+    `https://tuturuuu.com/lettin/login${search ? `?${search}` : ''}`,
+    { nextConfig: { basePath: '/lettin' } }
+  );
+}
+
+it('keeps mounted /lettin login returnUrl on the apex mount with zero cookie writes', async () => {
+  const response = await getLoginRedirect(
+    mountedLoginRequest('next=%2Fworkspace%2Fwiki%3Ftab%3D1')
+  );
+  expect(response.status).toBe(307);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.getSetCookie()).toEqual([]);
+  const location = new URL(response.headers.get('location')!);
+  expect(location.origin).toBe('https://tuturuuu.com');
+  expect(location.pathname).toBe('/login');
+  const returnUrl = new URL(location.searchParams.get('returnUrl')!);
+  expect(returnUrl.origin).toBe('https://tuturuuu.com');
+  expect(returnUrl.pathname).toBe('/lettin/verify-token');
+  expect(returnUrl.searchParams.get('nextUrl')).toBe('/workspace/wiki?tab=1');
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.propagate).not.toHaveBeenCalled();
+});
+
+it('redirects a signed-in mounted /lettin login back inside /lettin keeping only non-expiring provider refreshes', async () => {
+  const sessionResponse = NextResponse.next();
+  sessionResponse.headers.append(
+    'set-cookie',
+    'sb-proj-auth-token=rotated; Path=/; HttpOnly; Max-Age=3600'
+  );
+  sessionResponse.headers.append(
+    'set-cookie',
+    'sb-other-auth-token=; Path=/; Max-Age=0'
+  );
+  mocks.mountedSession.mockResolvedValue({
+    ok: true,
+    claims: { sub: 'verified' },
+    response: sessionResponse,
+  });
+  const response = await getLoginRedirect(
+    mountedLoginRequest('next=%2Flettin%2Fworkspace%2Fwiki%3Ftab%3D2')
+  );
+  expect(response.status).toBe(307);
+  expect(response.headers.get('location')).toBe(
+    'https://tuturuuu.com/lettin/workspace/wiki?tab=2'
+  );
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(mocks.propagate).toHaveBeenCalledTimes(1);
+  const carrier = mocks.propagate.mock.calls[0]?.[0] as NextResponse;
+  expect(carrier.headers.getSetCookie()).toEqual([
+    'sb-proj-auth-token=rotated; Path=/; HttpOnly; Max-Age=3600',
+  ]);
+});
+
+it('drops expiring deletions when mounted login fails MFA or assurance', async () => {
+  const failed = new Response(null, {
+    headers: { 'set-cookie': 'sb-auth-token=; Max-Age=0; Path=/' },
+  });
+  mocks.mountedSession.mockResolvedValue({
+    ok: false,
+    error: 'MFA required',
+    response: failed,
+  });
+  const response = await getLoginRedirect(mountedLoginRequest());
+  expect(response.status).toBe(403);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(response.headers.get('location')).toBeNull();
+});
+
+it.each([
+  'https://evil.synthetic.test/steal',
+  'https://tuturuuu.com/admin',
+  'https://tuturuuu.com/lettin-evil/wiki',
+  'https://lettin.tuturuuu.com/workspace',
+  'https://user:pass@tuturuuu.com/lettin/wiki',
+  'http://tuturuuu.com/lettin/wiki',
+  '//evil.synthetic.test/steal',
+  '/\\evil.synthetic.test',
+  '/../admin',
+  '/%2e%2e/admin',
+  '/%252e%252e/admin',
+  '/%2f/evil.synthetic.test',
+  'javascript:alert(1)',
+  '/login',
+  '/lettin/verify-token',
+  '/en/login?next=https%3A%2F%2Ftuturuuu.com%2Fadmin',
+  '/%ZZ',
+])('fences unsafe mounted next destination %s to /', (unsafe) => {
+  expect(normalizeMountedNextPath(unsafe, '/lettin')).toBe('/');
+});
+
+it.each([
+  ['/workspace/wiki?tab=1', '/workspace/wiki?tab=1'],
+  ['/lettin/workspace/wiki?tab=1', '/workspace/wiki?tab=1'],
+  ['https://tuturuuu.com/lettin/workspace/wiki?tab=1', '/workspace/wiki?tab=1'],
+  ['/lettin', '/'],
+  ['/login?next=%2Fworkspace%2Fwiki', '/workspace/wiki'],
+])('preserves safe mounted next destination %s as %s', (input, expected) => {
+  expect(normalizeMountedNextPath(input, '/lettin')).toBe(expected);
 });

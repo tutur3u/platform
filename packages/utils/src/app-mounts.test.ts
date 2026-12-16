@@ -21,6 +21,7 @@ describe('app mount registry', () => {
     expect(APEX_MIGRATION_ACTIVE).toBe(false);
     expect(getAppBasePath('storefront')).toBe('/storefront');
     expect(getAppBasePath('tasks')).toBe('/tasks');
+    expect(getAppBasePath('lettin')).toBe('/lettin');
     expect(getAppBasePath('worlds')).toBe('/worlds');
     expect(getAppBasePath('mind')).toBe('/mind');
     expect(getAppBasePath('hive')).toBe('/hive');

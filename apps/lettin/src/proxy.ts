@@ -15,11 +15,20 @@ import {
 import {
   appSessionFailureResponse,
   consumeVerifyTokenRequest,
+  createMountedAppAuth,
+  getRequestHeadersWithResponseCookies,
   preserveMfaRecoveryCookies,
   propagateAuthCookies,
   refreshAppSessionForRequest,
+  withRequestBasePath,
 } from '@tuturuuu/auth/proxy';
+import {
+  mountedSessionFailureResponse,
+  nonExpiringCookieCarrier,
+  withoutExpiringCookies,
+} from '@tuturuuu/auth/proxy/mounted-failure';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { isPublicBuildInfoRequest } from '@tuturuuu/utils/build-info-route';
 import Negotiator from 'negotiator';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -183,36 +192,98 @@ function getCanonicalLocaleRedirect(request: NextRequest) {
   if (!pathLocale) return null;
 
   const url = new URL(request.url);
-  url.pathname = stripLocale(request.nextUrl.pathname);
+  url.pathname = withRequestBasePath(
+    request,
+    stripLocale(request.nextUrl.pathname)
+  );
 
   const response = NextResponse.redirect(url);
   setLocaleCookie(response, request, pathLocale);
   return response;
 }
 
+const mountedAuth = createMountedAppAuth({ targetApp: 'lettin' });
+
+function copyMiddlewareRequestOverrides(
+  source: NextResponse,
+  target: NextResponse,
+  verifiedHeaders?: Headers
+) {
+  const overrideNames = new Set(
+    (source.headers.get('x-middleware-override-headers') ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+  );
+  for (const name of overrideNames) {
+    const key = `x-middleware-request-${name}`;
+    const value = source.headers.get(key);
+    if (value === null) target.headers.delete(key);
+    else target.headers.set(key, value);
+  }
+  if (verifiedHeaders) {
+    overrideNames.add('cookie');
+    const cookieHeader = verifiedHeaders.get('cookie');
+    if (cookieHeader === null) {
+      target.headers.delete('x-middleware-request-cookie');
+    } else {
+      target.headers.set('x-middleware-request-cookie', cookieHeader);
+    }
+  }
+  if (overrideNames.size > 0) {
+    target.headers.set(
+      'x-middleware-override-headers',
+      [...overrideNames].join(',')
+    );
+  }
+}
+
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
   beginProfileRequest(request);
+  const mounted = mountedAuth.isMounted(request);
+  if (
+    mounted &&
+    [
+      '/api/auth/refresh-app-session',
+      '/api/auth/verify-app-token',
+      '/api/auth/logout',
+    ].includes(request.nextUrl.pathname)
+  ) {
+    return NextResponse.json(
+      { error: 'The shared session is managed by Web' },
+      { headers: { 'cache-control': 'no-store' }, status: 409 }
+    );
+  }
+
   if (request.nextUrl.pathname.startsWith('/api')) {
+    const isBuildInfoRead = isPublicBuildInfoRequest(request);
+    if (isBuildInfoRead) {
+      for (const cookie of request.cookies.getAll())
+        request.cookies.delete(cookie.name);
+      request.headers.delete('cookie');
+      request.headers.delete('authorization');
+    }
     const isLocalAuthApi = request.nextUrl.pathname.startsWith(
       LOCAL_AUTH_API_PREFIX
     );
     const isPublicSharedFormApi = isPublicLettinApiRequest(request);
     const shouldRefreshAppSession =
+      !isBuildInfoRead &&
       !isLocalAuthApi &&
       (!isPublicSharedFormApi || hasApiSessionCredentials(request));
     const appSessionRefresh = shouldRefreshAppSession
-      ? await refreshAppSessionForRequest(request, {
-          sessionMode: 'supabase-first',
-          targetApp: 'lettin',
-        })
+      ? mounted
+        ? await mountedAuth.resolveSession(request)
+        : await refreshAppSessionForRequest(request, {
+            sessionMode: 'supabase-first',
+            targetApp: 'lettin',
+          })
       : null;
 
     if (appSessionRefresh && !appSessionRefresh.ok && !isPublicSharedFormApi) {
-      return appSessionFailureResponse(
-        request,
-        appSessionRefresh.error,
-        appSessionRefresh.response
-      );
+      return (
+        mounted ? mountedSessionFailureResponse : appSessionFailureResponse
+      )(request, appSessionRefresh.error, appSessionRefresh.response);
     }
 
     const guardResponse = await guardApiProxyRequest(request, {
@@ -220,9 +291,27 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     });
     if (guardResponse) {
       if (appSessionRefresh?.ok) {
-        propagateAuthCookies(appSessionRefresh.response, guardResponse);
+        propagateAuthCookies(
+          mounted
+            ? nonExpiringCookieCarrier(appSessionRefresh.response)
+            : appSessionRefresh.response,
+          guardResponse
+        );
       }
-      return preserveMfaRecoveryCookies(request, guardResponse);
+      return mounted
+        ? withoutExpiringCookies(guardResponse)
+        : preserveMfaRecoveryCookies(request, guardResponse);
+    }
+
+    if (isBuildInfoRead) {
+      return NextResponse.next({ request: { headers: request.headers } });
+    }
+
+    if (mounted) {
+      if (appSessionRefresh?.ok) {
+        return withoutExpiringCookies(appSessionRefresh.response);
+      }
+      return NextResponse.next({ request: { headers: request.headers } });
     }
 
     return appSessionRefresh?.ok
@@ -234,7 +323,9 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (canonicalLocaleRedirect) {
     return tagProfileProxyResponse(
       request,
-      clearSupabaseAuthCookies(request, canonicalLocaleRedirect),
+      mounted
+        ? canonicalLocaleRedirect
+        : clearSupabaseAuthCookies(request, canonicalLocaleRedirect),
       'canonical-locale'
     );
   }
@@ -243,9 +334,61 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (canonicalPublicRedirect) {
     return tagProfileProxyResponse(
       request,
-      clearSupabaseAuthCookies(request, canonicalPublicRedirect),
+      mounted
+        ? canonicalPublicRedirect
+        : clearSupabaseAuthCookies(request, canonicalPublicRedirect),
       'canonical-public'
     );
+  }
+
+  const unlocalizedPath = stripLocale(request.nextUrl.pathname);
+  if (unlocalizedPath === '/login')
+    return tagProfileProxyResponse(
+      request,
+      await getLoginRedirect(request),
+      'login'
+    );
+
+  if (mounted) {
+    if (unlocalizedPath === '/verify-token') {
+      return tagProfileProxyResponse(
+        request,
+        await mountedAuth.auth(request),
+        'verify-token'
+      );
+    }
+    if (!isPublicLettinPath(unlocalizedPath)) {
+      const auth = await mountedAuth.auth(request);
+      if (auth.status >= 400 || auth.headers.has('location')) {
+        return tagProfileProxyResponse(request, auth, 'auth-login');
+      }
+      const verifiedHeaders = getRequestHeadersWithResponseCookies(
+        request,
+        auth
+      );
+      const routeStatus = await getWorkspaceRouteStatus(
+        request,
+        unlocalizedPath,
+        verifiedHeaders,
+        getPreferredLocale(request)
+      );
+      const response = routeStatus ?? intlMiddleware(request);
+      setLocaleCookie(response, request, getPreferredLocale(request));
+      for (const cookie of nonExpiringCookieCarrier(auth).cookies.getAll()) {
+        response.cookies.set(cookie);
+      }
+      if (!routeStatus) {
+        copyMiddlewareRequestOverrides(auth, response, verifiedHeaders);
+      }
+      return tagProfileProxyResponse(
+        request,
+        withoutExpiringCookies(response),
+        routeStatus ? 'workspace-route-status' : 'intl'
+      );
+    }
+    const response = intlMiddleware(request);
+    setLocaleCookie(response, request, getPreferredLocale(request));
+    return tagProfileProxyResponse(request, response, 'intl');
   }
 
   const verifyTokenResponse = await consumeVerifyTokenRequest(request, {
@@ -258,14 +401,6 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
       'verify-token'
     );
   }
-
-  const unlocalizedPath = stripLocale(request.nextUrl.pathname);
-  if (unlocalizedPath === '/login')
-    return tagProfileProxyResponse(
-      request,
-      await getLoginRedirect(request),
-      'login'
-    );
 
   if (!isPublicLettinPath(unlocalizedPath)) {
     const appSessionRefresh = await refreshAppSessionForRequest(request, {

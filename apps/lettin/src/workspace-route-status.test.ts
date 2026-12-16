@@ -158,3 +158,46 @@ it.each(['overview', 'timeline', 'relationships', 'pages'])(
     ).toBeNull();
   }
 );
+
+it('prefixes redirects and 404 dashboard link with basePath when mounted at /lettin', async () => {
+  const mounted = (path: string) =>
+    new NextRequest(`https://tuturuuu.com/lettin${path}`, {
+      nextConfig: { basePath: '/lettin' },
+    });
+
+  mocks.status.mockResolvedValueOnce({ status: 'none' });
+  const missing = await getWorkspaceRouteStatus(
+    mounted('/unjoined/wiki'),
+    '/unjoined/wiki',
+    headers,
+    'en'
+  );
+  expect(missing?.status).toBe(307);
+  expect(missing?.headers.get('location')).toBe(
+    'https://tuturuuu.com/lettin/dashboard'
+  );
+
+  mocks.status.mockRejectedValueOnce(new InternalApiError('Unauthorized', 401));
+  const unauthorized = await getWorkspaceRouteStatus(
+    mounted('/workspace/wiki?entry=one'),
+    '/workspace/wiki',
+    headers,
+    'en'
+  );
+  const loginLocation = new URL(unauthorized!.headers.get('location')!);
+  expect(unauthorized?.status).toBe(307);
+  expect(loginLocation.pathname).toBe('/lettin/login');
+  expect(loginLocation.searchParams.get('next')).toBe(
+    '/workspace/wiki?entry=one'
+  );
+
+  mocks.status.mockResolvedValueOnce({ status: 'member' });
+  const notFound = await getWorkspaceRouteStatus(
+    mounted('/workspace/worlds/invalid'),
+    '/workspace/worlds/invalid',
+    headers,
+    'en'
+  );
+  expect(notFound?.status).toBe(404);
+  expect(await notFound!.text()).toContain('<a href="/lettin/dashboard">');
+});

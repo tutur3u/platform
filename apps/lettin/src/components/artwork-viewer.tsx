@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 import { galleryImage } from './gallery-model';
 
 export function ArtworkViewer({
@@ -22,6 +23,7 @@ export function ArtworkViewer({
   const t = useTranslations('lettin');
   const image = galleryImage(item.image);
   if (!image) return null;
+  const resolvedImage = resolveLettinMediaUrl(image);
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -31,7 +33,7 @@ export function ArtworkViewer({
           className="block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
         >
           <img
-            src={image}
+            src={resolvedImage}
             alt={item.alt}
             loading="lazy"
             referrerPolicy="no-referrer"
@@ -49,7 +51,7 @@ export function ArtworkViewer({
         </DialogHeader>
         <figure className="min-w-0">
           <img
-            src={image}
+            src={resolvedImage}
             alt={item.alt}
             referrerPolicy="no-referrer"
             className="max-h-[65dvh] w-full object-contain"

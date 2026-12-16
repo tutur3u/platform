@@ -1,5 +1,6 @@
 import type { LettinDraft } from '@tuturuuu/internal-api/lettin';
 import { useTranslations } from 'next-intl';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 import { ArtworkGallery } from './artwork-gallery';
 
 import { ContentNotice } from './content-notice';
@@ -37,7 +38,7 @@ export function DocumentView({
       <ContentNotice notice={draft.contentNotice} />
       {draft.image && (
         <img
-          src={draft.image}
+          src={resolveLettinMediaUrl(draft.image)}
           alt={draft.title}
           referrerPolicy="no-referrer"
           className="mb-8 max-h-96 w-full object-cover"

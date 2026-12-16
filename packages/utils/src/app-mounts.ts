@@ -43,6 +43,7 @@ export const ONE_ORIGIN_APP_BASE_PATHS = {
   infra: '/admin',
   inventory: '/inventory',
   learn: '/learn',
+  lettin: '/lettin',
   mail: '/mail',
   meet: '/meet',
   mind: '/mind',

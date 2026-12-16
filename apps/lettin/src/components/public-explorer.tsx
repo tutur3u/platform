@@ -4,6 +4,7 @@ import type { LettinPublicWorld } from '@tuturuuu/internal-api/lettin';
 import { Input } from '@tuturuuu/ui/input';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 import { ContentNotice } from './content-notice';
 import { catalogueQuery } from './public-catalogue-links';
 import { PublishedTagLinks } from './published-tag-links';
@@ -77,7 +78,7 @@ export function PublicExplorer({
                 {world.published.image ? (
                   <img
                     alt=""
-                    src={world.published.image}
+                    src={resolveLettinMediaUrl(world.published.image)}
                     referrerPolicy="no-referrer"
                     className="size-full object-cover"
                   />

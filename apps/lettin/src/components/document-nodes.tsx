@@ -1,5 +1,6 @@
 import type { LettinNode } from '@tuturuuu/internal-api/lettin';
 import { Fragment, type ReactNode } from 'react';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 export const safeDocumentHref = (value: unknown) =>
   typeof value === 'string' && /^(https?:\/\/|mailto:)/i.test(value)
     ? value
@@ -167,7 +168,7 @@ export function renderDocumentNode(
       const src = safeDocumentImage(node.attrs?.src);
       return src ? (
         <img
-          src={src}
+          src={resolveLettinMediaUrl(src)}
           alt={typeof node.attrs?.alt === 'string' ? node.attrs.alt : ''}
           referrerPolicy="no-referrer"
           loading="lazy"

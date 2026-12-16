@@ -1,3 +1,4 @@
+import { withRequestBasePath } from '@tuturuuu/auth/proxy';
 import {
   InternalApiError,
   withForwardedInternalApiAuth,
@@ -55,7 +56,7 @@ export async function getWorkspaceRouteStatus(
     )
       throw error;
     if (error.status === 401 || error.code === 'MFA_REQUIRED') {
-      const url = new URL('/login', request.url);
+      const url = new URL(withRequestBasePath(request, '/login'), request.url);
       url.searchParams.set(
         'next',
         `${request.nextUrl.pathname}${request.nextUrl.search}`
@@ -63,11 +64,15 @@ export async function getWorkspaceRouteStatus(
       if (error.code === 'MFA_REQUIRED') url.searchParams.set('refresh', '1');
       return NextResponse.redirect(url);
     }
-    return NextResponse.redirect(new URL('/dashboard', request.url));
+    return NextResponse.redirect(
+      new URL(withRequestBasePath(request, '/dashboard'), request.url)
+    );
   }
 
   if (status.status === 'none')
-    return NextResponse.redirect(new URL('/dashboard', request.url));
+    return NextResponse.redirect(
+      new URL(withRequestBasePath(request, '/dashboard'), request.url)
+    );
   // Invitations render their own layout instead of the requested child page.
   if (status.status === 'pending_invite') return null;
   const invalidWorld =
@@ -86,7 +91,8 @@ export async function getWorkspaceRouteStatus(
   // Only static translations are interpolated; no request data enters the HTML.
   const messages = locale === 'vi' ? vi : en;
   const title = messages.route_errors.not_found_title;
-  const html = `<!doctype html><html lang="${locale === 'vi' ? 'vi' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>404 · Lettin</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui;background:Canvas;color:CanvasText}main{text-align:center;padding:2rem}h1{font-size:3rem;margin:0}a{color:LinkText}</style></head><body><main><h1>404</h1><p>${title}</p><a href="/dashboard">${messages.common.dashboard}</a></main></body></html>`;
+  const dashboardPath = withRequestBasePath(request, '/dashboard');
+  const html = `<!doctype html><html lang="${locale === 'vi' ? 'vi' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>404 · Lettin</title><style>html{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui;background:Canvas;color:CanvasText}main{text-align:center;padding:2rem}h1{font-size:3rem;margin:0}a{color:LinkText}</style></head><body><main><h1>404</h1><p>${title}</p><a href="${dashboardPath}">${messages.common.dashboard}</a></main></body></html>`;
   return new NextResponse(html, {
     status: 404,
     headers: {

@@ -6,6 +6,7 @@ import { Input } from '@tuturuuu/ui/input';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { Link } from '@/i18n/navigation';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 import { ContentNotice } from './content-notice';
 import {
   matchesStudioArtwork,
@@ -155,7 +156,7 @@ function WorldShelfContent({ wsId, shelf }: WorldShelfProps) {
             >
               {world.draft.image ? (
                 <img
-                  src={world.draft.image}
+                  src={resolveLettinMediaUrl(world.draft.image)}
                   alt=""
                   className="size-full object-cover"
                   referrerPolicy="no-referrer"

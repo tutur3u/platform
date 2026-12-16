@@ -4,16 +4,19 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   routeStatus: vi.fn(),
   refresh: vi.fn(),
+  mountedResolveSession: vi.fn(),
+  mountedAuth: vi.fn(),
   stale: vi.fn(),
   webSession: vi.fn(),
   supabaseSession: vi.fn(),
+  clearSupabase: vi.fn((_request: unknown, response: unknown) => response),
 }));
 vi.mock('@tuturuuu/auth/app-session', () => ({
   APP_SESSION_COOKIE_NAME: 'app',
   APP_SESSION_REFRESH_COOKIE_NAME: 'refresh',
   WEB_APP_SESSION_COOKIE_NAME: 'web',
   WEB_APP_SESSION_REFRESH_COOKIE_NAME: 'web-refresh',
-  clearSupabaseAuthCookies: (_request: unknown, response: unknown) => response,
+  clearSupabaseAuthCookies: mocks.clearSupabase,
   getAppSessionClaimsFromRequest: mocks.stale,
   hasSupportedSupabaseAuthCookie: mocks.supabaseSession,
   hasWebAppSessionTokenFromRequest: mocks.webSession,
@@ -22,9 +25,18 @@ vi.mock('@tuturuuu/auth/proxy', async () => ({
   ...(await vi.importActual('../../../packages/auth/src/proxy/redirect-path')),
   // Exercise the real failure response without loading the unused Supabase refresh stack.
   ...(await vi.importActual('../../../packages/auth/src/proxy/mfa-failure')),
+  ...(await vi.importActual(
+    '../../../packages/auth/src/proxy/response-cookies'
+  )),
+  createMountedAppAuth: () => ({
+    isMounted: (request: NextRequest) =>
+      request.nextUrl.origin === 'https://tuturuuu.com' &&
+      request.nextUrl.basePath === '/lettin',
+    resolveSession: mocks.mountedResolveSession,
+    auth: mocks.mountedAuth,
+  }),
   refreshAppSessionForRequest: mocks.refresh,
   consumeVerifyTokenRequest: async () => null,
-  propagateAuthCookies: vi.fn(),
 }));
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: async () => null,
@@ -302,4 +314,174 @@ it('keeps the shared browser session requirement on an original unprefixed profi
   expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   expect(mocks.refresh).toHaveBeenCalled();
   expect(mocks.routeStatus).not.toHaveBeenCalled();
+});
+
+it.each(['GET', 'HEAD'] as const)(
+  'admits anonymous %s /api/build-info without refreshing app session and strips credentials',
+  async (method) => {
+    const request = new NextRequest(
+      'https://lettin.tuturuuu.com/api/build-info',
+      {
+        method,
+        headers: {
+          authorization: 'Bearer secret',
+          cookie: 'tuturuuu_app_session=stale; sb-auth-token=secret',
+        },
+      }
+    );
+    const response = await proxy(request);
+    expect(response.status).toBe(200);
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(
+      response.headers.get('x-middleware-request-authorization')
+    ).toBeNull();
+    expect(response.headers.get('x-middleware-request-cookie')).toBeNull();
+  }
+);
+
+it('still requires auth for POST /api/build-info', async () => {
+  mocks.refresh.mockResolvedValue({ ok: false, error: 'Missing app session' });
+  const response = await proxy(
+    new NextRequest('https://lettin.tuturuuu.com/api/build-info', {
+      method: 'POST',
+    })
+  );
+  expect(response.status).toBe(401);
+  expect(mocks.refresh).toHaveBeenCalled();
+});
+
+it.each([
+  '/api/auth/refresh-app-session',
+  '/api/auth/verify-app-token',
+  '/api/auth/logout',
+])(
+  'refuses mounted session endpoint %s with 409 and no cookies',
+  async (path) => {
+    const response = await proxy(
+      new NextRequest(`https://tuturuuu.com/lettin${path}`, {
+        method: 'POST',
+        nextConfig: { basePath: '/lettin' },
+      })
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(mocks.clearSupabase).not.toHaveBeenCalled();
+  }
+);
+
+it('preserves /lettin basePath on mounted canonical locale redirects without clearing Supabase cookies', async () => {
+  const response = await proxy(
+    new NextRequest('https://tuturuuu.com/lettin/vi/worlds', {
+      nextConfig: { basePath: '/lettin' },
+    })
+  );
+  expect(response.status).toBe(307);
+  expect(response.headers.get('location')).toBe(
+    'https://tuturuuu.com/lettin/worlds'
+  );
+  expect(response.cookies.get('NEXT_LOCALE')?.value).toBe('vi');
+  expect(mocks.clearSupabase).not.toHaveBeenCalled();
+});
+
+it('uses mounted shared-session auth on protected /lettin pages keeping rotated provider cookies and dropping deletions', async () => {
+  const verifiedHeaders = new Headers({
+    cookie: 'sb-proj-auth-token=old',
+    'x-verified-mounted': '1',
+  });
+  const authResponse = NextResponse.next({
+    request: { headers: verifiedHeaders },
+  });
+  authResponse.headers.append(
+    'set-cookie',
+    'sb-proj-auth-token=rotated; Path=/; HttpOnly; Max-Age=3600'
+  );
+  authResponse.headers.append(
+    'set-cookie',
+    'sb-stale-auth-token=; Path=/; Max-Age=0'
+  );
+  mocks.mountedAuth.mockResolvedValue(authResponse);
+  const request = new NextRequest(
+    'https://tuturuuu.com/lettin/workspace/wiki',
+    {
+      headers: { cookie: 'sb-proj-auth-token=old' },
+      nextConfig: { basePath: '/lettin' },
+    }
+  );
+  const response = await proxy(request);
+  expect(response.status).toBe(200);
+  expect(mocks.mountedAuth).toHaveBeenCalledWith(request);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+  expect(mocks.clearSupabase).not.toHaveBeenCalled();
+  const setCookies = response.headers.getSetCookie();
+  expect(
+    setCookies.some((cookie) => cookie.includes('sb-proj-auth-token=rotated'))
+  ).toBe(true);
+  expect(
+    setCookies.some((cookie) => cookie.includes('sb-stale-auth-token'))
+  ).toBe(false);
+  expect(response.headers.get('x-middleware-request-x-verified-mounted')).toBe(
+    '1'
+  );
+  expect(response.headers.get('x-middleware-request-cookie')).toContain(
+    'sb-proj-auth-token=rotated'
+  );
+});
+
+it.each(['Shared session unavailable', 'App signed out'])(
+  'returns 401 without clearing Web Supabase cookies when mounted API auth fails (%s)',
+  async (error) => {
+    const failed = NextResponse.next();
+    failed.headers.append(
+      'set-cookie',
+      'sb-proj-auth-token=; Path=/; Max-Age=0'
+    );
+    mocks.mountedResolveSession.mockResolvedValue({
+      ok: false,
+      error,
+      response: failed,
+    });
+    const response = await proxy(
+      new NextRequest(
+        'https://tuturuuu.com/lettin/api/v1/workspaces/ws/lettin',
+        {
+          headers: { cookie: 'sb-proj-auth-token=live' },
+          nextConfig: { basePath: '/lettin' },
+        }
+      )
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(mocks.clearSupabase).not.toHaveBeenCalled();
+  }
+);
+
+it('propagates rotated provider cookies and drops unrelated deletions on mounted API success', async () => {
+  const sessionResponse = NextResponse.next();
+  sessionResponse.headers.append(
+    'set-cookie',
+    'sb-proj-auth-token=rotated; Path=/; HttpOnly; Max-Age=3600'
+  );
+  sessionResponse.headers.append(
+    'set-cookie',
+    'sb-unrelated-auth-token=; Path=/; Max-Age=0'
+  );
+  mocks.mountedResolveSession.mockResolvedValue({
+    ok: true,
+    claims: { sub: 'verified-user' },
+    response: sessionResponse,
+  });
+  const response = await proxy(
+    new NextRequest('https://tuturuuu.com/lettin/api/v1/workspaces/ws/lettin', {
+      headers: { cookie: 'sb-proj-auth-token=old' },
+      nextConfig: { basePath: '/lettin' },
+    })
+  );
+  expect(response.status).toBe(200);
+  expect(response.headers.getSetCookie()).toEqual([
+    'sb-proj-auth-token=rotated; Path=/; HttpOnly; Max-Age=3600',
+  ]);
+  expect(mocks.clearSupabase).not.toHaveBeenCalled();
 });

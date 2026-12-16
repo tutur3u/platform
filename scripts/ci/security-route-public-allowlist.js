@@ -30,6 +30,16 @@ const REVIEWED_PUBLIC_ROUTES = {
     reason: 'Public build metadata via createBuildInfoHandler.',
     returns: 'App version, commit and release metadata.',
   },
+  'apps/lettin/src/app/api/build-info/route.ts': {
+    digest: '4accaf16b8b7a44047fd56ebfdcdc7bb279832a744694c8f55f20e5687464e61',
+    also: {
+      'packages/utils/src/platform-release.ts':
+        '4993a0331dc2e44964def0fdf69a4c6a1042c16117e54cf71bfc6142d06214a7',
+    },
+    reason:
+      'Public build metadata via getPlatformReleaseInfo (appName, commit, commitHash, shortCommitHash, builtAt).',
+    returns: 'Public app name, commit hash and build timestamp.',
+  },
   'apps/mail/src/app/api/v1/mail/admin/redeliver/route.ts': {
     digest: '06bf46780f42d05ead1bc22f06347dabf376a98cb7744557cc0b0e7bb09bd241',
     also: {

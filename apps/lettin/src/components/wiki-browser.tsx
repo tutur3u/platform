@@ -3,6 +3,7 @@ import { ArrowUpRight, BookOpen, Network } from '@tuturuuu/icons';
 import type { LettinRecord } from '@tuturuuu/internal-api/lettin';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
+import { resolveLettinMediaUrl } from '@/lib/media-url';
 import { CharacterCardFacts } from './character-card-facts';
 import { ContentNotice } from './content-notice';
 import { hasSavedWikiChanges } from './wiki-browse-model';
@@ -149,7 +150,7 @@ function EntryCards({
           <ContentNotice notice={entry.draft.contentNotice} />
           {entry.draft.image && (
             <img
-              src={entry.draft.image}
+              src={resolveLettinMediaUrl(entry.draft.image)}
               alt=""
               referrerPolicy="no-referrer"
               loading="lazy"
