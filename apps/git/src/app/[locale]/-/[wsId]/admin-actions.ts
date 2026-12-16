@@ -2,7 +2,6 @@
 
 import { revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { GITHUB_API_VERSION } from '@/constants/common';
 import { requireGitAdmin } from '@/lib/admin-access';
 import {
   getGitAppConfigurationStatus,
@@ -12,6 +11,7 @@ import {
   updateGitAppValidation,
 } from '@/lib/github/credentials';
 import { getSafeGitHubErrorMessage } from '@/lib/github/errors';
+import { buildGitHubHeaders } from '@/lib/github/headers';
 import { privateDb } from '@/lib/github/private-db';
 import { normalizeRepositoryInput } from '@/lib/github/repository-input';
 
@@ -45,11 +45,7 @@ async function fetchRepository(
     `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
     {
       cache: 'no-store',
-      headers: {
-        Accept: 'application/vnd.github+json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        'X-GitHub-Api-Version': GITHUB_API_VERSION,
-      },
+      headers: buildGitHubHeaders({ token }),
     }
   );
 

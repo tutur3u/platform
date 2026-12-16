@@ -1,9 +1,9 @@
 import 'server-only';
 
-import { GITHUB_API_VERSION } from '../../constants/common';
 import { getInstallationToken } from './credentials';
 import { classifyGitHubResponseError, GitHubMirrorError } from './errors';
 import { buildGitHubUrl } from './github-url';
+import { buildGitHubHeaders } from './headers';
 import { cachedGitHubFetch } from './response-cache';
 import { resolveGitHubResponseCache } from './response-cache-runtime';
 import type { GitRepository } from './types';
@@ -46,11 +46,7 @@ export async function githubRequestWithMetadata<T>({
     // the credential scope; the token itself never enters a cache key.
     authScope: token ? `app:${repository.githubRepositoryId}` : 'anonymous',
     cache: await resolveGitHubResponseCache(),
-    headers: {
-      Accept: accept,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      'X-GitHub-Api-Version': GITHUB_API_VERSION,
-    },
+    headers: buildGitHubHeaders({ accept, token }),
     url: buildGitHubUrl(repository, path, query),
   });
 

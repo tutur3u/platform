@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GITHUB_USER_AGENT } from '@/lib/github/headers';
 
 const AUTHORIZATION_ERROR = new Error('authorization unavailable');
 const REDIRECT_SENTINEL = new Error('NEXT_REDIRECT');
@@ -137,6 +138,18 @@ describe('validateConfigurationAction authorized validation', () => {
 
     expect(mocks.getInstallationToken).toHaveBeenCalledWith(536896722);
     expect(mocks.fetch).toHaveBeenCalledOnce();
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      'https://api.github.com/repos/tutur3u/platform',
+      expect.objectContaining({
+        cache: 'no-store',
+        headers: expect.objectContaining({
+          Accept: 'application/vnd.github+json',
+          Authorization: 'Bearer placeholder',
+          'User-Agent': GITHUB_USER_AGENT,
+          'X-GitHub-Api-Version': 'test-version',
+        }),
+      })
+    );
     expect(mocks.updateGitAppValidation).toHaveBeenCalledWith({
       errorMessage: null,
       validatedAt: expect.any(String),
