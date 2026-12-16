@@ -220,6 +220,8 @@
       "empty_title": "No spaces yet",
       "loading_pages": "Loading pages",
       "loading_spaces": "Loading spaces",
+      "not_enabled_description": "Wiki isn’t turned on in your personal workspace yet. Switch to a workspace where it’s enabled, or ask a workspace administrator about access.",
+      "not_enabled_title": "Wiki isn’t available yet",
       "page_count": "{count, plural, =0 {No pages} one {# page} other {# pages}}",
       "pages_error": "Could not load pages.",
       "recent": "Recently updated",

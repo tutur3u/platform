@@ -1,7 +1,10 @@
+import { BookOpen } from '@tuturuuu/icons';
+import { Empty } from '@tuturuuu/ui/empty';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
-import { loadWikiWorkspace } from './_lib/context';
+import { getTranslations } from 'next-intl/server';
 import { WikiHome } from './_components/wiki-home';
+import { loadWikiWorkspaceOrNotEnabled } from './_lib/context';
 
 export const metadata: Metadata = {
   title: 'Wiki',
@@ -15,6 +18,19 @@ export default async function WikiHomePage({
 }) {
   await connection();
   const { wsId: ws } = await params;
-  const { wsId, canCreate } = await loadWikiWorkspace(ws);
-  return <WikiHome canCreate={canCreate} ws={ws} wsId={wsId} />;
+  const result = await loadWikiWorkspaceOrNotEnabled(ws);
+  if (result.status === 'not_enabled') {
+    const t = await getTranslations('wiki.home');
+    return (
+      <div className="mx-auto flex min-h-[60vh] w-full max-w-lg flex-col justify-center px-4 py-12">
+        <Empty
+          icon={BookOpen}
+          title={t('not_enabled_title')}
+          description={t('not_enabled_description')}
+          headingLevel={2}
+        />
+      </div>
+    );
+  }
+  return <WikiHome canCreate={result.canCreate} ws={ws} wsId={result.wsId} />;
 }

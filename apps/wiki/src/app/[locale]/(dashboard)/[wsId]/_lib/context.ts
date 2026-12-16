@@ -4,7 +4,10 @@ import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { workspaceWiki } from '@tuturuuu/internal-api/wiki';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import { isPersonalWorkspaceSlug } from '@/lib/entry';
 import { requireWikiSession, wikiApiOptions } from '@/lib/wiki-api';
+
+const HIDDEN_STATUSES = new Set([401, 403, 404]);
 
 export async function readWiki<T>(read: () => Promise<T>) {
   try {
@@ -12,8 +15,45 @@ export async function readWiki<T>(read: () => Promise<T>) {
   } catch (error) {
     if (
       error instanceof InternalApiError &&
-      [401, 403, 404].includes(error.status)
+      HIDDEN_STATUSES.has(error.status)
     ) {
+      notFound();
+    }
+    throw error;
+  }
+}
+
+export type WikiWorkspaceHomeResult =
+  | {
+      status: 'ready';
+      wsId: string;
+      canCreate: boolean;
+    }
+  | { status: 'not_enabled' };
+
+export async function loadWikiWorkspaceOrNotEnabled(
+  ws: string
+): Promise<WikiWorkspaceHomeResult> {
+  await requireWikiSession();
+  const options = await wikiApiOptions();
+  try {
+    const context = await workspaceWiki(ws, options).getWorkspaceContext();
+    return {
+      status: 'ready',
+      wsId: context.ws_id,
+      canCreate: context.can_create,
+    };
+  } catch (error) {
+    if (
+      error instanceof InternalApiError &&
+      HIDDEN_STATUSES.has(error.status)
+    ) {
+      if (
+        isPersonalWorkspaceSlug(ws) &&
+        (error.status === 403 || error.status === 404)
+      ) {
+        return { status: 'not_enabled' };
+      }
       notFound();
     }
     throw error;

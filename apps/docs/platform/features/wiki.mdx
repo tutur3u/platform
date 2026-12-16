@@ -40,10 +40,14 @@ Docs, Slides and Sheets under **Office**. The launcher registry and apex
 launcher tests cover these assignments.
 
 The Wiki satellite serves the workspace home, spaces, reader, editor and
-history at `https://tuturuuu.com/wiki/{locale?}/{wsId}/…`. The workspace page
-requires a signed-in member and the workspace's `ENABLE_WIKI` flag. Missing,
-disabled and non-member workspaces return 404 on the satellite. The Web API
-continues to decide space visibility, edit and management permissions.
+history at `https://tuturuuu.com/wiki/{locale?}/{wsId}/…`. Visiting `/wiki`
+opens the caller's default workspace when `ENABLE_WIKI` is enabled, otherwise
+the first authorized workspace where Wiki is enabled, and otherwise falls back
+to `/personal`, where a disabled personal workspace renders a not-enabled empty
+state. Non-personal disabled, missing and non-member workspaces return 404 on
+the satellite. The Web API continues to decide space visibility, edit and
+management permissions. Regression coverage: `apps/wiki/src/app/[locale]/page.test.ts`
+and `apps/wiki/src/app/[locale]/(dashboard)/[wsId]/page.test.tsx`.
 
 Once the gateway admits Wiki, a GET or HEAD at `/{locale?}/{wsId}/wiki/…`
 redirects to the satellite with HTTP 308. The locale moves after `/wiki`, and

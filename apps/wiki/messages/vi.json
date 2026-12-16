@@ -220,6 +220,8 @@
       "empty_title": "Chưa có không gian nào",
       "loading_pages": "Đang tải trang",
       "loading_spaces": "Đang tải không gian",
+      "not_enabled_description": "Wiki chưa được bật trong không gian làm việc cá nhân của bạn. Hãy chuyển sang không gian làm việc đã bật hoặc hỏi quản trị viên về quyền truy cập.",
+      "not_enabled_title": "Wiki hiện chưa khả dụng",
       "page_count": "{count, plural, =0 {Chưa có trang} other {# trang}}",
       "pages_error": "Không thể tải các trang.",
       "recent": "Cập nhật gần đây",
