@@ -135,7 +135,21 @@ test(
     assert.equal(config.workers_dev, WORKER_CONFIG.workersDev);
     assert.equal(config.preview_urls, false);
     assert.equal(config.routes, undefined);
-    assert.equal(config.vars?.TUTURUUU_NOINDEX, production ? '0' : '1');
+    assert.equal(config.vars?.TUTURUUU_NOINDEX, '1');
+    if (production) {
+      assert.equal(
+        config.vars?.INTERNAL_WEB_API_ORIGIN,
+        'https://tuturuuu.com'
+      );
+      assert.equal(
+        config.vars?.NEXT_PUBLIC_APP_URL,
+        'https://workspace.tuturuuu.com'
+      );
+      assert.equal(
+        config.vars?.NEXT_PUBLIC_WEB_APP_URL,
+        'https://tuturuuu.com'
+      );
+    }
     for (const name of PUBLIC_FILES)
       assert.equal(
         await sha256(join(app, 'dist/client', name)),

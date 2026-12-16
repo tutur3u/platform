@@ -19,6 +19,8 @@ import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
 export interface WorkspaceEnvironment {
   ASSETS: AssetsBinding;
   INTERNAL_WEB_API_ORIGIN?: string;
+  NEXT_PUBLIC_APP_URL?: string;
+  NEXT_PUBLIC_WEB_APP_URL?: string;
   TUTURUUU_WEB_API_HOSTS?: string;
   TUTURUUU_NOINDEX?: string;
 }

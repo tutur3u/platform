@@ -68,7 +68,16 @@ class WorkspaceArtifactTest(unittest.TestCase):
         self.assertIs(payload["workers_dev"], False)
         self.assertIs(payload["preview_urls"], False)
         self.assertIs(payload["routes"], False)
-        self.assertEqual(payload["noindex"], "0")
+        self.assertEqual(payload["noindex"], "1")
+        self.assertEqual(
+            payload["identity"]["vars"],
+            {
+                "INTERNAL_WEB_API_ORIGIN": "https://tuturuuu.com",
+                "NEXT_PUBLIC_APP_URL": "https://workspace.tuturuuu.com",
+                "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
+                "TUTURUUU_NOINDEX": "1",
+            },
+        )
 
     def test_unknown_profile_is_refused(self):
         completed = contract("prod")

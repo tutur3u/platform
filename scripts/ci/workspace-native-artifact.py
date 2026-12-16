@@ -34,7 +34,16 @@ def load():
     module.IDENTITY = {
         **module.IDENTITY,
         "name": WORKER,
-        "vars": {"TUTURUUU_NOINDEX": "0" if PROFILE == "production" else "1"},
+        "vars": (
+            {
+                "INTERNAL_WEB_API_ORIGIN": "https://tuturuuu.com",
+                "NEXT_PUBLIC_APP_URL": "https://workspace.tuturuuu.com",
+                "NEXT_PUBLIC_WEB_APP_URL": "https://tuturuuu.com",
+                "TUTURUUU_NOINDEX": "1",
+            }
+            if PROFILE == "production"
+            else {"TUTURUUU_NOINDEX": "1"}
+        ),
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],
         "workers_dev": False,

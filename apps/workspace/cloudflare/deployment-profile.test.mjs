@@ -9,7 +9,12 @@ test('staging stays separate from production and remains noindex', () => {
   });
   assert.deepEqual(deploymentProfile('production'), {
     name: 'tuturuuu-workspace',
-    vars: { TUTURUUU_NOINDEX: '0' },
+    vars: {
+      INTERNAL_WEB_API_ORIGIN: 'https://tuturuuu.com',
+      NEXT_PUBLIC_APP_URL: 'https://workspace.tuturuuu.com',
+      NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
+      TUTURUUU_NOINDEX: '1',
+    },
   });
   assert.throws(() => deploymentProfile('prod'), /Unknown/);
   assert.throws(() => deploymentProfile(''), /Unknown/);
