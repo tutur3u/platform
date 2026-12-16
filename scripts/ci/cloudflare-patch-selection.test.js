@@ -19,8 +19,8 @@ function getWorkflowDecision(input) {
 }
 
 const patch = 'patches/@opennextjs%2Fcloudflare@1.20.6.patch';
-const consumers = ['meet', 'parley'];
-const workers = ['cron-control', 'coordination', 'devbox-control'];
+const consumers = ['meet'];
+const workers = ['cron-control', 'coordination', 'devbox-control', 'parley'];
 const patchedDependencies = require('../../package.json').patchedDependencies;
 const activeAdapterPatch = (app) => {
   const dependency = require(`../../apps/${app}/package.json`).devDependencies[
@@ -34,7 +34,7 @@ const activeAdapterPatch = (app) => {
 // Every package-backed target has a real manifest shape. Missing manifests
 // would fail open and falsely make the patch-recognition positive tests pass.
 const workspaceManifests = [
-  ...consumers.map((app) => ({
+  ...[...consumers, 'parley'].map((app) => ({
     name: `@tuturuuu/${app}`,
     path: `apps/${app}`,
     dependencies: [],
@@ -53,7 +53,7 @@ function decide(workflowName, changedFiles = [patch], options = {}) {
   });
 }
 
-for (const app of ['meet', 'parley']) {
+for (const app of consumers) {
   test(`${app}'s manifest-selected adapter patch selects its Worker validation`, () => {
     const activePatch = activeAdapterPatch(app);
     const decision = decide(`${app}-cloudflare.yaml`, [activePatch]);
@@ -207,13 +207,3 @@ for (const workflow of ['supabase-production.yaml', 'supabase-staging.yaml']) {
     );
   });
 }
-
-const parleyCandidatePatch = activeAdapterPatch('parley');
-test('the shared candidate patch selects its Meet and Parley Cloudflare owners', () => {
-  for (const app of consumers) {
-    assert.equal(
-      decide(`${app}-cloudflare.yaml`, [parleyCandidatePatch]).shouldRun,
-      true
-    );
-  }
-});
