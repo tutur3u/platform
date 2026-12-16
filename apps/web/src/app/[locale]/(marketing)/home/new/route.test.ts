@@ -17,7 +17,7 @@ async function visit(cookie: string, search = '') {
   return GET(req, { params: Promise.resolve({ locale }) });
 }
 
-describe('field guide landing document', () => {
+describe('flagship landing document', () => {
   it('keeps negotiated documents out of shared caches for both preferences', async () => {
     const bodies = new Set<string>();
     for (const locale of ['vi', 'en']) {
@@ -42,14 +42,31 @@ describe('field guide landing document', () => {
       expect(
         document.querySelector('script,iframe,[onclick],link[rel="stylesheet"]')
       ).toBeNull();
-      expect(document.querySelector('main a')?.getAttribute('href')).toBe(
-        '/login'
-      );
       expect(
-        [...document.querySelectorAll('main .pill')].map((a) =>
-          a.getAttribute('href')
-        )
-      ).toEqual(['/login', '/login']);
+        document.querySelectorAll('main [data-demo] input').length
+      ).toBeGreaterThan(20);
+      const ids = Array.from(document.querySelectorAll('[id]'), (el) => el.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const el of document.querySelectorAll('label[for]')) {
+        expect(document.getElementById(el.getAttribute('for')!)?.tagName).toBe(
+          'INPUT'
+        );
+      }
+      for (const segment of document.querySelectorAll('svg use')) {
+        const target = segment.getAttribute('href')!;
+        expect(target).toMatch(/^#/);
+        expect(document.getElementById(target.slice(1))).not.toBeNull();
+      }
+      expect(
+        document.querySelector('main img,main video,main form')
+      ).toBeNull();
+      for (const link of document.querySelectorAll(
+        '.top .btn.sm,.hero .btn.big,.end .btn.big'
+      )) {
+        expect(link.getAttribute('href')).toBe(
+          '/login?returnUrl=%2Fonboarding'
+        );
+      }
       for (const a of document.querySelectorAll<HTMLAnchorElement>(
         'a[href^="#"]'
       )) {
@@ -57,7 +74,9 @@ describe('field guide landing document', () => {
           document.getElementById(a.getAttribute('href')!.slice(1))
         ).toBeTruthy();
       }
-      const change = document.querySelector('header a[hreflang]')!;
+      const change = document.querySelector(
+        'header a[hreflang]:not([aria-current])'
+      )!;
       const other = await visit(locale, change.getAttribute('href')!);
       expect(other.headers.get('content-language')).toBe(
         locale === 'en' ? 'vi' : 'en'
@@ -74,7 +93,47 @@ describe('field guide landing document', () => {
             createHash('sha256').update(bytes).digest('hex').slice(0, 12)
           );
       }
-      expect(gzipSync(html).length).toBeLessThan(16 * 1024);
+      expect(gzipSync(html).length).toBeLessThan(40 * 1024);
+    }
+  );
+
+  it.each(['en', 'vi'])(
+    'shows seven monthly options in %s without starting checkout',
+    async (locale) => {
+      const html = await (await visit(locale)).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const plans = Array.from(doc.querySelectorAll('.plan'));
+      expect(plans.map((el) => el.querySelector('h3')?.textContent)).toEqual([
+        'Free',
+        'Plus',
+        'Pro',
+        'Max',
+        'Ultra',
+      ]);
+      expect(
+        plans.map((el) => el.querySelector('.amt strong')?.textContent)
+      ).toEqual(['$0', '$10', '$20', '$100', '$200']);
+      expect(doc.querySelectorAll('.compare tbody tr')).toHaveLength(7);
+      expect(
+        doc.querySelector('.compare tbody tr:last-child')?.textContent
+      ).toContain(
+        locale === 'en' ? 'Rates coming soon' : 'Sắp công bố đơn giá'
+      );
+      expect(doc.querySelectorAll('.extra a[href="/contact"]')).toHaveLength(2);
+      expect(plans[0]?.querySelector('a')?.getAttribute('href')).toBe(
+        '/login?returnUrl=%2Fonboarding'
+      );
+      for (const plan of plans.slice(1)) {
+        const link = new URL(
+          plan.querySelector('a')!.getAttribute('href')!,
+          'https://tuturuuu.com'
+        );
+        expect(link.pathname).toBe('/login');
+        const next = new URL(link.searchParams.get('returnUrl')!);
+        expect(next.pathname).toBe('/personal/billing');
+        expect(next.search).toBe('');
+        expect(plan.querySelector('.availability')?.textContent).toBeTruthy();
+      }
     }
   );
 
