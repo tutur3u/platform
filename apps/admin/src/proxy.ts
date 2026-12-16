@@ -24,8 +24,7 @@ import {
 } from '@tuturuuu/utils/api-proxy-guard';
 import { getAppBasePath, SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { GUARD_REASON_HEADER } from '@tuturuuu/utils/guard-rejection';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME, WEB_APP_URL } from './constants/common';
 import { type Locale, routing, supportedLocales } from './i18n/routing';
@@ -35,6 +34,7 @@ import {
   calendarPreferenceGuardPrefix,
   isCalendarPreferenceRequest,
 } from './lib/mobile-calendar/preference-guard';
+import { resolveBareAdminSectionPath } from './runtime/bare-admin-route';
 import {
   isExplicitBearerRequest,
   mountedAuthorizationRefusal,
@@ -117,6 +117,33 @@ function isPublicAuthPath(pathname: string) {
     unlocalizedPath.startsWith('/login') ||
     unlocalizedPath.startsWith('/verify-token')
   );
+}
+
+function rewriteRequestPathname(request: NextRequest, pathname: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  return new NextRequest(url, {
+    headers: request.headers,
+    method: request.method,
+    nextConfig: request.nextUrl.basePath
+      ? { basePath: request.nextUrl.basePath }
+      : undefined,
+  });
+}
+
+function ensureRewrittenResponse(
+  response: NextResponse,
+  target: URL | null
+): NextResponse {
+  if (!target || response.headers.has('x-middleware-rewrite')) {
+    return response;
+  }
+  if (!response.headers.has('x-middleware-next')) {
+    return response;
+  }
+  response.headers.delete('x-middleware-next');
+  response.headers.set('x-middleware-rewrite', target.toString());
+  return response;
 }
 
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
@@ -309,7 +336,16 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
       return finish(NextResponse.redirect(url));
     }
 
-    const response = intlMiddleware(request);
+    const bareSectionPath = resolveBareAdminSectionPath(
+      stripLocale(request.nextUrl.pathname)
+    );
+    const intlRequest = bareSectionPath
+      ? rewriteRequestPathname(request, bareSectionPath)
+      : request;
+    const response = ensureRewrittenResponse(
+      intlMiddleware(intlRequest),
+      bareSectionPath ? new URL(intlRequest.url) : null
+    );
     if (appSessionRefresh.ok) {
       propagateAuthCookies(appSessionRefresh.response, response);
     }
