@@ -114,6 +114,25 @@ it('refuses a chunk whose session is not the room’s running recording', async 
   });
 });
 
+it('pauses instead of ending while the room records the session but the host is reconnecting', async () => {
+  mocks.room.mockResolvedValue({
+    ...fence(true, true, false),
+    sessionRecorded: true,
+  });
+  await expect(require_()).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  mocks.room.mockResolvedValue({
+    ...fence(true, true, false),
+    sessionRecorded: false,
+  });
+  await expect(require_()).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_NOT_ACTIVE',
+  });
+});
+
 it('refuses previously captured audio after consent recovers on a new revision', async () => {
   mocks.room.mockResolvedValue({
     ...fence(true, true),

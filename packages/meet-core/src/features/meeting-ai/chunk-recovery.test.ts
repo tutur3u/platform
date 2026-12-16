@@ -58,6 +58,33 @@ it('never starts an upload after the queued deadline expires', async () => {
   ).rejects.toThrow('recovery timed out');
   expect(upload).not.toHaveBeenCalled();
 });
+it('lets one attempt outlast the provider budget before it is abandoned', async () => {
+  vi.useFakeTimers();
+  try {
+    let aborted = false;
+    const upload = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<{ status: string }>((resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            reject(new Error('aborted'));
+          });
+          setTimeout(() => resolve({ status: 'completed' }), 60_000);
+        })
+    );
+    const task = recoverMeetChunk(upload, {
+      deadline: Date.now() + 5 * 60_000,
+      onRetry: vi.fn(),
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(task).resolves.toEqual({ status: 'completed' });
+    expect(aborted).toBe(false);
+    expect(upload).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('aborts a stalled upload and releases the recovery queue', async () => {
   vi.useFakeTimers();
   try {

@@ -29,6 +29,7 @@ import {
   roomCaptureProtocol,
   startSelfSession,
 } from './self-v1-session';
+import { closeOrphanedLegacySession } from './legacy-session-recovery';
 import { enforceMeetAiUsage } from './usage-limit';
 
 export { readMeetAi } from './sessions-read';
@@ -159,14 +160,26 @@ export async function changeMeetAi(
   if (action === 'start') {
     // Free accounts cannot start; checked before any session row exists.
     await requireMeetTranscriptPayer({ userId: user.id, wsId, meetingId });
-    const { data, error } = await db
-      .from('meet_ai_sessions')
-      .insert({ meeting_id: meetingId, user_id: user.id })
-      .select('id, created_at')
-      .single();
-    if (error)
+    const insert = () =>
+      db
+        .from('meet_ai_sessions')
+        .insert({ meeting_id: meetingId, user_id: user.id })
+        .select('id, created_at')
+        .single();
+    let { data, error } = await insert();
+    // One open session per meeting: close an orphan once, then retry.
+    if (
+      error?.code === '23505' &&
+      (await closeOrphanedLegacySession({
+        db,
+        meetingId,
+        actorId: user.id,
+      }))
+    )
+      ({ data, error } = await insert());
+    if (error || !data)
       throw new MeetAiError(
-        error.code === '23505' ? 409 : 500,
+        error?.code === '23505' ? 409 : 500,
         'Could not start transcription'
       );
     try {

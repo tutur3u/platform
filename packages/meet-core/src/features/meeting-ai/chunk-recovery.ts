@@ -3,6 +3,13 @@ import {
   meetingAiRequestFailure,
 } from './request-failure';
 
+/**
+ * One upload attempt outlasts the server's provider budget (55 seconds) plus
+ * admission and persistence, so a slow transcription settles instead of being
+ * abandoned and sent again.
+ */
+export const MEET_CHUNK_ATTEMPT_MS = 75_000;
+
 /** Retry the same chunk identity so lost responses cannot create duplicate charges. */
 export async function recoverMeetChunk<T extends { status: string }>(
   upload: (signal: AbortSignal) => Promise<T>,
@@ -24,7 +31,7 @@ export async function recoverMeetChunk<T extends { status: string }>(
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),
-      Math.min(45_000, remaining)
+      Math.min(MEET_CHUNK_ATTEMPT_MS, remaining)
     );
     let retryAfterMs = 0;
     try {

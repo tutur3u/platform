@@ -61,8 +61,17 @@ export async function requireMeetTranscriptFence(input: {
     sessionId: input.sessionId,
     revision,
   });
-  // The chunk must belong to the session the room shows as recording.
-  if (view.sessionActive !== true) throw transcriptNotActive();
+  // The chunk must belong to the session the room shows as recording. While
+  // the room still records the session but the host's connection lapsed, the
+  // chunk is refused as a pause so capture resumes once the host reconnects.
+  if (view.sessionActive !== true)
+    throw view.sessionRecorded === true
+      ? new MeetAiError(
+          409,
+          MEET_TRANSCRIPT_CONSENT_REQUIRED,
+          'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+        )
+      : transcriptNotActive();
   if (
     view.fence?.ready !== true ||
     view.sourcesAllowed !== true ||
@@ -123,6 +132,24 @@ export async function requireMeetNotesSources(input: {
       ? consentRequired()
       : new MeetAiError(503, 'Meeting room is unavailable');
   }
+}
+
+/** The session the room shows as recording, read as the host. */
+export async function readMeetRoomTranscriptSession(input: {
+  meetingId: string;
+  actorId: string;
+}) {
+  let view: Pick<MeetTranscriptConsentView, 'session'>;
+  try {
+    const room = await hostRoom(input.meetingId, input.actorId);
+    view = await callRoomService<MeetTranscriptConsentView>(room, {
+      action: 'transcript.consent.read',
+    });
+  } catch (error) {
+    if (error instanceof MeetAiError) throw error;
+    throw new MeetAiError(503, 'Meeting room is unavailable');
+  }
+  return view.session ?? null;
 }
 
 /**

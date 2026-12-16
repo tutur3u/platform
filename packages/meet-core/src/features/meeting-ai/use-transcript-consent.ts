@@ -130,6 +130,10 @@ export function useTranscriptConsent(
         ? CONSENT_FAST_REFRESH_MS
         : CONSENT_SLOW_REFRESH_MS;
     },
+    // The host's capture grant lasts only a few seconds and is renewed by
+    // this read, so it keeps running while the meeting tab is in the
+    // background; otherwise capture silently stops when the host switches tabs.
+    refetchIntervalInBackground: true,
     retry: false,
   });
   const consent = query.isError ? undefined : query.data;

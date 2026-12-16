@@ -548,4 +548,34 @@ describe('meeting transcript all-participant fence', () => {
     expect(read(started, sessionId)).toMatchObject({ sessionActive: true });
     expect(read(started, other)).toMatchObject({ sessionActive: false });
   });
+
+  it('keeps a recorded session distinct from a host connection gap', () => {
+    const state = choose(
+      admit(createMeetRoomSnapshot(), host),
+      host,
+      'allow'
+    ).state;
+    const started = run(
+      state,
+      host,
+      { action: 'transcript.session', sessionId, active: true },
+      new Set([host])
+    ).state;
+    const gap = run(
+      started,
+      host,
+      { action: 'transcript.consent.read', sessionId },
+      new Set()
+    ).body;
+    expect(gap).toMatchObject({ sessionActive: false, sessionRecorded: true });
+    const stopped = run(
+      started,
+      host,
+      { action: 'transcript.session', sessionId, active: false },
+      new Set([host])
+    ).state;
+    expect(
+      run(stopped, host, { action: 'transcript.consent.read', sessionId }).body
+    ).toMatchObject({ sessionActive: false, sessionRecorded: false });
+  });
 });

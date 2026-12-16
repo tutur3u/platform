@@ -83,6 +83,11 @@ export type MeetTranscriptConsentView = {
   sourcesAllowed?: boolean;
   /** Present when the read named a session: it is the running recording. */
   sessionActive?: boolean;
+  /**
+   * Present when the read named a session: the room still records it as the
+   * reader's running session, whether or not the reader is connected now.
+   */
+  sessionRecorded?: boolean;
   /** Capture mode: host room capture, or each person's own device. */
   mode?: 'room' | 'self';
   session?: {
@@ -542,17 +547,22 @@ export function applyMeetTranscriptConsent(
             }
           : {}),
         ...(sessionId
-          ? {
-              sessionActive:
+          ? (() => {
+              const recorded =
                 !state.ended &&
                 current.active?.sessionId === sessionId &&
                 current.active.accountId === accountId &&
-                (!connectedUsers ||
-                  admittedMeetAccounts(state, connectedUsers).includes(
-                    accountId
-                  )) &&
-                !isSelfSession(state, sessionId),
-            }
+                !isSelfSession(state, sessionId);
+              return {
+                sessionActive:
+                  recorded &&
+                  (!connectedUsers ||
+                    admittedMeetAccounts(state, connectedUsers).includes(
+                      accountId
+                    )),
+                sessionRecorded: recorded,
+              };
+            })()
           : {}),
       },
     };

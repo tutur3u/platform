@@ -4228,6 +4228,25 @@ person's socket is open, until they change it. Choices for saved speech remain s
 checks. The older socket `transcription.state` and
 `transcription.consent` messages have no client and do not gate anything.
 
+While the room still records the host's session but the host's connection
+has lapsed (a network drop or a reconnect), chunks are refused as a consent
+pause, not as an ended session. The browser keeps the session and resumes
+once the host is back and the capture grant renews. The consent read keeps
+renewing in a background tab so the grant does not lapse when the host
+switches tabs. One upload attempt waits 75 seconds, longer than the 55-second
+provider budget, so a slow transcription settles rather than being re-sent.
+
+A meeting has at most one open room-capture session. When Start finds one,
+it is closed and a new one starts if the room no longer records it, or if it
+is the caller's own session (a reload or a lost tab); the room record closes
+first and a failed room close refuses the Start. Another host's session the
+room still records, a session younger than 30 seconds, and a per-speaker
+session are left running and the Start is refused. Closing sets `ended_at`
+only, so the closed session's notes remain available to its host. Coverage:
+`legacy-session-recovery.test.ts`, `transcript-fence.test.ts`,
+`room-transcript-consent.test.ts`, `chunk-recovery.test.ts` and
+`use-transcript-consent-background.test.tsx`.
+
 Decision (7 December 2026): recording a room-capture session needs only the
 starter's own Allow. Participants are offered **Allow** once the session shows,
 so a start that waited for every Allow could never happen with two or more
