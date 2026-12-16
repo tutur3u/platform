@@ -47,7 +47,9 @@ export {
   getVersionedWorkspaceProductPrices,
   publicWorkspaceReferenceRates,
   resolveWorkspaceCheckoutCurrency,
+  WORKSPACE_CATALOG_VERSION,
   type WorkspaceCheckoutCurrency,
+  workspaceCatalogOffers,
 } from './workspace-catalog';
 
 export const PUBLIC_WORKSPACE_PRODUCT_IDS = Object.values(productIds);
