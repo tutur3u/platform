@@ -97,10 +97,8 @@ export function resolveSatelliteUpstreamUrl(
   const accountPath = `/client/v4/accounts/${account}`;
   const script = `${accountPath}/workers/scripts/${worker}`;
   const service = `${accountPath}/workers/services/${worker}`;
-  const versionParents = [
-    `${script}/versions/`,
-    `${accountPath}/workers/workers/${worker}/versions/`,
-  ];
+  const workerObject = `${accountPath}/workers/workers/${worker}`;
+  const versionParents = [`${script}/versions/`, `${workerObject}/versions/`];
   const assets = `${accountPath}/workers/assets/upload`;
 
   let kind = null;
@@ -128,12 +126,15 @@ export function resolveSatelliteUpstreamUrl(
     if (rawPath === script) {
       kind = 'read';
       canonicalPath = script;
-    } else if (
-      rawPath === `${accountPath}/workers/workers/${worker}/versions`
-    ) {
+    } else if (rawPath === `${workerObject}/versions`) {
       // GA's version-list alias reaches the existing Worker-scoped read endpoint.
       kind = 'read';
       canonicalPath = `${script}/versions`;
+    } else if (rawPath === workerObject) {
+      // After a version POST that reports has_preview, cf reads this Worker's
+      // preview subdomain here; no script-scoped endpoint has that shape.
+      kind = 'read';
+      canonicalPath = workerObject;
     } else if (rawPath === service) {
       kind = 'read';
       canonicalPath = service;

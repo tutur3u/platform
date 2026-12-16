@@ -484,6 +484,75 @@ test('the GA versions list alias preserves the authorized Worker and query scope
   );
 });
 
+test('the Worker object read resolves only as a GET on the authorized Worker', () => {
+  const object =
+    '/client/v4' + path.replace('/workers/scripts/', '/workers/workers/');
+  const exact = resolveSatelliteUpstreamUrl(object, 'GET', { account, worker });
+  assert.equal(exact?.kind, 'read');
+  assert.equal(exact?.url.href, `https://api.cloudflare.com${object}`);
+  for (const [method, target] of [
+    ['POST', object],
+    ['PATCH', object],
+    ['PUT', object],
+    ['DELETE', object],
+    ['GET', `${object}?evil=1`],
+    ['GET', `${object}/`],
+    ['GET', `${object}/previews`],
+    ['GET', object.replace(worker, 'foreign')],
+    ['GET', object.replace(worker, `${worker}-x`)],
+  ]) {
+    assert.equal(
+      resolveSatelliteUpstreamUrl(target, method, { account, worker }),
+      null,
+      `${method} ${target}`
+    );
+  }
+});
+
+test('forwards the preview subdomain read cf makes after a has_preview version POST', async () => {
+  // cf workers versions create reads GET /workers/workers/{worker} after the
+  // version POST whenever the provider reports metadata.has_preview.
+  const version = '30000000-0000-4000-8000-000000000000';
+  const forwarded = [];
+  const statuses = await gatedSatelliteUpload({
+    account,
+    worker,
+    token: 'synthetic-write-token',
+    reserve: async () => {},
+    verifyDeployment: async () => {},
+    revalidate: async () => {},
+    cloudflare: async (url, { method }) => {
+      forwarded.push(`${method} ${url.pathname}`);
+      return Response.json({
+        success: true,
+        result: url.pathname.endsWith('/versions')
+          ? { id: version, metadata: { has_preview: true } }
+          : { subdomain: { enabled: false, previews_enabled: true } },
+      });
+    },
+    execute: async (base, token) => {
+      const call = (route, method, body) =>
+        fetch(base + route, {
+          method,
+          headers: { authorization: `Bearer ${token}` },
+          body,
+        }).then((response) => response.status);
+      return [
+        await call(`${path}/versions?bindings_inherit=strict`, 'POST', 'x'),
+        await call(
+          path.replace('/workers/scripts/', '/workers/workers/'),
+          'GET'
+        ),
+      ];
+    },
+  });
+  assert.deepEqual(statuses, [200, 200]);
+  assert.deepEqual(forwarded, [
+    `POST /client/v4${path}/versions`,
+    `GET /client/v4${path.replace('/workers/scripts/', '/workers/workers/')}`,
+  ]);
+});
+
 test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and rejects SSRF and query smuggling', async () => {
   const versionId = '20000000-0000-4000-8000-000000000000';
   const bucket = 'b'.repeat(32);
@@ -586,6 +655,7 @@ test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and r
       `/client/v4/accounts/${account}/workers/workers/${worker}/versions/${versionId}`,
       'read',
     ],
+    ['GET', `/client/v4/accounts/${account}/workers/workers/${worker}`, 'read'],
     [
       'POST',
       `/client/v4${path}/versions?bindings_inherit=strict`,
