@@ -10,12 +10,19 @@ describe('public build-info route', () => {
     expect(Object.keys(buildInfo).sort()).toEqual(['GET', 'HEAD']);
   });
 
-  it('returns only the source commit and platform without caching or cookies', async () => {
+  it('returns the public build metadata fields without caching or cookies', async () => {
     vi.stubEnv('PLATFORM_BUILD_COMMIT_HASH', commit);
+    vi.stubEnv('PLATFORM_BUILD_BUILT_AT', '2026-12-16T17:15:00+07:00');
     const response = buildInfo.GET();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ commit, platform: 'cloudflare' });
+    expect(await response.json()).toEqual({
+      appName: 'playground',
+      commit,
+      commitHash: commit,
+      builtAt: '2026-12-16T10:15:00.000Z',
+      platform: 'cloudflare',
+    });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('set-cookie')).toBeNull();
   });

@@ -21,6 +21,7 @@ const workerApps = [
   'meet',
   'mind',
   'nova',
+  'playground',
   'rewise',
   'shortener',
   'storefront',
@@ -73,7 +74,6 @@ const retainedBuildCommands = {
   external:
     'cd ../.. && bun turbo:local run build --filter="@tuturuuu/external^..." && bun run --cwd apps/external build:legacy',
   pay: 'cd ../.. && bun turbo:local run build --filter=@tuturuuu/pay',
-  playground: undefined,
   'tanstack-web':
     'cd ../.. && bun turbo:local run build --filter=@tuturuuu/tanstack-web',
 };
@@ -97,7 +97,7 @@ test('Retained app configs disable provider-owned GitHub builds', () => {
     assert.equal(vercelConfig.buildCommand, retainedBuildCommands[app], app);
     assert.equal(
       vercelConfig.installCommand,
-      ['external', 'playground'].includes(app)
+      app === 'external'
         ? undefined
         : 'cd ../.. && bun install --frozen-lockfile --minimum-release-age=0',
       app

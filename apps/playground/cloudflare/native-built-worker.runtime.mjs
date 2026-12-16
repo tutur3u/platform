@@ -384,11 +384,26 @@ test(
     }
     const info = await call('/playground/api/build-info');
     assert.equal(info.status, 200);
-    assert.deepEqual(JSON.parse(info.body), {
-      commit: source,
-      platform: 'cloudflare',
-    });
+    const infoBody = JSON.parse(info.body);
+    assert.deepEqual(Object.keys(infoBody).sort(), [
+      'appName',
+      'builtAt',
+      'commit',
+      'commitHash',
+      'platform',
+    ]);
+    assert.equal(infoBody.appName, 'playground');
+    assert.equal(infoBody.commit, source);
+    assert.equal(infoBody.commitHash, source);
+    assert.equal(infoBody.platform, 'cloudflare');
+    assert.ok(
+      Number.isFinite(Date.parse(infoBody.builtAt)),
+      `builtAt must be a valid ISO timestamp, got ${infoBody.builtAt}`
+    );
     assert.equal(info.headers['cache-control'], 'private, no-store');
+    const rootInfo = await call('/api/build-info', { host: legacy });
+    assert.equal(rootInfo.status, 200);
+    assert.deepEqual(JSON.parse(rootInfo.body), infoBody);
     assert.equal(
       (await call('/playground/api/build-info', {}, 'HEAD')).body,
       ''

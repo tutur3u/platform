@@ -53,16 +53,16 @@ before the switch, since that is a visual check the suite does not cover.
 
 ## Rollback
 
-Capture the current Vercel deployment ID before the switch. Remove or repoint the
-prepared Worker route, or restore the captured DNS, to that deployment. Route
-rollback does not touch data.
+Capture the serving Cloudflare Worker version ID and any affected gateway mount
+configuration before cutover. Restore the prior Cloudflare Worker version (or
+remove the `/playground` gateway mount) in one step. Route rollback does not
+touch data.
 
 ## Smoke checks
 
-Pages are staff-only, so an anonymous `200` is not expected on `/`.
+Pages are staff-only, so an anonymous `200` is not expected on `/playground`.
 
-- signed-out `GET /` redirects to the Web sign-in page with a return URL
-- `/api/build-info` answers `200` JSON
-- `/api/ai/object-generation` answers `401` signed out
+- signed-out `GET /playground` answers `401` with `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow, nosnippet`
+- `/playground/api/build-info` answers `200` JSON with `appName`, `commit`, `commitHash`, `builtAt` and `platform`
 - `/robots.txt` disallows all crawling
 - no `5xx` across the above

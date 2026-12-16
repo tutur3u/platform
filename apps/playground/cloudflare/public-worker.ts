@@ -7,14 +7,22 @@ import {
 import { isStrongGuardSecret } from '@tuturuuu/utils/abuse-guard/crypto';
 import { ABUSE_GUARD_DEFAULT_TIMEOUT_MS } from '@tuturuuu/utils/abuse-guard/select';
 import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
+import { getPlatformReleaseInfo } from '@tuturuuu/utils/platform-release';
 import { hasAppLogoutFence } from '@tuturuuu/auth/app-session-core';
 import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import type { PlaygroundEnvironment } from './worker';
 import bridge from './worker';
-import { isPlaygroundDocument, publicBoundary } from './public-boundary.mjs';
+import {
+  isPlaygroundDocument,
+  publicBoundary,
+  setDefaultBuiltAt,
+} from './public-boundary.mjs';
+
+setDefaultBuiltAt(getPlatformReleaseInfo('playground').builtAt);
 
 interface PublicEnvironment extends PlaygroundEnvironment {
   PLATFORM_BUILD_COMMIT_HASH: string;
+  PLATFORM_BUILD_BUILT_AT?: string;
   ABUSE_GUARD?: AbuseGuardBinding;
   ABUSE_GUARD_KEY_PEPPER?: string;
 }

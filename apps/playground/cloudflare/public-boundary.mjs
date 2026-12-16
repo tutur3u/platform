@@ -12,7 +12,29 @@ const noStore = {
   'X-Robots-Tag': 'noindex, nofollow, nosnippet',
 };
 
-export function publicBoundary(request, env) {
+let defaultBuiltAt = 'local';
+
+function normalizeBuiltAt(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
+export function setDefaultBuiltAt(value) {
+  defaultBuiltAt = normalizeBuiltAt(value) ?? 'local';
+}
+
+function resolveBuiltAt(env, metadata) {
+  return (
+    normalizeBuiltAt(env.PLATFORM_BUILD_BUILT_AT) ??
+    normalizeBuiltAt(metadata?.builtAt) ??
+    defaultBuiltAt
+  );
+}
+
+export function publicBoundary(request, env, metadata) {
   const url = new URL(request.url);
   const path = url.pathname;
   let relative;
@@ -32,14 +54,18 @@ export function publicBoundary(request, env) {
         headers: { ...noStore, Allow: 'GET, HEAD' },
       });
     }
-    if (!/^[a-f0-9]{40}$/.test(env.PLATFORM_BUILD_COMMIT_HASH ?? '')) {
+    const commit = env.PLATFORM_BUILD_COMMIT_HASH ?? '';
+    if (!/^[a-f0-9]{40}$/.test(commit)) {
       return new Response(null, { status: 503, headers: noStore });
     }
     return new Response(
       request.method === 'HEAD'
         ? null
         : JSON.stringify({
-            commit: env.PLATFORM_BUILD_COMMIT_HASH,
+            appName: 'playground',
+            commit,
+            commitHash: commit,
+            builtAt: resolveBuiltAt(env, metadata),
             platform: 'cloudflare',
           }),
       {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { publicBoundary } from './public-boundary.mjs';
+import { publicBoundary, setDefaultBuiltAt } from './public-boundary.mjs';
 
 const env = { PLATFORM_BUILD_COMMIT_HASH: 'a'.repeat(40) };
 const request = (path, options) =>
@@ -41,16 +41,54 @@ for (const headers of [
     );
   }
 }
-test('build-info has exactly the two public fields and HEAD has no body', async () => {
-  const result = publicBoundary(request('/playground/api/build-info'), env);
+test('build-info returns the public release fields on both hosts and HEAD has no body', async () => {
+  const builtAt = '2026-12-16T10:15:00.000Z';
+  const result = publicBoundary(request('/playground/api/build-info'), env, {
+    builtAt,
+  });
   assert.deepEqual(await result.json(), {
+    appName: 'playground',
     commit: env.PLATFORM_BUILD_COMMIT_HASH,
+    commitHash: env.PLATFORM_BUILD_COMMIT_HASH,
+    builtAt,
     platform: 'cloudflare',
   });
   assert.equal(result.headers.get('Cache-Control'), 'private, no-store');
+
+  const rootResult = publicBoundary(
+    new Request('https://playground.tuturuuu.com/api/build-info'),
+    { ...env, PLATFORM_BUILD_BUILT_AT: '2026-12-16T17:15:00+07:00' },
+    { builtAt: '2026-01-01T00:00:00.000Z' }
+  );
+  assert.deepEqual(await rootResult.json(), {
+    appName: 'playground',
+    commit: env.PLATFORM_BUILD_COMMIT_HASH,
+    commitHash: env.PLATFORM_BUILD_COMMIT_HASH,
+    builtAt,
+    platform: 'cloudflare',
+  });
+
+  const fallbackResult = publicBoundary(request('/playground/api/build-info'), {
+    ...env,
+    PLATFORM_BUILD_BUILT_AT: 'not-a-date',
+  });
+  assert.equal((await fallbackResult.json()).builtAt, 'local');
+
+  setDefaultBuiltAt('2026-12-16T17:15:00+07:00');
+  try {
+    const defaultResult = publicBoundary(
+      request('/playground/api/build-info'),
+      env
+    );
+    assert.equal((await defaultResult.json()).builtAt, builtAt);
+  } finally {
+    setDefaultBuiltAt(null);
+  }
+
   const head = publicBoundary(
     request('/playground/api/build-info', { method: 'HEAD' }),
-    env
+    env,
+    { builtAt }
   );
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
