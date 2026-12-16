@@ -821,16 +821,22 @@ recovery tests cover email delivery and persisted incident watermarks.
 
 ## Build metadata access
 
-Infrastructure GET `/api/build-info` requires root workspace MEMBER eligibility
-and `view_infrastructure` on every request. Signed-out requests return 401;
-authenticated actors missing either requirement receive 403. An Authorization
-header selects bearer verification exclusively, including when a valid cookie
-session exists. Eligible requests retain the build payload and no-store headers.
-The app name and platform version make this an ADMIN diagnostic surface. This
-rule applies to Infrastructure; other apps retain their owning access contracts.
+Infrastructure GET and HEAD `/api/build-info` are public, like the other Start
+apps, so deploy smokes and the roadmap stack can confirm the serving commit
+without credentials. The response carries only `appName`, `commitHash`,
+`shortCommitHash` and `builtAt` with `no-store`; platform version, commit message,
+deployment and ref fields stay private. The handler reads no session, admin
+client or permission, and the request still passes the shared API rate guard.
+Only the exact path is public: children, encoded variants and other methods
+remain on the admin session path. Every other Infrastructure API keeps the root
+MEMBER, `view_infrastructure` and MFA requirements, and an Authorization header
+selects bearer verification exclusively, even when a valid cookie session exists.
 
-Regression coverage: `apps/admin/src/app/api/build-info/route.test.ts`
-executes the handler, ADMIN helper and metadata factory with fixture suppliers.
+Regression coverage: `apps/admin/src/app/api/build-info/route.test.ts` pins the
+payload keys and the absence of identity lookups;
+`apps/admin/src/lib/infrastructure-admin-access.test.ts` covers the admin
+helper's bearer and cookie boundary; `apps/admin/cloudflare/build-info-admin.runtime.mjs`
+checks both in the sealed Worker.
 
 ## Prelogin logout
 

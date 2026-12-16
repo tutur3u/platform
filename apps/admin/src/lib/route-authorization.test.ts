@@ -23,7 +23,6 @@ it('default ADMIN paths retain the same signed-out and root-membership boundary'
     await import('./infrastructure-admin-access');
   for (const path of [
     '/api/new-handler',
-    '/api/build-info',
     '/api/auth/logout',
     '/api/cron/new-job',
   ]) {

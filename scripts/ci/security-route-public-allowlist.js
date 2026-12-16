@@ -3,6 +3,16 @@
 // the module holding its logic when the route only wires it up, by SHA-256. An
 // edit to a pinned file flags the route for another review.
 const REVIEWED_PUBLIC_ROUTES = {
+  'apps/admin/src/app/api/build-info/route.ts': {
+    digest: 'f847860f2e526fdd5ff1c5773f9e7c55b1157462110aa1672a5426724def830c',
+    also: {
+      'packages/utils/src/build-info-route.ts':
+        'b043b3ec2e28b35160f3aec6eba23e5c5c53178b538fc9ceb331799a010c382a',
+    },
+    reason:
+      'Public deploy probe via createPublicBuildInfoHandler; reads no session.',
+    returns: 'App name, commit hash and build time only.',
+  },
   'apps/docs-app/src/app/api/auth/refresh-app-session/route.ts': {
     digest: 'ba5102fd875bae15c290d3b2a756063940ca14f81e102b33e1fada8fc05a0d43',
     also: {

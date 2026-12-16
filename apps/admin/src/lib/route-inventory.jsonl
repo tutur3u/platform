@@ -78,7 +78,7 @@
 {"file":"api/auth/logout/route.ts","path":"/api/auth/logout","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"PRELOGIN"},{"method":"OPTIONS","classification":"ADMIN"}]}
 {"file":"api/auth/refresh-app-session/route.ts","path":"/api/auth/refresh-app-session","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/auth/verify-app-token/route.ts","path":"/api/auth/verify-app-token","methods":[{"method":"POST","classification":"ADMIN"}]}
-{"file":"api/build-info/route.ts","path":"/api/build-info","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"api/build-info/route.ts","path":"/api/build-info","methods":[{"method":"GET","classification":"PUBLIC"}]}
 {"file":"api/cron/calendar/[job]/route.ts","path":"/api/cron/calendar/[job]","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"api/cron/infrastructure/docker-recovery-alerts/route.ts","path":"/api/cron/infrastructure/docker-recovery-alerts","methods":[{"method":"GET","classification":"CRON"}]}
 {"file":"api/cron/infrastructure/sample-resources/route.ts","path":"/api/cron/infrastructure/sample-resources","methods":[{"method":"GET","classification":"CRON"}]}

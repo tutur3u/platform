@@ -68,8 +68,8 @@ receive the degraded snapshot and the next viewer retries the refresh.
 - Each project's public `/api/build-info` (`commitHash` or `commit`,
   `builtAt`, `version`), in parallel with a 4-second deadline and a 64 KiB
   limit on each JSON body. Web Vinext families are read from the
-  `x-tuturuuu-build` header on a path each family owns. The admin app reports its own build in-process because its
-  build-info route requires a session.
+  `x-tuturuuu-build` header on a path each family owns. The admin app reports its own build in-process, so the
+  page never fetches itself.
 - `main` and `production` (the production pin) from the GitHub REST API, the
   pin-to-main comparison (commits ahead, plus migration files added under
   `apps/database/supabase/migrations/`), one comparison per distinct live
@@ -311,7 +311,7 @@ routing. Calling an unbound global `fetch` as `deps.fetch(...)` throws
 ```bash
 curl -sI https://tuturuuu.com/admin                    # 307 to /admin/login?next=%2F
 curl -sI https://tuturuuu.com/admin/login              # 307 to Web /login with the /admin verify-token return
-curl -sI https://tuturuuu.com/admin/api/build-info     # 401 JSON when anonymous (protected route)
+curl -s https://tuturuuu.com/admin/api/build-info      # 200 JSON: appName, commitHash, shortCommitHash, builtAt
 ```
 
 Every `/admin` response carries the enforced policy

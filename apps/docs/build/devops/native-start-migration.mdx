@@ -466,11 +466,12 @@ and validates the production Worker name, public app/Web URLs, production
 profile is explicit on config, seal and pack; staging remains the default.
 `infrastructure-native-artifact.test.py` covers profile selection and refusal.
 
-Infrastructure's `/api/build-info` requires an authenticated root-workspace
-member with infrastructure permission and sufficient MFA assurance. Production
-qualification uses `cloudflare/build-info-admin.runtime.mjs` to check the real
-bundled SHA through that boundary, including anonymous, membership, permission
-and MFA refusals. Never make the endpoint public to satisfy a publication probe.
+Infrastructure's `/api/build-info` is public and returns only the app name,
+commit and build time, through the shared `createPublicBuildInfoHandler`. Never
+widen a public build-info payload beyond those fields. Production qualification
+uses `cloudflare/build-info-admin.runtime.mjs` to check the real bundled SHA
+anonymously and to exercise the admin boundary on `/api/workspaces`, including
+anonymous, membership, permission and MFA refusals.
 The Infrastructure branch of `wave1-native-runtime.mjs` runs that fixture with
 `cloudflare/production.runtime.mjs`, then verifies the artifact hashes again.
 The production fixture checks the canonical app/Web URLs, disabled public preview

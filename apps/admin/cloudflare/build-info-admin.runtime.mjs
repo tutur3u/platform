@@ -1,4 +1,6 @@
-// App-owned fixture run by test:runtime.
+// App-owned fixture run by test:runtime. GET /api/build-info is the public
+// deploy probe (commit and build time only); the admin gate is exercised on
+// GET /api/workspaces, a view_infrastructure route behind the same helper.
 import assert from 'node:assert/strict';
 import {
   cp,
@@ -91,9 +93,23 @@ const cookie = `sb-synthetic-auth-token=base64-${encode({
   user: { id: eligible.id, app_metadata: {} },
 })}`;
 
-function policy(response, status, head = false) {
+function policy(response, status, head = false, { clears = false } = {}) {
   assert.equal(response.status, status);
-  assert.equal(response.cookies.length, 0, 'build-info must not write cookies');
+  if (clears)
+    // A refused session refresh may only delete auth cookies: empty value,
+    // Max-Age=0, Supabase or Tuturuuu app-session names.
+    for (const value of response.cookies)
+      assert.match(
+        value,
+        /^(?:sb-|tuturuuu_)[^=;]*=;.*;\s*Max-Age=0(?:;|$)/iu,
+        `refusal must only clear auth cookies: ${value.split('=')[0]}`
+      );
+  else
+    assert.equal(
+      response.cookies.length,
+      0,
+      'API reads must not write cookies'
+    );
   assert.equal(response.hstsFields, 1);
   assert.equal(
     response.headers['strict-transport-security'],
@@ -148,7 +164,7 @@ function call(
 }
 
 test(
-  'sealed Infrastructure Worker enforces protected build identity',
+  'sealed Infrastructure Worker serves public build identity and enforces the admin gate',
   { timeout: 120000 },
   async (t) => {
     assert.equal(process.env.CI, 'true');
@@ -181,6 +197,7 @@ test(
     const errors = [];
     const seen = [];
     let active = null;
+    let mintedAppBearers = 0;
     const json = (body, status = 200) =>
       new Response(JSON.stringify(body), {
         status,
@@ -207,6 +224,17 @@ test(
             ?.replace(/^Bearer /u, '');
           if (token === invalidToken)
             return json({ message: 'Invalid token' }, 401);
+          // On the legacy host a non-JWT Authorization header with a cookie
+          // takes the session refresh, which mints a ttr_app_ app-session
+          // bearer from the cookie and forwards it. The route helper then
+          // checks that bearer against Supabase, which did not issue it.
+          if (
+            active?.name === 'invalid-with-cookie' &&
+            token?.startsWith('ttr_app_')
+          ) {
+            mintedAppBearers += 1;
+            return json({ message: 'Invalid token' }, 401);
+          }
           const entry = tokens.get(token);
           assert.ok(entry, 'unregistered auth token');
           assert.ok(
@@ -251,6 +279,15 @@ test(
             user_id: `eq.${active.id}`,
           });
           return json(active.member ? { type: active.member } : null);
+        }
+        if (
+          url.pathname === '/rest/v1/workspaces' &&
+          url.searchParams.get('select') === 'id,name'
+        ) {
+          same({ select: 'id,name', order: 'name.asc' });
+          assert.equal(active.member, 'MEMBER');
+          assert.equal(active.permission, true);
+          return json([]);
         }
         if (url.pathname === '/rest/v1/workspaces') {
           same({ select: 'creator_id', id: `eq.${ROOT}` });
@@ -333,11 +370,43 @@ test(
     t.after(() => worker.dispose());
     await worker.ready;
     const endpoint = (await worker.url).origin;
+    const BUILD_INFO_KEYS = [
+      'appName',
+      'builtAt',
+      'commitHash',
+      'shortCommitHash',
+    ];
+    const publicRead = async (options) => {
+      active = null;
+      const start = seen.length;
+      const response = await call(endpoint, options);
+      policy(response, 200, options.method === 'HEAD');
+      assert.deepEqual(errors, []);
+      assert.deepEqual(
+        seen.slice(start),
+        [],
+        'anonymous build-info must not reach Supabase'
+      );
+      if (options.method !== 'HEAD') {
+        const body = JSON.parse(response.body);
+        assert.deepEqual(Object.keys(body).sort(), BUILD_INFO_KEYS);
+        assert.equal(body.appName, 'infrastructure');
+        assert.equal(body.commitHash, source);
+      }
+    };
+    for (const method of ['GET', 'HEAD']) await publicRead({ method });
+    // The Workers runtime drops an empty Authorization header before the
+    // Worker sees it, so it reads exactly like an absent header.
+    await publicRead({ headers: { authorization: '' } });
+
+    const ADMIN_PATH = '/api/workspaces';
     const probe = async (entry, options, status) => {
       active = entry;
       const start = seen.length;
-      const response = await call(endpoint, options);
-      policy(response, status, options.method === 'HEAD');
+      const response = await call(endpoint, { path: ADMIN_PATH, ...options });
+      policy(response, status, options.method === 'HEAD', {
+        clears: status === 401,
+      });
       assert.deepEqual(errors, []);
       if (status === 200 && options.headers?.authorization)
         assert.ok(
@@ -347,13 +416,8 @@ test(
         );
       if (options.method !== 'HEAD') {
         const body = JSON.parse(response.body);
-        if (status === 200) {
-          assert.equal(body.appName, 'infrastructure');
-          assert.equal(body.commitHash, source);
-        } else {
-          assert.equal(Object.hasOwn(body, 'appName'), false);
-          assert.equal(Object.hasOwn(body, 'commitHash'), false);
-        }
+        if (status === 200) assert.deepEqual(body, []);
+        else assert.equal(Array.isArray(body), false);
       }
       return response;
     };
@@ -375,11 +439,10 @@ test(
           );
       }
     }
-    await probe(eligible, { headers: { cookie } }, 200);
-    // The Workers runtime drops an empty Authorization header before the
-    // Worker sees it (pinned local workerd; Node unit tests still pin the
-    // present-but-empty header to 401). Here it must behave exactly like an
-    // absent header: anonymous is denied, and it is never a credential.
+    // A cookie-only success on non-build-info APIs goes through the proxy's
+    // app-session refresh, whose minted bearer this Supabase stub does not
+    // issue; cookie admission is covered by src/proxy-refresh.test.ts and the
+    // helper unit tests.
     await probe(null, { headers: { authorization: '' } }, 401);
     for (const authorization of [
       'Basic invalid',
@@ -394,20 +457,19 @@ test(
         401
       );
     }
+    t.diagnostic(`proxy-minted app bearers refused: ${mintedAppBearers}`);
+    // The public exception is the exact path only. Anonymous probes reach the
+    // session path, so a widened match would answer 200 here.
     for (const path of [
+      '/api/build-info/',
       '/api/build-info/neighbor',
       '/api/build-info-other',
       '/api/%62uild-info',
       '/api/build%2Dinfo',
     ]) {
-      await probe(
-        { name: 'invalid-path-credential' },
-        {
-          path,
-          headers: { authorization: `Bearer ${invalidToken}` },
-        },
-        401
-      );
+      const start = seen.length;
+      await probe({ name: 'anonymous-path' }, { path }, 401);
+      assert.deepEqual(seen.slice(start), [], `${path} reached Supabase`);
     }
     active = eligible;
     const post = await call(endpoint, {

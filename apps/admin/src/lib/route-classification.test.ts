@@ -67,7 +67,6 @@ test('exceptions cannot expand through prefixes, methods, encoding or normalizat
   }
   for (const path of [
     '/api/health',
-    '/api/build-info',
     '/',
     '/api/auth/logout',
     '/api/auth/verify-app-token',

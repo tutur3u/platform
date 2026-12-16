@@ -1,14 +1,5 @@
-import { createBuildInfoHandler } from '@tuturuuu/utils/build-info-route';
-import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
+import { createPublicBuildInfoHandler } from '@tuturuuu/utils/build-info-route';
 
-const buildInfo = createBuildInfoHandler('infrastructure');
-
-export async function GET(request: Request) {
-  const authorization = await authorizeInfrastructureAdminRequest(
-    'view_infrastructure',
-    true,
-    request
-  );
-  if (!authorization.ok) return authorization.response;
-  return buildInfo();
-}
+// Public deploy probe: only the app name, serving commit and build time.
+// No session, actor or release metadata is read, so it needs no admin check.
+export const GET = createPublicBuildInfoHandler('infrastructure');

@@ -36,15 +36,15 @@ with synthetic secrets and no network egress: build identity, root host, apex re
 unknown paths, and the signed-out redirect through the app-owned
 `cloudflare/auth-redirect.runtime.mjs` fixture (8 checks).
 
-The app proxy skips the app-session refresh for `GET`/`HEAD /api/build-info`
-and passes credentials through unchanged, but the route itself is protected:
-an anonymous request gets `401` JSON, and a signed-in root admin gets the build
-identity.
+The app proxy skips the app-session refresh for `GET`/`HEAD /api/build-info`,
+and the route is public: it returns only the app name, commit hash and build
+time with `no-store`. Every other API keeps the admin session requirement;
+`cloudflare/build-info-admin.runtime.mjs` checks both in the sealed Worker.
 
 ## Smoke checks after the route is attached
 
 ```bash
-curl -sI https://infrastructure.tuturuuu.com/api/build-info   # 401 JSON when anonymous
+curl -s https://infrastructure.tuturuuu.com/api/build-info    # 200 JSON with the serving commit
 curl -sI https://infrastructure.tuturuuu.com/                 # 307 to /login for a signed-out client
 curl -sI https://infrastructure.tuturuuu.com/login            # renders, no 5xx
 curl -sI https://tuturuuu.com/infrastructure        # 404 (root-only app)

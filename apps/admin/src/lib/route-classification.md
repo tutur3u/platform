@@ -8,11 +8,11 @@ not a URL parser or an authorization middleware.
 `route-inventory.jsonl` enumerates 325 actual page/route source files and 436
 method entries using the existing Start bridge classifier and exported-method
 parser. The enumeration test compares APIs with the emitted bridge registry and
-checks that every exception resolves to a source handler. There are five
-exception entries: GET /login, POST /api/auth/logout, and GET for each of the
+checks that every exception resolves to a source handler. There are six
+exception entries: GET /login, POST /api/auth/logout, GET for each of the
 three /api/cron/infrastructure jobs (docker-recovery-alerts, sample-resources,
-sync-trust-cache). There are no PUBLIC entries: no health handler exists and
-build-info returns metadata beyond SHA and build time. Calendar remains ADMIN.
+sync-trust-cache), and the single PUBLIC entry GET /api/build-info. No health
+handler exists. Calendar remains ADMIN.
 
 This is a preparation policy; existing handlers do not automatically invoke it.
 The existing `authorizeInfrastructureAdminRequest` is the enforcement helper
@@ -33,13 +33,17 @@ They do not prove every handler invokes that helper.
   `src/app/api/auth/refresh-app-session/route.ts` delegate token/session issuance
   to cross-app factories. They remain ADMIN in this preparation; state/PKCE,
   same-origin redirect behavior and grant-free callback semantics require review.
-- `src/app/api/build-info/route.ts` invokes the request-aware ADMIN helper on
-  every GET before reading build metadata. Root MEMBER eligibility and
-  view_infrastructure are required; signed-out requests return 401 and
-  ineligible actors return 403. Authorization headers never fall back to cookies.
-  The payload retains app name and platform version, so the route stays ADMIN.
-  Its colocated route.test.ts exercises the real helper and factory with fixture
-  identity/permission suppliers and asserts rejected requests cannot read metadata.
+- `src/app/api/build-info/route.ts` is PUBLIC so deploy verification and the
+  roadmap stack can read the serving commit without credentials. It uses the
+  shared `createPublicBuildInfoHandler`, which returns only appName, commitHash,
+  shortCommitHash and builtAt with `no-store`; platform version and release
+  notes are never exposed. The handler reads no session, admin client or
+  permission. The proxy already passes exact GET/HEAD `/api/build-info` reads
+  through without a session refresh, behind the shared API rate guard; other
+  methods, children and encoded variants stay on the session path. Its
+  colocated route.test.ts asserts the exact payload keys and that no identity
+  lookup runs; `cloudflare/build-info-admin.runtime.mjs` checks the anonymous
+  read in the sealed Worker and exercises the admin gate on GET /api/workspaces.
 - The three dedicated infrastructure CRON handlers require a single Bearer token
   verified with fixed-size SHA-256 digests and Node timingSafeEqual before log
   drain or job effects. Missing secrets and invalid credentials return 401 with
