@@ -3,39 +3,38 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { Button } from '@tuturuuu/ui/button';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
+import { escapeLikePattern } from '@tuturuuu/utils/search-helper';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { CustomDataTable } from '@/components/custom-data-table';
+import { requireNovaRoleManager } from '@/lib/challenge-management-auth';
+import {
+  firstParam,
+  isPastLastRow,
+  type ListSearchParam,
+  parseListPage,
+} from '@/lib/list-query';
 import WhitelistEmailClient from './whitelist-client-page';
 import { getNovaRoleColumns } from './whitelist-columns';
 
-interface props {
-  params: Promise<{
-    wsId: string;
-  }>;
-  searchParams: Promise<{
-    q?: string;
-    page?: string;
-    pageSize?: string;
-    tab?: string;
-  }>;
+type WhitelistSearchParams = Partial<
+  Record<'q' | 'page' | 'pageSize', ListSearchParam>
+>;
+
+interface Props {
+  params: Promise<{ wsId: string }>;
+  searchParams: Promise<WhitelistSearchParams>;
 }
 
 export default async function WhitelistManagement({
   params,
   searchParams,
-}: props) {
-  const t = await getTranslations();
-  const { q, page, pageSize } = await searchParams;
-  const { wsId } = await params;
+}: Props) {
+  await requireNovaRoleManager();
 
-  // Fetch role data
-  const { emailData, emailCount } = await getWhitelistData(wsId, {
-    q,
-    page: page || '1',
-    pageSize: pageSize || '10',
-  });
+  const t = await getTranslations();
+  const { wsId } = await params;
+  const { emails, count } = await getWhitelist(await searchParams);
 
   return (
     <div className="p-4 md:p-8">
@@ -58,51 +57,29 @@ export default async function WhitelistManagement({
       <Separator className="my-4" />
 
       <CustomDataTable
-        data={emailData}
+        data={emails}
         columnGenerator={getNovaRoleColumns}
-        count={emailCount}
+        count={count}
       />
     </div>
   );
 }
 
-async function getWhitelistData(
-  wsId: string,
-  {
-    q,
-    page = '1',
-    pageSize = '10',
-    retry = true,
-  }: { q?: string; page?: string; pageSize?: string; retry?: boolean } = {}
-) {
-  const sbAdmin = await createAdminClient();
-  if (!sbAdmin) notFound();
+async function getWhitelist(params: WhitelistSearchParams) {
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const q = firstParam(params.q);
+  const { page, pageSize } = parseListPage(params);
+  const start = (page - 1) * pageSize;
 
-  const queryBuilder = sbAdmin
+  let query = sbAdmin
     .from('platform_email_roles')
-    .select('email, enabled, created_at', {
-      count: 'exact',
-    })
-    .order('created_at', { ascending: false });
+    .select('email, enabled, created_at', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .order('email');
+  if (q) query = query.ilike('email', `%${escapeLikePattern(q)}%`);
 
-  if (q) queryBuilder.ilike('email', `%${q}%`);
-
-  if (page && pageSize) {
-    const parsedPage = parseInt(page, 10);
-    const parsedSize = parseInt(pageSize, 10);
-    const start = (parsedPage - 1) * parsedSize;
-    const end = parsedPage * parsedSize;
-    queryBuilder.range(start, end).limit(parsedSize);
-  }
-
-  const { data, error, count } = await queryBuilder;
-  if (error) {
-    if (!retry) throw error;
-    return getWhitelistData(wsId, { q, pageSize, retry: false });
-  }
-
-  return {
-    emailData: data,
-    emailCount: count,
-  };
+  const { data, error, count } = await query.range(start, start + pageSize - 1);
+  if (isPastLastRow(error)) return { emails: [], count: 0 };
+  if (error) throw error;
+  return { emails: data ?? [], count: count ?? 0 };
 }

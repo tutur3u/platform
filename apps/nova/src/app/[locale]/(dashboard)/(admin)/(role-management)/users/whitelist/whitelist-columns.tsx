@@ -8,14 +8,22 @@ import {
 } from '@tanstack/react-query';
 import { Loader2 } from '@tuturuuu/icons';
 import type { NovaRoleBasic } from '@tuturuuu/types';
-import type { ColumnDef } from '@tuturuuu/ui/custom/tables/data-table';
+import type {
+  ColumnDef,
+  ColumnGeneratorOptions,
+} from '@tuturuuu/ui/custom/tables/data-table';
 import { DataTableColumnHeader } from '@tuturuuu/ui/custom/tables/data-table-column-header';
 import { Switch } from '@tuturuuu/ui/switch';
 import moment from 'moment';
 import { useRouter } from 'next/navigation';
 import { NovaRoleRowActions } from './row-actions';
 
-export const getNovaRoleColumns = (t: any): ColumnDef<NovaRoleBasic>[] => {
+export const getNovaRoleColumns = ({
+  t,
+}: Pick<
+  ColumnGeneratorOptions<NovaRoleBasic>,
+  't'
+>): ColumnDef<NovaRoleBasic>[] => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const isFetching = useIsFetching({ queryKey: ['ai-whitelist'] });

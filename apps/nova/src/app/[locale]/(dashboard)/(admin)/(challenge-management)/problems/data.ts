@@ -1,6 +1,7 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { buildPostgrestIlikeOrFilter } from '@tuturuuu/utils/postgrest-filter';
 import type { NovaCatalogActor } from '@/lib/challenge-catalog-access';
+import { firstParam, isPastLastRow, parseListPage } from '@/lib/list-query';
 
 export type ProblemSearchParams = Partial<
   Record<'q' | 'page' | 'pageSize' | 'challengeId', string | string[]>
@@ -16,11 +17,7 @@ export interface ProblemQuery {
 /** Managers limited to their challenges, or `null` for every challenge. */
 type ManagedChallengeIds = readonly string[] | null;
 
-const MAX_PAGE = 100_000;
-const MAX_PAGE_SIZE = 100;
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu;
-/** PostgREST: the requested offset is past the last row. */
-const RANGE_NOT_SATISFIABLE = 'PGRST103';
 
 export function managedChallengeIds(
   actor: Extract<
@@ -31,31 +28,17 @@ export function managedChallengeIds(
   return actor.kind === 'global-manager' ? null : [...actor.challengeIds];
 }
 
-function positiveInteger(
-  value: string | undefined,
-  fallback: number,
-  max: number
-) {
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0
-    ? Math.min(parsed, max)
-    : fallback;
-}
-
 /**
  * The query a URL asks for. A repeated parameter uses its first value, and a
  * `challengeId` that is not a UUID, such as the filter's `all`, means every
  * managed challenge.
  */
 export function parseProblemQuery(params: ProblemSearchParams): ProblemQuery {
-  const first = (value?: string | string[]) =>
-    Array.isArray(value) ? value[0] : value;
-  const challengeId = first(params.challengeId);
+  const challengeId = firstParam(params.challengeId);
 
   return {
-    q: first(params.q),
-    page: positiveInteger(first(params.page), 1, MAX_PAGE),
-    pageSize: positiveInteger(first(params.pageSize), 10, MAX_PAGE_SIZE),
+    q: firstParam(params.q),
+    ...parseListPage(params),
     challengeId:
       challengeId && UUID.test(challengeId)
         ? challengeId.toLowerCase()
@@ -117,7 +100,7 @@ export async function getManagedProblems(
   const { data, error, count } = await query
     .order('title', { ascending: false })
     .range(start, start + pageSize - 1);
-  if (error?.code === RANGE_NOT_SATISFIABLE) return { problems: [], count: 0 };
+  if (isPastLastRow(error)) return { problems: [], count: 0 };
   if (error) throw error;
 
   return { problems: data ?? [], count: count ?? 0 };

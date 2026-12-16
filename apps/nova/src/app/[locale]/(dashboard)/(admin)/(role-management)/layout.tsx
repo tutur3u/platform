@@ -1,19 +1,11 @@
-import { redirect } from 'next/navigation';
-import {
-  requireNovaAppSessionUser,
-  requireNovaEnabledRole,
-} from '@/lib/app-session';
+import { requireNovaRoleManager } from '@/lib/challenge-management-auth';
 
 export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const user = await requireNovaAppSessionUser();
-  const whitelisted = await requireNovaEnabledRole(user);
-
-  if (!whitelisted?.enabled || !whitelisted?.allow_role_management)
-    redirect('/home');
+  await requireNovaRoleManager();
 
   return children;
 }

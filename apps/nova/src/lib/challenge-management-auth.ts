@@ -1,7 +1,13 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { getNovaPlatformRole, type NovaPlatformRole } from '@/lib/app-session';
+import { redirect } from 'next/navigation';
+import {
+  getNovaPlatformRole,
+  type NovaPlatformRole,
+  requireNovaAppSessionUser,
+  requireNovaEnabledRole,
+} from '@/lib/app-session';
 
 type NovaChallengeAccessUser = Pick<SupabaseUser, 'email' | 'id'>;
 
@@ -23,6 +29,16 @@ export function canManageAllNovaChallenges(role?: NovaPlatformRole | null) {
 
 export function canManageNovaRoles(role?: NovaPlatformRole | null) {
   return Boolean(role?.enabled && role.allow_role_management);
+}
+
+/**
+ * The gate for role pages. Pages render beside their layouts, so a page that
+ * reads with the admin client calls this itself before its first read.
+ */
+export async function requireNovaRoleManager() {
+  const user = await requireNovaAppSessionUser();
+  const role = await requireNovaEnabledRole(user);
+  if (!canManageNovaRoles(role)) redirect('/home');
 }
 
 export async function canManageNovaChallengesGlobally(

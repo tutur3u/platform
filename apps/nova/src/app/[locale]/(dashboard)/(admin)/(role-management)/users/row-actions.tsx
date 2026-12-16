@@ -2,7 +2,6 @@
 import { mountedFetch } from '@/lib/mounted-api';
 
 import { Ellipsis, ExternalLink } from '@tuturuuu/icons';
-import type { PlatformUser, User, UserPrivateDetails } from '@tuturuuu/types';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,11 +24,10 @@ import {
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import type { NovaUserRow } from './data';
 
 interface NovaUserRowActionsProps {
-  row: Row<
-    User & PlatformUser & Partial<UserPrivateDetails> & { team_name: string[] }
-  >;
+  row: Row<NovaUserRow>;
 }
 
 export function NovaUsersRowActions({ row }: NovaUserRowActionsProps) {

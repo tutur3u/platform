@@ -8,7 +8,6 @@ import {
   Shield,
   User as UserIcon,
 } from '@tuturuuu/icons';
-import type { PlatformUser, User, UserPrivateDetails } from '@tuturuuu/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
@@ -35,11 +34,8 @@ import {
 import { generateFunName, getInitials } from '@tuturuuu/utils/name-helper';
 import moment from 'moment';
 import { useRouter } from 'next/navigation';
+import type { NovaUserRow } from './data';
 import { NovaUsersRowActions } from './row-actions';
-
-type NovaUserRow = User &
-  PlatformUser &
-  Partial<UserPrivateDetails> & { team_name: string[] };
 
 interface NovaUserExtraData {
   locale: string;
@@ -94,14 +90,12 @@ export const getUserColumns = ({
       await queryClient.cancelQueries({ queryKey: ['users-management'] });
 
       // Snapshot the previous value
-      const previousData = queryClient.getQueryData<
-        (User & PlatformUser & UserPrivateDetails & { team_name: string[] })[]
-      >(['users-management']);
+      const previousData = queryClient.getQueryData<NovaUserRow[]>([
+        'users-management',
+      ]);
 
       // Optimistically update to the new value
-      queryClient.setQueryData<
-        (User & PlatformUser & UserPrivateDetails & { team_name: string[] })[]
-      >(['users-management'], (old) => {
+      queryClient.setQueryData<NovaUserRow[]>(['users-management'], (old) => {
         if (!old) return [];
 
         return old.map((user) =>
