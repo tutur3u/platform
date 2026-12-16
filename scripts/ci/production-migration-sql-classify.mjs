@@ -39,14 +39,15 @@ import {
 import {
   addsCascadingKey,
   constant,
+  deleteFilter,
   deleteName,
-  filtersRows,
   isSqlRunner,
   jointFindings,
   movesRunner,
   names,
+  relationRename,
   routineRename,
-  runnerPath,
+  settingFinding,
   stringConst,
 } from './production-migration-sql-rules.mjs';
 import { splitLikeSupabase } from './supabase-sql-split.mjs';
@@ -126,12 +127,15 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table }), lines of ALTER TABLE statements
-  // that add a cascading foreign key (see addsCascadingKey), and new names
-  // of renamed routines.
+  // DELETE statements ({ line, table, relation, unseen }), lines of ALTER
+  // TABLE statements that add a cascading foreign key (see
+  // addsCascadingKey), new names of renamed routines, names of views made or
+  // relations renamed, and names of every relation made or renamed.
   deletes = [];
   cascades = [];
   renames = [];
+  views = [];
+  relations = [];
 
   // Runs `read` with `names` added to the variable qualifiers.
   withVariables(names, read) {
@@ -146,6 +150,12 @@ class Classifier {
 
   add(kind, line) {
     this.findings.push({ kind, line });
+  }
+
+  // Setting `name` to `value` (see settingFinding).
+  addSetting(name, value, line) {
+    const kind = settingFinding(name, value);
+    if (kind) this.add(kind, line);
   }
 
   // Classifies the statements of `text`, whose first line is `line`.
@@ -235,11 +245,17 @@ class Classifier {
       case 'TruncateStmt':
         this.add('truncate', ctx.line);
         return;
-      case 'DeleteStmt':
-        this.deletes.push({ line: ctx.line, table: deleteName(body) });
-        if (!filtersRows(body, this.variables))
-          this.add('delete-all', ctx.line);
+      case 'DeleteStmt': {
+        const { filters, unseen } = deleteFilter(body, this.variables);
+        this.deletes.push({
+          line: ctx.line,
+          table: deleteName(body),
+          relation: body.relation?.relname,
+          unseen,
+        });
+        if (!filters) this.add('delete-all', ctx.line);
         return;
+      }
       case 'DropStmt':
         return this.drop(body, ctx);
       case 'AlterTableStmt':
@@ -263,28 +279,38 @@ class Classifier {
       case 'InsertStmt':
       case 'UpdateStmt':
         return;
+      case 'ViewStmt':
+        this.views.push(body.view?.relname);
+        this.relations.push(body.view?.relname);
+        return;
+      case 'CreateStmt':
+        this.relations.push(body.relation?.relname);
+        return;
+      case 'CreateTableAsStmt':
+        this.relations.push(body.into?.rel?.relname);
+        return;
       case 'VariableSetStmt': {
-        const values = (body.args ?? []).map((arg) => stringConst(arg) ?? '');
+        const name = body.name?.toLowerCase();
         // RESET ALL restores every setting, the lexer's included.
         if (body.kind === 'VAR_RESET_ALL')
-          this.add('unknown (RESET ALL)', ctx.line);
-        else if (LEXER_SETTINGS.has(body.name?.toLowerCase()))
-          this.add(`unknown (SET ${body.name})`, ctx.line);
-        // standard_conforming_strings off would read a backslash as escape.
-        else if (values.some((value) => value.includes('\\')))
-          this.add('unknown (setting value with a backslash)', ctx.line);
-        // A default or reset search_path is one the guard cannot read.
-        else if (
-          body.name?.toLowerCase() === 'search_path' &&
-          (body.kind !== 'VAR_SET_VALUE' || runnerPath(values.join(',')))
-        )
-          this.add('unknown (search_path names a runner schema)', ctx.line);
-        return;
+          return this.add('unknown (RESET ALL)', ctx.line);
+        if (LEXER_SETTINGS.has(name))
+          return this.add(`unknown (SET ${body.name})`, ctx.line);
+        const values = (body.args ?? []).map(stringConst);
+        let value = null;
+        if (body.kind === 'VAR_SET_CURRENT') value = undefined;
+        else if (body.kind === 'VAR_SET_VALUE')
+          value = values.includes(undefined) ? undefined : values.join(',');
+        return this.addSetting(name, value, ctx.line);
       }
       case 'RenameStmt':
       case 'AlterObjectSchemaStmt':
         if (routineRename(body) !== undefined)
           this.renames.push(routineRename(body));
+        if (relationRename(body) !== undefined) {
+          this.views.push(relationRename(body));
+          this.relations.push(relationRename(body));
+        }
         if (movesRunner(body))
           this.add(`unknown (${type} of a SQL runner)`, ctx.line);
         return;
@@ -343,18 +369,7 @@ class Classifier {
       const setting = stringConst(args[0]?.arg)?.toLowerCase();
       if (setting === undefined || LEXER_SETTINGS.has(setting))
         this.add('unknown (set_config needs a plain setting name)', ctx.line);
-      // standard_conforming_strings off would read a backslash as escape.
-      else if (
-        [setting, stringConst(args[1]?.arg) ?? ''].some((value) =>
-          value.includes('\\')
-        )
-      )
-        this.add('unknown (setting value with a backslash)', ctx.line);
-      else if (
-        setting === 'search_path' &&
-        runnerPath(stringConst(args[1]?.arg))
-      )
-        this.add('unknown (search_path names a runner schema)', ctx.line);
+      else this.addSetting(setting, stringConst(args[1]?.arg), ctx.line);
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (DATA_REMOVERS.has(name)) {
@@ -582,7 +597,8 @@ function shape(node) {
 }
 
 /**
- * Reads one migration file: { findings, deletes, cascades, renames }, where
+ * Reads one migration file: { findings, deletes, cascades, renames, views,
+ * relations }, where
  * findings are [{ kind, line }] for each statement in `source` that is
  * destructive or of a kind the guard does not admit, and the rest feed
  * jointFindings. Throws SqlScanError when the SQL cannot be read as
@@ -590,7 +606,14 @@ function shape(node) {
  */
 export function inspectMigrationSql(source) {
   if (!source.trim())
-    return { findings: [], deletes: [], cascades: [], renames: [] };
+    return {
+      findings: [],
+      deletes: [],
+      cascades: [],
+      renames: [],
+      views: [],
+      relations: [],
+    };
   const whole = readSql(source);
   const pieces = splitLikeSupabase(source);
   const classifier = new Classifier();
@@ -621,8 +644,8 @@ export function inspectMigrationSql(source) {
     throw new SqlScanError(
       'the Supabase CLI splits this file into statements other than those PostgreSQL reads'
     );
-  const { findings, deletes, cascades, renames } = classifier;
-  return { findings, deletes, cascades, renames };
+  const { findings, deletes, cascades, renames, views, relations } = classifier;
+  return { findings, deletes, cascades, renames, views, relations };
 }
 
 /**

@@ -621,6 +621,19 @@ test('a routine renamed in one pending file refuses a DELETE it qualifies in ano
   ]);
 });
 
+test('a view made in one pending file refuses a DELETE through it in another', () => {
+  assert.deepEqual(
+    pendingRefusals({
+      [migration('20990101000000_view')]:
+        'CREATE VIEW public.v AS SELECT true AS ok FROM public.users;',
+      [migration('20990101000001_delete')]: 'DELETE FROM public.v WHERE ok;',
+    }),
+    [
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE through a view a pending migration makes)`,
+    ]
+  );
+});
+
 test('pending files without joint effects keep their own findings', () => {
   assert.deepEqual(
     pendingRefusals({

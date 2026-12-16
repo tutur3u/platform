@@ -3,6 +3,7 @@
 // SQL runner names, search paths, renames and DELETE conditions.
 import {
   CRON_COMMAND,
+  DATA_REMOVERS,
   RUNNER_SCHEMAS,
   SQL_RUNNER_SCHEMAS,
   SQL_RUNNERS,
@@ -58,8 +59,9 @@ const ROUTINES = new Set([
   'OBJECT_ROUTINE',
 ]);
 
-// True when a RENAME or SET SCHEMA moves a SQL or job runner away from the
-// name the guard refuses, or moves an extension that installs functions.
+// True when a RENAME or SET SCHEMA moves a built-in routine, a SQL or job
+// runner or a data remover away from the name the guard refuses, or moves an
+// extension that installs functions.
 export function movesRunner(body) {
   const kind = body.renameType ?? body.objectType;
   if (kind === 'OBJECT_EXTENSION') return true;
@@ -73,7 +75,9 @@ export function movesRunner(body) {
   const [name, schema] = names(routine).reverse();
   return (
     RUNNER_SCHEMAS.has(schema) ||
+    schema === 'pg_catalog' ||
     isSqlRunner(name, schema) ||
+    DATA_REMOVERS.has(name) ||
     Object.hasOwn(CRON_COMMAND, name)
   );
 }
@@ -81,6 +85,34 @@ export function movesRunner(body) {
 // The new name of a routine that RENAME renames, else undefined.
 export const routineRename = (body) =>
   ROUTINES.has(body.renameType) ? body.newname : undefined;
+
+const RELATIONS = new Set([
+  'OBJECT_FOREIGN_TABLE',
+  'OBJECT_MATVIEW',
+  'OBJECT_TABLE',
+  'OBJECT_VIEW',
+]);
+
+// The new name of a relation that RENAME renames, else undefined.
+export const relationRename = (body) =>
+  RELATIONS.has(body.renameType) ? body.newname : undefined;
+
+// The finding for setting `name` (lowercased) to `value`: a string, null for
+// its default, or undefined when the guard cannot read it. A role named like
+// a runner schema makes the default search_path's `$user` name that schema.
+export function settingFinding(name, value) {
+  // standard_conforming_strings off would read a backslash as escape.
+  if ([name, value].some((text) => text?.includes('\\')))
+    return 'unknown (setting value with a backslash)';
+  // A default search_path is one the guard cannot read.
+  if (name === 'search_path' && (value === null || runnerPath(value)))
+    return 'unknown (search_path names a runner schema)';
+  if (
+    ['role', 'session_authorization'].includes(name) &&
+    (value === undefined || RUNNER_SCHEMAS.has(value?.toLowerCase()))
+  )
+    return 'unknown (role named like a runner schema)';
+}
 
 // How a condition's truth follows a boolean part of it: the same, the
 // opposite, or unknown (any other expression, such as a comparison or a
@@ -95,57 +127,126 @@ const BOOLEAN_TESTS = {
   IS_TRUE: SAME,
 };
 
+// The inner-join conditions of FROM items `items`, or null when one is
+// neither a named relation nor a join, so that its rows are unknown.
+function joinConditions(items, found = []) {
+  for (const item of items ?? []) {
+    const join = item.JoinExpr;
+    if (item.RangeVar) continue;
+    if (!join) return null;
+    if (join.jointype === 'JOIN_INNER' && join.quals) found.push(join.quals);
+    if (!joinConditions([join.larg, join.rarg], found)) return null;
+  }
+  return found;
+}
+
+// Whether one of `checks` passes, keeping the unseen relations (see
+// deleteFilter) of the passing check with the fewest: the others need not
+// decide the condition.
+function anyOf(scope, checks) {
+  let best;
+  for (const check of checks) {
+    const saved = scope.unseen;
+    scope.unseen = [];
+    const passes = check();
+    const found = scope.unseen;
+    scope.unseen = saved;
+    if (passes && (!best || found.length < best.length)) best = found;
+  }
+  if (best) scope.unseen.push(...best);
+  return best !== undefined;
+}
+
+// Whether all of `checks` pass, keeping the unseen relations of all.
+function allOf(checks) {
+  let passes = true;
+  for (const check of checks) passes = check() && passes;
+  return passes;
+}
+
+// True when whether query `select` returns rows, which decides the condition
+// as `polarity` says, depends on a target column: through its WHERE and
+// HAVING clauses and inner-join conditions, or `extra` parts such as the
+// tested value of IN (functions of the query). Where the condition holds
+// when the query returns no rows, every such part must read one, and rows
+// that depend on anything else (a CTE, LIMIT, OFFSET or a FROM item other
+// than a relation) do not count. Each branch of a set operation must read
+// one.
+function readsQuery(select, scope, polarity, extra = []) {
+  if (!select) return false;
+  if (select.op && select.op !== 'SETOP_NONE')
+    return allOf(
+      [select.larg, select.rarg].map(
+        (branch) => () => readsQuery(branch, scope, UNKNOWN, extra)
+      )
+    );
+  const joins = joinConditions(select.fromClause);
+  // Relations whose rows such a condition depends on as they are.
+  if (polarity !== SAME)
+    JSON.stringify(select.fromClause ?? null, (key, value) => {
+      if (key === 'RangeVar') scope.unseen.push(value.relname);
+      return value;
+    });
+  const parts = [
+    ...[select.whereClause, select.havingClause, ...(joins ?? [])]
+      .filter(Boolean)
+      .map((node) => () => reads(node, scope, false, polarity)),
+    ...extra.map((part) => () => part(select)),
+  ];
+  if (polarity === SAME) return anyOf(scope, parts);
+  const known =
+    joins && !select.withClause && !select.limitCount && !select.limitOffset;
+  return Boolean(known) && parts.length > 0 && allOf(parts);
+}
+
 // True when evaluating `node`, whose truth decides the condition as
-// `polarity` says, reads a column reference for which `own` holds, given
+// `polarity` says, reads a column reference for which `scope.own` holds, given
 // whether it lies outside subqueries: in some operand of most expressions,
 // in every branch of an OR and in one of an AND. Where the condition holds
 // when such a part is false, an AND is an OR and an OR an AND; where that is
-// unknown, both need every branch.
-function reads(node, own, outer = true, polarity = SAME) {
-  if (Array.isArray(node))
-    return node.some((item) => reads(item, own, outer, polarity));
+// unknown, both need every branch. Subqueries count by readsQuery.
+function reads(node, scope, outer = true, polarity = SAME) {
+  const each = (list, next = polarity) =>
+    (list ?? []).map((item) => () => reads(item, scope, outer, next));
+  if (Array.isArray(node)) return anyOf(scope, each(node));
   if (!node || typeof node !== 'object') return false;
   if (node.ColumnRef)
-    return own({ fields: exact(node.ColumnRef.fields), outer });
-  const each = (list, next = polarity, inner = outer) =>
-    (list ?? []).map((item) => reads(item, own, inner, next));
+    return scope.own({ fields: exact(node.ColumnRef.fields), outer });
   const { boolop, args } = node.BoolExpr ?? {};
-  if (boolop === 'NOT_EXPR') return each(args, -polarity).some(Boolean);
+  if (boolop === 'NOT_EXPR') return anyOf(scope, each(args, -polarity));
   if (boolop === 'OR_EXPR')
-    return polarity === OPPOSITE
-      ? each(args).some(Boolean)
-      : each(args).every(Boolean);
+    return polarity === OPPOSITE ? anyOf(scope, each(args)) : allOf(each(args));
   if (boolop === 'AND_EXPR')
-    return polarity === SAME
-      ? each(args).some(Boolean)
-      : each(args).every(Boolean);
-  if (node.TypeCast) return reads(node.TypeCast.arg, own, outer, polarity);
+    return polarity === SAME ? anyOf(scope, each(args)) : allOf(each(args));
+  if (node.TypeCast) return reads(node.TypeCast.arg, scope, outer, polarity);
   if (node.BooleanTest)
     return reads(
       node.BooleanTest.arg,
-      own,
+      scope,
       outer,
       polarity * (BOOLEAN_TESTS[node.BooleanTest.booltesttype] ?? UNKNOWN)
     );
-  // EXISTS holds as its query's condition does.
+  const values = (select) => reads(select.targetList, scope, false, UNKNOWN);
   const link = node.SubLink;
-  if (link?.subLinkType === 'EXISTS_SUBLINK') {
-    const { whereClause, ...rest } = link.subselect?.SelectStmt ?? {};
-    return (
-      reads(whereClause, own, false, polarity) ||
-      reads(rest, own, false, UNKNOWN)
-    );
+  if (link) {
+    const query = link.subselect?.SelectStmt;
+    const tested = link.testexpr
+      ? [() => reads(link.testexpr, scope, outer, UNKNOWN)]
+      : [];
+    // `x IN (query)` holds as EXISTS over the query with `x = value`, and
+    // `x op ALL (query)` as NOT EXISTS with `NOT (x op value)`.
+    if (link.subLinkType === 'EXISTS_SUBLINK')
+      return readsQuery(query, scope, polarity);
+    if (link.subLinkType === 'ANY_SUBLINK')
+      return readsQuery(query, scope, polarity, tested);
+    if (link.subLinkType === 'ALL_SUBLINK')
+      return readsQuery(query, scope, -polarity, tested);
+    return readsQuery(query, scope, UNKNOWN, [...tested, values]);
   }
-  // A query nests as a SubLink's subselect or as a tagged SelectStmt, such
-  // as the query of JSON_ARRAY(SELECT ...).
-  return Object.entries(node).some(([key, value]) =>
-    reads(
-      value,
-      own,
-      outer && key !== 'subselect' && key !== 'SelectStmt',
-      UNKNOWN
-    )
-  );
+  // A query outside a SubLink, such as that of JSON_ARRAY(SELECT ...).
+  if (node.SelectStmt)
+    return readsQuery(node.SelectStmt, scope, UNKNOWN, [values]);
+  return anyOf(scope, each(Object.values(node), UNKNOWN));
 }
 
 // FROM items whose range name PostgreSQL derives from their content.
@@ -184,19 +285,24 @@ function rangeNames(node, found = new Set()) {
 export const deleteName = (body) =>
   body.relation?.alias?.aliasname ?? body.relation?.relname;
 
-export function filtersRows(body, variables = new Set()) {
+//
+// `unseen` lists the relations a query reads where the condition holds when
+// that query returns no rows: an empty one there matches every row.
+export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
-  if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval) return true;
-  if (!where) return false;
+  const unseen = [];
+  if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
+    return { filters: true, unseen };
+  if (!where) return { filters: false, unseen };
   const table = deleteName(body);
-  if (variables.has(table)) return false;
+  if (variables.has(table)) return { filters: false, unseen };
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
   const using = (body.usingClause ?? []).length > 0;
   const own = ({ fields, outer }) =>
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
-  return reads(where, own);
+  return { filters: reads(where, { own, unseen }), unseen };
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
@@ -224,16 +330,33 @@ const CASCADING_DELETE =
 // as lists for each of `inspections` (see inspectMigrationSql). A foreign key
 // added in one file turns a DELETE in any of them into deletes of other
 // tables; a routine renamed to a table's name turns that name in its body
-// from the table into a qualifier of its parameters.
+// from the table into a qualifier of its parameters. A view or renamed
+// relation can turn a DELETE from it into one of every row of a table, and
+// a relation made by a pending migration holds rows the guard cannot see,
+// such as none, which a DELETE condition can test.
 export function jointFindings(inspections) {
+  const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
-  const renamed = new Set(inspections.flatMap(({ renames }) => renames));
+  const renamed = all('renames');
+  const views = all('views');
+  const created = all('relations');
   return inspections.map(({ deletes }) => {
     const found = [];
-    for (const { line, table } of deletes) {
-      if (cascades) found.push({ kind: CASCADING_DELETE, line });
+    const add = (kind, line) => found.push({ kind, line });
+    for (const { line, table, relation, unseen } of deletes) {
+      if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
-        found.push({ kind: 'delete-all (routine renamed to the table)', line });
+        add('delete-all (routine renamed to the table)', line);
+      if (views.has(relation))
+        add(
+          'delete-all (DELETE through a view a pending migration makes)',
+          line
+        );
+      if (unseen.some((name) => created.has(name)))
+        add(
+          'delete-all (DELETE filtered by a relation a pending migration makes)',
+          line
+        );
     }
     return found;
   });
