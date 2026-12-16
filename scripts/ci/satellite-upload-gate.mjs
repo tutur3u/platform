@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import {
+  ASSET_ATTEMPTS,
+  ASSET_FENCE_REUSE_MS,
+  assetUploadPlan,
+} from './satellite-upload-gate-assets.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
@@ -205,70 +210,6 @@ export function resolveSatelliteUpstreamUrl(
   return { kind, url };
 }
 
-// Asset uploads are sized from the provider's own session answer, the way
-// cf 1.0.0's uploader reads it: bulk mode makes one POST per bucket to
-// `assets/upload?base64=true`; per-file mode (session JWT claim
-// `wrangler_single_asset_uploads`) makes one POST per hash to
-// `assets/upload/<hash>`. Each upload may be retried 5 times, plus 5 more on
-// gateway errors.
-const ASSET_ATTEMPTS = 11;
-const MAX_MANIFEST_ENTRIES = 20_000;
-const ASSET_HASH = /^[a-f0-9]{32,64}$/u;
-// Asset blobs are content-addressed and unreferenced until the version POST,
-// which is always fully fenced; asset POSTs reuse a fence younger than this.
-const ASSET_FENCE_REUSE_MS = 10_000;
-
-function singleAssetUploads(jwt) {
-  try {
-    const claims = JSON.parse(
-      Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')
-    );
-    return claims?.wrangler_single_asset_uploads === true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The asset upload plan from one session exchange: the hashes the provider
- * asked for (each one requested in the session manifest), the upload mode,
- * and the POST budget. Throws on anything malformed.
- */
-export function assetUploadPlan(requestBody, responseBody) {
-  const manifest = JSON.parse(requestBody.toString('utf8'))?.manifest;
-  assert.ok(
-    manifest !== null &&
-      typeof manifest === 'object' &&
-      !Array.isArray(manifest)
-  );
-  const entries = Object.values(manifest);
-  assert.ok(entries.length > 0 && entries.length <= MAX_MANIFEST_ENTRIES);
-  const requested = new Set();
-  for (const entry of entries) {
-    assert.match(entry?.hash ?? '', ASSET_HASH);
-    requested.add(entry.hash);
-  }
-  const result = JSON.parse(responseBody.toString('utf8'))?.result;
-  assert.ok(typeof result?.jwt === 'string' && result.jwt.length > 0);
-  const buckets = result.buckets ?? [];
-  assert.ok(Array.isArray(buckets));
-  const hashes = new Set();
-  for (const bucket of buckets) {
-    assert.ok(Array.isArray(bucket) && bucket.length > 0);
-    for (const hash of bucket) {
-      assert.ok(requested.has(hash));
-      hashes.add(hash);
-    }
-  }
-  const perFile = singleAssetUploads(result.jwt);
-  return {
-    jwt: result.jwt,
-    perFile,
-    hashes,
-    budget: (perFile ? hashes.size : buckets.length) * ASSET_ATTEMPTS,
-  };
-}
-
 export async function gatedSatelliteUpload({
   account,
   worker,
@@ -278,6 +219,7 @@ export async function gatedSatelliteUpload({
   verifyDeployment,
   revalidate,
   cloudflare = fetch,
+  now = Date.now,
 }) {
   assert.match(account, ACCOUNT_PATTERN);
   assert.ok(isAllowedWorker(worker));
@@ -368,7 +310,6 @@ export async function gatedSatelliteUpload({
             const attempts = (attemptsByHash.get(hash) ?? 0) + 1;
             if (
               url.search !== '' ||
-              !tail.startsWith('/') ||
               !assetPlan.hashes.has(hash) ||
               attempts > ASSET_ATTEMPTS
             )
@@ -378,11 +319,11 @@ export async function gatedSatelliteUpload({
             return refuse();
           }
         }
-        if (!assetPost || Date.now() - lastFence >= ASSET_FENCE_REUSE_MS) {
+        if (!assetPost || now() - lastFence >= ASSET_FENCE_REUSE_MS) {
           if (assetPost) await reserve('assets');
           await verifyDeployment();
           await revalidate();
-          lastFence = Date.now();
+          lastFence = now();
         }
       }
       const result = await cloudflare(url, {

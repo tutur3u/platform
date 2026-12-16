@@ -32,46 +32,6 @@ const sessionBody = JSON.stringify({
 const bodyFor = (route) =>
   route.endsWith('/assets-upload-session') ? sessionBody : 'synthetic';
 
-test('rechecks admission after assets without forwarding a stopped version POST', async () => {
-  const sequence = [];
-  await gatedSatelliteUpload({
-    account,
-    worker,
-    token: 'synthetic-write-token',
-    revalidate: async () => {},
-    verifyDeployment: async () => {},
-    reserve: async (phase) => {
-      sequence.push(phase);
-      if (phase === 'upload') throw new Error('pin or lease changed');
-    },
-    cloudflare: async (url) => {
-      sequence.push(url.pathname);
-      return Response.json({
-        success: true,
-        result: { jwt: 'synthetic-asset-session' },
-      });
-    },
-    execute: async (base, token) => {
-      const post = (route) =>
-        fetch(base + route, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${token}`,
-            'user-agent': cfUserAgent,
-          },
-          body: bodyFor(route),
-        });
-      assert.equal((await post(path + '/assets-upload-session')).status, 200);
-      assert.equal((await post(path + '/versions')).status, 409);
-    },
-  });
-  assert.deepEqual(sequence, [
-    'assets',
-    '/client/v4' + path + '/assets-upload-session',
-    'upload',
-  ]);
-});
-
 test('persists the reservation before forwarding and refuses version replays and alternate writes', async () => {
   const sequence = [];
   await gatedSatelliteUpload({

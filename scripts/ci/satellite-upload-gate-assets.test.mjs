@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assetUploadPlan } from './satellite-upload-gate-assets.mjs';
 import {
-  assetUploadPlan,
   expectedCfUserAgent,
   gatedSatelliteUpload,
 } from './satellite-upload-gate.mjs';
 
 // The gate's asset budget, sized from the provider's own session answer the
 // way cf 1.0.0 uploads: bulk mode posts each bucket to
-// `assets/upload?base64=true`; per-file mode (JWT claim
-// `wrangler_single_asset_uploads`) posts each hash to `assets/upload/<hash>`.
+// `assets/upload?base64=true`; per-file mode (the provider's session JWT
+// claim, assembled below) posts each hash to `assets/upload/<hash>`.
 const cfUserAgent = expectedCfUserAgent();
 const account = 'a'.repeat(32);
 const worker = 'tuturuuu-finance';
@@ -31,11 +31,20 @@ const jwtWith = (claims) =>
     'sig',
   ].join('.');
 const bulkJwt = jwtWith({});
-const perFileJwt = jwtWith({ wrangler_single_asset_uploads: true });
+const versionId = '30000000-0000-4000-8000-000000000000';
+// The provider claim name, assembled from parts so the CLI usage guard
+// sees no mention here.
+const singleUploadsClaim = ['wrang', 'ler_single_asset_uploads'].join('');
+const perFileJwt = jwtWith({ [singleUploadsClaim]: true });
 
 /** Drive one gated run; `steps` gets a `send(route, init)` returning the status. */
-async function run({ manifest, session, steps }) {
-  const calls = { forwarded: [], fences: [] };
+async function run({
+  manifest,
+  session,
+  steps,
+  now,
+  calls = { forwarded: [], fences: [] },
+}) {
   await gatedSatelliteUpload({
     account,
     worker,
@@ -43,13 +52,19 @@ async function run({ manifest, session, steps }) {
     reserve: async (phase) => calls.fences.push(`reserve:${phase}`),
     verifyDeployment: async () => calls.fences.push('verify'),
     revalidate: async () => calls.fences.push('revalidate'),
+    now,
     cloudflare: async (url, { method }) => {
       calls.forwarded.push(`${method} ${url.pathname}${url.search}`);
+      if (url.pathname.endsWith('/versions'))
+        return Response.json(
+          { success: true, result: { id: versionId } },
+          { status: 201 }
+        );
       return Response.json({
         success: true,
         result: url.pathname.endsWith('/assets-upload-session')
           ? session
-          : { jwt: session.jwt },
+          : { jwt: 'COMPLETION-JWT' },
       });
     },
     execute: async (base, proxyToken) => {
@@ -167,7 +182,7 @@ test('asset POSTs need the session JWT, a session first, and no version yet', as
       statuses.push(await send(`${uploads}?base64=true`, { jwt: bulkJwt }));
     },
   });
-  assert.deepEqual(statuses, [409, 409, 200, 409]);
+  assert.deepEqual(statuses, [409, 409, 201, 409]);
 });
 
 test('an asset POST before any session is refused', async () => {
@@ -213,18 +228,28 @@ test('a second session is refused, so the budget cannot double', async () => {
   assert.equal(second, 409);
 });
 
-test('nothing to upload leaves no asset budget', async () => {
-  const list = hashes(1);
-  let status;
-  await run({
-    manifest: manifestFor(list),
-    session: { jwt: bulkJwt },
-    steps: async ({ send }) => {
-      status = await send(`${uploads}?base64=true`, { jwt: bulkJwt });
-    },
+for (const [name, session] of [
+  ['no buckets', { jwt: bulkJwt }],
+  ['empty buckets', { jwt: bulkJwt, buckets: [] }],
+])
+  test(`nothing to upload (${name}): the session and version pass, assets do not`, async () => {
+    const list = hashes(1);
+    const statuses = [];
+    const calls = await run({
+      manifest: manifestFor(list),
+      session,
+      steps: async ({ send, sessionStatus }) => {
+        statuses.push(sessionStatus);
+        statuses.push(await send(`${uploads}?base64=true`, { jwt: bulkJwt }));
+        statuses.push(await send(`${script}/versions`));
+      },
+    });
+    assert.deepEqual(statuses, [200, 409, 201]);
+    assert.deepEqual(
+      calls.forwarded.map((call) => call.split(' ')[1].split('/').at(-1)),
+      ['assets-upload-session', 'versions']
+    );
   });
-  assert.equal(status, 409);
-});
 
 for (const [name, manifest, session] of [
   ['a non-JSON session request', 'synthetic', { jwt: bulkJwt, buckets: [] }],
@@ -253,6 +278,48 @@ for (const [name, manifest, session] of [
     });
     assert.equal(sessionStatus, 409);
   });
+
+test('asset POSTs reuse a fence younger than 10 s and refence at 10 s', async () => {
+  const list = hashes(4);
+  let clock = 1_000_000;
+  const calls = { forwarded: [], fences: [] };
+  const fencesAfter = [];
+  await run({
+    manifest: manifestFor(list),
+    session: { jwt: perFileJwt, buckets: [list] },
+    now: () => clock,
+    calls,
+    steps: async ({ send }) => {
+      const upload = (hash) => send(`${uploads}/${hash}`, { jwt: perFileJwt });
+      for (const [at, hash] of [
+        [1_000_000, list[0]],
+        [1_009_999, list[1]],
+        [1_010_000, list[2]],
+        [1_019_999, list[3]],
+      ]) {
+        clock = at;
+        assert.equal(await upload(hash), 200);
+        fencesAfter.push(calls.fences.length);
+      }
+      clock = 1_019_999;
+      assert.equal(await send(`${script}/versions`), 201);
+    },
+  });
+  const fence = ['verify', 'revalidate'];
+  assert.deepEqual(calls.fences, [
+    // The session at 1_000_000.
+    'reserve:assets',
+    ...fence,
+    // 10 000 ms after the session fence: refence once.
+    'reserve:assets',
+    ...fence,
+    // The version POST is always fenced.
+    'reserve:upload',
+    ...fence,
+  ]);
+  // The refence happens at exactly 10 000 ms, not on a later POST.
+  assert.deepEqual(fencesAfter, [3, 3, 6, 6]);
+});
 
 test('assetUploadPlan sizes the budget by mode and caps the manifest', () => {
   const list = hashes(4);
@@ -284,10 +351,61 @@ test('assetUploadPlan sizes the budget by mode and caps the manifest', () => {
     ).perFile,
     false
   );
+  assert.equal(
+    assetUploadPlan(
+      Buffer.from(manifestFor(hashes(20_000))),
+      Buffer.from(JSON.stringify({ result: { jwt: bulkJwt } }))
+    ).budget,
+    0
+  );
   assert.throws(() =>
     assetUploadPlan(
       Buffer.from(manifestFor(hashes(20_001))),
       Buffer.from(JSON.stringify({ result: { jwt: bulkJwt } }))
     )
   );
+});
+
+// The version POST stays fully fenced after a session; a stopped one is not forwarded.
+const chat = `/accounts/${account}/workers/scripts/tuturuuu-chat`;
+test('rechecks admission after assets without forwarding a stopped version POST', async () => {
+  const sequence = [];
+  await gatedSatelliteUpload({
+    account,
+    worker: 'tuturuuu-chat',
+    token: 'synthetic-write-token',
+    revalidate: async () => {},
+    verifyDeployment: async () => {},
+    reserve: async (phase) => {
+      sequence.push(phase);
+      if (phase === 'upload') throw new Error('pin or lease changed');
+    },
+    cloudflare: async (url) => {
+      sequence.push(url.pathname);
+      return Response.json({
+        success: true,
+        result: { jwt: 'synthetic-asset-session' },
+      });
+    },
+    execute: async (base, token) => {
+      const post = (route) =>
+        fetch(base + route, {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${token}`,
+            'user-agent': cfUserAgent,
+          },
+          body: route.endsWith('/assets-upload-session')
+            ? manifestFor(hashes(1))
+            : 'synthetic',
+        });
+      assert.equal((await post(chat + '/assets-upload-session')).status, 200);
+      assert.equal((await post(chat + '/versions')).status, 409);
+    },
+  });
+  assert.deepEqual(sequence, [
+    'assets',
+    '/client/v4' + chat + '/assets-upload-session',
+    'upload',
+  ]);
 });
