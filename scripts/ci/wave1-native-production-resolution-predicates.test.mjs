@@ -12,7 +12,10 @@ import {
   resolvedUploadedNotServingIds,
   uploadStepName,
 } from './wave1-native-production-resolution.mjs';
-import { noWriteRollbackFingerprint } from './wave1-native-publication-receipt.mjs';
+import {
+  isMinimizedReceipt,
+  noWriteRollbackFingerprint,
+} from './wave1-native-publication-receipt.mjs';
 
 const RECEIPT_BASELINE = {
   deployment: 'e77a63b0-ec5d-46bf-bb89-b1829066ba90',
@@ -103,6 +106,68 @@ function replayFixture() {
   return p;
 }
 
+// Finance run 49732032565 attempt 1: cf aborted on last_deployed_from=api in its
+// services read, before any asset session or version POST. The receipt is the
+// retained one, byte for byte; the baseline it captured still serves.
+const FINANCE_NO_WRITE = {
+  runId: '49732032565',
+  sha: '1d516f52bfb98f714edfeed4d911f334a5a168d1',
+  digest: 'a311f130e91c9367b01d316f4431b2cf474c78495baca1ed191138d3b37e6ca7',
+  deployment: '63ab6cfd-4061-449e-b682-12ae8dd1be5c',
+  version: '07a6dca1-64dc-419c-a177-7d9f43b1e7ab',
+  fingerprint:
+    'e41fb735c3986fa22fc90aa0d8f0d6c13f13cedbbd8744a0abd521fee099d8e4',
+};
+const financeNoWriteRecords = reviewedRecords.filter(
+  (r) => r.outcome === 'failed-no-write' && r.app === 'finance'
+);
+
+function financeNoWriteFixture() {
+  const [resolution] = financeNoWriteRecords.map((r) => structuredClone(r));
+  const context = {
+    env: {
+      GITHUB_REPOSITORY: 'tutur3u/platform',
+      GITHUB_RUN_ID: '49732040000',
+    },
+    app: 'finance',
+    worker: 'tuturuuu-finance',
+    run: { id: 49732032565, head_sha: FINANCE_NO_WRITE.sha },
+    job: { run_id: 49732032565, run_attempt: 1 },
+    receipt: {
+      schema: 2,
+      app: 'finance',
+      worker: 'tuturuuu-finance',
+      sha: FINANCE_NO_WRITE.sha,
+      runId: FINANCE_NO_WRITE.runId,
+      runAttempt: '1',
+      state: 'pending',
+      digest: FINANCE_NO_WRITE.digest,
+      versionRecorded: false,
+      rollbackFingerprint: FINANCE_NO_WRITE.fingerprint,
+    },
+    rollback: {
+      id: FINANCE_NO_WRITE.deployment,
+      versions: [{ version_id: FINANCE_NO_WRITE.version, percentage: 100 }],
+    },
+  };
+  return { resolution, context };
+}
+
+// A minimized receipt proves its baseline by fingerprint over its own
+// identity. Cases that change that identity re-derive it, so each case is
+// refused by its own conjunct alone.
+function receiptBaselineFingerprint(p, deployment, version) {
+  return noWriteRollbackFingerprint(p.context.receipt, {
+    id: deployment ?? p.resolution.receiptBaselineDeploymentId,
+    versions: [
+      {
+        version_id: version ?? p.resolution.receiptBaselineVersionId,
+        percentage: 100,
+      },
+    ],
+  });
+}
+
 /** Build the observed context for one record, exactly as the history reader would. */
 function contextFor(record) {
   const runId = Number(record.runId);
@@ -142,6 +207,7 @@ function contextFor(record) {
 for (const [runId, fixture] of [
   ['40413173161', originalFixture],
   ['40428329193', replayFixture],
+  [FINANCE_NO_WRITE.runId, financeNoWriteFixture],
 ]) {
   test(`all exact identities match the reviewed resolution (${runId})`, () => {
     const { resolution, context } = fixture();
@@ -262,7 +328,8 @@ for (const [runId, fixture] of [
     [
       'absent versionId',
       ({ context: c }) => {
-        c.receipt.versionId = null;
+        if (isMinimizedReceipt(c.receipt)) c.receipt.versionRecorded = true;
+        else c.receipt.versionId = null;
       },
     ],
     [
@@ -273,8 +340,17 @@ for (const [runId, fixture] of [
     ],
     [
       'receipt deployment id',
-      ({ context: c }) => {
-        c.receipt.rollback.id = '22222222-2222-2222-2222-222222222222';
+      (p) => {
+        const c = p.context;
+        if (!isMinimizedReceipt(c.receipt))
+          c.receipt.rollback.id = '22222222-2222-2222-2222-222222222222';
+        else {
+          p.keepFingerprint = true;
+          c.receipt.rollbackFingerprint = receiptBaselineFingerprint(
+            p,
+            '22222222-2222-4222-8222-222222222222'
+          );
+        }
       },
     ],
     [
@@ -285,8 +361,18 @@ for (const [runId, fixture] of [
     ],
     [
       'receipt version split',
-      ({ context: c }) => {
-        c.receipt.rollback.versions[0].percentage = 99;
+      (p) => {
+        const c = p.context;
+        if (!isMinimizedReceipt(c.receipt))
+          c.receipt.rollback.versions[0].percentage = 99;
+        else {
+          p.keepFingerprint = true;
+          c.receipt.rollbackFingerprint = receiptBaselineFingerprint(
+            p,
+            undefined,
+            '22222222-2222-4222-8222-222222222222'
+          );
+        }
       },
     ],
     [
@@ -301,6 +387,8 @@ for (const [runId, fixture] of [
     test(`predicate ${String(index + 1).padStart(2, '0')}: ${name} refuses (${runId})`, () => {
       const p = fixture();
       mutate(p);
+      if (isMinimizedReceipt(p.context.receipt) && !p.keepFingerprint)
+        p.context.receipt.rollbackFingerprint = receiptBaselineFingerprint(p);
       assert.equal(
         matchesFailedNoWriteResolution(p.resolution, p.context),
         false
@@ -1101,3 +1189,82 @@ test('uploaded-not-serving version: hosted orphan does not trip the absence guar
     /owner reconciliation required/u
   );
 });
+
+test('failed-no-write (finance): one reviewed record pins the exact run 49732032565', () => {
+  assert.equal(financeNoWriteRecords.length, 1);
+  const [record] = financeNoWriteRecords;
+  assert.equal(record.runId, FINANCE_NO_WRITE.runId);
+  assert.equal(record.runAttempt, '1');
+  assert.equal(record.sha, FINANCE_NO_WRITE.sha);
+  assert.equal(record.digest, FINANCE_NO_WRITE.digest);
+  for (const key of ['receiptBaseline', 'currentBaseline']) {
+    assert.equal(record[`${key}DeploymentId`], FINANCE_NO_WRITE.deployment);
+    assert.equal(record[`${key}VersionId`], FINANCE_NO_WRITE.version);
+  }
+  assert.ok(!Object.keys(record).some((key) => key.startsWith('baseline')));
+  assert.ok(!Object.hasOwn(record, 'versionId'));
+});
+
+test('failed-no-write (finance): the retained fingerprint proves the reviewed baseline', () => {
+  const p = financeNoWriteFixture();
+  assert.equal(receiptBaselineFingerprint(p), FINANCE_NO_WRITE.fingerprint);
+  assert.notEqual(
+    receiptBaselineFingerprint(p, '63ab6cfd-4061-449e-b682-12ae8dd1be5d'),
+    FINANCE_NO_WRITE.fingerprint
+  );
+});
+
+test('failed-no-write (finance): the receipt matches only its own record', () => {
+  const { resolution, context } = financeNoWriteFixture();
+  assert.equal(matchesFailedNoWriteResolution(resolution, context), true);
+  assert.equal(isResolvedFailedNoWrite(context), true);
+  assert.equal(matchesRefusedBeforeWriteResolution(resolution, context), false);
+  assert.equal(matchesUploadedNotServingResolution(resolution, context), false);
+  for (const other of reviewedRecords.filter(
+    (r) => r !== financeNoWriteRecords[0]
+  ))
+    for (const predicate of [
+      matchesFailedNoWriteResolution,
+      matchesRefusedBeforeWriteResolution,
+      matchesUploadedNotServingResolution,
+    ])
+      assert.equal(predicate(other, context), false, other.runId);
+  // Nor does it admit the other Finance receipts.
+  assert.equal(
+    matchesFailedNoWriteResolution(resolution, orphanFixture().context),
+    false
+  );
+  assert.equal(
+    matchesFailedNoWriteResolution(resolution, refusedFixture().context),
+    false
+  );
+});
+
+test('failed-no-write (finance): mixed-case live baseline UUIDs still match', () => {
+  const { resolution, context } = financeNoWriteFixture();
+  context.rollback.id = context.rollback.id.toUpperCase();
+  context.rollback.versions[0].version_id =
+    context.rollback.versions[0].version_id.toUpperCase();
+  assert.equal(matchesFailedNoWriteResolution(resolution, context), true);
+});
+
+for (const [kind, annotation] of [
+  ['SHA', { 'workers/message': FINANCE_NO_WRITE.sha }],
+  ['digest', { 'workers/tag': FINANCE_NO_WRITE.digest }],
+])
+  test(`failed-no-write (finance): a hosted version carrying the resolved ${kind} refuses`, () => {
+    assert.throws(
+      () =>
+        assertResolvedVersionsAbsent({
+          app: 'finance',
+          versions: [{ annotations: annotation }],
+        }),
+      /owner reconciliation required/u
+    );
+    assert.doesNotThrow(() =>
+      assertResolvedVersionsAbsent({
+        app: 'calendar',
+        versions: [{ annotations: annotation }],
+      })
+    );
+  });

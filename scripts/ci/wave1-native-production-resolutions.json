@@ -118,5 +118,27 @@
       "Same read: active deployment 63ab6cfd-4061-449e-b682-12ae8dd1be5c still serves version 07a6dca1-64dc-419c-a177-7d9f43b1e7ab (number 20, message 23a5e41e...) at 100%; 21 versions in total; no version exists for 52fd2f9f24bd05f41f833dfd8ce6f35d497c6ebf",
       "The version is expected to stay hosted, so assertResolvedVersionsAbsent does not apply; preflight admits only this exact never-deployed version as an inactive newer version"
     ]
+  },
+  {
+    "repository": "tutur3u/platform",
+    "app": "finance",
+    "worker": "tuturuuu-finance",
+    "runId": "49732032565",
+    "runAttempt": "1",
+    "sha": "1d516f52bfb98f714edfeed4d911f334a5a168d1",
+    "digest": "a311f130e91c9367b01d316f4431b2cf474c78495baca1ed191138d3b37e6ca7",
+    "receiptBaselineDeploymentId": "63ab6cfd-4061-449e-b682-12ae8dd1be5c",
+    "receiptBaselineVersionId": "07a6dca1-64dc-419c-a177-7d9f43b1e7ab",
+    "currentBaselineDeploymentId": "63ab6cfd-4061-449e-b682-12ae8dd1be5c",
+    "currentBaselineVersionId": "07a6dca1-64dc-419c-a177-7d9f43b1e7ab",
+    "outcome": "failed-no-write",
+    "authority": "Iris release authority, IRI-804, 16 December 2026; Security Desk R6 design ruling F4 (13:37 ICT) as generalised by Iris (13:45 ICT)",
+    "evidence": [
+      "Run 49732032565 attempt 1, job publish-finance (153202479796), step 'Upload once without attaching serving topology' concluded failure at 2026-12-16T06:13:50Z with log line: Production upload refused or uncertain; inspect the retained receipt and provider versions before another attempt; uploadFailure={\"exitCode\":null,\"signal\":null,\"cfCode\":null}; the recovery step concluded success without a rollback write because the receipt stayed pending",
+      "Retained receipt artifact wave1-finance-production-publication-1d516f52bfb98f714edfeed4d911f334a5a168d1-49732032565-1 (artifact 16967983975, sha256:caadae5e03c8800497ef498ef65781dc818f1fb8d80b820ac93f364dd4dbec8b) holds exactly {schema 2, app finance, worker tuturuuu-finance, sha, runId 49732032565, runAttempt 1, state pending, digest a311f130..., versionRecorded false, rollbackFingerprint e41fb735...}; recomputed noWriteRollbackFingerprint for deployment 63ab6cfd-4061-449e-b682-12ae8dd1be5c serving version 07a6dca1-64dc-419c-a177-7d9f43b1e7ab at 100% equals e41fb735c3986fa22fc90aa0d8f0d6c13f13cedbbd8744a0abd521fee099d8e4",
+      "Root cause: the satellite upload gate dropped cf's User-Agent, so Cloudflare recorded run 49722631984's gated upload as a script-API write (last_deployed_from api, modified_on 2026-12-16T05:06:14.527245Z); cf 1.0.0's strict versions upload aborted on that flag in its services read, before any asset session or version POST (offline reproduction with cf 1.0.0 behind the gate at 1d516f52; Security Desk ACK-READ3 services read)",
+      "Desk-acknowledged read-only provider read ACK-READ2 (cf-read-49732032565, 2026-12-16 13:16 ICT): no version annotated with this SHA or digest; the highest version is #21 c6c3fd78 from run 49722631984; deployment 63ab6cfd still serves 07a6dca1 at 100%",
+      "The digest is the run's own receipt digest and was not re-derived off-pipeline; the SHA annotation is the load-bearing absence check, and assertResolvedVersionsAbsent now refuses any hosted version carrying this SHA or digest, so 1d516f52 is retired as a publish source"
+    ]
   }
 ]

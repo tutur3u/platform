@@ -52,7 +52,7 @@ function fixture(resolution) {
     pendingId: null,
   };
   const job = (id, attempt) => ({
-    name: 'publish-calendar',
+    name: `publish-${resolution.app}`,
     run_id: id,
     run_attempt: attempt,
     status: 'completed',
@@ -102,7 +102,7 @@ function fixture(resolution) {
           {
             id: isOriginal ? 9 : 10,
             expired: false,
-            name: `wave1-calendar-production-publication-${sha}-${id}-${attempt}`,
+            name: `wave1-${resolution.app}-production-publication-${sha}-${id}-${attempt}`,
           },
         ],
       });
@@ -135,10 +135,12 @@ function fixture(resolution) {
           GITHUB_RUN_ATTEMPT: '1',
         },
         sha: currentSha,
-        app: 'calendar',
-        worker: 'tuturuuu-calendar',
+        app: resolution.app,
+        worker: resolution.worker,
         rollback: state.baseline,
         fetcher,
+        // Owner baseline tags (Finance has one) are covered by their own suite.
+        baselinePins: {},
         readReceipt: async ({ url }) =>
           url.includes('/artifacts/9/')
             ? state.receipt
@@ -283,7 +285,14 @@ for (const resolution of resolutions) {
         p.state.pendingId = p.state.originalId - 1;
       },
     ],
-  ])
+  ].filter(
+    // Swapping the two baselines is only a change when they differ; Finance
+    // run 49732032565 captured the same baseline that still serves.
+    ([name]) =>
+      !name.includes('baseline also used as the') ||
+      resolution.receiptBaselineDeploymentId !==
+        resolution.currentBaselineDeploymentId
+  ))
     test(`${name} stays fenced (${resolution.runId})`, async () => {
       const p = fixture(resolution);
       mutate(p);

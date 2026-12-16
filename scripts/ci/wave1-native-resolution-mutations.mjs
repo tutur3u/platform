@@ -260,6 +260,64 @@ try {
     assert.ok(killedBy(run(), prefix), `Mutation survived: ${label}`);
     rows.push({ guard: label, result: 'killed' });
   }
+  // The minimized-receipt branches of the failed-no-write predicate. The
+  // Calendar records carry full receipts; the Finance run 49732032565 record
+  // is the one that proves these branches.
+  const minimizedRunIds = records
+    .filter(
+      (record) =>
+        record.outcome === 'failed-no-write' && record.app === 'finance'
+    )
+    .map((record) => record.runId);
+  assert.ok(
+    minimizedRunIds.length > 0,
+    'The minimized failed-no-write inventory must not be empty'
+  );
+  const failedNoWriteStart = source.indexOf(
+    'export function matchesFailedNoWriteResolution('
+  );
+  const failedNoWriteEnd = source.indexOf('\n}\n', failedNoWriteStart) + 3;
+  const inFailedNoWrite = (from, to) => {
+    const body = source.slice(failedNoWriteStart, failedNoWriteEnd);
+    assert.equal(body.split(from).length, 2, `Unique anchor: ${from}`);
+    return `${source.slice(0, failedNoWriteStart)}${body.replace(from, to)}${source.slice(failedNoWriteEnd)}`;
+  };
+  for (const [label, prefixes, mutated] of [
+    [
+      'failed-no-write minimized receipt may record its version',
+      ['predicate 17:'],
+      inFailedNoWrite('? receipt.versionRecorded === false', '? true'),
+    ],
+    [
+      'failed-no-write minimized baseline fingerprint not compared',
+      ['predicate 19:', 'predicate 21:'],
+      inFailedNoWrite(
+        'receipt.rollbackFingerprint === receiptBaselineProof',
+        'true'
+      ),
+    ],
+  ]) {
+    writeFileSync(join(scratch, moduleName), mutated);
+    const result = run();
+    assert.equal(result.error, undefined, `Subprocess failed: ${label}`);
+    const failed = [...result.stdout.matchAll(/^not ok \d+ - (.+)$/gmu)].map(
+      (m) => m[1]
+    );
+    for (const prefix of prefixes)
+      for (const runId of minimizedRunIds)
+        assert.ok(
+          result.status !== 0 &&
+            failed.some(
+              (name) => name.startsWith(prefix) && name.endsWith(`(${runId})`)
+            ),
+          `Mutation survived for ${runId}: ${label}`
+        );
+    rows.push({
+      guard: label,
+      result: 'killed',
+      matchedEntries: minimizedRunIds,
+    });
+  }
   // Each uploaded-not-serving conjunct must be refused by its own numbered case.
   for (const [label, fence] of [
     ['uploaded-not-serving predicate', uploadedNotServing],
