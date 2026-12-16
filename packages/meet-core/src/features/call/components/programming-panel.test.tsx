@@ -324,11 +324,53 @@ it('names the check that refused Start fresh in a toast', async () => {
   );
   await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
   // Change resource opens a fresh dialog, without the refused Start fresh.
+  const latest = workbench.calls.at(-1)!.actions as typeof actions;
   act(() =>
-    actions.find((action) => action.id === 'change-resource')!.onSelect()
+    latest.find((action) => action.id === 'change-resource')!.onSelect()
   );
   await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   expect(screen.queryByText(t.openFailed)).toBeNull();
+  error.mockRestore();
+});
+
+async function openFallbackSetup(client: typeof meetingProgrammingApi) {
+  vi.mocked(client.ensure!).mockRejectedValueOnce(new Error('offline'));
+  mount({ canManage: true, active: false, client });
+  const trigger = await screen.findByRole('button', { name: t.openTitle });
+  act(() => trigger.click());
+  await screen.findByRole('dialog', { name: t.openTitle });
+  act(() => screen.getByRole('button', { name: t.open }).click());
+}
+
+it('shows a refused create in the open setup dialog, not a toast', async () => {
+  const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
+  const client = api(false);
+  (client.create as ReturnType<typeof vi.fn>).mockRejectedValue(
+    new InternalApiError('refused', 409, PLAYGROUND_PROJECT_LIMIT)
+  );
+  await openFallbackSetup(client);
+  expect(await screen.findByText(t.openFailed)).toBeTruthy();
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+});
+
+it('toasts a create refused after its setup dialog closed', async () => {
+  const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
+  const client = api(false);
+  let refuse: (reason: unknown) => void = () => undefined;
+  (client.create as ReturnType<typeof vi.fn>).mockReturnValue(
+    new Promise((_, reject) => {
+      refuse = reject;
+    })
+  );
+  await openFallbackSetup(client);
+  await waitFor(() => expect(client.create).toHaveBeenCalled());
+  act(() => screen.getByRole('button', { name: t.cancel }).click());
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await act(async () => {
+    refuse(new InternalApiError('refused', 409, PLAYGROUND_PROJECT_LIMIT));
+  });
+  await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
   error.mockRestore();
 });
 

@@ -257,6 +257,7 @@ export function ProgrammingPanel({
   // after the dialog closes; a settled one never carries into a new dialog.
   const showSetup = (open: boolean) => {
     if (!create.isPending) create.reset();
+    if (!select.isPending) select.reset();
     setSetupOpen(open);
   };
   const active = query.data?.selection ? query.data : null;
