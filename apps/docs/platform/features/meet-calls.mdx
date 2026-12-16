@@ -2294,6 +2294,31 @@ signed-in people outside the workspace (lobby admission).
   Wrangler checks in `apps/meet-realtime/tests/` exercise sealed and bound
   tickets in workerd.
 
+### Who may edit meeting documents
+
+Product decision (17 December 2026): meeting documents follow the caller's
+room role. The room Durable Object decides access from the signed snapshot on
+every document command, and the app issues the matching channel ticket.
+
+- **Edit.** The host, and workspace members who are not viewers in the room.
+- **View.** Signed-in people outside the workspace (lobby admission) and
+  workspace members who are viewers: any of their present devices holds the
+  viewer media role (unless the host promoted them), or, while absent, a
+  viewer approval or `viewersByDefault` applies. A speaker or promoted
+  approval keeps edit. View access reads tabs and
+  opens a `viewer` channel ticket; the channel room drops its writes, and the
+  room refuses creating, renaming, closing or reordering tabs and Mira edits
+  with "Document is read-only". A participant may still clear their own Mira
+  request. The client hides those controls and renders the editor read-only.
+- **Release order.** The app asks the room with `documents.access`. An older
+  room answers 400 to that command; the app then grants edit only to the host
+  and workspace members, so no deploy order widens access. Any other answer
+  reads only, and any other room error fails closed.
+- Regression coverage: `packages/realtime/src/meet/room-documents-access.test.ts`
+  (host, member, outsider, viewer modes, approvals, refused writes) and
+  `packages/meet-core/src/features/call/server/documents-access.test.ts`
+  (ticket role, tab access, older-room fallback, fail-closed errors).
+
 ### Guests without an account
 
 **Allow guests without an account** is off by default and only the host can turn

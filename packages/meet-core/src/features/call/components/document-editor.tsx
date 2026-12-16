@@ -191,6 +191,7 @@ export function DocumentEditor({
               MIRA_CARET_SURFACE_CLASS_NAME
             )}
             fillHeight
+            readOnly={initial.role === 'viewer'}
             content={null}
             editorRef={editorRef}
             toolbarLeadingContent={

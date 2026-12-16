@@ -28,13 +28,18 @@ const token = meetRealtimeTokenPayloadSchema.parse({
   mode: 'call',
   role: 'speaker',
   roomId: 'room',
-  scopes: ['meet:server'],
+  scopes: ['meet:server', 'meet:workspace-member'],
   userId: account,
   accountId: account,
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
 });
 const host = { ...token, role: 'host' as const };
-const stranger = { ...token, userId: other, accountId: other };
+const stranger = {
+  ...token,
+  userId: other,
+  accountId: other,
+  scopes: ['meet:server'],
+};
 const now = 1_800_000_000_000;
 const choice = (
   value: 'continue' | 'mute' | 'leave',

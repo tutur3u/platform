@@ -461,7 +461,8 @@ export interface MeetingDocumentJoin {
   state: number[];
   endpoint: string;
   token: string;
-  role: 'editor';
+  /** Viewers read the document; the room drops their writes. */
+  role: 'editor' | 'viewer';
   user: { id: string; user_metadata: { display_name: string } };
 }
 export interface MeetAttendanceRow {
@@ -586,6 +587,8 @@ export interface MeetingDocuments {
   tabs: MeetingDocumentTab[];
   mira: MeetingDocumentMiraPresence | null;
   edits: MeetingDocumentMiraEdit[];
+  /** `view` participants read tabs but cannot create, rename or close them. */
+  access?: 'edit' | 'view';
 }
 export type MeetingDocumentCommand =
   | { action: 'create'; kind: MeetingDocumentKind; title?: string }

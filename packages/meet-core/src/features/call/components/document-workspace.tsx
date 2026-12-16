@@ -90,6 +90,7 @@ export function DocumentWorkspace({
       toast.error(t(status === 409 ? 'document_limit' : 'documents_failed'));
     },
   });
+  const readOnly = documents.data?.access === 'view';
   const mira = documents.data?.mira ?? null;
   const miraTab = mira ? tabs.find((tab) => tab.id === mira.activeTabId) : null;
   const edits = (documents.data?.edits ?? [])
@@ -132,6 +133,7 @@ export function DocumentWorkspace({
           miraTabId={miraTab?.id}
           canCreate={tabs.length < MAX_TABS}
           canClose={(tab) => tab.createdBy === accountId}
+          readOnly={readOnly}
           pending={update.isPending}
           onSelect={setSelected}
           onCreate={(kind) => update.mutate({ action: 'create', kind })}
@@ -163,7 +165,7 @@ export function DocumentWorkspace({
             onRequestAccess={onRequestAccess}
             editorRef={editorRef}
             toolbarExtras={
-              documents.data
+              documents.data && !readOnly
                 ? (awareness) => (
                     <DocumentAssist
                       meetingId={meetingId}
@@ -186,7 +188,7 @@ export function DocumentWorkspace({
       <DocumentEdits
         edits={edits}
         pending={update.isPending}
-        canReview={(edit) => edit.askedBy === accountId}
+        canReview={(edit) => !readOnly && edit.askedBy === accountId}
         onReview={review}
       />
     </section>

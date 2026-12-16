@@ -8,6 +8,7 @@ import { signRealtimePayload } from '@tuturuuu/realtime/core/token';
 import {
   meetingDocumentTopic,
   ROOM_DOCUMENT_PRIMARY_TAB_ID,
+  type RoomDocumentAccess,
   type RoomDocumentTab,
   type readRoomDocuments,
   roomDocumentKindSchema,
@@ -22,7 +23,11 @@ import {
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
 import { isOutsideMeetViewer } from './outside-viewer';
-import { callRoomService, type SignedInMeetCallAccess } from './room-service';
+import {
+  callRoomService,
+  MeetRoomServiceError,
+  type SignedInMeetCallAccess,
+} from './room-service';
 
 type Access = SignedInMeetCallAccess;
 export type MeetingDocuments = ReturnType<typeof readRoomDocuments>;
@@ -92,7 +97,14 @@ export function meetingDocumentsForViewer(
 }
 
 export async function readMeetingDocumentsForViewer(access: Access) {
-  return meetingDocumentsForViewer(access, await readMeetingDocuments(access));
+  const [documents, documentAccess] = await Promise.all([
+    readMeetingDocuments(access),
+    meetingDocumentAccess(access),
+  ]);
+  return {
+    ...meetingDocumentsForViewer(access, documents),
+    access: documentAccess,
+  };
 }
 
 /** Resolves the channel identity a tab's ticket and Mira's frames must carry. */
@@ -130,13 +142,38 @@ export async function meetingDocumentChannel(access: Access, tabId: string) {
   };
 }
 
+/**
+ * Whether this participant edits or only reads meeting documents, as the room
+ * decides from host status, workspace membership and media role. A room that
+ * predates the access command refuses it with 400; then only the host and
+ * workspace members edit. Any other answer reads only.
+ */
+export async function meetingDocumentAccess(
+  access: Access
+): Promise<RoomDocumentAccess> {
+  try {
+    const result = await callRoomService<{ access?: unknown }>(access, {
+      action: 'documents.access',
+    });
+    return result.access === 'edit' ? 'edit' : 'view';
+  } catch (error) {
+    if (!(error instanceof MeetRoomServiceError && error.status === 400))
+      throw error;
+  }
+  return access.isHost || access.canReadWorkspace ? 'edit' : 'view';
+}
+
 export async function joinMeetingDocument(
   access: Access,
   tabId: string = ROOM_DOCUMENT_PRIMARY_TAB_ID
 ) {
   const secret = realtimeSecret();
   if (!secret) throw new MeetCallAccessError(503, 'Realtime unavailable');
-  const { topic, ...document } = await meetingDocumentChannel(access, tabId);
+  const [{ topic, ...document }, documentAccess] = await Promise.all([
+    meetingDocumentChannel(access, tabId),
+    meetingDocumentAccess(access),
+  ]);
+  const role = documentAccess === 'edit' ? 'editor' : 'viewer';
   // Everyone in the channel is known by the room alias, because presence and
   // cursors reach every participant. The ticket is readable by its holder, so
   // an outside viewer's names the owner only sealed; the host's and members'
@@ -158,7 +195,7 @@ export async function joinMeetingDocument(
       : { ownerId: access.meeting.creator_id }),
     documentId: document.documentId,
     version: document.revision,
-    role: 'editor',
+    role,
     exp: Math.floor(Date.now() / 1000) + 60,
   });
   return {
@@ -166,7 +203,7 @@ export async function joinMeetingDocument(
     tabId,
     endpoint: channelEndpoint().toString(),
     token: signRealtimePayload(ticket, secret),
-    role: 'editor' as const,
+    role,
     user: {
       id: participantId,
       user_metadata: { display_name: access.displayName },
@@ -238,8 +275,12 @@ export async function runMeetingDocumentCommand(
               editId: command.editId,
               decision: command.decision,
             };
-  return meetingDocumentsForViewer(
-    access,
-    await callRoomService<MeetingDocuments>(access, room)
-  );
+  // The room refuses every change from read-only participants.
+  return {
+    ...meetingDocumentsForViewer(
+      access,
+      await callRoomService<MeetingDocuments>(access, room)
+    ),
+    access: 'edit' as const,
+  };
 }

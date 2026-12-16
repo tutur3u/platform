@@ -27,7 +27,10 @@ vi.mock('../lib/call-access', () => ({
     }
   },
 }));
-vi.mock('./room-service', () => ({ callRoomService: backend.room }));
+vi.mock('./room-service', () => ({
+  callRoomService: backend.room,
+  MeetRoomServiceError: class extends Error {},
+}));
 
 const access = {
   meeting: { id: 'fixture-meeting' },

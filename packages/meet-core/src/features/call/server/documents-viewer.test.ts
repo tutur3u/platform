@@ -28,7 +28,10 @@ vi.mock('../lib/call-access', () => ({
     }
   },
 }));
-vi.mock('./room-service', () => ({ callRoomService: backend.room }));
+vi.mock('./room-service', () => ({
+  callRoomService: backend.room,
+  MeetRoomServiceError: class extends Error {},
+}));
 
 const SECRET = 'documents-viewer-fixture-secret';
 const WORKSPACE = '30000000-0000-4000-8000-000000000001';
@@ -105,9 +108,14 @@ const others = (viewer: Viewer) =>
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubEnv('MEET_REALTIME_TOKEN_SECRET', SECRET);
-  backend.room.mockImplementation(async (_access, command) =>
-    command.action === 'programming.read' ? {} : roomState()
-  );
+  backend.room.mockImplementation(async (caller, command) => {
+    if (command.action === 'programming.read') return {};
+    if (command.action === 'documents.access')
+      return {
+        access: caller.isHost || caller.canReadWorkspace ? 'edit' : 'view',
+      };
+    return roomState();
+  });
   backend.rpc.mockResolvedValue({
     documentId: DOCUMENT,
     revision: 3,
@@ -120,15 +128,16 @@ describe('document tabs metadata', () => {
   it.each(['host', 'member'] as const)(
     'returns account ids unchanged to the %s',
     async (viewer) => {
-      expect(await readMeetingDocumentsForViewer(access(viewer))).toEqual(
-        roomState()
-      );
+      expect(await readMeetingDocumentsForViewer(access(viewer))).toEqual({
+        ...roomState(),
+        access: 'edit',
+      });
       expect(
         await runMeetingDocumentCommand(access(viewer), {
           action: 'close',
           tabId: TAB,
         })
-      ).toEqual(roomState());
+      ).toEqual({ ...roomState(), access: 'edit' });
     }
   );
 

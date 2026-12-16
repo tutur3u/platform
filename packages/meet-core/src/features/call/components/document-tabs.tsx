@@ -47,6 +47,7 @@ export function DocumentTabs({
   miraTabId,
   canCreate,
   canClose,
+  readOnly = false,
   pending,
   actions,
   onSelect,
@@ -59,6 +60,8 @@ export function DocumentTabs({
   miraTabId?: string;
   canCreate: boolean;
   canClose: (tab: MeetingDocumentTab) => boolean;
+  /** Hides create, rename and close for participants who only read. */
+  readOnly?: boolean;
   pending: boolean;
   /** Header actions shown before New doc, outside the scrolling tab list. */
   actions?: ReactNode;
@@ -80,7 +83,7 @@ export function DocumentTabs({
     index: number,
     tab: MeetingDocumentTab
   ) => {
-    if (event.key === 'F2') {
+    if (event.key === 'F2' && !readOnly) {
       event.preventDefault();
       setRenaming(tab.id);
       return;
@@ -156,7 +159,7 @@ export function DocumentTabs({
                 tabIndex={selected ? 0 : -1}
                 title={title(tab)}
                 onClick={() => onSelect(tab.id)}
-                onDoubleClick={() => setRenaming(tab.id)}
+                onDoubleClick={readOnly ? undefined : () => setRenaming(tab.id)}
                 onKeyDown={(event) => move(event, index, tab)}
                 className={cn(
                   'flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 font-medium text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
@@ -169,7 +172,7 @@ export function DocumentTabs({
                 </span>
                 {miraTabId === tab.id && <MiraTabDot />}
               </button>
-              {selected && (
+              {selected && !readOnly && (
                 <ActivityDropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -208,34 +211,36 @@ export function DocumentTabs({
       </div>
       <div className="flex shrink-0 items-center gap-1 border-border border-l pl-2">
         {actions}
-        <ActivityDropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 px-2"
-              disabled={!canCreate || pending}
-              aria-label={t('new_document')}
-              title={canCreate ? t('new_document') : t('document_limit')}
-            >
-              <Plus className="size-4" />
-              <span className="sr-only @md:not-sr-only">
-                {t('new_document')}
-              </span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {KINDS.map((kind) => {
-              const Icon = DOCUMENT_KIND_ICONS[kind];
-              return (
-                <DropdownMenuItem key={kind} onSelect={() => onCreate(kind)}>
-                  <Icon className="size-4" />
-                  {t(`kind_${kind}`)}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuContent>
-        </ActivityDropdownMenu>
+        {!readOnly && (
+          <ActivityDropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-2"
+                disabled={!canCreate || pending}
+                aria-label={t('new_document')}
+                title={canCreate ? t('new_document') : t('document_limit')}
+              >
+                <Plus className="size-4" />
+                <span className="sr-only @md:not-sr-only">
+                  {t('new_document')}
+                </span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {KINDS.map((kind) => {
+                const Icon = DOCUMENT_KIND_ICONS[kind];
+                return (
+                  <DropdownMenuItem key={kind} onSelect={() => onCreate(kind)}>
+                    <Icon className="size-4" />
+                    {t(`kind_${kind}`)}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </ActivityDropdownMenu>
+        )}
       </div>
     </div>
   );

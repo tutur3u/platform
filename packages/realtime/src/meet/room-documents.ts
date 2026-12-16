@@ -90,6 +90,7 @@ export type RoomDocumentsState = {
  */
 export const documentRoomCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('documents.read') }).strict(),
+  z.object({ action: z.literal('documents.access') }).strict(),
   z
     .object({
       action: z.literal('documents.create'),
@@ -226,6 +227,37 @@ type Result = {
   status?: number;
 };
 
+export type RoomDocumentAccess = 'edit' | 'view';
+
+/**
+ * Who may change meeting documents. The host and workspace members edit
+ * unless the room gives them the viewer media role (webinar and class
+ * viewers). People admitted from outside the workspace read only.
+ */
+export function roomDocumentAccess(
+  snapshot: RoomServiceState,
+  token: MeetRealtimeTokenPayload
+): RoomDocumentAccess {
+  if (token.role === 'host') return 'edit';
+  if (!token.scopes.includes('meet:workspace-member')) return 'view';
+  const account = token.accountId ?? token.userId;
+  const approved = snapshot.approved?.[account]?.classMediaRole;
+  // One account may hold several devices; a viewer device keeps the account
+  // read-only unless the host promoted it.
+  const devices = Object.values(snapshot.presence).filter(
+    (person) => (person.accountId ?? person.userId) === account
+  );
+  if (devices.length > 0)
+    return devices.some((person) => person.role === 'viewer') &&
+      approved !== 'promoted'
+      ? 'view'
+      : 'edit';
+  if (approved === 'promoted' || approved === 'speaker') return 'edit';
+  return approved === 'viewer' || snapshot.settings?.viewersByDefault
+    ? 'view'
+    : 'edit';
+}
+
 /** Validates every tab mutation against room admission and per-room caps. */
 export function applyRoomDocuments(
   snapshot: RoomServiceState,
@@ -260,6 +292,13 @@ export function applyRoomDocuments(
   const command = parsed.data;
   if (command.action === 'documents.read')
     return { state: snapshot, body: current };
+  const access = roomDocumentAccess(snapshot, token);
+  if (command.action === 'documents.access')
+    return { state: snapshot, body: { access } };
+  // Clearing Mira presence only ever ends the caller's own request.
+  const clearsOwnMira =
+    command.action === 'documents.mira.presence' && !command.presence;
+  if (access === 'view' && !clearsOwnMira) return fail('Document is read-only');
   const tabs = current.tabs;
   const find = (id: string) => tabs.find((tab) => tab.id === id);
   const commit = (

@@ -395,6 +395,7 @@ export {
   miraDocumentSourceSchema,
   ROOM_DOCUMENT_MAX_TABS,
   ROOM_DOCUMENT_PRIMARY_TAB_ID,
+  type RoomDocumentAccess,
   type RoomDocumentKind,
   type RoomDocumentTab,
   type RoomDocumentsState,
