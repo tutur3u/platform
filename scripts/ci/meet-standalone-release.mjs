@@ -235,6 +235,21 @@ export const RELEASE_EXCEPTIONS = [
     followUp:
       'Already fixed on main in 914c5cf2db0. Any other failure is outside this grant.',
   },
+  {
+    // Test run 49788675486 attempt 3 failed only one test in Root script shard
+    // (2): "Tasks forward effects require a clean lease child and the exact
+    // main ref" (scripts/ci/tasks-release-fence.test.mjs:252:1; 1/2939), with
+    // Root script tests (24) and Unit Tests (24) red only downstream of shard
+    // 2. That test is outside Meet code and fixed on main in 8fd0609a92a.
+    // Security Checks, CodeQL, TypeScript, Oxc and Meet Cloudflare stay
+    // required on this exact source. One use (one Meet publish) or 24h max.
+    id: 'RA-20261216-2114-MEET-TOOLBAR',
+    source: '8b7748ad486b1ff588d92bb0e58cb8f4cd2a113e',
+    workflows: ['turbo-unit-tests.yaml'],
+    expires: '2026-12-17T14:14:00Z',
+    followUp:
+      'Fixed on main in 8fd0609a92a (non-Meet tasks release-fence test). One Meet publish or 24h, whichever comes first; any other failure voids this grant.',
+  },
 ];
 
 export function releaseException(
