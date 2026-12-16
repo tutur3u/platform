@@ -338,7 +338,9 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   page or asset response only with the candidate's
   `x-tuturuuu-worker-version` stamp,
   and re-reads anything else: a page up to 6 reads, 5 s apart, an asset up to
-  3 reads, 3 s apart. Every script and stylesheet an accepted page references
+  3 reads, 3 s apart. Each origin's build-info is re-read on the page bound
+  only while it answers with the serving version's stamp; any other answer,
+  including the candidate at the wrong commit, fails at once. Every script and stylesheet an accepted page references
   must also be a file of the sealed build output
   (`.cloudflare/output/v1/workers/default/assets`), matched by file name. Only
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
@@ -352,6 +354,11 @@ stop setting to `disabled` and record the run and receipt for the release owner.
     is not stamped. Once, retry the publish; repeated, check that the build
     output was converted with `--stamp-build` and that the override reaches
     the version at all.
+  - `<origin> build-info is not <sha> (x-tuturuuu-worker-version: <worker>@<version>)`:
+    with the serving version's stamp, the override still missed that origin's
+    machines after 6 reads; retry the publish once. With the candidate's
+    stamp, the candidate was built from another commit; with any other stamp,
+    the origin routes to another Worker.
   - `<page>: N assets outside the sealed build after K reads (<names>)`: the
     candidate renders references its seal does not contain.
   - `<asset>: 200 not from the candidate (x-tuturuuu-worker-version: <worker>@<version>)`: the

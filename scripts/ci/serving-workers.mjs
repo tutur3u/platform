@@ -475,6 +475,7 @@ export async function publish(
         sha,
         version,
         stamp: stampValue(config.worker, version),
+        servingStamp: stampValue(config.worker, serving),
         override: `${config.worker}="${version}"`,
         get,
         sleep,

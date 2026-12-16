@@ -382,6 +382,90 @@ test('an override that reports the candidate build without its stamp never count
   }
 });
 
+const BUILD_INFO = `${ORIGIN}/api/build-info`;
+// Build-info reads after the three steady hits: `rest` answers the per-origin
+// read in order, then repeats its last answer.
+const buildInfoReads = (rest) => {
+  const reads = [];
+  const get = async (url, override) => {
+    if (!url.endsWith('/api/build-info'))
+      return { status: 200, build: NEW_STAMP, body: '' };
+    reads.push(override);
+    if (reads.length <= 3) return answer(SHA);
+    return rest[Math.min(reads.length - 4, rest.length - 1)];
+  };
+  return { reads, get };
+};
+
+test('a build-info read a lagging machine answers as the serving version is re-read', async () => {
+  const { reads, get } = buildInfoReads([answer(LIVE), answer(SHA)]);
+  const result = await unit(get, { servingStamp: OLD_STAMP });
+  assert.deepEqual(result.failures, []);
+  assert.deepEqual(result.reprobes, [{ page: BUILD_INFO, attempts: 2 }]);
+  assert.equal(reads.length, 5);
+});
+
+test('a build-info read that stays on the serving version fails after the page bound', async () => {
+  const { reads, get } = buildInfoReads([answer(LIVE)]);
+  const result = await unit(get, { servingStamp: OLD_STAMP });
+  assert.deepEqual(result.failures, [
+    `${ORIGIN} build-info is not ${SHA} (x-tuturuuu-worker-version: ${OLD_STAMP})`,
+  ]);
+  assert.deepEqual(result.reprobes, [{ page: BUILD_INFO, attempts: 6 }]);
+  assert.equal(reads.length, 3 + 6);
+});
+
+test('a build-info answer that is not the serving version fails without a re-read', async () => {
+  const wrongCommit = {
+    status: 200,
+    build: NEW_STAMP,
+    body: JSON.stringify({ commitHash: LIVE }),
+  };
+  const otherWorker = { ...answer(SHA), build: stampOf('web', SERVING) };
+  const unstamped = { ...answer(LIVE), build: null };
+  for (const stale of [wrongCommit, otherWorker, unstamped]) {
+    const { reads, get } = buildInfoReads([stale, answer(SHA)]);
+    const result = await unit(get, { servingStamp: OLD_STAMP });
+    assert.equal(result.failures.length, 1);
+    assert.match(result.failures[0], /build-info is not/);
+    assert.deepEqual(result.reprobes, []);
+    assert.equal(reads.length, 4);
+  }
+  // A serving identity equal to the candidate's never makes a wrong commit
+  // look like lag.
+  {
+    const { reads, get } = buildInfoReads([wrongCommit, answer(SHA)]);
+    const result = await unit(get, { servingStamp: NEW_STAMP });
+    assert.equal(result.failures.length, 1);
+    assert.equal(reads.length, 4);
+  }
+  // Without the serving identity nothing counts as lagging.
+  const { reads, get } = buildInfoReads([answer(LIVE), answer(SHA)]);
+  const result = await unit(get);
+  assert.equal(result.failures.length, 1);
+  assert.equal(reads.length, 4);
+});
+
+test('the publisher re-reads a build-info the serving version answers during propagation', async () => {
+  const seen = [];
+  const { state, options } = edge({
+    routeOverride: (url, n) => {
+      if (url !== BUILD_INFO) return true;
+      seen.push(n);
+      // The three steady reads reach the candidate; the per-origin read
+      // after them lands on a lagging machine once.
+      return seen.length !== 4;
+    },
+  });
+  const receipt = await publish('roadmap', SHA, sealedOutput(), options);
+  assert.equal(receipt.outcome, 'rehearsed');
+  const smoke = receipt.steps.find((step) => step.step === 'smoke');
+  assert.deepEqual(smoke.failures, []);
+  assert.deepEqual(smoke.reprobes, [{ page: BUILD_INFO, attempts: 2 }]);
+  assert.equal(seen.length, 5);
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
 test('a page or asset that falls through to Web at the same commit is not the candidate', async () => {
   // Web stamps x-tuturuuu-build with the same production SHA, never the
   // candidate Worker's version identity.

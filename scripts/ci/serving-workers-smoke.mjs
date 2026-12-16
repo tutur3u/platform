@@ -174,6 +174,35 @@ async function stableReach({
   );
 }
 
+/**
+ * Re-read an origin's override build-info while a lagging machine still
+ * answers as the serving version. Any other answer settles at once: the
+ * candidate at the wrong commit, or a version that is neither, fails
+ * without a re-read.
+ */
+async function candidateBuildInfo({
+  get,
+  url,
+  override,
+  sha,
+  stamp,
+  servingStamp,
+  sleep,
+  timing,
+}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const info = await get(url, override);
+    const ok = buildCommit(info.body) === sha && fromCandidate(info, stamp);
+    const lagging =
+      Boolean(servingStamp) &&
+      servingStamp !== stamp &&
+      info.build === servingStamp;
+    if (ok || !lagging || attempt >= timing.attempts)
+      return { info, ok, attempts: attempt };
+    await sleep(timing.delayMs);
+  }
+}
+
 /** Re-read an override page until it proves the candidate and the seal. */
 async function candidatePage({
   get,
@@ -219,7 +248,9 @@ function pageFailure(target, { page, foreign, attempts }, stamp) {
 
 /**
  * Smoke the staged candidate through the override header. `stamp` is the
- * `<worker>@<version>` identity every accepted response must carry. Returns
+ * `<worker>@<version>` identity every accepted response must carry;
+ * `servingStamp` is the serving version's, the only stale build-info answer
+ * that is re-read rather than failed at once. Returns
  * the raw candidate build-info body, the failures, and the re-reads the edge
  * needed. Throws when there is no seal, when the override never reaches the
  * candidate steadily, and a DeadlineError once the window closes.
@@ -232,6 +263,7 @@ export async function smokeCandidate({
   sha,
   version,
   stamp,
+  servingStamp = null,
   override,
   get: rawGet,
   sleep: rawSleep,
@@ -265,8 +297,19 @@ export async function smokeCandidate({
     // once; the bound applies per origin, so an app served on two origins
     // checks every asset on both.
     const checked = new Set();
-    const info = await get(`${origin}/api/build-info`, override);
-    if (buildCommit(info.body) !== sha || !fromCandidate(info, stamp))
+    const buildInfoUrl = `${origin}/api/build-info`;
+    const { info, ok, attempts } = await candidateBuildInfo({
+      get,
+      url: buildInfoUrl,
+      override,
+      sha,
+      stamp,
+      servingStamp,
+      sleep,
+      timing: timing.page,
+    });
+    if (attempts > 1) reprobes.push({ page: buildInfoUrl, attempts });
+    if (!ok)
       failures.push(`${origin} build-info is not ${sha} (${identity(info)})`);
     for (const route of probes) {
       const target = `${origin}${route}`;
