@@ -10,6 +10,9 @@ export const routing = defineRouting({
   defaultLocale,
   // Same URL shape as the web app: the default locale has no prefix.
   localePrefix: 'as-needed',
+  // Pages carry language alternates in HTML, built from the configured origin.
+  // The Link header would copy its host from X-Forwarded-Host.
+  alternateLinks: false,
 });
 
 export const { Link, redirect, usePathname, useRouter } =

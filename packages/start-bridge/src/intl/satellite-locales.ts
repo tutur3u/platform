@@ -7,7 +7,12 @@
 export const defaultLocale = 'en' as const;
 export const supportedLocales = ['en', 'vi'] as const;
 export type Locale = (typeof supportedLocales)[number];
-export const routing = { locales: supportedLocales, defaultLocale };
+export const routing = {
+  locales: supportedLocales,
+  defaultLocale,
+  // The middleware would build a Link header from X-Forwarded-Host.
+  alternateLinks: false,
+};
 
 /** English is the unprefixed default; Vietnamese is served under `/vi`. */
 export function localize(href: string, locale: string) {

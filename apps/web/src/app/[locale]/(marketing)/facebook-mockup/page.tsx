@@ -2,13 +2,20 @@ import FacebookMockup from '@tuturuuu/ui/custom/facebook-mockup/facebook-mockup'
 import { Separator } from '@tuturuuu/ui/separator';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { getPageAlternates } from '@/lib/seo/marketing-metadata';
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}): Promise<Metadata> {
+  const { locale } = await params;
   const t = await getTranslations('facebook_mockup');
 
   return {
     title: t('meta.title'),
     description: t('meta.description'),
+    alternates: getPageAlternates('/facebook-mockup', locale),
   };
 }
 

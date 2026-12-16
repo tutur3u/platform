@@ -567,6 +567,7 @@ const handleLocale = ({ req }: { req: NextRequest }): NextResponse => {
   const { locale } = getLocale(req);
 
   const nextIntlMiddleware = createIntlMiddleware({
+    alternateLinks: false,
     locales: supportedLocales,
     defaultLocale: locale as Locale,
     localeDetection: false,

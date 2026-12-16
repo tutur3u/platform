@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { getPageAlternates } from '@/lib/seo/marketing-metadata';
 import { loadSharedCourseContent } from '@/lib/share/load-shared-course';
 import { ModuleViewer } from './module-viewer';
 
 interface Props {
   params: Promise<{
+    locale: string;
     moduleId: string;
     resourceId: string;
     type: string;
@@ -12,7 +14,7 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { type } = await params;
+  const { locale, moduleId, resourceId, type } = await params;
 
   if (type !== 'course') {
     return { title: 'Shared Content' };
@@ -21,6 +23,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: 'Course Module',
     description: 'View shared course module content.',
+    alternates: getPageAlternates(
+      `/share/${type}/${encodeURIComponent(resourceId)}/modules/${encodeURIComponent(moduleId)}`,
+      locale
+    ),
   };
 }
 

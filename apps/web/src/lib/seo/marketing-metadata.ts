@@ -42,6 +42,12 @@ export function getMarketingMetadata(
   });
 }
 
+/** Canonical and language links for a public page with its own metadata. */
+export function getPageAlternates(pathname: string, locale: string) {
+  return getMarketingMetadata({ description: '', pathname, title: '' }, locale)
+    .alternates;
+}
+
 /**
  * Marketing metadata whose title and description come from the message
  * bundles rather than a literal.

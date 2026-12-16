@@ -2,7 +2,7 @@ import { cn } from '@tuturuuu/utils/format';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
-import { siteConfig } from '@/constants/configs';
+import { getDesignAlternates } from '../design-alternates';
 import { CodeBlock, DocsPageHeader, DocsSection } from '../docs-primitives';
 import { getAccent } from '../ui-docs-theme';
 
@@ -23,15 +23,12 @@ const checklist = [
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const normalizedLocale = locale === 'vi' ? 'vi' : 'en';
   const t = await getTranslations('ui-showcase.docs.metadata');
 
   return {
     title: t('contributingTitle'),
     description: t('contributingDescription'),
-    alternates: {
-      canonical: `${siteConfig.url}/${normalizedLocale}/design/contributing`,
-    },
+    alternates: getDesignAlternates(locale, '/contributing'),
   };
 }
 

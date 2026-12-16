@@ -461,6 +461,7 @@ const handleLocale = ({ req }: { req: NextRequest }): NextResponse => {
   const { locale, pathname } = getLocale(req);
 
   const nextIntlMiddleware = createIntlMiddleware({
+    alternateLinks: false,
     defaultLocale: locale as Locale,
     localeDetection: false,
     localePrefix: req.nextUrl.basePath && pathname ? 'always' : 'as-needed',

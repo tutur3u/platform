@@ -583,6 +583,25 @@ proxy writes itself use `getCanonicalLocaleCookieOptions`.
 `packages/auth/src/locale-cookie-adoption.test.ts` fails for a next-intl proxy
 that is not wrapped.
 
+### Language links
+
+next-intl's middleware can send a `Link` header with each page's language
+versions. It takes their host from `X-Forwarded-Host`, which an app subdomain
+receives unchecked, so a caller could point search engines and caches at any
+host. No app sends that header. An app whose URLs carry the language sets
+`alternateLinks: false` where it configures next-intl. The shared `routing` from
+`@tuturuuu/satellite/i18n` already does, and so does the copy Worker builds use
+instead, `packages/start-bridge/src/intl/satellite-locales.ts`. An app with `localePrefix: 'never'`
+has no language versions to send.
+
+Indexable pages carry their language versions in HTML instead, built from the
+app's configured origin by `createPageMetadata` from
+`@tuturuuu/utils/common/metadata`.
+
+`packages/auth/src/proxy-forwarded-host.test.ts` runs every app's proxy with a
+forged `X-Forwarded-Host` and fails when a response header carries that host or
+when an app leaves the next-intl setting on. It finds new apps by itself.
+
 ## Moving a feature from web to a satellite
 
 Resolve every import to an **absolute path** before moving anything. A

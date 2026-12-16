@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
-import { siteConfig } from '@/constants/configs';
 import { componentDocs, getComponentDoc } from '../../component-docs';
+import { getDesignAlternates } from '../../design-alternates';
 import { ComponentDetail } from './component-detail';
 
 interface Props {
@@ -19,7 +19,6 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { componentId, locale } = await params;
-  const normalizedLocale = locale === 'vi' ? 'vi' : 'en';
   const doc = getComponentDoc(componentId);
   const t = await getTranslations('ui-showcase.docs.metadata');
 
@@ -36,9 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       importPath: doc.importPath,
       name: doc.name,
     }),
-    alternates: {
-      canonical: `${siteConfig.url}/${normalizedLocale}/design/components/${doc.slug}`,
-    },
+    alternates: getDesignAlternates(locale, `/components/${doc.slug}`),
   };
 }
 

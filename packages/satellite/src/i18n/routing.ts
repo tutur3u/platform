@@ -10,6 +10,8 @@ export const routing = defineRouting({
   locales: supportedLocales,
   // Used when no locale matches
   defaultLocale,
+  // The middleware would build a Link header from X-Forwarded-Host.
+  alternateLinks: false,
 });
 
 // Lightweight wrappers around Next.js' navigation APIs

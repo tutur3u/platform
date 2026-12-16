@@ -129,6 +129,7 @@
   "packages/sdk/src/cli/": ["packages/education-core", "packages/wiki-core"],
   "packages/start-bridge/src/": ["packages/internal-api"],
   "packages/start-bridge/src/core/mounts": ["apps/gateway"],
+  "packages/start-bridge/src/intl/satellite-i18n.ts": ["packages/auth"],
   "packages/start-bridge/src/next/": ["packages/hive-ui"],
   "packages/supabase/src/": ["apps/storefront", "apps/tools"],
   "packages/supabase/src/next/": ["apps/tanstack-web"],

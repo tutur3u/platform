@@ -5,6 +5,7 @@ import { getTranslations } from 'next-intl/server';
 import { type ComponentType, Suspense } from 'react';
 import { siteConfig } from '@/constants/configs';
 import { componentDocs, componentDocsByCategory } from './component-docs';
+import { getDesignAlternates } from './design-alternates';
 import {
   CodeBlock,
   DocsPageHeader,
@@ -29,13 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: t('overviewTitle'),
     description: t('overviewDescription'),
-    alternates: {
-      canonical: pageUrl,
-      languages: {
-        en: `${siteConfig.url}/en/design`,
-        vi: `${siteConfig.url}/vi/design`,
-      },
-    },
+    alternates: getDesignAlternates(locale),
     openGraph: {
       type: 'website',
       url: pageUrl,

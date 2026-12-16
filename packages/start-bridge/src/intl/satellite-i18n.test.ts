@@ -35,6 +35,8 @@ describe('@tuturuuu/satellite/i18n server safety', () => {
     const satellite = await import('./satellite-i18n');
     expect(satellite.routing.locales).toEqual(['en', 'vi']);
     expect(satellite.routing.defaultLocale).toBe('en');
+    // The middleware would build a Link header from X-Forwarded-Host.
+    expect(satellite.routing.alternateLinks).toBe(false);
     expect(satellite.supportedLocales).toEqual(['en', 'vi']);
     // What CMS i18n/request.ts does through resolveRequestLocale.
     expect(satellite.routing.locales.includes('vi')).toBe(true);

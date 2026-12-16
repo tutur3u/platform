@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
-import { siteConfig } from '@/constants/configs';
 import { componentDocs, componentDocsByCategory } from '../component-docs';
 import { getComponentById } from '../component-docs-core';
 import { ComponentIndexCard } from '../component-index-card';
+import { getDesignAlternates } from '../design-alternates';
 import { OnThisPage } from '../docs-navigation';
 import { DocsPageHeader, DocsSection, LinkGrid } from '../docs-primitives';
 import { UiDocsCommandTrigger } from '../ui-docs-command-trigger';
@@ -17,15 +17,12 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const normalizedLocale = locale === 'vi' ? 'vi' : 'en';
   const t = await getTranslations('ui-showcase.docs.metadata');
 
   return {
     title: t('componentsTitle'),
     description: t('componentsDescription'),
-    alternates: {
-      canonical: `${siteConfig.url}/${normalizedLocale}/design/components`,
-    },
+    alternates: getDesignAlternates(locale, '/components'),
   };
 }
 

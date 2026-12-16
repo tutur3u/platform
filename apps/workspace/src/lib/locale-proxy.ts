@@ -126,6 +126,9 @@ export const handleLocale = ({ req }: { req: NextRequest }): NextResponse => {
     defaultLocale: isMarketingPage ? defaultLocale : (locale as Locale),
     localeDetection: false,
     localePrefix: 'as-needed',
+    // Pages carry language alternates in HTML, built from the configured
+    // origin. The Link header would copy its host from X-Forwarded-Host.
+    alternateLinks: false,
   });
 
   return nextIntlMiddleware(req);
