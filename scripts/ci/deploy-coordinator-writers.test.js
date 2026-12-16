@@ -86,7 +86,7 @@ test('composite exposes only explicit production grants', () => {
   }
 });
 
-test('production evidence cannot authorize a database write on main', () => {
+test('a database write on main runs only behind the pending SQL guard', () => {
   const { jobs } = readWorkflow('supabase-production.yaml', { raw: true });
   const { steps } = jobs.deploy;
   const begin = steps.findIndex((s) => s.id === 'coordinator');
@@ -96,13 +96,31 @@ test('production evidence cannot authorize a database write on main', () => {
   assert.ok(guard >= 0);
   assert.equal(begin, guard + 2);
   const hold = steps[guard + 1];
+  assert.equal(hold.name, 'Refuse destructive or edited migration SQL');
   assert.equal(hold.shell, 'bash');
   assert.equal(
     hold.if,
     "steps.migration_diff.outputs.has_migrations != 'false' || steps.migration_diff.outputs.sync_requested == 'true'"
   );
   assert.ok(!hold['continue-on-error']);
-  assert.match(hold.run, /^echo "::error::[^"\n]*Do not replay\."\nexit 1\s*$/);
+  assert.match(hold.run, /^set -euo pipefail\n/);
+  // Password sync has no main producer contract: it stops before the guard.
+  assert.match(
+    hold.run,
+    /if \[ "\$SYNC_REQUESTED" = "true" \]; then\n\s+echo "::error::[^"\n]*Do not replay\."\n\s+exit 1\nfi\n/
+  );
+  assert.match(
+    hold.run,
+    /GITHUB_OUTPUT="\$GUARD_OUTPUT" node scripts\/ci\/production-migration-sql-guard\.mjs\ntest "\$\(sed -n 's\/\^has_migrations=\/\/p' "\$GUARD_OUTPUT"\)" = true\s*$/
+  );
+  assert.equal(
+    hold.env.TARGET_SHA,
+    '${{ needs.evaluate-prerequisites.outputs.target_sha }}'
+  );
+  assert.equal(
+    hold.env.BASE_SHA,
+    '${{ needs.evaluate-prerequisites.outputs.base_sha }}'
+  );
   assert.ok(!jobs.deploy['continue-on-error']);
   const writers = steps
     .slice(begin)

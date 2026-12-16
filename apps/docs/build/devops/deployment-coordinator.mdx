@@ -49,7 +49,7 @@ project (catalog entry, e.g. "calendar")
 
   | Environment | Vercel apps | Cloudflare Workers |
   | ----------- | ----------- | ------------------ |
-  | production  | `meet-cloudflare.yaml` for `meet`, `tasks-cloudflare.yaml` for `tasks`, `wave1-native-production.yaml` for `apps`, `calendar` and `mail` (from the planner or its own dispatch) and `finance` (dispatch only), `serving-worker-publish.yaml` from `serving-workers-production.yaml` for `learn` and `nova` | `<worker>-cloudflare.yaml`; `mastermind-cloudflare.yaml` (also its `main` release dispatch in `mastermind-production`); `web-opennext.yaml` for `gateway` and each `web-<family>` (also its `main` release dispatch in `colab-production`); `serving-worker-publish.yaml` for `teach`, `tools`, `roadmap` and `lms`; `wave1-native-production.yaml` dispatch for `drive`; `supabase-production.yaml` for `database` (provider `supabase`) |
+  | production  | `meet-cloudflare.yaml` for `meet`, `tasks-cloudflare.yaml` for `tasks`, `wave1-native-production.yaml` for `apps`, `calendar` and `mail` (from the planner or its own dispatch) and `finance` (dispatch only), `serving-worker-publish.yaml` from `serving-workers-production.yaml` for `learn` and `nova` | `<worker>-cloudflare.yaml`; `mastermind-cloudflare.yaml` (also its `main` release dispatch in `mastermind-production`); `web-opennext.yaml` for `gateway` and each `web-<family>` (also its `main` release dispatch in `colab-production`); `serving-worker-publish.yaml` for `teach`, `tools`, `roadmap` and `lms`; `wave1-native-production.yaml` dispatch for `drive`; `supabase-production.yaml` for `database` (provider `supabase`; only its `main` `workflow_run` in `supabase-production-migrations`) |
   | staging     | `wave1-native-publish.yaml` called from `<app>-cloudflare.yaml`, for `apps`, `calendar` and `mail`; none for the others, whose `<app>-cloudflare.yaml` only qualifies builds | none |
   | preview     | none | none: Worker previews run on pull request events, which are rejected |
 
@@ -483,7 +483,7 @@ dispatch that applied nothing never looks green.
 | `serving-worker-publish.yaml` (Roadmap, Learn, Teach, Nova, Tools, LMS) | yes | still behind `SERVING_WORKERS_PUBLICATION=enabled` |
 | `mastermind-cloudflare.yaml` | yes | enforce-capable |
 | `web-opennext.yaml` family jobs | yes | one `web-<family>` project each |
-| `supabase-production.yaml` | yes | project `database`; only the USER-OK `workflow_dispatch` on `production` runs `db push`, so only it reports |
+| `supabase-production.yaml` | yes | project `database`; only the `main` `workflow_run` after a successful staging migration on the main tip runs `db push`, so only it reports; dispatches never write |
 | `deploy-coordinator-cloudflare.yaml` | no | the coordinator does not coordinate its own publish |
 | `web-cloudflare-production.yaml` | not a publisher | verifies serving and records the Web marker |
 | `playground-execution-production.yaml` | no | its build runs on `refs/heads/main`, which a production token cannot carry |
@@ -494,8 +494,9 @@ dispatch that applied nothing never looks green.
 
 `vercel-production.yaml` is not dead wiring: it is the live Production
 Deployment Planner, whose name the catalog's `workflow_ref` bindings, the
-wave-1 callers' planner gate and `supabase-production.yaml`'s `workflow_run`
-trigger depend on. A rename must change all of them in one commit.
+wave-1 callers' planner gate and the legacy `production` dispatch prerequisites
+of `supabase-production.yaml` depend on. A rename must change all of them in one
+commit.
 
 Manual deploys cannot report today: the coordinator accepts registrations,
 claims, heartbeats and completions only from GitHub OIDC tokens, and the

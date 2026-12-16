@@ -85,10 +85,6 @@ test('spoof check catches each missing workflow_run guard', () => {
       'fork head repository',
     ],
     [
-      / && \(github\.event\.workflow_run\.event == 'push' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'\)/u,
-      'same-repository pull request completion of "Production Deployment Planner"',
-    ],
-    [
       / && \(github\.event\.workflow_run\.event == 'push' \|\| github\.event\.workflow_run\.event == 'workflow_run' \|\| github\.event\.workflow_run\.event == 'workflow_dispatch'\)/u,
       'same-repository pull request completion of "Supabase Staging Migration"',
     ],
@@ -107,12 +103,20 @@ test('spoof check catches each missing workflow_run guard', () => {
 
 test('Supabase Production evaluates only same-repository trusted completions', () => {
   const workflow = readWorkflow('supabase-production.yaml');
+  // Production migrations follow main; the production-branch planner never
+  // admits evaluation.
+  for (const event of ['push', 'workflow_dispatch']) {
+    const planner = completion('Production Deployment Planner', 'production', {
+      event,
+      head_repository: { full_name: repository },
+    });
+    assert.deepEqual(runningJobs(workflow, planner), []);
+  }
+  assert.deepEqual(workflow.on.workflow_run.workflows, [
+    'Supabase Staging Migration',
+  ]);
+  assert.deepEqual(workflow.on.workflow_run.branches, ['main']);
   for (const [upstream, branch, events] of [
-    [
-      'Production Deployment Planner',
-      'production',
-      ['push', 'workflow_dispatch'],
-    ],
     [
       'Supabase Staging Migration',
       'main',

@@ -100,18 +100,19 @@ Record both results in the cutover report after promotion.
   settings and ingress. Obtain that ACK before any covered write, even when
   the admitted publisher performs it. The ACK must precede every write in a
   provider cutover packet, including version publication.
-- **Production migrations.** Deploy apps first. Callers tolerate the pre-migration
+- **Production migrations.** Callers tolerate the pre-migration
   schema. Record the per-manifest Iris ACK for the exact target and migration
   patch ID under the standing authorization. Require exact-SQL security review
   and green CI. Apply through the gated `supabase-production.yaml` workflow.
-  For regular apply, require a successful `vercel-production.yaml` run on
-  `production` for the exact target SHA and a current successful Cloudflare Web
-  deployment marker with a verified producer for that same target. Require
-  verified staging migration evidence for the target or the accepted
-  tree-identical parent on `main`. See the
-  [production migration guards](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/.github/workflows/supabase-production.yaml#L335-L426)
-  and [staging evidence verifier](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/verify-staging-migration-marker.mjs#L429-L460).
-  Manual recovery retains its separate workflow gate.
+  Regular apply follows `main`: after a successful staging migration on the
+  main tip, the workflow verifies the exact-source staging evidence, admits only
+  newly added migration files without `DROP TABLE`, `DROP SCHEMA`, `DROP COLUMN`
+  or `TRUNCATE` ([pending SQL guard](https://github.com/tutur3u/platform/blob/main/scripts/ci/production-migration-sql-guard.mjs)),
+  waits for the `supabase-production-migrations` reviewer and takes the
+  coordinator's `database` production lease. Old app code must keep working
+  against the new schema, because apps and the migration ship from the same
+  main commit in either order. Destructive or edited migrations refuse and need
+  a reviewed manual path with a verified backup.
 - **Session and spend.** Preserve the central-session and satellite actor
   invariants. Keep Cloudflare work, retries and spend bounded.
 - **Gateway changes.** Apply and smoke one authorized mount at a time. Prepare

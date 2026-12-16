@@ -524,7 +524,7 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
   }
 });
 
-test('Supabase production migration requires Cloudflare Web deployment and successful staged SHA', () => {
+test('Supabase production migration follows the staging-verified main tip', () => {
   const workflow = fs.readFileSync(
     path.join(repoRoot, '.github', 'workflows', 'supabase-production.yaml'),
     'utf8'
@@ -538,36 +538,42 @@ test('Supabase production migration requires Cloudflare Web deployment and succe
 
   assert.match(
     workflow,
-    /workflows:\n {6}- "Production Deployment Planner"\n {6}- "Supabase Staging Migration"\n/
+    /workflows:\n {6}- "Supabase Staging Migration"\n {4}types:\n {6}- completed\n {4}branches:\n {6}- main\n {2}workflow_dispatch:/
   );
-  assert.match(workflow, /\n {4}branches:\n {6}- production\n/);
-  assert.match(workflow, /\n {6}- main\n/);
+  assert.doesNotMatch(workflow, /"Production Deployment Planner"/);
   assert.doesNotMatch(workflow, /^ {2}check-ci:/m);
   assert.match(evaluateJob, /Compute pending migration changes/);
   assert.match(evaluateJob, /Check migration configuration/);
   assert.match(evaluateJob, /--ref-name production/);
   assert.match(evaluateJob, /no database changes are pending/);
 
-  assert.match(
-    evaluateJob,
-    /manual dispatches must run from the production branch/
-  );
-  assert.match(
-    evaluateJob,
-    /TRIGGER_WORKFLOW" = "Production Deployment Planner"/
-  );
+  // Main source: the staging-verified commit, only while it is the main tip.
   assert.match(evaluateJob, /TRIGGER_WORKFLOW" = "Supabase Staging Migration"/);
-  assert.match(
-    evaluateJob,
-    /production deployment planner ran on '\$TRIGGER_BRANCH' instead of production/
-  );
   assert.match(
     evaluateJob,
     /staging migration trigger ran on '\$TRIGGER_BRANCH' instead of main/
   );
+  assert.match(evaluateJob, /git\/ref\/heads\/main/);
+  assert.doesNotMatch(evaluateJob, /git\/ref\/heads\/production/);
   assert.match(
     evaluateJob,
-    /Staging migration completed\. Re-checking production migration prerequisites for \$TARGET_SHA/
+    /"\$TRIGGER_SHA" != "\$CURRENT_SHA" \] \|\| \[ "\$TRIGGER_SHA" != "\$MAIN_TIP"/
+  );
+  assert.match(evaluateJob, /no longer the main tip/);
+  assert.match(
+    evaluateJob,
+    /elif \[ "\$EVENT_NAME" = "workflow_run" \]; then[\s\S]*production-migration-sql-guard\.mjs[\s\S]*ELIGIBLE=main/
+  );
+  assert.match(
+    evaluateJob,
+    /Verify production marker producer\n\s+if: steps\.evaluate\.outputs\.should_deploy == 'true' && steps\.evaluate\.outputs\.main_source != 'true'/
+  );
+
+  // Manual production-branch dispatches keep the planner and Cloudflare
+  // marker prerequisites; the deploy job's main-source guard refuses them.
+  assert.match(
+    evaluateJob,
+    /manual dispatches must run from the production branch/
   );
   assert.match(
     evaluateJob,
@@ -576,19 +582,11 @@ test('Supabase production migration requires Cloudflare Web deployment and succe
   assert.match(evaluateJob, /PLANNER_SHA" != "\$TARGET_SHA"/);
   assert.match(
     evaluateJob,
-    /no production deployment planner run was found for \$TARGET_SHA/
-  );
-  assert.match(
-    evaluateJob,
     /deployments\?environment=cloudflare-production-web&per_page=100/
-  );
-  assert.match(
-    evaluateJob,
-    /no Cloudflare Web production deployment marker was found for \$TARGET_SHA/
   );
   assert.match(evaluateJob, /\(\$payload\.markerKind == "deployment"\)/);
   assert.match(evaluateJob, /DEPLOYMENT_MARKER_HAS_SUCCESS" != "true"/);
-  assert.match(evaluateJob, /does not have a current success status/);
+  assert.match(evaluateJob, /ELIGIBLE=planner/);
   for (const pattern of [
     /deployments\?environment=\$\{environment\}&sha=\$\{source\}/,
     /d\.sha === source\s*&&\s*d\.ref === source/,

@@ -18,6 +18,13 @@ const productionSha = 'a'.repeat(40);
 const stagingSha = 'b'.repeat(40);
 const workflowSha = 'c'.repeat(40);
 const { source: proof, command } = readStagingProof(workflow);
+const guardCommand = 'node scripts/ci/production-migration-sql-guard.mjs';
+// The planner and Cloudflare marker prerequisites remain only on the legacy
+// production-branch dispatch; workflow_run evaluations take the main path.
+const legacyEvaluation = {
+  EVENT_NAME: 'workflow_dispatch',
+  CURRENT_REF_NAME: 'production',
+};
 
 function stepScript(name, source = workflow) {
   const block = source.split(`      - name: ${name}\n`)[1];
@@ -38,6 +45,10 @@ function stepScript(name, source = workflow) {
     .replace(
       command,
       `node --input-type=module <<'STAGING_PROOF_FIXTURE'\n${proof}\nSTAGING_PROOF_FIXTURE`
+    )
+    .replaceAll(
+      guardCommand,
+      `bash -c 'echo "GUARD $BASE_SHA..$TARGET_SHA" >> "$REQUEST_LOG"; if [ "$GUARD_EXIT" = 0 ]; then echo "has_migrations=$GUARD_HAS_MIGRATIONS" >> "$GITHUB_OUTPUT"; fi; exit "$GUARD_EXIT"'`
     );
 }
 
@@ -107,6 +118,8 @@ if (process.env.API_FAILURE === 'true') process.exit(1);
 const sha = process.env.PRODUCTION_SHA;
 if (request.endsWith('/git/ref/heads/production')) {
   response = {object: {type: process.env.PRODUCTION_TYPE, sha}};
+} else if (request.endsWith('/git/ref/heads/main')) {
+  response = {object: {type: process.env.MAIN_TYPE, sha: process.env.MAIN_SHA}};
 } else if (request.includes('/actions/workflows/')) {
   if (!request.includes('head_sha=' + sha)) process.exit(9);
   const staging = request.includes('supabase-staging');
@@ -191,12 +204,21 @@ process.stdout.write(projection < 0 ? json : execFileSync('jq',
     MARKER_SHA: productionSha,
     STAGING_STATUS: 'completed',
     MARKER_STATE: 'success',
+    MAIN_SHA: stagingSha,
+    MAIN_TYPE: 'commit',
+    BASE_SHA: workflowSha,
+    GUARD_EXIT: '0',
+    GUARD_HAS_MIGRATIONS: 'true',
     ...overrides,
   };
   return {
     run(name, extra = {}) {
+      const legacy =
+        name === 'Evaluate prerequisite status' && !('EVENT_NAME' in overrides)
+          ? legacyEvaluation
+          : {};
       return spawnSync('bash', ['-c', stepScript(name)], {
-        env: { ...env, ...extra },
+        env: { ...env, ...legacy, ...extra },
         encoding: 'utf8',
       });
     },

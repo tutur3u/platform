@@ -126,25 +126,50 @@ describe('environment authorization', () => {
     actor: 'bot',
   };
 
-  it('refuses main workflow runs and dispatches for the database', () => {
+  it('admits the database only from its reviewed main workflow run', () => {
+    const database = findProject('database')!;
     const workflow =
       'tutur3u/platform/.github/workflows/supabase-production.yaml@refs/heads/main';
-    for (const event_name of ['workflow_run', 'workflow_dispatch']) {
-      expect(
-        authorizeForEnvironment(
-          {
-            ...base,
-            ref: 'refs/heads/main',
-            event_name,
-            environment: 'supabase-production-migrations',
-            workflow_ref: workflow,
-            job_workflow_ref: workflow,
-          },
-          findProject('database')!,
-          'production'
-        )
-      ).not.toBeNull();
-    }
+    const claims = {
+      ...base,
+      ref: 'refs/heads/main',
+      event_name: 'workflow_run',
+      environment: 'supabase-production-migrations',
+      workflow_ref: workflow,
+      job_workflow_ref: workflow,
+    };
+    const authorize = (changes: Partial<GithubClaims>) =>
+      authorizeForEnvironment(
+        { ...claims, ...changes },
+        database,
+        'production'
+      );
+    expect(authorize({})).toBeNull();
+    const production = workflow.replace('heads/main', 'heads/production');
+    for (const change of [
+      { event_name: 'workflow_dispatch' },
+      { event_name: 'push' },
+      { environment: '' },
+      { environment: undefined },
+      { environment: 'supabase-staging-migrations' },
+      { workflow_ref: '' },
+      { job_workflow_ref: '' },
+      {
+        workflow_ref:
+          'tutur3u/platform/.github/workflows/supabase-staging.yaml@refs/heads/main',
+      },
+      { ref: 'refs/heads/production' },
+      {
+        ref: 'refs/heads/production',
+        event_name: 'push',
+        workflow_ref: production,
+        job_workflow_ref: production,
+      },
+      { repository: 'other/platform' },
+    ])
+      expect(authorize(change), JSON.stringify(change)).not.toBeNull();
+    for (const other of ['preview', 'staging'] as const)
+      expect(authorizeForEnvironment(claims, database, other)).not.toBeNull();
   });
 
   it('binds Discord Modal to its protected main producer', () => {

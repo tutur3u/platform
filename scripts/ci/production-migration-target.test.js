@@ -18,45 +18,75 @@ const {
 const resolveStep = 'Resolve immutable production migration target';
 const evaluateStep = 'Evaluate prerequisite status';
 
-test('newer unpromoted staging completion resolves and gates only current production', (t) => {
-  const setup = fixture(t, { CURRENT_SHA: workflowSha });
+const mainTip = { CURRENT_SHA: stagingSha, MAIN_SHA: stagingSha };
+
+test('staging completion on the main tip targets that exact commit', (t) => {
+  const setup = fixture(t, mainTip);
   assert.equal(setup.run(resolveStep).status, 0);
-  assert.equal(setup.output(), `target_sha=${productionSha}\n`);
-  assert.equal(
-    setup.run(evaluateStep, { TARGET_SHA: productionSha }).status,
-    0
-  );
-  assert.match(setup.output(), /should_deploy=true/);
-  assert.doesNotMatch(setup.requests(), new RegExp(stagingSha));
-  assert.doesNotMatch(
-    setup
-      .requests()
-      .split('\n')
-      .filter((line) => !line.startsWith('FETCH '))
-      .join('\n'),
-    new RegExp(workflowSha)
-  );
-  assert.match(setup.requests(), /git\/ref\/heads\/production/);
+  assert.equal(setup.output(), `target_sha=${stagingSha}\n`);
+  assert.match(setup.requests(), /git\/ref\/heads\/main\n$/);
+  assert.doesNotMatch(setup.requests(), /heads\/production/);
+});
+
+for (const overrides of [
+  { MAIN_SHA: workflowSha },
+  { CURRENT_SHA: workflowSha },
+  { TRIGGER_SHA: workflowSha },
+]) {
+  test(`superseded staging completion defers to the newer push: ${JSON.stringify(overrides)}`, (t) => {
+    const setup = fixture(t, { ...mainTip, ...overrides });
+    assert.equal(setup.run(resolveStep).status, 0);
+    assert.equal(setup.output(), 'target_sha=\n');
+  });
+}
+
+const mainEvaluation = { EVENT_NAME: 'workflow_run' };
+
+test('main evaluation requires pending SQL and staging evidence only', (t) => {
+  const setup = fixture(t, mainEvaluation);
+  const result = setup.run(evaluateStep, { TARGET_SHA: productionSha });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(setup.output(), 'main_source=true\nshould_deploy=true\n');
+  const requests = setup.requests();
   assert.match(
-    setup.requests(),
+    requests,
+    new RegExp(`^GUARD ${workflowSha}\\.\\.${productionSha}\n`)
+  );
+  assert.match(
+    requests,
     /FETCH \/repos\/example\/platform\/deployments\?environment=supabase-staging&sha=aaaa/
   );
-  assert.doesNotMatch(setup.requests(), /FETCH_FIXTURE_UNEXPECTED/);
-  const fetches = setup
-    .requests()
-    .split('\n')
-    .filter((line) => line.startsWith('FETCH '));
-  assert.equal(fetches.length, 16);
-  assert.match(fetches[6], new RegExp(`ref=${workflowSha}$`));
-  assert.match(fetches[9], new RegExp(`ref=${workflowSha}$`));
-  assert.match(fetches[11], /attempts\/1\/jobs\?per_page=100&page=1$/);
-  assert.deepEqual(fetches.slice(-4), [
-    fetches[2],
-    'FETCH /repos/example/platform/deployments/301',
-    fetches[4],
-    fetches[3],
-  ]);
+  assert.doesNotMatch(requests, /vercel-production|cloudflare-production-web/);
+  assert.doesNotMatch(requests, /FETCH_FIXTURE_UNEXPECTED/);
 });
+
+for (const overrides of [
+  { DATABASE_AFFECTED: 'false' },
+  { GUARD_HAS_MIGRATIONS: 'false' },
+]) {
+  test(`main evaluation without pending SQL stays idle: ${JSON.stringify(overrides)}`, (t) => {
+    const setup = fixture(t, { ...mainEvaluation, ...overrides });
+    const result = setup.run(evaluateStep, { TARGET_SHA: productionSha });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(setup.output(), 'should_deploy=false\n');
+    assert.doesNotMatch(setup.requests(), /FETCH /);
+  });
+}
+
+for (const overrides of [
+  { GUARD_EXIT: '1' },
+  { STAGING_RESULT: 'failure' },
+  { STAGING_SHA: stagingSha },
+]) {
+  test(`main evaluation refuses without admissible SQL and staging evidence: ${JSON.stringify(overrides)}`, (t) => {
+    const setup = fixture(t, { ...mainEvaluation, ...overrides });
+    const result = setup.run(evaluateStep, { TARGET_SHA: productionSha });
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(setup.output(), /should_deploy=true/);
+    if (overrides.GUARD_EXIT) assert.doesNotMatch(setup.requests(), /FETCH /);
+    else assert.match(result.stderr, /STAGING_PROVENANCE_DENIED/);
+  });
+}
 
 for (const [label, overrides, target] of [
   [
@@ -66,12 +96,12 @@ for (const [label, overrides, target] of [
   ],
   ['manual main stays prohibited', { EVENT_NAME: 'workflow_dispatch' }, ''],
   [
-    'planner pins its successful production commit',
+    'planner on production never selects a target',
     {
       TRIGGER_WORKFLOW: 'Production Deployment Planner',
       TRIGGER_BRANCH: 'production',
     },
-    stagingSha,
+    '',
   ],
   [
     'planner from main stays prohibited',
@@ -103,13 +133,13 @@ for (const [label, overrides, target] of [
 }
 
 for (const overrides of [
-  { PRODUCTION_SHA: '' },
-  { PRODUCTION_SHA: 'short' },
-  { PRODUCTION_TYPE: 'tag' },
+  { MAIN_SHA: '' },
+  { MAIN_SHA: 'short' },
+  { MAIN_TYPE: 'tag' },
   { API_FAILURE: 'true' },
 ]) {
-  test(`untrusted production resolution fails closed: ${JSON.stringify(overrides)}`, (t) => {
-    const setup = fixture(t, overrides);
+  test(`untrusted main resolution fails closed: ${JSON.stringify(overrides)}`, (t) => {
+    const setup = fixture(t, { ...mainTip, ...overrides });
     assert.notEqual(setup.run(resolveStep).status, 0);
     assert.equal(setup.output(), '');
   });
@@ -244,22 +274,6 @@ for (const [label, event] of [
     },
   ],
   [
-    'production planner',
-    {
-      event_name: 'workflow_run',
-      repository: 'example/platform',
-      event: {
-        workflow_run: {
-          conclusion: 'success',
-          name: 'Production Deployment Planner',
-          head_branch: 'production',
-          event: 'push',
-          head_repository: { full_name: 'example/platform' },
-        },
-      },
-    },
-  ],
-  [
     'main staging',
     {
       event_name: 'workflow_run',
@@ -299,6 +313,22 @@ for (const [label, event] of [
           name: 'Supabase Staging Migration',
           head_branch: 'production',
           event: 'workflow_run',
+          head_repository: { full_name: 'example/platform' },
+        },
+      },
+    },
+  ],
+  [
+    'production planner',
+    {
+      event_name: 'workflow_run',
+      repository: 'example/platform',
+      event: {
+        workflow_run: {
+          conclusion: 'success',
+          name: 'Production Deployment Planner',
+          head_branch: 'production',
+          event: 'push',
           head_repository: { full_name: 'example/platform' },
         },
       },

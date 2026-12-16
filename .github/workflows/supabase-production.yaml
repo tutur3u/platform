@@ -2,12 +2,10 @@ name: Supabase Production Migration
 on:
   workflow_run:
     workflows:
-      - "Production Deployment Planner"
       - "Supabase Staging Migration"
     types:
       - completed
     branches:
-      - production
       - main
   workflow_dispatch:
     inputs:
@@ -42,7 +40,7 @@ on:
         type: boolean
         default: false
 concurrency:
-  group: ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Production Deployment Planner' && github.event.workflow_run.head_branch == 'production' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'))))) && 'supabase-production-migration' || format('supabase-production-migration-ignored-{0}', github.run_id) }}
+  group: ${{ ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch'))))) && 'supabase-production-migration' || format('supabase-production-migration-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 permissions:
@@ -50,7 +48,7 @@ permissions:
 jobs:
   evaluate-prerequisites:
     name: Evaluate production prerequisites
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Production Deployment Planner' && github.event.workflow_run.head_branch == 'production' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) || (github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')))) }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && ((github.event.workflow_run.name == 'Supabase Staging Migration' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')))) }}
     timeout-minutes: 15
     runs-on: ubuntu-latest
     permissions:
@@ -70,7 +68,6 @@ jobs:
           TRUSTED_DISPATCH_REF: refs/heads/production
           # One producer per line: <workflow file> <workflow ID> <exact branch> <events> <conclusions>
           TRUSTED_PRODUCERS: |
-            vercel-production.yaml 317228637 production push,workflow_dispatch success
             supabase-staging.yaml 47180097 main push,workflow_run,workflow_dispatch success
         run: |
           set -euo pipefail
@@ -195,28 +192,27 @@ jobs:
               TARGET_SHA="$CURRENT_SHA"
               echo "Manual dispatch detected on production. Checking production migration prerequisites for $TARGET_SHA."
             fi
-          elif [ "$TRIGGER_WORKFLOW" = "Production Deployment Planner" ]; then
-            if [ "$TRIGGER_BRANCH" != "production" ]; then
-              echo "::notice::Skipping production migration because the production deployment planner ran on '$TRIGGER_BRANCH' instead of production."
-            elif [ "$TRIGGER_CONCLUSION" != "success" ]; then
-              echo "::notice::Skipping production migration because the production deployment planner concluded with '$TRIGGER_CONCLUSION'."
-            else
-              TARGET_SHA="$TRIGGER_SHA"
-              echo "Production deployment planner completed. Checking prerequisites for production migration at $TARGET_SHA..."
-            fi
           elif [ "$TRIGGER_WORKFLOW" = "Supabase Staging Migration" ]; then
+            # Main-only release: production migrates the exact main commit whose
+            # staging migration just succeeded, and only while it is the main tip.
+            # A newer push runs its own staging migration and re-evaluates.
             if [ "$TRIGGER_BRANCH" != "main" ]; then
-              echo "::notice::Skipping production migration re-evaluation because the staging migration trigger ran on '$TRIGGER_BRANCH' instead of main."
+              echo "::notice::Skipping production migration because the staging migration trigger ran on '$TRIGGER_BRANCH' instead of main."
             elif [ "$TRIGGER_CONCLUSION" != "success" ]; then
-              echo "::notice::Skipping production migration re-evaluation because the staging migration trigger concluded with '$TRIGGER_CONCLUSION'."
+              echo "::notice::Skipping production migration because the staging migration trigger concluded with '$TRIGGER_CONCLUSION'."
             else
-              TARGET_SHA=$(gh api "repos/$REPOSITORY/git/ref/heads/production" \
+              MAIN_TIP=$(gh api "repos/$REPOSITORY/git/ref/heads/main" \
                 --jq '.object | if .type == "commit" then .sha else "" end')
-              if [ -z "$TARGET_SHA" ]; then
-                echo "::error::The current production ref did not resolve to a commit."
+              if ! [[ "$MAIN_TIP" =~ ^[0-9a-f]{40}$ ]]; then
+                echo "::error::The main ref did not resolve to a commit."
                 exit 1
               fi
-              echo "Staging migration completed. Re-checking production migration prerequisites for $TARGET_SHA..."
+              if [ "$TRIGGER_SHA" != "$CURRENT_SHA" ] || [ "$TRIGGER_SHA" != "$MAIN_TIP" ]; then
+                echo "::notice::Skipping production migration because staging-verified $TRIGGER_SHA is no longer the main tip ($MAIN_TIP); the newer commit's staging migration re-evaluates."
+              else
+                TARGET_SHA="$TRIGGER_SHA"
+                echo "Staging migration completed on the main tip. Checking production migration prerequisites for $TARGET_SHA..."
+              fi
             fi
           else
             echo "::notice::Skipping production migration because the triggering workflow was '$TRIGGER_WORKFLOW'."
@@ -280,15 +276,29 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
           EVENT_NAME: ${{ github.event_name }}
           CURRENT_REF_NAME: ${{ github.ref_name }}
+          BASE_SHA: ${{ steps.changed_files.outputs.base_sha }}
           STAGING_VERIFY_RESULT_FILE: ${{ runner.temp }}/staging-marker-verification.json
         run: |
           set -euo pipefail
           ALLOW_CLOUDFLARE_VERIFICATION_FAILURES=${ALLOW_CLOUDFLARE_VERIFICATION_FAILURES:-false}
 
           SHOULD_DEPLOY=false
+          ELIGIBLE=""
 
           if [ "$DATABASE_AFFECTED" != "true" ]; then
             echo "::notice::Skipping production migration because no database changes are pending."
+          elif [ "$EVENT_NAME" = "workflow_run" ]; then
+            # Main source: the staging-verified main tip. Its prerequisites are the
+            # exact-source staging marker and admissible pending SQL; publication
+            # is then fenced by the environment reviewer and the coordinator.
+            GUARD_OUTPUT="$RUNNER_TEMP/migration-sql-guard"
+            : > "$GUARD_OUTPUT"
+            GITHUB_OUTPUT="$GUARD_OUTPUT" node scripts/ci/production-migration-sql-guard.mjs
+            if [ "$(sed -n 's/^has_migrations=//p' "$GUARD_OUTPUT")" != "true" ]; then
+              echo "::notice::Skipping production migration because there is no pending migration SQL."
+            else
+              ELIGIBLE=main
+            fi
           else
             echo "Checking production deployment planner status..."
             PLANNER_RUN=$(gh api \
@@ -398,20 +408,28 @@ jobs:
                 if [ "$DEPLOYMENT_MARKER_HAS_SUCCESS" != "true" ]; then
                   echo "::notice::Skipping production migration because the Cloudflare Web production deployment marker for $TARGET_SHA does not have a current success status. Latest effective state is '$DEPLOYMENT_MARKER_STATE' ($DEPLOYMENT_MARKER_REASON)."
                 else
-                  node scripts/ci/verify-staging-migration-marker.mjs
-                  SHOULD_DEPLOY=true
-                  echo "planner_run_id=$(echo "$PLANNER_RUN" | jq -r '.id')" >> "$GITHUB_OUTPUT"
-                  echo "planner_run_attempt=$(echo "$PLANNER_RUN" | jq -r '.run_attempt')" >> "$GITHUB_OUTPUT"
-                  echo "recovery_allowed=$RECOVERY_ALLOWED" >> "$GITHUB_OUTPUT"
+                  ELIGIBLE=planner
                 fi
               fi
+            fi
+          fi
+
+          if [ -n "$ELIGIBLE" ]; then
+            node scripts/ci/verify-staging-migration-marker.mjs
+            SHOULD_DEPLOY=true
+            if [ "$ELIGIBLE" = main ]; then
+              echo "main_source=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "planner_run_id=$(echo "$PLANNER_RUN" | jq -r '.id')" >> "$GITHUB_OUTPUT"
+              echo "planner_run_attempt=$(echo "$PLANNER_RUN" | jq -r '.run_attempt')" >> "$GITHUB_OUTPUT"
+              echo "recovery_allowed=$RECOVERY_ALLOWED" >> "$GITHUB_OUTPUT"
             fi
           fi
 
           echo "should_deploy=$SHOULD_DEPLOY" >> "$GITHUB_OUTPUT"
 
       - name: Verify production marker producer
-        if: steps.evaluate.outputs.should_deploy == 'true'
+        if: steps.evaluate.outputs.should_deploy == 'true' && steps.evaluate.outputs.main_source != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PLANNER_RUN_ID: ${{ steps.evaluate.outputs.planner_run_id }}
@@ -435,8 +453,8 @@ jobs:
     name: Migrate production database
     timeout-minutes: 85
     runs-on: [self-hosted, tuturuuu-protected]
-    # The target and its marker still derive from the production branch.
-    # Keep publication blocked until the producer and marker both attest main.
+    # Writes only from a main workflow_run on the staging-verified main tip.
+    # The environment reviewer approves each run; the coordinator fences it.
     environment: supabase-production-migrations
     needs: [evaluate-prerequisites]
     if: github.repository == 'tutur3u/platform' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.list_only != true) || (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main')) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'
@@ -514,12 +532,24 @@ jobs:
           test "$MODE" = enforce
           test "$ORIGIN" = https://deploy.tuturuuu.com
 
-      - name: Hold production database publication
+      - name: Refuse destructive or edited migration SQL
         if: steps.migration_diff.outputs.has_migrations != 'false' || steps.migration_diff.outputs.sync_requested == 'true'
         shell: bash
+        env:
+          BASE_SHA: ${{ needs.evaluate-prerequisites.outputs.base_sha }}
+          TARGET_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
+          SYNC_REQUESTED: ${{ steps.migration_diff.outputs.sync_requested }}
         run: |
-          echo "::error::Database production publish has no main producer contract. Do not replay."
-          exit 1
+          set -euo pipefail
+          # Password sync has no main producer contract yet.
+          if [ "$SYNC_REQUESTED" = "true" ]; then
+            echo "::error::AI provider password sync has no main producer contract. Do not replay."
+            exit 1
+          fi
+          GUARD_OUTPUT="$RUNNER_TEMP/migration-sql-guard"
+          : > "$GUARD_OUTPUT"
+          GITHUB_OUTPUT="$GUARD_OUTPUT" node scripts/ci/production-migration-sql-guard.mjs
+          test "$(sed -n 's/^has_migrations=//p' "$GUARD_OUTPUT")" = true
 
       - name: Register with the deployment coordinator
         id: coordinator

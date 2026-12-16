@@ -304,8 +304,18 @@ export const PROJECTS: readonly ProjectEntry[] = [
   {
     id: 'database',
     provider: 'supabase',
+    // Production migrations follow main: the staging-verified main tip, from
+    // the Supabase Staging Migration workflow_run, in the reviewed environment.
+    // Manual dispatches never write.
+    mainWorkflowRun: true,
     workflows: {
-      production: ['supabase-production.yaml'],
+      production: [
+        {
+          reusable: 'supabase-production.yaml',
+          caller: 'supabase-production.yaml',
+          deploymentEnvironment: 'supabase-production-migrations',
+        },
+      ],
       staging: [],
       preview: [],
     },
