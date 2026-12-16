@@ -42,6 +42,10 @@ const protectedSurfaces = {
   slides: ['frontend'],
   sheets: ['frontend'],
   marketing: ['frontend'],
+  // Serving Workers published by serving-workers-production.yaml. apps/admin
+  // builds tuturuuu-infrastructure through infrastructure-cloudflare.yaml.
+  admin: ['frontend'],
+  ai: ['frontend'],
 } as const;
 
 type ProtectedApp = keyof typeof protectedSurfaces;
@@ -119,7 +123,7 @@ export function validateProductionPublicationPolicy(policy: unknown) {
  * A publisher switched off in the tuturuuu.ci.ts workflow switchboard never
  * publishes, including on a manual dispatch the switchboard does not gate.
  */
-function switchboardHold(workflowName: string): string | undefined {
+export function switchboardHold(workflowName: string): string | undefined {
   const switchboard: Record<string, boolean> = ci;
   if (!Object.hasOwn(switchboard, workflowName)) return undefined;
   if (switchboard[workflowName] !== false) return undefined;

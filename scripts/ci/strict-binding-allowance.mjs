@@ -15,6 +15,36 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'https://tuturuuu.com/tasks/api/v1/roadmap/day-plan',
     }),
   }),
+  // The abuse guard and service identity added after the serving build
+  // (apps/ai/void.config.ts).
+  'tuturuuu-ai': Object.freeze({
+    ABUSE_GUARD: Object.freeze({
+      type: 'service',
+      service: 'tuturuuu-abuse-guard',
+      entrypoint: 'AbuseGuardEntrypoint',
+    }),
+    ABUSE_GUARD_FAMILIES: Object.freeze({
+      type: 'plain_text',
+      text: 'proxy',
+    }),
+    TUTURUUU_SERVICE_NAME: Object.freeze({
+      type: 'plain_text',
+      text: 'tuturuuu-ai',
+    }),
+  }),
+  // The abuse guard added after the serving build
+  // (apps/git/cloudflare/deployment-profile.mjs).
+  'tuturuuu-git': Object.freeze({
+    ABUSE_GUARD: Object.freeze({
+      type: 'service',
+      service: 'tuturuuu-abuse-guard',
+      entrypoint: 'AbuseGuardEntrypoint',
+    }),
+    ABUSE_GUARD_FAMILIES: Object.freeze({
+      type: 'plain_text',
+      text: 'proxy',
+    }),
+  }),
 });
 
 /**

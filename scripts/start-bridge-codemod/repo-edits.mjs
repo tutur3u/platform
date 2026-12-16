@@ -50,9 +50,9 @@ export function addProtectedSurface(source, app) {
   return `${source.slice(0, end)}  ${key}: ['frontend'],\n${source.slice(end)}`;
 }
 
-/** Adds the app to the held-app fixture list of the policy regression. */
+/** Adds the app to the protected-app list of the policy regression harness. */
 export function addPolicyTestApp(source, app) {
-  const label = 'scripts/ci/production-publication-policy.test.js';
+  const label = 'scripts/ci/production-publication-policy-harness.js';
   const match = /const apps = \[([^\]]*)\];/u.exec(source);
   if (!match) throw new Error(`${label}: missing held app list`);
   const apps = match[1]

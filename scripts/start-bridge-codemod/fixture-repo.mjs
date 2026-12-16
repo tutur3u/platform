@@ -16,7 +16,7 @@ export const REAL_FILES = [
   'tuturuuu.ci.ts',
   '.oxfmtrc.json',
   'scripts/ci/production-publication-policy.ts',
-  'scripts/ci/production-publication-policy.test.js',
+  'scripts/ci/production-publication-policy-harness.js',
 ];
 
 export const DEMO_FILES = {

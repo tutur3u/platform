@@ -87,7 +87,7 @@ export function sealedAssets(outDir) {
   return { names, paths };
 }
 
-/** Distinct asset URLs one smoke fetches before it fails as too many. */
+/** Distinct asset URLs the smoke fetches per origin before it fails as too many. */
 export const MAX_ASSET_CHECKS = 120;
 
 /** Throw unless `outDir` was converted with the build stamp for `worker`. */

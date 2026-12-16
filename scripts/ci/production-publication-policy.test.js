@@ -11,6 +11,7 @@ const {
 const { join } = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 const {
+  apps,
   fixture,
   plan,
   planEvents,
@@ -20,40 +21,6 @@ const {
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 const { evaluateExpression } = require('./github-expression-test-helper.js');
 
-const apps = [
-  'lms',
-  'chat',
-  'cms',
-  'pay',
-  'forms',
-  'inventory',
-  'nova',
-  'mind',
-  'finance',
-  'drive',
-  'meet',
-  'calendar',
-  'mail',
-  'apps',
-  'workspace',
-  'git',
-  'whiteboards',
-  'shortener',
-  'rewise',
-  'storefront',
-  'mastermind',
-  'contacts',
-  'roadmap',
-  'learn',
-  'teach',
-  'tools',
-  'research',
-  'wiki',
-  'docs-app',
-  'slides',
-  'sheets',
-  'marketing',
-];
 test('retired Vercel apps are absent from the production plan', async () => {
   const { productionPublicationHold } =
     await import('./production-publication-policy.ts');
@@ -637,7 +604,7 @@ console.log(keys.join(','));`,
     ],
     { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
   );
-  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track');
+  assert.equal(listed.trim(), 'colab,hive,lettin,mind,parley,track');
 });
 
 test('an exemption record holds planner publication but not the manual path', (t) => {

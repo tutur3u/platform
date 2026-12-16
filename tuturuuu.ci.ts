@@ -152,7 +152,8 @@ export const productionAppExclusions: Record<string, string> = {
   parley: 'held: Parley excluded until the R2 timeout fix is tested',
   colab: 'held: Colab stays with its dedicated owner',
   track: 'held: Track stays with its dedicated owner',
-  mind: 'held: Mind stays with its dedicated owner',
+  mind: 'held: Mind consolidated into Worlds (/worlds/mind); its Worker holds no coordination slot',
+  hive: 'held: Hive consolidated into Worlds (/worlds/labs); its Worker holds no coordination slot',
 };
 
 // Publication only: native build and original/restored acceptance remain enabled.
@@ -253,10 +254,9 @@ export const productionPublicationPolicy = {
     surfaces: ['frontend'],
   },
   mind: {
-    state: 'admitted',
+    state: 'held',
     reason:
-      'Mind native Start route-free upload with smoke and pinned rollback',
-    surfaces: ['frontend'],
+      'held: Mind consolidated into Worlds (/worlds/mind); its Worker holds no coordination slot',
   },
   finance: {
     state: 'admitted',
@@ -292,6 +292,20 @@ export const productionPublicationPolicy = {
     state: 'admitted',
     reason:
       'Apps native cutover with route-free upload, private smoke and Vercel alias rollback',
+    surfaces: ['frontend'],
+  },
+  // apps/admin builds the tuturuuu-infrastructure Worker.
+  admin: {
+    state: 'admitted',
+    reason:
+      'Admin serves tuturuuu.com/admin from tuturuuu-infrastructure; serving-worker republication with 0% smoke and one-step version rollback',
+    surfaces: ['frontend'],
+  },
+  // AI: serving-worker republication from exact main SHAs.
+  ai: {
+    state: 'admitted',
+    reason:
+      'AI serves ai.tuturuuu.com and tuturuuu.com/ai; serving-worker republication with 0% smoke and one-step version rollback',
     surfaces: ['frontend'],
   },
   // Hosted satellite publisher: exact-SHA main dispatch with smoke and pinned
@@ -336,7 +350,12 @@ export const productionPublicationPolicy = {
       'storefront native Start Worker via satellite-workers-production with 0% smoke and one-step Worker version rollback',
     surfaces: ['frontend'],
   },
-  contacts: { state: 'held', reason: 'held for wave-2 cutover' },
+  contacts: {
+    state: 'admitted',
+    reason:
+      'Contacts serves tuturuuu.com/contacts; serving-worker republication with 0% smoke and one-step version rollback',
+    surfaces: ['frontend'],
+  },
   // drive.tuturuuu.com moves onto tuturuuu-apex-redirect passthrough before
   // manual wave1-native-production.yaml cutover dispatch.
   drive: {
@@ -449,16 +468,17 @@ export const productionPublicationExemptions = {
   },
   mind: {
     reason:
-      'Mind stays with its dedicated owner; it has no production publisher',
+      'Mind consolidated into Worlds (/worlds/mind); its Worker holds no coordination slot',
     owner: 'vhpx',
     approvedOn: '2026-11-16',
     source: 'f09bf9045f',
   },
-  contacts: {
-    reason: 'Held for the wave-2 Start + Void cutover',
+  hive: {
+    reason:
+      'Hive consolidated into Worlds (/worlds/labs); its Worker holds no coordination slot',
     owner: 'vhpx',
-    approvedOn: '2026-11-20',
-    source: '6eb6478982',
+    approvedOn: '2026-12-16',
+    source: 'none',
   },
   drive: {
     reason:
@@ -520,7 +540,7 @@ export const productionPublicationExemptions = {
   // publisher yet.
   git: {
     reason:
-      'Planner target without a planner job; git-cloudflare.yaml deploys the sealed artifact only by manual release',
+      'Planner target without a planner job; serving-workers-production.yaml publishes it from exact main dispatches',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: 'none',

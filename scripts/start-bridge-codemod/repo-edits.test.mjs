@@ -39,7 +39,7 @@ const EDITS = [
     (source) => addProtectedSurface(source, PROBE),
   ],
   [
-    'scripts/ci/production-publication-policy.test.js',
+    'scripts/ci/production-publication-policy-harness.js',
     (source) => addPolicyTestApp(source, PROBE),
   ],
 ];

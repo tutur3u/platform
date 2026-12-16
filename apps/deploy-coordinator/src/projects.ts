@@ -220,20 +220,20 @@ const store = (id: string): ProjectEntry => ({
 });
 
 export const PROJECTS: readonly ProjectEntry[] = [
-  vercel('ai'),
+  cutover('ai', SERVING_PRODUCTION),
   wave1('apps'),
   wave1('calendar'),
   cutover('chat', [satelliteRule('chat')]),
   cutover('cms', [satelliteRule('cms')]),
-  vercel('contacts'),
+  cutover('contacts', SERVING_PRODUCTION),
   cutover('docs-app', [satelliteRule('docs-app')]),
   cutover('drive', [WAVE1_DISPATCH, wave1MainDispatch('drive')]),
   vercel('finance', {
     production: [WAVE1_DISPATCH, wave1MainDispatch('finance')],
   }),
   cutover('forms', [satelliteRule('forms')]),
-  vercel('git'),
-  vercel('infrastructure'),
+  cutover('git', SERVING_PRODUCTION),
+  cutover('admin', SERVING_PRODUCTION),
   cutover('inventory', [satelliteRule('inventory')]),
   vercel('learn', { production: SERVING_PRODUCTION }),
   wave1('mail'),

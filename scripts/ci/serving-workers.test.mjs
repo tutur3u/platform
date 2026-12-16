@@ -91,11 +91,20 @@ test('retries are bounded', async () => {
   assert.equal(calls, 3);
 });
 
-test('every serving worker declares an artifact, archive and mount origin', () => {
+test('every serving worker declares an artifact, archive and app origin', () => {
+  // apps/admin builds the tuturuuu-infrastructure Worker.
+  const workerNames = { admin: 'tuturuuu-infrastructure' };
   for (const [app, config] of Object.entries(SERVING_WORKERS)) {
-    assert.equal(config.worker, `tuturuuu-${app}`);
+    assert.equal(config.worker, workerNames[app] ?? `tuturuuu-${app}`);
     assert.match(config.artifact(SHA), new RegExp(SHA));
-    assert.ok(config.origins.includes(`https://tuturuuu.com/${app}`), app);
+    assert.ok(
+      config.origins.some((origin) =>
+        [`https://tuturuuu.com/${app}`, `https://${app}.tuturuuu.com`].includes(
+          origin
+        )
+      ),
+      app
+    );
   }
 });
 

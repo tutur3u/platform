@@ -154,7 +154,46 @@ function runPolicy(root, workflow, command) {
   };
 }
 
+// Every app the publication policy protects.
+const apps = [
+  'lms',
+  'chat',
+  'cms',
+  'pay',
+  'forms',
+  'inventory',
+  'nova',
+  'mind',
+  'finance',
+  'drive',
+  'meet',
+  'calendar',
+  'mail',
+  'apps',
+  'workspace',
+  'git',
+  'whiteboards',
+  'shortener',
+  'rewise',
+  'storefront',
+  'mastermind',
+  'contacts',
+  'roadmap',
+  'learn',
+  'teach',
+  'tools',
+  'research',
+  'wiki',
+  'docs-app',
+  'slides',
+  'sheets',
+  'marketing',
+  'admin',
+  'ai',
+];
+
 module.exports = {
+  apps,
   fixture,
   plan,
   planEvents,

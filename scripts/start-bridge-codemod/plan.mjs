@@ -349,10 +349,11 @@ export function planConversion(repoRoot, app, options = {}) {
   if (options.hold) {
     const policyPath = 'scripts/ci/production-publication-policy.ts';
     edited(policyPath, addProtectedSurface(read(repoRoot, policyPath), app));
-    const policyTestPath = 'scripts/ci/production-publication-policy.test.js';
+    const policyHarnessPath =
+      'scripts/ci/production-publication-policy-harness.js';
     edited(
-      policyTestPath,
-      addPolicyTestApp(read(repoRoot, policyTestPath), app)
+      policyHarnessPath,
+      addPolicyTestApp(read(repoRoot, policyHarnessPath), app)
     );
   }
   edited(

@@ -45,7 +45,7 @@ test('the fleet keeps the deliberate publication holds', () => {
     .sort();
   assert.deepEqual(held, [
     'colab',
-    'contacts',
+    'hive',
     'lettin',
     'mind',
     'parley',
@@ -68,7 +68,7 @@ test('broken variants are caught', () => {
   const base = {
     appDirs,
     excluded: ['lettin', 'parley', 'colab', 'mind', 'track'],
-    policyHeld: ['contacts', 'whiteboards'],
+    policyHeld: ['whiteboards'],
   };
   assert.match(
     registryProblems({ ...base, appDirs: [...appDirs, 'brand-new'] }).join(),

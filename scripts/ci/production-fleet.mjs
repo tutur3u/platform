@@ -110,8 +110,10 @@ export const PRODUCTION_FLEET = {
   colab: held('dedicated release owner', 'Colab owner'),
   parley: held('R2 timeout fix pending qualification', 'Parley owner'),
   track: held('dedicated release owner', 'Track owner'),
-  mind: held('dedicated release owner', 'Mind owner'),
-  contacts: held('wave-2 cutover', 'Contacts owner'),
+  mind: held(
+    'consolidated into Worlds (/worlds/mind); no coordination slot',
+    'Worlds owner'
+  ),
   whiteboards: held('wave-1 cutover', 'Whiteboards owner'),
   wiki: held('wave-2 cutover', 'Tuturuuu Wiki'),
   'docs-app': special(
@@ -141,7 +143,6 @@ export const PRODUCTION_FLEET = {
   ),
   research: researchFleetEntry(),
 
-  admin: manual('S1', S1),
   mail: manual('S2', S2, site('mail.tuturuuu.com'), 'mail-cloudflare.yaml'),
   apps: manual('S2', S2, site('apps.tuturuuu.com'), 'apps-cloudflare.yaml'),
   finance: manual(
@@ -188,14 +189,15 @@ export const PRODUCTION_FLEET = {
     site('rewise.tuturuuu.com'),
     'rewise-cloudflare.yaml'
   ),
-  ai: manual('S4', S4, site('ai.tuturuuu.com'), 'ai-cloudflare.yaml'),
-  git: manual('S4', S4, site('git.tuturuuu.com'), 'git-cloudflare.yaml'),
   shortener: special(
     'satellite-workers-production.yaml manual dispatch',
     site('ttr.gg'),
     'shortener-cloudflare.yaml'
   ),
-  hive: manual('S6', S6),
+  hive: held(
+    'consolidated into Worlds (/worlds/labs); no coordination slot',
+    'Worlds owner'
+  ),
   playground: manual('S6', S6),
   external: manual('S6', S6),
   'abuse-guard': manual('S6', S6),

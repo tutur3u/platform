@@ -11,7 +11,7 @@ const noCommands = () => ({ status: 0 });
 const HOLD_FILES = [
   'tuturuuu.ci.ts',
   'scripts/ci/production-publication-policy.ts',
-  'scripts/ci/production-publication-policy.test.js',
+  'scripts/ci/production-publication-policy-harness.js',
 ];
 // Hermetic: the real start-bridge.config.ts loader has its own test.
 const plan = (root, options = {}) =>

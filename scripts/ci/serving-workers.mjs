@@ -29,7 +29,11 @@ import {
   admitServingRelease,
   servingReleaseFences,
 } from './serving-worker-release-admission.mjs';
-import { appConfig, SERVING_WORKERS } from './serving-workers-apps.mjs';
+import {
+  appConfig,
+  SERVING_WORKERS,
+  servingPublicationHold,
+} from './serving-workers-apps.mjs';
 import {
   satelliteWrites,
   uncertainPublication,
@@ -52,6 +56,7 @@ import { createRecovery } from './serving-workers-recovery.mjs';
 import { stampValue } from './serving-worker-stamp.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
+import { unreadableBaseline } from './serving-workers-baseline.mjs';
 import {
   assertStampedBuild,
   buildCommit,
@@ -67,6 +72,8 @@ export {
   htmlAssets,
   restore,
   SERVING_WORKERS,
+  servingPublicationHold,
+  unreadableBaseline,
   withRetry,
 };
 
@@ -332,7 +339,18 @@ export async function publish(
     const servingMessageMatches =
       SHA.test(live ?? '') &&
       Boolean(receipt.preimage.servingMessage?.split(/\s+/u).includes(live));
-    if (requireMatchingOrigin && !servingMessageMatches) {
+    const unreadable = unreadableBaseline(config, live, serving, {
+      mode,
+      supersede,
+      guarded: guardPublisherWrites,
+    });
+    if (unreadable)
+      record('unreadable-live-baseline-accepted', {
+        servingVersion: serving,
+        commit: unreadable.commit,
+        reason: unreadable.reason,
+      });
+    if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
       const baseline = config.handUploadedBaseline;
       const accepted =
         SHA.test(live ?? '') &&
@@ -352,7 +370,13 @@ export async function publish(
         reason: baseline.reason,
       });
     }
-    const decision = sourceDecision(live, sha, isAncestor, supersede);
+    // A pinned unreadable Worker is judged by its recorded source commit.
+    const decision = sourceDecision(
+      unreadable ? unreadable.commit : live,
+      sha,
+      isAncestor,
+      supersede
+    );
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {
       receipt.outcome = 'current';
@@ -375,7 +399,7 @@ export async function publish(
         );
     }
 
-    if (checkAdmission && (await cf.deployment(config.worker)).id !== before.id)
+    if ((await cf.deployment(config.worker)).id !== before.id)
       throw new Error('serving deployment changed before upload');
     await fence();
     const args = [
@@ -617,10 +641,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (mode === 'plan') {
     const only = args[1] && args[1] !== 'all' ? args[1] : undefined;
     admitServingRelease(process.env, only, args[0]);
-    const { productionPublicationHold } =
-      await import('./production-publication-policy.ts');
+    const policy = await import('./production-publication-policy.ts');
     const stale = (await plan(args[0], { only })).filter(
-      (app) => !productionPublicationHold(`${app}-cloudflare.yaml`)
+      (app) =>
+        !servingPublicationHold(app, policy, { ref: process.env.GITHUB_REF })
     );
     console.log(`stale: ${stale.join(', ') || 'none'}`);
     // One matrix leg per app: every leg waits for every build, so all of them
@@ -641,11 +665,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const [app, sha, outDir] = args;
     if (!existsSync(outDir ?? ''))
       throw new Error('publish needs the restored cf Build Output');
-    const { productionPublicationHold } =
-      await import('./production-publication-policy.ts');
+    const policy = await import('./production-publication-policy.ts');
     const result = await publish(app, sha, outDir, {
       ...servingReleaseFences(process.env, sha),
-      hold: productionPublicationHold(`${app}-cloudflare.yaml`),
+      hold: servingPublicationHold(app, policy, {
+        ref: process.env.GITHUB_REF,
+      }),
       // RUNNER_TEMP is per-job; elsewhere use a private directory, never a
       // predictable path in the shared temp dir.
       receiptPath: path.join(

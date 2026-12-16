@@ -60,11 +60,28 @@ function strictCheck(added, { worker = ROADMAP, env } = {}) {
   });
 }
 
-test('the allowance lists exactly the reviewed Roadmap Day Plan bindings', () => {
+test('the allowance lists exactly the reviewed bindings', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(STRICT_NEW_BINDINGS)), {
     'tuturuuu-roadmap': {
       ROADMAP_TASKS: { type: 'service', service: 'tuturuuu-tasks' },
       ROADMAP_DAY_PLAN_URL: { type: 'plain_text', text: DAY_PLAN_URL },
+    },
+    'tuturuuu-ai': {
+      ABUSE_GUARD: {
+        type: 'service',
+        service: 'tuturuuu-abuse-guard',
+        entrypoint: 'AbuseGuardEntrypoint',
+      },
+      ABUSE_GUARD_FAMILIES: { type: 'plain_text', text: 'proxy' },
+      TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-ai' },
+    },
+    'tuturuuu-git': {
+      ABUSE_GUARD: {
+        type: 'service',
+        service: 'tuturuuu-abuse-guard',
+        entrypoint: 'AbuseGuardEntrypoint',
+      },
+      ABUSE_GUARD_FAMILIES: { type: 'plain_text', text: 'proxy' },
     },
   });
   assert.ok(Object.isFrozen(STRICT_NEW_BINDINGS));

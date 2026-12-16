@@ -1,7 +1,7 @@
 ---
 title: "Serving Worker republication"
-description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools and lms, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
-updatedAt: '2026-11-26'
+description: "How production promotion republishes the Workers that already serve roadmap, learn, teach, nova, tools, lms, admin, ai, git and contacts, how one approval admits a round, how the fleet summary fails on stale apps, and how to stop, retry or roll one back."
+updatedAt: '2026-12-16'
 audience: developers
 ---
 
@@ -18,11 +18,63 @@ unshipped. `serving-workers-production.yaml` closes that gap.
 | nova | `tuturuuu-nova` | `tuturuuu.com/nova` | `nova-cutover-production-<sha>` |
 | tools | `tuturuuu-tools` | `tools.tuturuuu.com`, `tuturuuu.com/tools` | `tools-cutover-<sha>` |
 | lms | `tuturuuu-lms` | `tuturuuu.com/lms` | `lms-worker-<sha>` |
+| admin | `tuturuuu-infrastructure` | `tuturuuu.com/admin` | `infrastructure-cutover-production-<sha>` |
+| ai | `tuturuuu-ai` | `ai.tuturuuu.com` | `ai-cutover-production-<sha>` |
+| git | `tuturuuu-git` | `git.tuturuuu.com`, `tuturuuu.com/git` | `git-cutover-production-<sha>` |
+| contacts | `tuturuuu-contacts` | `tuturuuu.com/contacts` | `contacts-native-<sha>` |
 
 `scripts/ci/serving-workers-apps.mjs` holds this table. Each app also needs an
 `admitted` entry in `productionPublicationPolicy` (`tuturuuu.ci.ts`); a `held`
 entry or a `productionAppExclusions` line keeps `plan` from selecting that app
 and stops the publisher.
+
+New apps join this publisher rather than the per-app satellite publisher: it
+uses the one `cloudflare-release-production` token, so admission needs no new
+environment or Worker-scoped token. An app qualifies when its
+`<app>-cloudflare.yaml` is callable through `workflow_call` and seals its
+production artifact on a main dispatch, its artifact script supports `restore`
+and `verify`, the Worker already exists with one version at 100%, and the
+candidate answers `/api/build-info` publicly. The publisher never creates a
+Worker; a first version comes from a reviewed operator upload. Any binding the
+serving version lacks needs an entry in `scripts/ci/strict-binding-allowance.mjs`.
+
+Admin is built by `infrastructure-cloudflare.yaml` (`buildWorkflow`), so that
+workflow's switchboard entry also holds its publication. An app whose build
+seals its production artifact only on main (`mainOnlyBuild`, as admin and git
+do) is held on any other ref.
+
+## Release from main
+
+The release path is an exact main SHA. Dispatch the workflow on `main` with
+`release=true`, `source_sha` set to the main tip and one `app`:
+
+```bash
+gh workflow run serving-workers-production.yaml --ref main \
+  -f release=true -f source_sha=<main tip> -f app=<app>
+```
+
+Admission requires the app's release CI (Test, Type Check and Security Checks)
+to be green at that SHA and the coordinator in `enforce` mode. When admission
+refuses because CI has not finished, rerun the whole run once it is green so
+`GITHUB_SHA` stays the same; never rerun to a SHA older than the live build.
+
+## First replacement of an unreadable Worker
+
+The no-downgrade check reads the live build from `<origin>/api/build-info`. A
+Worker whose serving build answers that route only to signed-in users cannot
+be identified, so the publisher refuses it. To replace such a build once, read
+the Worker's deployment with `cf workers deployments list --worker <worker>` and
+pin its single 100% version in the app's `unreadableLiveBaseline`: `versionId`,
+the 40-hex source `commit` that version was built from (from its version
+message), and a one-line `reason`. A publish from an exact main dispatch whose
+serving version is exactly that version then judges the candidate against the
+pinned commit: it must descend from it, and the pinned commit itself counts as
+current. The publish records `unreadable-live-baseline-accepted` in its receipt,
+and the pinned version is the rollback. A split deployment, any other version, a
+readable build-info, a rehearsal, a `supersede` dispatch or the unguarded
+publish path keeps the ordinary decision, so the pin admits one replacement at
+most. A malformed pin stops every publish of that app. Remove the pin once the
+replacement serves a public build-info.
 
 ## Flow
 
@@ -136,7 +188,10 @@ the whole fleet):
 
 Single-app dispatches are partial rounds: their run name
 contains `(partial` and their summary job is `fleet-summary-partial`, so they
-never clear or set the gate. An auto app that serves the SHA counts as fresh
+never clear or set the gate. A partial summary is red only for its own app; a
+red verdict for any other app (an expired manual slice, a stale special app) is
+reported as `NOT-IN-SCOPE` with its full-round verdict in the reason, and the
+next full round reports it red. An auto app that serves the SHA counts as fresh
 even when this run's receipt for it failed, so a re-run summary after a
 single-app fix passes. The summary waits up to 10 minutes for the pipelines that
 publish `special` apps (for example `vercel-production.yaml` for tasks and Meet)
@@ -184,14 +239,19 @@ stop setting to `disabled` and record the run and receipt for the release owner.
 
 ## Stop, retry and roll back
 
+- **Hold one app.** Set its `productionPublicationPolicy` entry to `held`, or
+  switch off its build workflow in the `tuturuuu.ci.ts` switchboard (an app
+  built by a differently named workflow records it as its `buildWorkflow`).
+  This is the normal response to a regression in one app: hold it and fix
+  forward, while the other apps keep publishing.
 - **Stop.** Set the repository variable `SERVING_WORKERS_PUBLICATION` to
   `disabled`. New runs build and publish nothing. A job reads
   the variable when it starts, so cancel the workflow run to stop a publisher
   that is already running. Cancelling leaves the current step as it is, which
   can be a 0% stage or a just-assigned candidate; restore the receipt's
   `rollbackVersion` as described below.
-- **Retry one app.** Dispatch `serving-workers-production.yaml` on `production`
-  with that app. It rebuilds only if the app does not serve the SHA yet.
+- **Retry one app.** Dispatch `serving-workers-production.yaml` on `main`
+  with `release=true`, the main tip as `source_sha` and that app. It rebuilds only if the app does not serve the SHA yet.
 - **Catch up an off-branch live build.** When the live build is not an
   ancestor of the production SHA, the publisher refuses. An ACKed catch-up
   dispatches with `supersede` set to that exact live SHA; the receipt records
@@ -274,13 +334,13 @@ stop setting to `disabled` and record the run and receipt for the release owner.
 
 ## Activation
 
-Every enabled run publishes each admitted app whose live build differs from
-the pinned production SHA, so any regression in that SHA ships with it. Before
-setting `SERVING_WORKERS_PUBLICATION=enabled`, confirm the pinned production SHA
-has no known regression for an admitted app, for example by smoking each app's
-candidate from that SHA at 0%. While a pinned production SHA carries a known
-regression, keep the variable unset or move that app to `held` in
-`productionPublicationPolicy` until a fixed SHA is pinned.
+`SERVING_WORKERS_PUBLICATION` stays `enabled`: releases roll out continuously
+from main and a regression is fixed forward. Each publish still needs a
+deliberate dispatch, green release CI, a coordinator lease, the
+`cloudflare-release-production` approval, a 0% smoke and a one-step version
+rollback. A known regression in one app moves that app to `held` in
+`productionPublicationPolicy` until a fixed SHA is on main; the global
+variable is reserved for stopping every serving publish at once.
 
 ## Credentials
 

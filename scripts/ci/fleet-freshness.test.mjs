@@ -148,6 +148,34 @@ test('a whole-fleet summary is red when a serving app is left stale', async () =
   assert.equal(rows.find((row) => row.app === 'lettin').verdict, 'HELD');
 });
 
+test('a single-app summary is red only for its own app', async () => {
+  const options = {
+    ...base,
+    today: '2099-01-01',
+    readIdentity: async (url) => (url.includes('learn') ? OLD : SHA),
+  };
+  const full = await summarize(SHA, {}, options);
+  assert.ok(full.some((row) => row.verdict === 'EXPIRED'));
+  const partial = await summarize(SHA, {}, { ...options, scope: 'tools' });
+  assert.deepEqual(partial.filter(isRed), []);
+  const learn = partial.find((row) => row.app === 'learn');
+  assert.equal(learn.verdict, 'NOT-IN-SCOPE');
+  const expired = partial.find((row) =>
+    row.reason.startsWith('EXPIRED in the full round')
+  );
+  assert.ok(expired);
+  await assert.rejects(
+    summarize(SHA, {}, { ...options, scope: 'typo' }),
+    /Unknown fleet scope: typo/
+  );
+  const own = await summarize(SHA, {}, { ...options, scope: 'learn' });
+  assert.equal(own.find((row) => row.app === 'learn').verdict, 'STALE');
+  assert.deepEqual(
+    own.filter(isRed).map((row) => row.app),
+    ['learn']
+  );
+});
+
 test('receipts are read from nested artifact folders', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'fleet-receipts-'));
   mkdirSync(path.join(dir, 'serving-learn-publication-x'));

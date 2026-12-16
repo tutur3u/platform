@@ -74,10 +74,92 @@ export const SERVING_WORKERS = {
     origins: ['https://tuturuuu.com/lms'],
     probes: ['', '/login'],
   },
+  // apps/admin builds the tuturuuu-infrastructure Worker, served at
+  // tuturuuu.com/admin.
+  admin: {
+    worker: 'tuturuuu-infrastructure',
+    artifact: (sha) => `infrastructure-cutover-production-${sha}`,
+    archive: 'infrastructure-production-artifact.tar.gz',
+    restore: nativeRestore('infrastructure'),
+    origins: ['https://tuturuuu.com/admin'],
+    probes: ['', '/login'],
+    // The serving build answers /api/build-info only to signed-in users.
+    // The switchboard entry that builds this app; it holds publication too.
+    buildWorkflow: 'infrastructure-cloudflare.yaml',
+    mainOnlyBuild: true,
+    unreadableLiveBaseline: {
+      versionId: 'ca9781f2-f872-40e6-8706-9fa2330fd340',
+      commit: '7254b8d502c2bdb026623537a12508eb5595a23a',
+      reason:
+        'tuturuuu-infrastructure deployment 92019a43-10b7-43f7-8bb5-3015ae824558 (7254b8d502) serves build-info only to signed-in users',
+    },
+  },
+  // Probed on its subdomain: the tuturuuu.com/ai mount answers its signed-out
+  // root with a different login redirect than the serving build.
+  ai: {
+    worker: 'tuturuuu-ai',
+    artifact: (sha) => `ai-cutover-production-${sha}`,
+    archive: 'ai-native.tar.gz',
+    restore: nativeRestore('ai', {
+      profile: false,
+      env: { VITE_AI_NATIVE_PROFILE: 'production' },
+    }),
+    origins: ['https://ai.tuturuuu.com'],
+    probes: [''],
+  },
+  git: {
+    worker: 'tuturuuu-git',
+    artifact: (sha) => `git-cutover-production-${sha}`,
+    archive: 'git-production-artifact.tar.gz',
+    restore: nativeRestore('git', {
+      profile: false,
+      env: { VITE_GIT_NATIVE_PROFILE: 'production' },
+    }),
+    origins: ['https://git.tuturuuu.com', 'https://tuturuuu.com/git'],
+    mainOnlyBuild: true,
+    probes: [''],
+  },
+  contacts: {
+    worker: 'tuturuuu-contacts',
+    artifact: (sha) => `contacts-native-${sha}`,
+    archive: 'native.tar.gz',
+    restore: nativeRestore('contacts', { profile: false }),
+    origins: ['https://tuturuuu.com/contacts'],
+    probes: [''],
+    // The serving build answers /api/build-info only to signed-in users.
+    unreadableLiveBaseline: {
+      versionId: '19235a06-3200-4fda-8cb7-8b34ed56a5fd',
+      commit: 'f89fb21003f381a99d43d9a6a0d66382961d6ff7',
+      reason:
+        'tuturuuu-contacts deployment cc4c30e8-c3e1-4062-9cb9-ee4bb4aa1488 serves build-info only to signed-in users',
+    },
+  },
 };
 
 export function appConfig(app) {
   if (!Object.hasOwn(SERVING_WORKERS, app))
     throw new Error(`Not a serving worker: ${app}`);
   return SERVING_WORKERS[app];
+}
+
+/**
+ * The policy hold for one serving app: its own production workflow name, plus
+ * the switchboard entry of the workflow that builds it when that differs
+ * (its `buildWorkflow`). An app whose build seals
+ * its production artifact only on main is held on any other ref.
+ */
+export function servingPublicationHold(
+  app,
+  { productionPublicationHold, switchboardHold },
+  { ref, config = SERVING_WORKERS[app] } = {}
+) {
+  return (
+    productionPublicationHold(`${app}-cloudflare.yaml`) ??
+    (config?.buildWorkflow
+      ? switchboardHold(config.buildWorkflow)
+      : undefined) ??
+    (config?.mainOnlyBuild && ref !== 'refs/heads/main'
+      ? `held: ${app} seals its production artifact only on main`
+      : undefined)
+  );
 }

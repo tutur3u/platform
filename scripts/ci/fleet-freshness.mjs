@@ -261,6 +261,8 @@ export async function summarize(
   }
 ) {
   const rehearsing = mode === 'rehearse';
+  if (scope !== 'all' && !Object.hasOwn(PRODUCTION_FLEET, scope))
+    throw new Error(`Unknown fleet scope: ${scope}`);
   if (rehearsing && PRODUCTION_FLEET[scope]?.class !== 'auto')
     throw new Error('A rehearsal summary requires one serving Worker');
   const entries = rehearsing
@@ -274,18 +276,27 @@ export async function summarize(
     const live = probe
       ? await readIdentity(entry.identity, entry.class === 'manual' ? 1 : 3)
       : null;
+    const row = verdict(app, entry, {
+      sha,
+      live,
+      receipt: receipts[app],
+      buildFailure: buildFailures.get(app),
+      mode,
+      scope,
+      today,
+      equivalent,
+      running,
+    });
+    // A single-app run answers for its own app; the full round reports the
+    // rest of the fleet, so other apps' red verdicts are shown but not red.
     rows.push(
-      verdict(app, entry, {
-        sha,
-        live,
-        receipt: receipts[app],
-        buildFailure: buildFailures.get(app),
-        mode,
-        scope,
-        today,
-        equivalent,
-        running,
-      })
+      scope === 'all' || app === scope || !isRed(row)
+        ? row
+        : {
+            ...row,
+            verdict: 'NOT-IN-SCOPE',
+            reason: `${row.verdict} in the full round: ${row.reason}`,
+          }
     );
   }
   return rows;
