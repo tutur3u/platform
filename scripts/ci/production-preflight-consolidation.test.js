@@ -11,7 +11,15 @@ const gate = readWorkflow('ci-check.yml');
 const step = gate.jobs.check.steps.find(
   (item) => item.id === 'pr_release_relevance'
 );
-const apps = ['meet', 'lettin', 'parley'];
+// Only Meet uses the combined validate + deploy Cloudflare workflow with
+// ci-check.yml's PR release-relevance gate; Lettin and Parley use
+// qualification-only native Start workflows gated by path filters,
+// affected-gate, ready-for-ci, and check-ci.
+const apps = ['meet'];
+const nativeQualificationApps = [
+  { app: 'lettin', artifactJobs: ['native', 'production-artifact'] },
+  { app: 'parley', artifactJobs: ['native', 'mounted-artifact'] },
+];
 
 test('Cloudflare release relevance shares the existing config job and gates validation', () => {
   assert.deepEqual(gate.on.workflow_call.inputs.check_pr_release_only, {
@@ -138,6 +146,52 @@ test('Cloudflare release relevance shares the existing config job and gates vali
     assert.equal(cancels('workflow_dispatch', 'refs/heads/production'), false);
     assert.equal(cancels('pull_request', 'refs/pull/1/merge', 2), false);
     assert.equal(cancels('pull_request', 'refs/pull/1/merge'), true);
+  }
+  for (const { app, artifactJobs } of nativeQualificationApps) {
+    const file = `${app}-cloudflare.yaml`;
+    const workflow = readWorkflow(file, { raw: true });
+    assert.equal(workflow.jobs['release-relevance'], undefined);
+    assert.equal(workflow.jobs.validate, undefined);
+    assert.equal(workflow.jobs.deploy, undefined);
+    assert.ok(
+      Array.isArray(workflow.on.pull_request?.paths) &&
+        workflow.on.pull_request.paths.length > 0,
+      `${file} must keep pull_request path filters`
+    );
+    assert.ok(
+      workflow.jobs['affected-gate'],
+      `${file} must keep affected-gate`
+    );
+    assert.match(
+      workflow.jobs['affected-gate'].if,
+      /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-for-ci'\)/
+    );
+    assert.equal(
+      workflow.jobs['check-ci'].uses,
+      './.github/workflows/ci-check.yml'
+    );
+    assert.equal(workflow.jobs['check-ci'].with.workflow_name, file);
+    assert.match(
+      workflow.jobs['check-ci'].if,
+      /needs\.affected-gate\.outputs\.run == 'true'/
+    );
+    assert.match(
+      workflow.jobs['check-ci'].if,
+      /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-for-ci'\)/
+    );
+    for (const jobName of artifactJobs) {
+      const job = workflow.jobs[jobName];
+      assert.ok(job, `${file} missing ${jobName} job`);
+      assert.equal(job.uses, './.github/workflows/native-start-app.yaml');
+      assert.deepEqual(job.needs, ['check-ci', 'affected-gate']);
+      assert.match(job.if, /needs\.check-ci\.result == 'success'/);
+      assert.match(job.if, /needs\.check-ci\.outputs\.should_run == 'true'/);
+      assert.match(job.if, /needs\.affected-gate\.outputs\.run == 'true'/);
+      assert.match(
+        job.if,
+        /contains\(github\.event\.pull_request\.labels\.\*\.name, 'ready-for-ci'\)/
+      );
+    }
   }
 });
 
