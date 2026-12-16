@@ -360,8 +360,15 @@ export function verifyVersion({
     problems.push('uploaded migration tag differs from the serving version');
   if (strict) {
     const overrides = new Set(receipt.varOverrides);
+    // Durable Object namespaces have their own continuity check above; every
+    // other namespace (rate limits, KV) must stay the serving version's, or
+    // the candidate would silently switch to separate state.
     const shape = ({ namespace_id, environment, ...rest }) =>
-      JSON.stringify(rest);
+      JSON.stringify(
+        rest.type === 'durable_object_namespace'
+          ? rest
+          : { ...rest, namespace_id }
+      );
     for (const [name, before] of liveByName) {
       if (overrides.has(name)) continue;
       const after = byName.get(name);

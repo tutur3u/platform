@@ -134,6 +134,72 @@ test('strict mode only allows the declared variable overrides', () => {
   );
 });
 
+test('strict mode keeps rate-limit and KV namespaces on the serving version', () => {
+  const config = {
+    env: {
+      ...workerConfig.env,
+      LIMITER: {
+        type: 'rate-limit',
+        namespace: '7410004',
+        simple: { limit: 30, period: 60 },
+      },
+      CACHE: { type: 'kv', id: 'kv-1' },
+    },
+  };
+  const limiter = (namespace_id) => ({
+    name: 'LIMITER',
+    type: 'ratelimit',
+    namespace_id,
+    simple: { limit: 30, period: 60 },
+  });
+  const cache = (namespace_id) => ({
+    name: 'CACHE',
+    type: 'kv_namespace',
+    namespace_id,
+  });
+  const before = live();
+  before.bindings.push(limiter('7410004'), cache('kv-1'));
+  const same = uploaded();
+  same.bindings.push(limiter('7410004'), cache('kv-1'));
+  assert.deepEqual(
+    verifyVersion({
+      workerConfig: config,
+      receipt,
+      uploaded: same,
+      live: before,
+      strict: true,
+    }),
+    []
+  );
+
+  // The emitted output and the upload agree; only the serving version differs.
+  const moved = live();
+  moved.bindings.push(limiter('9999999'), cache('kv-0'));
+  assert.deepEqual(
+    verifyVersion({
+      workerConfig: config,
+      receipt,
+      uploaded: same,
+      live: moved,
+      strict: true,
+    }),
+    [
+      'LIMITER: differs from the serving version',
+      'CACHE: differs from the serving version',
+    ]
+  );
+  assert.deepEqual(
+    verifyVersion({
+      workerConfig: config,
+      receipt,
+      uploaded: same,
+      live: moved,
+      strict: false,
+    }),
+    []
+  );
+});
+
 test('rejects missing namespaces and changed Worker settings', () => {
   const missing = uploaded();
   delete missing.bindings[2].namespace_id;
