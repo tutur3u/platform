@@ -63,14 +63,15 @@ function readMeetProductionAssetsBlock() {
     .filter(Boolean);
 }
 
-test('Meet production void.config.ts excludes only /assets/* from run_worker_first', () => {
+test('Meet production void.config.ts excludes only hashed assets at both hosts from run_worker_first', () => {
   const rules = readMeetProductionAssetsBlock();
-  assert.deepEqual(rules, ['/*', '!/assets/*']);
+  assert.deepEqual(rules, ['/*', '!/assets/*', '!/meet/assets/*']);
 
-  // Hashed Vite bundles under /assets/* bypass the regional-SIN Worker and
-  // serve directly from Cloudflare edge static assets.
+  // Hashed Vite bundles under /assets/* and their tuturuuu.com/meet mirror
+  // bypass the regional-SIN Worker and serve directly from static assets.
   for (const assetPath of [
     '/assets/card-DYQdeFh9.js',
+    '/meet/assets/card-DYQdeFh9.js',
     '/assets/index-AbC123.css',
     '/assets/nested/chunk-999.js',
   ]) {
@@ -98,7 +99,10 @@ test('Meet production void.config.ts excludes only /assets/* from run_worker_fir
     '/r/abc-defg-hij',
     '/personal/meetings',
     '/meet/personal/meetings',
-    '/meet/assets/card-DYQdeFh9.js',
+    '/meet/api/build-info',
+    '/meet/r/abc-defg-hij',
+    '/meet/assets',
+    '/meet/assets-bypass',
     '/robots.txt',
     '/assets',
     '/assets-bypass',
@@ -117,11 +121,12 @@ test('Meet static _headers pins immutable caching and nosniff on edge-served /as
     'utf8'
   );
   assert.match(headers, /^\/assets\/\*/m);
+  assert.match(headers, /^\/meet\/assets\/\*/m);
   assert.match(headers, /Cache-Control:\s*public,max-age=31536000,immutable/);
   assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
 });
 
-test('Meet emitted policy rejects run_worker_first bypasses outside ["/*", "!/assets/*"]', () => {
+test('Meet emitted policy rejects run_worker_first bypasses beyond hashed assets', () => {
   const identity = { name: 'tuturuuu-meet' };
   const secretNames = ['MEET_REALTIME_TOKEN_SECRET'];
   const base = () => ({
@@ -131,7 +136,7 @@ test('Meet emitted policy rejects run_worker_first bypasses outside ["/*", "!/as
     assets: {
       binding: 'ASSETS',
       directory: '../client',
-      run_worker_first: ['/*', '!/assets/*'],
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames] },
@@ -152,6 +157,9 @@ test('Meet emitted policy rejects run_worker_first bypasses outside ["/*", "!/as
     ['/*', '!/api/*'],
     ['/*', '!/login/*'],
     ['/*', '!/*'],
+    ['/*', '!/assets/*'],
+    ['/*', '!/assets/*', '!/meet/*'],
+    ['/*', '!/assets/*', '!/meet/assets/*', '!/meet/api/*'],
   ]) {
     const config = base();
     config.assets.run_worker_first = invalid;
@@ -165,7 +173,7 @@ test('Meet emitted policy rejects run_worker_first bypasses outside ["/*", "!/as
   }
 });
 
-test('emitVoidCfOutput preserves ["/*", "!/assets/*"] in validated Cloudflare Build Output', async (t) => {
+test('emitVoidCfOutput preserves the hashed-asset bypass in validated Cloudflare Build Output', async (t) => {
   const root = realpathSync(
     mkdtempSync(join(tmpdir(), 'meet-assets-cf-output-'))
   );
@@ -193,7 +201,7 @@ test('emitVoidCfOutput preserves ["/*", "!/assets/*"] in validated Cloudflare Bu
       assets: {
         directory: '../client',
         binding: 'ASSETS',
-        run_worker_first: ['/*', '!/assets/*'],
+        run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
         not_found_handling: 'none',
       },
     })
@@ -204,7 +212,7 @@ test('emitVoidCfOutput preserves ["/*", "!/assets/*"] in validated Cloudflare Bu
     sourceSha: 'a'.repeat(40),
   });
   assert.deepEqual(result.workerConfig.assets, {
-    runWorkerFirst: ['/*', '!/assets/*'],
+    runWorkerFirst: ['/*', '!/assets/*', '!/meet/assets/*'],
     notFoundHandling: 'none',
   });
   assert.ok(
@@ -214,7 +222,7 @@ test('emitVoidCfOutput preserves ["/*", "!/assets/*"] in validated Cloudflare Bu
   );
 });
 
-test('native runtime inspector accepts ["/*", "!/assets/*"] and rejects wider worker bypasses', async (t) => {
+test('native runtime inspector accepts the hashed-asset bypass and rejects wider worker bypasses', async (t) => {
   const { inspectArtifact, sealArtifact } = await import(NATIVE_RUNTIME_MODULE);
   const sha = '5409c0a3704a29547c5a3cebf95df6b015b657f4';
   async function check(runWorkerFirst) {
@@ -258,9 +266,14 @@ test('native runtime inspector accepts ["/*", "!/assets/*"] and rejects wider wo
   }
 
   await assert.doesNotReject(() => check(true));
-  await assert.doesNotReject(() => check(['/*', '!/assets/*']));
+  await assert.doesNotReject(() =>
+    check(['/*', '!/assets/*', '!/meet/assets/*'])
+  );
   for (const invalid of [
     false,
+    ['/*', '!/assets/*'],
+    ['/*', '!/assets/*', '!/meet/*'],
+    ['/*', '!/assets/*', '!/meet/assets/*', '!/meet/api/*'],
     ['!/assets/*'],
     ['/*', '!/api/*'],
     ['/*', '!/login/*'],

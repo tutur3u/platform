@@ -227,10 +227,11 @@ export async function inspectArtifact(options) {
     assert.ok(
       runWorkerFirst === true ||
         (Array.isArray(runWorkerFirst) &&
-          runWorkerFirst.length === 2 &&
+          runWorkerFirst.length === 3 &&
           runWorkerFirst[0] === '/*' &&
-          runWorkerFirst[1] === '!/assets/*'),
-      'run_worker_first must be true or ["/*", "!/assets/*"]'
+          runWorkerFirst[1] === '!/assets/*' &&
+          runWorkerFirst[2] === '!/meet/assets/*'),
+      'run_worker_first must be true or ["/*", "!/assets/*", "!/meet/assets/*"]'
     );
     assert.ok(
       [

@@ -121,6 +121,16 @@ export const NORMALIZATION_PROFILE = {
   materializer:
     '123762196d5964dbf008f26457b29388e6e9858902364676f860231c6ef7b4b3',
 };
+/**
+ * Worker-first routes: everything except hashed client assets, at the
+ * subdomain root and the tuturuuu.com/meet mount, runs the Worker first.
+ */
+export const MEET_RUN_WORKER_FIRST = Object.freeze([
+  '/*',
+  '!/assets/*',
+  '!/meet/assets/*',
+]);
+
 export const EMITTED_DEFAULTS = {
   jsx_factory: 'React.createElement',
   jsx_fragment: 'React.Fragment',
@@ -202,7 +212,7 @@ export function checkPolicy(config, identity, secretNames, input = false) {
     'assets'
   );
   equal(config.assets.binding, 'ASSETS', 'assets');
-  equal(config.assets.run_worker_first, ['/*', '!/assets/*'], 'assets');
+  equal(config.assets.run_worker_first, [...MEET_RUN_WORKER_FIRST], 'assets');
   equal(config.assets.not_found_handling, 'none', 'assets');
   if (
     typeof config.main !== 'string' ||

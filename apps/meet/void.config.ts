@@ -26,10 +26,10 @@ const production = defineConfig({
     assets: {
       directory: './dist/client',
       binding: 'ASSETS',
-      // Serve Vite's hashed /assets/* directly from Cloudflare's edge PoP so
-      // static bundles skip the regional remote-SIN Worker; every app, API,
-      // auth, session, and fallback path still runs the Worker first.
-      run_worker_first: ['/*', '!/assets/*'],
+      // Hashed client assets at both hosts skip the Worker and its placement
+      // hop. Static Assets answers a missing one with a plain 404; every
+      // document, API, auth and session path still runs the Worker first.
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     services: [

@@ -4497,6 +4497,19 @@ and Cloudflare SFU. This is a Cloudflare placement hint, not an AWS deployment o
 a strict geographic guarantee; verify the provider path after each release.
 See [Cloudflare placement](https://developers.cloudflare.com/workers/configuration/placement/)
 and [Gemini supported regions](https://ai.google.dev/gemini-api/docs/available-regions).
+Placement applies to every Worker invocation, so hashed client assets are
+served before the Worker runs: `assets.run_worker_first` is
+`['/*', '!/assets/*', '!/meet/assets/*']`, and the client build mirrors
+`dist/client/assets` to `dist/client/meet/assets` for the `tuturuuu.com/meet`
+gateway mount, which forwards the mounted path unchanged. Both prefixes hold
+only public, content-hashed files served `immutable` and `nosniff` from
+`public/_headers`. Static Assets answers a missing hashed asset with a plain
+`404` without invoking the Worker, so the build fails when there is nothing to
+mirror and `scripts/ci/verify-meet-start-output.js` requires the mirror to match
+byte for byte. Documents, APIs, auth, session and `/.well-known` paths keep
+running the Worker first. `scripts/ci/meet-emitted-defaults.mjs`,
+`scripts/ci/native-wrangler-runtime.mjs` and
+`scripts/ci/meet-assets-routing.test.mjs` pin this list.
 Missing keys are classified as `missing_configuration` and return a safe 500;
 provider failures return a safe 502 with fixed-category diagnostics.
 

@@ -52,7 +52,7 @@ export async function meetFixture(t, { server = 'ssr' } = {}) {
     assets: {
       binding: 'ASSETS',
       directory: '../client',
-      run_worker_first: ['/*', '!/assets/*'],
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames] },
@@ -71,6 +71,13 @@ export async function meetFixture(t, { server = 'ssr' } = {}) {
     join(app, 'dist/client/asset.js'),
     'export default "fixture"'
   );
+  for (const prefix of ['assets', 'meet/assets']) {
+    await mkdir(join(app, 'dist/client', prefix), { recursive: true });
+    await writeFile(
+      join(app, 'dist/client', prefix, 'index-abc.js'),
+      'export{}'
+    );
+  }
   await mkdir(join(app, 'dist/empty-directory'));
   const pointerPath = join(app, '.wrangler/deploy/config.json');
   await writeFile(

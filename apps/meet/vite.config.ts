@@ -6,6 +6,7 @@ import { startBridgePreset } from '@tuturuuu/start-bridge/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite-plus';
 import { voidPlugin } from 'void';
+import { mirrorMountedAssets } from './src/runtime/mounted-assets';
 import { MEET_FUNCTION_BASE } from './src/runtime/native-function-config';
 
 const meetRequire = createRequire(import.meta.url);
@@ -45,6 +46,7 @@ export default defineConfig(({ command }) => ({
     }),
     react(),
     tailwindcss(),
+    mirrorMountedAssets(),
   ],
   resolve: {
     tsconfigPaths: true,

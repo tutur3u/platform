@@ -179,7 +179,47 @@ function readArtifact(appDirectory) {
   const assets = localPath(dist, dirname(configPath), config.assets.directory);
   assert.ok(lstatSync(assets).isDirectory(), 'emitted assets must exist');
   assert.ok(readdirSync(assets).length > 0, 'emitted assets must not be empty');
+  checkMountedAssetMirror(assets);
   return { app, config, configPath, main, assets, redirectPath };
+}
+
+/**
+ * Static Assets answers `/meet/assets/*` without the Worker, so every hashed
+ * asset must also exist, byte for byte, under the mounted prefix.
+ */
+function checkMountedAssetMirror(assets) {
+  const list = (directory) => {
+    const files = [];
+    const visit = (path) => {
+      for (const name of readdirSync(path).sort()) {
+        const child = resolve(path, name);
+        if (lstatSync(child).isDirectory()) visit(child);
+        else files.push(relative(directory, child).split(sep).join('/'));
+      }
+    };
+    visit(directory);
+    return files;
+  };
+  const hashed = resolve(assets, 'assets');
+  const mounted = resolve(assets, 'meet/assets');
+  assert.ok(
+    lstatSync(hashed, { throwIfNoEntry: false })?.isDirectory(),
+    'emitted hashed assets must exist'
+  );
+  assert.ok(
+    lstatSync(mounted, { throwIfNoEntry: false })?.isDirectory(),
+    'emitted mounted assets must exist'
+  );
+  const files = list(hashed);
+  assert.ok(files.length > 0, 'emitted hashed assets must not be empty');
+  equal(list(mounted), files, 'mounted assets must mirror hashed assets');
+  for (const name of files)
+    assert.ok(
+      readRegularFileSync(resolve(hashed, name)).equals(
+        readRegularFileSync(resolve(mounted, name))
+      ),
+      `mounted asset differs: ${name}`
+    );
 }
 
 function fileHashes(app) {
@@ -370,6 +410,7 @@ if (require.main === module) {
 
 module.exports = {
   artifactManifest,
+  checkMountedAssetMirror,
   configOutput,
   identity,
   secretNames,

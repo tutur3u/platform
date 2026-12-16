@@ -17,8 +17,9 @@ bindings, resource IDs, placement, and DO migration history. The separate
 `src/runtime/handler.ts` serves explicit public assets, executes the original
 document/API proxy through an isolated request bridge, dispatches local API
 handlers, and forwards remaining `/api/` traffic to the existing web API.
-Static assets use `run_worker_first: true` and `not_found_handling: none` so a
-file cannot bypass page authorization or SSR. Start receives the browser URL;
+Static assets use `not_found_handling: none` and run the Worker first for every
+path except hashed client assets (`/assets/*` and its `/meet/assets/*` mirror),
+so no other file can bypass page authorization or SSR. Start receives the browser URL;
 locale rewrites and refreshed headers remain in the per-request context.
 
 English URLs remain unprefixed and Vietnamese URLs use `/vi`. Loaders resolve

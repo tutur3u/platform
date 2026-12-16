@@ -16,7 +16,7 @@ function emitted() {
     assets: {
       binding: 'ASSETS',
       directory: '../client',
-      run_worker_first: true,
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames] },

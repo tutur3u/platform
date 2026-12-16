@@ -14,7 +14,7 @@ const {
 } = require('node:fs');
 const { atomicWriteFileSync, readOptionalFileSync } = require('../safe-fs');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 const test = require('node:test');
 const {
   artifactManifest,
@@ -50,7 +50,7 @@ function emitted() {
     assets: {
       binding: 'ASSETS',
       directory: '../client',
-      run_worker_first: ['/*', '!/assets/*'],
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames] },
@@ -77,7 +77,7 @@ function authored() {
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',
-      run_worker_first: ['/*', '!/assets/*'],
+      run_worker_first: ['/*', '!/assets/*', '!/meet/assets/*'],
       not_found_handling: 'none',
     },
     secrets: { required: [...secretNames].reverse() },
@@ -99,10 +99,10 @@ function fixture(t) {
     join(app, 'dist/ssr/index.js'),
     'export default {}; export class MeetLiveDurableObject {} export class MeetingAIProvider {}'
   );
-  writeFileSync(
-    join(app, 'dist/client/asset.js'),
-    'export const ready = true;'
-  );
+  for (const path of ['asset.js', 'assets/a.js', 'meet/assets/a.js']) {
+    mkdirSync(join(app, 'dist/client', dirname(path)), { recursive: true });
+    writeFileSync(join(app, 'dist/client', path), 'export const ready = true;');
+  }
   const config = emitted();
   let pointer = '.wrangler/deploy/config.json';
   // Synthetic trusted CI archive, explicitly constructed here, never via a production bypass.
