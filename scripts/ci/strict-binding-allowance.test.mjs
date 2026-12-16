@@ -75,6 +75,10 @@ test('the allowance lists exactly the reviewed bindings', () => {
       ABUSE_GUARD_FAMILIES: { type: 'plain_text', text: 'proxy' },
       TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-ai' },
     },
+    'tuturuuu-rewise': {
+      AI_BYOK_ENABLED: { type: 'plain_text', text: 'false' },
+      TUTURUUU_SERVICE_NAME: { type: 'plain_text', text: 'tuturuuu-rewise' },
+    },
     'tuturuuu-git': {
       ABUSE_GUARD: {
         type: 'service',
@@ -221,4 +225,31 @@ test('the allowance never excuses a binding that differs from serving', () => {
     }),
     ['ROADMAP_TASKS: differs from the serving version']
   );
+});
+
+test('Rewise admits only its service name and BYOK off', () => {
+  const REWISE = 'tuturuuu-rewise';
+  const text = (name, value) => ({ name, type: 'plain_text', text: value });
+  assert.equal(
+    allowedNewBinding(REWISE, text('AI_BYOK_ENABLED', 'false')),
+    true
+  );
+  assert.equal(
+    allowedNewBinding(REWISE, text('TUTURUUU_SERVICE_NAME', REWISE)),
+    true
+  );
+  for (const binding of [
+    text('AI_BYOK_ENABLED', 'true'),
+    text('AI_BYOK_ENABLED', ''),
+    text('TUTURUUU_SERVICE_NAME', 'tuturuuu-rewise-vite-staging'),
+    text('TUTURUUU_SERVICE_NAME', 'tuturuuu-ai'),
+    text('ABUSE_GUARD_FAMILIES', 'proxy'),
+    { name: 'AI_BYOK_ENABLED', type: 'secret_text' },
+  ])
+    assert.equal(allowedNewBinding(REWISE, binding), false, binding.text);
+  for (const worker of ['tuturuuu-ai', 'tuturuuu-web', 'rewise'])
+    assert.equal(
+      allowedNewBinding(worker, text('AI_BYOK_ENABLED', 'false')),
+      false
+    );
 });

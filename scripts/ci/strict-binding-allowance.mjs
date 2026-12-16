@@ -32,6 +32,20 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'tuturuuu-ai',
     }),
   }),
+  // The service identity and the BYOK switch added after the serving build
+  // (apps/rewise/void.config.ts, scripts/ci/rewise-native-artifact.py). The
+  // production build sets no AI_BYOK_ENABLED, so it publishes "false"; turning
+  // BYOK on for Rewise is a reviewed change to this entry.
+  'tuturuuu-rewise': Object.freeze({
+    AI_BYOK_ENABLED: Object.freeze({
+      type: 'plain_text',
+      text: 'false',
+    }),
+    TUTURUUU_SERVICE_NAME: Object.freeze({
+      type: 'plain_text',
+      text: 'tuturuuu-rewise',
+    }),
+  }),
   // The abuse guard added after the serving build
   // (apps/git/cloudflare/deployment-profile.mjs).
   'tuturuuu-git': Object.freeze({
