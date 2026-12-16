@@ -80,12 +80,14 @@ export function timelineCommits(feed: DeploymentFeed): TimelineCommit[] {
       const seen = lanes.get(status.app);
       lanes.set(status.app, seen ? worst(seen, status) : status);
     }
-    const statuses = [...lanes.values()]
-      .filter((status) => status.state !== 'skipped' || lanes.size === 1)
-      .sort(
-        (a, b) =>
-          SEVERITY[b.state] - SEVERITY[a.state] || a.app.localeCompare(b.app)
-      );
+    const all = [...lanes.values()];
+    const active = all.filter((status) => status.state !== 'skipped');
+    // Skipped apps are noise beside real outcomes, but a commit every app
+    // skipped still says so.
+    const statuses = (active.length > 0 ? active : all).sort(
+      (a, b) =>
+        SEVERITY[b.state] - SEVERITY[a.state] || a.app.localeCompare(b.app)
+    );
     const described = rows.find((row) => row.commitMessage) ?? rows[0];
     const allLive = statuses.every((status) => status.liveAt !== null);
     const spans = statuses.flatMap((status) =>
@@ -156,6 +158,31 @@ const deploy = (row: DeploymentRow): TimelineLaneDeploy => ({
   status: appStatus(row),
 });
 
+interface FamilyState {
+  live: DeploymentRow | null;
+  inFlight: DeploymentRow | null;
+  waiting: DeploymentRow | null;
+  failed: DeploymentRow | null;
+}
+
+/** One Worker's rows, newest first: what serves and what came after it. */
+function familyState(rows: readonly DeploymentRow[]): FamilyState {
+  const live =
+    rows.find((row) => row.current && row.status === 'ready') ??
+    rows.find((row) => row.status === 'ready') ??
+    null;
+  const newer = live
+    ? rows.filter((row) => row.createdAt > live.createdAt)
+    : rows;
+  return {
+    live,
+    inFlight:
+      newer.find((row) => IN_FLIGHT_STATES.has(appStatus(row).state)) ?? null,
+    waiting: newer.find((row) => appStatus(row).state === 'waiting') ?? null,
+    failed: newer.find((row) => row.status === 'error') ?? null,
+  };
+}
+
 /** What each production lane serves, builds, waits on and failed, now. */
 export function timelineLanes(
   feed: DeploymentFeed,
@@ -170,18 +197,23 @@ export function timelineLanes(
   const lanes: TimelineLane[] = [];
   for (const [app, rows] of byLane) {
     rows.sort((a, b) => b.createdAt - a.createdAt);
-    const live =
-      rows.find((row) => row.current && row.status === 'ready') ??
-      rows.find((row) => row.status === 'ready') ??
-      null;
-    const newer = live
-      ? rows.filter((row) => row.createdAt > live.createdAt)
-      : rows;
-    const pending = newer.filter((row) =>
-      IN_FLIGHT_STATES.has(appStatus(row).state)
-    );
-    const waiting = newer.find((row) => appStatus(row).state === 'waiting');
-    const failed = newer.find((row) => row.status === 'error');
+    // Each Web family deploys on its own Worker, so one family's newer live
+    // deploy never hides another family's build, wait or failure.
+    const byFamily = new Map<string, DeploymentRow[]>();
+    for (const row of rows) {
+      const family = laneOf(row.app).family ?? '';
+      byFamily.set(family, [...(byFamily.get(family) ?? []), row]);
+    }
+    const families = [...byFamily.values()].map(familyState);
+    const newest = (pick: (state: FamilyState) => DeploymentRow | null) =>
+      families
+        .map(pick)
+        .filter((row): row is DeploymentRow => row !== null)
+        .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+    const live = newest((state) => state.live);
+    const inFlight = newest((state) => state.inFlight);
+    const waiting = newest((state) => state.waiting);
+    const failed = newest((state) => state.failed);
     const spans = (window: number) =>
       rows.flatMap((row) =>
         row.confirmedLiveAt !== null &&
@@ -201,7 +233,7 @@ export function timelineLanes(
         ),
       ].sort(),
       live: live ? deploy(live) : null,
-      inFlight: pending[0] ? deploy(pending[0]) : null,
+      inFlight: inFlight ? deploy(inFlight) : null,
       waiting: waiting ? deploy(waiting) : null,
       failed: failed ? deploy(failed) : null,
       medianDayMs: median(spans(DAY_MS)),
@@ -240,7 +272,11 @@ export function timelineSummary(
     failuresDay: new Set(
       failures.map((row) => `${laneOf(row.app).app}:${row.sha ?? row.id}`)
     ).size,
-    failedApps: [...new Set(failures.map((row) => laneOf(row.app).app))].sort(),
+    // Lanes whose newest outcome after what serves is a failure.
+    failedApps: lanes
+      .filter((lane) => lane.failed)
+      .map((lane) => lane.app)
+      .sort(),
     medianDayMs: median(spans(DAY_MS)),
     medianWeekMs: median(spans(WEEK_MS)),
   };

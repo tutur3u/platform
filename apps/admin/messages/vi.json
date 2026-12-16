@@ -25394,7 +25394,8 @@
         "loading_more": "Đang tải các giờ trước",
         "load_more": "Tải các giờ trước",
         "retained_start": "Đầu lịch sử được lưu",
-        "retained_from": "Đầu lịch sử được lưu · {time}"
+        "retained_from": "Đầu lịch sử được lưu · {time}",
+        "load_more_error": "Không tải được các giờ trước."
       },
       "filters": {
         "search_placeholder": "Thông điệp, SHA hoặc tác giả",

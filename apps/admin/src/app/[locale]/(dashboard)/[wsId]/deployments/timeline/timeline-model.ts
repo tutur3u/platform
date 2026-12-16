@@ -94,6 +94,7 @@ interface TimelineQueryLike {
   isError: boolean;
   isFetching: boolean;
   isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
   hasNextPage: boolean;
 }
 
@@ -108,8 +109,20 @@ export type TimelineView =
       pages: DeploymentTimelinePage[];
       loadingMore: boolean;
       hasMore: boolean;
+      /** The last older-hours read failed; only the viewer retries it. */
+      loadMoreFailed: boolean;
       refreshing: boolean;
     };
+
+/**
+ * Whether the scroll sentinel may fetch older hours by itself: never while a
+ * read runs, and never again after one fails, so a failing page cannot loop.
+ */
+export const canAutoLoad = (view: TimelineView) =>
+  view.kind === 'ready' &&
+  view.hasMore &&
+  !view.loadingMore &&
+  !view.loadMoreFailed;
 
 /** One state per render: the first page carries lanes and the summary. */
 export function timelineView(
@@ -130,6 +143,7 @@ export function timelineView(
     pages,
     loadingMore: query.isFetchingNextPage,
     hasMore: query.hasNextPage,
+    loadMoreFailed: query.isFetchNextPageError,
     refreshing: query.isFetching && !query.isFetchingNextPage,
   };
 }

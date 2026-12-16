@@ -6,6 +6,7 @@ import type {
 } from '@tuturuuu/internal-api/infrastructure';
 import { describe, expect, it } from 'vitest';
 import {
+  canAutoLoad,
   EMPTY_TIMELINE_FILTERS,
   laneAttention,
   sortLanes,
@@ -84,6 +85,7 @@ const query = (
   isError,
   isFetching: false,
   isFetchingNextPage: false,
+  isFetchNextPageError: false,
   hasNextPage: false,
 });
 
@@ -166,5 +168,38 @@ describe('timeline view', () => {
       EMPTY_TIMELINE_FILTERS
     );
     expect(view.kind).toBe('ready');
+  });
+});
+
+describe('older hours', () => {
+  const more = {
+    ...query([page({ nextCursor: 'hour:1' })]),
+    hasNextPage: true,
+  };
+
+  it('loads by itself only while nothing runs and nothing failed', () => {
+    expect(canAutoLoad(timelineView(more, EMPTY_TIMELINE_FILTERS))).toBe(true);
+    expect(
+      canAutoLoad(
+        timelineView(
+          { ...more, isFetchingNextPage: true },
+          EMPTY_TIMELINE_FILTERS
+        )
+      )
+    ).toBe(false);
+    expect(
+      canAutoLoad(
+        timelineView({ ...more, hasNextPage: false }, EMPTY_TIMELINE_FILTERS)
+      )
+    ).toBe(false);
+  });
+
+  it('leaves a failed read for the viewer to retry, so it cannot loop', () => {
+    const view = timelineView(
+      { ...more, isFetchNextPageError: true, isError: true },
+      EMPTY_TIMELINE_FILTERS
+    );
+    expect(view).toMatchObject({ kind: 'ready', loadMoreFailed: true });
+    expect(canAutoLoad(view)).toBe(false);
   });
 });

@@ -17,12 +17,13 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from 'nuqs';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { NowStrip } from './now-strip';
 import {
   EMPTY_TIMELINE_FILTERS,
   TIMELINE_LIVE_POLL_MS,
   TIMELINE_PAGE_SIZE,
+  canAutoLoad,
   type TimelineFilters,
   timelineRefetchInterval,
   timelineView,
@@ -112,22 +113,29 @@ export function DeploymentTimeline() {
     });
 
   const canLoadMore = view.kind === 'ready' && view.hasMore;
-  const loadMore = () => {
-    if (query.hasNextPage && !query.isFetchingNextPage)
-      void query.fetchNextPage();
-  };
+  const autoLoad = canAutoLoad(view);
+  const { fetchNextPage } = query;
   // Prefetch the next hours well before the end of the list comes into view.
-  const sentinel = (node: HTMLLIElement | null) => {
-    if (!node || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) loadMore();
-      },
-      { rootMargin: '1200px 0px' }
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  };
+  // The callback changes only when auto-loading turns on or off, so a render
+  // never re-arms the observer while a read runs or after one failed.
+  const sentinel = useCallback(
+    (node: HTMLLIElement | null) => {
+      if (!node || !autoLoad || typeof IntersectionObserver === 'undefined')
+        return;
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) {
+            observer.disconnect();
+            void fetchNextPage();
+          }
+        },
+        { rootMargin: '1200px 0px' }
+      );
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [autoLoad, fetchNextPage]
+  );
 
   let lastDay: string | null = null;
   const head =
@@ -234,16 +242,26 @@ export function DeploymentTimeline() {
               })
             )}
             {canLoadMore ? (
-              <li ref={sentinel} className="flex justify-center py-2">
+              <li
+                ref={sentinel}
+                className="flex flex-col items-center gap-2 py-2"
+              >
+                {view.loadMoreFailed && (
+                  <p role="alert" className="text-muted-foreground text-xs">
+                    {t('history.load_more_error')}
+                  </p>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={loadMore}
+                  onClick={() => void fetchNextPage()}
                   disabled={view.loadingMore}
                 >
                   {view.loadingMore
                     ? t('history.loading_more')
-                    : t('history.load_more')}
+                    : view.loadMoreFailed
+                      ? t('retry')
+                      : t('history.load_more')}
                 </Button>
               </li>
             ) : (

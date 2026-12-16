@@ -25394,7 +25394,8 @@
         "loading_more": "Loading older hours",
         "load_more": "Load older hours",
         "retained_start": "Start of retained history",
-        "retained_from": "Start of retained history · {time}"
+        "retained_from": "Start of retained history · {time}",
+        "load_more_error": "Could not load older hours."
       },
       "filters": {
         "search_placeholder": "Message, SHA or author",

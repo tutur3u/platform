@@ -156,6 +156,74 @@ describe('timeline lanes', () => {
     expect(lane?.failed?.sha).toBe(sha(2));
   });
 
+  it("never lets one Web family's newer live deploy hide another family's build or failure", () => {
+    const [lane] = timelineLanes(
+      feed([
+        row({
+          app: 'web-vinext-dashboard',
+          sha: sha(1),
+          current: true,
+          createdAt: NOW - 3 * HOUR,
+        }),
+        row({
+          app: 'web-vinext-dashboard',
+          sha: sha(2),
+          status: 'building',
+          createdAt: NOW - 2 * HOUR,
+        }),
+        row({
+          app: 'web-vinext-docs',
+          sha: sha(3),
+          status: 'error',
+          createdAt: NOW - 2 * HOUR + 1,
+        }),
+        row({
+          app: 'web-vinext-marketing',
+          sha: sha(4),
+          current: true,
+          createdAt: NOW - HOUR,
+        }),
+      ]),
+      NOW
+    );
+    expect(lane?.app).toBe('web');
+    expect(lane?.live?.sha).toBe(sha(4));
+    expect(lane?.inFlight?.sha).toBe(sha(2));
+    expect(lane?.failed?.sha).toBe(sha(3));
+    expect(lane?.families).toEqual(['dashboard', 'docs', 'marketing']);
+  });
+
+  it('names only lanes failing now, not failures a later deploy fixed', () => {
+    const snapshot = feed([
+      row({
+        app: 'calendar',
+        sha: sha(1),
+        status: 'error',
+        createdAt: NOW - 3 * HOUR,
+      }),
+      row({
+        app: 'calendar',
+        sha: sha(2),
+        current: true,
+        createdAt: NOW - 2 * HOUR,
+      }),
+      row({
+        app: 'mail',
+        sha: sha(3),
+        current: true,
+        createdAt: NOW - 3 * HOUR,
+      }),
+      row({ app: 'mail', sha: sha(4), status: 'error', createdAt: NOW - HOUR }),
+    ]);
+    const summary = timelineSummary(
+      snapshot,
+      timelineLanes(snapshot, NOW),
+      NOW
+    );
+    expect(summary.failuresDay).toBe(2);
+    expect(summary.failedApps).toEqual(['mail']);
+  });
+
   it('takes trigger-to-live medians over the day and the week', () => {
     const live = (minutes: number, agoHours: number) =>
       row({
@@ -215,6 +283,19 @@ describe('timeline history', () => {
     );
     expect(states).toEqual({ calendar: 'live', web: 'failed' });
     expect(commit?.triggerToLiveMs).toBeNull();
+  });
+
+  it('keeps the apps of a commit every app skipped', () => {
+    const [commit] = timelineCommits(
+      feed([
+        row({ app: 'calendar', status: 'canceled' }),
+        row({ app: 'mail', status: 'superseded' }),
+      ])
+    );
+    expect(commit?.apps.map((status) => [status.app, status.state])).toEqual([
+      ['calendar', 'skipped'],
+      ['mail', 'skipped'],
+    ]);
   });
 
   it('pages hour groups by cursor and filters before paging', () => {

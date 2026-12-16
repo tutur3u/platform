@@ -99,8 +99,9 @@ export function TimelineGroup({
     );
   const notLive = new Map<string, TimelineAppStatus>();
   for (const status of statuses) {
-    if (status.state !== 'live' && !notLive.has(status.app))
-      notLive.set(status.app, status);
+    if (status.state === 'live') continue;
+    const seen = notLive.get(status.app);
+    notLive.set(status.app, seen ? worst(seen, status) : status);
   }
   const bodyId = `timeline-group-${group.id.replace(/[^a-z0-9-]/gi, '-')}`;
   return (
@@ -133,7 +134,7 @@ export function TimelineGroup({
               {t('history.commits', { count: group.commits.length })}
             </span>
             <span className="flex flex-wrap gap-1.5">
-              {notLive.size === 0 ? (
+              {statuses.length > 0 && notLive.size === 0 ? (
                 <AppStateChip state="live" label={t('history.all_apps')} />
               ) : (
                 [...notLive.values()].map((status) => (
