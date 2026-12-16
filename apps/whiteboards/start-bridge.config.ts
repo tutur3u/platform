@@ -30,6 +30,7 @@ export default defineBridgeAppConfig(
         ],
       },
       unknownHost: 'reject',
+      proxyAllMountedPaths: true,
     },
     worker: { workersDev: false },
     // Robots (the app's seo-policy.json allowlist on its canonical host),

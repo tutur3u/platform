@@ -8,13 +8,17 @@ import { withCanonicalLocaleCookie } from '@tuturuuu/auth/locale-cookie';
 import {
   appSessionFailureResponse,
   consumeVerifyTokenRequest,
-  createMountedAppAuth,
   createCentralizedAuthProxy,
+  createMountedAppAuth,
   getRequestHeadersWithResponseCookies,
   preserveMfaRecoveryCookies,
   propagateAuthCookies,
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
+import {
+  mountedSessionFailureResponse,
+  withoutExpiringCookies,
+} from '@tuturuuu/auth/proxy/mounted-failure';
 import {
   getCurrentUserDefaultWorkspace,
   withForwardedInternalApiAuth,
@@ -84,12 +88,13 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
             targetApp: 'whiteboards',
           });
 
+    // On the apex mount the shared session cookies belong to Web, so the auth
+    // passthrough, a session failure and a guard rejection do not clear them.
+    // A successful session read returns its cookie headers unfiltered.
     if (appSessionRefresh && !appSessionRefresh.ok) {
-      return appSessionFailureResponse(
-        req,
-        appSessionRefresh.error,
-        appSessionRefresh.response
-      );
+      return (
+        mounted ? mountedSessionFailureResponse : appSessionFailureResponse
+      )(req, appSessionRefresh.error, appSessionRefresh.response);
     }
 
     const guardResponse = await guardApiProxyRequest(req, {
@@ -99,12 +104,16 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       if (appSessionRefresh) {
         propagateAuthCookies(appSessionRefresh.response, guardResponse);
       }
-      return preserveMfaRecoveryCookies(req, guardResponse);
+      return mounted
+        ? withoutExpiringCookies(guardResponse)
+        : preserveMfaRecoveryCookies(req, guardResponse);
     }
 
     return (
       appSessionRefresh?.response ??
-      clearSupabaseAuthCookies(req, NextResponse.next())
+      (mounted
+        ? NextResponse.next()
+        : clearSupabaseAuthCookies(req, NextResponse.next()))
     );
   }
 
@@ -236,33 +245,34 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     !skipWorkspaceRedirect &&
     !isHashNavigation &&
     !isMultiAccountFlow &&
-    hasSatelliteSession
+    // The mounted auth redirects to login unless it resolved the shared
+    // session, so a mounted request that reaches here is signed in.
+    (hasSatelliteSession || mounted)
   ) {
+    // The signed-in root has no page of its own, so every outcome redirects:
+    // a failed or empty default-workspace lookup lands on the personal
+    // workspace instead of falling through to the not-found page.
+    let target = 'personal';
     try {
       const defaultWorkspace = await getCurrentUserDefaultWorkspace(
         withForwardedInternalApiAuth(authRequestHeaders)
       );
 
-      if (defaultWorkspace) {
-        const target = defaultWorkspace.personal
-          ? 'personal'
-          : defaultWorkspace.id === ROOT_WORKSPACE_ID
+      if (defaultWorkspace && !defaultWorkspace.personal) {
+        target =
+          defaultWorkspace.id === ROOT_WORKSPACE_ID
             ? 'internal'
             : defaultWorkspace.id;
-        const redirectUrl = workspaceRedirectUrl(req, `/${target}`);
-        const wsRedirect = NextResponse.redirect(redirectUrl);
-        propagateAuthCookies(authRes, wsRedirect);
-        return wsRedirect;
       }
-
-      // Fallback to personal workspace if no default workspace found
-      const redirectUrl = workspaceRedirectUrl(req, '/personal');
-      const fallbackRedirect = NextResponse.redirect(redirectUrl);
-      propagateAuthCookies(authRes, fallbackRedirect);
-      return fallbackRedirect;
     } catch (error) {
-      console.error('Error handling root path redirect:', error);
+      console.error('Error resolving default workspace for root path:', error);
     }
+
+    const wsRedirect = NextResponse.redirect(
+      workspaceRedirectUrl(req, `/${target}`)
+    );
+    propagateAuthCookies(authRes, wsRedirect);
+    return wsRedirect;
   }
 
   // Continue with locale handling
