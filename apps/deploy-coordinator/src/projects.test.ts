@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(59);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(59);
+    expect(PROJECTS).toHaveLength(61);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(61);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -162,12 +162,14 @@ describe('project catalog', () => {
       'docs-app',
       'forms',
       'inventory',
+      'marketing',
       'pay',
       'rewise',
       'sheets',
       'shortener',
       'slides',
       'storefront',
+      'workspace',
     ]);
     for (const app of projects)
       expect(read(workflow)).toContain(

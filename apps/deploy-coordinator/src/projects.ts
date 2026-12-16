@@ -109,12 +109,14 @@ export function isSatelliteProduction(
       'docs-app',
       'forms',
       'inventory',
+      'marketing',
       'pay',
       'rewise',
       'sheets',
       'shortener',
       'slides',
       'storefront',
+      'workspace',
     ].includes(project)
   );
 }
@@ -225,6 +227,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('inventory', [satelliteRule('inventory')]),
   vercel('learn', { production: SERVING_PRODUCTION }),
   wave1('mail'),
+  cutover('marketing', [satelliteRule('marketing')]),
   vercel('meet', { production: ['meet-cloudflare.yaml'] }),
   vercel('mind'),
   vercel('nova', { production: SERVING_PRODUCTION }),
@@ -251,6 +254,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('track'),
   cutover('roadmap', SERVING_PRODUCTION),
   cutover('lms', SERVING_PRODUCTION),
+  cutover('workspace', [satelliteRule('workspace')]),
   mainDispatchWorker(
     'mastermind',
     'mastermind-cloudflare.yaml',
