@@ -49,7 +49,10 @@ describe('Shortener Worker API guard wiring', () => {
     expect(guardApiProxyRequest).toHaveBeenCalledTimes(3);
     for (const [request, options] of guardApiProxyRequest.mock.calls) {
       expect(new URL(request.url).origin).toBe(origin);
-      expect(options).toEqual({ prefixBase: 'proxy:shortener:api' });
+      expect(options).toEqual({
+        prefixBase: 'proxy:shortener:api',
+        assuranceAuthority: 'web',
+      });
     }
     expect(upstream).not.toHaveBeenCalled();
     expect(renderStart).not.toHaveBeenCalled();

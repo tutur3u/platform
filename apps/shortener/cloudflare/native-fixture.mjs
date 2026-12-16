@@ -100,6 +100,7 @@ export function createShortenerFixture({ passwordHash }) {
         path: `${url.pathname}${url.search}`,
         body: await request.text(),
         cookie: request.headers.get('cookie'),
+        authorization: request.headers.get('authorization'),
       });
       const headers = new Headers({ 'content-type': 'application/json' });
       headers.append('Set-Cookie', 'fixture_a=1; Path=/');

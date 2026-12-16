@@ -14,6 +14,10 @@ export async function guardShortenerApi(request: Request) {
   });
   return guardApiProxyRequest(guardRequest, {
     prefixBase: 'proxy:shortener:api',
+    // Shortener holds no coordination secret: `/api/verify` is a public
+    // link-password check that ignores credentials, and every other `/api/*`
+    // path forwards to Web, which verifies app-coordination tokens.
+    assuranceAuthority: 'web',
   });
 }
 

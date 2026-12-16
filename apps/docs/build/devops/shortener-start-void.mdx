@@ -125,9 +125,10 @@ API; any other egress fails the test. It covers:
 - the production-host fence
 - SSR of the not-found, invalid-destination and password pages, without the
   destination or secrets and with loadable client scripts
-- local `bcryptjs` verification (`400`, `403`, `404`, `405`, `413`, and `401`
-  for an invalid app bearer)
-- central forwarding with a raw duplicate query and multiple `Set-Cookie` headers
+- local `bcryptjs` verification (`400`, `403`, `404`, `405`, `413`; `/api/verify`
+  is public and ignores bearer headers while `assuranceAuthority: 'web'` leaves
+  coordination-token verification to Web)
+- central forwarding with a raw duplicate query, bearer tokens and multiple `Set-Cookie` headers
 
 An isolated restore stage inside `validate` downloads and restores the uploaded
 archive into a clean workspace without rebuilding, dry-runs Wrangler again,
@@ -142,8 +143,8 @@ Do not deploy with an unfilled release record.
 1. **Release record.** Capture the exact accepted `main` SHA, the green
    `shortener-cloudflare.yaml` run and artifact hash, the account/zone/Worker
    identity, secret **names** (`NEXT_PUBLIC_SUPABASE_URL`,
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and the optional
-   `TUTURUUU_APP_COORDINATION_SECRET`, which falls back to `SUPABASE_SECRET_KEY`), the serving
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`; Shortener uses
+   `assuranceAuthority: 'web'` and does not bind `TUTURUUU_APP_COORDINATION_SECRET`), the serving
    `tuturuuu-shortener` version ID, operator and rollback owner.
 2. **Baseline capture.** Record the live status, `Location` and cache headers for
    `/`, a sample of existing slugs, a custom alias, a password link, a missing
@@ -161,7 +162,8 @@ Check each of these on the uploaded version before it takes traffic:
   records one click
 - an invalid stored target shows the invalid-destination page, and a missing
   slug shows not found
-- the API abuse guard rejects oversized bodies and invalid app bearers
+- the API abuse guard rejects oversized bodies and forwards `/api/*` bearer tokens
+  to Web for verification (`assuranceAuthority: 'web'`)
 - click rows carry Cloudflare geolocation, and `vercel_region` and `vercel_id`
   are null
 

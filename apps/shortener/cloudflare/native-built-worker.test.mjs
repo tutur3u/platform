@@ -112,10 +112,6 @@ test(
         NEXT_PUBLIC_SUPABASE_URL: plain(fixture.origin),
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: plain('fixture-public-key'),
         SUPABASE_SECRET_KEY: { type: 'secret_text', value: secret },
-        TUTURUUU_APP_COORDINATION_SECRET: {
-          type: 'secret_text',
-          value: secret,
-        },
       },
       build: { bundle: false, processEntrypoint: false },
       dev: {
@@ -339,17 +335,21 @@ test(
         const bearer = await verify('{}', {
           authorization: 'Bearer ttr_app_invalid',
         });
-        assert.equal(bearer.status, 401);
+        assert.equal(bearer.status, 400);
         assert.equal(fixture.clicks.length, clicks + 1);
       }
     );
 
     await t.test(
-      'unowned API paths reach central with raw query and cookies',
+      'unowned API paths reach central with raw query, cookies and bearer tokens',
       async () => {
         const response = await get('/api/v1/links/check?tag=1&tag=2&x=%20', {
           method: 'PATCH',
-          headers: { cookie: 'fixture=1', 'content-type': 'application/json' },
+          headers: {
+            authorization: 'Bearer ttr_app_forwarded',
+            cookie: 'fixture=1',
+            'content-type': 'application/json',
+          },
           body: '{"title":"exact"}',
         });
         assert.equal(response.status, 403);
@@ -364,6 +364,7 @@ test(
             path: '/api/v1/links/check?tag=1&tag=2&x=%20',
             body: '{"title":"exact"}',
             cookie: 'fixture=1',
+            authorization: 'Bearer ttr_app_forwarded',
           },
         ]);
       }
