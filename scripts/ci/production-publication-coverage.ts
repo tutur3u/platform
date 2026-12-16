@@ -108,7 +108,8 @@ const RELEASE_REF_CLAUSE =
   "(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/'))";
 
 // True when the condition holds the release-ref clause with no negation or
-// comparison around it.
+// comparison directly around it, parentheses included. A negation of an
+// enclosing group such as `!(a || clause)` is not detected.
 function admitsReleaseRef(condition: string): boolean {
   for (
     let at = condition.indexOf(RELEASE_REF_CLAUSE);
@@ -116,10 +117,21 @@ function admitsReleaseRef(condition: string): boolean {
     at = condition.indexOf(RELEASE_REF_CLAUSE, at + 1)
   ) {
     const before = condition.slice(0, at).replace(/[\s(]+$/, '');
-    const after = condition.slice(at + RELEASE_REF_CLAUSE.length);
-    if (!before.endsWith('!') && !/^\s*[=!]=/.test(after)) return true;
+    const after = condition
+      .slice(at + RELEASE_REF_CLAUSE.length)
+      .replace(/^[\s)]+/, '');
+    if (!/(?:!|[=!]=)$/.test(before) && !/^[=!]=/.test(after)) return true;
   }
   return false;
+}
+
+// A verify-main-reachability gate that does not name refs/heads/production
+// refuses the planner's production-ref call, so that call never publishes.
+function refusesProductionRef(workflow: string): boolean {
+  const gate = jobBlocks(workflow).find((job) =>
+    /^ {2}verify-main-reachability:/.test(job)
+  );
+  return Boolean(gate && !gate.includes('refs/heads/production'));
 }
 
 // The main-follow driver dispatches on refs/tags/release/<app>/<sha12>, so
@@ -273,6 +285,14 @@ export function productionPublicationCoverage(
       ) {
         gaps.push(
           'the planner calls wave1-native-production.yaml, and a called run never publishes'
+        );
+      } else if (
+        refusesProductionRef(
+          read(rootDir, `.github/workflows/${target.productionWorkflow}`)
+        )
+      ) {
+        gaps.push(
+          `${target.productionWorkflow} refuses the planner's production ref before publishing`
         );
       } else if (!hold) {
         route = 'planner';

@@ -1,7 +1,7 @@
 ---
 title: "Tasks Worker production runbook"
 description: "Publish and verify the sealed native Tasks Worker and restore its previous version when needed."
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-16"
 audience: developers
 ---
 
@@ -40,11 +40,14 @@ The legacy Tasks hostname still serves those paths through the Tasks proxy.
 The catch-all route's colocated `route.test.ts` covers these forwarding and
 refusal boundaries.
 
-## Publish from production
+## Publish from main
 
-The Production Deployment Planner selects `tasks-cloudflare.yaml` for Tasks.
-The publisher calls the `tasks-cutover-artifact` producer in
-`mail-calendar-tasks-builds.yaml` for the planner's production SHA and downloads
+Tasks publishes from a `main` or release-tag release dispatch of
+`tasks-cloudflare.yaml` (`release: true`, exact `source_sha`). The Production
+Deployment Planner still selects the workflow, but its
+`verify-main-reachability` gate refuses the `production` ref, so a planner run
+publishes nothing. The publisher calls the `tasks-cutover-artifact` producer in
+`mail-calendar-tasks-builds.yaml` for the source SHA and downloads
 `tasks-cutover-production-<sha>` from the same run. The producer keeps its regular
 push, dispatch and PR build paths. The legacy Vercel Tasks publisher is disabled.
 

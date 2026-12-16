@@ -67,9 +67,10 @@ only produces the sealed Worker bytes. Secret values never appear here, only nam
   holds it from automatic publication. Each run uses the protected GitHub environment
   `wave1-<app>-production` (`publish` only succeeds when `PUBLICATION_ENVIRONMENT` equals that
   exact name), which admits `main` and `release/**/*` tags.
-- Environments the release owner creates (restrict each to the `production` branch and add a
-  required reviewer): `wave1-calendar-production`,
-  `wave1-mail-production`, `wave1-apps-production`, `wave1-finance-production`. Each holds the same two secrets,
+- Environments the release owner creates (deployment policy: branch `main` and tags
+  `release/**/*`, no required reviewer): `wave1-calendar-production`,
+  `wave1-mail-production`, `wave1-apps-production`, `wave1-finance-production`,
+  `wave1-drive-production`. Each holds the same two secrets,
   by name: `WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN` (read-only topology, used by the
   preflight and verify steps) and `WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN` (upload only, used
   by the upload step). The public build inputs `PRODUCTION_SUPABASE_URL` and
@@ -199,7 +200,7 @@ sealed archive. The staging profile serves only its own root host.
 | Vars | `apps/drive/cloudflare/production-profile.json`: `DRIVE_NATIVE_PROFILE`, the app and web URLs, `INTERNAL_WEB_API_ORIGIN=https://tuturuuu.com`, the pinned production `NEXT_PUBLIC_SUPABASE_URL` (also a release-recipe public input pin) and `TTR_TRUSTED_TYPES_DRIVE=report` (`enforce` after a clean signed-in crawl, before the apex mount). The Worker rejects any other value of a listed var, so a Supabase origin other than the pinned one answers 503 |
 | Bindings | `ASSETS` only |
 | Compatibility | `2026-10-12`, `nodejs_compat` and `global_fetch_strictly_public`, from `apps/drive/void.config.ts` |
-| Publication | Held: `tuturuuu.ci.ts` declares Drive as `held` in `productionPublicationPolicy`, so only the `release-artifact` path runs until an explicit cutover change admits it. Environment `wave1-drive-production` |
+| Publication | Admitted in `productionPublicationPolicy`; its `productionPublicationExemptions` record holds automatic publication until the hostname moves off `tuturuuu-drive`, so it publishes by a `main` release dispatch of `wave1-native-production.yaml` with `app=drive`. Environment `wave1-drive-production` |
 | Anonymous `/` | 307 to `https://tuturuuu.com/login` with `no-store`; the pre-seal doctor runs with `--expect-redirect` |
 | Smoke | Anonymous `/` as above, `/api/build-info` returns the accepted commit with `no-store`; the runtime gate also requires 404 on `drive.tutur3u.com` and on apex paths outside `/drive` |
 

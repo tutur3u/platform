@@ -782,7 +782,9 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   `@org/team` handle, `approvedOn`, `source`). The coverage test treats a
   record as holding every route; the planner honours it, the main-follow
   driver does not, so keep `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` false
-  until it does. A planner call into the wave-1 publisher is no route.
+  until it does. A planner call into the wave-1 publisher, or into a
+  workflow whose `verify-main-reachability` gate refuses the `production`
+  ref, is no route.
   `production-publication-coverage.test.mjs` fails on a missing, unowned,
   undated or malformed record and never reads the current date; do not add
   date-triggered failures. When adding a production target, policy entry or

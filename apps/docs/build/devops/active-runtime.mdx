@@ -1,7 +1,7 @@
 ---
 title: "Active runtime and scheduler ownership"
 description: "The live Next.js path, retired Docker cron runner, inactive migration targets, and current scheduling evidence."
-updatedAt: '2026-12-05'
+updatedAt: '2026-12-16'
 audience: developers
 ---
 
@@ -57,9 +57,10 @@ rollout or separate cutover PR. See
 
 ## Wave-1 production publication
 
-Calendar, Mail and Apps are admitted in `productionPublicationPolicy` in
-`tuturuuu.ci.ts`. Each production push that selects Mail or Apps publishes it
-in the same planner run through `wave1-native-production.yaml`; see
+Calendar, Mail, Apps and Finance are admitted in `productionPublicationPolicy`
+in `tuturuuu.ci.ts`. Each publishes by a `main` or release-tag release dispatch
+of `wave1-native-production.yaml` (`release: true`, exact `source_sha`); the
+planner's calls into it never publish. See
 [Environments & Release Flow](/build/devops/environments-release-flow#production).
 Calendar stays held from automatic publication until its first staged release
 by manual dispatch is smoked and serving behind `calendar.tuturuuu.com`; see

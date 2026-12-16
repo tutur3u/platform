@@ -287,7 +287,9 @@ for (const [app, workflow, changedPath] of slotExclusions) {
   });
 }
 
-test('production planner selects deploy-coordinator and holds worlds', async () => {
+// The deploy coordinator publishes itself only by operator main dispatch, so
+// its exemption holds it from the planner like Worlds.
+test('production planner holds deploy-coordinator and worlds', async () => {
   const { resolveProductionTargets } =
     await import('./resolve-production-targets.ts');
   const decisions = await resolveProductionTargets({
@@ -305,7 +307,7 @@ test('production planner selects deploy-coordinator and holds worlds', async () 
       workflowName,
     })),
     [
-      { shouldRun: true, workflowName: 'deploy-coordinator-cloudflare.yaml' },
+      { shouldRun: false, workflowName: 'deploy-coordinator-cloudflare.yaml' },
       { shouldRun: false, workflowName: 'worlds-cloudflare.yaml' },
     ]
   );

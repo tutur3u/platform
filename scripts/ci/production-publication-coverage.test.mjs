@@ -42,14 +42,11 @@ function routesAt(root, apps) {
   );
 }
 
-// Every route change is a reviewed edit of these tables. The main-follow
-// driver is disabled in the checked-in coordinator configuration, so
-// main-dispatch apps report the planner until it is enabled. Apps and Mail
-// have no route while it is disabled: their exemptions record that.
-const DRIVER_APPS = ['tasks', 'mastermind'];
+// Every route change is a reviewed edit of this table. The main-follow
+// driver is disabled in the checked-in coordinator configuration, and the
+// planner cannot publish the apps it would release, so those carry
+// exemptions until it is enabled.
 const AUTOMATIC_ROUTES = {
-  tasks: 'planner',
-  mastermind: 'planner',
   admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
@@ -61,13 +58,8 @@ const AUTOMATIC_ROUTES = {
   tools: 'serving-workers',
   coordination: 'planner',
   'cron-control': 'planner',
-  'deploy-coordinator': 'planner',
   'devbox-control': 'planner',
   meet: 'planner',
-};
-const DRIVER_ROUTES = {
-  ...AUTOMATIC_ROUTES,
-  ...Object.fromEntries(DRIVER_APPS.map((app) => [app, 'main-dispatch'])),
 };
 
 function fixtureRoot(t, { driver = false } = {}) {
@@ -105,8 +97,8 @@ test('each app reports its pinned route or an exemption', () => {
   assertPinned(routesAt(rootDir), AUTOMATIC_ROUTES);
 });
 
-test('the enabled main-follow driver takes precedence over the planner', (t) => {
-  assertPinned(routesAt(fixtureRoot(t, { driver: true })), DRIVER_ROUTES);
+test('enabling the driver alone changes no route while its apps are exempt', (t) => {
+  assertPinned(routesAt(fixtureRoot(t, { driver: true })), AUTOMATIC_ROUTES);
 });
 
 test('an exemption holds every automatic route, main-dispatch included', (t) => {
@@ -119,18 +111,32 @@ test('an exemption holds every automatic route, main-dispatch included', (t) => 
   );
   // Drive and the hosted satellites meet every main-dispatch condition; only
   // their exemptions hold them.
-  for (const app of ['apps', 'mail', 'drive', 'finance', 'chat'])
+  for (const app of [
+    'apps',
+    'mail',
+    'tasks',
+    'mastermind',
+    'drive',
+    'finance',
+    'chat',
+  ])
     assert.equal(unexempt[app], 'main-dispatch', app);
   const routes = routesAt(root);
   for (const app of Object.keys(productionPublicationExemptions))
     assert.equal(routes[app], null, app);
 });
 
-test('Tasks, Mastermind, Meet and the serving Workers publish automatically; the wave-1 apps wait', () => {
+test('Meet and the serving Workers publish automatically; the main-follow apps wait', () => {
   const routes = routesAt(rootDir);
-  for (const app of ['tasks', 'mastermind', 'meet'])
-    assert.equal(routes[app], 'planner', app);
-  for (const app of ['apps', 'mail', 'calendar']) {
+  assert.equal(routes.meet, 'planner');
+  for (const app of [
+    'apps',
+    'mail',
+    'calendar',
+    'tasks',
+    'mastermind',
+    'deploy-coordinator',
+  ]) {
     assert.equal(routes[app], null, app);
     assert.ok(productionPublicationExemptions[app], app);
   }
@@ -263,15 +269,44 @@ test('an exemption for an unknown app fails', () => {
   );
 });
 
-test('a main-follow release workflow without a release input falls back to the planner', (t) => {
+const unexemptTasks = (root) =>
+  productionPublicationCoverage(root, ['tasks'], {})[0];
+
+test('a main-follow release workflow without a release input loses the main-dispatch route', (t) => {
   const root = fixtureRoot(t, { driver: true });
+  assert.equal(unexemptTasks(root).route, 'main-dispatch');
   const file = join(root, '.github/workflows/tasks-cloudflare.yaml');
   const workflow = readFileSync(file, 'utf8');
   const stripped = workflow.replaceAll(/^      release:$/gm, '      released:');
   assert.notEqual(stripped, workflow);
   writeFileSync(file, stripped);
-  const [tasks] = productionPublicationCoverage(root, ['tasks']);
-  assert.equal(tasks.route, 'planner');
+  const tasks = unexemptTasks(root);
+  assert.equal(tasks.route, null);
+  assert.ok(
+    tasks.gaps.includes('tasks-cloudflare.yaml has no release dispatch input'),
+    tasks.gaps.join('; ')
+  );
+});
+
+test('a reachability gate that refuses the production ref is no planner route', (t) => {
+  const [tasks] = productionPublicationCoverage(rootDir, ['tasks'], {});
+  assert.equal(tasks.route, null);
+  assert.ok(
+    tasks.gaps.includes(
+      "tasks-cloudflare.yaml refuses the planner's production ref before publishing"
+    ),
+    tasks.gaps.join('; ')
+  );
+  const root = fixtureRoot(t);
+  const file = join(root, '.github/workflows/tasks-cloudflare.yaml');
+  const workflow = readFileSync(file, 'utf8');
+  const admitting = workflow.replace(
+    "          if (ref === 'refs/heads/main') {",
+    "          if (ref === 'refs/heads/main' || ref === 'refs/heads/production') {"
+  );
+  assert.notEqual(admitting, workflow);
+  writeFileSync(file, admitting);
+  assert.equal(unexemptTasks(root).route, 'planner');
 });
 
 test('a planner call through the wave-1 publisher is no route', (t) => {
@@ -356,31 +391,26 @@ test('a negated or misparsed release-tag condition does not admit the tag', (t) 
     "!startsWith(github.ref, 'refs/tags/release/')"
   );
   assert.notEqual(negated, workflow);
+  assert.equal(unexemptTasks(root).route, 'main-dispatch');
   writeFileSync(file, negated);
-  assert.equal(
-    productionPublicationCoverage(root, ['tasks'])[0].route,
-    'planner'
-  );
+  assert.equal(unexemptTasks(root).route, null);
   for (const wrap of [
     (clause) => `! ${clause}`,
     (clause) => `!(${clause})`,
     (clause) => `${clause} == false`,
+    (clause) => `((${clause}) == false)`,
+    (clause) => `(${clause}) != true`,
+    (clause) => `false == ${clause}`,
   ]) {
     writeFileSync(file, workflow.replaceAll(RELEASE_REF, wrap(RELEASE_REF)));
-    assert.equal(
-      productionPublicationCoverage(root, ['tasks'])[0].route,
-      'planner'
-    );
+    assert.equal(unexemptTasks(root).route, null, wrap('clause'));
   }
   // A job id outside [a-z0-9-] still starts its own job.
   writeFileSync(
     file,
     `${workflow.trimEnd()}\n  deploy_Prod: # added\n    if: \${{ github.ref == 'refs/heads/main' }}\n    environment: tasks-production\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n`
   );
-  assert.equal(
-    productionPublicationCoverage(root, ['tasks'])[0].route,
-    'planner'
-  );
+  assert.equal(unexemptTasks(root).route, null);
 });
 
 function uncoveredWithoutPlanner(root) {
@@ -396,18 +426,15 @@ const plannerApps = (routes) =>
     .map(([app]) => app)
     .sort();
 
-test('removing the planner while the driver is off uncovers every planner app', (t) => {
-  assert.deepEqual(
-    uncoveredWithoutPlanner(fixtureRoot(t)),
-    plannerApps(AUTOMATIC_ROUTES)
-  );
-});
-
-test('removing the planner with the driver on uncovers only the planner-only apps', (t) => {
-  const root = fixtureRoot(t, { driver: true });
-  assert.deepEqual(uncoveredWithoutPlanner(root), plannerApps(DRIVER_ROUTES));
-  for (const [app, route] of Object.entries(routesAt(root)))
-    if (route) assert.equal(route, DRIVER_ROUTES[app], app);
+test('removing the planner uncovers exactly the planner apps, driver on or off', (t) => {
+  const planned = plannerApps(AUTOMATIC_ROUTES);
+  assert.ok(planned.includes('meet'));
+  for (const driver of [false, true]) {
+    const root = fixtureRoot(t, { driver });
+    assert.deepEqual(uncoveredWithoutPlanner(root), planned, String(driver));
+    for (const [app, route] of Object.entries(routesAt(root)))
+      if (route) assert.equal(route, AUTOMATIC_ROUTES[app], app);
+  }
 });
 
 test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {

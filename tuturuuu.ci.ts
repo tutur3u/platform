@@ -487,9 +487,34 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-23',
     source: '5de7c0df7c',
   },
-  // A called wave-1 publisher run never publishes, so with the main-follow
-  // driver disabled these publish only by operator release dispatch. Remove
-  // both records in the change that enables the driver (IRI-949).
+  // The planner's call cannot publish these: a called wave-1 publisher run
+  // never publishes, and the Tasks and Mastermind reachability gates refuse
+  // the production ref. With the main-follow driver disabled they publish only
+  // by operator release dispatch. Remove these records in the change that
+  // enables the driver (IRI-949).
+  tasks: {
+    reason:
+      'Publishes by operator main release dispatch of tasks-cloudflare.yaml until the main-follow driver is enabled (IRI-949)',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  mastermind: {
+    reason:
+      'Publishes by operator main release dispatch of mastermind-cloudflare.yaml until the main-follow driver is enabled (IRI-949)',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
+  // Self-publication names the deployment and version it replaces, which no
+  // automatic dispatch supplies, so this record is permanent.
+  'deploy-coordinator': {
+    reason:
+      'Publishes itself only by operator main release dispatch with previous_deployment_id and previous_version_id',
+    owner: 'vhpx',
+    approvedOn: '2026-12-16',
+    source: 'none',
+  },
   apps: {
     reason:
       'Publishes by operator main release dispatch of wave1-native-production.yaml until the main-follow driver is enabled (IRI-949)',

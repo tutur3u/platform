@@ -228,9 +228,12 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` stays `false` until it does, and
   a coverage test fails if the binding is enabled while an exempt app would
   route through main-dispatch. An operator release dispatch does not read a
-  record. A planner call through `wave1-native-production.yaml` is no route:
-  a called run never publishes, so Apps and Mail carry records until the
-  driver is enabled. `scripts/ci/production-publication-coverage.test.mjs`
+  record. A planner call through `wave1-native-production.yaml` is no route,
+  because a called run never publishes; nor is a call into a workflow whose
+  `verify-main-reachability` gate refuses the `production` ref. Apps, Mail,
+  Tasks and Mastermind therefore carry records until the driver is enabled,
+  and the deploy coordinator, which publishes itself only by operator
+  dispatch, carries a permanent one. `scripts/ci/production-publication-coverage.test.mjs`
   runs in the Test workflow and fails for an excluded, held or
   publisher-less app without a record, or a record that is unowned, undated
   or malformed. It never depends on the current date. Remove the record in
