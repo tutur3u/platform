@@ -380,6 +380,59 @@ test('satellite checkCurrentProduction accepts main ancestors and fails closed o
   );
 });
 
+test('satellite checkCurrentProduction checks every main head seen since dispatch', async () => {
+  const env = {
+    ...baseEnv(S1),
+    INDEPENDENT_RELEASE: 'true',
+    SOURCE_SHA: S1,
+    GITHUB_TOKEN: 'synthetic-token',
+  };
+  // Main is at S3; S1 and S2 are its ancestors and OFF was rewritten away.
+  const fetcher = async (url) => {
+    if (url.endsWith('/git/ref/heads/main')) {
+      return Response.json({ ref: 'refs/heads/main', object: { sha: S3 } });
+    }
+    for (const base of [S1, S2]) {
+      if (url.endsWith(`/compare/${base}...${S3}?per_page=1&page=2`))
+        return Response.json(comparePayload(base, S3, 'ahead', 1));
+    }
+    if (url.endsWith(`/compare/${OFF}...${S3}?per_page=1&page=2`))
+      return Response.json(comparePayload(OFF, S3, 'diverged'));
+    return new Response('', { status: 404 });
+  };
+  await assert.doesNotReject(() =>
+    checkCurrentProduction({ ...env, OBSERVED_MAIN_HEAD: S2 }, fetcher, {
+      head: S1,
+      previousMainHead: S2,
+    })
+  );
+  // A head carried from plan is checked even when the caller passes another.
+  await assert.rejects(
+    () =>
+      checkCurrentProduction({ ...env, OBSERVED_MAIN_HEAD: OFF }, fetcher, {
+        head: S1,
+        previousMainHead: S2,
+      }),
+    /Main was rewritten after dispatch/u
+  );
+  await assert.rejects(
+    () =>
+      checkCurrentProduction({ ...env, OBSERVED_MAIN_HEAD: S2 }, fetcher, {
+        head: S1,
+        previousMainHead: OFF,
+      }),
+    /Main was rewritten after dispatch/u
+  );
+  await assert.rejects(
+    () =>
+      checkCurrentProduction(env, fetcher, {
+        head: S1,
+        previousMainHead: 'not-a-sha',
+      }),
+    /Recorded main head is invalid/u
+  );
+});
+
 test('checkRequestBody enables requireLatest on forward checks and omits it on recovery or rollback', () => {
   assert.deepEqual(
     checkRequestBody({

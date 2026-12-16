@@ -273,6 +273,49 @@ test('Lane-C single-project publishers accept optional observed_current_sha and 
     );
   }
 
+  // The satellite and serving publishers carry the dispatch-time main head and
+  // the coordinator's observed SHA into every publish leg.
+  for (const file of [
+    'satellite-workers-production.yaml',
+    'serving-workers-production.yaml',
+  ]) {
+    const wf = readWorkflow(file);
+    const input = wf.on.workflow_dispatch.inputs.observed_current_sha;
+    assert.equal(input?.type, 'string', `${file} observed_current_sha type`);
+    assert.equal(input?.default, '', `${file} observed_current_sha default`);
+    assert.match(
+      wf.jobs.plan.outputs.main_head,
+      /^\$\{\{ steps\.(admit|plan)\.outputs\.main_head \|\| '' \}\}$/u,
+      `${file} plan main_head output`
+    );
+  }
+  const satellite = readWorkflow('satellite-workers-production.yaml');
+  assert.equal(
+    satellite.jobs.publish.env.OBSERVED_MAIN_HEAD,
+    '${{ needs.plan.outputs.main_head }}'
+  );
+  const satelliteBegin = satellite.jobs.publish.steps.filter(
+    (s) =>
+      s.uses === './.github/actions/deploy-coordinator' &&
+      s.with?.phase === 'begin'
+  );
+  assert.equal(satelliteBegin.length, 1);
+  assert.equal(
+    satelliteBegin[0].with['observed-current-sha'],
+    '${{ inputs.observed_current_sha }}'
+  );
+  const servingPublish = readWorkflow('serving-workers-production.yaml').jobs
+    .publish;
+  assert.equal(
+    servingPublish.with['observed-main-head'],
+    "${{ needs.plan.outputs.main_head || '' }}"
+  );
+  assert.equal(
+    servingPublish.with['observed-current-sha'],
+    "${{ inputs.observed_current_sha || '' }}"
+  );
+  assert.ok(serving.on.workflow_call.inputs['observed-main-head']);
+
   // Multi-project web-opennext does not broadcast a single observed_current_sha across distinct Worker projects.
   const webOpenNext = readWorkflow('web-opennext.yaml');
   assert.equal(

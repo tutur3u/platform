@@ -31,6 +31,10 @@ on:
         description: Full main dispatch SHA for an independent release
         type: string
         default: ''
+      observed_current_sha:
+        description: Coordinator SHA the dispatcher last read as current, for its compare-and-set
+        type: string
+        default: ''
       app:
         description: Serving app to publish
         type: choice
@@ -138,6 +142,7 @@ jobs:
     outputs:
       apps: ${{ steps.plan.outputs.apps || '[]' }}
       matrix: ${{ steps.plan.outputs.matrix || '[]' }}
+      main_head: ${{ steps.plan.outputs.main_head || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -285,6 +290,8 @@ jobs:
       rehearse: ${{ inputs.rehearse || false }}
       supersede: ${{ inputs.supersede || '' }}
       independent-release: ${{ inputs.release || false }}
+      observed-main-head: ${{ needs.plan.outputs.main_head || '' }}
+      observed-current-sha: ${{ inputs.observed_current_sha || '' }}
 
   fleet-summary:
     # Only a full publish round's summary is named fleet-summary, the job the

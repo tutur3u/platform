@@ -11,7 +11,8 @@ import {
 import {
   assertGitHubCompareAncestor,
   parseReleaseTagRef,
-  readObservedMainHead,
+  readObservedMainHeads,
+  writeMainHeadOutput,
   requireAppReleaseCi,
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
@@ -357,8 +358,14 @@ export async function checkCurrentProduction(
     mainHead,
     'Source is not reachable from refs/heads/main'
   );
-  const prior = previousMainHead ?? readObservedMainHead(env);
-  if (prior) {
+  // Every main head seen since dispatch (carried from plan and from this
+  // runner's pin file) must still be an ancestor of the current head.
+  const priors = new Set(readObservedMainHeads(env));
+  if (previousMainHead) {
+    assert.match(previousMainHead, SHA, 'Recorded main head is invalid');
+    priors.add(previousMainHead);
+  }
+  for (const prior of priors) {
     await assertAncestor(prior, mainHead, 'Main was rewritten after dispatch');
   }
   writeObservedMainHead(env, mainHead);
@@ -447,7 +454,7 @@ async function main(mode, env) {
   const sha = admittedSource(env);
   if (mode === 'fence') return fence(env);
   if (mode === 'plan') {
-    await checkCurrentProduction(env);
+    const { mainHead } = await checkCurrentProduction(env);
     const selected = app === 'all' ? Object.keys(apps) : [app];
     selected.forEach((name) => satelliteConfig(name, { env }));
     if (env.INDEPENDENT_RELEASE === 'true') {
@@ -466,6 +473,8 @@ async function main(mode, env) {
       env.GITHUB_OUTPUT,
       `apps=${JSON.stringify(selected)}\nmatrix=${JSON.stringify(matrix)}\n`
     );
+    if (env.INDEPENDENT_RELEASE === 'true')
+      writeMainHeadOutput(mainHead, env.GITHUB_OUTPUT);
 
     return;
   }

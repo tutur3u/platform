@@ -30,6 +30,10 @@ on:
         description: Full main dispatch SHA for an independent release
         type: string
         default: ''
+      observed_current_sha:
+        description: Coordinator SHA the dispatcher last read as current, for its compare-and-set
+        type: string
+        default: ''
       expected_sha:
         description: Exact production-branch commit for a production republish
         type: string
@@ -120,6 +124,7 @@ jobs:
     outputs:
       apps: ${{ steps.admit.outputs.apps }}
       matrix: ${{ steps.admit.outputs.matrix }}
+      main_head: ${{ steps.admit.outputs.main_head || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,6 +305,7 @@ jobs:
       EXPECTED_SHA: ${{ inputs.expected_sha }}
       SOURCE_SHA: ${{ inputs.source_sha }}
       INDEPENDENT_RELEASE: ${{ inputs.release }}
+      OBSERVED_MAIN_HEAD: ${{ needs.plan.outputs.main_head }}
       CF_SEND_TELEMETRY: 'false'
     steps:
       - name: Require successful qualification for this app
@@ -339,6 +345,7 @@ jobs:
           project: ${{ matrix.app }}
           environment: production
           max-wait-minutes: '5'
+          observed-current-sha: ${{ inputs.observed_current_sha }}
       - name: Require the coordinator lease
         env:
           ADMITTED: ${{ steps.coordinator.outputs.publish }}
