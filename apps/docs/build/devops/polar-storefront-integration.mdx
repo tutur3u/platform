@@ -1,7 +1,7 @@
 ---
 title: Polar storefront integration
 description: Connect a workspace storefront to Polar, wire the payment webhook, and book sales into finance.
-updatedAt: "2026-07-17"
+updatedAt: "2026-12-17"
 audience: developers
 ---
 
@@ -88,6 +88,39 @@ For sandbox testing, create the credentials at
 `https://sandbox.polar.sh/dashboard/<org>/settings` and the OAuth app /
 organization token under **User Settings → Developer**.
 
+## API version
+
+Every Polar API request sends `Polar-Version: 2026-10`. Polar answers
+unversioned requests with its moving "Current" version, so an unpinned client
+changes behavior at each quarterly release.
+
+- Build clients only with `createPolarClient` from
+  `@tuturuuu/payment/polar/server`. It returns a `VersionedPolar` from
+  `packages/payment/src/polar/version.ts`, a subclass whose constructor always
+  installs the version hook, even when a caller passes its own `httpClient` or
+  rebuilds a client from `.constructor`. Loading `version.ts` also pins the
+  SDK's shared request hook (`SDKHooks.prototype.beforeRequest`), so clients
+  built by reflection (the parent `Polar` class, sub-resource constructors)
+  send the header too. That applies to platform and per-workspace tokens
+  alike. `@tuturuuu/payment/polar` exports `Polar` as a
+  type only, so it can't construct a client.
+- `@tuturuuu/payment/polar/next` exposes only `Webhooks`. The adapter's
+  `Checkout` and `CustomerPortal` handlers build their own unversioned client.
+- Raw HTTP to `api.polar.sh` or `sandbox-api.polar.sh` must set the header on
+  each request, to `POLAR_API_VERSION` or its literal value.
+- `packages/payment/src/polar/version-guard.test.ts` fails on a client built
+  outside the factory, an `@polar-sh/*` import outside its allowlist (model,
+  error and webhook modules are allowed anywhere), a raw Polar request without
+  its own header, or a header value other than the pin. It scans JavaScript,
+  TypeScript, Python and shell sources. `version.test.ts` checks the header on
+  outgoing SDK requests, including clients built by reflection, and fails if
+  any module in the directory exports an SDK client class other than
+  `VersionedPolar`.
+
+To move to a newer API version, update `POLAR_API_VERSION` together with the
+call sites and the SDK models it changes. Webhook payloads are versioned per
+endpoint in the Polar dashboard (`api_version`), separately from the client.
+
 ## Connect a workspace to Polar
 
 1. Open **Inventory → Overview → Polar settings** in the workspace.
@@ -111,6 +144,8 @@ In the Polar dashboard for your org → **Settings → Webhooks → Add Endpoint
    or `ngrok`) and use the tunnel's HTTPS URL with the same path.
 
 2. **Format** — `Raw`.
+
+   **API version** — `2026-10`, matching the client pin above.
 
 3. **Events** — subscribe at minimum to:
 

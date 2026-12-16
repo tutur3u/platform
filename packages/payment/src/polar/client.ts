@@ -1,4 +1,4 @@
-import { Polar } from '@tuturuuu/payment/polar';
+import { VersionedPolar } from './version';
 
 /**
  * Creates a Polar client for client-side/browser usage.
@@ -13,5 +13,5 @@ import { Polar } from '@tuturuuu/payment/polar';
  * @see {@link createPolarClient} from './server' for server-side usage with OAT
  */
 export const createPolarClient = () => {
-  return new Polar({});
+  return new VersionedPolar();
 };

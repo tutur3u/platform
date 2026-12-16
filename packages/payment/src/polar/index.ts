@@ -1,4 +1,6 @@
-export * from '@polar-sh/sdk';
+// Type-only: construct clients with createPolarClient from ./server, which pins
+// the API version. A runtime Polar export would allow unversioned clients.
+export type { Polar } from '@polar-sh/sdk';
 export * from '@polar-sh/sdk/models/components/address';
 export * from '@polar-sh/sdk/models/components/addressinput';
 export * from '@polar-sh/sdk/models/components/checkout';

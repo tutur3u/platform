@@ -2,20 +2,17 @@
 import { readFile } from 'node:fs/promises';
 import { afterEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({
-  polar: vi.fn(function Polar(options) {
-    return { options };
-  }),
-}));
-vi.mock('@tuturuuu/payment/polar', () => ({ Polar: mocks.polar }));
-
 import { createPolarClient } from '@tuturuuu/payment/polar/server';
+import {
+  POLAR_API_VERSION,
+  POLAR_VERSION_HEADER,
+} from '@tuturuuu/payment/polar/version';
 import appConfig from '../start-bridge.config';
 import { resolvePayNativeProfile } from './native-profile';
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('selects only Polar sandbox for the declared Pay staging profile', async () => {
@@ -32,10 +29,22 @@ it('selects only Polar sandbox for the declared Pay staging profile', async () =
   expect(profile.NEXT_PUBLIC_WEB_APP_URL).toBe('https://web.tutur3u.com');
   vi.stubEnv('POLAR_SANDBOX', profile.POLAR_SANDBOX);
   vi.stubEnv('POLAR_ACCESS_TOKEN', 'disposable-sandbox-token');
-  createPolarClient();
-  expect(mocks.polar).toHaveBeenCalledWith({
-    accessToken: 'disposable-sandbox-token',
-    server: 'sandbox',
-    timeoutMs: 10_000,
-  });
+  const fetch = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ error: 'ResourceNotFound' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      })
+  );
+  vi.stubGlobal('fetch', fetch);
+  await createPolarClient()
+    .products.get({ id: 'prod_staging_probe' })
+    .catch(() => undefined);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const request = fetch.mock.calls[0][0];
+  expect(new URL(request.url).origin).toBe('https://sandbox-api.polar.sh');
+  expect(request.headers.get('authorization')).toBe(
+    'Bearer disposable-sandbox-token'
+  );
+  expect(request.headers.get(POLAR_VERSION_HEADER)).toBe(POLAR_API_VERSION);
 });
