@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import {
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
+  getSatelliteConfirmedSessionEmailFromRequest,
   getSatelliteCurrentUserFromRequest,
   readSatelliteCurrentUserFromRequest,
 } from './auth-request';
@@ -30,6 +31,15 @@ export async function getSatelliteAppSessionUser(
   targetApp?: AppSessionTargetApp
 ) {
   return getSatelliteAppSessionUserFromRequest(await requestOptions(targetApp));
+}
+
+/** The session's confirmed Auth email; never a profile field. */
+export async function getSatelliteConfirmedSessionEmail(
+  targetApp?: AppSessionTargetApp
+) {
+  return getSatelliteConfirmedSessionEmailFromRequest(
+    await requestOptions(targetApp)
+  );
 }
 
 export async function getSatelliteCurrentUser(

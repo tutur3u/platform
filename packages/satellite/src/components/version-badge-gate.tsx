@@ -1,15 +1,27 @@
+import type { AppSessionTargetApp } from '@tuturuuu/auth/app-session';
 import { VersionBadge } from '@tuturuuu/ui/custom/version-badge';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { getPlatformReleaseInfo } from '@tuturuuu/utils/platform-release';
 import { connection } from 'next/server';
-import { getSatelliteCurrentUser } from '../auth';
+import { getSatelliteConfirmedSessionEmail } from '../auth';
 
-export async function SatelliteVersionBadge({ appName }: { appName: string }) {
+/**
+ * Shows the release badge to Tuturuuu staff. The gate reads the session's
+ * confirmed Auth email, so a verified app session adds no request to the
+ * page render.
+ */
+export async function SatelliteVersionBadge({
+  appName,
+  sessionApp,
+}: {
+  appName: string;
+  sessionApp?: AppSessionTargetApp;
+}) {
   await connection();
 
-  const user = await getSatelliteCurrentUser();
+  const email = await getSatelliteConfirmedSessionEmail(sessionApp);
 
-  if (!isExactTuturuuuDotComEmail(user?.email)) {
+  if (!isExactTuturuuuDotComEmail(email)) {
     return null;
   }
 

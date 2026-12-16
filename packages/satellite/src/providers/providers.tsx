@@ -63,7 +63,10 @@ export function Providers({
           >
             {children}
             <Suspense fallback={null}>
-              <SatelliteVersionBadge appName={appName} />
+              <SatelliteVersionBadge
+                appName={appName}
+                sessionApp={sessionApp ?? launchableApp}
+              />
             </Suspense>
           </VerifiedClientProviders>
         </NextIntlClientProvider>

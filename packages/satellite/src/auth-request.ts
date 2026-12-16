@@ -86,6 +86,28 @@ export async function getSatelliteAppSessionUserFromRequest({
 }
 
 /**
+ * The session's confirmed Auth email, read without the central profile.
+ * Every app-session mint (the proxy re-mint and the cross-app exchange) stores
+ * the confirmed Auth email; the Supabase fallback keeps only a confirmed one.
+ */
+export async function getSatelliteConfirmedSessionEmailFromRequest({
+  request,
+  targetApp,
+  getSupabaseSessionUser,
+}: SatelliteAuthRequestOptions): Promise<string | null> {
+  if (hasAppLogoutFence(request)) return null;
+  const appSession = getAppSessionClaimsFromRequest(
+    { headers: request.headers },
+    targetApp ? { targetApp } : {}
+  );
+  if (appSession) return appSession.email?.trim().toLowerCase() || null;
+
+  const supabaseUser = await getSupabaseSessionUser();
+  if (!supabaseUser?.email_confirmed_at) return null;
+  return supabaseUser.email?.trim().toLowerCase() || null;
+}
+
+/**
  * The current user and where it came from. `profileRead` is true only when
  * the central profile read answered; a session fallback (Supabase metadata or
  * bare app-session claims) is not a saved profile.
