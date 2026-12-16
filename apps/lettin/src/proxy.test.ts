@@ -41,7 +41,8 @@ vi.mock('@tuturuuu/auth/proxy', async () => ({
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: async () => null,
 }));
-vi.mock('@tuturuuu/utils/shared-cookie', () => ({
+vi.mock('@tuturuuu/utils/shared-cookie', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/utils/shared-cookie')>()),
   getTuturuuuSharedCookieOptions: (options: unknown) => options,
 }));
 

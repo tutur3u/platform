@@ -68,6 +68,13 @@ export default defineConfig({
   },
   test: {
     server: { deps: { inline: ['next-intl'] } },
-    exclude: ['**/.next/**', '**/node_modules/**'],
+    exclude: [
+      '**/.next/**',
+      '**/.void/**',
+      '**/dist/**',
+      '**/node_modules/**',
+      // node:test profile and emitted-Worker checks; native jobs run them with node --test.
+      'cloudflare/**',
+    ],
   },
 });
