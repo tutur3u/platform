@@ -527,13 +527,20 @@ test('a paid-and-staff realtime worker persists a host’s after-meeting sharing
   assert.equal((await disable.json()).settings.shareNotesAfterMeeting, false);
 });
 
-test('the held production config refuses after-meeting sharing even with a scoped host ticket', async () => {
+// The source config ships the kill switch off. A contained MEET_AI_RELEASE
+// holds the Worker by deploying it with MEET_AI_DISABLED "true", the value
+// this harness sets.
+test('the held production config refuses after-meeting sharing even with a scoped host ticket', async (t) => {
+  const held = createRuntimeHarness({ MEET_AI_DISABLED: 'true' });
+  t.after(() => held.close());
+  await held.listen();
+
   const ticket = roomTicket({ notesSharing: true });
-  const enable = await setAfterMeetingSharing(server, ticket, true);
+  const enable = await setAfterMeetingSharing(held, ticket, true);
   assert.equal(enable.status, 403);
   assert.equal((await enable.json()).code, 'MEET_AI_WORKSPACE_NOT_ENABLED');
 
-  const disable = await setAfterMeetingSharing(server, ticket, false);
+  const disable = await setAfterMeetingSharing(held, ticket, false);
   assert.equal(disable.status, 200);
   assert.equal((await disable.json()).settings.shareNotesAfterMeeting, false);
 });
