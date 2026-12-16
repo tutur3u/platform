@@ -209,6 +209,17 @@ test('an unproven serving release refuses', async () => {
       /does not serve exactly one version/u,
     ],
     [{ envelope: { success: false } }, /did not succeed/u],
+    [{ envelope: { success: undefined } }, /did not succeed/u],
+    [
+      {
+        deployments: () => ({
+          id: 'd1',
+          created_on: SETTLED,
+          versions: [{ version_id: id(1), percentage: 100 }],
+        }),
+      },
+      /does not serve exactly one version/u,
+    ],
     [{ envelope: { result_info: { page: 2 } } }, /are unreadable/u],
     [{ listed: () => [] }, /versions of tuturuuu-worlds are unreadable/u],
     [
