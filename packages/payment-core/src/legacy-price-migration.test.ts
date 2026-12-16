@@ -34,6 +34,7 @@ function sub(
     currentPeriodEnd: new Date(now.getTime() + 40 * DAY),
     cancelAtPeriodEnd: false,
     pauseAtPeriodEnd: false,
+    sponsored: false,
     pendingUpdate: null,
     ...patch,
   };
@@ -103,12 +104,13 @@ describe('legacy renewal migration planner', () => {
     ]);
   });
 
-  it('never acts without a notice receipt, on non-legacy, canceling, pausing, inactive or already-pending subscriptions, or under grandfathering', () => {
+  it('never acts without a notice receipt, on non-legacy, sponsored, canceling, pausing, inactive or already-pending subscriptions, or under grandfathering', () => {
     const cases: [Partial<LegacySubscriptionSnapshot>, string][] = [
       [{ productId: 'v2-plus-month' }, 'not_legacy'],
       [{ status: 'past_due' }, 'not_active'],
       [{ cancelAtPeriodEnd: true }, 'canceling'],
       [{ pauseAtPeriodEnd: true }, 'pausing'],
+      [{ sponsored: true }, 'sponsored'],
       [
         { pendingUpdate: { productId: 'x', appliesAt: new Date() } },
         'pending_update_exists',
@@ -200,6 +202,7 @@ describe('legacy renewal migration planner', () => {
             status: random() < 0.9 ? 'active' : 'canceled',
             cancelAtPeriodEnd: random() < 0.1,
             pauseAtPeriodEnd: random() < 0.05,
+            sponsored: random() < 0.1,
             currentPeriodEnd: new Date(
               now.getTime() + Math.floor((random() * 400 - 20) * DAY)
             ),
@@ -236,6 +239,8 @@ describe('legacy renewal migration planner', () => {
         );
         // ...without any mid-cycle invoice or proration...
         expect(action.prorationBehavior).toBe('next_period');
+        // ...never for sponsored (100%-discounted or internal) subscriptions...
+        expect(subscription.sponsored).toBe(false);
         // ...only for legacy subscriptions, onto the same tier and term.
         expect(legacyIds).toContain(action.fromProductId);
         const legacyKey = Object.entries(legacyCatalog.productIds).find(

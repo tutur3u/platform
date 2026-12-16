@@ -116,8 +116,9 @@ Scope and default:
   product at its first renewal at least `LEGACY_PRICE_NOTICE_DAYS` (30) after
   its recorded price-change notice, through Polar `next_period` scheduling with
   no mid-cycle invoice or proration. Renewals inside the notice period defer to
-  the following renewal. Canceling, inactive and already-scheduled
-  subscriptions are skipped. `planLegacyRenewalMigration` only plans; the
+  the following renewal. Sponsored subscriptions (a 100% discount or a
+  Tuturuuu-owned workspace) never receive notices or migrations. Canceling,
+  pausing, inactive and already-scheduled subscriptions are skipped. `planLegacyRenewalMigration` only plans; the
   provider write is a separately reviewed packet that runs after notices are
   sent and the Terms price-change clause is approved.
 

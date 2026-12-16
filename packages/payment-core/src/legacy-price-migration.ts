@@ -33,6 +33,12 @@ export type LegacySubscriptionSnapshot = Readonly<{
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
   pauseAtPeriodEnd: boolean;
+  /**
+   * True when the subscription carries a 100% discount or belongs to a
+   * Tuturuuu-owned workspace. Sponsored subscriptions never receive price
+   * notices or migrations.
+   */
+  sponsored: boolean;
   pendingUpdate: Readonly<{ productId: string | null; appliesAt: Date }> | null;
 }>;
 
@@ -64,6 +70,7 @@ export type LegacyMigrationAction =
       reason:
         | 'policy_grandfather'
         | 'not_legacy'
+        | 'sponsored'
         | 'not_active'
         | 'canceling'
         | 'pausing'
@@ -117,6 +124,7 @@ export function planLegacyRenewalMigration(args: {
 
     const key = legacyWorkspaceProductKey(subscription.productId);
     if (!key) return skip('not_legacy');
+    if (subscription.sponsored) return skip('sponsored');
     if (policy === 'grandfather') return skip('policy_grandfather');
     if (subscription.status !== 'active') return skip('not_active');
     if (subscription.cancelAtPeriodEnd) return skip('canceling');
