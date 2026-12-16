@@ -1,0 +1,130 @@
+---
+title: Gateway auth contract (v1)
+description: Rules every apex mount and legacy-host redirect on tuturuuu.com must meet, and where the gateway enforces them.
+---
+
+This contract governs serving an app at `tuturuuu.com/<app>` through the
+`tuturuuu-gateway` Worker and moving `<app>.tuturuuu.com` to the
+`tuturuuu-apex-redirect` Worker. The operating runbook is
+[the gateway Worker page](/build/devops/gateway-worker). Rule IDs are stable;
+cite them in review notes and release receipts.
+
+## Mount rules
+
+- **G1, public host only.** A mount matches only when the request host equals
+  `PUBLIC_HOST`. Without that variable nothing mounts.
+- **G2, exact listing.** `/<app>` mounts the bare path and `/<app>/*` mounts
+  the subtree. Both need the `MOUNT_<APP>` service binding. Only lowercase
+  first segments mount. Lookalikes (`/<app>s`, `/<app>-x`) stay on Web, and
+  `/api` never mounts. Locale-prefixed paths stay on Web, with two gateway
+  redirects as exceptions. A bare `/<en|vi>/<app>` for a bound Docs,
+  Finance, Tasks, Wiki, Slides or Sheets mount goes to `/<app>/<locale>`.
+  Task-board links under `/<en|vi>/<workspace>/boards` go to `/tasks`.
+- **G3, Web carve-outs.** A path in `WEB_OWNED_MOUNT_SUBPATHS`
+  (`apps/gateway/src/mount-web-paths.ts`) stays on Web under a mounted base.
+  An ambiguous spelling of such a path is refused, never mounted.
+- **G4, request passthrough.** The URL, prefix, query, method and body reach
+  the app unchanged. The gateway strips client-supplied forwarding and
+  framework-internal headers and synthesizes none, so an app takes its public
+  origin from its own configuration. Only these headers pass through:
+  - the redemption proof and the `CLIENT_ACTION_HEADERS` intent headers;
+  - under `/admin/api/v1/mobile-calendar/api/v1/` only,
+    `x-tuturuuu-offline-download` and `x-tuturuuu-turnstile-token`
+    (`isMountedClientForwardingHeader` in `forwarding-headers.ts`).
+
+  None of them asserts identity, and the destination verifies each one.
+- **G5, no shared caching.** The gateway never caches mounted responses.
+  Every mounted response except a `101` WebSocket upgrade carries
+  `x-gateway-cache: MOUNT`. The upgrade is returned unwrapped so its socket
+  stays attached.
+- **G6, sessions.** Web is the only writer of the shared `sb-*` session
+  cookies. A mounted app reads the apex session and keeps its own cookies
+  scoped to `Path=/<app>`. Changing the shared cookie domain is a separate,
+  security-reviewed change. Checking cookie scope is part of every mount
+  review.
+- **G7, auth returns.** Web returns logins to `/<app>/verify-token` only
+  after the mount is in Web's active-mount list. Mounts in
+  `scripts/web-mount-activations/` that read `pending` keep the subdomain
+  return until signed-in acceptance.
+
+## Legacy-host redirect rules
+
+- **G10, shape.** A redirect goes to
+  `https://tuturuuu.com/<base><path><query>` in one hop, preserving the path
+  and query. The root maps to the bare mount. How the rest of the path is
+  spelled depends on the app:
+  - Strict apps (Learn, Teach, Nova, Admin, and any other host missing its
+    binding except Mind, Hive and renamed apps) keep the path and query
+    exactly as written, including `/en`, a nested trailing slash and a bare
+    `?`.
+  - Tasks keeps `/en` and a nested trailing slash, so existing board links
+    resolve unchanged. It collapses leading repeated slashes.
+  - Other apps, Mind and Hive included, drop a leading `/en`, since English
+    is the default, and strip a nested trailing slash. Mind and Hive also
+    collapse every repeated slash.
+  - A renamed app (Rewise to `/mira`) drops the old path and query, because
+    its destination has no equivalent page. It keeps only a leading `/vi`
+    locale (`/vi/mira`).
+- **G11, headers.** Every generated redirect is `Cache-Control: no-store` and
+  refreshes `Strict-Transport-Security`.
+- **G12, canary before permanent.** Before any `301`, the mount needs an
+  exact-head review and signed-in QA with a `ttr` QA account. During the
+  canary the legacy host answers `307`
+  (`apps/gateway/redirect-apps/<app>.json` `"status": "307"`, rendered as
+  `<APP>_LEGACY_REDIRECT_STATUS`). Pin `301` only after that QA passes; how
+  depends on the app:
+  - A bound app pins `301` when its status is removed.
+  - Tasks answers `307` with no status, so pinning needs an explicit
+    `"301"`.
+  - Mind and Hive run without a binding and also need an explicit `301`.
+    With no status, or a blank one, they answer `302`.
+  - Any other host missing its binding answers `302` whatever its status,
+    until the binding is restored.
+  - A renamed app always answers `301` and has no canary status.
+- **G13, navigations only.** Only a GET or HEAD navigation redirects. Any
+  other method, upgrades and machine paths are never redirected. Machine
+  paths are `/api`, `/assets`, `/.well-known`, `/verify-token`, `/auth`,
+  service workers, app association files and the app-specific prefixes in
+  `apps/gateway/src/subdomain-redirect.ts`. What counts as a navigation
+  depends on the app:
+  - Learn, Teach, Nova, Admin, and any other host missing its binding except
+    Mind, Hive and renamed apps: strict. They
+    need `Sec-Fetch-Mode: navigate`, an Accept header that prefers HTML and,
+    when sent, a `document` destination.
+  - Tasks, Mind and Hive: a document navigation. Any Fetch Metadata present
+    must say `navigate` and `document`, and HTML must be preferred over JSON.
+  - Other apps, renamed apps included: a navigation by Fetch Metadata, or an
+    HTML Accept when none is sent.
+
+  Requests that don't redirect go unchanged to the `APP_<APP>` binding when
+  there is one. Without one, they answer a `no-store` `503`. A retired renamed
+  app answers `410`. Forms, Git and Mastermind never redirect here: their own
+  Worker owns the legacy behavior.
+- **G14, independent rollback.** Each mount and each redirect is removed on
+  its own, from a captured preimage:
+  - a mount through `ROLLBACK.md`, or the prior gateway version;
+  - a redirect by dropping the app from `SUBDOMAIN_REDIRECT_APPS` or restoring
+    the captured hostname attachment.
+
+  Capture the preimage before every write.
+
+## Release gates
+
+- A mount publishes only after the app Worker answers under its base path at
+  the main tip. Stage the gateway at 0%, then smoke each app through the version
+  override. Promote last.
+- Redirect, auth, cookie and header-forwarding changes need one independent
+  review of the exact diff before upload.
+- Hostname attachments, zone redirect rules and DNS are provider writes. Make
+  them with a captured preimage and a recorded rollback ID.
+
+## Regression coverage
+
+- Mount routing: `apps/gateway/src/worker-mount.test.ts`, the per-app mount
+  tests in `apps/gateway/src/*-mount.test.ts`, and `mount-web-paths.test.ts`.
+- Header forwarding: `client-action-headers.test.ts`.
+- Legacy redirects: `subdomain-redirect.test.ts`,
+  `strict-legacy-redirect.test.ts`, `legacy-redirect-status.test.ts` and
+  `renamed-app-redirect.test.ts`.
+- Committed inventory and rollback: `scripts/active-app-mounts.test.mjs` and
+  `scripts/ci/gateway-mount-rollback.test.mjs`.
