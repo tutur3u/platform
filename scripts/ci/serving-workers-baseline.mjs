@@ -66,11 +66,11 @@ export function handUploadedBaselineAccepted(baseline, live, serving) {
  * refuse every candidate. A pin marked `offBranch` with both its commit and
  * serving version names that build for the one replacement: once the pin is
  * accepted, the source decision may supersede exactly that commit. Any other
- * live commit or version, or a pin without `offBranch`, keeps the ancestry
- * rule.
+ * live commit or version, a pin without `offBranch`, or any mode other than
+ * `publish` keeps the ancestry rule, so a rehearsal never supersedes.
  */
-export function handUploadedSupersede(baseline, live, serving) {
-  if (baseline?.offBranch !== true) return '';
+export function handUploadedSupersede(baseline, live, serving, mode) {
+  if (mode !== 'publish' || baseline?.offBranch !== true) return '';
   if (
     !SHA.test(baseline.commit ?? '') ||
     !VERSION_ID.test(baseline.versionId ?? '')

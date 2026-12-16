@@ -358,7 +358,7 @@ export async function publish(
     let pinned = '';
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
       const baseline = config.handUploadedBaseline;
-      pinned = handUploadedSupersede(baseline, live, serving);
+      pinned = handUploadedSupersede(baseline, live, serving, mode);
       if (!handUploadedBaselineAccepted(baseline, live, serving)) {
         throw new Error(
           'The verification origin does not prove the active Worker version'
