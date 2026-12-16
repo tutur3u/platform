@@ -83,10 +83,27 @@ function exposesSecret(value, scope) {
   );
 }
 
-function assertProductionCredentialsAdmitted(workflow) {
-  const production = 'refs/heads/production';
+// The admitted production invocation of a publisher. The wave-1 publisher
+// publishes only from an exact main release dispatch.
+const RELEASE_DISPATCH = {
+  ref: 'refs/heads/main',
+  inputs: { app: 'mail', 'release-artifact': false, release: true },
+  vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
+};
+const invocations = { 'wave1-native-production.yaml': RELEASE_DISPATCH };
+
+function invocationContext(invocation, allowed = 'false') {
+  const scope = context(invocation?.ref ?? 'refs/heads/production', allowed);
+  if (invocation) {
+    scope.inputs = { ...scope.inputs, ...invocation.inputs };
+    scope.vars = { ...scope.vars, ...invocation.vars };
+  }
+  return scope;
+}
+
+function assertProductionCredentialsAdmitted(workflow, invocation) {
   const scopes = ['true', 'false', '', undefined].map((allowed) => {
-    const scope = context(production);
+    const scope = invocationContext(invocation);
     scope.needs['production-policy'].outputs.allowed = allowed;
     return scope;
   });
@@ -115,7 +132,7 @@ function assertProductionCredentialsAdmitted(workflow) {
         : `${name} references production secrets without needing admission`
     );
     for (const allowed of ['false', '', undefined]) {
-      const scope = context(production);
+      const scope = invocationContext(invocation);
       scope.needs['production-policy'].outputs.allowed = allowed;
       assert.equal(
         Boolean(job.if && evaluate(job.if, scope)),
@@ -124,7 +141,7 @@ function assertProductionCredentialsAdmitted(workflow) {
       );
     }
     assert.equal(
-      Boolean(evaluate(job.if, context(production, 'true'))),
+      Boolean(evaluate(job.if, invocationContext(invocation, 'true'))),
       true,
       `${name} must accept an admitted production invocation`
     );
@@ -133,7 +150,7 @@ function assertProductionCredentialsAdmitted(workflow) {
 
 for (const name of publishers) {
   test(`${name}: production secret references require dependency and admission`, () => {
-    assertProductionCredentialsAdmitted(workflows[name]);
+    assertProductionCredentialsAdmitted(workflows[name], invocations[name]);
   });
 }
 

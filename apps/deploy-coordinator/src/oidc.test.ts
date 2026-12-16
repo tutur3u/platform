@@ -524,6 +524,48 @@ it('binds a Wave 1 main dispatch lease to its protected app environment', async 
   ).toBe('BAD_WORKFLOW');
 });
 
+it('admits wave-1 production only from the main release dispatch', async () => {
+  const at = (ref: string) =>
+    `tutur3u/platform/.github/workflows/wave1-native-production.yaml@${ref}`;
+  const claimsFor = async (fields: Record<string, unknown>) => {
+    const result = await verify(await signer.sign(fields));
+    if (!result.ok) throw new Error(result.reason);
+    return result.claims;
+  };
+  for (const app of ['apps', 'calendar', 'mail', 'finance', 'drive']) {
+    const project = findProject(app)!;
+    const dispatch = await claimsFor({
+      ref: 'refs/heads/main',
+      job_workflow_ref: at('refs/heads/main'),
+      workflow_ref: at('refs/heads/main'),
+      event_name: 'workflow_dispatch',
+      environment: `wave1-${app}-production`,
+    });
+    expect(authorizeForEnvironment(dispatch, project, 'production')).toBeNull();
+    expect(
+      authorizeForEnvironment(
+        { ...dispatch, environment: undefined },
+        project,
+        'production'
+      )
+    ).toBe('BAD_WORKFLOW');
+    // The planner caller on the production branch reports for no wave-1 app.
+    const planner = await claimsFor({
+      ref: 'refs/heads/production',
+      job_workflow_ref: at('refs/heads/production'),
+      workflow_ref:
+        'tutur3u/platform/.github/workflows/vercel-production.yaml@refs/heads/production',
+      event_name: 'push',
+      environment: `wave1-${app}-production`,
+    });
+    expect(authorizeForEnvironment(planner, project, 'production')).toBe(
+      project.mainDispatchOnly ? 'BAD_REF' : 'BAD_WORKFLOW'
+    );
+  }
+  expect(findProject('finance')!.mainDispatchOnly).toBe(true);
+  expect(findProject('drive')!.mainDispatchOnly).toBe(true);
+});
+
 it('accepts refs/tags/release/<app>/<sha12> only for that exact project and sha prefix (N8)', async () => {
   const sha = 'a'.repeat(40);
   const sha12 = sha.slice(0, 12);

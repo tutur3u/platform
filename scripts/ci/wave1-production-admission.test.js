@@ -156,13 +156,13 @@ for (const app of ['mail', 'calendar', 'apps']) {
   });
 }
 
-test('the called publisher reaches credentials only after admission', () => {
+test('a called publisher never publishes; credentials wait for admission', () => {
   const publisher = readWorkflow('wave1-native-production.yaml');
-  // A planner call passes only the app: never a release artifact.
+  // A call passes only the app. Publication needs an exact main release
+  // dispatch, so no called run qualifies or publishes on any ref.
   const inputs = { app: 'mail' };
   for (const cell of matrix()) {
-    const admitted =
-      cell.ref === 'refs/heads/production' && cell.policy.allowed === 'true';
+    const admitted = false;
     assert.equal(
       evaluate(publisher.jobs.qualify.if, scope({ ...cell, inputs })),
       admitted,

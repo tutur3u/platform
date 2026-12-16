@@ -99,17 +99,33 @@ test('release-artifact builds only the exact main commit and never publishes', (
   assert.equal(evaluate(jobIf('publish'), mainSync), false);
   assert.equal(evaluate(jobIf('production-policy'), mainSync), false);
 
-  const productionPublish = {
+  // A production-branch invocation never publishes; only a main release
+  // dispatch does.
+  const productionBranchPublish = {
     ...mainRelease,
     inputs: { app: 'mail', 'release-artifact': false, 'source-sha': '' },
     github: { ref: 'refs/heads/production', sha },
   };
-  assert.equal(evaluate(jobIf('qualify'), productionPublish), true);
-  assert.equal(evaluate(jobIf('publish'), productionPublish), true);
+  for (const job of ['production-policy', 'qualify', 'publish'])
+    assert.equal(evaluate(jobIf(job), productionBranchPublish), false, job);
+
+  const releasePublish = {
+    ...mainRelease,
+    inputs: {
+      app: 'mail',
+      release: true,
+      'release-artifact': false,
+      'source-sha': '',
+    },
+    github: { ref: 'refs/heads/main', event_name: 'workflow_dispatch', sha },
+    vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
+  };
+  assert.equal(evaluate(jobIf('qualify'), releasePublish), true);
+  assert.equal(evaluate(jobIf('publish'), releasePublish), true);
   const skippedAdmission = {
-    ...productionPublish,
+    ...releasePublish,
     needs: {
-      ...productionPublish.needs,
+      ...releasePublish.needs,
       'release-admission': { result: 'skipped' },
     },
   };
@@ -135,9 +151,9 @@ test('release-artifact builds only the exact main commit and never publishes', (
     evaluate(jobIf('publish'), { ...skippedAdmission, cancelled: () => true }),
     false
   );
-  productionPublish.needs['production-policy'].outputs.allowed = 'false';
-  assert.equal(evaluate(jobIf('qualify'), productionPublish), false);
-  assert.equal(evaluate(jobIf('publish'), productionPublish), false);
+  releasePublish.needs['production-policy'].outputs.allowed = 'false';
+  assert.equal(evaluate(jobIf('qualify'), releasePublish), false);
+  assert.equal(evaluate(jobIf('publish'), releasePublish), false);
 });
 
 function jobSlice(name) {
@@ -320,10 +336,16 @@ test('restored follows qualify and publish keeps its production gate', () => {
   );
 
   const allowed = row(
-    'c production policy-allowed',
+    'c release-dispatch policy-allowed',
     scope({
-      inputs: { app: 'mail', 'release-artifact': false, 'source-sha': '' },
-      github: { ref: 'refs/heads/production', sha },
+      inputs: {
+        app: 'mail',
+        release: true,
+        'release-artifact': false,
+        'source-sha': '',
+      },
+      github: { ref: 'refs/heads/main', event_name: 'workflow_dispatch', sha },
+      vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
       needs: {
         'production-policy': {
           result: 'success',
@@ -343,10 +365,16 @@ test('restored follows qualify and publish keeps its production gate', () => {
   );
 
   const denied = row(
-    'd production policy-denied',
+    'd release-dispatch policy-denied',
     scope({
-      inputs: { app: 'mail', 'release-artifact': false, 'source-sha': '' },
-      github: { ref: 'refs/heads/production', sha },
+      inputs: {
+        app: 'mail',
+        release: true,
+        'release-artifact': false,
+        'source-sha': '',
+      },
+      github: { ref: 'refs/heads/main', event_name: 'workflow_dispatch', sha },
+      vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
       needs: {
         'production-policy': {
           result: 'success',

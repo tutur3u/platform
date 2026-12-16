@@ -1,9 +1,8 @@
 name: Upload private wave-1 production Worker
 run-name: Wave-1 production publication (${{ inputs.app }})
-# The Production Deployment Planner calls this through each app's
-# <app>-cloudflare.yaml on every production push that selects the app; a
-# manual dispatch from the production branch is the recovery path. Both run
-# the same jobs. A called run never seals a release artifact.
+# Publishes one admitted wave-1 app from an exact main or release-tag
+# dispatch, or seals a release artifact from main or a release-candidate
+# branch without publishing. verify-main-reachability refuses any other ref.
 on:
   workflow_call:
     inputs:
@@ -11,9 +10,10 @@ on:
         description: Admitted wave-1 app
         type: string
         required: true
-      # A called run publishes without an operator, so an app held by its
-      # productionPublicationExemptions record refuses. A manual dispatch
-      # has no such input and reads the source policy alone.
+      # Kept for the remaining callers. A called run never publishes:
+      # policy, qualify and publish run only for a main or release-tag
+      # release dispatch, which has no such input and reads the source
+      # policy alone.
       automatic:
         description: Publish without an operator
         type: boolean
@@ -50,8 +50,8 @@ permissions:
   contents: read
   actions: read
   deployments: read
-# One group per app and source SHA: a planner run and a manual dispatch of
-# the same SHA queue behind each other instead of building in parallel, and
+# One group per app and source SHA: two dispatches of the same SHA queue
+# behind each other instead of building in parallel, and
 # the later one reconciles the already-active version without another
 # upload. Different SHAs build in parallel; their uploads serialize in the
 # publish job's per-app group. Nothing here cancels a run.
@@ -141,7 +141,7 @@ jobs:
 
   production-policy:
     needs: verify-main-reachability
-    if: ${{ ((github.ref == 'refs/heads/production' && inputs.release != true) || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && inputs['release-artifact'] != true }}
+    if: ${{ ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && inputs['release-artifact'] != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -210,7 +210,7 @@ jobs:
           JS
   qualify:
     needs: [verify-main-reachability, production-policy, release-admission]
-    if: ${{ !cancelled() && needs.verify-main-reachability.result == 'success' && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (((github.ref == 'refs/heads/production' && inputs.release != true) || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}
+    if: ${{ !cancelled() && needs.verify-main-reachability.result == 'success' && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}
     runs-on: ubuntu-latest
     # A release-candidate seal runs in the artifact environment, which holds no publish credential.
     environment: ${{ (inputs['release-artifact'] == true || startsWith(github.ref, 'refs/heads/release-candidate/')) && format('wave1-{0}-artifact', inputs.app) || format('wave1-{0}-production', inputs.app) }}
@@ -417,7 +417,7 @@ jobs:
       queue: max
     needs: [verify-main-reachability, production-policy, qualify, restored]
     # Bypass implicit success() because production skips release-admission upstream.
-    if: ${{ !cancelled() && needs.verify-main-reachability.result == 'success' && inputs['release-artifact'] != true && ((github.ref == 'refs/heads/production' && inputs.release != true) || ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && needs.production-policy.result == 'success' && needs.production-policy.outputs.allowed == 'true' && needs.qualify.result == 'success' && needs.restored.result == 'success' }}
+    if: ${{ !cancelled() && needs.verify-main-reachability.result == 'success' && inputs['release-artifact'] != true && ((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce') && needs.production-policy.result == 'success' && needs.production-policy.outputs.allowed == 'true' && needs.qualify.result == 'success' && needs.restored.result == 'success' }}
     runs-on: ubuntu-latest
     environment: wave1-${{ inputs.app }}-production
     # The 60-minute coordinator wait, setup, preflight, the 25-minute upload
@@ -432,7 +432,7 @@ jobs:
       id-token: write
     env:
       APP: ${{ inputs.app }}
-      # The publisher re-checks the automatic hold for a called run.
+      # Only a main or release-tag release dispatch reaches this job.
       WAVE1_INDEPENDENT_RELEASE: ${{ inputs.release || false }}
       WAVE1_REQUESTED_SHA: ${{ inputs.source_sha }}
       OBSERVED_MAIN_HEAD: ${{ needs.production-policy.outputs.main_head }}

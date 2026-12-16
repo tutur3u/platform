@@ -118,14 +118,26 @@ describe('project catalog', () => {
           expect(source).toContain('workflow_run:');
           expect(source).toContain("github.ref == 'refs/heads/main'");
           expect(source).toContain('mode: enforce');
-        } else if (project.mainDispatchOnly) {
-          expect([
-            'desktop-beta',
-            'mobile-android',
-            'mobile-ios',
-            'mobile-macos',
-            'worlds',
-          ]).toContain(project.id);
+        } else if (
+          project.mainDispatchOnly ||
+          // Wave-1 publisher projects release only from a main dispatch.
+          project.workflows.production.every(
+            (entry) =>
+              typeof entry !== 'string' &&
+              entry.allowMainDispatch &&
+              entry.reusable === 'wave1-native-production.yaml'
+          )
+        ) {
+          if (project.mainDispatchOnly)
+            expect([
+              'desktop-beta',
+              'drive',
+              'finance',
+              'mobile-android',
+              'mobile-ios',
+              'mobile-macos',
+              'worlds',
+            ]).toContain(project.id);
           const { conditions, blocks } = workflowJobs(source);
           // Every job that registers a release with the coordinator runs
           // only on a main dispatch, by its own job-level condition.

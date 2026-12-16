@@ -47,30 +47,20 @@ const vercel = (
   },
 });
 
-// Native production upload through the shared wave-1 publisher: from the
-// production planner for the apps it selects, and from a manual dispatch of
-// the publisher itself, its recovery path.
-// Finance and Drive are not planner-selected, so they report only from the
-// manual dispatch.
-const WAVE1_DISPATCH: WorkflowRule = {
+// Native production upload through the shared wave-1 publisher, from an
+// exact main release dispatch of the publisher itself in the app's
+// wave1-<app>-production environment.
+const wave1MainDispatch = (app: string): WorkflowRule => ({
   reusable: 'wave1-native-production.yaml',
   caller: 'wave1-native-production.yaml',
-};
-const wave1MainDispatch = (app: string): WorkflowRule => ({
-  ...WAVE1_DISPATCH,
   deploymentEnvironment: `wave1-${app}-production`,
   allowMainDispatch: true,
 });
-const WAVE1_PRODUCTION: WorkflowRule[] = [
-  {
-    reusable: 'wave1-native-production.yaml',
-    caller: 'vercel-production.yaml',
-  },
-  WAVE1_DISPATCH,
-];
 
 // Native staging through the shared wave-1 publisher, called on main from the
 // app's own `<app>-cloudflare.yaml`, and native production as above.
+// Staging reports come from main pushes, so these projects cannot be
+// mainDispatchOnly; production lists only the main release dispatch.
 const wave1 = (app: string) =>
   vercel(app, {
     staging: [
@@ -79,7 +69,7 @@ const wave1 = (app: string) =>
         caller: `${app}-cloudflare.yaml`,
       },
     ],
-    production: [...WAVE1_PRODUCTION, wave1MainDispatch(app)],
+    production: [wave1MainDispatch(app)],
   });
 
 // Serving Workers republished from their sealed production build by the
@@ -227,10 +217,14 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('cms', [satelliteRule('cms')]),
   cutover('contacts', SERVING_PRODUCTION),
   cutover('docs-app', [satelliteRule('docs-app')]),
-  cutover('drive', [WAVE1_DISPATCH, wave1MainDispatch('drive')]),
-  vercel('finance', {
-    production: [WAVE1_DISPATCH, wave1MainDispatch('finance')],
-  }),
+  {
+    ...cutover('drive', [wave1MainDispatch('drive')]),
+    mainDispatchOnly: true,
+  },
+  {
+    ...vercel('finance', { production: [wave1MainDispatch('finance')] }),
+    mainDispatchOnly: true,
+  },
   cutover('forms', [satelliteRule('forms')]),
   cutover('git', SERVING_PRODUCTION),
   cutover('admin', SERVING_PRODUCTION),
