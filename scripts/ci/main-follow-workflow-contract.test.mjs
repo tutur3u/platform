@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  buildCatalogDispatch,
+  CATALOG_BY_APP,
+} from './main-follow-catalog.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const WORKFLOWS_DIR = path.join(ROOT, '.github', 'workflows');
@@ -58,16 +62,68 @@ test('N5: Job 2 checks out exact github.sha only, runs no install, passes claim 
     );
   }
 
-  // RELEASE_TAGGER_PRIVATE_KEY must appear ONLY ONCE (inside the single mint-and-write step, never at workflow/job level)
-  const keyRefs = yaml.match(/RELEASE_TAGGER_PRIVATE_KEY/gu) ?? [];
+  // RELEASE_TAGGER_DEPLOY_KEY must appear ONLY ONCE (inside the single tag-and-dispatch-writes step, never at workflow/job level)
+  const keyRefs = yaml.match(/RELEASE_TAGGER_DEPLOY_KEY/gu) ?? [];
   assert.equal(
     keyRefs.length,
     2,
-    'Expected exactly one env mapping (name + secret ref) on the isolated mint-and-write step'
+    'Expected exactly one env mapping (name + secret ref) on the isolated tag-and-dispatch-writes step'
   );
-  assert.match(yaml, /id:\s*mint-and-write/u);
+  // Zero legacy GitHub App secrets remain anywhere in the driver workflow.
+  assert.doesNotMatch(yaml, /RELEASE_TAGGER_APP_ID/u);
+  assert.doesNotMatch(yaml, /RELEASE_TAGGER_INSTALLATION_ID/u);
+  assert.doesNotMatch(yaml, /RELEASE_TAGGER_PRIVATE_KEY/u);
+  assert.match(yaml, /id:\s*tag-and-dispatch-writes/u);
   assert.match(yaml, /id:\s*claim-and-plan/u);
   assert.match(yaml, /id:\s*confirm-or-fail/u);
+
+  // Job 2 permissions: contents:read, actions:write, id-token:write (NO contents:write, NO workflows:write)
+  const tagStart = yaml.indexOf('  tag-and-dispatch:');
+  assert.ok(tagStart >= 0);
+  const tagSection = yaml.slice(tagStart);
+  assert.match(tagSection, /contents:\s*read/u);
+  assert.match(tagSection, /actions:\s*write/u);
+  assert.match(tagSection, /id-token:\s*write/u);
+  assert.doesNotMatch(tagSection, /contents:\s*write/u);
+  assert.doesNotMatch(tagSection, /workflows:\s*write/u);
+  assert.match(tagSection, /fetch-depth:\s*0/u);
+  assert.match(tagSection, /filter:\s*blob:none/u);
+});
+
+test('Catalog inputs match declared workflow_dispatch.inputs on every publisher workflow', () => {
+  const sampleSha = 'a'.repeat(40);
+  const inputsByWorkflow = new Map();
+  for (const [app, entry] of Object.entries(CATALOG_BY_APP)) {
+    if (!inputsByWorkflow.has(entry.workflow)) {
+      const wf = readWorkflow(entry.workflow);
+      const wdMatch =
+        /workflow_dispatch:\s*\n\s+inputs:\s*\n([\s\S]*?)(?=\n\s{0,2}[a-z_-]+:|\n*$)/u.exec(
+          wf
+        );
+      assert.ok(
+        wdMatch,
+        `Missing workflow_dispatch.inputs in ${entry.workflow}`
+      );
+      const declared = new Set(
+        [...wdMatch[1].matchAll(/^ {6}([a-zA-Z0-9_-]+):/gmu)].map((m) => m[1])
+      );
+      inputsByWorkflow.set(entry.workflow, declared);
+    }
+    const built = buildCatalogDispatch({
+      app,
+      sha: sampleSha,
+      dispatchId: `${app}:${sampleSha}:1:112233445566`,
+      observedCurrentSha: null,
+      stopRevision: 0,
+    });
+    const declared = inputsByWorkflow.get(entry.workflow);
+    for (const key of Object.keys(built.inputs)) {
+      assert.ok(
+        declared.has(key),
+        `Catalog input "${key}" for ${app} is not declared in ${entry.workflow} workflow_dispatch.inputs`
+      );
+    }
+  }
 });
 
 test('N3 + N4 + N7: primary event-driven wake, no deployment_status, 15m schedule fast-exit before checkout, concurrency group, and fork-proof if:', () => {

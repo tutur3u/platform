@@ -262,8 +262,8 @@ jobs:
         run: node scripts/ci/main-follow-enqueue.mjs
 
   # Runs ONLY main head (`github.sha`), NO package installs (Node built-ins only),
-  # claim data via env/RUNNER_TEMP JSON, and private key scoped strictly to the
-  # isolated `mint-and-write` step.
+  # claim data via env/RUNNER_TEMP JSON, and SSH deploy key scoped strictly to
+  # the isolated `tag-and-dispatch-writes` step.
   tag-and-dispatch:
     needs: [check-due, plan-and-enqueue]
     if: >-
@@ -278,38 +278,39 @@ jobs:
     environment: release-tagger
     permissions:
       contents: read
-      actions: read
+      actions: write
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
       - id: claim-and-plan
-        name: Claim and validate catalog dispatches (no private key)
+        name: Claim and validate catalog dispatches (no deploy key)
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
         run: node scripts/ci/main-follow-tagger.mjs --step=claim
-      - id: mint-and-write
-        name: Mint per-call narrow tokens, verify gates/stop/live, tag, and dispatch
+      - id: tag-and-dispatch-writes
+        name: Verify gates/stop/live, push SSH release tag, and dispatch workflow
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
           MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
-          RELEASE_TAGGER_APP_ID: ${{ secrets.RELEASE_TAGGER_APP_ID }}
-          RELEASE_TAGGER_INSTALLATION_ID: ${{ secrets.RELEASE_TAGGER_INSTALLATION_ID }}
-          RELEASE_TAGGER_PRIVATE_KEY: ${{ secrets.RELEASE_TAGGER_PRIVATE_KEY }}
+          RELEASE_TAGGER_DEPLOY_KEY: ${{ secrets.RELEASE_TAGGER_DEPLOY_KEY }}
         run: node scripts/ci/main-follow-tagger.mjs --step=write
       - id: confirm-or-fail
         if: always() && steps.claim-and-plan.outcome == 'success'
-        name: Confirm or fail dispatches (no private key)
+        name: Confirm or fail dispatches (no deploy key)
         env:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
         run: node scripts/ci/main-follow-tagger.mjs --step=report

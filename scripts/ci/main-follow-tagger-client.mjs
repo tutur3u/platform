@@ -1,23 +1,24 @@
-// GitHub API client for Job 2 (release-tagger): narrow per-call tokens,
-// fail-closed live SHA and gate verification, S1 floor enforcement, tag
-// creation, and workflow dispatch. Uses Node.js built-ins only.
+// GitHub client for Job 2 (release-tagger): SSH deploy-key tag push,
+// GITHUB_TOKEN (actions:write) workflow dispatch, local full-checkout
+// git merge-base ancestry checks with compare API fallback, fail-closed live
+// SHA and gate verification, and S1 floor enforcement. Node.js built-ins only.
 import {
   assertAllowedDispatchTarget,
   CATALOG_BY_APP,
 } from './main-follow-catalog.mjs';
 import {
-  assertNarrowInstallationPermissions,
+  checkLocalGitAncestor,
+  EXPECTED_DEPLOY_KEY_FINGERPRINT,
   GITHUB_API,
   isExplicitPermissionDenied,
   isRateLimitedResponse,
   isWorkflowPermissionRefusal,
-  mintNarrowToken,
   parseRetryAfterMs,
-  signAppJwt,
-  TokenMintError,
-} from './main-follow-tagger-auth.mjs';
+  pushReleaseTagViaSsh,
+  REPOSITORY,
+  verifyDeployKeyFingerprint,
+} from './main-follow-tagger-ssh.mjs';
 
-const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[0-9a-f]{40}$/u;
 const REQUIRED_GATES = Object.freeze([
   'turbo-unit-tests.yaml',
@@ -43,124 +44,86 @@ function isCompareAncestor(data, base, head) {
 }
 
 export function createTaggerClient({
-  appId,
-  installationId,
-  privateKeyPem,
+  deployKey,
+  expectedKeyFingerprint = EXPECTED_DEPLOY_KEY_FINGERPRINT,
   githubToken,
   s1FloorSha = S1_FLOOR_SHA,
+  cwd = process.cwd(),
   fetch: fetchImpl = globalThis.fetch,
-  now = Date.now,
   readLiveSha,
+  checkLocalAncestor = checkLocalGitAncestor,
+  pushTag = pushReleaseTagViaSsh,
+  verifyDeployKey = verifyDeployKeyFingerprint,
 }) {
-  async function ghCall(scope, path, init = {}) {
-    const useStaticGhToken =
-      scope === 'actions-read' &&
-      typeof githubToken === 'string' &&
-      githubToken.trim().length > 0;
-    const maxAttempts = useStaticGhToken ? 1 : 2;
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      let token;
-      if (useStaticGhToken) {
-        token = githubToken.trim();
-      } else {
-        try {
-          token = await mintNarrowToken({
-            appId,
-            installationId,
-            privateKeyPem,
-            scope,
-            fetch: fetchImpl,
-            now,
-          });
-        } catch (err) {
-          if (err instanceof TokenMintError) {
-            return {
-              ok: false,
-              status: err.status,
-              code: err.message,
-              rateLimited: err.rateLimited,
-              retryAfterMs: err.retryAfterMs,
-              authFailure: err.authFailure,
-              workflowPermissionRefused: false,
-            };
-          }
-          return {
-            ok: false,
-            status: 0,
-            code: err instanceof Error ? err.message : 'TOKEN_MINT_FAILED',
-            rateLimited: false,
-            authFailure: false,
-            workflowPermissionRefused: false,
-          };
-        }
-      }
-      try {
-        const res = await fetchImpl(`${GITHUB_API}${path}`, {
-          method: init.method ?? 'GET',
-          headers: {
-            Accept: 'application/vnd.github+json',
-            Authorization: `Bearer ${token}`,
-            ...(init.body !== undefined && {
-              'Content-Type': 'application/json',
-            }),
-            'User-Agent': 'tuturuuu-release-tagger',
-            'X-GitHub-Api-Version': '2022-11-28',
-          },
-          ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (res.status === 401 && attempt < maxAttempts) continue;
-        const parsed =
-          res.status === 204 ? null : await res.json().catch(() => null);
-        const rateLimited = isRateLimitedResponse(
-          res.status,
-          res.headers,
-          parsed
-        );
-        const wfRefused = isWorkflowPermissionRefusal(res.status, parsed);
-        const authFailure =
-          !rateLimited &&
-          !wfRefused &&
-          (res.status === 401 ||
-            isExplicitPermissionDenied(res.status, parsed));
-        return {
-          ok: res.ok,
-          status: res.status,
-          json: parsed,
-          rateLimited,
-          retryAfterMs: rateLimited
-            ? parseRetryAfterMs(res.headers)
-            : undefined,
-          workflowPermissionRefused: wfRefused,
-          authFailure,
-        };
-      } catch {
-        return {
-          ok: false,
-          status: 0,
-          code: 'GITHUB_NETWORK_ERROR',
-          ambiguous: true,
-          rateLimited: false,
-          authFailure: false,
-          workflowPermissionRefused: false,
-        };
-      }
+  async function ghCall(path, init = {}) {
+    const token = String(githubToken ?? '').trim();
+    if (!token) {
+      return {
+        ok: false,
+        status: 0,
+        code: 'GITHUB_TOKEN_MISSING',
+        rateLimited: false,
+        authFailure: true,
+        workflowPermissionRefused: false,
+      };
     }
-    return {
-      ok: false,
-      status: 401,
-      code: 'GITHUB_AUTH_401',
-      rateLimited: false,
-      authFailure: true,
-      workflowPermissionRefused: false,
-    };
+    try {
+      const res = await fetchImpl(`${GITHUB_API}${path}`, {
+        method: init.method ?? 'GET',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${token}`,
+          ...(init.body !== undefined && {
+            'Content-Type': 'application/json',
+          }),
+          'User-Agent': 'tuturuuu-release-tagger',
+          'X-GitHub-Api-Version': '2022-11-28',
+        },
+        ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const parsed =
+        res.status === 204 ? null : await res.json().catch(() => null);
+      const rateLimited = isRateLimitedResponse(
+        res.status,
+        res.headers,
+        parsed
+      );
+      const wfRefused = isWorkflowPermissionRefusal(res.status, parsed);
+      const authFailure =
+        !rateLimited &&
+        !wfRefused &&
+        (res.status === 401 || isExplicitPermissionDenied(res.status, parsed));
+      return {
+        ok: res.ok,
+        status: res.status,
+        json: parsed,
+        rateLimited,
+        retryAfterMs: rateLimited ? parseRetryAfterMs(res.headers) : undefined,
+        workflowPermissionRefused: wfRefused,
+        authFailure,
+      };
+    } catch {
+      return {
+        ok: false,
+        status: 0,
+        code: 'GITHUB_NETWORK_ERROR',
+        ambiguous: true,
+        rateLimited: false,
+        authFailure: false,
+        workflowPermissionRefused: false,
+      };
+    }
   }
 
   async function verifyAncestor(base, head) {
     if (!SHA.test(base) || !SHA.test(head)) return false;
     if (base === head) return true;
+    if (checkLocalAncestor) {
+      const local = await checkLocalAncestor({ base, head, cwd });
+      if (local?.known) return Boolean(local.ancestor);
+    }
     const res = await ghCall(
-      'read',
       `/repos/${REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`
     );
     return Boolean(res.ok && isCompareAncestor(res.json, base, head));
@@ -168,32 +131,17 @@ export function createTaggerClient({
 
   return {
     async selfCheck() {
-      const jwt = await signAppJwt(
-        String(appId).trim(),
-        privateKeyPem,
-        Math.floor(now() / 1000)
-      );
-      const res = await fetchImpl(
-        `${GITHUB_API}/app/installations/${String(installationId).trim()}`,
-        {
-          headers: {
-            Accept: 'application/vnd.github+json',
-            Authorization: `Bearer ${jwt}`,
-            'User-Agent': 'tuturuuu-release-tagger',
-            'X-GitHub-Api-Version': '2022-11-28',
-          },
-          signal: AbortSignal.timeout(15_000),
-        }
-      );
-      if (!res.ok)
-        throw new Error(`INSTALLATION_SELF_CHECK_HTTP_${res.status}`);
-      const info = await res.json();
-      assertNarrowInstallationPermissions(info?.permissions);
-      return { ok: true, permissions: info.permissions };
+      const token = String(githubToken ?? '').trim();
+      if (!token) throw new Error('GITHUB_TOKEN_MISSING');
+      const keyInfo = await verifyDeployKey({
+        deployKey,
+        expectedFingerprint: expectedKeyFingerprint,
+      });
+      return { ok: true, fingerprint: keyInfo.fingerprint };
     },
 
     // Always compares against observedCurrentSha when known AND fails closed
-    // when coordinator /live is unavailable.
+    // when coordinator /live is unavailable or envStopped !== false.
     async verifyLiveNotAdvanced({ app, sha, observedCurrentSha }) {
       if (observedCurrentSha) {
         if (
@@ -223,7 +171,6 @@ export function createTaggerClient({
           staleLive: false,
         };
       }
-      // H2: Fail closed unless coordinator explicitly confirms envStopped === false.
       if (liveRes.envStopped !== false) {
         return { ok: false, code: 'ENV_STOPPED', staleLive: false };
       }
@@ -253,7 +200,6 @@ export function createTaggerClient({
       }
       for (const workflow of REQUIRED_GATES) {
         const res = await ghCall(
-          'actions-read',
           `/repos/${REPOSITORY}/actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=20`
         );
         if (!res.ok) {
@@ -303,7 +249,6 @@ export function createTaggerClient({
         }
         if (workflow === 'turbo-unit-tests.yaml') {
           const jobsRes = await ghCall(
-            'actions-read',
             `/repos/${REPOSITORY}/actions/runs/${newest.id}/attempts/${newest.run_attempt}/jobs?per_page=100`
           );
           if (!jobsRes.ok) {
@@ -362,10 +307,7 @@ export function createTaggerClient({
         }
       }
 
-      const refRes = await ghCall(
-        'read',
-        `/repos/${REPOSITORY}/git/ref/heads/main`
-      );
+      const refRes = await ghCall(`/repos/${REPOSITORY}/git/ref/heads/main`);
       const mainHead =
         refRes.ok && refRes.json?.ref === 'refs/heads/main'
           ? refRes.json?.object?.sha
@@ -381,12 +323,9 @@ export function createTaggerClient({
         };
       }
 
-      const created = await ghCall('tag', `/repos/${REPOSITORY}/git/refs`, {
-        method: 'POST',
-        body: { ref: tagRef, sha },
-      });
-      if (created.ok) return { ok: true };
-      if (created.workflowPermissionRefused) {
+      const pushed = await pushTag({ deployKey, sha, tagRef, cwd });
+      if (pushed.ok) return { ok: true };
+      if (pushed.workflowPermissionRefused) {
         return {
           ok: false,
           code: 'WORKFLOW_PERMISSION_REFUSED',
@@ -395,27 +334,15 @@ export function createTaggerClient({
           workflowPermissionRefused: true,
         };
       }
-      if (created.status === 422) {
-        const msg = String(created.json?.message ?? '').toLowerCase();
-        if (!msg.includes('reference already exists')) {
-          return {
-            ok: false,
-            code: 'TAG_CREATE_422_REFUSED',
-            rateLimited: false,
-            authFailure: false,
-            workflowPermissionRefused: false,
-          };
-        }
+      if (pushed.alreadyExists) {
         const refPath = tagRef.replace(/^refs\//u, '');
         const existing = await ghCall(
-          'read',
           `/repos/${REPOSITORY}/git/ref/${refPath}`
         );
         const obj = existing.json?.object;
         let commitSha = obj?.type === 'commit' ? obj.sha : null;
         if (obj?.type === 'tag' && SHA.test(obj.sha ?? '')) {
           const peeled = await ghCall(
-            'read',
             `/repos/${REPOSITORY}/git/tags/${obj.sha}`
           );
           commitSha =
@@ -434,10 +361,10 @@ export function createTaggerClient({
       }
       return {
         ok: false,
-        code: created.code ?? `GITHUB_TAG_${created.status}`,
-        rateLimited: Boolean(created.rateLimited),
-        retryAfterMs: created.retryAfterMs,
-        authFailure: Boolean(created.authFailure),
+        code: pushed.code ?? 'SSH_TAG_PUSH_FAILED',
+        rateLimited: Boolean(pushed.rateLimited),
+        retryAfterMs: pushed.retryAfterMs,
+        authFailure: Boolean(pushed.authFailure),
         workflowPermissionRefused: false,
       };
     },
@@ -445,7 +372,6 @@ export function createTaggerClient({
     async dispatchWorkflow({ app, workflow, ref, sha, inputs, reverifyStop }) {
       assertAllowedDispatchTarget({ app, workflow, ref, sha });
       let res = await ghCall(
-        'dispatch',
         `/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
         {
           method: 'POST',
@@ -468,7 +394,6 @@ export function createTaggerClient({
           };
         }
         res = await ghCall(
-          'dispatch',
           `/repos/${REPOSITORY}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
           { method: 'POST', body: { ref, inputs } }
         );

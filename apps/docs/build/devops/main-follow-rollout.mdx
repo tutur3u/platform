@@ -11,9 +11,11 @@ Main-Follow rolls out every green `main` commit (`Test`, `Security Checks`, and
 order (`P0 > P1 > P2`) without skipping apps or preempting running uploads.
 
 The Cloudflare Worker (`tuturuuu-deploy-coordinator`, object `main-follow:main`)
-holds **zero** GitHub credentials. All release tagging and workflow dispatches
-execute inside `.github/workflows/main-follow-driver.yaml` under the `main`-only
-`release-tagger` GitHub environment.
+holds **zero** GitHub credentials. Release tags (`refs/tags/release/<app>/<sha12>`)
+are pushed over SSH with pinned GitHub host keys using the `RELEASE_TAGGER_DEPLOY_KEY`
+secret inside the `main`-only `release-tagger` GitHub environment (deploy key
+bypass on ruleset `29675811` for `release/**`), and publisher workflows are
+dispatched with the job's `GITHUB_TOKEN` (`actions: write`).
 
 Two independent switches gate execution (both default off):
 

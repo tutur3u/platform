@@ -599,7 +599,7 @@ describe('main-follow hardening regressions (live-advance queue clear, verifySto
         op: 'fail',
         app: 'tasks',
         dispatchId: c5.dispatchId,
-        reason: 'STOPPED_BEFORE_TAG',
+        reason: 'STOPPED',
         ambiguous: false,
         rateLimited: false,
         authFailure: false,
@@ -613,5 +613,70 @@ describe('main-follow hardening regressions (live-advance queue clear, verifySto
     expect(after.exhaustedSha ?? null).toBeNull();
     expect(after.queued?.sha).toBe(sha(2));
     expect(after.queued?.attempts).toBe(MAIN_FOLLOW_LIMITS.maxRetries - 1);
+  });
+
+  it('Follow-up LOW: ENV_SNAPSHOT_UNAVAILABLE and VERIFY_STOP_UNAVAILABLE use bounded infraRetries + backoff, not unbounded free re-queues', () => {
+    for (const reason of [
+      'ENV_SNAPSHOT_UNAVAILABLE',
+      'VERIFY_STOP_UNAVAILABLE',
+      'STOPPED_BEFORE_TAG',
+    ]) {
+      const { call } = harness(new MemoryMainFollowStore());
+      let now = T0;
+      call(
+        {
+          op: 'enqueue',
+          sha: sha(2),
+          items: [
+            {
+              app: 'tasks',
+              ancestry: {
+                vsLive: 'none',
+                vsInFlight: 'none',
+                vsQueued: 'none',
+                expectedLiveSha: null,
+                expectedInFlightSha: null,
+                expectedQueuedSha: null,
+              },
+            },
+          ],
+        },
+        now
+      );
+      let terminalSeen = false;
+      for (let i = 0; i <= MAIN_FOLLOW_LIMITS.maxInfraRetries; i += 1) {
+        const claimed = call({ op: 'claim', maxCount: 1 }, now).claimed;
+        expect(claimed.length, `${reason} cycle ${i}`).toBe(1);
+        const failRes = call(
+          {
+            op: 'fail',
+            app: 'tasks',
+            dispatchId: claimed[0].dispatchId,
+            reason,
+            ambiguous: false,
+            rateLimited: false,
+            authFailure: false,
+          },
+          now + 1
+        );
+        const app = call({ op: 'status' }, now + 2).apps.find(
+          (a: AppQueueState) => a.app === 'tasks'
+        );
+        if (i < MAIN_FOLLOW_LIMITS.maxInfraRetries) {
+          expect(failRes.terminal).toBe(false);
+          expect(app.queued?.infraRetries).toBe(i + 1);
+          expect(app.queued?.nextAttemptAt).toBe(
+            now + 1 + MAIN_FOLLOW_LIMITS.infraRetryDelayMs
+          );
+          now += MAIN_FOLLOW_LIMITS.infraRetryDelayMs + 10;
+        } else {
+          expect(failRes.terminal).toBe(true);
+          expect(app.exhaustedSha).toBe(sha(2));
+          expect(app.queued).toBeNull();
+          terminalSeen = true;
+        }
+      }
+      expect(terminalSeen).toBe(true);
+    }
   });
 });

@@ -2,36 +2,38 @@
 // Runs ONLY inside the `release-tagger` GitHub environment (branch:main only)
 // using Node.js built-ins only (zero package installs).
 //
-// 3-step execution isolates RELEASE_TAGGER_PRIVATE_KEY strictly to the
-// mint-and-write step (`--step=claim`, `--step=write`, `--step=report`).
+// 3-step execution isolates RELEASE_TAGGER_DEPLOY_KEY strictly to the
+// tag-and-dispatch-writes step (`--step=claim`, `--step=write`, `--step=report`).
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   assertAllowedDispatchTarget,
   buildCatalogDispatch,
 } from './main-follow-catalog.mjs';
 import {
-  assertNarrowInstallationPermissions,
-  fetchOidcToken,
-  mintNarrowToken,
-  pemToPkcs8Der,
-  pkcs1ToPkcs8Der,
-} from './main-follow-tagger-auth.mjs';
-import {
   createTaggerClient,
   S1_FLOOR_SHA,
 } from './main-follow-tagger-client.mjs';
+import {
+  checkLocalGitAncestor,
+  EXPECTED_DEPLOY_KEY_FINGERPRINT,
+  fetchOidcToken,
+  GITHUB_SSH_HOST_KEYS,
+  pushReleaseTagViaSsh,
+  verifyDeployKeyFingerprint,
+} from './main-follow-tagger-ssh.mjs';
 
 export {
   assertAllowedDispatchTarget,
-  assertNarrowInstallationPermissions,
   buildCatalogDispatch,
+  checkLocalGitAncestor,
   createTaggerClient,
-  mintNarrowToken,
-  pemToPkcs8Der,
-  pkcs1ToPkcs8Der,
+  EXPECTED_DEPLOY_KEY_FINGERPRINT,
+  GITHUB_SSH_HOST_KEYS,
+  pushReleaseTagViaSsh,
   S1_FLOOR_SHA,
+  verifyDeployKeyFingerprint,
 };
 
 const SHA = /^[0-9a-f]{40}$/u;
@@ -126,12 +128,16 @@ export async function executePlannedItems({
       stopRevision: item.stopRevision,
     });
     if (!preTag.ok || !preTag.value?.allowed) {
+      if (!preTag.ok) {
+        emitRemainingFails(idx, 'VERIFY_STOP_UNAVAILABLE');
+        break;
+      }
       const reason =
         typeof preTag.value?.reason === 'string' &&
         preTag.value.reason.length > 0
           ? preTag.value.reason
-          : 'STOPPED_BEFORE_TAG';
-      if (!preTag.ok || GLOBAL_STOP_REASONS.has(reason)) {
+          : 'VERIFY_STOP_UNAVAILABLE';
+      if (GLOBAL_STOP_REASONS.has(reason)) {
         emitRemainingFails(idx, reason);
         break;
       }
@@ -177,12 +183,16 @@ export async function executePlannedItems({
       stopRevision: item.stopRevision,
     });
     if (!preDispatch.ok || !preDispatch.value?.allowed) {
+      if (!preDispatch.ok) {
+        emitRemainingFails(idx, 'VERIFY_STOP_UNAVAILABLE');
+        break;
+      }
       const reason =
         typeof preDispatch.value?.reason === 'string' &&
         preDispatch.value.reason.length > 0
           ? preDispatch.value.reason
-          : 'STOPPED_BEFORE_DISPATCH';
-      if (!preDispatch.ok || GLOBAL_STOP_REASONS.has(reason)) {
+          : 'VERIFY_STOP_UNAVAILABLE';
+      if (GLOBAL_STOP_REASONS.has(reason)) {
         emitRemainingFails(idx, reason);
         break;
       }
@@ -354,13 +364,38 @@ async function main() {
       return;
     }
     const tagger = createTaggerClient({
-      appId: env.RELEASE_TAGGER_APP_ID,
-      installationId: env.RELEASE_TAGGER_INSTALLATION_ID,
-      privateKeyPem: env.RELEASE_TAGGER_PRIVATE_KEY,
+      deployKey: env.RELEASE_TAGGER_DEPLOY_KEY,
       githubToken: env.GH_TOKEN || env.GITHUB_TOKEN,
       readLiveSha: coordinator.readLiveSha,
     });
-    await tagger.selfCheck();
+    try {
+      await tagger.selfCheck();
+    } catch (error) {
+      const reason =
+        error instanceof Error && error.message
+          ? error.message.slice(0, 120)
+          : 'SELF_CHECK_FAILED';
+      const outcomes = planned
+        .filter(
+          (item) =>
+            item &&
+            typeof item.app === 'string' &&
+            typeof item.dispatchId === 'string'
+        )
+        .map((item) => ({
+          kind: 'fail',
+          payload: {
+            app: item.app,
+            dispatchId: item.dispatchId,
+            reason,
+            ambiguous: false,
+            rateLimited: false,
+            authFailure: true,
+          },
+        }));
+      writeFileSync(resultsFile, JSON.stringify({ outcomes }), { mode: 0o600 });
+      throw error;
+    }
     const { outcomes } = await executePlannedItems({
       planned,
       newestGreenSha,
@@ -372,18 +407,39 @@ async function main() {
   }
 
   if (stepArg === 'report') {
-    const { outcomes = [] } = JSON.parse(readFileSync(resultsFile, 'utf8'));
-    for (const out of outcomes) {
-      if (out.kind === 'confirm') await coordinator.confirm(out.payload);
-      else await coordinator.fail(out.payload);
+    if (existsSync(resultsFile)) {
+      const { outcomes = [] } = JSON.parse(readFileSync(resultsFile, 'utf8'));
+      for (const out of outcomes) {
+        if (out.kind === 'confirm') await coordinator.confirm(out.payload);
+        else await coordinator.fail(out.payload);
+      }
+      return;
+    }
+    if (existsSync(planFile)) {
+      const { planned = [] } = JSON.parse(readFileSync(planFile, 'utf8'));
+      for (const item of planned) {
+        if (
+          !item ||
+          typeof item.app !== 'string' ||
+          typeof item.dispatchId !== 'string'
+        )
+          continue;
+        await coordinator.fail({
+          app: item.app,
+          dispatchId: item.dispatchId,
+          reason: 'TAGGER_STEP_INTERRUPTED',
+          ambiguous: true,
+          rateLimited: false,
+          authFailure: false,
+        });
+      }
     }
     return;
   }
 
   const tagger = createTaggerClient({
-    appId: env.RELEASE_TAGGER_APP_ID,
-    installationId: env.RELEASE_TAGGER_INSTALLATION_ID,
-    privateKeyPem: env.RELEASE_TAGGER_PRIVATE_KEY,
+    deployKey: env.RELEASE_TAGGER_DEPLOY_KEY,
+    githubToken: env.GH_TOKEN || env.GITHUB_TOKEN,
     readLiveSha: coordinator.readLiveSha,
   });
   await runTaggerCycle({ coordinator, tagger, newestGreenSha });

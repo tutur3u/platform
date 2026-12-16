@@ -63,12 +63,16 @@ function supersedeByLiveAdvance(
 const PAUSE_FAIL_REASONS = new Set([
   'STOPPED',
   'STOP_REVISION_CHANGED',
-  'STOPPED_BEFORE_TAG',
-  'STOPPED_BEFORE_DISPATCH',
   'APP_HELD',
   'ENV_STOPPED',
-  'LIVE_DIVERGED',
+]);
+
+const TRANSIENT_INFRA_FAIL_REASONS = new Set([
   'ENV_SNAPSHOT_UNAVAILABLE',
+  'VERIFY_STOP_UNAVAILABLE',
+  'LIVE_CHECK_UNAVAILABLE',
+  'STOPPED_BEFORE_TAG',
+  'STOPPED_BEFORE_DISPATCH',
 ]);
 
 // M2 + H5 + H2 + N9: Handles dispatch failure — ambiguous enters 10m confirming
@@ -178,6 +182,42 @@ export function failDispatch(
       lastOutcome: {
         sha,
         outcome: 'superseded',
+        reason: op.reason,
+        runId: null,
+        finishedAt: now,
+      },
+      updatedAt: now,
+    });
+    return { applied: true, terminal: true, stopped: trippedStop };
+  }
+
+  if (TRANSIENT_INFRA_FAIL_REASONS.has(op.reason)) {
+    const nextInfra = entry.inFlight.infraRetries + 1;
+    if (nextInfra <= MAIN_FOLLOW_LIMITS.maxInfraRetries) {
+      store.writeApp({
+        ...entry,
+        inFlight: null,
+        queued: {
+          sha,
+          enqueuedAt: entry.inFlight.dispatchedAt,
+          attempts: Math.max(0, attemptNum - 1),
+          infraRetries: nextInfra,
+          nextAttemptAt: now + MAIN_FOLLOW_LIMITS.infraRetryDelayMs,
+          lastError: op.reason,
+        },
+        updatedAt: now,
+      });
+      return { applied: true, terminal: false, stopped: trippedStop };
+    }
+    store.writeApp({
+      ...entry,
+      inFlight: null,
+      queued: null,
+      dirty: true,
+      exhaustedSha: sha,
+      lastOutcome: {
+        sha,
+        outcome: 'failed',
         reason: op.reason,
         runId: null,
         finishedAt: now,

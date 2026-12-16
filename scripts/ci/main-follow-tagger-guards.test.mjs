@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { runPlanAndEnqueue } from './main-follow-enqueue.mjs';
 import {
@@ -10,20 +9,15 @@ import {
 const SHA1 = '1'.repeat(40);
 const SHA2 = '2'.repeat(40);
 const FLOOR = '0'.repeat(40);
-
-const { privateKey: PKCS8_PEM } = generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-});
+const DUMMY_KEY = 'stub-deploy-key';
 
 test('H2: verifyLiveNotAdvanced fails closed unless envStopped === false', async () => {
   const mk = (liveResp) =>
     createTaggerClient({
-      appId: '12345',
-      installationId: '67890',
-      privateKeyPem: PKCS8_PEM,
+      deployKey: DUMMY_KEY,
+      githubToken: 'ghs_actions_write_token',
       s1FloorSha: FLOOR,
+      checkLocalAncestor: null,
       fetch: async () => {
         throw new Error('must not call GitHub when envStopped is not false');
       },
@@ -54,28 +48,16 @@ test('H2: verifyLiveNotAdvanced fails closed unless envStopped === false', async
   assert.equal(missingFlag.code, 'ENV_STOPPED');
 });
 
-test('H4: verifyGreenSha uses githubToken (or actions:read) for /actions/*, selects newest run, and propagates authFailure + jobs rateLimited', async () => {
+test('H4: verifyGreenSha uses githubToken for /actions/*, selects newest run, and propagates authFailure + jobs rateLimited', async () => {
   const actionsAuthHeaders = [];
-  const mintedScopes = [];
 
   const clientWithGhToken = createTaggerClient({
-    appId: '12345',
-    installationId: '67890',
-    privateKeyPem: PKCS8_PEM,
+    deployKey: DUMMY_KEY,
     githubToken: 'ghs_actions_read_token',
     s1FloorSha: FLOOR,
+    checkLocalAncestor: null,
     fetch: async (url, init = {}) => {
       const u = String(url);
-      if (u.endsWith('/access_tokens')) {
-        mintedScopes.push(JSON.parse(String(init.body)).permissions);
-        return Response.json(
-          {
-            token: 'ghs_app',
-            permissions: JSON.parse(String(init.body)).permissions,
-          },
-          { status: 201 }
-        );
-      }
       if (u.includes('/actions/')) {
         actionsAuthHeaders.push(init.headers?.Authorization);
       }
@@ -120,51 +102,33 @@ test('H4: verifyGreenSha uses githubToken (or actions:read) for /actions/*, sele
   });
   assert.equal(newestFailed.ok, false);
   assert.equal(newestFailed.code, 'SHA_NOT_GREEN');
-  assert.equal(
-    mintedScopes.length,
-    0,
-    'Must use githubToken for /actions/*, not mint App token'
-  );
   assert.equal(actionsAuthHeaders[0], 'Bearer ghs_actions_read_token');
 
-  // Without githubToken: mints actions:read (NEVER contents:read) and propagates authFailure on 403 permission denied.
-  const mintedForFallback = [];
+  // 403 permission denied on /actions/* propagates authFailure: true.
   const authFailClient = createTaggerClient({
-    appId: '12345',
-    installationId: '67890',
-    privateKeyPem: PKCS8_PEM,
+    deployKey: DUMMY_KEY,
+    githubToken: 'ghs_actions_read_token',
     s1FloorSha: FLOOR,
-    fetch: async (url, init = {}) => {
-      const u = String(url);
-      if (u.endsWith('/access_tokens')) {
-        const perms = JSON.parse(String(init.body)).permissions;
-        mintedForFallback.push(perms);
-        return Response.json(
-          { token: 'ghs_act', permissions: perms },
-          { status: 201 }
-        );
-      }
-      return Response.json(
+    checkLocalAncestor: null,
+    fetch: async () =>
+      Response.json(
         { message: 'Resource not accessible by integration' },
         { status: 403 }
-      );
-    },
+      ),
   });
   const authRes = await authFailClient.verifyGreenSha({
     sha: SHA2,
     newestGreenSha: SHA2,
   });
-  assert.deepEqual(mintedForFallback[0], { actions: 'read' });
   assert.equal(authRes.ok, false);
   assert.equal(authRes.authFailure, true);
 
   // jobsRes 403 secondary rate limit MUST propagate rateLimited + retryAfterMs through executePlannedItems.
   const jobsRlClient = createTaggerClient({
-    appId: '12345',
-    installationId: '67890',
-    privateKeyPem: PKCS8_PEM,
+    deployKey: DUMMY_KEY,
     githubToken: 'ghs_actions_read_token',
     s1FloorSha: FLOOR,
+    checkLocalAncestor: null,
     readLiveSha: async () => ({
       ok: true,
       currentSha: null,
@@ -432,6 +396,29 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     [
       { app: 'tasks', kind: 'fail', reason: 'STOPPED' },
       { app: 'calendar', kind: 'fail', reason: 'STOPPED' },
+    ]
+  );
+
+  // Case 3: coordinator verifyStop HTTP/network error (!ok) emits VERIFY_STOP_UNAVAILABLE
+  // (bounded infra retry), NOT STOPPED_BEFORE_TAG
+  const verifyErrRes = await executePlannedItems({
+    planned: [mkItem('tasks', SHA1), mkItem('calendar', SHA1)],
+    newestGreenSha: SHA1,
+    coordinator: {
+      verifyStop: async () => ({ ok: false, code: 'HTTP_503' }),
+    },
+    tagger: stubTagger,
+    log: () => {},
+  });
+  assert.deepEqual(
+    verifyErrRes.outcomes.map((o) => ({
+      app: o.payload.app,
+      kind: o.kind,
+      reason: o.payload.reason,
+    })),
+    [
+      { app: 'tasks', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
+      { app: 'calendar', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
     ]
   );
 });
