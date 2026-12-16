@@ -33,6 +33,10 @@ export interface RawRun {
   author: DeploymentAuthor | null;
   url: string | null;
   createdAt: number;
+  /** When the run was requested (`created_at`). */
+  triggeredAt: number | null;
+  /** When its current attempt started (`run_started_at`). */
+  startedAt: number | null;
   updatedAt: number | null;
 }
 
@@ -97,6 +101,8 @@ export function parseWorkflowRuns(value: unknown): RawRun[] {
         author: author(run.triggering_actor) ?? author(run.actor),
         url: githubUrl(run.html_url),
         createdAt,
+        triggeredAt: time(run.created_at),
+        startedAt: time(run.run_started_at),
         updatedAt: time(run.updated_at),
       },
     ];

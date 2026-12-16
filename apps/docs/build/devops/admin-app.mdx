@@ -140,12 +140,15 @@ the permission, before any upstream read.
   manual `cf` uploads and deployments appear too. A version uploaded after the
   serving deployment that nothing serves yet is listed as uploaded. A
   deployment whose version or commit matches a coordinator record or publish
-  run adds its Worker version and live readback to that row. Author e-mail
-  domains are dropped.
+  run adds its Worker version and live readback to that row: an exact version
+  match first, else the newest same-commit record of that project that did not
+  fail. Workers named `-staging` or `-preview` are staging rows and never
+  confirm a production record. Author e-mail domains are dropped.
 
-**Live means read back.** A deployed row turns **Live** only when a
-Cloudflare deployment read back shows its version serving 100% of traffic;
-the row then shows that deployment's time as confirmed live. A coordinator
+**Live means read back.** A deployed row turns **Live** only when it is the
+lane's current deployment and a Cloudflare deployment read back shows its
+version serving 100% of traffic; earlier rows keep their confirmed-live time
+in the timing details. A coordinator
 `succeeded` or a green job alone shows **Deployed**. Providers without a
 readback (stores, Supabase, Modal) stay **Deployed**. Regression coverage:
 `src/lib/deployments-feed/live-tracking.test.ts`.
@@ -154,18 +157,28 @@ readback (stores, Supabase, Modal) stay **Deployed**. Regression coverage:
 building, uploaded or deployed-but-unconfirmed within the last 30 minutes, and
 every 30 seconds otherwise. Queued and building rows count seconds since their
 trigger. A status line shows the snapshot age, ticking each second, and warns
-when the snapshot is stale, when Cloudflare deployments from the last day have
+when the snapshot is older than three missed polls at the active rate, when Cloudflare deployments from the last day have
 no coordinator record or run (the coordinator's ingestion gap), when commits
 await metadata, and the last read error of a source (for example
 `deployments:http_403:10000` or `scripts:timeout`).
 
 Snapshots are cached per authenticated viewer in an isolate for 4 seconds, and
-concurrent loads by the same viewer share one build. Cloudflare reads are
-shared by every viewer of an isolate and budgeted per Worker: a Worker deployed
-in the last 15 minutes, or whose app has a row in flight, is re-read every
-4 seconds; every other Worker at most every 2 minutes, which keeps a full sweep
-inside Cloudflare's 1,200 requests per 5 minutes. Versions are re-read only
-when a deployment names an unseen version. Every upstream read is GET-only
+concurrent loads by the same viewer share one build. Provider reads are shared
+by every viewer of an isolate, and concurrent viewers share each in-flight
+read (`cloudflare-cache.test.ts`):
+
+- A Worker deployed in the last 15 minutes, or whose app has a row in flight,
+  is re-read every 5 seconds; every other Worker at most every 5 minutes.
+- Versions are re-read when the serving deployment names a version no earlier
+  read was asked about, or when the same interval passes.
+- A failed read backs off for 30 seconds and the last good value is shown.
+- All Cloudflare reads spend from one rolling budget of 900 per 5 minutes,
+  under Cloudflare's 1,200. Cold refreshes stop at 600, leaving the rest to
+  hot Workers; an exhausted budget serves cached values.
+- GitHub publish runs, read only with a token, are shared for 15 seconds while
+  a deployment is in flight and 60 seconds otherwise.
+
+Every upstream read is GET-only
 with a 5-second deadline and a byte limit. A source that is missing, partly
 read or down is shown under the list as not configured, partial or
 unavailable; it never fails the page.

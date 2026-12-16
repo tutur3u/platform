@@ -35,6 +35,12 @@ export interface CloudflareVersionInput {
 export const scriptApp = (script: string) =>
   script.replace(/^tuturuuu-/, '') || script;
 
+/** Staging and preview Workers never stand for a production deployment. */
+export const scriptEnvironment = (
+  script: string
+): DeploymentRow['environment'] =>
+  /-(?:staging|preview)(?:-|$)/.test(script) ? 'staging' : 'production';
+
 const receipts = (script: string): DeploymentRow['receipts'] => ({
   lane: null,
   epoch: null,
@@ -82,7 +88,7 @@ export function cloudflareRows(
       id: `cloudflare:${deployment.script}:${deployment.id}`,
       source: 'cloudflare',
       app: scriptApp(deployment.script),
-      environment: 'production',
+      environment: scriptEnvironment(deployment.script),
       kind: deployment.trigger === 'rollback' ? 'rollback' : 'deploy',
       status:
         index === 0
@@ -133,7 +139,7 @@ export function cloudflareRows(
       id: `cloudflare:${version.script}:version:${version.id}`,
       source: 'cloudflare',
       app: scriptApp(version.script),
-      environment: 'production',
+      environment: scriptEnvironment(version.script),
       kind: 'upload',
       status: 'staged',
       current: false,

@@ -10,7 +10,7 @@ import {
 import { createCloudflareReader, readCloudflareConfig } from './cloudflare';
 import { createCloudflareCache } from './cloudflare-cache';
 import { buildDeploymentFeed } from './feed';
-import { createGitHubReader } from './github';
+import { createGitHubReader, type RawRun } from './github';
 import type { CommitFacts } from './model';
 
 /**
@@ -25,12 +25,21 @@ const MAX_CACHED_ACTORS = 32;
 /** Gates of a finished run never change; running ones refresh quickly. */
 const GATES_TTL_MS = 30_000;
 const MAX_CACHED_GATES = 200;
+/**
+ * Publish runs are shared by every viewer. With up to 16 workflows a read,
+ * 15 s while a deployment is in flight and 60 s otherwise keeps the feed
+ * near 64 GitHub requests a minute however many viewers poll.
+ */
+const RUNS_HOT_TTL_MS = 15_000;
+const RUNS_TTL_MS = 60_000;
 
 let cacheEpoch = 0;
 const snapshotCache = new Map<string, { at: number; feed: DeploymentFeed }>();
 const inflight = new Map<string, Promise<DeploymentFeed>>();
 const commitCache = new Map<string, CommitFacts>();
 const gatesCache = new Map<number, { at: number; gates: DeploymentRunGates }>();
+const runsCache = new Map<string, { at: number; runs: RawRun[] }>();
+const runsInflight = new Map<string, Promise<RawRun[] | null>>();
 const cloudflareCache = createCloudflareCache();
 /** Apps with a deployment in flight or not yet confirmed live. */
 let hotApps = new Set<string>();
@@ -80,6 +89,33 @@ const github = () => {
     : null;
 };
 
+/** The feed's GitHub reader, with publish runs shared across viewers. */
+const feedGitHub = () => {
+  const reader = github();
+  if (!reader) return null;
+  return {
+    commit: (sha: string) => reader.commit(sha),
+    workflowRuns(workflow: string, perPage: number) {
+      const key = `${workflow}:${perPage}`;
+      const now = Date.now();
+      const hit = runsCache.get(key);
+      const ttl = hotApps.size > 0 ? RUNS_HOT_TTL_MS : RUNS_TTL_MS;
+      if (hit && now - hit.at < ttl) return Promise.resolve(hit.runs);
+      const shared = runsInflight.get(key);
+      if (shared) return shared;
+      const request = reader
+        .workflowRuns(workflow, perPage)
+        .then((runs) => {
+          if (runs) runsCache.set(key, { at: now, runs });
+          return runs ?? hit?.runs ?? null;
+        })
+        .finally(() => runsInflight.delete(key));
+      runsInflight.set(key, request);
+      return request;
+    },
+  };
+};
+
 /**
  * The deployment feed, at most one minute old, keyed per authenticated actor so
  * coordinator reads never share one viewer's actor identity with another.
@@ -114,7 +150,7 @@ export async function getDeploymentFeed(
     coordinator: coordinatorConfig
       ? createCoordinatorClient(coordinatorConfig, actorKey)
       : null,
-    github: github(),
+    github: feedGitHub(),
     cloudflare: cloudflareConfig
       ? cloudflareCache.wrap(
           createCloudflareReader(cloudflareConfig, (url, init) =>
@@ -178,6 +214,8 @@ export function resetDeploymentFeedCache() {
   inflight.clear();
   commitCache.clear();
   gatesCache.clear();
+  runsCache.clear();
+  runsInflight.clear();
   cloudflareCache.clear();
   hotApps = new Set();
 }

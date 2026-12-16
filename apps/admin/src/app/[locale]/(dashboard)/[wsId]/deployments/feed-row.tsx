@@ -150,7 +150,7 @@ export function FeedRow({
           <FeedStatus
             status={row.status}
             durationMs={row.durationMs}
-            live={row.confirmedLiveAt !== null}
+            live={row.current && row.confirmedLiveAt !== null}
             inFlightFrom={
               isInFlight(row) ? (row.triggeredAt ?? row.createdAt) : null
             }

@@ -271,16 +271,29 @@ export function runRow(run: WorkflowRunInput): DeploymentRow {
 const scriptMatches = (script: string, project: string) =>
   `-${script}-`.includes(`-${project}-`);
 
-function sameDeployment(worker: DeploymentRow, record: DeploymentRow) {
-  if (record.source === 'cloudflare') return false;
-  if (worker.versionId && record.versionId === worker.versionId) return true;
-  if (worker.kind === 'upload') return false;
+/** Statuses a provider deployment can belong to when matched by SHA alone. */
+const SHA_MATCHABLE = new Set<DeploymentRowStatus>([
+  'queued',
+  'building',
+  'staged',
+  'ready',
+  'rolled_back',
+]);
+
+/**
+ * Same commit, same production project, published within the window, and not
+ * a failed or abandoned attempt (a retry of that commit published it).
+ */
+function samePublication(worker: DeploymentRow, record: DeploymentRow) {
   const script = worker.receipts.cloudflareScript;
   return (
+    worker.kind !== 'upload' &&
+    worker.environment === 'production' &&
+    record.environment === 'production' &&
+    SHA_MATCHABLE.has(record.status) &&
     !!script &&
     !!worker.sha &&
     worker.sha === record.sha &&
-    record.environment === 'production' &&
     scriptMatches(script, record.app) &&
     Math.abs(worker.createdAt - record.createdAt) <= SAME_PUBLICATION_MS
   );
@@ -357,11 +370,15 @@ export function mergeFeedRows(input: {
     if (run.runId !== null && recordedRuns.has(run.runId)) continue;
     rows.push({ ...run, receipts: { ...run.receipts } });
   }
-  const publishedCount = rows.length;
+  // An exact Worker version wins; otherwise the newest matching publication.
+  const published = rows
+    .filter((row) => row.source !== 'cloudflare')
+    .sort((a, b) => b.createdAt - a.createdAt);
   for (const worker of input.cloudflare) {
-    const match = rows
-      .slice(0, publishedCount)
-      .find((row) => sameDeployment(worker, row));
+    const match =
+      (worker.versionId
+        ? published.find((row) => row.versionId === worker.versionId)
+        : undefined) ?? published.find((row) => samePublication(worker, row));
     if (match) absorb(match, worker);
     else rows.push(worker);
   }
@@ -382,6 +399,7 @@ export function countUnrecorded(rows: readonly DeploymentRow[], now: number) {
   return rows.filter(
     (row) =>
       row.source === 'cloudflare' &&
+      row.environment === 'production' &&
       row.kind !== 'upload' &&
       row.createdAt >= now - UNRECORDED_WINDOW_MS
   ).length;

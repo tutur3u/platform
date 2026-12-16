@@ -114,13 +114,36 @@ const objectOf = (value: unknown): Record<string, unknown> | null =>
     : null;
 
 /** A coordinator wait record, or null when absent or malformed. */
+const WAIT_KINDS = new Set<string>([
+  'migration',
+  'gateway-route',
+  'secret-rotation',
+  'package-contract',
+  'ordering',
+  'lane-busy',
+  'held',
+  'stopped',
+  'ci-pending',
+  'budget',
+  'staged',
+]);
+
+const isWaitKind = (kind: string | null): kind is DeployWait['kind'] =>
+  kind !== null && WAIT_KINDS.has(kind);
+
 export function parseDeployWait(value: unknown): DeployWait | null {
   const body = objectOf(value);
   if (!body) return null;
   const kind = text(body.kind, 40);
   const reason = text(body.reason, WAIT_TEXT_MAX);
   const since = body.since;
-  if (!kind || !reason || typeof since !== 'number' || !(since > 0))
+  if (
+    !isWaitKind(kind) ||
+    !reason ||
+    typeof since !== 'number' ||
+    !Number.isFinite(since) ||
+    since <= 0
+  )
     return null;
   const blockedBy = Array.isArray(body.blockedBy)
     ? body.blockedBy.slice(0, 20).flatMap((entry) => {
@@ -141,7 +164,7 @@ export function parseDeployWait(value: unknown): DeployWait | null {
         ];
       })
     : [];
-  return { kind: kind as DeployWait['kind'], reason, blockedBy, since };
+  return { kind, reason, blockedBy, since };
 }
 
 export function toDeployRecord(value: CoordinatorDeployment): DeployRecord {

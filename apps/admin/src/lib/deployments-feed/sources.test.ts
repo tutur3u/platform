@@ -55,6 +55,7 @@ describe('GitHub parsing', () => {
           actor: { login: 'a', avatar_url: 'https://evil.example/a.png' },
           html_url: 'https://evil.example/run',
           created_at: '2026-12-16T00:00:00Z',
+          run_started_at: '2026-12-16T00:00:20Z',
           updated_at: '2026-12-16T00:01:00Z',
         },
         { id: 2, event: 'pull_request', created_at: '2026-12-16T00:00:00Z' },
@@ -67,6 +68,8 @@ describe('GitHub parsing', () => {
       id: 1,
       url: null,
       author: { login: 'a', avatarUrl: null },
+      triggeredAt: Date.parse('2026-12-16T00:00:00Z'),
+      startedAt: Date.parse('2026-12-16T00:00:20Z'),
     });
     expect(parseWorkflowRuns({})).toEqual([]);
   });

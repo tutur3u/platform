@@ -128,6 +128,59 @@ describe('Cloudflare rows from deployments and versions', () => {
     expect(countUnrecorded(merged, 2_000_000)).toBe(0);
   });
 
+  it('never lets a staging Worker confirm a production record', () => {
+    const staging = cloudflareRows(
+      [{ ...deployment, script: `${SCRIPT}-staging`, versionId: 'v-s' }],
+      [{ ...version, script: `${SCRIPT}-staging`, id: 'v-s' }]
+    );
+    expect(staging[0]?.environment).toBe('staging');
+    const merged = mergeFeedRows({
+      coordinator: coordinator(record({ artifact: null })),
+      runs: [],
+      cloudflare: staging,
+    });
+    expect(merged).toHaveLength(2);
+    expect(
+      merged.find((row) => row.source === 'coordinator')?.confirmedLiveAt
+    ).toBeNull();
+    expect(countUnrecorded(merged, 2_000_000)).toBe(0);
+  });
+
+  it('gives the readback to the retry that published, not a failed attempt', () => {
+    const failed = record({
+      id: '00000000-0000-4000-8000-00000000000f',
+      status: 'failed',
+      artifact: null,
+      createdAt: 1_900_000,
+    });
+    const retry = record({ artifact: null, createdAt: 1_950_000 });
+    const rows = coordinatorRows({
+      project: 'mastermind',
+      environment: 'production',
+      lane: {
+        lane: 'default',
+        epoch: 1,
+        lockDeploymentId: null,
+        held: false,
+        holdReason: null,
+        updatedAt: 0,
+        current: retry,
+        deployments: [failed, retry],
+      },
+    });
+    const merged = mergeFeedRows({
+      coordinator: rows,
+      runs: [],
+      cloudflare: cloudflareRows([deployment], [version]),
+    });
+    expect(merged).toHaveLength(2);
+    expect(merged.find((row) => row.status === 'error')?.versionId).toBeNull();
+    expect(merged.find((row) => row.status === 'ready')).toMatchObject({
+      versionId: 'v-a',
+      confirmedLiveAt: 2_000_000,
+    });
+  });
+
   it('counts provider deployments no record covers as unrecorded', () => {
     const merged = mergeFeedRows({
       coordinator: [],
@@ -168,6 +221,16 @@ describe('coordinator wait records', () => {
       null
     );
     expect(parseDeployWait(undefined)).toBeNull();
+    // Unknown kinds and non-finite times are rejected, not cast through.
+    expect(
+      parseDeployWait({ kind: 'anything', reason: 'r', since: 1 })
+    ).toBeNull();
+    expect(
+      parseDeployWait({ kind: 'held', reason: 'r', since: Infinity })
+    ).toBeNull();
+    expect(
+      parseDeployWait({ kind: 'staged', reason: 'held at stage', since: 1 })
+    ).toMatchObject({ kind: 'staged' });
   });
 
   it('carries the wait onto the feed row', () => {

@@ -1,11 +1,19 @@
 /**
  * Shared, budgeted Cloudflare reads for the deployment feed. One isolate
- * serves every viewer from the same per-Worker entries, so polling viewers do
- * not multiply API calls. A Worker with a recent or in-flight deployment is
- * "hot" and re-read every few seconds; every other Worker is re-read at most
- * every two minutes, which keeps a full sweep well inside Cloudflare's
- * 1,200 requests per five minutes. Versions are re-read only when a deployment
- * names a version the cache has not seen, or when the cold interval passes.
+ * serves every viewer from the same per-Worker entries, and concurrent viewers
+ * share each in-flight read, so polling viewers do not multiply API calls.
+ *
+ * - A Worker with an in-flight or recent deployment is "hot": its deployments
+ *   are re-read every few seconds. Every other Worker is re-read at most every
+ *   five minutes.
+ * - Versions are re-read when the serving deployment names a version no
+ *   earlier read was asked about, at most once per hot interval, or when the
+ *   cold interval passes.
+ * - A failed read is not retried for FAILURE_BACKOFF_MS; the last good value
+ *   is served meanwhile.
+ * - Every upstream read spends from one rolling budget well under Cloudflare's
+ *   1,200 requests per five minutes. Cold refreshes stop first, leaving the
+ *   reserve to hot Workers; an exhausted budget serves cached values.
  */
 import type {
   CloudflareDeploymentInput,
@@ -13,12 +21,18 @@ import type {
 } from './model';
 
 export const SCRIPTS_TTL_MS = 60_000;
-export const HOT_TTL_MS = 4_000;
-export const COLD_TTL_MS = 120_000;
+export const HOT_TTL_MS = 5_000;
+export const COLD_TTL_MS = 300_000;
+export const FAILURE_BACKOFF_MS = 30_000;
 /** A Worker deployed this recently stays hot. */
 export const HOT_WINDOW_MS = 15 * 60_000;
 /** Versions are read only for Workers deployed within this window. */
 export const VERSION_WINDOW_MS = 7 * 24 * 60 * 60_000;
+export const BUDGET_WINDOW_MS = 5 * 60_000;
+/** Upstream reads per window, leaving Cloudflare headroom for other tools. */
+export const READ_BUDGET = 900;
+/** Reads only hot Workers may spend once the budget runs this low. */
+export const HOT_RESERVE = 300;
 
 export interface CloudflareSource {
   scripts(): Promise<string[] | null>;
@@ -29,10 +43,70 @@ export interface CloudflareSource {
 
 type Entry<T> = { at: number; value: T };
 
+/** One cached value per key, with a shared in-flight read and a backoff. */
+function slot<T>() {
+  const entries = new Map<string, Entry<T>>();
+  const failedAt = new Map<string, number>();
+  const pending = new Map<string, Promise<T | null>>();
+  return {
+    get: (key: string) => entries.get(key),
+    /** Reads unless fresh, backing off, or out of budget; never twice at once. */
+    read(
+      key: string,
+      at: number,
+      fresh: boolean,
+      spend: () => boolean,
+      load: () => Promise<T | null>
+    ): Promise<T | null> {
+      const cached = entries.get(key);
+      const shared = pending.get(key);
+      if (shared) return shared;
+      const failed = failedAt.get(key);
+      if (
+        fresh ||
+        (failed !== undefined && at - failed < FAILURE_BACKOFF_MS) ||
+        !spend()
+      )
+        return Promise.resolve(cached?.value ?? null);
+      const request = load()
+        .catch(() => null)
+        .then((value) => {
+          if (value === null) {
+            failedAt.set(key, at);
+            return cached?.value ?? null;
+          }
+          failedAt.delete(key);
+          entries.set(key, { at, value });
+          return value;
+        })
+        .finally(() => pending.delete(key));
+      pending.set(key, request);
+      return request;
+    },
+    clear() {
+      entries.clear();
+      failedAt.clear();
+      pending.clear();
+    },
+  };
+}
+
 export function createCloudflareCache(now: () => number = Date.now) {
-  let scripts: Entry<string[]> | null = null;
-  const deployments = new Map<string, Entry<CloudflareDeploymentInput[]>>();
-  const versions = new Map<string, Entry<CloudflareVersionInput[]>>();
+  const scripts = slot<string[]>();
+  const deployments = slot<CloudflareDeploymentInput[]>();
+  const versions = slot<CloudflareVersionInput[]>();
+  /** The serving version each Worker's last versions read was asked about. */
+  const asked = new Map<string, string | null>();
+  let spent: number[] = [];
+
+  const spend = (hot: boolean) => () => {
+    const at = now();
+    spent = spent.filter((time) => at - time < BUDGET_WINDOW_MS);
+    const limit = hot ? READ_BUDGET : READ_BUDGET - HOT_RESERVE;
+    if (spent.length >= limit) return false;
+    spent.push(at);
+    return true;
+  };
 
   const isHot = (script: string, at: number, inflight: boolean) => {
     if (inflight) return true;
@@ -47,52 +121,59 @@ export function createCloudflareCache(now: () => number = Date.now) {
       inflight: (script: string) => boolean = () => false
     ) {
       return {
-        async scripts() {
+        scripts() {
           const at = now();
-          if (scripts && at - scripts.at < SCRIPTS_TTL_MS) return scripts.value;
-          const value = await source.scripts();
-          if (value) scripts = { at, value };
-          return value ?? scripts?.value ?? null;
+          const cached = scripts.get('');
+          return scripts.read(
+            '',
+            at,
+            !!cached && at - cached.at < SCRIPTS_TTL_MS,
+            spend(true),
+            () => source.scripts()
+          );
         },
-        async deployments(script: string) {
+        deployments(script: string) {
           const at = now();
           const cached = deployments.get(script);
-          const ttl = isHot(script, at, inflight(script))
-            ? HOT_TTL_MS
-            : COLD_TTL_MS;
-          if (cached && at - cached.at < ttl) return cached.value;
-          const value = await source.deployments(script);
-          if (!value) return null;
-          deployments.set(script, { at, value });
-          return value;
+          const hot = isHot(script, at, inflight(script));
+          return deployments.read(
+            script,
+            at,
+            !!cached && at - cached.at < (hot ? HOT_TTL_MS : COLD_TTL_MS),
+            spend(hot),
+            () => source.deployments(script)
+          );
         },
         async versions(script: string) {
           const at = now();
-          const listed = deployments.get(script)?.value ?? [];
-          const newest = listed[0]?.createdAt ?? 0;
-          if (at - newest > VERSION_WINDOW_MS) return [];
+          const serving = deployments.get(script)?.value[0];
+          if (!serving || at - serving.createdAt > VERSION_WINDOW_MS) return [];
           const cached = versions.get(script);
-          const known = new Set(cached?.value.map((version) => version.id));
-          const unseen = listed.some(
-            (deployment) =>
-              deployment.versionId !== null && !known.has(deployment.versionId)
-          );
-          const ttl = isHot(script, at, inflight(script))
-            ? HOT_TTL_MS
-            : COLD_TTL_MS;
-          if (cached && !unseen && at - cached.at < ttl) return cached.value;
-          const value = await source.versions(script);
-          if (!value) return cached?.value ?? null;
-          versions.set(script, { at, value });
-          return value;
+          // Only the serving deployment's version can be new. Once a read was
+          // asked about it, it never forces another read, even when that
+          // version is older than the newest page.
+          const unseen =
+            serving.versionId !== null &&
+            asked.get(script) !== serving.versionId;
+          const hot = inflight(script);
+          const age = cached ? at - cached.at : Number.POSITIVE_INFINITY;
+          const fresh = unseen
+            ? age < HOT_TTL_MS
+            : age < (hot ? HOT_TTL_MS : COLD_TTL_MS);
+          return versions.read(script, at, fresh, spend(hot || unseen), () => {
+            asked.set(script, serving.versionId);
+            return source.versions(script);
+          });
         },
         errors: () => source.errors(),
       };
     },
     clear() {
-      scripts = null;
+      scripts.clear();
       deployments.clear();
       versions.clear();
+      asked.clear();
+      spent = [];
     },
   };
 }

@@ -177,8 +177,9 @@ export const shortSha = (sha: string | null) => sha?.slice(0, 7) ?? null;
 export const SETTLING_MS = 30 * 60_000;
 export const LIVE_POLL_MS = 5_000;
 export const IDLE_POLL_MS = 30_000;
-/** A snapshot older than this while polling means the feed itself lags. */
-export const STALE_FEED_MS = 3 * LIVE_POLL_MS;
+/** A snapshot older than three missed polls at the active rate is stale. */
+export const staleAfterMs = (polling: boolean) =>
+  3 * (polling ? LIVE_POLL_MS : IDLE_POLL_MS);
 
 /** Queued or building: shows a live counter from its trigger. */
 export const isInFlight = (row: DeploymentRow) =>

@@ -88,7 +88,9 @@ export interface DeployWait {
     | 'held'
     | 'stopped'
     | 'ci-pending'
-    | 'budget';
+    | 'budget'
+    /** Uploaded at 0% and held at stage until a separate promotion. */
+    | 'staged';
   reason: string;
   blockedBy: Array<{
     app: string;

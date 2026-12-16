@@ -6,7 +6,7 @@ import type {
 } from '@tuturuuu/internal-api/infrastructure';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { formatDuration, STALE_FEED_MS } from './feed-filters';
+import { formatDuration, staleAfterMs } from './feed-filters';
 
 /** Seconds since `from`, ticking every second. */
 export function Elapsed({ from }: { from: number }) {
@@ -87,7 +87,7 @@ export function FeedFreshness({
   const now = useNow({ updateInterval: 1000 }).getTime();
   const generatedAt = Date.parse(feed.generatedAt);
   const age = Number.isNaN(generatedAt) ? null : Math.max(0, now - generatedAt);
-  const stale = age === null || age > STALE_FEED_MS;
+  const stale = age === null || age > staleAfterMs(polling);
   const errors = Object.entries(feed.sourceErrors ?? {});
   const notes = [
     stale ? t('stale') : null,
