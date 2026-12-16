@@ -51,7 +51,8 @@ export function PaneCloseMenu({
     <Button
       type="button"
       size="icon"
-      variant="ghost"
+      variant="outline"
+      shape="pill"
       className="size-8 shrink-0 pointer-coarse:size-11"
       aria-label={label}
       title={label}

@@ -4806,6 +4806,11 @@
       "media_track_limit_reached": "Mỗi người phát được gửi tối đa sáu luồng âm thanh hoặc video. Hãy dừng một luồng âm thanh, camera hoặc màn hình trước khi bắt đầu luồng khác.",
       "meeting_cloud": "Đám mây cuộc họp",
       "meeting_code": "Mã cuộc họp",
+      "meeting_info": {
+        "button": "Thông tin cuộc họp",
+        "edit": "Chỉnh sửa",
+        "title": "Thông tin cuộc họp"
+      },
       "meeting_title": "Tiêu đề cuộc họp",
       "meeting_title_placeholder": "Ví dụ: Họp hàng tuần",
       "meetings_description": "Bắt đầu cuộc gọi, mời đồng đội và tạo công việc từ ghi chú cuộc họp.",

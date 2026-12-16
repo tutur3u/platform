@@ -137,6 +137,6 @@ it('gives the header Share control a 44px target on touch screens', () => {
     name: share.button,
     hidden: true,
   });
-  expect(button.className).toContain('pointer-coarse:h-11');
-  expect(button.className).toContain('pointer-coarse:min-w-11');
+  expect(button.className).toContain('size-11');
+  expect(button.className).toContain('rounded-full');
 });

@@ -64,16 +64,14 @@ export function CallTimers({
     <div className={cn('flex min-w-0 shrink-0 items-center', className)}>
       <div
         className={cn(
-          'group/timers hidden min-w-0 items-center rounded-full bg-card/95 text-foreground shadow-elevation-1 ring-1 ring-border/80 transition-colors duration-200 has-[[data-slot=room-countdown],[data-slot=class-timer-chip]]:inline-flex motion-reduce:transition-none',
-          compact
-            ? 'h-8 gap-0.5 p-0.5 pointer-coarse:h-11 pointer-coarse:gap-1 pointer-coarse:p-1'
-            : 'h-11 gap-1 p-1'
+          'group/timers hidden h-11 min-w-0 items-center rounded-full border border-border bg-card/90 text-foreground shadow-elevation-1 transition-colors duration-150 has-[[data-slot=room-countdown],[data-slot=class-timer-chip]]:inline-flex motion-reduce:transition-none',
+          activeTimer ? 'gap-1 p-1' : 'p-0'
         )}
         data-slot="call-timers-pill"
       >
         <RoomCountdown
           align={align}
-          compact={compact}
+          compact={compact && !!activeTimer}
           expiresAt={state.roomExpiresAt}
           maxRoomDurationSeconds={state.maxRoomDurationSeconds}
           plan={plan}
@@ -87,11 +85,7 @@ export function CallTimers({
         )}
         {activeTimer && (
           <ClassTimerChip
-            className={cn(
-              'h-full',
-              compact &&
-                'px-2 text-xs pointer-coarse:px-2.5 pointer-coarse:text-sm'
-            )}
+            className={cn('h-full', compact && 'px-2.5 text-xs sm:text-sm')}
             clockSkew={state.classTimerClockSkew}
             timer={activeTimer}
           />

@@ -232,21 +232,19 @@ export function RoomCountdown({
               <button
                 aria-label={buttonLabel}
                 className={cn(
-                  'inline-flex h-full shrink-0 items-center justify-center rounded-full font-medium tabular-nums transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
+                  'inline-flex h-full shrink-0 items-center justify-center rounded-full font-medium tabular-nums transition-colors duration-150 active:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none',
                   isVisible
                     ? compact
-                      ? 'gap-1.5 px-2 text-xs pointer-coarse:gap-2 pointer-coarse:px-2.5 pointer-coarse:text-sm'
-                      : 'gap-2 px-2.5 text-sm'
+                      ? 'gap-1.5 px-2.5 text-xs sm:text-sm'
+                      : 'gap-2 px-3 text-sm'
                     : compact
-                      ? 'size-7 pointer-coarse:size-9'
-                      : 'size-9',
+                      ? 'size-9'
+                      : 'aspect-square h-full',
                   isCritical
                     ? 'bg-destructive/10 text-destructive ring-1 ring-destructive/25 ring-inset hover:bg-destructive/15 data-[state=open]:bg-destructive/15'
                     : isWarning
                       ? 'bg-warning/10 text-warning ring-1 ring-inset ring-warning/25 hover:bg-warning/15 data-[state=open]:bg-warning/15'
-                      : isVisible
-                        ? 'text-foreground hover:bg-accent data-[state=open]:bg-accent'
-                        : 'text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground'
+                      : 'text-foreground hover:bg-accent data-[state=open]:bg-accent'
                 )}
                 data-slot="room-countdown"
                 data-timer-state={displayState.kind}

@@ -169,7 +169,7 @@ it('hides the header timers from lg up, where the call bar shows them', () => {
   expect(placement?.querySelector('[role=status]')).not.toBeNull();
   expect(
     placement?.querySelector('[data-slot="call-timers-pill"]')?.className
-  ).toContain('h-8');
+  ).toContain('h-11');
   expect(
     placement?.querySelector('[data-slot="meeting-tier-badge"]')
   ).toBeNull();

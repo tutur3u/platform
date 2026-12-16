@@ -12,6 +12,8 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { MeetingActionHint } from './meeting-action-hint';
+import { topBarIconClass, topBarPillClass } from './top-bar-button';
 
 export type PeopleRailOrientation = 'vertical' | 'horizontal';
 
@@ -143,18 +145,19 @@ export function PeopleRailRestoreButton({
   className?: string;
 }) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      className={cn('shrink-0 pointer-coarse:h-11', className)}
-      autoFocus={autoFocus}
-      onFocus={onFocus}
-      onClick={onShow}
-    >
-      <UsersRound aria-hidden="true" className="size-4" />
-      {label}
-    </Button>
+    <MeetingActionHint label={label}>
+      <button
+        type="button"
+        aria-label={label}
+        className={cn(topBarPillClass, 'font-medium text-xs', className)}
+        autoFocus={autoFocus}
+        onFocus={onFocus}
+        onClick={onShow}
+      >
+        <UsersRound aria-hidden="true" className={topBarIconClass} />
+        {label}
+      </button>
+    </MeetingActionHint>
   );
 }
 

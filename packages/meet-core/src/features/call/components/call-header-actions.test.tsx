@@ -22,9 +22,10 @@ import { createPortal } from 'react-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 
-const phone = vi.hoisted(() => ({ on: false }));
+const phone = vi.hoisted(() => ({ on: false, narrow: false }));
 vi.mock('../phone/use-phone-chrome', () => ({
   usePhoneChrome: () => phone.on,
+  useNarrowPhoneViewport: () => phone.narrow,
 }));
 
 import { CallHeaderActions } from './call-header-actions';
@@ -56,6 +57,7 @@ function show(extra: { mira?: boolean } = {}) {
 afterEach(() => {
   cleanup();
   phone.on = false;
+  phone.narrow = false;
 });
 
 it('keeps every control in the original order off a phone', () => {
@@ -85,6 +87,17 @@ it('keeps the timer, Mira and Share on a phone and moves the rest into More', ()
     expect(screen.getByRole('button', { name })).toBeTruthy();
   expect(screen.getByText(call.audio_control)).toBeTruthy();
   expect(screen.getByText(call.settings_title)).toBeTruthy();
+});
+
+it('moves Share into More on ultra-narrow viewports (320px) so the bar never overflows', () => {
+  phone.on = true;
+  phone.narrow = true;
+  show();
+  expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: call.more_actions }));
+  const shareButton = screen.getByRole('button', { name: 'Share' });
+  expect(shareButton).toBeTruthy();
+  expect(shareButton.closest('li')?.textContent).toContain(call.share.button);
 });
 
 it('omits rows for controls a presence-only room does not have', () => {

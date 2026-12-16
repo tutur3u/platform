@@ -1,7 +1,6 @@
 'use client';
 
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
-import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
@@ -11,11 +10,12 @@ import { Fragment, type ReactNode, useRef, useState } from 'react';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
 import { sharedAudioIndicator } from './shared-audio-indicator';
 import { SharedAudioPanel } from './shared-audio-panel';
+import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 const toneClass = {
-  primary: 'bg-success/10 text-success',
+  primary: 'border-success/30 bg-success/10 text-success hover:bg-success/15',
   muted: 'bg-muted text-foreground',
-  warning: 'bg-warning/10 text-warning',
+  warning: 'border-warning/30 bg-warning/10 text-warning hover:bg-warning/15',
   idle: undefined,
 } as const;
 
@@ -89,42 +89,31 @@ export function SharedAudioControl({
 
   return (
     <Popover open={audio.open} onOpenChange={audio.setOpen}>
-      {/* The tone tints a plain wrapper behind the ghost Button, which keeps
-          its own shape and colours and inherits the tone's text colour. */}
-      <span
-        className={cn(
-          'inline-flex shrink-0 rounded-full',
-          toneClass[indicator.tone]
-        )}
-      >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                aria-label={
-                  indicator.attention
-                    ? `${t('audio_control')}: ${indicator.label}`
-                    : t('audio_control')
-                }
-                shape="pill"
-                className="relative size-9 shrink-0"
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {indicator.attention && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-1 right-1 size-1.5 rounded-full bg-current"
-                  />
-                )}
-              </Button>
-            </PopoverTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{indicator.label}</TooltipContent>
-        </Tooltip>
-      </span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={
+                indicator.attention
+                  ? `${t('audio_control')}: ${indicator.label}`
+                  : t('audio_control')
+              }
+              className={cn(topBarButtonClass, toneClass[indicator.tone])}
+              data-slot="shared-audio-trigger"
+            >
+              <Icon className={topBarIconClass} aria-hidden="true" />
+              {indicator.attention && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 bottom-1.5 size-2 rounded-full bg-current ring-2 ring-card"
+                />
+              )}
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{indicator.label}</TooltipContent>
+      </Tooltip>
       <PopoverContent
         align="end"
         aria-label={t('audio_control')}

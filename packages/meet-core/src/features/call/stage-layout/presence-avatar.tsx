@@ -1,10 +1,22 @@
 'use client';
 
+import { UserRound } from '@tuturuuu/icons';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
+import { splitGraphemes } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+
+const ALPHANUMERIC_GRAPHEME = /^[\p{L}\p{N}]/u;
+
+/** First letter or digit grapheme so prefixes like "[QA]" never render "[". */
+export function presenceAvatarInitial(displayName: string): string | null {
+  const first = splitGraphemes(displayName.trim()).find((grapheme) =>
+    ALPHANUMERIC_GRAPHEME.test(grapheme)
+  );
+  return first ? first.toLocaleUpperCase() : null;
+}
 
 /** Shared hover/focus delay for every presence tooltip in a room. */
 export const PRESENCE_TOOLTIP_DELAY_MS = 300;
@@ -87,16 +99,22 @@ export function PresenceAvatar({
   side?: 'top' | 'bottom' | 'left' | 'right';
 }) {
   const label = usePresenceLabel()(person, withActivity);
+  const initial = presenceAvatarInitial(person.displayName);
   const avatar = (
-    <Avatar className={cn('size-6', className)}>
-      {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
-      <AvatarFallback
-        // oxlint-disable-next-line shadcn/no-arbitrary-values, shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-        className={cn('font-medium text-[10px]', fallbackClassName)}
-      >
-        {Array.from(person.displayName)[0]?.toLocaleUpperCase() ?? '?'}
-      </AvatarFallback>
-    </Avatar>
+    <span className="inline-flex rounded-full ring-1 ring-border/80">
+      <Avatar className={cn('size-7', className)}>
+        {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" />}
+        <AvatarFallback className={fallbackClassName}>
+          {initial ? (
+            <span className="font-semibold text-xs leading-none">
+              {initial}
+            </span>
+          ) : (
+            <UserRound aria-hidden="true" className="size-3.5" />
+          )}
+        </AvatarFallback>
+      </Avatar>
+    </span>
   );
   return (
     <PresenceTooltip

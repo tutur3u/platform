@@ -237,14 +237,14 @@ function ParticipantTileImpl({
       {!showVideo && (
         <div
           className={cn(
-            'absolute inset-x-0 top-0 grid place-items-center',
+            'absolute inset-x-0 grid place-items-center',
             // Stops above the one-line name row; the avatar sizes to what is left.
-            // Beside an activity the column also reserves the activity chip's
-            // row, so every avatar centres on its tile whether or not a chip
-            // shows and the chip never overlaps it.
+            // Inside an activity rail at any viewport (including portrait phones),
+            // reserve the top chip row uniformly so every avatar aligns and the
+            // activity pill never overlaps it.
             floating
-              ? 'bottom-0 pb-7'
-              : 'bottom-9 [container-type:size] in-data-[activity-video-rail]:md:landscape:top-9 in-data-[activity-video-rail]:lg:top-9'
+              ? 'top-0 bottom-0 pb-7'
+              : 'top-0 bottom-9 [container-type:size] in-data-[activity-video-rail]:top-9'
           )}
         >
           {(MEETING_APP === 'parley' || scenarioActive) &&
@@ -382,5 +382,7 @@ export const ParticipantTile = memo(
     a.focusKey === b.focusKey &&
     a.onFocus === b.onFocus &&
     a.onFocusView === b.onFocusView &&
-    a.onMute === b.onMute
+    a.onMute === b.onMute &&
+    a.activityBadge?.title === b.activityBadge?.title &&
+    a.activityBadge?.following === b.activityBadge?.following
 );

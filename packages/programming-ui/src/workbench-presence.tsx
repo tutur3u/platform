@@ -3,8 +3,11 @@ import { classNames as cn } from './class-names';
 
 const VISIBLE = 3;
 
+const ALPHANUMERIC = /^[\p{L}\p{N}]/u;
+
 function initial(name: string) {
-  return (Array.from(name.trim())[0] ?? '').toLocaleUpperCase();
+  const first = Array.from(name.trim()).find((char) => ALPHANUMERIC.test(char));
+  return (first ?? '?').toLocaleUpperCase();
 }
 
 /** Small overlapping initials, as in the pane header, for the people named, with the rest as a count. */

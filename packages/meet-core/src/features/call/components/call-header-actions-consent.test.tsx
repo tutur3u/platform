@@ -17,7 +17,10 @@ vi.mock('@tuturuuu/internal-api', () => ({
 vi.mock('../../meeting-ai/use-self-speaker-capture', () => ({
   useSelfSpeakerCapture: f.capture,
 }));
-vi.mock('../phone/use-phone-chrome', () => ({ usePhoneChrome: () => true }));
+vi.mock('../phone/use-phone-chrome', () => ({
+  usePhoneChrome: () => true,
+  useNarrowPhoneViewport: () => false,
+}));
 
 import { TranscriptControls } from '../../meeting-ai/transcript-controls';
 import { CallHeaderActions } from './call-header-actions';

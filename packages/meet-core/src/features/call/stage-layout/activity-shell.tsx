@@ -277,14 +277,16 @@ export function PaneWindowActions({
   const fullscreenLabel = t(fullscreen ? 'exit_fullscreen' : 'fullscreen', {
     title,
   });
+  const paneActionClass = 'size-8 shrink-0 pointer-coarse:size-11';
   return (
-    <>
+    <div className="flex shrink-0 items-center gap-1.5">
       {onToggleFullscreen && (
         <Button
           type="button"
           size="icon"
-          variant="ghost"
-          className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
+          variant="outline"
+          shape="pill"
+          className={paneActionClass}
           aria-label={fullscreenLabel}
           aria-pressed={fullscreen}
           aria-keyshortcuts="Shift+Alt+Enter"
@@ -298,8 +300,9 @@ export function PaneWindowActions({
         <Button
           type="button"
           size="icon"
-          variant="ghost"
-          className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
+          variant="outline"
+          shape="pill"
+          className={paneActionClass}
           aria-label={maximizeLabel}
           aria-pressed={maximized}
           title={maximizeLabel}
@@ -312,8 +315,9 @@ export function PaneWindowActions({
         <Button
           type="button"
           size="icon"
-          variant="ghost"
-          className="size-8 shrink-0 rounded-full pointer-coarse:size-11"
+          variant="outline"
+          shape="pill"
+          className={paneActionClass}
           aria-label={t('minimize_activities')}
           title={t('minimize_activities')}
           onClick={onMinimize}
@@ -331,6 +335,6 @@ export function PaneWindowActions({
           stopping={stopping}
         />
       )}
-    </>
+    </div>
   );
 }

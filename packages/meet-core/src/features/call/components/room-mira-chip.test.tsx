@@ -5,7 +5,7 @@ import { RoomMiraChip } from './room-mira-chip';
 
 afterEach(cleanup);
 
-it('keeps the phone chip to the mark and dot, named by its full title', () => {
+it('uses the unified 44px round top-bar button with the status dot inside', () => {
   render(
     <RoomMiraChip state="off" title="Mira is off for this meeting">
       <p>details</p>
@@ -14,9 +14,8 @@ it('keeps the phone chip to the mark and dot, named by its full title', () => {
   const chip = screen.getByRole('button', {
     name: 'Mira is off for this meeting',
   });
-  const word = [...chip.querySelectorAll('span')].find(
-    (span) => span.textContent === 'Mira'
-  );
-  // The header row is narrow on phones; the word returns from `sm` up.
-  expect(word?.className).toContain('max-sm:hidden');
+  expect(chip.className).toContain('size-11');
+  expect(chip.className).toContain('rounded-full');
+  const dot = chip.querySelector('[data-state="off"]');
+  expect(dot).toBeTruthy();
 });

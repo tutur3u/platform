@@ -114,6 +114,25 @@ describe('PresenceAvatar', () => {
     act(() => chip.focus());
     expect(tooltip()?.textContent).toContain('Lan (following)');
   });
+
+  it('skips leading symbols such as "[QA]" when picking the avatar initial', () => {
+    render(
+      <ActivityPresenceRow
+        activityId="programming"
+        people={[
+          { userId: 'u-qa', displayName: '[QA] Test User' },
+          { userId: 'u-sym', displayName: '[[[]]]' },
+        ]}
+      />,
+      { wrapper: wrap() }
+    );
+    const qaBtn = screen.getByRole('button', { name: '[QA] Test User' });
+    expect(qaBtn.textContent).toBe('Q');
+    expect(qaBtn.textContent).not.toContain('[');
+    const symBtn = screen.getByRole('button', { name: '[[[]]]' });
+    expect(symBtn.textContent).toBe('');
+    expect(symBtn.querySelector('svg')).toBeTruthy();
+  });
 });
 
 describe('presence tooltip privacy', () => {

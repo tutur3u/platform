@@ -16,7 +16,6 @@ import {
 } from '@tuturuuu/icons';
 import { MeetMemorySettings } from '@tuturuuu/meet-core/features/live-assistant/memory-settings';
 import type { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
-import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
 import {
   SettingsDialogShell,
@@ -68,6 +67,7 @@ import { NotesAccessSettings } from './notes-access-settings';
 import { RecordingSettings } from './recording-settings';
 import { RoomMediaHealth } from './room-media-health';
 import { ThumbnailModeSetting } from './thumbnail-mode-setting';
+import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 export function CallSettings({
   room,
@@ -282,14 +282,14 @@ export function CallSettings({
     <Dialog open={open} onOpenChange={setOpen}>
       <MeetingActionHint label={t('settings_title')}>
         <DialogTrigger asChild>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="size-8 rounded-full"
+          <button
+            type="button"
+            className={topBarButtonClass}
+            data-slot="call-settings-trigger"
             aria-label={t('settings_title')}
           >
-            <Settings2 className="size-4" />
-          </Button>
+            <Settings2 aria-hidden="true" className={topBarIconClass} />
+          </button>
         </DialogTrigger>
       </MeetingActionHint>
       <SettingsDialogShell

@@ -160,10 +160,10 @@ describe('people rail tiles', () => {
       expect(variant.area).toBe(first!.area);
       expect(variant.chipInArea).toBe(false);
     }
-    // The chip row and the name row are reserved alike, so the avatar sits
-    // on the tile's centre line in the activity column.
+    // The chip row and the name row are reserved alike across every viewport
+    // (including portrait phones), so the avatar sits on the tile's centre line.
     expect(first!.area).toContain('bottom-9');
-    expect(first!.area).toContain('in-data-[activity-video-rail]:lg:top-9');
+    expect(first!.area).toContain('in-data-[activity-video-rail]:top-9');
     expect(first!.area).toContain('place-items-center');
   });
 

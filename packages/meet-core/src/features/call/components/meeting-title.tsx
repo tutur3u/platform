@@ -20,6 +20,7 @@ import {
   MEETING_NAME_MAX_LENGTH,
 } from '../lib/meeting-display-name';
 import { MeetingActionHint } from './meeting-action-hint';
+import { topBarIconClass, topBarIndicatorClass } from './top-bar-button';
 
 export function MeetingTitle({
   meetingId,
@@ -148,7 +149,7 @@ export function MeetingTitle({
   );
 }
 
-/** Quiet status chips beside the title: solo mode and live recording. */
+/** Quiet status chips beside the info button: solo mode and live recording. */
 export function MeetingStatus({
   solo,
   recording,
@@ -163,19 +164,21 @@ export function MeetingStatus({
         <MeetingActionHint label={t('solo_mode')}>
           <output
             aria-label={t('solo_mode')}
-            className="inline-flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground"
+            className={`${topBarIndicatorClass} max-[379px]:hidden`}
+            data-slot="solo-status-indicator"
+            tabIndex={0}
           >
-            <Leaf className="size-4" />
+            <Leaf aria-hidden="true" className={topBarIconClass} />
           </output>
         </MeetingActionHint>
       )}
       {recording && (
         <output
           aria-live="polite"
-          className="flex h-8 items-center gap-1.5 rounded-full bg-destructive/10 px-3 text-destructive text-xs"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-3 text-destructive text-xs shadow-elevation-1"
         >
           <Circle className="size-2 fill-current motion-safe:animate-pulse" />
-          {t('recording')}
+          <span className="max-[379px]:sr-only">{t('recording')}</span>
         </output>
       )}
     </>

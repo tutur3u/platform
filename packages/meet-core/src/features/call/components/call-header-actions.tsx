@@ -4,12 +4,17 @@ import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useRef } from 'react';
-import { usePhoneChrome } from '../phone/use-phone-chrome';
+import {
+  useNarrowPhoneViewport,
+  usePhoneChrome,
+} from '../phone/use-phone-chrome';
 import {
   useCallSettingsDialog,
   useOpenCallSettings,
 } from './call-settings-link';
+import { MeetingActionHint } from './meeting-action-hint';
 import { PhoneSettingsMount } from './phone-settings-mount';
+import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 type Slot = { label?: string; node: ReactNode };
 
@@ -37,6 +42,7 @@ export function CallHeaderActions({
 }) {
   const t = useTranslations('meet.call');
   const phone = usePhoneChrome();
+  const narrowPhone = useNarrowPhoneViewport();
   const settingsDialog = useCallSettingsDialog();
   // A linked settings dialog can be opened from elsewhere in the call (the Mira
   // popover, a refusal notice), so on phones it stays mounted outside More.
@@ -53,10 +59,11 @@ export function CallHeaderActions({
         {share}
       </>
     );
-  // Only settings live in More: it unmounts while closed, so anything that must
-  // keep running or be seen (transcript capture and consent, who is talking to
-  // Mira privately) stays mounted in the bar.
+  // Only settings live in More on regular phones (390px+); on ultra-narrow
+  // viewports (320px), Share also moves into More so the single row never
+  // overflows even when the <1h countdown pill expands.
   const rows: Slot[] = [
+    ...(narrowPhone ? [{ label: t('share.button'), node: share }] : []),
     { label: t('audio_control'), node: audio },
     {
       label: t('settings_title'),
@@ -81,24 +88,24 @@ export function CallHeaderActions({
       {clock}
       {notice}
       {mira}
-      {share}
+      {!narrowPhone && share}
       {settingsLinked && (
         <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
       )}
       <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            ref={moreTrigger}
-            aria-label={t('more_actions')}
-            className="size-11 shrink-0"
-            shape="pill"
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <Ellipsis aria-hidden="true" className="size-5" />
-          </Button>
-        </PopoverTrigger>
+        <MeetingActionHint label={t('more_actions')}>
+          <PopoverTrigger asChild>
+            <button
+              ref={moreTrigger}
+              aria-label={t('more_actions')}
+              className={topBarButtonClass}
+              data-slot="header-more-trigger"
+              type="button"
+            >
+              <Ellipsis aria-hidden="true" className={topBarIconClass} />
+            </button>
+          </PopoverTrigger>
+        </MeetingActionHint>
         <PopoverContent align="end" className="w-72 p-2">
           <ul className="grid gap-1">
             {rows

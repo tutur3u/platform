@@ -22,6 +22,7 @@ import { useCallShortLinks } from './call-short-link-context';
 import { CallShortLinkFields } from './call-short-link-fields';
 import { MeetMailShare } from './meet-mail-share';
 import { MeetingActionHint } from './meeting-action-hint';
+import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 type MailContext = {
   workspaceId: string;
@@ -221,16 +222,14 @@ export function ShareMeetingButton({
       <Dialog open={open} onOpenChange={setOpen}>
         <MeetingActionHint label={t('share.button')}>
           <DialogTrigger asChild>
-            <Button
+            <button
               aria-label={t('share.button')}
-              className="h-8 gap-1.5 rounded-full px-2 pointer-coarse:h-11 pointer-coarse:min-w-11 md:px-3"
-              size="sm"
+              className={topBarButtonClass}
+              data-slot="share-meeting-trigger"
               type="button"
-              variant="outline"
             >
-              <Share2 className="size-4" />
-              <span className="hidden md:inline">{t('share.button')}</span>
-            </Button>
+              <Share2 aria-hidden="true" className={topBarIconClass} />
+            </button>
           </DialogTrigger>
         </MeetingActionHint>
         <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">

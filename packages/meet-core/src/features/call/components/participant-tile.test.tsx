@@ -153,3 +153,14 @@ it('keeps the avatar above the name row so a long name cannot overlap it', () =>
   expect(html).not.toContain('top-0 grid place-items-center bg-muted/40');
   expect(html).not.toContain('absolute inset-0 grid size-full');
 });
+
+it('reserves top clearance for the avatar inside an activity rail on any viewport', () => {
+  const html = renderTile({
+    participant: { ...participant, displayName: '[QA] meet-toolbar 1' },
+    resumePlaybackLabel: 'Play audio',
+    activityBadge: { title: 'Co-Programming' },
+  });
+  expect(html).toContain('data-participant-activity="Co-Programming"');
+  expect(html).toContain('in-data-[activity-video-rail]:top-9');
+  expect(html).not.toContain('md:landscape:top-9');
+});

@@ -9,6 +9,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useMeetingTimeZone } from './meeting-local-time';
+import { MeetingActionHint } from './meeting-action-hint';
+import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 export function AttendancePanel({ meetingId }: { meetingId: string }) {
   const t = useTranslations('meet.call');
@@ -24,18 +26,18 @@ export function AttendancePanel({ meetingId }: { meetingId: string }) {
   const rows = query.data?.rows ?? [];
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          aria-label={t('attendance')}
-          className="h-9 max-w-full shrink px-2"
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <ClipboardList className="size-4" aria-hidden="true" />
-          <span className="truncate">{t('attendance')}</span>
-        </Button>
-      </PopoverTrigger>
+      <MeetingActionHint label={t('attendance')}>
+        <PopoverTrigger asChild>
+          <button
+            aria-label={t('attendance')}
+            className={topBarButtonClass}
+            data-slot="attendance-trigger"
+            type="button"
+          >
+            <ClipboardList className={topBarIconClass} aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+      </MeetingActionHint>
       <PopoverContent
         align="end"
         className="w-[min(22rem,calc(100vw-2rem))] space-y-3 text-sm"
