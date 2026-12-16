@@ -114,9 +114,10 @@ Record both results in the cutover report after promotion.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   column type changes, `CASCADE` drops of any kind, changes to `cron` job tables,
-  extensions outside its allowlist, renames or moves of SQL-running functions
-  and schemas, statements outside its allowlist, `EXECUTE` of computed
-  strings (a constant may be cast only to `pg_catalog.text`), code strings
+  extensions outside its allowlist, calls of functions that run SQL text or
+  delete large objects, renames or moves of SQL-running functions and
+  schemas, statements outside its allowlist, `EXECUTE` of computed strings
+  (a constant may be cast only to `pg_catalog.text`), code strings
   with a backslash that are not dollar-quoted, and text that reads
   differently under another `standard_conforming_strings` or
   `client_encoding` setting. The workflow then

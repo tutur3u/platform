@@ -4,7 +4,7 @@
 import {
   CRON_COMMAND,
   RUNNER_SCHEMAS,
-  SCHEMA_SQL_RUNNERS,
+  SQL_RUNNER_SCHEMAS,
   SQL_RUNNERS,
 } from './production-migration-sql-policy.mjs';
 
@@ -49,7 +49,7 @@ export function runnerPath(value) {
 }
 
 export const isSqlRunner = (name, schema) =>
-  SQL_RUNNERS.has(name) || SCHEMA_SQL_RUNNERS[schema]?.has(name) === true;
+  SQL_RUNNERS.has(name) || SQL_RUNNER_SCHEMAS.has(schema);
 
 const ROUTINES = new Set([
   'OBJECT_AGGREGATE',
@@ -82,26 +82,69 @@ export function movesRunner(body) {
 export const routineRename = (body) =>
   ROUTINES.has(body.renameType) ? body.newname : undefined;
 
-// True when evaluating `node` reads a column reference for which `own`
-// holds, given whether it lies outside subqueries: in some operand of most
-// expressions, but in every branch of an OR, wherever the OR appears. Under
-// NOT, an AND is such an OR (`negated`).
-function reads(node, own, outer = true, negated = false) {
+// How a condition's truth follows a boolean part of it: the same, the
+// opposite, or unknown (any other expression, such as a comparison or a
+// scalar subquery).
+const SAME = 1;
+const OPPOSITE = -1;
+const UNKNOWN = 0;
+const BOOLEAN_TESTS = {
+  IS_FALSE: OPPOSITE,
+  IS_NOT_FALSE: SAME,
+  IS_NOT_TRUE: OPPOSITE,
+  IS_TRUE: SAME,
+};
+
+// True when evaluating `node`, whose truth decides the condition as
+// `polarity` says, reads a column reference for which `own` holds, given
+// whether it lies outside subqueries: in some operand of most expressions,
+// in every branch of an OR and in one of an AND. Where the condition holds
+// when such a part is false, an AND is an OR and an OR an AND; where that is
+// unknown, both need every branch.
+function reads(node, own, outer = true, polarity = SAME) {
   if (Array.isArray(node))
-    return node.some((item) => reads(item, own, outer, negated));
+    return node.some((item) => reads(item, own, outer, polarity));
   if (!node || typeof node !== 'object') return false;
   if (node.ColumnRef)
     return own({ fields: exact(node.ColumnRef.fields), outer });
+  const each = (list, next = polarity, inner = outer) =>
+    (list ?? []).map((item) => reads(item, own, inner, next));
   const { boolop, args } = node.BoolExpr ?? {};
-  if (boolop === 'NOT_EXPR') return reads(args, own, outer, !negated);
-  if (boolop === (negated ? 'AND_EXPR' : 'OR_EXPR'))
-    return args.every((arg) => reads(arg, own, outer, negated));
-  if (boolop) return args.some((arg) => reads(arg, own, outer, negated));
+  if (boolop === 'NOT_EXPR') return each(args, -polarity).some(Boolean);
+  if (boolop === 'OR_EXPR')
+    return polarity === OPPOSITE
+      ? each(args).some(Boolean)
+      : each(args).every(Boolean);
+  if (boolop === 'AND_EXPR')
+    return polarity === SAME
+      ? each(args).some(Boolean)
+      : each(args).every(Boolean);
+  if (node.TypeCast) return reads(node.TypeCast.arg, own, outer, polarity);
+  if (node.BooleanTest)
+    return reads(
+      node.BooleanTest.arg,
+      own,
+      outer,
+      polarity * (BOOLEAN_TESTS[node.BooleanTest.booltesttype] ?? UNKNOWN)
+    );
+  // EXISTS holds as its query's condition does.
+  const link = node.SubLink;
+  if (link?.subLinkType === 'EXISTS_SUBLINK') {
+    const { whereClause, ...rest } = link.subselect?.SelectStmt ?? {};
+    return (
+      reads(whereClause, own, false, polarity) ||
+      reads(rest, own, false, UNKNOWN)
+    );
+  }
   // A query nests as a SubLink's subselect or as a tagged SelectStmt, such
-  // as the query of JSON_ARRAY(SELECT ...). Other expressions keep no
-  // polarity.
+  // as the query of JSON_ARRAY(SELECT ...).
   return Object.entries(node).some(([key, value]) =>
-    reads(value, own, outer && key !== 'subselect' && key !== 'SelectStmt')
+    reads(
+      value,
+      own,
+      outer && key !== 'subselect' && key !== 'SelectStmt',
+      UNKNOWN
+    )
   );
 }
 

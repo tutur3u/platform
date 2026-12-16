@@ -15,6 +15,7 @@ import {
   ADMITTED_DEFINE,
   ADMITTED_EXTENSIONS,
   CRON_COMMAND,
+  DATA_REMOVERS,
   DROP_ANY,
   DROP_DESTRUCTIVE,
   DROP_RESTRICT_ONLY,
@@ -356,6 +357,8 @@ class Classifier {
         this.add('unknown (search_path names a runner schema)', ctx.line);
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
+    } else if (DATA_REMOVERS.has(name)) {
+      this.add(`unknown (${name} changes stored data)`, ctx.line);
     } else if (
       Object.hasOwn(CRON_COMMAND, name) &&
       (schema === undefined || schema === 'cron')

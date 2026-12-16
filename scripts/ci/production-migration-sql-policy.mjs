@@ -152,9 +152,10 @@ export const RUNNER_SCHEMAS = new Set([
   'pgtle',
 ]);
 
-// Functions that run SQL passed to them as text, by name, and by schema for
-// names too common to refuse alone. pgTAP's assertions run their arguments,
-// and cmp_ok and _def_is splice theirs into the SQL they run.
+// Functions that run SQL passed to them as text, by name here and by schema
+// in SQL_RUNNER_SCHEMAS. pgTAP's assertions run their arguments,
+// and cmp_ok and _def_is splice theirs into the SQL they run. ts_rewrite
+// runs its second argument when given two.
 export const SQL_RUNNERS = new Set([
   '_def_is',
   '_do_ne',
@@ -202,18 +203,26 @@ export const SQL_RUNNERS = new Set([
   'throws_like',
   'throws_matching',
   'throws_ok',
+  'ts_rewrite',
   'ts_stat',
   'xpath_table',
 ]);
-export const SCHEMA_SQL_RUNNERS = {
-  graphql: new Set(['resolve']),
-  graphql_public: new Set(['graphql']),
-  pgtle: new Set([
-    'install_extension',
-    'install_extension_version_sql',
-    'install_update_path',
-  ]),
-};
+// Schemas of extensions whose functions run GraphQL or SQL text, or install
+// code: every call into them refuses.
+export const SQL_RUNNER_SCHEMAS = new Set([
+  'graphql',
+  'graphql_public',
+  'pgtle',
+]);
+
+// Functions that delete or overwrite stored large-object data.
+export const DATA_REMOVERS = new Set([
+  'lo_put',
+  'lo_truncate',
+  'lo_truncate64',
+  'lo_unlink',
+  'lowrite',
+]);
 // pg_cron functions and the position of their command argument.
 export const CRON_COMMAND = {
   alter_job: () => 2,
