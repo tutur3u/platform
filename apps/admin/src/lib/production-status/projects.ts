@@ -142,6 +142,7 @@ export const PRODUCTION_PROJECTS: readonly ProductionProject[] = [
   satellite('git', 'Git', 'https://git.tuturuuu.com'),
   satellite('shortener', 'Shortener', 'https://ttr.gg'),
   satellite('track', 'Track', 'https://track.tuturuuu.com'),
+  satellite('wiki', 'Wiki', 'https://tuturuuu.com/wiki'),
   unproven('mastermind', 'Mastermind'),
   unproven('lettin', 'Lettin', { held: true }),
   unproven('hive', 'Hive', { held: true }),
