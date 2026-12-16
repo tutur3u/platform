@@ -2,9 +2,35 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const {
+  CONTAINMENT_IN_FORCE,
   containmentErrors,
   configFiles,
 } = require('./check-meet-ai-containment');
+test('transcription kill switch stays active and fails closed in production configs', () => {
+  assert.equal(
+    CONTAINMENT_IN_FORCE,
+    true,
+    'CONTAINMENT_IN_FORCE must stay true while the Meet transcription consent incident is open'
+  );
+  const files = configFiles();
+  assert.ok(files.some((file) => file.startsWith('apps/meet/')));
+  assert.ok(files.some((file) => file.startsWith('apps/meet-realtime/')));
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    assert.deepEqual(containmentErrors(source, file, true), [], file);
+    assert.ok(
+      containmentErrors(
+        source.replace(
+          /MEET_AI_DISABLED(['"]?\s*:\s*['"])true(['"])/g,
+          'MEET_AI_DISABLED$1false$2'
+        ),
+        file,
+        true
+      ).length > 0,
+      `${file} must fail containment if MEET_AI_DISABLED defaults to false`
+    );
+  }
+});
 test('every checked-in Meet deploy config retains SR-919 pins', () => {
   for (const file of configFiles())
     assert.deepEqual(

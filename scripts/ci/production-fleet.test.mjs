@@ -47,7 +47,6 @@ test('the fleet keeps the deliberate publication holds', () => {
     'colab',
     'contacts',
     'lettin',
-    'meet',
     'mind',
     'parley',
     ...(researchPublicationOpen() ? [] : ['research']),

@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { productionPublicationExemptions } from '../../tuturuuu.ci.ts';
+import {
+  productionPublicationExemptions,
+  productionPublicationPolicy,
+} from '../../tuturuuu.ci.ts';
+import meetAiContainment from '../check-meet-ai-containment.js';
 import {
   activeProductionApps,
   isNamedOwner,
@@ -19,19 +23,20 @@ test('every active production app publishes automatically or has a current exemp
   assert.deepEqual(productionPublicationCoverageProblems({ rootDir }), []);
 });
 
-test('Mail, Apps and the serving Workers publish automatically; Calendar and Meet wait', () => {
+test('Mail, Apps, Meet and the serving Workers publish automatically; Calendar waits', () => {
   const routes = Object.fromEntries(
     productionPublicationCoverage(rootDir).map(({ app, route }) => [app, route])
   );
-  for (const app of ['mail', 'apps', 'tasks', 'mastermind'])
+  for (const app of ['mail', 'apps', 'tasks', 'meet', 'mastermind'])
     assert.equal(routes[app], 'planner', app);
   assert.equal(routes.calendar, null);
   assert.ok(productionPublicationExemptions.calendar);
-  assert.equal(routes.meet, null);
-  assert.ok(productionPublicationExemptions.meet);
+  assert.equal(productionPublicationExemptions.meet, undefined);
+  assert.equal(productionPublicationHold('meet-cloudflare.yaml'), undefined);
+  assert.equal(meetAiContainment.CONTAINMENT_IN_FORCE, true);
   assert.match(
-    productionPublicationHold('meet-cloudflare.yaml'),
-    /Meet transcription consent incident/
+    productionPublicationPolicy.meet.reason,
+    /transcription contained by MEET_AI_DISABLED/
   );
   for (const app of ['roadmap', 'learn', 'teach', 'nova', 'tools', 'lms'])
     assert.equal(routes[app], 'serving-workers', app);

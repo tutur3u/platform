@@ -273,8 +273,10 @@ export const productionPublicationPolicy = {
     surfaces: ['frontend'],
   },
   meet: {
-    state: 'held',
-    reason: 'held: Meet transcription consent incident',
+    state: 'admitted',
+    reason:
+      'Meet releases admitted; transcription contained by MEET_AI_DISABLED, consent incident open for transcription only',
+    surfaces: ['frontend', 'realtime-do'],
   },
   calendar: {
     state: 'admitted',
@@ -415,12 +417,6 @@ export const productionServingTopology = {
 // malformed. The check never depends on the current date. Remove a record in
 // the change that wires the app into a publisher.
 export const productionPublicationExemptions = {
-  meet: {
-    reason: 'Meet publication waits for the transcription consent fix',
-    owner: 'vhpx',
-    approvedOn: '2026-12-11',
-    source: 'none',
-  },
   worlds: {
     reason: 'Production publication waits for the coordination signer rollout',
     owner: 'vhpx',
