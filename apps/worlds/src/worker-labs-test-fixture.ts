@@ -137,6 +137,7 @@ export function createLabsRuntimeFixture() {
       ) {
         const runtime: Runtime = new Miniflare(
           convertV4MiniflareOptions({
+            cf: false,
             modules: true,
             script,
             compatibilityDate: '2026-10-19',
