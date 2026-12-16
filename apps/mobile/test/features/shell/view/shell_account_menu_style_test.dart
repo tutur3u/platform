@@ -4,6 +4,7 @@ import 'package:mobile/core/theme/dynamic_colors.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_preferences.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_tokens.dart';
 import 'package:mobile/core/theme/sorbet/sorbet_web_inks.dart';
+import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/shell/view/shell_account_menu_style.dart';
 
 import '../../../helpers/pump_app.dart';
@@ -95,5 +96,44 @@ void main() {
     expect(accountMenuTint(context, AccountMenuTint.blue), classic.blue);
     expect(accountMenuTint(context, AccountMenuTint.cyan), classic.cyan);
     expect(accountMenuTint(context, AccountMenuTint.red), classic.red);
+  });
+
+  testWidgets('a disabled row dims its tint as the web does', (tester) async {
+    final context = await pump(tester, sorbet: const SorbetTheme());
+    final ink = accountMenuTint(context, AccountMenuTint.purple);
+    expect(
+      accountMenuIconColor(context, AccountMenuTint.purple, enabled: true),
+      ink,
+    );
+    expect(
+      accountMenuIconColor(context, AccountMenuTint.purple, enabled: false),
+      ink.withValues(alpha: 0.5),
+    );
+    expect(accountMenuIconColor(context, null, enabled: false), isNull);
+  });
+
+  testWidgets('a highlighted row takes the accent fill and text', (
+    tester,
+  ) async {
+    final context = await pump(tester, sorbet: const SorbetTheme());
+    final colors = AppTokens.of(context).colorScheme;
+    final style = accountItemStyle(context);
+    Color? fill(Set<WidgetState> s) => style.backgroundColor?.resolve(s);
+    Color? text(Set<WidgetState> s) => style.foregroundColor?.resolve(s);
+    expect(fill({}), isNull);
+    expect(text({}), colors.popoverForeground);
+    for (final state in [
+      WidgetState.hovered,
+      WidgetState.focused,
+      WidgetState.pressed,
+    ]) {
+      expect(fill({state}), colors.accent);
+      expect(text({state}), colors.accentForeground);
+    }
+    expect(fill({WidgetState.disabled, WidgetState.hovered}), isNull);
+    expect(
+      text({WidgetState.disabled, WidgetState.hovered}),
+      colors.popoverForeground.withValues(alpha: 0.5),
+    );
   });
 }

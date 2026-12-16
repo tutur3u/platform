@@ -377,7 +377,10 @@ class _AssistantPageState extends State<AssistantPage>
     _dismissLiveCall();
     unawaited(_localCubit.invalidate());
     MiraHomeHandoff.clear();
-    setState(() => _loadedWorkspaceId = null);
+    setState(() {
+      _loadedWorkspaceId = null;
+      _composerResetFor = null;
+    });
   }
 
   @override

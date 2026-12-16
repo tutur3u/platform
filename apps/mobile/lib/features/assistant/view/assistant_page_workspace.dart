@@ -13,6 +13,7 @@ extension _AssistantPageWorkspace on _AssistantPageState {
     _dismissLiveCall();
     unawaited(_voiceCapture.cancel());
     _loadedWorkspaceId = workspace.id;
+    _composerResetFor = null;
     final actor = _currentActor();
     if (actor != null) {
       unawaited(_syncLocal(actor, workspace.id));

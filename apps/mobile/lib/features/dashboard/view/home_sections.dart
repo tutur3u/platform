@@ -56,22 +56,23 @@ class _HomeGreeting extends StatelessWidget {
     final actor = context.select<AuthCubit?, String?>(
       (cubit) => cubit?.state.user?.id,
     );
-    final profile = context.select<ShellProfileCubit?, List<String?>>(
+    // Records compare by value, so unchanged names skip a rebuild.
+    final profile = context.select<ShellProfileCubit?, (String?, String?)>(
       (cubit) => switch (cubit?.state.profile) {
-        final profile? when actor != null && profile.id == actor => [
+        final profile? when actor != null && profile.id == actor => (
           profile.displayName,
           profile.fullName,
-        ],
-        _ => const [],
+        ),
+        _ => (null, null),
       },
     );
-    final metadata = context.select<AuthCubit?, List<Object?>>(
-      (cubit) => [
+    final metadata = context.select<AuthCubit?, (Object?, Object?)>(
+      (cubit) => (
         cubit?.state.user?.userMetadata?['display_name'],
         cubit?.state.user?.userMetadata?['full_name'],
-      ],
+      ),
     );
-    for (final name in [...profile, ...metadata]) {
+    for (final name in [profile.$1, profile.$2, metadata.$1, metadata.$2]) {
       if (name is! String) continue;
       final words = name.trim().split(RegExp(r'\s+'));
       if (words.first.isNotEmpty) return words.first;

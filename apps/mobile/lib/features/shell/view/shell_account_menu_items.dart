@@ -49,7 +49,7 @@ class ShellAccountMenuData {
   /// Opens Profile; the shell closes any drawer first.
   final VoidCallback onProfileSelected;
 
-  /// Home's Timeline and Customize actions, grouped under the identity.
+  /// Home's Timeline action, grouped under the identity.
   final List<ShellActionSpec> homeActions;
 
   /// Runs before the menu leaves the current page, such as closing a drawer.
@@ -309,7 +309,7 @@ Widget _choice(
   AccountMenuTint? tint,
   bool trailingCheck = false,
 }) {
-  final color = tint == null ? null : accountMenuTint(context, tint);
+  final color = accountMenuIconColor(context, tint, enabled: !selected);
   return Semantics(
     selected: selected,
     child: MenuItemButton(
@@ -345,7 +345,7 @@ Widget _item(
   leadingIcon: Icon(
     icon,
     size: 16,
-    color: tint == null ? null : accountMenuTint(context, tint),
+    color: accountMenuIconColor(context, tint, enabled: onPressed != null),
   ),
   onPressed: onPressed == null
       ? null

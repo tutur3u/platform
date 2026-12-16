@@ -30,11 +30,16 @@ MenuStyle accountMenuStyle(BuildContext context, {bool root = false}) {
   );
 }
 
+bool _highlighted(Set<WidgetState> states) =>
+    !states.contains(WidgetState.disabled) &&
+    (states.contains(WidgetState.hovered) ||
+        states.contains(WidgetState.focused) ||
+        states.contains(WidgetState.pressed));
+
 ButtonStyle accountItemStyle(
   BuildContext context, {
   double minWidth = 0,
   double minHeight = 32,
-  Color? color,
 }) {
   final tokens = AppTokens.of(context);
   final colors = tokens.colorScheme;
@@ -49,11 +54,9 @@ ButtonStyle accountItemStyle(
     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
     visualDensity: VisualDensity.standard,
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    foregroundColor: color ?? colors.popoverForeground,
+    foregroundColor: colors.popoverForeground,
     iconColor: colors.mutedForeground,
-    disabledForegroundColor: (color ?? colors.popoverForeground).withValues(
-      alpha: 0.5,
-    ),
+    disabledForegroundColor: colors.popoverForeground.withValues(alpha: 0.5),
     disabledIconColor: colors.mutedForeground.withValues(alpha: 0.5),
     textStyle: tokens.typography.ui.copyWith(
       fontSize: 14,
@@ -65,15 +68,16 @@ ButtonStyle accountItemStyle(
     ),
     alignment: AlignmentDirectional.centerStart,
   ).copyWith(
-    // The web highlights the focused item with the accent fill.
+    // The web highlights the focused item with the accent fill and text.
     backgroundColor: WidgetStateProperty.resolveWith(
-      (states) =>
-          states.contains(WidgetState.disabled) ||
-              !(states.contains(WidgetState.hovered) ||
-                  states.contains(WidgetState.focused) ||
-                  states.contains(WidgetState.pressed))
-          ? null
-          : colors.accent,
+      (states) => _highlighted(states) ? colors.accent : null,
+    ),
+    foregroundColor: WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.disabled)
+          ? colors.popoverForeground.withValues(alpha: 0.5)
+          : _highlighted(states)
+          ? colors.accentForeground
+          : colors.popoverForeground,
     ),
     overlayColor: const WidgetStatePropertyAll(Colors.transparent),
   );
@@ -81,6 +85,17 @@ ButtonStyle accountItemStyle(
 
 /// The web account menu's icon tints (`text-dynamic-<hue>`).
 enum AccountMenuTint { blue, purple, indigo, cyan, yellow, pink, orange, red }
+
+/// The icon colour of a menu row tinted [tint]. An explicit icon colour
+/// bypasses the disabled icon colour, so a disabled row dims its tint to half,
+/// as the web's `data-disabled:opacity-50` does.
+Color? accountMenuIconColor(
+  BuildContext context,
+  AccountMenuTint? tint, {
+  required bool enabled,
+}) => tint == null
+    ? null
+    : accountMenuTint(context, tint).withValues(alpha: enabled ? 1 : 0.5);
 
 /// [tint] as tuturuuu.com paints it: the Sorbet ink under Sorbet, else the
 /// classic dynamic colour.
