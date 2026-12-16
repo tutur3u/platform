@@ -37,17 +37,21 @@ dot. Reject invalid names, ports in the hostname input, and wildcard claims.
 
 ## Product shell release
 
-1. Publish the accepted `tuturuuu-worlds` Worker via `worlds-cloudflare.yaml`.
+1. Publish the accepted `tuturuuu-worlds` Worker with an exact-main
+   `worlds-cloudflare.yaml` dispatch ([Worker publication](/platform/features/worlds-activation#worker-publication)).
+   `/worlds/api/build-info` reports `appName`, `commit`, `commitHash` and
+   `builtAt`, and the roadmap stack probe reads Worlds, Mind and Hive there.
 2. Deploy `tuturuuu-gateway` with `/worlds` and `/worlds/*` bound to that service.
 3. Verify the bare path, a deep link, both room WebSocket upgrades, and a
    signed-in login and callback at `/worlds/verify-token`.
-4. After live acceptance and Iris's activation approval, confirm both legacy
-   bindings are staged. Set `WORLDS_CONSOLIDATION_ENABLED=true`, remove `/worlds` from
+4. After live acceptance and Iris's activation approval, set
+   `WORLDS_CONSOLIDATION_ENABLED=true`, remove `/worlds` from
    `PENDING_WEB_MOUNTS`, and add `mind,hive` to `SUBDOMAIN_REDIRECT_APPS`.
 
-Once the legacy redirect implementation lands on `main`, add `APP_MIND` and
-`APP_HIVE` to the legacy Worker config, citing the landed commit URL for
-admission. Stage those bindings before enabling `mind,hive`.
+Mind and Hive have no Workers of their own: `tuturuuu-mind` and `tuturuuu-hive`
+are not published, and Worlds serves both sections from Web data through
+`@tuturuuu/internal-api`. The redirect Worker therefore runs `mind` and `hive`
+without `APP_MIND` or `APP_HIVE` bindings.
 
 Before the mount is live or while its binding is absent, Web handles ordinary
 `/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
@@ -60,9 +64,9 @@ satellite destinations by default.
 
 After activation, Mind page navigations move to `/worlds/mind` and Hive page
 navigations move to `/worlds/labs` with a `301` and `Cache-Control: no-store`.
-Deep links retain their query strings and drop the leading `/en`. APIs,
-server functions, assets, auth callbacks and fetches continue to reach their
-legacy Workers. The redirect Worker rejects multi-label hosts such as
+Deep links retain their query strings and drop the leading `/en`. With no
+legacy binding, other methods and machine paths on those hosts get a no-store
+`503` and are never redirected. The redirect Worker rejects multi-label hosts such as
 `demo.worlds.tuturuuu.com` with a 404. Gateway routing and redirect coverage
 live in `apps/gateway/src/worlds-mount.test.ts` and
 `apps/gateway/src/subdomain-redirect.test.ts`.

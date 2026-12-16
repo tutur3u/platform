@@ -17,6 +17,8 @@ on:
       - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/production-publication-policy.ts'
       - 'scripts/ci/worlds-cloudflare-workflow.test.js'
+      - 'scripts/ci/worlds-release-pin.mjs'
+      - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
@@ -44,6 +46,8 @@ on:
       - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/production-publication-policy.ts'
       - 'scripts/ci/worlds-cloudflare-workflow.test.js'
+      - 'scripts/ci/worlds-release-pin.mjs'
+      - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
@@ -56,10 +60,14 @@ on:
       - 'package.json'
   workflow_dispatch:
     inputs:
-      expected_sha:
-        description: Exact production commit to publish
+      release:
+        description: Publish Worlds from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA; required when release is true
         type: string
-        required: false
+        default: ''
   workflow_call:
 permissions:
   contents: read
@@ -121,9 +129,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: read
     outputs:
       publish: ${{ steps.policy.outputs.allowed }}
+      main_head: ${{ steps.admit.outputs.main_head }}
     env:
       CF_SEND_TELEMETRY: 'false'
     steps:
@@ -131,6 +141,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.release == true && '0' || '1' }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
@@ -138,18 +149,31 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      # A release is a main dispatch pinned to its own SHA, reachable from
+      # refs/heads/main, with passing checks for the Worlds inputs.
+      - name: Admit the exact main dispatch and Worlds checks
+        id: admit
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          const { mainHead } = requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          requireAppReleaseCi({ appDir: 'apps/worlds', source: process.env.SOURCE_SHA });
+          appendFileSync(process.env.GITHUB_OUTPUT, `main_head=${mainHead}\n`);
+          JS
       - name: Evaluate production publication policy
         id: policy
-        if: github.ref == 'refs/heads/production'
-        run: |
-          args=()
-          if [ "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/vercel-production.yaml@refs/heads/production" ]; then
-            args+=(--automatic)
-          fi
-          node --experimental-strip-types scripts/ci/production-publication-policy.ts worlds-cloudflare.yaml "$GITHUB_STEP_SUMMARY" "${args[@]}"
+        if: github.event_name == 'workflow_dispatch' && inputs.release == true && github.ref == 'refs/heads/main'
+        run: node --experimental-strip-types scripts/ci/production-publication-policy.ts worlds-cloudflare.yaml "$GITHUB_STEP_SUMMARY"
       - run: node --test scripts/ci/worlds-cloudflare-workflow.test.js
       - name: Build and validate Worlds
         uses: ./.github/actions/run-with-turbo-remote-cache
+        env:
+          WORLDS_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           command: |
             bun turbo:local run build --filter='@tuturuuu/worlds-viewer^...' --concurrency=2
@@ -179,11 +203,10 @@ jobs:
     needs: validate
     if: >-
       ${{ (!cancelled() && needs.validate.result == 'success' &&
-      needs.validate.outputs.publish == 'true' && github.ref == 'refs/heads/production' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.expected_sha == github.sha &&
-      github.workflow_ref == format('{0}/.github/workflows/worlds-cloudflare.yaml@refs/heads/production', github.repository)) ||
-      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.workflow_ref == format('{0}/.github/workflows/vercel-production.yaml@refs/heads/production', github.repository)))) &&
+      needs.validate.outputs.publish == 'true' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.release == true &&
+      inputs.source_sha == github.sha && vars.DEPLOY_COORDINATOR_MODE == 'enforce' &&
+      github.workflow_ref == format('{0}/.github/workflows/worlds-cloudflare.yaml@refs/heads/main', github.repository)) &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     permissions:
       contents: read
@@ -224,7 +247,7 @@ jobs:
           COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
         run: |
-          test "$GITHUB_REF" = refs/heads/production
+          test "$GITHUB_REF" = refs/heads/main
           test "$COORDINATOR_MODE" = enforce
           test -n "$COORDINATOR_ORIGIN"
       - name: Register with the deployment coordinator
@@ -244,27 +267,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
-          header_file=$(mktemp "$RUNNER_TEMP/worlds-auth.XXXXXX")
-          trap 'rm -f "$header_file"' EXIT
-          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" > "$header_file"
-          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -H "@$header_file" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/tuturuuu-worlds/settings")
-          case "$status" in
-            200)
+          presence=$(node scripts/ci/worlds-release-pin.mjs presence)
+          case "$presence" in
+            present)
               node scripts/ci/cf-worker-settings.mjs before scripts/ci/fixtures/cf-worker-parity/worlds.json "$RUNNER_TEMP/worlds-settings-before.json"
               echo 'published=true' >> "$GITHUB_OUTPUT"
               ;;
-            404) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
-            *) echo "Unexpected Cloudflare status $status"; exit 1 ;;
+            absent) echo 'published=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo 'Unknown Worlds presence'; exit 1 ;;
           esac
-      - name: Admit the exact production revision
+      # main may advance after dispatch: the source must stay reachable from
+      # refs/heads/main and must not be older than the serving release.
+      - name: Admit the exact main dispatch revision
         if: steps.coordinator.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          PREVIOUS_MAIN_HEAD: ${{ needs.validate.outputs.main_head }}
         run: |
-          live_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/production" --jq .object.sha)
-          test "$GITHUB_SHA" = "$live_sha"
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          // The head observed in validate: main may only move forward from it.
+          const previousMainHead = process.env.PREVIOUS_MAIN_HEAD ?? '';
+          assert.match(previousMainHead, /^[0-9a-f]{40}$/u, 'Validated main head missing');
+          requireMainDispatchPin(process.env, process.env.GITHUB_SHA, undefined, { previousMainHead });
+          JS
+      - name: Refuse to downgrade a newer live Worlds release
+        if: steps.coordinator.outputs.publish == 'true' && steps.live.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/worlds-release-pin.mjs "$RUNNER_TEMP/worlds-rollback.json"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish == 'true'
         uses: ./.github/actions/deploy-coordinator
@@ -278,8 +312,12 @@ jobs:
         if: steps.coordinator.outputs.publish == 'true'
         working-directory: apps/worlds
         env:
+          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.WORLDS_CLOUDFLARE_API_TOKEN }}
-          TUTURUUU_APP_COORDINATION_SECRET: ${{ secrets.TUTURUUU_APP_COORDINATION_SECRET }}
+          ALREADY_PUBLISHED: ${{ steps.live.outputs.published }}
+          # Credential custody owns the live coordination value; it seeds only
+          # the first upload, to a Worker proven absent, and is never sent again.
+          TUTURUUU_APP_COORDINATION_SECRET: ${{ steps.live.outputs.published == 'false' && secrets.TUTURUUU_APP_COORDINATION_SECRET || '' }}
           WORLDS_ROOM_ADMISSION_SECRET: ${{ secrets.WORLDS_ROOM_ADMISSION_SECRET }}
           WORLDS_LABS_ADMISSION_SECRET: ${{ secrets.WORLDS_LABS_ADMISSION_SECRET }}
           WORLDS_LABS_STOP_SECRET: ${{ secrets.WORLDS_LABS_STOP_SECRET }}
@@ -291,7 +329,13 @@ jobs:
           import { writeFileSync } from 'node:fs';
           import baseline from '../../scripts/ci/fixtures/cf-worker-parity/worlds.json' with { type: 'json' };
 
-          const names = baseline.identity.secrets;
+          const CUSTODY = 'TUTURUUU_APP_COORDINATION_SECRET';
+          const published = process.env.ALREADY_PUBLISHED;
+          if (published !== 'true' && published !== 'false') throw new Error('Live Worker state unknown');
+          // A published Worker keeps its live coordination binding; the
+          // settings check after the upload proves the name is still bound.
+          if (published === 'true' && process.env[CUSTODY]) throw new Error(`${CUSTODY} must not be sent to a published Worker`);
+          const names = baseline.identity.secrets.filter((name) => published === 'false' || name !== CUSTODY);
           for (const name of names) {
             if (!process.env[name]?.trim()) throw new Error(`Missing Worker secret: ${name}`);
           }
@@ -300,6 +344,7 @@ jobs:
           )), { mode: 0o600 });
           JS
           node ../../scripts/ci/cf-build-output-tree.mjs verify .
+          (cd ../.. && node --input-type=module -e "import { requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs'; requireMainDispatchPin(process.env, process.env.GITHUB_SHA);")
           bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file"
       - name: Verify published Worker settings
         if: steps.coordinator.outputs.publish == 'true'
@@ -317,7 +362,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: worlds-settings-${{ github.sha }}
-          path: ${{ runner.temp }}/worlds-settings-*.json
+          path: |
+            ${{ runner.temp }}/worlds-settings-*.json
+            ${{ runner.temp }}/worlds-rollback.json
           retention-days: 7
           if-no-files-found: warn
           overwrite: true

@@ -1,9 +1,14 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const { test } = require('node:test');
 const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 const { identity } = require('./fixtures/cf-worker-parity/worlds.json');
 
+const CUSTODY = 'TUTURUUU_APP_COORDINATION_SECRET';
 const filename = 'worlds-cloudflare.yaml';
 const workflow = readWorkflow(filename, { raw: true });
 const { validate, deploy } = workflow.jobs;
@@ -18,9 +23,14 @@ test('Worlds validates affected pull requests and main pushes', () => {
   assert.deepEqual(workflow.on.push.branches, ['main']);
   assert.deepEqual(workflow.on.push.paths, workflow.on.pull_request.paths);
   assert.ok(workflow.on.push.paths.includes('apps/worlds/**'));
-  assert.equal(
-    workflow.on.workflow_dispatch.inputs.expected_sha.type,
-    'string'
+  assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs).sort(), [
+    'release',
+    'source_sha',
+  ]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.release.type, 'boolean');
+  assert.equal(workflow.on.workflow_dispatch.inputs.release.default, false);
+  assert.ok(
+    workflow.on.push.paths.includes('scripts/ci/worlds-release-pin.mjs')
   );
   const gate = workflow.jobs['affected-gate'];
   assert.equal(gate.steps.find((step) => step.id === 'app').with.app, 'worlds');
@@ -80,7 +90,7 @@ test('Worlds qualifies the exact prebuilt Worker without production credentials'
   assert.equal(identity.vars.WORLDS_LABS_CRON_ENABLED, 'false');
 });
 
-test('Worlds publishes only after production ref, source policy and coordinator admission', () => {
+test('Worlds publishes only from an admitted exact main dispatch', () => {
   assert.equal(deploy.needs, 'validate');
   assert.equal(deploy.environment, 'worlds-production');
   assert.deepEqual(deploy.permissions, {
@@ -95,49 +105,83 @@ test('Worlds publishes only after production ref, source policy and coordinator 
   });
   assert.match(deploy.if, /needs\.validate\.result == 'success'/);
   assert.match(deploy.if, /needs\.validate\.outputs\.publish == 'true'/);
-  assert.match(deploy.if, /github\.ref == 'refs\/heads\/production'/);
-  assert.match(deploy.if, /inputs\.expected_sha == github\.sha/);
-  assert.match(deploy.if, /vercel-production\.yaml@refs\/heads\/production/);
-  const production = 'refs/heads/production';
+  assert.match(deploy.if, /inputs\.source_sha == github\.sha/);
+  // The production branch is retired: no job may publish from it.
+  assert.doesNotMatch(JSON.stringify(workflow.jobs), /refs\/heads\/production/);
+  assert.doesNotMatch(JSON.stringify(workflow.jobs), /vercel-production\.yaml/);
+  const main = 'refs/heads/main';
   const sha = 'a'.repeat(40);
   const repository = 'tutur3u/platform';
-  const workflowRef = (file) =>
-    `${repository}/.github/workflows/${file}@${production}`;
-  const planner = workflowRef('vercel-production.yaml');
-  const manual = workflowRef(filename);
+  const workflowRef = (file, ref = main) =>
+    `${repository}/.github/workflows/${file}@${ref}`;
   const admitted = { result: 'success', outputs: { publish: 'true' } };
-  const canPublish = (github, expectedSha, validation = admitted) =>
+  const dispatch = {
+    event_name: 'workflow_dispatch',
+    ref: main,
+    workflow_ref: workflowRef(filename),
+  };
+  const canPublish = (
+    github,
+    inputs = { release: true, source_sha: sha },
+    validation = admitted,
+    mode = 'enforce'
+  ) =>
     evaluateExpression(deploy.if, {
-      github: { repository, ref: production, sha, ...github },
-      inputs: { expected_sha: expectedSha },
+      github: { repository, sha, ...github },
+      inputs,
       needs: { validate: validation },
+      vars: { DEPLOY_COORDINATOR_MODE: mode },
     });
-  const plannerPush = { event_name: 'push', workflow_ref: planner };
-  const dispatch = { event_name: 'workflow_dispatch', workflow_ref: manual };
-  assert.equal(canPublish(plannerPush), true);
+  assert.equal(canPublish(dispatch), true);
   assert.equal(
-    canPublish({ ...plannerPush, event_name: 'workflow_dispatch' }),
-    true
+    canPublish(dispatch, { release: false, source_sha: sha }),
+    false
   );
-  assert.equal(canPublish(dispatch, sha), true);
-  assert.equal(canPublish(dispatch), false);
-  assert.equal(canPublish(dispatch, 'b'.repeat(40)), false);
-  assert.equal(canPublish({ ...plannerPush, ref: 'refs/heads/main' }), false);
+  assert.equal(canPublish(dispatch, { release: true, source_sha: '' }), false);
   assert.equal(
-    canPublish({ ...plannerPush, event_name: 'pull_request' }),
+    canPublish(dispatch, { release: true, source_sha: 'b'.repeat(40) }),
+    false
+  );
+  assert.equal(canPublish(dispatch, undefined, admitted, 'observe'), false);
+  assert.equal(canPublish({ ...dispatch, event_name: 'push' }), false);
+  assert.equal(
+    canPublish({ ...dispatch, ref: 'refs/heads/production' }),
     false
   );
   assert.equal(
-    canPublish({ ...plannerPush, workflow_ref: workflowRef('other.yaml') }),
+    canPublish({ ...dispatch, workflow_ref: workflowRef('other.yaml') }),
     false
   );
+  assert.equal(canPublish(dispatch, undefined, { result: 'failure' }), false);
   assert.equal(
-    canPublish(plannerPush, undefined, { result: 'failure' }),
+    canPublish(dispatch, undefined, { ...admitted, outputs: {} }),
     false
   );
+
+  const admission = validate.steps.find(
+    (step) => step.name === 'Admit the exact main dispatch and Worlds checks'
+  );
+  assert.match(admission.run, /requireMainDispatchPin/);
+  assert.match(admission.run, /requireAppReleaseCi\(\{ appDir: 'apps\/worlds'/);
+  assert.equal(admission.id, 'admit');
+  assert.match(admission.run, /main_head=\$\{mainHead\}/);
   assert.equal(
-    canPublish(plannerPush, undefined, { ...admitted, outputs: {} }),
-    false
+    validate.outputs.main_head,
+    '${{ steps.admit.outputs.main_head }}'
+  );
+  const pin = deploy.steps.find(
+    (step) => step.name === 'Admit the exact main dispatch revision'
+  );
+  assert.equal(
+    pin.env.PREVIOUS_MAIN_HEAD,
+    '${{ needs.validate.outputs.main_head }}'
+  );
+  assert.match(pin.run, /\{ previousMainHead \}/);
+  const policy = validate.steps.findIndex((step) => step.id === 'policy');
+  assert.ok(validate.steps.indexOf(admission) < policy);
+  assert.equal(
+    validate.steps[policy].run,
+    'node --experimental-strip-types scripts/ci/production-publication-policy.ts worlds-cloudflare.yaml "$GITHUB_STEP_SUMMARY"'
   );
 
   const steps = deploy.steps;
@@ -157,11 +201,91 @@ test('Worlds publishes only after production ref, source policy and coordinator 
   assert.ok(
     steps
       .slice(0, publish)
-      .some((step) => step.run?.includes('test "$GITHUB_SHA" = "$live_sha"'))
+      .some((step) => step.run?.includes('requireMainDispatchPin'))
   );
-  for (const name of identity.secrets) {
+  assert.ok(
+    steps
+      .slice(0, publish)
+      .some((step) => step.run?.includes('worlds-release-pin.mjs'))
+  );
+  for (const name of identity.secrets.filter((name) => name !== CUSTODY)) {
     assert.equal(steps[publish].env[name], '${{ secrets.' + name + ' }}');
   }
+  assert.equal(
+    steps[publish].env[CUSTODY],
+    "${{ steps.live.outputs.published == 'false' && secrets." +
+      CUSTODY +
+      " || '' }}"
+  );
+  assert.equal(
+    steps[publish].env.ALREADY_PUBLISHED,
+    '${{ steps.live.outputs.published }}'
+  );
+  // Absence is proven from Cloudflare's not-found codes, never a bare 404.
+  const live = steps.findIndex((step) => step.id === 'live');
+  assert.ok(live >= 0 && live < publish);
+  assert.match(steps[live].run, /worlds-release-pin\.mjs presence/u);
+  assert.doesNotMatch(steps[live].run, /\b404\b|curl/u);
+  // No other step reads the coordination value.
+  assert.equal(
+    JSON.stringify(workflow).split(`secrets.${CUSTODY}`).length,
+    2,
+    'only the first upload reads the coordination secret'
+  );
   assert.match(steps[publish].run, /--no-provision.*--message "\$GITHUB_SHA"/);
+  // main is rechecked inside the publish step, after the coordinator check.
+  assert.ok(
+    steps[publish].run.indexOf('requireMainDispatchPin') <
+      steps[publish].run.indexOf('cf deploy --prebuilt')
+  );
+  assert.ok(steps[publish].run.includes('requireMainDispatchPin'));
   assert.doesNotMatch(JSON.stringify(workflow), /\bwrang(?:ler)\b/i);
+});
+
+test('the coordination secret seeds only the first Worlds upload', () => {
+  const publish = deploy.steps.find((step) =>
+    step.run?.includes('cf deploy --prebuilt')
+  );
+  const script = publish.run.match(/<<'JS'\n([\s\S]*?)\nJS\n/u)[1];
+  const dir = mkdtempSync(join(tmpdir(), 'worlds-secrets-'));
+  const others = Object.fromEntries(
+    identity.secrets
+      .filter((name) => name !== CUSTODY)
+      .map((name) => [name, `fixture-${name.toLowerCase()}`])
+  );
+  const run = (env) => {
+    const file = join(dir, 'secrets.json');
+    rmSync(file, { force: true });
+    const result = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-', file],
+      {
+        cwd: join(__dirname, '../../apps/worlds'),
+        input: script,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, ...others, ...env },
+      }
+    );
+    return result.status === 0
+      ? Object.keys(JSON.parse(readFileSync(file, 'utf8'))).sort()
+      : result.stderr;
+  };
+  try {
+    assert.deepEqual(
+      run({ ALREADY_PUBLISHED: 'false', [CUSTODY]: 'fixture-coordination' }),
+      [...identity.secrets].sort()
+    );
+    assert.deepEqual(
+      run({ ALREADY_PUBLISHED: 'true', [CUSTODY]: '' }),
+      Object.keys(others).sort()
+    );
+    assert.match(
+      run({ ALREADY_PUBLISHED: 'true', [CUSTODY]: 'fixture-coordination' }),
+      /must not be sent to a published Worker/u
+    );
+    assert.match(run({ ALREADY_PUBLISHED: 'false' }), /Missing Worker secret/u);
+    assert.match(run({}), /Live Worker state unknown/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

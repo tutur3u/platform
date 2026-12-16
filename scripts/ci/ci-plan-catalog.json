@@ -1372,8 +1372,10 @@
     "scripts/ci/deploy-coordinator-client.mjs",
     "scripts/ci/deploy-coordinator-client.test.mjs",
     "scripts/ci/fixtures/cf-worker-parity/worlds.json",
+    "scripts/ci/independent-release-ci.mjs",
     "scripts/ci/production-publication-policy.ts",
     "scripts/ci/run-with-backoff.sh",
-    "scripts/ci/worlds-cloudflare-workflow.test.js"
+    "scripts/ci/worlds-cloudflare-workflow.test.js",
+    "scripts/ci/worlds-release-pin.mjs"
   ]
 }

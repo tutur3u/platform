@@ -60,24 +60,42 @@ bindings for its release scope.
 `workers.dev`, empty routes and cron schedules, and both runtime flags set
 to `false`.
 
-The production planner holds Worlds while the coordination signer rollout is
-pending. The P3D activation bundle removes the Worlds exclusion and exemption
-from `tuturuuu.ci.ts` and restores its publisher in the production fleet registry
-after the `TUTURUUU_APP_COORDINATION_SECRET` rollout. The planner still selects
-deploy-coordinator when its deployment is due. Planner coverage lives in
-`scripts/ci/resolve-production-targets.test.js`.
+Worlds publishes only from a `workflow_dispatch` on `main` with
+`release: true` and `source_sha` equal to the dispatched commit. The validate
+job admits the dispatch with `requireMainDispatchPin` and
+`requireAppReleaseCi` (Security Checks and the Worlds test inputs green for
+that source) and evaluates the source publication policy. The production
+planner never publishes Worlds: its `productionPublicationExemptions` record
+keeps automatic publication off. Workflow coverage lives in
+`scripts/ci/worlds-cloudflare-workflow.test.js`.
 
-A direct dispatch requires the exact current production SHA and publication
-admission. Before the first publication,
-provision the `worlds-production` GitHub environment with required reviewers
-and a deployment branch rule allowing only `production`. The environment needs
+The deploy job rechecks that the source is reachable from `refs/heads/main`.
+For an existing Worker, `scripts/ci/worlds-release-pin.mjs` reads the serving
+deployment, records its version as the rollback target in
+`worlds-rollback.json`, and refuses a source older than the serving release or
+a serving version whose message names no source commit. Publication passes
+`--message <sha>`, so every release names its source. The `worlds-production`
+GitHub environment allows only `main`. It needs
 `WORLDS_CLOUDFLARE_API_TOKEN` with Worker publication and settings readback
 access, plus these runtime secrets by name:
 
-- `TUTURUUU_APP_COORDINATION_SECRET`
 - `WORLDS_ROOM_ADMISSION_SECRET`
 - `WORLDS_LABS_ADMISSION_SECRET`
 - `WORLDS_LABS_STOP_SECRET`
+- `TUTURUUU_APP_COORDINATION_SECRET`, for the first upload only. Remove it from
+  the environment once that upload is read back.
+
+`TUTURUUU_APP_COORDINATION_SECRET` must be a value in Web's coordination
+chain: Web mints the app-session token that Worlds verifies, and Worlds signs
+the redeem proof that Web verifies. Credential custody owns the live value on
+`tuturuuu-worlds`; `shared-secret-write` owns only the accept-only slot and the
+signer switch below. The workflow sends the value only on the first upload, and
+only after `worlds-release-pin.mjs presence` proves the Worker absent from
+Cloudflare's not-found codes on both its settings and its service. A later
+upload does not send it, and the settings readback after the upload fails
+unless the name is still bound. With the value removed from the environment, a
+wrong absence answer stops the upload at its missing-secret check. See the
+[coordination secret rollout](/build/devops/app-coordination-secret-rollout).
 
 The Worker also reads the optional `APP_COORDINATION_TOKEN_NEXT_SECRET`
 accept-only slot and the `APP_COORDINATION_TOKEN_SIGNER` switch. Sessions

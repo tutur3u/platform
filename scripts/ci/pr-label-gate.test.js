@@ -38,6 +38,8 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // keep valid scan evidence.
 // Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
+// Worlds gains release/source_sha dispatch inputs for main releases and
+// watches its release pin and the main-dispatch admission script.
 const PROTECTED_TRIGGERS = {
   'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
   'rewise-cloudflare.yaml': 'dcf35ec256ec440b',
@@ -131,7 +133,7 @@ const PROTECTED_TRIGGERS = {
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
   'workspace-resource-grants-contract.yaml': '01150c4f60054e64',
-  'worlds-cloudflare.yaml': 'ece59b4a7d40dd93',
+  'worlds-cloudflare.yaml': '4e117a1b623bd326',
   'chat-cloudflare.yaml': 'faba2bbf82ebc297',
   'drive-cloudflare-artifact.yaml': '0a3cc2c97958f5cd',
   'hive-cloudflare.yaml': 'f9998285a28d2e39',

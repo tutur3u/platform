@@ -1,5 +1,10 @@
 import handler from '@tanstack/react-start/server-entry';
 import {
+  type WorldsBuild,
+  worldsBuild,
+  worldsBuildInfoResponse,
+} from './build-info.ts';
+import {
   createLabsRoom,
   LABS_ROOM_PATH,
   LABS_STOP_PATH,
@@ -89,6 +94,7 @@ type WorldsWorkerEnv = WorldsRoomEnv & LabsUpgradeEnv & LabsScheduleEnv;
 type LabsWorkerDependencies = {
   verifyAccess?: LabsAccessVerifier;
   simulation?: LabsSimulationDependencies;
+  build?: WorldsBuild;
 };
 
 export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
@@ -108,9 +114,9 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
       if (pathname === LABS_SOCKET_PATH)
         return handleLabsRoomUpgrade(request, env, deps.verifyAccess);
       if (pathname === `${WORLDS_BASE_PATH}/api/build-info`) {
-        return Response.json(
-          { app: 'worlds', basePath: WORLDS_BASE_PATH, ok: true },
-          { headers: { 'Cache-Control': 'no-store' } }
+        return worldsBuildInfoResponse(
+          deps.build ?? worldsBuild(),
+          request.method
         );
       }
       const labsPath = worldsLabsRedirect(pathname);

@@ -24,7 +24,7 @@ const COORDINATION_FACTS = Object.freeze({
   impact:
     'Access tokens default to 8 h (24 h maximum); simulated-order tokens last 24 h; signed access tokens set their own life (Nova challenge access up to 7 days). Browser refresh tokens last 30 days (90 maximum) and CLI refresh tokens 90 days: one that has not been re-issued when its key leaves the chain needs a new sign-in. Unsubscribe links have no expiry, so sent or queued links signed only by a SUPABASE_* fallback stop working at the fallback step.',
   outOfReach:
-    'the GitHub secrets that lettin and worlds republish as the current signer; the paused Rust backend; any host of a listed app that its Worker does not serve. Never run during a publish round.',
+    'the GitHub secret that lettin republishes as the current signer, and the one worlds sends only on its first upload; the paused Rust backend; any host of a listed app that its Worker does not serve. Never run during a publish round.',
 });
 
 export const ROTATION = Object.freeze({

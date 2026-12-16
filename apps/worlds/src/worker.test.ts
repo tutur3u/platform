@@ -5,7 +5,7 @@ import {
   READ_ONLY_ACTOR,
   SECOND_SERVER,
 } from './worker-labs-test-fixture.ts';
-import worker from './worker.ts';
+import worker, { createWorldsWorker } from './worker.ts';
 
 vi.mock('@tanstack/react-start/server-entry', () => ({
   default: { fetch: () => new Response(null, { status: 404 }) },
@@ -16,20 +16,72 @@ const legacy = 'https://worlds.tuturuuu.com';
 
 test('serves the mounted build info without caching', async () => {
   const env = { WORLDS_VIEWER_ORIGIN: apex };
-  const response = await worker.fetch(
+  const commit = 'a'.repeat(40);
+  const builtAt = '2026-12-16T10:00:00.000Z';
+  const sealed = createWorldsWorker({ build: { commit, builtAt } });
+  const response = await sealed.fetch(
     new Request(apex + '/worlds/api/build-info'),
     env
   );
   expect(response.status).toBe(200);
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(await response.json()).toEqual({
-    app: 'worlds',
-    basePath: '/worlds',
-    ok: true,
+    appName: 'worlds',
+    commit,
+    commitHash: commit,
+    builtAt,
   });
+  const head = await sealed.fetch(
+    new Request(apex + '/worlds/api/build-info', { method: 'HEAD' }),
+    env
+  );
+  expect(head.status).toBe(200);
+  expect(await head.text()).toBe('');
   expect(
-    (await worker.fetch(new Request(apex + '/api/build-info'), env)).status
+    (await sealed.fetch(new Request(apex + '/api/build-info'), env)).status
   ).toBe(404);
+});
+
+test('refuses to report an unsealed build commit', async () => {
+  const env = { WORLDS_VIEWER_ORIGIN: apex };
+  for (const commit of [null, 'main', 'A'.repeat(40)]) {
+    const response = await createWorldsWorker({
+      build: { commit, builtAt: null },
+    }).fetch(new Request(apex + '/worlds/api/build-info'), env);
+    expect(response.status).toBe(500);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      appName: 'worlds',
+      error: 'Build commit is not sealed',
+    });
+  }
+  // Outside a Vite build the define is absent, which reads as unsealed.
+  const unsealed = await worker.fetch(
+    new Request(apex + '/worlds/api/build-info'),
+    env
+  );
+  expect(unsealed.status).toBe(500);
+});
+
+test('build info drops an unparseable build time and refuses writes', async () => {
+  const env = { WORLDS_VIEWER_ORIGIN: apex };
+  const commit = 'b'.repeat(40);
+  const sealed = createWorldsWorker({ build: { commit, builtAt: 'never' } });
+  const response = await sealed.fetch(
+    new Request(apex + '/worlds/api/build-info'),
+    env
+  );
+  expect(await response.json()).toEqual({
+    appName: 'worlds',
+    commit,
+    commitHash: commit,
+  });
+  const post = await sealed.fetch(
+    new Request(apex + '/worlds/api/build-info', { method: 'POST' }),
+    env
+  );
+  expect(post.status).toBe(405);
+  expect(post.headers.get('Allow')).toBe('GET, HEAD');
 });
 
 test.each(['/hive', '/hive/scene/room'])(
