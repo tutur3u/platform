@@ -137,3 +137,86 @@ test('discovers next-intl plugin imports with double quotes', (t) => {
 
   assert.equal(discoverNextIntlApps(rootDir).length, 1);
 });
+
+test('discovers and validates Next-free Start apps using @tuturuuu/start-bridge/next/root-params', (t) => {
+  const rootDir = createProject(t);
+  write(
+    rootDir,
+    'apps/finance/package.json',
+    JSON.stringify({
+      name: '@tuturuuu/finance',
+      dependencies: {
+        '@tuturuuu/start-bridge': 'workspace:*',
+        'next-intl': '^4.14.9',
+      },
+    })
+  );
+  write(rootDir, 'apps/finance/start-bridge.config.ts', 'export default {};\n');
+  write(
+    rootDir,
+    'apps/finance/src/i18n/routing.ts',
+    'export const routing = {};\n'
+  );
+  write(
+    rootDir,
+    'apps/finance/src/i18n/request.ts',
+    'getRequestConfig(async ({locale: localeOverride, requestLocale}) => { const locale = resolveRequestLocale([], localeOverride ?? (await requestLocale), routing.defaultLocale); return {locale, messages: {}}; });\n'
+  );
+  write(
+    rootDir,
+    'apps/finance/src/app/[locale]/layout.tsx',
+    "import {resolveRootLocale} from '@tuturuuu/utils/i18n-root-locale'; import {locale as getRootLocale} from '@tuturuuu/start-bridge/next/root-params'; export default async function Layout() { const locale = await resolveRootLocale([], await getRootLocale()); return <html lang={locale} />; }\n"
+  );
+  // Plain Worker without next-intl or src/i18n/request.ts stays ignored.
+  write(
+    rootDir,
+    'apps/api/package.json',
+    JSON.stringify({ name: '@tuturuuu/api', dependencies: {} })
+  );
+
+  const result = checkNextIntlSetup(rootDir);
+
+  assert.deepEqual(
+    result.apps.map((app) => app.name),
+    ['apps/finance']
+  );
+  assert.deepEqual(result.errors, []);
+});
+
+test('catches regressions in Next-free apps without next.config.ts', (t) => {
+  const rootDir = createProject(t);
+  write(
+    rootDir,
+    'apps/drive/package.json',
+    JSON.stringify({
+      name: '@tuturuuu/drive',
+      dependencies: { 'next-intl': '^4.14.9' },
+    })
+  );
+  write(
+    rootDir,
+    'apps/drive/src/i18n/routing.ts',
+    'export const routing = {};\n'
+  );
+  write(
+    rootDir,
+    'apps/drive/src/i18n/request.ts',
+    "import {locale} from '@tuturuuu/start-bridge/next/root-params'; getRequestConfig(async ({locale: localeOverride, requestLocale}) => { const resolved = resolveRequestLocale([], localeOverride ?? (await requestLocale), routing.defaultLocale); return {locale: resolved, messages: {}}; });\n"
+  );
+  write(
+    rootDir,
+    'apps/drive/src/app/[locale]/layout.tsx',
+    'export default async function Layout() { return <html lang="en" />; }\n'
+  );
+
+  const { apps, errors } = checkNextIntlSetup(rootDir);
+
+  assert.deepEqual(
+    apps.map((app) => app.name),
+    ['apps/drive']
+  );
+  assert.ok(
+    errors.some((error) => error.includes('must not import next/root-params'))
+  );
+  assert.ok(errors.some((error) => error.includes('import next/root-params')));
+});

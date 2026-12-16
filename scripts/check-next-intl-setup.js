@@ -3,6 +3,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const NEXT_INTL_PLUGIN = /from\s+['"]next-intl\/plugin['"]/u;
+const ROOT_PARAMS_IMPORT =
+  /['"](?:@tuturuuu\/start-bridge\/)?next\/root-params['"]/u;
+const PAUSED_APPS = new Set(['tanstack-web']);
+
 function read(filePath) {
   return fs.readFileSync(filePath, 'utf8');
 }
@@ -11,6 +16,19 @@ function findNextConfig(appDir) {
   return ['next.config.ts', 'next.config.mjs', 'next.config.js']
     .map((name) => path.join(appDir, name))
     .find((filePath) => fs.existsSync(filePath));
+}
+
+function hasNextIntlDependency(appDir) {
+  const pkgPath = path.join(appDir, 'package.json');
+  if (!fs.existsSync(pkgPath)) return false;
+  try {
+    const pkg = JSON.parse(read(pkgPath));
+    return Boolean(
+      pkg.dependencies?.['next-intl'] || pkg.devDependencies?.['next-intl']
+    );
+  } catch {
+    return false;
+  }
 }
 
 function findSourceFiles(dir) {
@@ -35,15 +53,21 @@ function discoverNextIntlApps(rootDir) {
 
   return fs
     .readdirSync(appsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => entry.isDirectory() && !PAUSED_APPS.has(entry.name))
     .map((entry) => ({
       appDir: path.join(appsDir, entry.name),
       name: `apps/${entry.name}`,
     }))
     .filter(({ appDir }) => {
       const configPath = findNextConfig(appDir);
+      if (configPath) {
+        return NEXT_INTL_PLUGIN.test(read(configPath));
+      }
+      // Next-free Start apps delete next.config.*: discover them from their
+      // manifest dependency or i18n request config so they stay checked.
       return (
-        configPath && /from\s+['"]next-intl\/plugin['"]/u.test(read(configPath))
+        hasNextIntlDependency(appDir) ||
+        fs.existsSync(path.join(appDir, 'src/i18n/request.ts'))
       );
     });
 }
@@ -93,13 +117,15 @@ function validateNextIntlApp({ appDir, name }) {
         `${name}: locale-root request config must resolve requestLocale`
       );
     }
-    if (request.includes('next/root-params')) {
+    if (ROOT_PARAMS_IMPORT.test(request)) {
       errors.push(
         `${name}: locale-root request config must not import next/root-params`
       );
     }
-    if (!layout.includes('next/root-params')) {
-      errors.push(`${name}: locale-root layout must import next/root-params`);
+    if (!ROOT_PARAMS_IMPORT.test(layout)) {
+      errors.push(
+        `${name}: locale-root layout must import next/root-params or @tuturuuu/start-bridge/next/root-params`
+      );
     }
     if (!layout.includes('resolveRootLocale(')) {
       errors.push(`${name}: locale-root layout must validate root locale`);

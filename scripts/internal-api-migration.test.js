@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const repoRoot = path.resolve(__dirname, '..');
@@ -98,30 +99,117 @@ test('migrated shared hooks no longer import the deprecated Supabase browser cli
   }
 });
 
-test('non-web apps fall back unmatched API routes to the central web app', () => {
-  const apps = [
-    'apps/calendar/next.config.ts',
-    'apps/external/next.config.ts',
-    'apps/drive/next.config.ts',
-    'apps/finance/next.config.ts',
-    'apps/meet/next.config.ts',
-    'apps/nova/next.config.ts',
-    'apps/playground/next.config.ts',
-    'apps/rewise/next.config.ts',
-    'apps/shortener/next.config.ts',
-    'apps/tasks/next.config.ts',
-    'apps/track/next.config.ts',
-  ];
+const NATIVE_API_FALLBACK_CANDIDATES = [
+  'cloudflare/worker.ts',
+  'src/runtime/handler.ts',
+  'src/native/shortener-request.ts',
+  'src/app/api/[...path]/route.ts',
+];
 
-  for (const file of apps) {
-    const source = read(file);
-
-    assert.match(source, /createTuturuuuNextConfig/);
-    assert.match(source, /resolveTuturuuuWebAppUrl/);
-    assert.match(source, /const WEB_APP_URL = resolveTuturuuuWebAppUrl\(\);/);
-    assert.match(source, /fallback:\s*\[/);
-    assert.match(source, /destination:\s*`\$\{WEB_APP_URL\}\/api\/:path\*`/);
+function hasNativeCentralApiFallback(rootDir, appName) {
+  for (const relativeFile of NATIVE_API_FALLBACK_CANDIDATES) {
+    const filePath = path.join(rootDir, 'apps', appName, relativeFile);
+    if (!fs.existsSync(filePath)) continue;
+    const source = fs.readFileSync(filePath, 'utf8');
+    const bridgeFallback =
+      /createBridgeHandler/.test(source) && /centralApiOrigin/.test(source);
+    const customFallback =
+      /forwardToCentralApi|forwardToOwner|forwardApi\(|INTERNAL_WEB_API_ORIGIN/.test(
+        source
+      );
+    if (bridgeFallback || customFallback) return true;
   }
+  return false;
+}
+
+function verifySatelliteApiFallback(rootDir, appName) {
+  const nextConfigPath = path.join(rootDir, 'apps', appName, 'next.config.ts');
+  if (fs.existsSync(nextConfigPath)) {
+    const source = fs.readFileSync(nextConfigPath, 'utf8');
+    assert.match(source, /createTuturuuuNextConfig/, `apps/${appName}`);
+    assert.match(source, /resolveTuturuuuWebAppUrl/, `apps/${appName}`);
+    const varMatch = source.match(
+      /const\s+([A-Za-z_$][\w$]*)\s*=\s*resolveTuturuuuWebAppUrl\(/
+    );
+    const destinationPattern = varMatch
+      ? new RegExp(
+          `destination:\\s*\`\\$\\{${varMatch[1]}\\}\\/api\\/:path\\*\``
+        )
+      : /destination:\s*`\$\{resolveTuturuuuWebAppUrl\([^)]*\)\}\/api\/:path\*`/;
+    assert.match(source, /fallback:\s*\[/, `apps/${appName}`);
+    assert.match(source, destinationPattern, `apps/${appName}`);
+    return;
+  }
+
+  assert.ok(
+    hasNativeCentralApiFallback(rootDir, appName),
+    `apps/${appName} has no next.config.ts and no native central API fallback wiring`
+  );
+}
+
+test('non-web apps fall back unmatched API routes to the central web app', () => {
+  const appsDir = path.join(repoRoot, 'apps');
+  const discoveredApps = new Set([
+    'calendar',
+    'external',
+    'drive',
+    'finance',
+    'meet',
+    'nova',
+    'playground',
+    'rewise',
+    'shortener',
+    'tasks',
+    'track',
+  ]);
+
+  for (const entry of fs.readdirSync(appsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'web') continue;
+    const nextConfigPath = path.join(appsDir, entry.name, 'next.config.ts');
+    if (
+      fs.existsSync(nextConfigPath) &&
+      /\/api\/:path\*/.test(fs.readFileSync(nextConfigPath, 'utf8'))
+    ) {
+      discoveredApps.add(entry.name);
+    }
+  }
+
+  for (const appName of [...discoveredApps].sort()) {
+    verifySatelliteApiFallback(repoRoot, appName);
+  }
+});
+
+test('satellite API fallback check tolerates deleted next.config.ts when native fallback is wired', (t) => {
+  const fixtureRoot = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'internal-api-fallback-')
+  );
+  t.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
+
+  const writeFixture = (relativePath, content) => {
+    const fullPath = path.join(fixtureRoot, relativePath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, content, 'utf8');
+  };
+
+  writeFixture(
+    'apps/finance/cloudflare/worker.ts',
+    [
+      "import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';",
+      'export const handler = createBridgeHandler({',
+      "  centralApiOrigin: (env) => env.INTERNAL_WEB_API_ORIGIN ?? 'https://tuturuuu.com',",
+      '});',
+    ].join('\n')
+  );
+  assert.doesNotThrow(() => verifySatelliteApiFallback(fixtureRoot, 'finance'));
+
+  writeFixture(
+    'apps/broken/cloudflare/worker.ts',
+    'export default { fetch: () => new Response("ok") };\n'
+  );
+  assert.throws(
+    () => verifySatelliteApiFallback(fixtureRoot, 'broken'),
+    /no native central API fallback wiring/
+  );
 });
 
 test('shared satellite logout asks for confirmation before clearing sessions', () => {
