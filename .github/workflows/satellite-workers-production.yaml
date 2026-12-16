@@ -344,6 +344,12 @@ jobs:
           name: ${{ steps.artifact.outputs.artifact }}
           path: ${{ runner.temp }}/satellite-artifact
       - name: Verify and restore the sealed artifact
+        # Pay seals its public Supabase inputs from these variables
+        # (pay-cloudflare.yaml) and its restore re-derives the sealed vars from
+        # them; Cms checks its sealed URL against them. Never secrets.
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
         run: node scripts/ci/satellite-workers-production.mjs restore
       - name: Acquire the durable publication lease
         id: coordinator
