@@ -206,6 +206,19 @@ export async function verifyGithubToken(
   return { ok: true, claims: claims as GithubClaims };
 }
 
+export const RELEASE_TAG_REF =
+  /^refs\/tags\/release\/([a-z0-9][a-z0-9-]{0,63})\/([a-f0-9]{12})$/u;
+
+export function parseReleaseTagRef(
+  ref: string
+): { scope: string; sha12: string; tagName: string } | null {
+  const match = RELEASE_TAG_REF.exec(ref);
+  if (!match) return null;
+  const [, scope, sha12] = match;
+  if (!scope || !sha12) return null;
+  return { scope, sha12, tagName: `release/${scope}/${sha12}` };
+}
+
 // Binds a verified token to one catalog project environment: the reporting
 // job must run the project's allowlisted workflow file at the environment's
 // protected ref.
@@ -229,10 +242,15 @@ export function authorizeForEnvironment(
     return 'BAD_EVENT';
   const ref = repository ? 'refs/heads/main' : requiredRef(environment);
   const rules = allowedWorkflows(project, environment);
+  const releaseTag = parseReleaseTagRef(claims.ref);
+  const matchingReleaseTag =
+    releaseTag !== null &&
+    releaseTag.scope === project.id &&
+    claims.sha.toLowerCase().startsWith(releaseTag.sha12);
   const mainDispatch =
     !repository &&
     environment === 'production' &&
-    claims.ref === 'refs/heads/main' &&
+    (claims.ref === 'refs/heads/main' || matchingReleaseTag) &&
     claims.event_name === 'workflow_dispatch';
   if (project.mainDispatchOnly && !mainDispatch) return 'BAD_REF';
   if (project.mainDispatchOnly && claims.repository !== 'tutur3u/platform')

@@ -15,6 +15,7 @@ const dispatch = {
   WAVE1_INDEPENDENT_RELEASE: 'true',
   WAVE1_REQUESTED_SHA: sha,
   GITHUB_SHA: sha,
+  GITHUB_REF: 'refs/heads/main',
   GITHUB_EVENT_NAME: 'workflow_dispatch',
   GITHUB_REPOSITORY: 'tutur3u/platform',
   GITHUB_WORKFLOW_REF:

@@ -386,6 +386,7 @@ for (const { workflow, job } of publishers) {
     );
     assert.ok(jobs[job].needs.includes('production-policy'));
     const needs = {
+      'verify-main-reachability': { result: 'success' },
       artifact: { result: 'success' },
       validate: { result: 'success' },
       'restored-artifact': { result: 'success' },
@@ -596,15 +597,19 @@ test('Mastermind publishes only its sealed artifact from the gated deploy job', 
   const { jobs } = readWorkflow('mastermind-cloudflare.yaml');
   assert.deepEqual(Object.keys(jobs), [
     'affected-gate',
+    'verify-main-reachability',
     'artifact',
     'production-policy',
     'deploy',
   ]);
   assert.match(jobs.artifact.env.MASTERMIND_SOURCE_SHA, /github\.sha/);
-  assert.deepEqual(jobs.deploy.needs, ['artifact', 'production-policy']);
+  assert.deepEqual(jobs.deploy.needs, [
+    'verify-main-reachability',
+    'artifact',
+    'production-policy',
+  ]);
   assert.equal(jobs.deploy.environment, 'mastermind-production');
   assert.equal(jobs.deploy.env.SOURCE_SHA, '${{ github.sha }}');
-  // The artifact job never writes to a provider.
   assert.deepEqual(
     publicationWrites(jobs).map(([name]) => name),
     ['deploy']
@@ -617,7 +622,6 @@ test('Mastermind publishes only its sealed artifact from the gated deploy job', 
     'TUTURUUU_APP_COORDINATION_SECRET',
   ])
     assert.match(secrets.run, new RegExp(name));
-  // The Worker is its own gate; no Cloudflare Access secret is required.
   assert.doesNotMatch(secrets.run, /CF_ACCESS_/);
   assert.match(secrets.run, /missing required secret names/);
   assert.match(secrets.run, /exists=false/);

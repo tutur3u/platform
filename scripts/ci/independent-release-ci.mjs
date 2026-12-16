@@ -16,6 +16,39 @@ import { vitestReleaseInput } from './vitest-release-inputs.mjs';
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[a-f0-9]{40}$/u;
 const RUN_ID = /^[1-9][0-9]{0,19}$/u;
+const MAX_TAG_PEEL = 3;
+
+export const RELEASE_TAG_REF =
+  /^refs\/tags\/release\/([a-z0-9][a-z0-9-]{0,63})\/([a-f0-9]{12})$/u;
+
+export function parseReleaseTagRef(ref) {
+  const match = RELEASE_TAG_REF.exec(String(ref ?? ''));
+  if (!match) return null;
+  const [, scope, sha12] = match;
+  return { scope, sha12, tagName: `release/${scope}/${sha12}` };
+}
+
+export function isAllowedReleaseDispatchRef(ref) {
+  return ref === 'refs/heads/main' || parseReleaseTagRef(ref) !== null;
+}
+
+export function resolveReleaseTagCommit(tagName, expectedRef, gh = githubApi) {
+  const ref = gh(['api', `repos/${REPOSITORY}/git/ref/tags/${tagName}`]);
+  assert.equal(ref?.ref, expectedRef, 'Cannot read release tag ref');
+  let object = ref?.object;
+  for (let hop = 0; hop < MAX_TAG_PEEL; hop++) {
+    if (object?.type === 'commit' && SHA.test(object?.sha ?? '')) {
+      return object.sha;
+    }
+    assert.ok(
+      object?.type === 'tag' && SHA.test(object?.sha ?? ''),
+      'Release tag object is invalid'
+    );
+    const peeled = gh(['api', `repos/${REPOSITORY}/git/tags/${object.sha}`]);
+    object = peeled?.object;
+  }
+  assert.fail('Release tag peel depth exceeded');
+}
 
 // Shared CI can run helpers outside each app closure. A change to any
 // workflow, action, script or base config requires an exact-source run.
@@ -225,13 +258,34 @@ export function requireMainDispatchPin(
   env,
   source,
   gh = githubApi,
-  { head, git, previousMainHead, currentSha } = {}
+  { head, git, previousMainHead, currentSha, expectedScope } = {}
 ) {
   assert.equal(env.GITHUB_REPOSITORY, REPOSITORY);
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
-  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  const tag = parseReleaseTagRef(env.GITHUB_REF);
+  assert.ok(
+    env.GITHUB_REF === 'refs/heads/main' || tag !== null,
+    'Release dispatch requires refs/heads/main or refs/tags/release/<app>/<sha12>'
+  );
   assert.match(source ?? '', SHA);
   assert.equal(source, env.GITHUB_SHA, 'Source differs from the main dispatch');
+  if (tag) {
+    assert.ok(
+      source.startsWith(tag.sha12),
+      'Release tag SHA prefix differs from source'
+    );
+    assert.ok(
+      expectedScope && expectedScope !== 'all',
+      'Release tag dispatch requires a concrete expectedScope'
+    );
+    assert.equal(
+      tag.scope,
+      expectedScope,
+      `Release tag scope '${tag.scope}' does not match '${expectedScope}'`
+    );
+    const tagCommit = resolveReleaseTagCommit(tag.tagName, env.GITHUB_REF, gh);
+    assert.equal(tagCommit, source, 'Release tag commit differs from source');
+  }
   if (head !== undefined) {
     assert.equal(head, source, 'Checkout differs from the main dispatch');
   } else if (git !== undefined || env.GITHUB_ACTIONS === 'true') {

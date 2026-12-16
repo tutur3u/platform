@@ -53,6 +53,7 @@ test('release-artifact builds only the exact main commit and never publishes', (
   assert.doesNotMatch(workflow, /mail-cloudflare\.yaml/);
   const sha = 'a'.repeat(40);
   const needs = {
+    'verify-main-reachability': { result: 'success' },
     'production-policy': { result: 'success', outputs: { allowed: 'true' } },
     'release-admission': { result: 'success' },
     qualify: { result: 'success' },
@@ -75,6 +76,7 @@ test('release-artifact builds only the exact main commit and never publishes', (
   const failedAdmission = {
     ...mainRelease,
     needs: {
+      'verify-main-reachability': { result: 'success' },
       'production-policy': { outputs: { allowed: 'true' } },
       'release-admission': { result: 'failure' },
     },
@@ -157,11 +159,11 @@ test('restored follows qualify and publish keeps its production gate', () => {
   assert.match(jobIf('publish'), /^\$\{\{ !cancelled\(\) && /);
   assert.equal(
     jobField('qualify', 'needs'),
-    '[production-policy, release-admission]'
+    '[verify-main-reachability, production-policy, release-admission]'
   );
   assert.equal(
     jobField('publish', 'needs'),
-    '[production-policy, qualify, restored]'
+    '[verify-main-reachability, production-policy, qualify, restored]'
   );
   assert.equal(jobIf('restored'), restoredIf);
   assert.equal(jobField('restored', 'needs'), 'qualify');
@@ -172,16 +174,18 @@ test('restored follows qualify and publish keeps its production gate', () => {
   assert.equal(restoredJob.includes('NEXT_PUBLIC_SUPABASE'), false);
 
   const sha = 'c'.repeat(40);
-  const scope = (overrides) => ({
+  const scope = (overrides = {}) => ({
     inputs: { app: 'mail', 'release-artifact': true, 'source-sha': sha },
     github: { ref: 'refs/heads/main', sha },
     cancelled: () => false,
+    ...overrides,
     needs: {
+      'verify-main-reachability': { result: 'success' },
       'production-policy': { result: 'skipped', outputs: { allowed: '' } },
       'release-admission': { result: 'success' },
       qualify: { result: 'success' },
+      ...overrides.needs,
     },
-    ...overrides,
   });
   const row = (label, current) => {
     const restored = evaluate(jobIf('restored'), current);
@@ -507,6 +511,7 @@ test('independent main publication requires enforcement and remains separate fro
     inputs: { app: 'mail', release: true },
     vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
     needs: {
+      'verify-main-reachability': { result: 'success' },
       'production-policy': { result: 'success', outputs: { allowed: 'true' } },
       'release-admission': { result: 'skipped' },
       qualify: { result: 'success' },

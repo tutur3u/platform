@@ -17,6 +17,54 @@ permissions:
   contents: read
 
 jobs:
+  verify-main-reachability:
+    name: Verify main reachability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify commit is reachable from refs/heads/main
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const repo = process.env.GITHUB_REPOSITORY;
+          const ref = process.env.GITHUB_REF || '';
+          const targetSha = process.env.GITHUB_SHA || '';
+          const token = process.env.GH_TOKEN || '';
+          const SHA = /^[a-f0-9]{40}$/u;
+          const TAG_PREFIX = 'refs/tags/release/';
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
+          if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
+          if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
+          if (!token) fail('Missing GITHUB_TOKEN');
+          if (ref.startsWith(TAG_PREFIX) || ref.startsWith('refs/tags/')) {
+            fail(`Disallowed package release ref: ${ref}`);
+          }
+          const api = async (path) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+              headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'tuturuuu-release-gate' },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) fail(`GitHub API ${path} returned ${res.status}`);
+            return res.json();
+          };
+          const refData = await api('git/ref/heads/main');
+          const main_sha = refData?.object?.sha || '';
+          if (refData?.ref !== 'refs/heads/main' || !SHA.test(main_sha)) fail('Cannot read refs/heads/main');
+          const TARGET_SHA = targetSha;
+          if (TARGET_SHA !== main_sha) {
+            const cmp = await api(`compare/${TARGET_SHA}...${main_sha}?per_page=1&page=2`);
+            if (cmp?.status !== 'ahead' || cmp?.behind_by !== 0 || cmp?.base_commit?.sha !== TARGET_SHA || cmp?.merge_base_commit?.sha !== TARGET_SHA) {
+              fail(`${TARGET_SHA} is not reachable from refs/heads/main`);
+            }
+          }
+          console.log(`Verified ${TARGET_SHA} reachable from refs/heads/main.`);
+          NODE
+
   reject-non-production-ref:
     if: github.ref != 'refs/heads/production'
     runs-on: ubuntu-latest
@@ -173,8 +221,8 @@ jobs:
           compression-level: 0
 
   publish-npm:
-    needs: [prepare-publish-npm]
-    if: github.ref == 'refs/heads/production' && needs.prepare-publish-npm.outputs.should_publish == 'true'
+    needs: [verify-main-reachability, prepare-publish-npm]
+    if: needs.verify-main-reachability.result == 'success' && github.ref == 'refs/heads/production' && needs.prepare-publish-npm.outputs.should_publish == 'true'
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
 

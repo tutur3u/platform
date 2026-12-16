@@ -65,6 +65,7 @@ function scope({
     inputs,
     vars: { DEPLOY_COORDINATOR_MODE: coordinatorMode },
     needs: {
+      'verify-main-reachability': outcome(gates.reachability ?? 'success'),
       'affected-gate': { result: 'success', outputs: { run: 'true' } },
       'check-ci': {
         result: 'success',

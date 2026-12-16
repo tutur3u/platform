@@ -27,12 +27,15 @@ test('self-publication requires a direct opt-in main dispatch', () => {
   assert.equal(dispatch.release.default, false);
   assert.equal(dispatch.source_sha.type, 'string');
   assert.equal(dispatch.source_sha.default, '');
-  assert.equal(deploy.needs, 'validate');
+  assert.deepEqual(deploy.needs, ['verify-main-reachability', 'validate']);
   const admits = (event = {}, args = {}, result = 'success', mode) =>
     evaluateExpression(deploy.if, {
       github: { ...github, ...event },
       inputs: { ...inputs, ...args },
-      needs: { validate: { result } },
+      needs: {
+        validate: { result },
+        'verify-main-reachability': { result: 'success' },
+      },
       vars: { DEPLOY_COORDINATOR_MODE: mode },
     });
   for (const mode of ['observe', 'enforce', undefined]) {
@@ -443,11 +446,18 @@ test('emergency dispatch uses the publish lock and excludes publishing', () => {
     evaluateExpression(job.if, {
       github: { ...github, ...event },
       inputs: { ...args, ...change },
-      needs: { validate: { result: 'success' }, 'affected-gate': gate },
+      needs: {
+        validate: { result: 'success' },
+        'affected-gate': gate,
+        'verify-main-reachability': { result: 'success' },
+      },
     });
   for (const reason of ['RB-3', 'RB-4', 'unconfirmed'])
     assert.equal(admits({ recovery: reason }), true);
-  assert.equal(recover.needs, 'affected-gate');
+  assert.deepEqual(recover.needs, [
+    'verify-main-reachability',
+    'affected-gate',
+  ]);
   for (const result of ['failure', 'cancelled'])
     assert.equal(
       admits({}, {}, recover, { result, outputs: { run: 'true' } }),

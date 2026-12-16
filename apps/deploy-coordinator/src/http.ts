@@ -1,4 +1,9 @@
 import { verifySatelliteReadback } from './satellite-readback';
+import {
+  type MainReachabilityResult,
+  resetReachabilityCacheForTests,
+  verifyProductionMainReachability,
+} from './github-reachability';
 import { utcDay } from './core';
 import type { CallContext, Operation } from './environment-service';
 import {
@@ -59,6 +64,9 @@ export type RouterEnv = {
   ciCall: (operation: CiOperation) => Promise<Result<unknown>>;
   mainFollowCall?: (operation: MainFollowOperation) => Promise<Result<unknown>>;
   mainFollowSchedule?: (at: number | null) => Promise<void>;
+  verifyMainReachability?: (args: {
+    claims: GithubClaims;
+  }) => Promise<MainReachabilityResult>;
 };
 
 // Environments whose daily budget ran out, remembered per isolate until UTC
@@ -371,6 +379,25 @@ async function ci(request: Request, env: RouterEnv, target: Target) {
   return verified.claims;
 }
 
+async function enforceMainReachability(
+  env: RouterEnv,
+  target: Target,
+  claims: GithubClaims
+): Promise<Response | null> {
+  if (
+    target.environment !== 'production' ||
+    target.project.externalRepository ||
+    claims.event_name !== 'workflow_dispatch' ||
+    !claims.ref.startsWith('refs/tags/release/')
+  ) {
+    return null;
+  }
+  const verifier =
+    env.verifyMainReachability ?? verifyProductionMainReachability;
+  const checked = await verifier({ claims });
+  return checked.ok ? null : error(403, 'FORBIDDEN', checked.reason);
+}
+
 async function createDeployment(
   request: Request,
   env: RouterEnv,
@@ -378,6 +405,8 @@ async function createDeployment(
 ) {
   const claims = await ci(request, env, target);
   if (claims instanceof Response) return claims;
+  const reachabilityDenied = await enforceMainReachability(env, target, claims);
+  if (reachabilityDenied) return reachabilityDenied;
   const body = await v.readJson(request);
   const preview = target.environment === 'preview';
   // Staging and production deploy the token's own commit.
@@ -452,6 +481,14 @@ async function ciAction(
       typeof body.requireLatest !== 'boolean'
     )
       throw new v.InvalidInput('Invalid requireLatest');
+    if (action === 'check' && body.requireLatest === true) {
+      const reachabilityDenied = await enforceMainReachability(
+        env,
+        target,
+        claims
+      );
+      if (reachabilityDenied) return reachabilityDenied;
+    }
     operation = {
       op: action,
       id,
@@ -505,4 +542,5 @@ export function resetExhaustedForTests() {
   exhausted.clear();
   resetCiExhaustedForTests();
   resetMainFollowExhaustedForTests();
+  resetReachabilityCacheForTests();
 }

@@ -6,6 +6,8 @@ const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 // main dispatch that the deployment coordinator admits in enforce mode.
 const MAIN_RELEASE =
   "(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')";
+const MAIN_OR_TAG_RELEASE =
+  "((github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')";
 const PRODUCTION =
   "(github.ref == 'refs/heads/production' && inputs.release != true)";
 const MAIN_FENCE =
@@ -86,7 +88,7 @@ test('Mastermind admits only a pinned main tip and fences on the release ref', (
   const policy = workflow.jobs['production-policy'];
   const deploy = workflow.jobs.deploy;
   for (const job of [policy, deploy]) {
-    assert.ok(job.if.includes(MAIN_RELEASE));
+    assert.ok(job.if.includes(MAIN_OR_TAG_RELEASE));
     assert.ok(job.if.includes('!cancelled()'));
     assert.ok(!job.if.includes('always()'));
   }
@@ -96,10 +98,10 @@ test('Mastermind admits only a pinned main tip and fences on the release ref', (
   assert.equal(admit.if, 'inputs.release == true');
   assert.match(
     admit.run,
-    /requireMainDispatchPin\(process\.env, process\.env\.SOURCE_SHA\)/
+    /requireMainDispatchPin\(process\.env, process\.env\.SOURCE_SHA, undefined, \{ expectedScope: 'mastermind' \}\)/
   );
-  assert.ok(policy.if.includes(`${PRODUCTION} || ${MAIN_RELEASE}`));
-  assert.ok(deploy.if.includes(`${PRODUCTION} || ${MAIN_RELEASE}`));
+  assert.ok(policy.if.includes(`${PRODUCTION} || ${MAIN_OR_TAG_RELEASE}`));
+  assert.ok(deploy.if.includes(`${PRODUCTION} || ${MAIN_OR_TAG_RELEASE}`));
   assert.ok(deploy.if.includes("needs.production-policy.result == 'success'"));
   assert.equal(admit.env.SOURCE_SHA, '$' + '{{ inputs.source_sha }}');
   assert.ok(

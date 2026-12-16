@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { parseReleaseTagRef } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 
@@ -7,9 +8,30 @@ export function wave1ReleaseRef(env, sha) {
   if (env.WAVE1_INDEPENDENT_RELEASE !== 'true') return 'refs/heads/production';
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+  const ref = env.GITHUB_REF ?? '';
+  const tag = parseReleaseTagRef(ref);
+  assert.ok(
+    ref === 'refs/heads/main' || tag !== null,
+    'Wave-1 independent release requires refs/heads/main or refs/tags/release/<app>/<sha12>'
+  );
+  if (tag) {
+    assert.ok(
+      String(sha ?? '').startsWith(tag.sha12),
+      'Release tag SHA prefix differs from source'
+    );
+    assert.ok(
+      env.APP && env.APP !== 'all',
+      'Wave-1 release tag dispatch requires a concrete app'
+    );
+    assert.equal(
+      tag.scope,
+      env.APP,
+      `Release tag scope '${tag.scope}' does not match app '${env.APP}'`
+    );
+  }
   assert.equal(
     env.GITHUB_WORKFLOW_REF,
-    'tutur3u/platform/.github/workflows/wave1-native-production.yaml@refs/heads/main'
+    `tutur3u/platform/.github/workflows/wave1-native-production.yaml@${ref}`
   );
   assert.equal(env.WAVE1_REQUESTED_SHA, sha);
   assert.equal(env.GITHUB_SHA, sha);

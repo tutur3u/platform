@@ -471,3 +471,96 @@ it('binds a Wave 1 main dispatch lease to its protected app environment', async 
     )
   ).toBe('BAD_WORKFLOW');
 });
+
+it('accepts refs/tags/release/<app>/<sha12> only for that exact project and sha prefix (N8)', async () => {
+  const sha = 'a'.repeat(40);
+  const sha12 = sha.slice(0, 12);
+  // 1) mainDispatchOnly project (desktop-beta) accepts its own tag, refuses another app's tag or wrong sha12.
+  const desktop = findProject('desktop-beta')!;
+  const desktopTag = `refs/tags/release/desktop-beta/${sha12}`;
+  const desktopWf = `tutur3u/platform/.github/workflows/desktop-beta.yaml@${desktopTag}`;
+  const desktopOk = await verify(
+    await signer.sign({
+      sha,
+      ref: desktopTag,
+      job_workflow_ref: desktopWf,
+      workflow_ref: desktopWf,
+      event_name: 'workflow_dispatch',
+      environment: 'desktop-beta',
+    })
+  );
+  if (!desktopOk.ok) throw new Error(desktopOk.reason);
+  expect(
+    authorizeForEnvironment(desktopOk.claims, desktop, 'production')
+  ).toBeNull();
+  // Cross-project tag must fail closed with BAD_REF.
+  const wrongScopeTag = `refs/tags/release/tools/${sha12}`;
+  expect(
+    authorizeForEnvironment(
+      {
+        ...desktopOk.claims,
+        ref: wrongScopeTag,
+        job_workflow_ref: `tutur3u/platform/.github/workflows/desktop-beta.yaml@${wrongScopeTag}`,
+        workflow_ref: `tutur3u/platform/.github/workflows/desktop-beta.yaml@${wrongScopeTag}`,
+      },
+      desktop,
+      'production'
+    )
+  ).toBe('BAD_REF');
+  // Mismatched sha12 prefix must fail closed with BAD_REF.
+  const wrongShaTag = `refs/tags/release/desktop-beta/${'b'.repeat(12)}`;
+  expect(
+    authorizeForEnvironment(
+      {
+        ...desktopOk.claims,
+        ref: wrongShaTag,
+        job_workflow_ref: `tutur3u/platform/.github/workflows/desktop-beta.yaml@${wrongShaTag}`,
+        workflow_ref: `tutur3u/platform/.github/workflows/desktop-beta.yaml@${wrongShaTag}`,
+      },
+      desktop,
+      'production'
+    )
+  ).toBe('BAD_REF');
+
+  // 2) Serving / Satellite / Wave-1 / Tasks / Mastermind allowMainDispatch projects accept only their own app tag.
+  const toolsTag = `refs/tags/release/tools/${sha12}`;
+  const toolsOk = await verify(
+    await signer.sign({
+      sha,
+      ref: toolsTag,
+      job_workflow_ref: `tutur3u/platform/.github/workflows/serving-worker-publish.yaml@${toolsTag}`,
+      workflow_ref: `tutur3u/platform/.github/workflows/serving-workers-production.yaml@${toolsTag}`,
+      event_name: 'workflow_dispatch',
+      environment: 'cloudflare-release-production',
+    })
+  );
+  if (!toolsOk.ok) throw new Error(toolsOk.reason);
+  expect(
+    authorizeForEnvironment(toolsOk.claims, findProject('tools')!, 'production')
+  ).toBeNull();
+  expect(
+    authorizeForEnvironment(toolsOk.claims, findProject('nova')!, 'production')
+  ).toBe('BAD_REF');
+  // Arbitrary tag (v1.0.0) or non-dispatch event (push) must fail closed.
+  expect(
+    authorizeForEnvironment(
+      {
+        ...toolsOk.claims,
+        ref: 'refs/tags/v1.0.0',
+        job_workflow_ref:
+          'tutur3u/platform/.github/workflows/serving-worker-publish.yaml@refs/tags/v1.0.0',
+        workflow_ref:
+          'tutur3u/platform/.github/workflows/serving-workers-production.yaml@refs/tags/v1.0.0',
+      },
+      findProject('tools')!,
+      'production'
+    )
+  ).toBe('BAD_REF');
+  expect(
+    authorizeForEnvironment(
+      { ...toolsOk.claims, event_name: 'push' },
+      findProject('tools')!,
+      'production'
+    )
+  ).toBe('BAD_REF');
+});

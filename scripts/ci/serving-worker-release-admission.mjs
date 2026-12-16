@@ -14,7 +14,9 @@ export function admitServingRelease(env, app, source) {
   appConfig(app);
   if (env.SUPERSEDE || env.REHEARSE !== 'false')
     throw new Error('Independent release requires one app in publish mode');
-  requireMainDispatchPin(env, env.REQUESTED_SHA);
+  requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
+    expectedScope: app,
+  });
   if (source !== env.REQUESTED_SHA)
     throw new Error('Serving Worker SHA differs from the admitted source');
   requireAppReleaseCi({ appDir: `apps/${app}`, source });
@@ -40,7 +42,9 @@ export function servingReleaseFences(env, source) {
     );
   };
   const checkAdmission = () => {
-    requireMainDispatchPin(env, source);
+    requireMainDispatchPin(env, source, undefined, {
+      expectedScope: env.APP,
+    });
     checkLease(false);
   };
   const { worker } = appConfig(env.APP);

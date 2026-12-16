@@ -33,7 +33,9 @@ function context(ref, allowed = 'false', event = 'workflow_dispatch') {
         'tutur3u/platform/.github/workflows/vercel-production.yaml@refs/heads/production',
     },
     contains: (value, part) => value.includes(part),
+    startsWith: (value, prefix) => String(value).startsWith(String(prefix)),
     needs: {
+      'verify-main-reachability': { result: 'success' },
       'affected-gate': { result: 'success', outputs: { run: 'true' } },
       artifact: { result: 'success' },
       'production-policy': { result: 'success', outputs: { allowed } },

@@ -89,12 +89,17 @@ async function run(mode, app, env) {
   const release = env.INDEPENDENT_RELEASE === 'true';
   if (mode === 'admit') {
     assert.ok(release, 'source_sha requires release=true');
-    requireMainDispatchPin(env, env.REQUESTED_SHA);
+    requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
+      expectedScope: app,
+    });
     requireAppReleaseCi({ appDir: `apps/${app}`, source: env.REQUESTED_SHA });
     return;
   }
   if (mode === 'before') {
-    if (release) requireMainDispatchPin(env, env.REQUESTED_SHA);
+    if (release)
+      requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
+        expectedScope: app,
+      });
     const current = await currentVersion(app, env);
     const snapshot = JSON.parse(
       readFileSync(`${env.RUNNER_TEMP}/${app}-settings-before.json`, 'utf8')

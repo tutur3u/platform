@@ -132,6 +132,82 @@ jobs:
         uses: ./.github/actions/affected-gate
         with:
           app: deploy-coordinator
+  verify-main-reachability:
+    name: Verify main reachability
+    needs: affected-gate
+    if: (!cancelled() && github.event_name == 'workflow_dispatch' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SCOPE: deploy-coordinator
+      EXPECTED_SOURCE: ${{ inputs.source_sha || '' }}
+    steps:
+      - name: Verify commit is reachable from refs/heads/main
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const repo = process.env.GITHUB_REPOSITORY;
+          const ref = process.env.GITHUB_REF || '';
+          const targetSha = process.env.GITHUB_SHA || '';
+          const eventName = process.env.GITHUB_EVENT_NAME || '';
+          const expectedScope = process.env.EXPECTED_SCOPE || '';
+          const expectedSource = process.env.EXPECTED_SOURCE || '';
+          const token = process.env.GH_TOKEN || '';
+          const SHA = /^[a-f0-9]{40}$/u;
+          const TAG_PREFIX = 'refs/tags/release/';
+          const TAG = /^refs\/tags\/release\/([a-z0-9][a-z0-9-]{0,63})\/([a-f0-9]{12})$/u;
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
+          if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
+          if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
+          if (expectedSource && expectedSource !== targetSha) fail('Requested source SHA differs from GITHUB_SHA');
+          if (!token) fail('Missing GITHUB_TOKEN');
+          const api = async (path) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+              headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'tuturuuu-release-gate' },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) fail(`GitHub API ${path} returned ${res.status}`);
+            return res.json();
+          };
+          const requireAncestor = async (TARGET_SHA) => {
+            const refData = await api('git/ref/heads/main');
+            const main_sha = refData?.object?.sha || '';
+            if (refData?.ref !== 'refs/heads/main' || !SHA.test(main_sha)) fail('Cannot read refs/heads/main');
+            if (TARGET_SHA === main_sha) return;
+            const cmp = await api(`compare/${TARGET_SHA}...${main_sha}?per_page=1&page=2`);
+            if (cmp?.status !== 'ahead' || cmp?.behind_by !== 0 || cmp?.base_commit?.sha !== TARGET_SHA || cmp?.merge_base_commit?.sha !== TARGET_SHA) {
+              fail(`${TARGET_SHA} is not reachable from refs/heads/main (status=${cmp?.status}, behind=${cmp?.behind_by})`);
+            }
+          };
+          if (ref === 'refs/heads/main') {
+            await requireAncestor(targetSha);
+          } else if (ref.startsWith(TAG_PREFIX)) {
+            const m = TAG.exec(ref);
+            if (!m || eventName !== 'workflow_dispatch') fail(`Disallowed release ref: ${ref} (${eventName})`);
+            const [, scope, sha12] = m;
+            if (!targetSha.startsWith(sha12)) fail(`Tag SHA prefix ${sha12} does not match ${targetSha}`);
+            if (!expectedScope || expectedScope === 'all') fail('Release tag dispatch requires a concrete app');
+            if (scope !== expectedScope) fail(`Tag scope ${scope} does not match ${expectedScope}`);
+            const tagRef = await api(`git/ref/tags/release/${scope}/${sha12}`);
+            if (tagRef?.ref !== ref) fail('Tag ref mismatch');
+            let obj = tagRef?.object;
+            let resolved = '';
+            for (let hop = 0; hop < 3; hop++) {
+              if (obj?.type === 'commit' && SHA.test(obj?.sha || '')) { resolved = obj.sha; break; }
+              if (obj?.type !== 'tag' || !SHA.test(obj?.sha || '')) fail('Invalid tag object');
+              obj = (await api(`git/tags/${obj.sha}`))?.object;
+            }
+            if (resolved !== targetSha) fail(`Tag commit ${resolved} differs from ${targetSha}`);
+            await requireAncestor(targetSha);
+          } else {
+            fail(`Disallowed release ref: ${ref} (${eventName})`);
+          }
+          console.log(`Verified ${targetSha} reachable (${ref}).`);
+          NODE
   check-ci:
     needs: affected-gate
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -213,9 +289,9 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
   deploy:
-    needs: validate
+    needs: [verify-main-reachability, validate]
     # The coordinator must be upgradable before clients switch to enforce.
-    if: (!cancelled() && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write
@@ -333,8 +409,8 @@ jobs:
           DEPLOYMENT_MARKER_WORKFLOW_NAME: deploy-coordinator-cloudflare.yaml
         run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
   recover:
-    needs: affected-gate
-    if: (!cancelled() && (needs.affected-gate.result == 'skipped' || (needs.affected-gate.result == 'success' && needs.affected-gate.outputs.run == 'true')) && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == false && inputs.source_sha == '' && (inputs.recovery == 'RB-3' || inputs.recovery == 'RB-4' || inputs.recovery == 'unconfirmed') && inputs.release_run_id != '' && inputs.previous_deployment_id != '' && inputs.previous_version_id != '' && inputs.expected_live_deployment != '' && inputs.expected_live_version != '' && inputs.settings_digest != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [verify-main-reachability, affected-gate]
+    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && (needs.affected-gate.result == 'skipped' || (needs.affected-gate.result == 'success' && needs.affected-gate.outputs.run == 'true')) && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == false && inputs.source_sha == '' && (inputs.recovery == 'RB-3' || inputs.recovery == 'RB-4' || inputs.recovery == 'unconfirmed') && inputs.release_run_id != '' && inputs.previous_deployment_id != '' && inputs.previous_version_id != '' && inputs.expected_live_deployment != '' && inputs.expected_live_version != '' && inputs.settings_digest != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       actions: read
       contents: read

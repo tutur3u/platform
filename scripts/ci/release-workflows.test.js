@@ -1024,7 +1024,7 @@ test('package publish workflows release from production version bumps', () => {
     assert.doesNotMatch(prepareJob, /id-token:\s*write/);
     assert.match(
       publishJob,
-      /if: github\.ref == 'refs\/heads\/production' && needs\.prepare-publish-npm\.outputs\.should_publish == 'true'/
+      /if: (?:needs\.verify-main-reachability\.result == 'success' && )?github\.ref == 'refs\/heads\/production' && needs\.prepare-publish-npm\.outputs\.should_publish == 'true'/
     );
     assert.match(dispatchJob, /needs:\s*\[release-gate, publish-npm\]/);
     assert.match(dispatchJob, /needs\.publish-npm\.result == 'success'/);

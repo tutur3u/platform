@@ -1,5 +1,6 @@
 import { CI_OBJECT } from './ci-registry';
 import { DeployEnvironment } from './environment-object';
+import { verifyProductionMainReachability } from './github-reachability';
 import { handle } from './http';
 import { MAIN_FOLLOW_OBJECT } from './main-follow-types';
 import { githubKeySource } from './oidc';
@@ -63,6 +64,8 @@ export default {
           ).ci(operation),
         mainFollowCall: async (operation) => mfStub().mainFollow(operation),
         mainFollowSchedule: async (at) => mfStub().mainFollowSchedule(at),
+        verifyMainReachability: (args) =>
+          verifyProductionMainReachability(args),
       });
     } catch (caught) {
       console.error('Deploy coordinator request failed', caught);

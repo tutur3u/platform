@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
 import { requireForwardRelease } from './control-worker-release.mjs';
 import { readConfig } from './deploy-coordinator-client.mjs';
+import { parseReleaseTagRef } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { TASKS_WORKER } from './tasks-cf-upload.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
@@ -35,11 +36,22 @@ export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   if (env.TASKS_INDEPENDENT_RELEASE !== 'true') return undefined;
   assert.equal(env.GITHUB_ACTIONS, 'true');
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
-  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  const tag = parseReleaseTagRef(env.GITHUB_REF);
+  assert.ok(
+    env.GITHUB_REF === 'refs/heads/main' || tag !== null,
+    'Tasks independent release requires refs/heads/main or refs/tags/release/tasks/<sha12>'
+  );
+  if (tag) {
+    assert.equal(tag.scope, 'tasks', 'Tasks release tag scope must be tasks');
+    assert.ok(
+      String(sha ?? '').startsWith(tag.sha12),
+      'Tasks release tag SHA prefix differs from source'
+    );
+  }
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(
     env.GITHUB_WORKFLOW_REF,
-    'tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@refs/heads/main'
+    `tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@${env.GITHUB_REF}`
   );
   assert.equal(env.TASKS_PUBLICATION_ENVIRONMENT, 'tasks-production');
   assert.equal(env.TASKS_REQUESTED_SHA, sha);

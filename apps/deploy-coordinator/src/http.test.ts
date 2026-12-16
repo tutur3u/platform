@@ -567,4 +567,100 @@ describe('router', () => {
     );
     expect(resolved.status).toBe(409);
   });
+
+  it('enforces server-side main reachability on release-tag create and forward check', async () => {
+    const sha = 'a'.repeat(40);
+    const tagRef = `refs/tags/release/tools/${sha.slice(0, 12)}`;
+    const token = await signer.sign({
+      sha,
+      ref: tagRef,
+      event_name: 'workflow_dispatch',
+      job_workflow_ref: `tutur3u/platform/.github/workflows/serving-worker-publish.yaml@${tagRef}`,
+      workflow_ref: `tutur3u/platform/.github/workflows/serving-workers-production.yaml@${tagRef}`,
+      environment: 'cloudflare-release-production',
+    });
+    const toolsBase = '/v1/projects/tools/environments/production';
+    let reachabilityResult: { ok: true } | { ok: false; reason: string } = {
+      ok: false,
+      reason: 'NOT_ON_MAIN',
+    };
+    const tagRequest = (path: string, body: unknown) =>
+      handle(
+        new Request(`https://coordinator.test${path}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        }),
+        {
+          ...env(),
+          verifyMainReachability: async () => reachabilityResult,
+        }
+      ) as Promise<LooseResponse>;
+
+    // Rogue / off-main tag is refused server-side on create (403).
+    const denied = await tagRequest(`${toolsBase}/deployments`, {});
+    expect(denied.status).toBe(403);
+
+    // Reachable tag succeeds on create + claim, and re-checks on check(requireLatest: true).
+    reachabilityResult = { ok: true };
+    const created = await tagRequest(`${toolsBase}/deployments`, {});
+    expect(created.status).toBe(200);
+    const { deployment } = await created.json();
+    const claimed = await (
+      await tagRequest(`${toolsBase}/deployments/${deployment.id}/claim`, {
+        workerId: 'w1',
+      })
+    ).json();
+    expect(claimed.decision).toBe('granted');
+    const checkedOk = await tagRequest(
+      `${toolsBase}/deployments/${deployment.id}/check`,
+      { grant: claimed.grant, requireLatest: true }
+    );
+    expect(checkedOk.status).toBe(200);
+
+    // If reachability fails on re-check, forward check fails closed with 403.
+    reachabilityResult = { ok: false, reason: 'GITHUB_API_ERROR' };
+    const checkedDenied = await tagRequest(
+      `${toolsBase}/deployments/${deployment.id}/check`,
+      { grant: claimed.grant, requireLatest: true }
+    );
+    expect(checkedDenied.status).toBe(403);
+
+    // Main-branch workflow_dispatch does not trigger unauthenticated GitHub reachability calls.
+    let mainReachabilityCalls = 0;
+    const mainToken = await signer.sign({
+      sha: 'b'.repeat(40),
+      run_id: '2000',
+      ref: 'refs/heads/main',
+      event_name: 'workflow_dispatch',
+      job_workflow_ref:
+        'tutur3u/platform/.github/workflows/serving-worker-publish.yaml@refs/heads/main',
+      workflow_ref:
+        'tutur3u/platform/.github/workflows/serving-workers-production.yaml@refs/heads/main',
+      environment: 'cloudflare-release-production',
+    });
+    const mainCreated = (await handle(
+      new Request(`https://coordinator.test${toolsBase}/deployments`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${mainToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({}),
+      }),
+      {
+        ...env(),
+        ciEnabled: false,
+        verifyMainReachability: async () => {
+          mainReachabilityCalls += 1;
+          return { ok: false, reason: 'SHOULD_NOT_BE_CALLED' };
+        },
+      }
+    )) as LooseResponse;
+    expect(mainCreated.status).toBe(200);
+    expect(mainReachabilityCalls).toBe(0);
+  });
 });

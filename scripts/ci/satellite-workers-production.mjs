@@ -10,6 +10,7 @@ import {
 } from '../active-app-mounts.mjs';
 import {
   assertGitHubCompareAncestor,
+  parseReleaseTagRef,
   readObservedMainHead,
   requireAppReleaseCi,
   writeObservedMainHead,
@@ -237,10 +238,15 @@ export function satelliteConfig(app, options = {}) {
 export function admittedSource(env) {
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   const independent = env.INDEPENDENT_RELEASE === 'true';
-  assert.equal(
-    env.GITHUB_REF,
-    independent ? 'refs/heads/main' : 'refs/heads/production'
-  );
+  const tag = independent ? parseReleaseTagRef(env.GITHUB_REF) : null;
+  if (independent) {
+    assert.ok(
+      env.GITHUB_REF === 'refs/heads/main' || tag !== null,
+      'Independent satellite release requires refs/heads/main or refs/tags/release/<app>/<sha12>'
+    );
+  } else {
+    assert.equal(env.GITHUB_REF, 'refs/heads/production');
+  }
   assert.ok(
     independent ? !env.EXPECTED_SHA : !env.SOURCE_SHA,
     'Choose one release source'
@@ -248,6 +254,21 @@ export function admittedSource(env) {
   const sha = independent ? env.SOURCE_SHA : env.EXPECTED_SHA;
   assert.match(sha ?? '', SHA);
   assert.equal(env.GITHUB_SHA, sha, 'Release pin differs from dispatch');
+  if (tag) {
+    assert.ok(
+      sha.startsWith(tag.sha12),
+      'Release tag SHA prefix differs from source'
+    );
+    assert.ok(
+      env.APP && env.APP !== 'all',
+      'Release tag dispatch requires a single app, not app=all'
+    );
+    assert.equal(
+      tag.scope,
+      env.APP,
+      `Release tag scope '${tag.scope}' does not match app '${env.APP}'`
+    );
+  }
   return sha;
 }
 
@@ -284,6 +305,32 @@ export async function checkCurrentProduction(
     assert.ok(response.ok, label);
     return response.json();
   };
+  const tag = branch === 'main' ? parseReleaseTagRef(env.GITHUB_REF) : null;
+  if (tag) {
+    const tagRef = await githubGet(
+      `git/ref/tags/${tag.tagName}`,
+      'Cannot read the release tag ref'
+    );
+    assert.equal(tagRef?.ref, env.GITHUB_REF, 'Release tag ref mismatch');
+    let object = tagRef?.object;
+    let resolved = null;
+    for (let hop = 0; hop < 3; hop++) {
+      if (object?.type === 'commit' && SHA.test(object?.sha ?? '')) {
+        resolved = object.sha;
+        break;
+      }
+      assert.ok(
+        object?.type === 'tag' && SHA.test(object?.sha ?? ''),
+        'Release tag object is invalid'
+      );
+      const peeled = await githubGet(
+        `git/tags/${object.sha}`,
+        'Cannot peel annotated release tag'
+      );
+      object = peeled?.object;
+    }
+    assert.equal(resolved, sha, 'Release tag commit differs from source');
+  }
   const { ref, object } = await githubGet(
     `git/ref/heads/${branch}`,
     'Cannot read the current production ref'

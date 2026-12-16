@@ -409,7 +409,7 @@ test('Cloudflare app PR validation never shares the production deploy lock', () 
     if (coordinator) {
       assert.equal(
         deploy.if,
-        "!cancelled() && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == ''",
+        "!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == ''",
         file
       );
     } else {
