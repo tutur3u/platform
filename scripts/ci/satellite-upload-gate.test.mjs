@@ -24,6 +24,13 @@ const cfUserAgent = expectedCfUserAgent();
 const account = 'a'.repeat(32);
 const worker = 'tuturuuu-chat';
 const path = `/accounts/${account}/workers/scripts/${worker}`;
+// cf's asset session request: a manifest of the files it may upload.
+const assetHash = 'c'.repeat(32);
+const sessionBody = JSON.stringify({
+  manifest: { '/index.html': { hash: assetHash, size: 1 } },
+});
+const bodyFor = (route) =>
+  route.endsWith('/assets-upload-session') ? sessionBody : 'synthetic';
 
 test('rechecks admission after assets without forwarding a stopped version POST', async () => {
   const sequence = [];
@@ -52,7 +59,7 @@ test('rechecks admission after assets without forwarding a stopped version POST'
             authorization: `Bearer ${token}`,
             'user-agent': cfUserAgent,
           },
-          body: 'synthetic',
+          body: bodyFor(route),
         });
       assert.equal((await post(path + '/assets-upload-session')).status, 200);
       assert.equal((await post(path + '/versions')).status, 409);
@@ -131,7 +138,7 @@ test('refuses a version POST when assignment changes after assets', async () => 
             authorization: `Bearer ${token}`,
             'user-agent': cfUserAgent,
           },
-          body: 'synthetic',
+          body: bodyFor(route),
         });
         assert.equal(response.status, route === '/versions' ? 409 : 200);
       }
@@ -295,7 +302,7 @@ test('Serving Worker assets can upload but version creation rechecks changed mai
             authorization: `Bearer ${proxyToken}`,
             'user-agent': cfUserAgent,
           },
-          body: 'fixture',
+          body: bodyFor(suffix),
         });
       assert.equal((await post('/assets-upload-session')).status, 200);
       mainAdvanced = true;
@@ -662,7 +669,7 @@ test('forwards the pinned cf User-Agent on every provider request and never the 
       return Response.json({
         success: true,
         result: url.pathname.endsWith('/assets-upload-session')
-          ? { jwt: 'synthetic-asset-session' }
+          ? { jwt: 'synthetic-asset-session', buckets: [[assetHash]] }
           : { id: '30000000-0000-4000-8000-000000000000' },
       });
     },
@@ -671,7 +678,7 @@ test('forwards the pinned cf User-Agent on every provider request and never the 
         fetch(base + route, {
           method,
           headers: { authorization, 'user-agent': cfUserAgent },
-          body: method === 'POST' ? 'synthetic' : undefined,
+          body: method === 'POST' ? bodyFor(route) : undefined,
         }).then((response) => assert.equal(response.status, 200));
       await call(path + '/deployments', 'GET');
       await call(path + '/assets-upload-session', 'POST');
