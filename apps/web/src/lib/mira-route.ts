@@ -63,7 +63,12 @@ export function miraPersonalRequest(req: NextRequest): NextRequest | null {
   if (splitLocale(req.nextUrl.pathname).locale) return null;
   const url = req.nextUrl.clone();
   url.pathname = `/${PERSONAL_WORKSPACE_SLUG}`;
-  return new NextRequest(url, { headers: req.headers, method: req.method });
+  // Pass the serialized string URL: vinext's NextRequest only preserves the
+  // origin/path for `string` or `URL` inputs, not `NextURL` instances.
+  return new NextRequest(url.href, {
+    headers: req.headers,
+    method: req.method,
+  });
 }
 
 /**

@@ -175,13 +175,13 @@ describe('web proxy Mira address', () => {
   it('serves the personal workspace home at /mira without changing the address', async () => {
     const { proxy } = await import('../proxy');
     const response = await proxy(
-      createSessionRequest('http://localhost/mira?chat=1')
+      createSessionRequest('https://tuturuuu.com/mira?chat=1')
     );
 
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('x-middleware-rewrite')).toMatch(
-      /^http:\/\/localhost\/(en|vi)\/personal\?chat=1$/u
+      /^https:\/\/tuturuuu\.com\/(en|vi)\/personal\?chat=1$/u
     );
     expect(mocks.authProxy).toHaveBeenCalled();
   });
