@@ -15,7 +15,7 @@ h2{font-size:clamp(36px,4.9vw,70px);line-height:1;letter-spacing:-.035em}
 .step .n{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--u1);color:var(--u1t);font-weight:900;font-size:27px;box-shadow:0 0 0 8px var(--background)}
 .step h3{font-size:clamp(23px,1.95vw,28px);line-height:1.12;letter-spacing:-.02em;margin-top:18px}
 .step>p{color:var(--muted-foreground);margin:4px 0 18px;max-width:25em}
-.tick{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 24px;margin-top:clamp(22px,2.4vw,34px);padding:16px 18px 16px 16px;border-radius:99px;background:var(--pink);position:relative;transition:background-color .3s}
+.tick{display:grid;grid-template-columns:auto minmax(10rem,1fr) auto;align-items:center;gap:6px 24px;margin-top:clamp(22px,2.4vw,34px);padding:16px 18px 16px 16px;border-radius:99px;background:var(--pink);position:relative;transition:background-color .3s}
 .tick label{display:flex;align-items:center;gap:18px;cursor:pointer;font-weight:800;font-size:clamp(19px,2vw,28px);letter-spacing:-.02em;line-height:1.15}
 .box{position:relative;width:56px;height:56px;flex:none;border-radius:20px;background:var(--surface);box-shadow:inset 0 0 0 3px var(--pink-ink);display:grid;place-items:center;transition:background-color .2s,box-shadow .2s}
 .box>svg{width:38px;height:38px;color:var(--surface);opacity:0}

@@ -183,7 +183,7 @@ export const previewStyles = `
 .td-day .d-act{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .td-day .d-res span{display:none;font-weight:600}
 .follow:not(:has(#tick:checked)) .td-day:has(.d-k-day:checked) .d-res span{display:block}
-@container (max-width:660px){.td-day .d-rule li:not(.d-gap) span{writing-mode:vertical-rl;rotate:180deg}
+@container (max-width:660px){.td-day .d-rule li>span:not(.d-got){writing-mode:vertical-rl;rotate:180deg}
 .td-day .d-rule ol{height:128px}
 .td-day .d-got i{writing-mode:vertical-rl;rotate:180deg;font-size:min(1em,13px)}
 .td-day .d-got .d-bean{height:28px}
