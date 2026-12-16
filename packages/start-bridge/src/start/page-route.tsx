@@ -8,6 +8,7 @@ import {
 import type { ReactNode } from 'react';
 import { appBaseHeadScript, trustedTypesHeadScript } from './base-path';
 import type { BridgeHead } from './metadata';
+import { settleServerContent } from './settle-content';
 import {
   type BridgeStatusOptions,
   createBridgeStatusComponents,
@@ -42,9 +43,20 @@ function BridgePageView() {
 export function createBridgePageRoute(options: BridgePageRouteOptions) {
   const { BridgeError } = createBridgeStatusComponents();
   return {
-    loader: async ({ location }: { location: { href: string } }) => {
+    loader: async ({
+      location,
+      abortController,
+    }: {
+      location: { href: string };
+      abortController?: AbortController;
+    }) => {
       const data = await options.load(location.href);
       if (!data) throw notFound();
+      // The next tree replaces the mounted one in a synchronous render; let
+      // its pending chunks arrive first so mounted layouts never fall back.
+      await settleServerContent(data.content, {
+        signal: abortController?.signal,
+      });
       return data;
     },
     head: ({ loaderData }: { loaderData?: BridgePageData }) =>
