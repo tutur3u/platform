@@ -34,6 +34,7 @@ function chapters(t: Copy) {
     },
     {
       type: 'notes',
+      figureFirst: true,
       products: 'Docs · Sheets · Slides',
       title: t.collect,
       body: t.collectCopy,
@@ -63,8 +64,11 @@ function chapters(t: Copy) {
     },
   ]
     .map(
-      ({ type, products, title, body, path, link, preview }, index) => `
-    <section class="chapter ${type}">
+      (
+        { type, figureFirst, products, title, body, path, link, preview },
+        index
+      ) => `
+    <section class="chapter ${type}${figureFirst ? ' figure-first' : ''}">
       <div>
         <div class="tag">0${index + 1} &nbsp; / &nbsp; ${products}</div>
         <h2>${title}</h2><p>${body}</p>

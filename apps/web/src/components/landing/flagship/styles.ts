@@ -80,13 +80,13 @@ nav {display:none}
 .intro {padding-top:3rem}
 h1 {font-size:clamp(2rem,10.2vw,4.5rem)}
 .intro p {margin-block:1.25rem}
-.valley {margin-top:-8rem}
+.valley {width:clamp(34rem,160vw,64rem);margin-top:clamp(-8rem,-18vw,-4rem)}
 }
 @media(max-width:38rem){
-.birds {transform:translate(610px,262px) scale(.56)}
-.birds2 {transform:translate(981px,303px) scale(-.5,.5)}
-.float use:first-child {transform:translate(1025px,216px) scale(.75)}
-.float use:last-child {transform:translate(571px,231px) scale(.45)}
+.birds {transform:translate(485px,245px) scale(.8)}
+.birds2 {transform:translate(1100px,279px) scale(-.65,.65)}
+.float use:first-child {transform:translate(1180px,176px) scale(1.08)}
+.float use:last-child {transform:translate(416px,202px) scale(.72)}
 }
 
 .skip {position:absolute;z-index:3;top:1rem;left:1rem;transform:translateY(-200%);background:var(--surface);padding:1rem}
@@ -101,7 +101,7 @@ h1 {font-size:clamp(2rem,10.2vw,4.5rem)}
 h2 {font-size:clamp(2.25rem,4.6vw,5rem);line-height:1.13;text-wrap:balance}
 .tour h2 {max-width:19ch;margin:auto}
 .chapter {width:min(88%,74rem);margin:auto;padding-block:clamp(4rem,8vw,8rem);display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:8%;border-bottom:1px solid var(--border)}
-.chapter:nth-child(even) figure {order:-1}
+.figure-first figure {order:-1}
 .chapter h2 {font-size:clamp(2rem,3.6vw,3.75rem);margin-top:1rem}
 .chapter p,.end p {font-size:clamp(1.0625rem,1.5vw,1.25rem);line-height:1.65;color:var(--muted-foreground);margin:1.25rem 0}
 .chapter a {color:var(--emphasis)}
@@ -134,7 +134,7 @@ footer {border-top:1px solid var(--border);padding-block:2rem;flex-wrap:wrap}
 footer nav {display:flex;flex-wrap:wrap;gap:.5rem 1.25rem}
 @media(max-width:46rem){
   .chapter {grid-template-columns:1fr;gap:2rem}
-  .chapter:nth-child(even) figure {order:0}
+  .figure-first figure {order:0}
   .tour {padding-block:3.5rem}
   figure {padding:7%}
   .window {font-size:.9375rem}
