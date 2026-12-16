@@ -205,6 +205,60 @@ test('the hosted publisher uses all sealed targets and resolves approval at thei
   assert.throws(() => activeMountNames('drive,drive'), /duplicate/i);
 });
 
+test('the hosted publisher accepts a source SHA that predates an unmounted activation record', async () => {
+  const sha = '2'.repeat(40);
+  const requests = [];
+  const gh = ([, path]) => {
+    requests.push(path);
+    if (path.includes(gatewayConfigPath)) {
+      return {
+        encoding: 'base64',
+        content: Buffer.from(JSON.stringify(config)).toString('base64'),
+      };
+    }
+    // Only the mounted apps' records exist at this SHA.
+    const state = path.includes('/drive.txt')
+      ? 'active'
+      : path.includes('/chat.txt')
+        ? 'pending'
+        : null;
+    if (state === null) throw new Error('HTTP 404: Not Found');
+    return {
+      encoding: 'base64',
+      content: Buffer.from(state).toString('base64'),
+    };
+  };
+  const checked = [];
+  const evidence = () => async (app) => {
+    checked.push(app);
+  };
+  await webMountPublicationCheck(
+    { sha, targets: [{ activeMounts: 'learn,drive' }] },
+    {},
+    gh,
+    evidence
+  )();
+  assert.deepEqual(checked, ['drive']);
+  assert.deepEqual(
+    requests
+      .filter((path) => path.includes('web-mount-activations/'))
+      .map((path) => path.split('web-mount-activations/')[1])
+      .sort(),
+    [`chat.txt?ref=${sha}`, `drive.txt?ref=${sha}`]
+  );
+  // An advertised app still needs its record at that SHA.
+  assert.throws(
+    () =>
+      webMountPublicationCheck(
+        { sha, targets: [{ activeMounts: 'learn,drive,forms' }] },
+        {},
+        gh,
+        evidence
+      ),
+    /404/u
+  );
+});
+
 test('Web removal verifies the launcher, callback and fallback artifacts before dropping a gateway route', async () => {
   const ids = [
     'api-core',

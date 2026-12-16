@@ -107,6 +107,9 @@ export function webMountPublicationCheck(
   const config = parseJsonc(sourceFile(plan.sha, gatewayConfigPath, gh));
   const bases = committedMountBases(config);
   for (const app of WEB_ACTIVATION_APPS) {
+    // A source SHA that neither mounts nor advertises the app has nothing to
+    // bind, and may predate the app's activation record.
+    if (!bases.includes(`/${app}`) && !names.includes(app)) continue;
     const state = sourceFile(
       plan.sha,
       `scripts/web-mount-activations/${app}.txt`,
