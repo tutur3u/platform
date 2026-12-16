@@ -308,6 +308,90 @@ describe('workspace Office routes', () => {
     );
   });
 
+  it('lets a folder editor create inside the folder but not share beyond the workspace', async () => {
+    roles.set(folder, 'editor');
+    for (const visibility of ['public', 'authenticated'] as const) {
+      const response = await createItem(
+        call('POST', '', {
+          kind: 'doc',
+          title: item.title,
+          parent_id: folder,
+          visibility,
+        }),
+        context()
+      );
+      expect(response.status).toBe(403);
+    }
+    expect(rpc).not.toHaveBeenCalled();
+
+    rpc.mockReturnValue({ single: async () => ({ data: item, error: null }) });
+    const restricted = await createItem(
+      call('POST', '', {
+        kind: 'doc',
+        title: item.title,
+        parent_id: folder,
+        visibility: 'restricted',
+      }),
+      context()
+    );
+    expect(restricted.status).toBe(201);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'office_create_item',
+      expect.objectContaining({
+        p_parent_id: folder,
+        p_visibility: 'restricted',
+      })
+    );
+  });
+
+  it('returns 403 when the database refuses the creator after a concurrent change', async () => {
+    roles.set(folder, 'admin');
+    rpc.mockReturnValue({
+      single: async () => ({
+        data: null,
+        error: {
+          code: '42501',
+          message: 'Office creator has no access to the destination',
+        },
+      }),
+    });
+    const response = await createItem(
+      call('POST', '', { kind: 'doc', title: item.title, parent_id: folder }),
+      context()
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('keeps other privilege errors as server failures', async () => {
+    roles.set(folder, 'admin');
+    rpc.mockReturnValue({
+      single: async () => ({
+        data: null,
+        error: { code: '42501', message: 'permission denied for table x' },
+      }),
+    });
+    const response = await createItem(
+      call('POST', '', { kind: 'doc', title: item.title, parent_id: folder }),
+      context()
+    );
+    expect(response.status).toBe(500);
+  });
+
+  it('lets a folder admin create a public item inside the folder', async () => {
+    roles.set(folder, 'admin');
+    rpc.mockReturnValue({ single: async () => ({ data: item, error: null }) });
+    const response = await createItem(
+      call('POST', '', {
+        kind: 'doc',
+        title: item.title,
+        parent_id: folder,
+        visibility: 'public',
+      }),
+      context()
+    );
+    expect(response.status).toBe(201);
+  });
+
   it('archives a writable item without a cacheable response', async () => {
     roles.set(id, 'editor');
     update.mockResolvedValue({ data: { id }, error: null });

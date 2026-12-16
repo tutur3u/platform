@@ -101,19 +101,25 @@ export async function requireOfficeParent(
   const { item, access } = await loadReadableItem(context, id);
   if (item.kind !== 'folder') notFound();
   if (write && !access.canEdit) throw new OfficeHttpError('forbidden');
+  return access;
 }
 
+/**
+ * Requires write access to a destination and reports whether the caller also
+ * manages it, which sharing an item beyond the workspace requires.
+ */
 export async function requireOfficeDestination(
   context: OfficeRequest,
   parentId?: string | null
-) {
+): Promise<{ canManage: boolean }> {
   if (parentId) {
-    await requireOfficeParent(context, parentId, true);
-  } else {
-    if (!context.viewer.workspaceMember) notFound();
-    if (!context.viewer.canManageDocuments)
-      throw new OfficeHttpError('forbidden');
+    const access = await requireOfficeParent(context, parentId, true);
+    return { canManage: access.canManage };
   }
+  if (!context.viewer.workspaceMember) notFound();
+  if (!context.viewer.canManageDocuments)
+    throw new OfficeHttpError('forbidden');
+  return { canManage: true };
 }
 
 function officeRoute<Params extends WorkspaceParams>(

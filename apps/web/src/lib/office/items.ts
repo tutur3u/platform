@@ -71,7 +71,15 @@ export async function createOfficeItem(
   input: OfficeItemCreate
 ) {
   requireOfficeAppKind(context, input.kind);
-  await requireOfficeDestination(context, input.parent_id);
+  const destination = await requireOfficeDestination(context, input.parent_id);
+  // Folder editors may create items, but only folder managers may share one
+  // outside the workspace, matching the rule for changing visibility later.
+  if (
+    (input.visibility === 'authenticated' || input.visibility === 'public') &&
+    !destination.canManage
+  ) {
+    throw new OfficeHttpError('forbidden');
+  }
   await requireOfficeFlag(context, input.kind);
   checkOfficeContentSize(input.content ?? null);
   const db = await officeDb();

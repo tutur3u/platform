@@ -76,6 +76,14 @@ export function rethrowOfficeTreeError(error: {
         throw new OfficeHttpError('invalid_folder');
     }
   }
+  // The create operation re-checks the creator's access under row locks.
+  if (error.code === '42501') {
+    switch (error.message) {
+      case 'Office creator has no access to the destination':
+      case 'Sharing beyond the workspace requires managing the destination':
+        throw new OfficeHttpError('forbidden');
+    }
+  }
   // PostgreSQL rejects JSON strings with unsupported Unicode escape sequences.
   if (error.code === '22P05') throw new OfficeHttpError('invalid_request');
   throw error;

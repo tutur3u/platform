@@ -21,11 +21,17 @@ accepts up to 5 MiB of serialized UTF-8 JSON per item.
 
 ## Organization and sharing
 
-Items start with workspace visibility. The creator is an item admin.
-Workspace document managers can create items at the root. An editor or admin
-of a folder can create items inside it. Moving into a folder also requires edit
-access to the destination. Moving to the root requires `manage_documents`. Folders and their children have independent access
-rules. A parent must be an active folder in the same workspace. A root has
+Items start with workspace visibility. Workspace document managers can create
+items at the root. An editor or admin of a folder can create items inside it.
+The creator becomes item admin when they manage the destination (an admin of
+the parent folder, or a member with `manage_documents`) and item editor
+otherwise. Only a creator who manages the destination can create an item with
+Authenticated or Public visibility. The database re-checks all of these rules
+under row locks, counting only folder roles in the same workspace, so a
+concurrent role or membership change cannot leave a new item or admin role
+behind. Moving into a folder also requires edit access to the destination.
+Moving to the root requires `manage_documents`. Folders and their children have
+independent access rules. A parent must be an active folder in the same workspace. A root has
 depth zero, and no item may have more than 16 ancestors. Archive or move live
 children before archiving their folder.
 
@@ -41,6 +47,15 @@ browse items shared with them explicitly. Signing in or having a share token
 allows direct reads according to visibility. It does not make items discoverable
 in the workspace list. Share-link readers see only the current revision and receive no author identifiers from the item metadata. Missing and
 unreadable items both return 404.
+
+Item roles held by a workspace member end when that membership ends, by
+removal, by moving the membership to another workspace, or by a change from
+member to guest. This includes the creator's admin role. Creator admin roles of
+people who had already left are removed once, except where the creator still
+holds a role on an ancestor folder (an invited outsider who created the item
+there). Each ended role is archived in `private.office_item_role_revocations`,
+so a manager can review and re-grant it. Roles of people invited from outside
+the workspace are unaffected, and rejoining restores nothing by itself.
 
 Editors and admins can change content, title and parent or archive the item.
 Item admins and workspace members with `manage_documents` can also manage
@@ -76,6 +91,8 @@ a specific revision is requested.
 The Web Office route tests cover access denial, workspace scoping and conflict
 responses. The rolled-back `office-items.sql` database test covers service-role
 permissions, the folder constraints and revision coalescing.
+`office-item-roles-follow-membership.sql` covers ending and archiving roles when
+membership ends. `items/route.test.ts` covers the create visibility rule.
 
 ## Slides and Sheets apps
 
