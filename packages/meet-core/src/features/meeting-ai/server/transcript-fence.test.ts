@@ -84,9 +84,8 @@ it('refuses with a retryable 503 when the room is unavailable', async () => {
   await expect(require_()).rejects.toMatchObject({ status: 503 });
 });
 
-it('fails a start closed but ends best effort', async () => {
+it('reports an unavailable room on both start and stop', async () => {
   mocks.room.mockRejectedValue(Object.assign(new Error('x'), { status: 503 }));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   await expect(
     recordMeetTranscriptSession({
       meetingId: 'meeting',
@@ -102,8 +101,7 @@ it('fails a start closed but ends best effort', async () => {
       sessionId,
       active: false,
     })
-  ).resolves.toBeUndefined();
-  expect(warn).toHaveBeenCalledOnce();
+  ).rejects.toMatchObject({ status: 503 });
 });
 
 it('refuses a chunk whose session is not the room’s running recording', async () => {

@@ -427,6 +427,8 @@ test('an Allow given in room mode needs per-speaker evidence before an open', as
     generation: 1,
   });
   assert.equal(started.status, 200);
+  // Starting the per-speaker session closes the room-mode Allow, so the open
+  // is refused until alice allows this session again.
   const open = { action: 'transcription.self.openBegin', sessionId };
   const refused = (await (await serviceCall(f.room, alice, open)).json()) as {
     allowed: boolean;
@@ -434,7 +436,7 @@ test('an Allow given in room mode needs per-speaker evidence before an open', as
   };
   assert.deepEqual(
     { allowed: refused.allowed, reason: refused.reason },
-    { allowed: false, reason: 'notice_required' }
+    { allowed: false, reason: 'consent' }
   );
   // Mira was turned on under the room capture notice.
   const stale = (await (

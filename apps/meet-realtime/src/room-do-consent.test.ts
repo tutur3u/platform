@@ -388,6 +388,57 @@ test('room capture preserves an admitted open-socket decline until disconnect', 
   }
 });
 
+test('a Decline closed by Start keeps its open-socket veto after the lease ages', async () => {
+  const now = Date.now();
+  setSystemTime(now);
+  try {
+    const seed = selfRoom(now);
+    const consent = seed.transcriptConsent!;
+    const f = fixture({
+      ...seed,
+      miraRoom: {
+        ...seed.miraRoom!,
+        choices: {
+          ...seed.miraRoom!.choices,
+          [host]: { ...seed.miraRoom!.choices[host]!, noticeMode: 'room' },
+        },
+      },
+      selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
+      transcriptConsent: {
+        ...consent,
+        choices: {
+          ...consent.choices,
+          [alice]: {
+            ...consent.choices[alice]!,
+            choice: 'decline',
+            closedAt: now,
+          },
+        },
+        active: { sessionId, accountId: host, since: now, scoped: true },
+      },
+    });
+    const read = async () =>
+      (
+        await serviceCall(f.room, host, { action: 'transcript.consent.read' })
+      ).json() as Promise<{
+        captureGrant?: { revision: number };
+        fence: { ready: boolean; pending: number };
+      }>;
+    setSystemTime(now + 90_001);
+    f.heartbeat(now + 90_001, f.sockets[0]);
+    const stale = await read();
+    assert.equal(stale.fence.ready, false);
+    assert.equal(stale.fence.pending, 1);
+    assert.equal(stale.captureGrant, undefined);
+    f.sockets[1]!.readyState = WebSocket.CLOSED;
+    const closed = await read();
+    assert.equal(closed.fence.ready, true);
+    assert.ok(closed.captureGrant);
+  } finally {
+    setSystemTime();
+  }
+});
+
 for (const retry of [false, true]) {
   test(`an expired lease compensates a self stream commit (retry: ${retry})`, async () => {
     const now = Date.now();

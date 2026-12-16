@@ -10,6 +10,7 @@ import {
 } from './room-self-capture-cycle';
 import { releasableEnds } from './room-self-capture-order';
 import {
+  closeTranscriptCapture,
   MEET_TRANSCRIPT_NOTICE_VERSION,
   type MeetTranscriptState,
 } from './room-transcript-consent';
@@ -194,6 +195,7 @@ export function selfConsentHeld(
     mira.version === MIRA_ROOM_NOTICE_VERSION &&
     mira.acceptanceRevision === acceptance.revision &&
     transcript?.choice === 'allow' &&
+    transcript.closedAt === undefined &&
     transcript.accountId === accountId &&
     transcript.meetingId === meetingId &&
     transcript.version === MEET_TRANSCRIPT_NOTICE_VERSION
@@ -351,6 +353,7 @@ export function pruneAllowNotices<T extends State & SelfCaptureRoomState>(
       const choice = state.transcriptConsent?.choices[accountId];
       return (
         choice?.choice === 'allow' &&
+        choice.closedAt === undefined &&
         choice.version === MEET_TRANSCRIPT_NOTICE_VERSION
       );
     })
@@ -452,7 +455,11 @@ export function settleSelfCapture<T extends State & SelfCaptureRoomState>(
   return next === capture ? state : { ...state, selfCapture: next };
 }
 
-/** Ends the session and clears its indicator, which never outlives it. */
+/**
+ * Ends the session and clears its indicator, which never outlives it. Every
+ * Allow and its notice evidence close with the session, so the next session
+ * asks each speaker again.
+ */
 function endSessionIn<T extends State & SelfCaptureRoomState>(
   state: T,
   capture: SelfCaptureState,
@@ -460,12 +467,27 @@ function endSessionIn<T extends State & SelfCaptureRoomState>(
 ): T {
   const indicator = state.transcriptConsent;
   const sessionId = capture.session?.sessionId;
+  const ended = endSelfCaptureSession(capture, now);
+  if (!sessionId)
+    return {
+      ...state,
+      ...(indicator?.active && indicator.active.sessionId === sessionId
+        ? { transcriptConsent: { ...indicator, active: undefined } }
+        : {}),
+      selfCapture: ended,
+    };
+  const closed = closeTranscriptCapture(
+    indicator ?? { choices: {} },
+    sessionId,
+    now
+  );
   return {
     ...state,
-    ...(indicator?.active && indicator.active.sessionId === sessionId
-      ? { transcriptConsent: { ...indicator, active: undefined } }
-      : {}),
-    selfCapture: endSelfCaptureSession(capture, now),
+    transcriptConsent:
+      indicator?.active && indicator.active.sessionId !== sessionId
+        ? { ...closed, active: indicator.active }
+        : closed,
+    selfCapture: ended ? { ...ended, allowNotices: {} } : ended,
   };
 }
 

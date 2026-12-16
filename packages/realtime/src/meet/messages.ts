@@ -377,6 +377,7 @@ export type MeetRealtimeRoomTrack = {
 export type MeetRealtimeServerMessage =
   | { type: 'transcript.consent.nudged' }
   | { type: 'transcript.capture.invalidated'; revision: number }
+  | { type: 'transcript.session.changed'; sessionId: string; active: boolean }
   | LiveActivitiesServerMessage
   | LiveRoomActivitiesServerMessage
   | import('./room-mira-voice').RoomMiraVoiceMessage

@@ -1,6 +1,7 @@
 'use client';
 
 import { stampRoomCaptureResponse } from './room-capture-grant';
+import { onRoomTranscriptChanged } from './room-capture-events';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   type MeetTranscriptConsent,
@@ -22,6 +23,7 @@ import {
 } from './self-hold';
 import { roomMiraConsentKey } from '../call/components/room-mira-key';
 import { readSelfRoom } from './self-room';
+import { useEffect } from 'react';
 
 export const transcriptConsentKey = (meetingId: string) => [
   'meet-transcript-consent',
@@ -49,6 +51,27 @@ export const CONSENT_FAST_REFRESH_MS = 5000;
 /** After the caller chose and no transcript runs. */
 export const CONSENT_SLOW_REFRESH_MS = 20_000;
 
+function stoppedConsent(
+  current: MeetTranscriptConsent | undefined,
+  sessionId: string
+) {
+  if (
+    !current?.available ||
+    readSelfRoom(current).session?.sessionId !== sessionId
+  )
+    return current;
+  return {
+    ...current,
+    active: false,
+    activeSince: null,
+    stoppedSessionId: sessionId,
+    choice: null,
+    fence: { ...current.fence, ready: false },
+    session: null,
+    captureGrant: undefined,
+  };
+}
+
 const isConsentView = (value: unknown): value is MeetTranscriptConsent =>
   typeof value === 'object' &&
   value !== null &&
@@ -65,12 +88,30 @@ export function useTranscriptConsent(
   self?: SelfChoiceContext
 ) {
   const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const queryKey = transcriptConsentKey(meetingId);
+    return onRoomTranscriptChanged(meetingId, (sessionId, active) => {
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      if (active) void queryClient.invalidateQueries({ queryKey, exact: true });
+      else
+        queryClient.setQueryData<MeetTranscriptConsent>(queryKey, (current) =>
+          stoppedConsent(current, sessionId)
+        );
+    });
+  }, [enabled, meetingId, queryClient]);
   const query = useQuery({
     queryKey: transcriptConsentKey(meetingId),
     queryFn: async () => {
       const requestedAt = performance.now();
+      const next = await readMeetTranscriptConsent(meetingId);
+      const current = queryClient.getQueryData<MeetTranscriptConsent>(
+        transcriptConsentKey(meetingId)
+      );
       return stampRoomCaptureResponse(
-        await readMeetTranscriptConsent(meetingId),
+        current?.available && current.stoppedSessionId
+          ? (stoppedConsent(next, current.stoppedSessionId) ?? next)
+          : next,
         requestedAt
       );
     },
@@ -91,12 +132,13 @@ export function useTranscriptConsent(
     },
     retry: false,
   });
-  const consent = query.data;
+  const consent = query.isError ? undefined : query.data;
   // In a per-speaker meeting the choice goes through the Meet server, which
   // also settles the participant's own legal record.
   const submit = async (
     current: MeetTranscriptConsent | undefined,
-    choice: 'allow' | 'decline'
+    choice: 'allow' | 'decline',
+    starting = false
   ): Promise<{ next: MeetTranscriptConsent; perSpeaker: boolean }> => {
     if (self && readSelfRoom(current).mode === 'self') {
       if (!current?.available) throw new Error('The transcript is unavailable');
@@ -109,6 +151,9 @@ export function useTranscriptConsent(
         noticeVersion: current.version,
         locale: self.locale ?? 'en',
         textHash: await hashMiraConsentText(self.noticeText ?? ''),
+        ...(choice === 'allow'
+          ? { sessionId: readSelfRoom(current).session?.sessionId }
+          : {}),
       });
       return {
         next: isConsentView(next)
@@ -121,7 +166,8 @@ export function useTranscriptConsent(
       next: await setMeetTranscriptChoice(
         meetingId,
         choice,
-        current?.available ? current.version : ''
+        current?.available ? current.version : '',
+        starting ? null : readSelfRoom(current).session?.sessionId
       ),
       perSpeaker: false,
     };
@@ -141,7 +187,23 @@ export function useTranscriptConsent(
         ? { since: holdSelfCapture(meetingId) }
         : { since: selfHoldEpoch(meetingId) },
     onSuccess: ({ next, perSpeaker }, choice, context) => {
-      queryClient.setQueryData(transcriptConsentKey(meetingId), next);
+      queryClient.setQueryData<MeetTranscriptConsent>(
+        transcriptConsentKey(meetingId),
+        (current) => {
+          if (!current?.available) return next;
+          if (
+            next.available &&
+            (next.captureRevision ?? 0) < (current.captureRevision ?? 0)
+          )
+            return current;
+          if (
+            current.stoppedSessionId &&
+            readSelfRoom(next).session?.sessionId === current.stoppedSessionId
+          )
+            return current;
+          return next;
+        }
+      );
       // Any recorded per-speaker choice answers the notice; only an Allow
       // lifts a hold.
       if (perSpeaker) confirmSelfNotice(meetingId);
@@ -171,10 +233,10 @@ export function useTranscriptConsent(
   const ensureAllowed = async () => {
     const current = await readMeetTranscriptConsent(meetingId);
     queryClient.setQueryData(transcriptConsentKey(meetingId), current);
-    if (!current?.available || current.choice === 'allow') return;
+    if (!current?.available || current.active) return;
     if (readSelfRoom(current).mode === 'self') return;
     const since = selfHoldEpoch(meetingId);
-    const { next } = await submit(current, 'allow');
+    const { next } = await submit(current, 'allow', true);
     queryClient.setQueryData(transcriptConsentKey(meetingId), next);
     releaseSelfCapture(meetingId, since);
   };

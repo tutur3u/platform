@@ -39,6 +39,9 @@ const schema = z.object({
   startSeconds: z.coerce.number().min(0).max(16_200),
 });
 
+const transcriptNotActive = () =>
+  new MeetAiError(409, 'Transcription has ended', 'MEET_TRANSCRIPT_NOT_ACTIVE');
+
 /**
  * One upload route for both capture protocols. A per-speaker request names
  * its capture stream; it runs the per-speaker uploader check and is accepted
@@ -132,6 +135,11 @@ async function transcribeLegacyChunk(
       'This session does not accept room audio',
       'MEET_SELF_PROTOCOL_MISMATCH'
     );
+  if (
+    session.ended_at ||
+    Date.now() - Date.parse(session.created_at) > 3 * 60 * 60 * 1000
+  )
+    throw transcriptNotActive();
   const existing = await db
     .from('meet_ai_chunks')
     .select('*')
@@ -144,11 +152,6 @@ async function transcribeLegacyChunk(
     const { usage: _usage, ...metadata } = chunk;
     return { ...metadata, ...readTranscriptChunk(chunk, roster) };
   };
-  if (
-    session.ended_at ||
-    Date.now() - Date.parse(session.created_at) > 3 * 60 * 60 * 1000
-  )
-    throw new MeetAiError(409, 'Transcription has ended');
   // Everyone present and every attributed source must currently allow the
   // transcript before any limiter, credit, row or provider work.
   const requireCurrentConsent = () =>
@@ -240,21 +243,21 @@ async function transcribeLegacyChunk(
     return project(duplicate.data);
   }
   try {
-    const current = await db
-      .from('meet_ai_sessions')
-      .select('ended_at')
-      .eq('id', sessionId)
-      .maybeSingle();
-    if (current.error) throw new MeetAiError(500, 'Session lookup failed');
-    if (
-      !current.data ||
-      current.data.ended_at ||
-      performance.now() - reservationStarted > 30_000
-    )
+    const requireOpenSession = async () => {
+      const current = await db
+        .from('meet_ai_sessions')
+        .select('ended_at')
+        .eq('id', sessionId)
+        .maybeSingle();
+      if (current.error) throw new MeetAiError(500, 'Session lookup failed');
+      if (!current.data || current.data.ended_at) throw transcriptNotActive();
+    };
+    if (performance.now() - reservationStarted > 30_000)
       throw new MeetAiError(
         409,
         'Transcription has ended or reservation expired'
       );
+    await requireOpenSession();
     const result = await generateBilledMeetArtifact(
       batched
         ? { audioSegments: parts.map((part) => part.bytes), hints }
@@ -264,6 +267,7 @@ async function transcribeLegacyChunk(
       {
         beforeProvider: async () => {
           await requireCurrentConsent();
+          await requireOpenSession();
         },
       }
     );

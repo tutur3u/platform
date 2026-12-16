@@ -195,16 +195,40 @@ describe('self_v1 session finish', () => {
       meetingStartedAt: new Date().toISOString(),
     });
 
-  it('soft-stops and waits out the drain window', async () => {
-    mocks.rpc.stopSession.mockResolvedValue({
+  it('commits a hard Stop before checking whether notes are available', async () => {
+    const closed = {
       ...session,
-      capture_state: 'draining',
-      drain_deadline_at: new Date(Date.now() + 20_000).toISOString(),
+      capture_state: 'closed',
+      ended_at: new Date().toISOString(),
+    };
+    mocks.rpc.stopSession.mockResolvedValue({
+      ...closed,
     });
-    await expect(finish(session)).rejects.toMatchObject({ status: 409 });
+    const availability = vi
+      .fn()
+      .mockRejectedValue(new MeetAiError(503, 'Notes unavailable'));
+    await expect(
+      finishSelfSession({
+        ...input,
+        session: session as never,
+        meetingStartedAt: 't',
+        checkAvailability: availability,
+      })
+    ).rejects.toMatchObject({ status: 503 });
     expect(mocks.rpc.stopSession).toHaveBeenCalledWith(
       {},
-      { sessionId: 's', hostId: 'host', hard: false }
+      { sessionId: 's', hostId: 'host', hard: true }
+    );
+    expect(mocks.record).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        sessionId: 's',
+        active: false,
+        hard: true,
+      })
+    );
+    expect(mocks.rpc.stopSession.mock.invocationCallOrder[0]).toBeLessThan(
+      availability.mock.invocationCallOrder[0]!
     );
     expect(mocks.notes).not.toHaveBeenCalled();
   });

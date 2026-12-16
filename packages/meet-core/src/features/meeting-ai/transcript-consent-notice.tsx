@@ -2,6 +2,7 @@
 
 import { Check, Loader2, Pause } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -89,7 +90,12 @@ export function TranscriptConsentNotice({
     setAskedBefore(needsChoice);
     if (needsChoice) setOpen(null);
   }
-  if (!view) return null;
+  if (!view)
+    return consent?.available && consent.stoppedSessionId ? (
+      <Badge variant="outline" data-state="off" role="status">
+        {t('pill_off')}
+      </Badge>
+    ) : null;
   const live = solo ? !!room.session : view.fence.ready;
   const pick = (next: 'allow' | 'decline') =>
     choose.mutate(next, {

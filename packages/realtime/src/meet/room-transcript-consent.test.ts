@@ -81,6 +81,7 @@ const choose = (
     action: 'transcript.consent.choice',
     choice,
     version,
+    sessionId: state.transcriptConsent?.active?.sessionId,
   });
 
 describe('meeting transcript all-participant fence', () => {
@@ -183,7 +184,17 @@ describe('meeting transcript all-participant fence', () => {
       expect(body).toMatchObject({ active: true, fence: { ready: false } });
       expect(body).not.toHaveProperty('captureGrant');
     }
-    expect(runStart(choose(state, guest, 'allow').state)?.body).toMatchObject({
+    const open = runStart(state)!.state;
+    const allowed = choose(open, guest, 'allow').state;
+    expect(
+      applyMeetTranscriptConsent(
+        allowed,
+        hostToken,
+        { action: 'transcript.consent.read' },
+        1000,
+        connected
+      )?.body
+    ).toMatchObject({
       captureGrant: { participantIds: [host, guest] },
     });
   });

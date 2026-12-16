@@ -91,10 +91,12 @@ export function miraOn(state: RoomServiceState, id: string, now = 1_000_000) {
 /** Evidence of the notice shown: locale and the SHA-256 hex of its text. */
 export const notice = { locale: 'vi-VN', textHash: 'a'.repeat(64) };
 
+/** A choice naming the fixture session, as a running session requires. */
 export const transcriptChoice = (choice: 'allow' | 'decline') => ({
   action: 'transcript.consent.choice',
   choice,
   version: MEET_TRANSCRIPT_NOTICE_VERSION,
+  sessionId,
   ...(choice === 'allow' ? { notice } : {}),
 });
 
@@ -129,7 +131,14 @@ export function selfRoom(now = 1_000_000) {
       now
     )
   );
-  return state;
+  // Starting closes every Allow but the starter's; each speaker confirms the
+  // running session. The rate buckets stay as full as before at `now`.
+  const buckets = state.selfCapture?.buckets;
+  for (const id of [alice, bob])
+    state = ok(svc(state, id, transcriptChoice('allow'), now));
+  return buckets
+    ? { ...state, selfCapture: { ...state.selfCapture!, buckets } }
+    : state;
 }
 
 type Body = Record<string, unknown> & {

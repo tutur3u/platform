@@ -1,6 +1,20 @@
 import type { MeetAudioCapture, MeetAudioSource } from './audio';
 import type { MeetAudioBatcher } from './audio-batches';
 
+/** The protocol confirmed by the session start response. */
+export function sessionProtocol(result: unknown): 'self_v1' | 'legacy' | null {
+  const protocol =
+    typeof result === 'object' && result !== null && 'protocol' in result
+      ? result.protocol
+      : null;
+  return protocol === 'self_v1' || protocol === 'legacy' ? protocol : null;
+}
+
+/** When a 16 kHz mono PCM16 WAV clip that just arrived began. */
+export function capturedSince(audio: Blob, now = performance.now()) {
+  return now - Math.max(0, audio.size - 44) / 32;
+}
+
 const slot = <T>(current: T) => ({ current });
 
 /** Mutable transport belongs to one opaque actor/workspace/meeting lifetime. */
@@ -35,4 +49,46 @@ export function createMeetCaptureRuntime(scope: {
     finishRef: slot<(() => Promise<unknown>) | null>(null),
     autoFinishRequested: slot(false),
   };
+}
+
+type CaptureRuntime = ReturnType<typeof createMeetCaptureRuntime>;
+
+export function stopMeetCapture(runtime: CaptureRuntime) {
+  if (runtime.durationTimer.current)
+    clearTimeout(runtime.durationTimer.current);
+  runtime.durationTimer.current = null;
+  runtime.errorRef.current ||=
+    !!runtime.capture.current || runtime.pending.current > 0;
+  runtime.recovery.current.abort();
+  runtime.capture.current?.dispose();
+  runtime.capture.current = null;
+  runtime.batches.current?.dispose();
+  runtime.batches.current = null;
+  runtime.pending.current = 0;
+  runtime.pendingBytes.current = 0;
+}
+
+/** A bounded drain for leave. An explicit Stop discards the tail. */
+export function drainMeetCapture(
+  runtime: CaptureRuntime,
+  capturingHere: () => boolean,
+  onStopped: () => void
+) {
+  runtime.draining.current ??= (async () => {
+    if (runtime.durationTimer.current)
+      clearTimeout(runtime.durationTimer.current);
+    runtime.durationTimer.current = null;
+    runtime.batches.current?.flush();
+    const capture = runtime.capture.current;
+    const flushed = !capture || (await capture.stop());
+    if (!capturingHere() || runtime.recovery.current.signal.aborted)
+      return false;
+    runtime.capture.current = null;
+    runtime.batches.current?.stop();
+    runtime.batches.current = null;
+    onStopped();
+    await runtime.queue.current;
+    return flushed;
+  })();
+  return runtime.draining.current;
 }

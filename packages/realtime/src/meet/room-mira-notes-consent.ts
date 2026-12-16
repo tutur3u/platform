@@ -2,7 +2,7 @@ import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import type { RoomServiceState } from './room-service';
-import { isCurrentTranscriptAllow } from './room-transcript-consent';
+import { isTranscriptNotesAllowed } from './room-transcript-consent';
 
 /**
  * Who may be a source of transcript-derived notes once the room has ended:
@@ -22,7 +22,7 @@ export type MiraNotesConsentSnapshot = {
 
 /**
  * The snapshot an ending room keeps. It is taken from the live state with the
- * same checks every dispatch uses (`isCurrentTranscriptAllow`, which requires
+ * same checks notes dispatch uses (`isTranscriptNotesAllowed`, which requires
  * the room Mira on), so a participant who turned Mira off, has an opt-out
  * pending or holds a choice under an older notice is left out. Ending a room
  * that has already ended keeps the snapshot it took then.
@@ -40,7 +40,7 @@ export function endedMiraNotesConsent(
     room.miraRoom?.choices ?? {}
   )) {
     const allow = room.transcriptConsent?.choices[accountId];
-    if (!allow || !isCurrentTranscriptAllow(room, choice.meetingId, accountId))
+    if (!allow || !isTranscriptNotesAllowed(room, choice.meetingId, accountId))
       continue;
     sources[accountId] = {
       meetingId: choice.meetingId,

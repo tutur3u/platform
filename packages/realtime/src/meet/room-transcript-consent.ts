@@ -2,6 +2,7 @@ import { admittedMeetAccounts } from './room-presence-accounts';
 import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import type { MeetRealtimeTokenPayload } from './primitives';
+import type { MeetRealtimeServerMessage } from './messages';
 import { isMeetRoomAdmin } from './room-admins';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import { isCurrentMiraRoomOn, isMiraNoticeStale } from './room-mira-choices';
@@ -32,13 +33,23 @@ export type MeetTranscriptChoice = {
   accountId: string;
   recordedAt: number;
   revision: number;
+  /** Closed for capture. The choice still governs use of saved speech in notes. */
+  closedAt?: number;
 };
 export type MeetTranscriptState = {
   choices: Record<string, MeetTranscriptChoice>;
   nudgedAt?: Record<string, number>;
   captureRevision?: number;
+  lastStoppedSessionId?: string;
+  /** Recently stopped sessions, newest last; none can be recorded again. */
+  stoppedSessionIds?: string[];
   /** The host's running transcript session, shown to everyone as an indicator. */
-  active?: { accountId: string; sessionId: string; since: number };
+  active?: {
+    accountId: string;
+    sessionId: string;
+    since: number;
+    scoped?: true;
+  };
 };
 export type MeetTranscriptFence = {
   ready: boolean;
@@ -55,6 +66,7 @@ export type MeetTranscriptConsentView = {
   fence: MeetTranscriptFence;
   active: boolean;
   activeSince: number | null;
+  stoppedSessionId?: string;
   /**
    * Room capture revision. It increases when a choice changes the fence,
    * including a fresh Decline, and when the sampled grant changes.
@@ -100,6 +112,7 @@ const command = z.discriminatedUnion('action', [
     action: z.literal('transcript.consent.choice'),
     choice: z.enum(['allow', 'decline']),
     version: z.literal(MEET_TRANSCRIPT_NOTICE_VERSION),
+    sessionId: z.uuid().nullable().optional(),
   }),
   // Recorded by the Meet Worker when the host's transcript session starts or
   // ends, so every participant sees the indicator.
@@ -111,6 +124,17 @@ const command = z.discriminatedUnion('action', [
 ]);
 
 export function isCurrentTranscriptAllow(
+  state: RoomServiceState,
+  meetingId: string | undefined,
+  accountId: string
+) {
+  return (
+    state.transcriptConsent?.choices[accountId]?.closedAt === undefined &&
+    isTranscriptNotesAllowed(state, meetingId, accountId)
+  );
+}
+
+export function isTranscriptNotesAllowed(
   state: RoomServiceState,
   meetingId: string | undefined,
   accountId: string
@@ -135,6 +159,53 @@ export function isCurrentTranscriptAllow(
 }
 
 const ROOM_CAPTURE_GRANT_MS = 8_000;
+
+export function closeTranscriptCapture(
+  current: MeetTranscriptState,
+  sessionId: string,
+  now: number
+): MeetTranscriptState {
+  return {
+    ...current,
+    active: undefined,
+    choices: closeTranscriptChoices(current.choices, now),
+    captureRevision: Math.max(now, (current.captureRevision ?? 0) + 1),
+    lastStoppedSessionId: sessionId,
+    stoppedSessionIds: [
+      ...(current.stoppedSessionIds ?? []).filter((id) => id !== sessionId),
+      sessionId,
+    ].slice(-STOPPED_SESSIONS_KEPT),
+  };
+}
+
+/** How many stopped session ids the room remembers. */
+const STOPPED_SESSIONS_KEPT = 32;
+
+const wasStopped = (current: MeetTranscriptState, sessionId: string) =>
+  current.lastStoppedSessionId === sessionId ||
+  !!current.stoppedSessionIds?.includes(sessionId);
+
+/**
+ * Closes every open Allow so the next session asks again. A Decline is never
+ * closed here: it stays in force across Stop and Start until the person
+ * changes it themselves.
+ */
+export function closeTranscriptChoices(
+  choices: MeetTranscriptState['choices'],
+  now: number,
+  except?: string
+) {
+  return Object.fromEntries(
+    Object.entries(choices).map(([id, choice]) => [
+      id,
+      id === except ||
+      choice.closedAt !== undefined ||
+      choice.choice === 'decline'
+        ? choice
+        : { ...choice, closedAt: now },
+    ])
+  );
+}
 
 function retainedAudio(
   state: RoomServiceState,
@@ -174,6 +245,7 @@ export function meetTranscriptFence(
     const choice = state.transcriptConsent?.choices[accountId];
     return (
       choice?.choice === 'decline' &&
+      choice.closedAt === undefined &&
       choice.version === MEET_TRANSCRIPT_NOTICE_VERSION &&
       choice.meetingId === meetingId
     );
@@ -275,12 +347,14 @@ function view(
     version: MEET_TRANSCRIPT_NOTICE_VERSION,
     choice:
       own?.version === MEET_TRANSCRIPT_NOTICE_VERSION &&
+      own.closedAt === undefined &&
       own.meetingId === meetingId
         ? own.choice
         : null,
     fence,
     active: !!active,
     activeSince: active?.since ?? null,
+    stoppedSessionId: state.transcriptConsent?.lastStoppedSessionId,
   };
 }
 
@@ -313,7 +387,12 @@ export function applyMeetTranscriptConsent(
   now = Date.now(),
   connectedUsers?: ReadonlySet<string>,
   transcriptExpiresAt?: number
-): { state: RoomServiceState; body: unknown; status?: number } | null {
+): {
+  state: RoomServiceState;
+  body: unknown;
+  status?: number;
+  messages?: MeetRealtimeServerMessage[];
+} | null {
   const parsed = command.safeParse(input);
   if (!parsed.success) return null;
   if (!token.scopes.includes('meet:server'))
@@ -333,6 +412,7 @@ export function applyMeetTranscriptConsent(
     ),
   });
   const current = state.transcriptConsent ?? { choices: {} };
+  const nextRevision = () => Math.max(now, (current.captureRevision ?? 0) + 1);
   if (parsed.data.action === 'transcript.session') {
     const { sessionId, active } = parsed.data;
     // Ending is always recorded, even after the host left, so the indicator
@@ -343,10 +423,13 @@ export function applyMeetTranscriptConsent(
         current.active.accountId !== accountId
       )
         return reply(state);
-      return reply({
-        ...state,
-        transcriptConsent: { ...current, active: undefined },
-      });
+      return {
+        ...reply({
+          ...state,
+          transcriptConsent: closeTranscriptCapture(current, sessionId, now),
+        }),
+        messages: [{ type: 'transcript.session.changed', sessionId, active }],
+      };
     }
     if (token.role !== 'host')
       return { state, body: { error: 'Forbidden' }, status: 403 };
@@ -358,6 +441,13 @@ export function applyMeetTranscriptConsent(
         state,
         body: { error: 'Join an active meeting first' },
         status: 403,
+      };
+    if (current.active?.sessionId === sessionId) return reply(state);
+    if (current.active || wasStopped(current, sessionId))
+      return {
+        state,
+        body: { error: 'Transcript session changed' },
+        status: 409,
       };
     // The session needs only its starter's Allow: the others are asked once
     // it shows, so requiring theirs here would leave no way to give it. A
@@ -375,13 +465,18 @@ export function applyMeetTranscriptConsent(
         },
         status: 409,
       };
-    return reply({
-      ...state,
-      transcriptConsent: {
-        ...current,
-        active: { accountId, sessionId, since: now },
-      },
-    });
+    return {
+      ...reply({
+        ...state,
+        transcriptConsent: {
+          ...current,
+          choices: closeTranscriptChoices(current.choices, now, accountId),
+          captureRevision: nextRevision(),
+          active: { accountId, sessionId, since: now, scoped: true },
+        },
+      }),
+      messages: [{ type: 'transcript.session.changed', sessionId, active }],
+    };
   }
   // Once the room has ended, notes sources are answered to the meeting host
   // from the snapshot the room took when it ended, and from nothing else.
@@ -420,7 +515,7 @@ export function applyMeetTranscriptConsent(
             !!currentMiraRoomAcceptance(state) &&
             sources.length > 0 &&
             sources.every((source) =>
-              isCurrentTranscriptAllow(state, meetingId, source)
+              isTranscriptNotesAllowed(state, meetingId, source)
             ),
         },
       };
@@ -463,9 +558,27 @@ export function applyMeetTranscriptConsent(
     };
   }
   const choice = parsed.data.choice;
+  if (
+    choice === 'allow' &&
+    (current.active?.scoped || current.lastStoppedSessionId) &&
+    (current.active
+      ? parsed.data.sessionId !== current.active.sessionId
+      : state.selfCapture?.mode === 'self' ||
+        token.role !== 'host' ||
+        parsed.data.sessionId !== null)
+  )
+    return {
+      state,
+      body: {
+        error: 'Transcript session changed',
+        code: 'MEET_TRANSCRIPT_NOT_ACTIVE',
+      },
+      status: 409,
+    };
   const own = current.choices[accountId];
   if (
     own?.choice === choice &&
+    own.closedAt === undefined &&
     own.version === MEET_TRANSCRIPT_NOTICE_VERSION &&
     own.meetingId === meetingId
   )
@@ -476,7 +589,7 @@ export function applyMeetTranscriptConsent(
       ...current,
       // A new choice, including a fresh Decline, fences completions that
       // already read the previous revision.
-      captureRevision: Math.max(now, (current.captureRevision ?? 0) + 1),
+      captureRevision: nextRevision(),
       choices: {
         ...current.choices,
         [accountId]: {

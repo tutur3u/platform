@@ -9,6 +9,7 @@ const f = vi.hoisted(() => ({
   begin: vi.fn(),
   settle: vi.fn(),
   rpc: vi.fn(),
+  session: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(
@@ -27,6 +28,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     from: () => ({
       select: () => ({
         eq: () => ({
+          eq: () => ({ maybeSingle: f.session }),
           is: () => ({
             abortSignal: () => ({ maybeSingle: hanging().abortSignal }),
           }),
@@ -141,6 +143,28 @@ it('reads only the caller view, guests included', async () => {
   });
   expect(f.room).toHaveBeenCalledWith(guestAccess, {
     action: 'transcript.consent.read',
+  });
+});
+
+it('reports Off to participants when a failed finish left a stale room marker', async () => {
+  const session = { sessionId: 'stopped', protocol: 'legacy', generation: 0 };
+  f.room.mockResolvedValue({
+    ...read,
+    active: true,
+    choice: 'allow',
+    session,
+    fence: { ready: true, pending: 0, declined: 0, admitted: 1 },
+  });
+  f.session.mockResolvedValue({
+    data: { ended_at: new Date().toISOString() },
+    error: null,
+  });
+  const response = await GET(new Request('https://meet.test/x'), params);
+  expect(await response.json()).toMatchObject({
+    active: false,
+    choice: null,
+    session: null,
+    stoppedSessionId: 'stopped',
   });
 });
 

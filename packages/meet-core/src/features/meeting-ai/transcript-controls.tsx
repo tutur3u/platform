@@ -55,17 +55,18 @@ export function TranscriptControls({
     [participants]
   );
   // While a session runs the notice carries the (locked) mode for managers.
-  if (!active)
-    return (
-      <CaptureModeMenu wsId={wsId} meetingId={meetingId} room={selfRoom} />
-    );
   return (
-    <TranscriptConsentNotice
-      meetingId={meetingId}
-      wsId={wsId}
-      capture={state}
-      names={names}
-      guest={guest}
-    />
+    <>
+      {!active && (
+        <CaptureModeMenu wsId={wsId} meetingId={meetingId} room={selfRoom} />
+      )}
+      <TranscriptConsentNotice
+        meetingId={meetingId}
+        wsId={wsId}
+        capture={state}
+        names={names}
+        guest={guest}
+      />
+    </>
   );
 }

@@ -133,6 +133,7 @@ export const selfChoiceSchema = z.discriminatedUnion('choice', [
       noticeVersion: z.literal(MEET_TRANSCRIPT_NOTICE_VERSION),
       locale: evidence.locale,
       textHash: evidence.textHash,
+      sessionId: z.uuid().optional(),
     })
     .strict(),
   z
@@ -178,7 +179,8 @@ export async function chooseSelfTranscript(
           textHash: parsed.data.textHash,
           noticeVersion: parsed.data.noticeVersion,
         }
-      : undefined
+      : undefined,
+    parsed.data.choice === 'allow' ? parsed.data.sessionId : undefined
   );
 }
 
@@ -214,7 +216,8 @@ export async function selfModeConsentChoice(
 async function recordSelfChoice(
   room: MeetSelfRoom,
   choice: 'allow' | 'decline',
-  notice?: { locale: string; textHash: string; noticeVersion: string }
+  notice?: { locale: string; textHash: string; noticeVersion: string },
+  sessionId?: string
 ) {
   let view: MeetTranscriptConsentView & { pending?: unknown };
   try {
@@ -224,6 +227,7 @@ async function recordSelfChoice(
       choice,
       version: MEET_TRANSCRIPT_NOTICE_VERSION,
       ...(notice ? { notice } : {}),
+      ...(sessionId ? { sessionId } : {}),
     });
   } catch (error) {
     throw selfRoomError(error);

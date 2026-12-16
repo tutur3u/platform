@@ -52,7 +52,7 @@ const self = '00000000-0000-4000-8000-0000000000a2';
 const params = { params: Promise.resolve({ wsId: 'w', meetingId: 'm' }) };
 function chain(result: unknown) {
   const value: Record<string, unknown> = {};
-  for (const key of ['select', 'eq', 'order', 'update', 'insert'])
+  for (const key of ['select', 'eq', 'is', 'order', 'update', 'insert'])
     value[key] = vi.fn(() => value);
   value.in = vi.fn(() => value);
   value.range = vi.fn().mockResolvedValue(result);

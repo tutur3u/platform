@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useRoomMiraConsent } from '../call/components/use-room-mira';
 import { createSelfCaptureApi } from './self-api';
+import { onRoomTranscriptChanged } from './room-capture-events';
 import {
   SELF_IDLE_INPUTS,
   SelfCaptureController,
@@ -97,6 +98,15 @@ export function useSelfSpeakerCapture({
   const latest = useRef<SelfCaptureInputs>(SELF_IDLE_INPUTS);
   const sessionId = room.session?.sessionId;
   const protocol = room.session?.protocol;
+  useEffect(
+    () =>
+      onRoomTranscriptChanged(meetingId, (stopped, active) => {
+        if (active || latest.current.session?.sessionId !== stopped) return;
+        latest.current = { ...latest.current, session: null };
+        controller.update(latest.current);
+      }),
+    [controller, meetingId]
+  );
   // Syncs the capture controller (an external audio resource) with the
   // server's room state; it fetches nothing itself.
   useEffect(() => {

@@ -330,3 +330,64 @@ it('keeps recovery cleared when consent is withdrawn during an in-flight upload'
   expect(hook.result.current.pendingChunks).toBe(0);
   hook.unmount();
 });
+
+it('requests Stop without flushing and sends zero chunks for speech after the click', async () => {
+  vi.useFakeTimers();
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        captureGrant: grant(),
+        consentReady: true,
+      }),
+    { wrapper }
+  );
+  await act(() => hook.result.current.start());
+  mocks.update.mockRejectedValueOnce(
+    Object.assign(new Error('Unavailable'), { status: 503 })
+  );
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['buffered']), 0);
+    const stopping = hook.result.current.finish().catch((error) => error);
+    mocks.onChunk?.(new Blob(['speech after click']), 1);
+    expect((await stopping).status).toBe(503);
+    await vi.advanceTimersByTimeAsync(10_100);
+  });
+  expect(mocks.stop).not.toHaveBeenCalled();
+  expect(mocks.update).toHaveBeenLastCalledWith(
+    'workspace',
+    'meeting',
+    expect.objectContaining({ action: 'finish' })
+  );
+  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(hook.result.current.capturing).toBe(false);
+  hook.unmount();
+});
+
+it.each([409, 503])(
+  'halts capture and retries on a %s not-active response',
+  async (status) => {
+    vi.useFakeTimers();
+    const captureGrant = grant();
+    const hook = renderHook(
+      () =>
+        useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+          captureGrant,
+          consentReady: true,
+        }),
+      { wrapper }
+    );
+    await act(() => hook.result.current.start());
+    mocks.upload.mockRejectedValueOnce(
+      Object.assign(new Error('Transcript session is not active'), { status })
+    );
+    await act(async () => {
+      mocks.onChunk?.(new Blob(['first']), 0);
+      await vi.advanceTimersByTimeAsync(10_100);
+      mocks.onChunk?.(new Blob(['late']), 10);
+      await vi.advanceTimersByTimeAsync(10_100);
+    });
+    expect(mocks.upload).toHaveBeenCalledOnce();
+    expect(hook.result.current.capturing).toBe(false);
+    hook.unmount();
+  }
+);

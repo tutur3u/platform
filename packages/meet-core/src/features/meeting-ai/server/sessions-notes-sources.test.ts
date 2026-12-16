@@ -63,7 +63,7 @@ function dbWith(results: unknown[]) {
   const from = vi.fn(() => {
     const result = { data: results.shift() ?? null, error: null };
     const chain: Record<string, unknown> = {};
-    for (const key of ['select', 'eq', 'in', 'order', 'range'])
+    for (const key of ['select', 'eq', 'in', 'is', 'order', 'range'])
       chain[key] = () => chain;
     chain.update = (value: unknown) => {
       writes.push(value);

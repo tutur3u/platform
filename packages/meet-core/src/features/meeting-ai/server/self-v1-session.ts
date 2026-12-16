@@ -166,19 +166,18 @@ async function endInRoom(
       sessionId: input.session.id,
       active: false,
       generation: input.session.generation,
+      hard: true,
     });
     await drainSelfOutbox(db, room, input.session.id, ended.pending);
-  } catch {
-    // The database stop is the durable fence; the room clears on meeting end.
-    console.warn('[meet-ai] self_v1 room stop pending');
+  } catch (error) {
+    // The database is already closed; a later finish repeats the room close.
+    throw selfRoomError(error);
   }
 }
 
 /**
- * Stops a per-speaker session and, once its drain window has passed and no
- * dispatched chunk is still in flight, generates the notes. Stop sets the
- * durable fence first. A kill switch or flag off stops hard and drains
- * nothing.
+ * Stops every stream before checking notes availability. Any already
+ * dispatched chunk settles under the durable cutoff before notes run.
  */
 export async function finishSelfSession(
   input: HostInput & {
@@ -195,27 +194,23 @@ export async function finishSelfSession(
 ) {
   const { db, meetingId, hostId } = input;
   let session = input.session;
+  if (
+    session.capture_state === 'active' ||
+    session.capture_state === 'draining'
+  )
+    session = await selfRpc.stopSession(db, {
+      sessionId: session.id,
+      hostId,
+      hard: true,
+    });
+  await endInRoom(db, { meetingId, hostId, session });
   const refusal = await input.checkAvailability?.().then(
     () => null,
     (error: unknown) => ({ error })
   );
   const enabled = !refusal && (await meetPerSpeakerEnabled(input.wsId));
-  if (session.capture_state === 'active' || (!enabled && !session.ended_at)) {
-    session = await selfRpc.stopSession(db, {
-      sessionId: session.id,
-      hostId,
-      hard: !enabled,
-    });
-    await endInRoom(db, { meetingId, hostId, session });
-  }
   if (refusal) throw refusal.error;
   if (!enabled) throw unavailable();
-  if (
-    session.capture_state === 'draining' &&
-    session.drain_deadline_at &&
-    Date.parse(session.drain_deadline_at) > Date.now()
-  )
-    throw new MeetAiError(409, 'Audio is still processing');
   session = await selfRpc.closeDrained(db, session.id);
   const inFlight = await db
     .from('meet_ai_chunks')

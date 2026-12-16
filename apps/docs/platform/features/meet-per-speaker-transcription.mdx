@@ -331,10 +331,13 @@ at 30 minutes. Only a proven no-dispatch failure is retried.
 The durable fence is the session's `capture_state`, `stop_generation` and cost
 counters in the database, mirrored by the room's terminal state. Stop, room
 end, kill switch, flag off, exhausted cap and deadline set the state first.
-Every admission, the dispatch step and notes re-read it, so no new provider
-call starts after a stop. Stop drains for at most 20 seconds for chunks
-captured before the cutoff; a hard stop (kill switch, flag off, cap) drains
-nothing.
+Every admission and dispatch checks the fence. The host's **Stop** closes the
+session and its streams immediately, before checking whether notes can run.
+Devices discard buffered audio on Stop and show **Off**. A Stop, soft end or
+deadline closes every Allow and its notice, and a new session asks each person
+to allow capture again. A Decline stays in force across sessions until the
+person changes it. The recorded choices for saved speech
+remain subject to the notes checks.
 
 ### Cost and operation bounds
 

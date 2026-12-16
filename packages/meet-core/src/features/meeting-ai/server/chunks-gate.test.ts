@@ -28,6 +28,12 @@ vi.mock('../../../scenario/session', () => ({
   getScenarioSessionMode: async () => null,
 }));
 vi.mock('./room-access', () => ({ canReadSharedMeetingNotes: vi.fn() }));
+vi.mock('../../call/lib/call-access', () => ({
+  getMeetCallAccess: async () => ({ user: { id: 'actor' } }),
+}));
+vi.mock('../../call/server/room-service', () => ({
+  callRoomService: async () => ({}),
+}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.user,
 }));
@@ -181,11 +187,7 @@ describe('chunk upload workspace gate (real access path)', () => {
           code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
         });
       }
-      expect(mocks.stopCapture.mock.calls).toEqual(
-        action === 'finish'
-          ? [[{ ended_at: endedAt }], [{ ended_at: endedAt }]]
-          : []
-      );
+      expect(mocks.stopCapture).not.toHaveBeenCalled();
       expect(mocks.from).not.toHaveBeenCalledWith('meet_ai_chunks');
       expect(mocks.write).not.toHaveBeenCalled();
       expect(mocks.credits).not.toHaveBeenCalled();

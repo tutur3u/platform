@@ -56,12 +56,12 @@ const id = '00000000-0000-4000-8000-000000000001';
 const params = { params: Promise.resolve({ wsId: id, meetingId: id }) };
 
 /** Each `from()` call answers with the next result; writes are recorded. */
-function dbWith(results: unknown[]) {
+function dbWith(results: unknown[], checkAvailability = async () => {}) {
   const writes: unknown[] = [];
   const from = vi.fn(() => {
     const result = results.shift();
     const chain: Record<string, unknown> = {};
-    for (const key of ['select', 'eq', 'in', 'order', 'range', 'insert'])
+    for (const key of ['select', 'eq', 'in', 'is', 'order', 'range', 'insert'])
       chain[key] = () => chain;
     chain.update = (value: unknown) => {
       writes.push(value);
@@ -83,7 +83,7 @@ function dbWith(results: unknown[]) {
     wsId: id,
     user: { id },
     canManage: true,
-    checkAvailability: async () => {},
+    checkAvailability,
   });
   return writes;
 }
@@ -189,6 +189,27 @@ it('clears the indicator when the host stops', async () => {
     )
   ).resolves.toEqual({ sessionId: id });
   expect(mocks.indicator).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: id, active: false })
+  );
+});
+
+it('commits the Stop cutoff even when room notification returns 503, then retries the close', async () => {
+  const open = { id, notes_status: 'pending', ended_at: null };
+  const writes = dbWith([result(open), result(null)]);
+  mocks.indicator.mockRejectedValueOnce(
+    new MeetAiError(503, 'Room unavailable')
+  );
+  const finish = () =>
+    changeMeetAi(request({ action: 'finish', sessionId: id }), params);
+  expect((await meetAiResponse(finish)).status).toBe(503);
+  expect(writes).toEqual([{ ended_at: expect.any(String) }]);
+  const endedAt = (writes[0] as { ended_at: string }).ended_at;
+  dbWith([result({ ...open, ended_at: endedAt })], async () => {
+    throw new MeetAiError(503, 'Notes unavailable');
+  });
+  expect((await meetAiResponse(finish)).status).toBe(503);
+  expect(mocks.indicator).toHaveBeenCalledTimes(2);
+  expect(mocks.indicator).toHaveBeenLastCalledWith(
     expect.objectContaining({ sessionId: id, active: false })
   );
 });

@@ -60,7 +60,7 @@ function bindDb(results: unknown[]) {
   const from = vi.fn(() => {
     const result = results.shift();
     const chain: Record<string, unknown> = {};
-    for (const key of ['select', 'eq', 'in', 'order', 'range', 'insert'])
+    for (const key of ['select', 'eq', 'in', 'is', 'order', 'range', 'insert'])
       chain[key] = () => chain;
     chain.update = (value: unknown) => {
       writes.push(value);

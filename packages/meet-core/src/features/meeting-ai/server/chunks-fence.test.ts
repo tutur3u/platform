@@ -60,11 +60,11 @@ function chain(result: unknown) {
   return value;
 }
 
-function setup() {
+function setup(endedAt: string | null = null) {
   const from = vi.fn();
   from.mockReturnValueOnce(
     chain({
-      data: { id, created_at: new Date().toISOString(), ended_at: null },
+      data: { id, created_at: new Date().toISOString(), ended_at: endedAt },
       error: null,
     })
   );
@@ -108,6 +108,47 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.publish.mockResolvedValue('missing');
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-only');
+});
+
+it('refuses Stop-then-speech at ingress with zero provider calls or chunk writes', async () => {
+  const { from, rpc } = setup(new Date().toISOString());
+  const response = await meetAiResponse(() =>
+    transcribeMeetChunk(batchRequest(), params)
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    code: 'MEET_TRANSCRIPT_NOT_ACTIVE',
+  });
+  expect(from.mock.calls).toEqual([['meet_ai_sessions']]);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
+});
+
+it('drops a reserved chunk if Stop commits immediately before provider dispatch', async () => {
+  const { from, rpc } = setup();
+  const provider = vi.fn();
+  mocks.fence.mockResolvedValue(1);
+  rpc.mockResolvedValue({ data: { id, attempt_id: id }, error: null });
+  let endedAt: string | null = null;
+  from.mockImplementation((table: string) =>
+    chain({
+      data: table === 'meet_ai_sessions' ? { ended_at: endedAt } : null,
+      error: null,
+    })
+  );
+  mocks.generate.mockImplementation(
+    async (_input, _actor, _admission, hooks) => {
+      endedAt = new Date().toISOString();
+      await hooks.beforeProvider();
+      provider();
+      return { transcripts: ['first', 'second'], usage: {} };
+    }
+  );
+  const response = await meetAiResponse(() =>
+    transcribeMeetChunk(batchRequest(), params)
+  );
+  expect(provider).not.toHaveBeenCalled();
+  expect(response.status).toBe(409);
 });
 
 it('refuses a chunk without everyone’s Allow before any limiter, credit, row or provider work', async () => {
@@ -199,6 +240,7 @@ it.each([false, true])(
     if (retry)
       rpc.mockResolvedValueOnce({ data: null, error: { code: '08006' } });
     from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+    from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
     from.mockReturnValueOnce(failure);
     mocks.generate.mockImplementation(
       async (_input, _actor, _admission, hooks) => {
@@ -238,6 +280,7 @@ it('discards provider output when the locked completion revision is stale', asyn
       error: { code: '55000', message: 'revision' },
     });
   from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+  from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
   const failure = chain({ data: null, error: null });
   from.mockReturnValueOnce(failure);
   mocks.generate.mockImplementation(
@@ -275,6 +318,7 @@ it.each([
     if (completionError)
       rpc.mockResolvedValueOnce({ data: null, error: completionError });
     from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+    from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
     const failure = chain({ data: null, error: null });
     from.mockReturnValueOnce(failure);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -296,7 +340,13 @@ it.each([
     expect(failure.update).toHaveBeenCalledExactlyOnceWith({
       status: 'failed',
     });
-    expect(from).toHaveBeenCalledTimes(4);
+    expect(from.mock.calls.map(([table]) => table)).toEqual([
+      'meet_ai_sessions',
+      'meet_ai_chunks',
+      'meet_ai_sessions',
+      'meet_ai_sessions',
+      'meet_ai_chunks',
+    ]);
     expect(
       rpc.mock.calls.filter(
         ([name]) => name === 'complete_meet_ai_legacy_chunk'
@@ -318,6 +368,7 @@ it('gives the fenced completion a deadline counted from before its last room rea
   rpc
     .mockResolvedValueOnce({ data: { id, attempt_id: id }, error: null })
     .mockResolvedValueOnce({ data: { id, status: 'completed' }, error: null });
+  from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
   from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
   mocks.generate.mockImplementation(
     async (_input, _actor, _admission, hooks) => {

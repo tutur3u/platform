@@ -22,6 +22,7 @@ import {
   streamA,
   svc,
   tokenOf,
+  transcriptChoice,
 } from './room-self-capture.fixtures';
 import { applyMeetTranscriptConsent } from './room-transcript-consent';
 
@@ -46,6 +47,73 @@ const stopped = () =>
   ok(svc(open(selfRoom(), alice, streamA), host, session(sessionId, false), T));
 
 describe('the transcript indicator of a self_v1 session', () => {
+  it('hard Stop closes streams, ends consent and rejects a stale Allow on restart', () => {
+    const state = open(selfRoom(), alice, streamA);
+    const stop = svc(
+      state,
+      host,
+      { ...session(sessionId, false), hard: true },
+      T
+    );
+    expect(stop.state.selfCapture?.session?.status).toBe('ended');
+    expect(stop.state.transcriptConsent?.choices[alice]?.closedAt).toBe(T);
+    expect(rawView(stop.state, T)).toMatchObject({
+      active: false,
+      session: null,
+      choice: null,
+    });
+    const restarted = ok(
+      svc(stop.state, host, session(otherSession, true, 3), T + 1)
+    );
+    expect(rawView(restarted, T + 1)).toMatchObject({
+      active: true,
+      choice: null,
+    });
+    expect(
+      svc(restarted, alice, { ...transcriptChoice('allow'), sessionId }, T + 1)
+        .status
+    ).toBe(409);
+    expect(
+      svc(
+        restarted,
+        alice,
+        { ...transcriptChoice('allow'), sessionId: otherSession },
+        T + 1
+      ).status
+    ).toBeUndefined();
+  });
+  it('closes every Allow and its notice when the deadline ends the session', () => {
+    const state = open(selfRoom(), alice, streamA);
+    expect(state.selfCapture?.allowNotices?.[alice]).toBeDefined();
+    const ended = settleSelfCapture(state, late + 1);
+    expect(ended.selfCapture?.session?.status).toBe('ended');
+    expect(ended.transcriptConsent?.choices[alice]?.closedAt).toBe(late + 1);
+    expect(ended.selfCapture?.allowNotices).toEqual({});
+    const restarted = ok(
+      svc(ended, host, session(otherSession, true, 3), late + 2)
+    );
+    expect(rawView(restarted, late + 2)).toMatchObject({
+      active: true,
+      choice: null,
+    });
+  });
+  it('closes a pre-start Allow when the first session starts and scopes later Allows to it', () => {
+    const base = selfRoom();
+    const idle: RoomServiceState = {
+      ...base,
+      selfCapture: { ...base.selfCapture!, session: undefined },
+      transcriptConsent: { ...base.transcriptConsent!, active: undefined },
+    };
+    expect(idle.transcriptConsent?.choices[alice]?.closedAt).toBeUndefined();
+    const started = ok(svc(idle, host, session(otherSession, true, 3), T));
+    expect(started.transcriptConsent?.choices[alice]?.closedAt).toBe(T);
+    expect(started.transcriptConsent?.active?.scoped).toBe(true);
+    expect(started.selfCapture?.allowNotices?.[alice]).toBeUndefined();
+    expect(
+      svc(started, bob, { ...transcriptChoice('allow'), sessionId }, T + 1)
+        .status
+    ).toBe(409);
+  });
   it('stops showing once the capture deadline passes', () => {
     const state = selfRoom();
     expect(state.transcriptConsent?.active?.sessionId).toBe(sessionId);

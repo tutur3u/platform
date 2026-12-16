@@ -52,7 +52,7 @@ const params = { params: Promise.resolve({ wsId: id, meetingId: id }) };
 
 function chain(result: unknown) {
   const value: Record<string, unknown> = {};
-  for (const key of ['select', 'update', 'eq', 'in', 'order', 'range'])
+  for (const key of ['select', 'update', 'eq', 'in', 'is', 'order', 'range'])
     value[key] = vi.fn(() => value);
   value.maybeSingle = vi.fn().mockResolvedValue(result);
   value.single = vi.fn().mockResolvedValue(result);

@@ -166,7 +166,7 @@ it('opens the Mira control from Start when only the host’s own Mira is off, th
     });
   });
   await vi.waitFor(() => expect(value.start).toHaveBeenCalledTimes(1));
-  expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1');
+  expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1', null);
 });
 
 it('asks for the host’s own Mira before retrying notes', async () => {

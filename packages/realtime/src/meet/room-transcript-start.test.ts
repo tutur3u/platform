@@ -29,6 +29,7 @@ const host = '00000000-0000-4000-8000-0000000000a1';
 const bob = '00000000-0000-4000-8000-0000000000b2';
 const carol = '00000000-0000-4000-8000-0000000000c3';
 const sessionId = '00000000-0000-4000-8000-0000000000f6';
+const secondSessionId = '00000000-0000-4000-8000-0000000000f7';
 
 let room: RoomServiceState;
 
@@ -72,6 +73,7 @@ const transcript = (id: string, choice: 'allow' | 'decline') =>
     action: 'transcript.consent.choice',
     choice,
     version: MEET_TRANSCRIPT_NOTICE_VERSION,
+    sessionId: room.transcriptConsent?.active?.sessionId ?? null,
   });
 const start = () =>
   act(host, { action: 'transcript.session', sessionId, active: true });
@@ -127,7 +129,6 @@ describe('starting a transcript before everyone allows it', () => {
 
   it('records a paused session while a departed device’s audio is open', () => {
     transcript(host, 'allow');
-    transcript(bob, 'allow');
     const track = {
       userId: carol,
       sessionId: 'departed',
@@ -136,6 +137,7 @@ describe('starting a transcript before everyone allows it', () => {
     };
     room = { ...room, tracks: { departed: track as never } };
     expect(start().status).toBeUndefined();
+    transcript(bob, 'allow');
     expectPaused({ pending: 0 });
     room = { ...room, tracks: {} };
     expectCapturing([host, bob]);
@@ -150,11 +152,36 @@ describe('starting a transcript before everyone allows it', () => {
     expect(room.transcriptConsent?.active).toBeUndefined();
   });
 
-  it('stays paused for someone who declined before the start', () => {
+  it('keeps a pre-start decline in force across Start and stays paused', () => {
     transcript(host, 'allow');
     transcript(bob, 'decline');
     expect(start().status).toBeUndefined();
+    expect(room.transcriptConsent?.choices[bob]?.closedAt).toBeUndefined();
     expectPaused({ pending: 1, declined: 1 });
+  });
+
+  it('keeps a decline in force across Stop and a restart until the person changes it', () => {
+    transcript(host, 'allow');
+    start();
+    transcript(bob, 'decline');
+    expectPaused({ pending: 1, declined: 1 });
+    act(host, { action: 'transcript.session', sessionId, active: false });
+    expect(room.transcriptConsent?.choices[bob]).toMatchObject({
+      choice: 'decline',
+    });
+    expect(room.transcriptConsent?.choices[bob]?.closedAt).toBeUndefined();
+    transcript(host, 'allow');
+    expect(
+      act(host, {
+        action: 'transcript.session',
+        sessionId: secondSessionId,
+        active: true,
+      }).status
+    ).toBeUndefined();
+    expectPaused({ pending: 1, declined: 1 });
+    expect(act(bob, { action: 'transcript.consent.read' }).body).toMatchObject({
+      choice: 'decline',
+    });
   });
 
   it('pauses again when someone joins mid-session', () => {
@@ -202,5 +229,78 @@ describe('starting a transcript before everyone allows it', () => {
     mira(bob, 'on');
     expect(read().captureGrant).toBeUndefined();
     expect(read().fence.ready).toBe(false);
+  });
+});
+
+it('never records an earlier stopped session again after a later one stops', () => {
+  transcript(host, 'allow');
+  start();
+  act(host, { action: 'transcript.session', sessionId, active: false });
+  transcript(host, 'allow');
+  act(host, {
+    action: 'transcript.session',
+    sessionId: secondSessionId,
+    active: true,
+  });
+  act(host, {
+    action: 'transcript.session',
+    sessionId: secondSessionId,
+    active: false,
+  });
+  transcript(host, 'allow');
+  expect(start().status).toBe(409);
+  expect(room.transcriptConsent?.active).toBeUndefined();
+});
+
+it('closes every capture consent on Stop and asks again on restart', () => {
+  transcript(host, 'allow');
+  start();
+  transcript(bob, 'allow');
+  expectCapturing([host, bob]);
+  const stopped = act(host, {
+    action: 'transcript.session',
+    sessionId,
+    active: false,
+  });
+  expect(stopped.body).toMatchObject({ active: false, choice: null });
+  expect(room.transcriptConsent?.choices[bob]?.closedAt).toBe(1000);
+  expect(read()).toMatchObject({ sessionActive: false, sourcesAllowed: false });
+  expect(act(bob, { action: 'transcript.consent.read' }).body).toMatchObject({
+    active: false,
+    choice: null,
+  });
+  expect(
+    act(host, {
+      action: 'transcript.consent.read',
+      notes: true,
+      accounts: [bob],
+    }).body
+  ).toMatchObject({ sourcesAllowed: true });
+
+  const restart = {
+    action: 'transcript.session',
+    sessionId: secondSessionId,
+    active: true,
+  };
+  expect(act(host, restart).status).toBe(409);
+  transcript(host, 'allow');
+  expect(act(host, restart).status).toBeUndefined();
+  expect(act(bob, { action: 'transcript.consent.read' }).body).toMatchObject({
+    active: true,
+    choice: null,
+    fence: { ready: false, pending: 1 },
+  });
+  expect(
+    act(bob, {
+      action: 'transcript.consent.choice',
+      choice: 'allow',
+      version: MEET_TRANSCRIPT_NOTICE_VERSION,
+      sessionId,
+    }).status
+  ).toBe(409);
+  transcript(bob, 'allow');
+  expect(act(bob, { action: 'transcript.consent.read' }).body).toMatchObject({
+    choice: 'allow',
+    fence: { ready: true },
   });
 });

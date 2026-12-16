@@ -80,7 +80,14 @@ describe('self_v1 session recording', () => {
     expect(back.status).toBe(409);
     expect(back.body).toMatchObject({ code: 'MEET_SELF_SESSION_ENDED' });
     // New numbers continue above every earlier one.
-    state = ok(svc(state, alice, transcriptChoice('allow'), T + 60_000));
+    state = ok(
+      svc(
+        state,
+        alice,
+        { ...transcriptChoice('allow'), sessionId: otherSession },
+        T + 60_000
+      )
+    );
     const reopened = svc(
       state,
       alice,
@@ -214,6 +221,7 @@ describe('per-speaker notice evidence', () => {
     action: 'transcript.consent.choice',
     choice: 'allow',
     version: MEET_TRANSCRIPT_NOTICE_VERSION,
+    sessionId,
     ...extra,
   });
   const declined = () =>
@@ -262,11 +270,16 @@ describe('per-speaker notice evidence', () => {
         T + 21_000
       )
     );
-    // Mira on under the per-speaker notice must be confirmed under the room
-    // notice first; then room capture keeps the plain Allow.
+    // Between sessions a participant's Allow waits for the next Start; the
+    // host's plain Allow, with no notice evidence, is kept in room capture.
     expect(svc(room, alice, allow({}), T + 60_000).status).toBe(409);
     expect(
-      svc(miraOn(room, alice, T + 60_000), alice, allow({}), T + 60_000).status
+      svc(
+        miraOn(room, host, T + 60_000),
+        host,
+        allow({ sessionId: null }),
+        T + 60_000
+      ).status
     ).toBeUndefined();
   });
 

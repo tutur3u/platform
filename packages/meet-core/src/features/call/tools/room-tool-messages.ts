@@ -1,6 +1,9 @@
 import { deliverRoomAssistantAudio } from '@tuturuuu/meet-core/features/live-assistant/room-audio';
 import type { MeetRealtimeServerMessage } from '@tuturuuu/realtime/meet';
-import { invalidateRoomCapture } from '../../meeting-ai/room-capture-events';
+import {
+  changeRoomTranscript,
+  invalidateRoomCapture,
+} from '../../meeting-ai/room-capture-events';
 import { handleRoomPollsMessage } from '../lib/polls-client';
 import {
   clearArenaAnnouncement,
@@ -28,6 +31,8 @@ function handleMeetToolMessage(
 ) {
   if (message.type === 'transcript.capture.invalidated')
     invalidateRoomCapture(meetingId, message.revision);
+  if (message.type === 'transcript.session.changed')
+    changeRoomTranscript(meetingId, message.sessionId, message.active);
   if (message.type === 'room.ended') invalidateRoomCapture(meetingId);
   if (message.type === 'quizArena.changed')
     setArenaAnnouncement(meetingId, message.active, message.teamId);

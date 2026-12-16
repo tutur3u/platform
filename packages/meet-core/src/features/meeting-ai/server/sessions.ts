@@ -206,6 +206,22 @@ export async function changeMeetAi(
       language: parsed.data.notesLanguage,
       requireAiConsent: recheckAiConsent,
     });
+  if (!session.ended_at) {
+    const ended = await db
+      .from('meet_ai_sessions')
+      .update({ ended_at: new Date().toISOString() })
+      .eq('id', sessionId)
+      .is('ended_at', null);
+    if (ended.error) throw new MeetAiError(500, 'Could not stop transcription');
+  }
+  // The row closes first, even if the room or notes are unavailable. Retry
+  // the idempotent room close on every finish until it is acknowledged.
+  await recordMeetTranscriptSession({
+    meetingId,
+    actorId: user.id,
+    sessionId,
+    active: false,
+  });
   if (session.notes_status === 'completed') return { sessionId };
   if (
     session.notes_status === 'processing' &&
@@ -227,18 +243,6 @@ export async function changeMeetAi(
       throw new MeetAiError(409, 'Notes are still processing');
     session.notes_unpriced_attempts++;
   }
-  const ended = await db
-    .from('meet_ai_sessions')
-    .update({ ended_at: session.ended_at ?? new Date().toISOString() })
-    .eq('id', sessionId);
-  if (ended.error) throw new MeetAiError(500, 'Could not stop transcription');
-  if (!session.ended_at)
-    await recordMeetTranscriptSession({
-      meetingId,
-      actorId: user.id,
-      sessionId,
-      active: false,
-    });
   await recheckAiConsent();
   const { data: chunks, error: chunkError } = await db
     .from('meet_ai_chunks')

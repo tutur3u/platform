@@ -21,33 +21,30 @@ import {
   useRef,
   useState,
 } from 'react';
-import { onRoomCaptureInvalidated } from './room-capture-events';
+import {
+  changeRoomTranscript,
+  onRoomCaptureInvalidated,
+  onRoomTranscriptChanged,
+} from './room-capture-events';
 import { type RoomCaptureGrant, roomCaptureAllows } from './room-capture-grant';
 import { MeetAudioCapture, type MeetAudioSource } from './audio';
 import { MeetAudioBatcher } from './audio-batches';
-import { createMeetCaptureRuntime } from './capture-runtime';
+import {
+  capturedSince,
+  createMeetCaptureRuntime,
+  drainMeetCapture,
+  sessionProtocol,
+  stopMeetCapture,
+} from './capture-runtime';
 import { recoverMeetChunk } from './chunk-recovery';
 import { drainBeforeDeadline } from './leave-drain';
 import {
   isTranscriptConsentRefusal,
+  isTranscriptNotActive,
   type MeetingAiCreditReason,
   meetingAiCreditReason,
   meetingAiRequestFailure,
 } from './request-failure';
-
-/** The protocol of a session the server started, when it says. */
-function sessionProtocol(result: unknown): 'self_v1' | 'legacy' | null {
-  const protocol =
-    typeof result === 'object' && result !== null && 'protocol' in result
-      ? result.protocol
-      : null;
-  return protocol === 'self_v1' || protocol === 'legacy' ? protocol : null;
-}
-
-/** When a 16 kHz mono PCM16 WAV clip that just arrived began. */
-function capturedSince(audio: Blob, now = performance.now()) {
-  return now - Math.max(0, audio.size - 44) / 32;
-}
 
 export function useMeetingAi(
   wsId: string,
@@ -202,6 +199,19 @@ export function useMeetingAi(
     useState<MeetingAiCreditReason | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [pendingChunks, setPendingChunks] = useState(0);
+  useLayoutEffect(
+    () =>
+      onRoomTranscriptChanged(meetingId, (sessionId, active) => {
+        if (active || runtime.session.current !== sessionId) return;
+        stopMeetCapture(runtime);
+        grant.current = undefined;
+        consentReadySince.current = null;
+        setPendingChunks(0);
+        setRecovering(false);
+        setCapturing(false);
+      }),
+    [meetingId, runtime]
+  );
   useLayoutEffect(() => {
     runtime.streams.current = streams;
     const discard = () => {
@@ -359,7 +369,8 @@ export function useMeetingAi(
     const batcher = new MeetAudioBatcher((clips) => {
       const revision = grant.current?.revision;
       const sessionId = runtime.session.current;
-      if (!current() || !sessionId) return;
+      if (!current() || !sessionId || runtime.recovery.current.signal.aborted)
+        return;
       // Audio heard while the consent fence is not ready never leaves the device.
       if (
         !grant.current ||
@@ -432,6 +443,11 @@ export function useMeetingAi(
           // captured; the room dropped it, which is a pause, not a failure.
           if (recoverySignal.aborted || isTranscriptConsentRefusal(error))
             return;
+          if (isTranscriptNotActive(error)) {
+            changeRoomTranscript(meetingId, sessionId, false);
+            void query.refetch();
+            return;
+          }
           const credits = meetingAiCreditReason(error);
           const modelDenied =
             meetingAiRequestFailure(error).code === 'MEET_AI_MODEL_UNAVAILABLE';
@@ -562,33 +578,15 @@ export function useMeetingAi(
         setPhase(null);
       }
     }
-  }, [query.refetch, startSession, uploadChunk, runtime, admitted]);
-
-  const drainCapture = useCallback(() => {
-    runtime.draining.current ??= (async () => {
-      if (runtime.durationTimer.current)
-        clearTimeout(runtime.durationTimer.current);
-      runtime.durationTimer.current = null;
-      runtime.batches.current?.flush();
-      const capture = runtime.capture.current;
-      const flushed = !capture || (await capture.stop());
-      if (!admitted() || runtime.recovery.current.signal.aborted) return false;
-      runtime.capture.current = null;
-      runtime.batches.current?.stop();
-      runtime.batches.current = null;
-      setCapturing(false);
-      await runtime.queue.current;
-      return flushed;
-    })();
-    return runtime.draining.current;
-  }, [admitted, runtime]);
+  }, [query.refetch, startSession, uploadChunk, runtime, admitted, meetingId]);
 
   const drainForLeave = async (timeoutMs: number) => {
     runtime.leaving.current = true;
     if (!admitted()) return;
-    const drained = await drainBeforeDeadline(drainCapture(), timeoutMs).catch(
-      () => false
-    );
+    const drained = await drainBeforeDeadline(
+      drainMeetCapture(runtime, admitted, () => setCapturing(false)),
+      timeoutMs
+    ).catch(() => false);
     if (drained) return;
     runtime.errorRef.current = true;
     runtime.recovery.current.abort();
@@ -604,6 +602,9 @@ export function useMeetingAi(
       const epoch = runtime.epoch;
       const current = () => admitted(epoch);
       if (!current()) return;
+      const stopping = sessionId ?? runtime.session.current;
+      if (stopping && !runtime.leaving.current)
+        changeRoomTranscript(meetingId, stopping, false);
       await runtime.starting.current;
       if (!current()) return;
       const target = sessionId ?? runtime.session.current;
@@ -614,14 +615,8 @@ export function useMeetingAi(
       setBusy(true);
       setPhase('finishing');
       try {
-        if (target === runtime.session.current && !runtime.leaving.current) {
-          const flushed = await drainCapture();
-          if (!current()) return;
-          if (!flushed) {
-            runtime.errorRef.current = true;
-            setCaptureError(true);
-          }
-        }
+        if (!stopping && !runtime.leaving.current)
+          changeRoomTranscript(meetingId, target, false);
         const response = await finishSession({
           epoch,
           payload: {
@@ -648,7 +643,10 @@ export function useMeetingAi(
         // Returned so the caller can show notices the response carries.
         return response;
       } catch (error) {
-        if (current()) throw error;
+        if (current()) {
+          void query.refetch();
+          throw error;
+        }
       } finally {
         if (current()) runtime.busyRef.current = false;
         if (current()) {
@@ -657,7 +655,7 @@ export function useMeetingAi(
         }
       }
     },
-    [query.refetch, finishSession, runtime, admitted, drainCapture]
+    [query.refetch, finishSession, runtime, admitted, meetingId]
   );
   useLayoutEffect(() => {
     runtime.finishRef.current = finish;

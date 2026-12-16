@@ -23,6 +23,7 @@ export type MeetTranscriptConsent =
       /** The host's transcript session is running. */
       active: boolean;
       activeSince: number | null;
+      stoppedSessionId?: string;
       /** Room capture revision recorded with a consent choice. */
       captureRevision?: number;
     };
@@ -40,14 +41,15 @@ export function readMeetTranscriptConsent(meetingId: string) {
 export function setMeetTranscriptChoice(
   meetingId: string,
   choice: 'allow' | 'decline',
-  version: string
+  version: string,
+  sessionId?: string | null
 ) {
   return getInternalApiClient().json<MeetTranscriptConsent>(
     consentPath(meetingId),
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ choice, version }),
+      body: JSON.stringify({ choice, version, sessionId }),
     }
   );
 }

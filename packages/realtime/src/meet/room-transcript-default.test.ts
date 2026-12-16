@@ -34,7 +34,6 @@ describe('transcript mode default', () => {
     state = ok(svc(state, host, read, undefined, {}, env));
     state = acceptMira(state, host, 1, 900_000);
     state = miraOn(state, alice, 900_001);
-    state = ok(svc(state, alice, transcriptChoice('allow'), 900_002));
     const started = svc(state, host, {
       action: 'transcript.session',
       sessionId,
@@ -43,6 +42,7 @@ describe('transcript mode default', () => {
       generation: 1,
     });
     state = ok(started);
+    state = ok(svc(state, alice, transcriptChoice('allow')));
     expect(svc(state, alice, read).body).toMatchObject({
       fence: { pending: 2 },
       session: { sessionId, protocol: 'self_v1' },

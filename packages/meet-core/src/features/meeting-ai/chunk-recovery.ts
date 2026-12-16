@@ -1,4 +1,7 @@
-import { meetingAiRequestFailure } from './request-failure';
+import {
+  isTranscriptNotActive,
+  meetingAiRequestFailure,
+} from './request-failure';
 
 /** Retry the same chunk identity so lost responses cannot create duplicate charges. */
 export async function recoverMeetChunk<T extends { status: string }>(
@@ -44,6 +47,7 @@ export async function recoverMeetChunk<T extends { status: string }>(
         // A fresh request goes through the app proxy's existing session refresh.
         retriedAuthentication = true;
       } else if (
+        isTranscriptNotActive(error) ||
         code === 'MEET_AI_MODEL_UNAVAILABLE' ||
         (status !== null && status < 500 && status !== 408 && status !== 429)
       ) {

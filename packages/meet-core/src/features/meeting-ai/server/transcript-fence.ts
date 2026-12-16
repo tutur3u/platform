@@ -13,6 +13,9 @@ const status = (error: unknown) =>
     ? Number(error.status)
     : 0;
 
+const transcriptNotActive = () =>
+  new MeetAiError(409, 'Transcription has ended', 'MEET_TRANSCRIPT_NOT_ACTIVE');
+
 async function hostRoom(meetingId: string, actorId: string) {
   const room = await getMeetCallAccess(meetingId, 'Participant');
   if (room.user.id !== actorId) throw new MeetAiError(409, 'Account changed');
@@ -59,8 +62,7 @@ export async function requireMeetTranscriptFence(input: {
     revision,
   });
   // The chunk must belong to the session the room shows as recording.
-  if (view.sessionActive !== true)
-    throw new MeetAiError(409, 'Transcription has ended');
+  if (view.sessionActive !== true) throw transcriptNotActive();
   if (
     view.fence?.ready !== true ||
     view.sourcesAllowed !== true ||
@@ -125,8 +127,8 @@ export async function requireMeetNotesSources(input: {
 
 /**
  * Records the host's session in the room so every participant sees the
- * recording indicator. Starting fails closed; ending is best effort because
- * the room clears the indicator when the meeting ends.
+ * recording indicator. An unsuccessful close can be retried for the same
+ * session without changing a newer room session.
  */
 export async function recordMeetTranscriptSession(input: {
   meetingId: string;
@@ -142,10 +144,6 @@ export async function recordMeetTranscriptSession(input: {
       active: input.active,
     });
   } catch (error) {
-    if (!input.active) {
-      console.warn('[meet-ai] transcript indicator was not cleared');
-      return;
-    }
     if (
       status(error) === 409 &&
       error &&

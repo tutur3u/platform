@@ -1,5 +1,7 @@
 import { uploadMeetAiChunk } from '@tuturuuu/internal-api';
 import { getInternalApiClient } from '@tuturuuu/internal-api/client';
+import { isTranscriptNotActive } from './request-failure';
+import { changeRoomTranscript } from './room-capture-events';
 
 export type SelfStreamGrant = {
   streamId: string;
@@ -62,7 +64,11 @@ export function createSelfCaptureApi(
         selfChunkForm(chunk),
         undefined,
         signal
-      ),
+      ).catch((error: unknown) => {
+        if (isTranscriptNotActive(error))
+          changeRoomTranscript(meetingId, chunk.sessionId, false);
+        throw error;
+      }),
   };
 }
 
@@ -85,6 +91,7 @@ export type SelfChoiceInput = {
   noticeVersion: string;
   locale: string;
   textHash: string;
+  sessionId?: string;
 };
 
 export function setSelfTranscriptChoice(
@@ -112,6 +119,7 @@ const fieldOf = (error: unknown, key: 'status' | 'code' | 'retryAfter') => {
 
 /** How a failed open, renew or upload should be handled. */
 export function classifySelfFailure(error: unknown): SelfFailure {
+  if (isTranscriptNotActive(error)) return 'refused';
   const status = fieldOf(error, 'status');
   const code = fieldOf(error, 'code');
   if (code === 'MEET_SELF_NOT_ELIGIBLE') return 'not_eligible';

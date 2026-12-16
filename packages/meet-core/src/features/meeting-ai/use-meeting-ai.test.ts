@@ -145,7 +145,7 @@ it('drains queued uploads and finalizes when capture overloads', async () => {
   hook.unmount();
 });
 
-it('waits for an in-flight start before finalizing for leave', async () => {
+it('waits for an in-flight start before stopping its new session', async () => {
   let resolveStart!: (value: { sessionId: string }) => void;
   mocks.update.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -171,13 +171,13 @@ it('waits for an in-flight start before finalizing for leave', async () => {
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     sessionId: 'session',
     expectedChunks: 0,
-    captureIncomplete: false,
+    captureIncomplete: true,
   });
   expect(hook.result.current.ownsSession).toBe(false);
   hook.unmount();
 });
 
-it('counts simultaneous sources as one upload window and flushes final audio on finish', async () => {
+it('counts simultaneous sources as one upload window and drops the final buffer on Stop', async () => {
   vi.useFakeTimers();
   const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -206,14 +206,14 @@ it('counts simultaneous sources as one upload window and flushes final audio on 
     mocks.onChunk?.(new Blob(['final']), 10);
     await hook.result.current.finish();
   });
-  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.update).toHaveBeenLastCalledWith(
     'workspace',
     'meeting',
     expect.objectContaining({
       action: 'finish',
-      expectedChunks: 2,
-      captureIncomplete: false,
+      expectedChunks: 1,
+      captureIncomplete: true,
     })
   );
   hook.unmount();
@@ -237,7 +237,7 @@ it('finishes before the wall-clock server expiry even when there is no speech', 
     expect.objectContaining({
       action: 'finish',
       expectedChunks: 0,
-      captureIncomplete: false,
+      captureIncomplete: true,
     })
   );
   expect(hook.result.current.capturing).toBe(false);
@@ -284,7 +284,7 @@ it('drops expired buffered audio and keeps sending fresh captures', async () => 
   hook.unmount();
 });
 
-it('waits for a delayed final worklet flush and its upload before notes finalization', async () => {
+it('allows the leave flow to drain before finalizing notes', async () => {
   let releaseStop!: () => void;
   let releaseUpload!: () => void;
   mocks.stop.mockImplementation(
@@ -312,7 +312,9 @@ it('waits for a delayed final worklet flush and its upload before notes finaliza
   await act(() => hook.result.current.start());
   let finished!: Promise<unknown>;
   await act(async () => {
-    finished = hook.result.current.finish();
+    finished = hook.result.current
+      .drainForLeave(5000)
+      .then(() => hook.result.current.finish());
     await Promise.resolve();
   });
   expect(mocks.update).toHaveBeenCalledTimes(1);
@@ -378,6 +380,7 @@ it('stops capture and reports the credit reason when billing refuses an upload',
 it.each(['auto', 'vi', 'en', 'vi+en'] as const)(
   'uploads normal capture with %s hints and meeting title',
   async (language) => {
+    vi.useFakeTimers();
     const hook = renderHook(
       () =>
         useMeetingAi('workspace', 'meeting', [], true, true, 'actor-a', {
@@ -396,6 +399,7 @@ it.each(['auto', 'vi', 'en', 'vi+en'] as const)(
     await act(() => hook.result.current.start());
     await act(async () => {
       mocks.onChunk?.(new Blob(['speech']), 0);
+      await vi.advanceTimersByTimeAsync(10_100);
       await hook.result.current.finish();
     });
     expect(mocks.upload).toHaveBeenCalledTimes(1);

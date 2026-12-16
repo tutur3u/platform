@@ -105,6 +105,20 @@ export function isTranscriptConsentRefusal(error: unknown) {
   );
 }
 
+export function isTranscriptNotActive(error: unknown) {
+  if (!error || typeof error !== 'object' || !('status' in error)) return false;
+  if (error.status !== 409 && error.status !== 503) return false;
+  if ('code' in error && error.code === 'MEET_TRANSCRIPT_NOT_ACTIVE')
+    return true;
+  return (
+    'message' in error &&
+    typeof error.message === 'string' &&
+    /^(?:transcript(?:ion)?(?: session)? (?:has ended|is not active)|session is not active)\b/i.test(
+      error.message
+    )
+  );
+}
+
 /** A 402 is a billing refusal that every later upload window would repeat. */
 export function meetingAiCreditReason(
   error: unknown

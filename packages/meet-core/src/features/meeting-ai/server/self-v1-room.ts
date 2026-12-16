@@ -244,6 +244,7 @@ export const selfRoomCommands = {
       sessionId: string;
       active: boolean;
       generation: number;
+      hard?: true;
     }
   ) {
     let reply: { pending?: MeetSelfOutboxEntry[] };
@@ -254,6 +255,7 @@ export const selfRoomCommands = {
         active: input.active,
         protocol: 'self_v1',
         generation: input.generation,
+        ...(input.hard ? { hard: input.hard } : {}),
       });
     } catch (error) {
       const code = status(error);

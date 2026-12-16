@@ -8,6 +8,7 @@ import {
   type MeetTranscriptConsentView,
 } from '@tuturuuu/realtime/meet';
 import { connection } from 'next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import {
   consentViewExtras,
@@ -25,6 +26,7 @@ const choice = z
   .object({
     choice: z.enum(['allow', 'decline']),
     version: z.literal(MEET_TRANSCRIPT_NOTICE_VERSION),
+    sessionId: z.uuid().nullable().optional(),
   })
   .strict();
 
@@ -44,11 +46,49 @@ export async function GET(
       access.meeting.ws_id
     );
     if (!availability.available) return availability;
-    const consent = withoutPending(
+    let consent = withoutPending(
       await callRoomService<MeetTranscriptConsentView>(access, {
         action: 'transcript.consent.read',
       })
     );
+    // The session row closes before the room notification. A delayed or
+    // failed notification must never let this read show the session live.
+    if (consent.active && consent.session) {
+      const db = await createAdminClient({ noCookie: true });
+      const { data, error } = await db
+        .from('meet_ai_sessions')
+        .select('ended_at')
+        .eq('meeting_id', meetingId)
+        .eq('id', consent.session.sessionId)
+        .maybeSingle();
+      if (error)
+        throw new MeetCallAccessError(503, 'Transcript session unavailable');
+      if (!data || data.ended_at) {
+        if (data?.ended_at && access.isHost)
+          await callRoomService(access, {
+            action: 'transcript.session',
+            sessionId: consent.session.sessionId,
+            active: false,
+            ...(consent.session.protocol === 'self_v1'
+              ? {
+                  protocol: 'self_v1',
+                  generation: consent.session.generation,
+                  hard: true,
+                }
+              : {}),
+          }).catch(() => undefined);
+        consent = {
+          ...consent,
+          active: false,
+          activeSince: null,
+          stoppedSessionId: consent.session.sessionId,
+          choice: null,
+          fence: { ...consent.fence, ready: false },
+          session: null,
+          captureGrant: undefined,
+        };
+      }
+    }
     return {
       available: true,
       ...consent,

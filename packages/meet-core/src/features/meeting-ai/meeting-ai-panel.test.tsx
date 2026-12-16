@@ -138,6 +138,7 @@ afterEach(cleanup);
 
 it('records the host’s own Allow before starting, even before the notice loads', async () => {
   const value = hook();
+  f.read.mockResolvedValue({ ...consent(true, null), active: false });
   f.choose.mockResolvedValue(consent(true));
   show(value);
   expect(screen.getByText(ai.status_idle_title)).toBeTruthy();
@@ -145,7 +146,7 @@ it('records the host’s own Allow before starting, even before the notice loads
   await vi.waitFor(() =>
     expect((value as { start: () => void }).start).toHaveBeenCalled()
   );
-  expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1');
+  expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1', null);
 });
 
 it('shows a live transcript with the stop action', async () => {

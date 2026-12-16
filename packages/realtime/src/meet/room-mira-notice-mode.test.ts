@@ -116,12 +116,11 @@ describe('a change from room capture to per-speaker mode', () => {
       noticeStale: true,
     });
     state = ok(svc(state, host, session(sessionId, true), T));
-    // Per-speaker capture refuses until the participant confirms again.
+    // Per-speaker capture refuses until the participant confirms again: the
+    // Start closed the earlier Allow and the Mira notice is stale.
     const refused = begin(state, alice, T);
-    expect(refused.body).toMatchObject({
-      allowed: false,
-      reason: 'notice_required',
-    });
+    expect(refused.body).toMatchObject({ allowed: false });
+    expect(state.transcriptConsent?.choices[alice]?.closedAt).toBe(T);
     // A transcript Allow under the new notice needs Mira on under it first.
     expect(
       svc(refused.state, alice, transcriptChoice('allow'), T)
@@ -189,7 +188,7 @@ describe('re-confirming after a mode change', () => {
     state = ok(svc(state, alice, transcriptChoice('allow'), T));
     state = ok(svc(mode(state, 'self'), host, session(sessionId, true), T));
     const refused = begin(state, alice, T);
-    expect(refused.body).toMatchObject({ reason: 'notice_required' });
+    expect(refused.body).toMatchObject({ allowed: false });
     const before = refused.state.selfCapture?.buckets;
     const early = svc(refused.state, alice, transcriptChoice('allow'), T);
     expect(early.status).toBe(409);
@@ -217,10 +216,11 @@ describe('switching the mode back', () => {
     let state = mode(room(), 'self');
     state = miraOn(state, host, T);
     state = miraOn(state, alice, T);
-    state = ok(svc(state, alice, transcriptChoice('allow'), T));
     state = mode(mode(state, 'room'), 'self');
     expect(view(state)).toMatchObject({ noticeStale: false });
     state = ok(svc(state, host, session(sessionId, true), T));
+    // The earlier on still counts, so the in-session Allow is accepted.
+    state = ok(svc(state, alice, transcriptChoice('allow'), T));
     expect(begin(state, alice, T).body).toMatchObject({ allowed: true });
   });
 });

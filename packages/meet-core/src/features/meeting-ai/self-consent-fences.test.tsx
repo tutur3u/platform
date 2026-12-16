@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
@@ -161,6 +167,7 @@ describe('local consent fences', () => {
     expect(body).toEqual({
       choice: 'allow',
       noticeVersion: 'notice-v2',
+      sessionId: 'session-1',
       locale: 'en',
       textHash: await hashMiraConsentText(shown),
     });
@@ -199,6 +206,23 @@ describe('local consent fences', () => {
     expect(setItem).not.toHaveBeenCalled();
     setItem.mockRestore();
   });
+});
+
+it('shows Off and sends zero chunks when a participant speaks after Stop', async () => {
+  f.json.mockResolvedValue(grant());
+  show();
+  await vi.waitFor(() => expect(f.engine).toHaveBeenCalledOnce());
+  act(() => {
+    window.dispatchEvent(
+      new CustomEvent('meet:transcript-session-changed', {
+        detail: { meetingId: 'm', sessionId: 'session-1', active: false },
+      })
+    );
+    speech();
+  });
+  expect(f.dispose).toHaveBeenCalledOnce();
+  expect(await screen.findByText(ai.pill_off)).toBeTruthy();
+  expect(f.upload).not.toHaveBeenCalled();
 });
 
 describe('server notice and eligibility answers', () => {

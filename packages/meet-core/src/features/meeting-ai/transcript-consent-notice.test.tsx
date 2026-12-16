@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../apps/meet/messages/en.json';
@@ -63,7 +69,7 @@ it('asks a participant who has not chosen and records only their Allow', async (
   expect(screen.getByText('1/3 allowed')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: ai.consent_allow }));
   await vi.waitFor(() =>
-    expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1')
+    expect(f.choose).toHaveBeenCalledWith('room', 'allow', 'v1', undefined)
   );
 });
 
@@ -83,7 +89,7 @@ it('shows the recording indicator once everyone allowed and lets anyone decline'
   expect(screen.getByText(ai.indicator_live)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: ai.consent_decline }));
   await vi.waitFor(() =>
-    expect(f.choose).toHaveBeenCalledWith('room', 'decline', 'v1')
+    expect(f.choose).toHaveBeenCalledWith('room', 'decline', 'v1', undefined)
   );
 });
 
@@ -100,4 +106,40 @@ it('does not say it waits for zero people while old audio closes', async () => {
   );
   expect(await screen.findByText(ai.status_paused_audio)).toBeTruthy();
   expect(screen.queryByText('Waiting for 0 people.')).toBeNull();
+});
+
+it('shows Off as soon as the room stops, then asks on the next Start', async () => {
+  const session = { sessionId: 'first', protocol: 'legacy' };
+  f.read.mockResolvedValue(
+    view({
+      session,
+      choice: 'allow',
+      fence: {
+        ready: true,
+        pending: 0,
+        declined: 0,
+        admitted: 1,
+      },
+    })
+  );
+  show();
+  expect(await screen.findByText(ai.indicator_live)).toBeTruthy();
+  const change = (sessionId: string, active: boolean) =>
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent('meet:transcript-session-changed', {
+          detail: { meetingId: 'room', sessionId, active },
+        })
+      );
+    });
+  change('first', false);
+  expect(await screen.findByText(ai.pill_off)).toBeTruthy();
+  expect(screen.queryByText(ai.indicator_live)).toBeNull();
+  f.read.mockResolvedValue(
+    view({ session: { ...session, sessionId: 'second' } })
+  );
+  change('second', true);
+  expect(
+    await screen.findByRole('button', { name: ai.consent_allow })
+  ).toBeTruthy();
 });

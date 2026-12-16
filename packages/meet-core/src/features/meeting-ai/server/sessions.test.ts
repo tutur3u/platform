@@ -70,7 +70,7 @@ function dbWith(results: unknown[]) {
     const chain: Record<string, unknown> = {};
     const filters: Array<[string, unknown]> = [];
     predicates.push(filters);
-    for (const key of ['select', 'eq', 'in', 'order', 'range'])
+    for (const key of ['select', 'eq', 'in', 'is', 'order', 'range'])
       chain[key] = () => chain;
     chain.eq = (column: string, value: unknown) => {
       filters.push([column, value]);
@@ -112,7 +112,13 @@ describe('Meet notes finalization', () => {
     vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-only');
   });
   it('does not regenerate completed notes', async () => {
-    dbWith([result({ ...session, notes_status: 'completed' })]);
+    dbWith([
+      result({
+        ...session,
+        notes_status: 'completed',
+        ended_at: '2026-01-01T00:00:00Z',
+      }),
+    ]);
     expect(await changeMeetAi(request(), params)).toEqual({ sessionId: id });
     expect(mocks.generate).not.toHaveBeenCalled();
   });
@@ -184,7 +190,6 @@ describe('Meet notes finalization', () => {
     async (_label, chunks) => {
       const writes = dbWith([
         result({ ...session, ended_at: '2026-01-01T00:00:00Z' }),
-        result(null),
         result(chunks),
         result({ id }),
         result({ id }),
@@ -207,7 +212,6 @@ describe('Meet notes finalization', () => {
         },
       });
       expect(writes.updatedTables).toEqual([
-        'meet_ai_sessions',
         'meet_ai_sessions',
         'meet_ai_sessions',
       ]);
@@ -233,7 +237,6 @@ describe('Meet notes finalization', () => {
     async (speech) => {
       dbWith([
         result({ ...session, ended_at: '2026-01-01T00:00:00Z' }),
-        result(null),
         result([
           {
             status: 'completed',
@@ -425,7 +428,6 @@ it('retries failed ended-session notes from saved chunks without changing transc
       notes_status: 'failed',
       notes_unpriced_attempts: 1,
     }),
-    result(null),
     result(chunks),
     result({ id }),
     result({ id }),

@@ -4217,9 +4217,15 @@ every admitted account has a current Allow. One Decline, a new participant who
 has not chosen, or a new notice version pauses the transcript for everyone.
 Choices are cleared when an ended room is restored.
 
-The room also records the host's running session (`transcript.session`) so
-every participant sees a recording indicator. The host clears it when the
-session ends, even after leaving. The older socket `transcription.state` and
+The room records the host's running session (`transcript.session`) so every
+participant sees a recording indicator. **Stop** discards buffered browser audio,
+closes the session before notes work, and shows **Off** to participants. The
+server rejects chunks for the ended session, including audio in flight that has
+yet to reach the provider. Stop closes each participant's Allow. On the next
+Start, the host confirms by starting and everyone else is asked again. A
+Decline is never closed by Start or Stop: it keeps capture paused while that
+person's socket is open, until they change it. Choices for saved speech remain subject to the existing notes consent
+checks. The older socket `transcription.state` and
 `transcription.consent` messages have no client and do not gate anything.
 
 Decision (7 December 2026): recording a room-capture session needs only the

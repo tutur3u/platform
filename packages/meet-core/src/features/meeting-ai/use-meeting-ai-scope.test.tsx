@@ -175,7 +175,9 @@ for (const departure of ['workspace', 'meeting', 'actor']) {
     let finished!: Promise<unknown>;
     await act(async () => {
       mocks.chunk?.(new Blob(['Synthetic audio']), 0);
-      finished = hook.result.current.finish();
+      finished = hook.result.current
+        .drainForLeave(5000)
+        .then(() => hook.result.current.finish());
       await Promise.resolve();
     });
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledTimes(1));

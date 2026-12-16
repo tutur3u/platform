@@ -34,7 +34,9 @@ export function createRoomTranscriptAuthority(
       const accountId = token.accountId ?? token.userId;
       const choice = room.transcriptConsent?.choices[accountId];
       // An admitted participant's open socket keeps their room-capture veto
-      // even when its lease is too old to authorize capture.
+      // even when its lease is too old to authorize capture. A Decline that
+      // a Start or Stop closed still counts: closing asks again, and the
+      // person stays in the consent set until they answer or leave.
       if (
         room.selfCapture?.mode !== 'self' &&
         choice?.meetingId === token.meetingId &&

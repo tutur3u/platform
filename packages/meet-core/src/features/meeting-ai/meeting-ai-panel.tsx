@@ -214,9 +214,11 @@ export function MeetingAiPanel({
     if (inCall) void refresh();
   };
   const finish = async (sessionId: string) => {
-    const response = await ai.finish(sessionId);
-    if (inCall) void refresh();
-    return response;
+    try {
+      return await ai.finish(sessionId);
+    } finally {
+      if (inCall) void refresh();
+    }
   };
   const live = status.kind === 'live';
   const pill = <MeetingAiStatusPill status={status} />;

@@ -4,6 +4,7 @@ import type { MeetAiGateEnv } from './ai-workspace-gate';
 import { isMeetRoomAdmin } from './room-admins';
 import { isMeetAiPerSpeakerEnabled } from './per-speaker-gate';
 import type { MeetRealtimeTokenPayload } from './primitives';
+import type { MeetRealtimeServerMessage } from './messages';
 import {
   ackSelfOutbox,
   isRevoked,
@@ -31,11 +32,18 @@ import {
 import type { RoomServiceState } from './room-service';
 import {
   applyMeetTranscriptConsent,
+  closeTranscriptCapture,
+  closeTranscriptChoices,
   MEET_TRANSCRIPT_NOTICE_VERSION,
   meetTranscriptConsentView,
 } from './room-transcript-consent';
 
-type Result = { state: RoomServiceState; body: unknown; status?: number };
+type Result = {
+  state: RoomServiceState;
+  body: unknown;
+  status?: number;
+  messages?: MeetRealtimeServerMessage[];
+};
 
 const session = z.uuid();
 const command = z.discriminatedUnion('action', [
@@ -49,6 +57,7 @@ const command = z.discriminatedUnion('action', [
     active: z.boolean(),
     protocol: z.enum(['legacy', 'self_v1']).default('legacy'),
     generation: z.number().int().nonnegative().default(0),
+    hard: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('transcription.self.openBegin'),
@@ -397,7 +406,7 @@ function recordSession(
   now: number,
   connectedUsers?: ReadonlySet<string>
 ): Result {
-  const { protocol, generation, ...legacy } = message;
+  const { protocol, generation, hard, ...legacy } = message;
   const mismatch = (status: number, code: string) => ({
     state,
     body: { error: code, code },
@@ -457,7 +466,7 @@ function recordSession(
   if (
     !message.active &&
     existing?.sessionId === message.sessionId &&
-    existing.status === 'active'
+    (existing.status === 'active' || (hard && existing.status === 'draining'))
   ) {
     // The session's host, or any host or co-host when the host has left,
     // ends a self_v1 session and its indicator.
@@ -470,6 +479,31 @@ function recordSession(
         connectedUsers
       )!;
     const indicator = state.transcriptConsent;
+    if (hard) {
+      const next = {
+        ...state,
+        transcriptConsent: closeTranscriptCapture(
+          indicator ?? { choices: {} },
+          message.sessionId,
+          now
+        ),
+        selfCapture: {
+          ...endSelfCaptureSession(capture, now)!,
+          allowNotices: {},
+        },
+      };
+      return {
+        state: next,
+        body: meetTranscriptConsentView(next, token, now, connectedUsers),
+        messages: [
+          {
+            type: 'transcript.session.changed',
+            sessionId: message.sessionId,
+            active: false,
+          },
+        ],
+      };
+    }
     const cleared =
       indicator?.active?.sessionId === message.sessionId
         ? { ...state, transcriptConsent: { ...indicator, active: undefined } }
@@ -511,24 +545,64 @@ function recordSession(
       body: { error: 'Join an active meeting first' },
       status: 403,
     };
+  const same = existing?.sessionId === message.sessionId;
+  const current = state.transcriptConsent ?? { choices: {} };
+  // A new session closes every Allow but the starter's, so each speaker is
+  // asked again, and an Allow during it must name it.
   const indicated: RoomServiceState = {
     ...state,
-    transcriptConsent: {
-      choices: {},
-      ...state.transcriptConsent,
-      active: { accountId, sessionId: message.sessionId, since: now },
-    },
+    transcriptConsent: same
+      ? {
+          ...current,
+          active: {
+            accountId,
+            sessionId: message.sessionId,
+            since: now,
+            scoped: true,
+          },
+        }
+      : {
+          ...current,
+          choices: closeTranscriptChoices(current.choices, now, accountId),
+          captureRevision: Math.max(now, (current.captureRevision ?? 0) + 1),
+          active: {
+            accountId,
+            sessionId: message.sessionId,
+            since: now,
+            scoped: true,
+          },
+        },
   };
-  const same = existing?.sessionId === message.sessionId;
   return {
     body: meetTranscriptConsentView(indicated, token, now, connectedUsers),
+    ...(same
+      ? {}
+      : {
+          messages: [
+            {
+              type: 'transcript.session.changed' as const,
+              sessionId: message.sessionId,
+              active: true,
+            },
+          ],
+        }),
     state: {
       ...indicated,
       selfCapture: {
         ...(same ? capture : endSelfCaptureSession(capture, now)!),
         // A new session starts an empty ledger. Revocations and the room
-        // sequence counter are meeting-wide and carry over.
-        ...(same ? {} : { accounts: {} }),
+        // sequence counter are meeting-wide and carry over. Notice evidence
+        // carries over only for the starter, whose Allow stays open.
+        ...(same
+          ? {}
+          : {
+              accounts: {},
+              allowNotices: Object.fromEntries(
+                Object.entries(capture.allowNotices ?? {}).filter(
+                  ([id]) => id === accountId
+                )
+              ),
+            }),
         session: {
           sessionId: message.sessionId,
           protocol: 'self_v1',

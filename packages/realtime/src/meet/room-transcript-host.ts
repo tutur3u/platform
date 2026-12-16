@@ -68,6 +68,7 @@ export function applyTranscriptHostCommand(
     if (
       isCurrentTranscriptAllow(state, token.meetingId, account) ||
       (choice?.choice === 'decline' &&
+        choice.closedAt === undefined &&
         choice.version === MEET_TRANSCRIPT_NOTICE_VERSION &&
         choice.meetingId === token.meetingId)
     )
