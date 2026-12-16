@@ -9,7 +9,7 @@ audience: developers
 
 Tuturuuu Meet ships a native Flutter call implementation in `apps/mobile/lib/features/meet/**` backed by Cloudflare SFU (`flutter_webrtc`), the `apps/meet-realtime` room Durable Object WebSocket, Bearer-auth API routes under `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/**`, and a nonce-authenticated `InAppWebView` collaboration bridge (`apps/meet/src/features/call/components/native-collaboration.tsx`).
 
-The app opens the shared document and Co-programming at `/{locale}/native-collaboration` and answers the page only while its address is exactly the one it opened. `apps/meet/src/proxy.ts` therefore serves that prefixed path in every language without a redirect; `proxy-native-editor.test.ts` covers it.
+The app opens the shared document and Co-programming at `/{locale}/native-collaboration` and answers the page only while its address is exactly the one it opened. `apps/meet/src/proxy.ts` therefore serves that prefixed path in each supported language (`en`, `vi`) without a redirect; `apps/meet/src/proxy-locale-routing.test.ts` covers it.
 
 Web Meet (`packages/meet-core/src/features/call/**`, `apps/meet/**`, `packages/realtime/src/meet/**`) covers a broader set of classroom, engagement, AI, moderation, and guest-join workflows. This document records the current parity matrix, defines a shell-compliant mobile Meet concept aligned with `AGENTS.md` and `apps/mobile/AGENTS.md`, and sequences delivery into eight implementation slices.
 
