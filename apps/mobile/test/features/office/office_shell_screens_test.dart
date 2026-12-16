@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/router/office_routes.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/data/models/office/office_item.dart';
 import 'package:mobile/data/repositories/office_repository.dart';
@@ -49,7 +50,7 @@ Open with the headline number.
 > Ship small, ship often.
 ''';
 
-_Repo _repo() {
+_Repo _repo({String kind = 'slides', int revision = 3}) {
   final repo = _Repo();
   final now = DateTime.now();
   when(() => repo.context(any(), any())).thenAnswer(
@@ -77,11 +78,11 @@ _Repo _repo() {
       item: OfficeItem.fromJson({
         'id': 'd1',
         'ws_id': screenTestWorkspace.id,
-        'kind': 'slides',
+        'kind': kind,
         'title': 'Quarterly review',
         'content_schema': 'slides',
         'content_schema_version': 1,
-        'revision': 3,
+        'revision': revision,
         'content': const {'markdown': _deck},
       }),
       access: const OfficeAccess(canRead: true, canEdit: true, canManage: true),
@@ -122,13 +123,7 @@ Future<void> _pump(
         builder: (_, _) =>
             OfficeItemsPage(kind: OfficeKind.slides, repository: repo),
       ),
-      GoRoute(
-        path: Routes.slideDeck,
-        builder: (_, state) => SlidesDeckPage(
-          itemId: state.pathParameters['itemId']!,
-          repository: repo,
-        ),
-      ),
+      ...officeRoutes(repository: repo),
     ],
   );
   await pumpScreenFrames(tester, count: 20);
@@ -244,5 +239,93 @@ void main() {
     await pumpScreenFrames(tester);
     expect(find.text('Could not save'), findsOneWidget);
     verify(() => repo.getItem(any(), any())).called(1);
+  });
+
+  testWidgets('Open latest version replaces the draft with the saved deck', (
+    tester,
+  ) async {
+    final repo = _repo();
+    when(
+      () => repo.saveContent(
+        any(),
+        any(),
+        content: any(named: 'content'),
+        baseRevision: any(named: 'baseRevision'),
+      ),
+    ).thenThrow(const OfficeRevisionConflict());
+    await _pump(
+      tester,
+      location: Routes.slideDeckPath('d1'),
+      size: _desktop,
+      repo: repo,
+    );
+
+    await tester.enterText(find.byType(EditableText).first, '# Draft');
+    await pumpScreenFrames(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await pumpScreenFrames(tester);
+    await tester.tap(find.text('Open latest version'));
+    await pumpScreenFrames(tester);
+
+    expect(find.text('3 slides'), findsWidgets);
+    expect(find.text('Saved'), findsOneWidget);
+    verify(() => repo.getItem(any(), any())).called(2);
+  });
+
+  testWidgets('leaving the deck with unsaved edits asks first', (tester) async {
+    await _pump(
+      tester,
+      location: Routes.slideDeckPath('d1'),
+      size: _desktop,
+      repo: _repo(),
+    );
+    await tester.enterText(find.byType(EditableText).first, '# Draft');
+    await pumpScreenFrames(tester);
+    void leave() => GoRouter.of(
+      tester.element(find.byType(SlidesDeckPage)),
+    ).go(Routes.slides);
+
+    leave();
+    await pumpScreenFrames(tester);
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await pumpScreenFrames(tester);
+    expect(find.byType(SlidesDeckPage), findsOneWidget);
+    expect(find.text('Unsaved changes'), findsOneWidget);
+
+    leave();
+    await pumpScreenFrames(tester);
+    await tester.tap(find.text('Discard'));
+    await pumpScreenFrames(tester, count: 20);
+    expect(find.byType(SlidesDeckPage), findsNothing);
+    expect(find.text('Team offsite'), findsOneWidget);
+  });
+
+  testWidgets('a deck on revision 0 opens read only', (tester) async {
+    await _pump(
+      tester,
+      location: Routes.slideDeckPath('d1'),
+      size: _desktop,
+      repo: _repo(revision: 0),
+    );
+
+    expect(find.text('Read only'), findsOneWidget);
+    expect(find.byTooltip('Add slide'), findsNothing);
+  });
+
+  testWidgets('an item of another kind does not open as a deck', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      location: Routes.slideDeckPath('d1'),
+      size: _desktop,
+      repo: _repo(kind: 'sheet'),
+    );
+
+    expect(find.text('This file cannot be opened'), findsOneWidget);
+    expect(find.text('3 slides'), findsNothing);
   });
 }

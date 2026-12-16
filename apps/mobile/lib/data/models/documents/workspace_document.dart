@@ -46,6 +46,7 @@ class WorkspaceDocument extends Equatable {
     this.ownerId,
     this.ownerName,
     this.ownerIsViewer = false,
+    this.ownerIsMember = false,
     this.source,
   });
 
@@ -69,6 +70,7 @@ class WorkspaceDocument extends Equatable {
       ownerIsViewer: _boolValue(
         json['owner_is_viewer'] ?? json['ownerIsViewer'],
       ),
+      ownerIsMember: json['owner'] is Map,
       source: _optionalString(json['source']),
     );
   }
@@ -82,6 +84,10 @@ class WorkspaceDocument extends Equatable {
   final String? ownerId;
   final String? ownerName;
   final bool ownerIsViewer;
+
+  /// Whether the owner still belongs to the workspace. The API sends an
+  /// `owner` profile only for current members.
+  final bool ownerIsMember;
 
   /// `meeting` for notes a meeting created, otherwise null.
   final String? source;
@@ -101,6 +107,7 @@ class WorkspaceDocument extends Equatable {
     String? ownerId,
     String? ownerName,
     bool? ownerIsViewer,
+    bool? ownerIsMember,
     String? source,
   }) {
     return WorkspaceDocument(
@@ -113,6 +120,7 @@ class WorkspaceDocument extends Equatable {
       ownerId: ownerId ?? this.ownerId,
       ownerName: ownerName ?? this.ownerName,
       ownerIsViewer: ownerIsViewer ?? this.ownerIsViewer,
+      ownerIsMember: ownerIsMember ?? this.ownerIsMember,
       source: source ?? this.source,
     );
   }
@@ -128,6 +136,7 @@ class WorkspaceDocument extends Equatable {
     ownerId,
     ownerName,
     ownerIsViewer,
+    ownerIsMember,
     source,
   ];
 }

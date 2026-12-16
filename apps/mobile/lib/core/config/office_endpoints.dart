@@ -1,5 +1,7 @@
 /// Office (Slides, Sheets) endpoint paths served by apps/web.
 abstract final class OfficeEndpoints {
+  static const int maxSearchLength = 200;
+
   static String _base(String wsId) =>
       '/api/v1/workspaces/${Uri.encodeComponent(wsId)}/office';
 
@@ -12,9 +14,12 @@ abstract final class OfficeEndpoints {
     String? query,
     String? cursor,
   }) {
+    final q = query?.trim() ?? '';
     final params = <String, String>{
       if (kind != null) 'kind': kind,
-      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+      // The API rejects searches longer than maxSearchLength.
+      if (q.isNotEmpty)
+        'q': q.length > maxSearchLength ? q.substring(0, maxSearchLength) : q,
       if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
     };
     final suffix = params.isEmpty

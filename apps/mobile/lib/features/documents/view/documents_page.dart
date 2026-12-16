@@ -298,12 +298,23 @@ class _DocumentsPageState extends State<DocumentsPage> {
     final hasWorkspace = _wsId != null && _wsId!.isNotEmpty;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final visible = _visible(locale);
+    final personal = context.select<WorkspaceCubit, bool>(
+      (cubit) => cubit.state.currentWorkspace?.personal ?? false,
+    );
 
     return BlocListener<WorkspaceCubit, WorkspaceState>(
       listenWhen: (previous, current) =>
           previous.currentWorkspace?.id != current.currentWorkspace?.id,
       listener: (context, state) {
-        setState(() => _documents = const <WorkspaceDocument>[]);
+        final filters = documentOwnershipFilters(
+          personal: state.currentWorkspace?.personal ?? false,
+        );
+        setState(() {
+          _documents = const <WorkspaceDocument>[];
+          if (!filters.contains(_ownership)) {
+            _ownership = DocumentOwnershipFilter.all;
+          }
+        });
         unawaited(_reload());
       },
       child: AppScaffold(
@@ -322,7 +333,9 @@ class _DocumentsPageState extends State<DocumentsPage> {
                   enabled: hasWorkspace && !_isCreating,
                   onPressed: _createDocument,
                 ),
-                for (final filter in DocumentOwnershipFilter.values)
+                for (final filter in documentOwnershipFilters(
+                  personal: personal,
+                ))
                   ShellMiniNavItemSpec(
                     id: 'documents-${filter.name}',
                     icon: _ownershipIcon(filter),

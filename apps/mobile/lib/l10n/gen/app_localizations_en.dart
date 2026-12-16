@@ -23069,6 +23069,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get slidesNotesEmpty => 'No speaker notes';
 
   @override
+  String slidesNewHeading(int position) {
+    return 'Slide $position';
+  }
+
+  @override
   String slidesPosition(int position, int total) {
     return 'Slide $position of $total';
   }

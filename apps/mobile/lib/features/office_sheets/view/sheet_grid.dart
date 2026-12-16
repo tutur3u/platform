@@ -151,13 +151,16 @@ class _SheetGridState extends State<SheetGrid> {
     widget.focusNode?.requestFocus();
     final local = details.localPosition;
     final vertical = _vertical.hasClients ? _vertical.offset : 0.0;
-    final cell = SheetCell(
-      (local.dx / _m.columnWidth).floor(),
-      ((local.dy + vertical) / _m.rowHeight).floor(),
-    );
-    if (cell.column >= widget.columnCount || cell.row >= widget.rowCount) {
+    final column = (local.dx / _m.columnWidth).floor();
+    // Overscroll bounce can put the tap above row 1.
+    final row = ((local.dy + vertical) / _m.rowHeight).floor();
+    if (column < 0 ||
+        row < 0 ||
+        column >= widget.columnCount ||
+        row >= widget.rowCount) {
       return;
     }
+    final cell = SheetCell(column, row);
     final now = DateTime.now();
     final repeat =
         cell == _lastTap && now.difference(_lastTapAt) <= kDoubleTapTimeout;

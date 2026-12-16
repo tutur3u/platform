@@ -80,8 +80,12 @@ class _OfficeItemsPageState extends State<OfficeItemsPage> {
       }
     });
     try {
-      final admission =
-          _context ?? await _repository.context(wsId, widget.kind);
+      // A full reload asks again, so turning the app on for the workspace
+      // shows up on pull-to-refresh.
+      final cached = _context;
+      final admission = append && cached != null
+          ? cached
+          : await _repository.context(wsId, widget.kind);
       if (!admission.available) {
         if (!mounted || request != _request) return;
         setState(() => _context = admission);
@@ -154,7 +158,7 @@ class _OfficeItemsPageState extends State<OfficeItemsPage> {
         widget.kind,
         title: title,
       );
-      if (!mounted || item.id.isEmpty) return;
+      if (!mounted || item.id.isEmpty || _wsId != wsId) return;
       setState(() => _items = [item, ..._items]);
       unawaited(_open(item));
     } on ApiException catch (error) {
@@ -199,7 +203,7 @@ class _OfficeItemsPageState extends State<OfficeItemsPage> {
     if (title == null || title == item.title || !mounted) return;
     try {
       final renamed = await _repository.renameItem(wsId, item.id, title: title);
-      if (!mounted) return;
+      if (!mounted || _wsId != wsId) return;
       setState(() {
         _items = _items
             .map(
@@ -232,7 +236,7 @@ class _OfficeItemsPageState extends State<OfficeItemsPage> {
     if (!confirmed || !mounted) return;
     try {
       await _repository.archiveItem(wsId, item.id);
-      if (!mounted) return;
+      if (!mounted || _wsId != wsId) return;
       setState(() => _items = [..._items.where((row) => row.id != item.id)]);
     } on ApiException catch (error) {
       if (mounted) _toast(error.message);

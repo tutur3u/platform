@@ -46,4 +46,23 @@ void main() {
     expect(matches(theirs, DocumentOwnershipFilter.meetings), isFalse);
     expect(meeting.ownerId, 'them');
   });
+
+  test("a former member's document stays under All only", () {
+    final former = _doc({'owner_id': 'gone', 'owner': null});
+    expect(former.ownerId, 'gone');
+    expect(matches(former, DocumentOwnershipFilter.all), isTrue);
+    expect(matches(former, DocumentOwnershipFilter.shared), isFalse);
+    expect(matches(former, DocumentOwnershipFilter.mine), isFalse);
+  });
+
+  test('personal workspaces offer All and Meetings only', () {
+    expect(documentOwnershipFilters(personal: true), [
+      DocumentOwnershipFilter.all,
+      DocumentOwnershipFilter.meetings,
+    ]);
+    expect(
+      documentOwnershipFilters(personal: false),
+      DocumentOwnershipFilter.values,
+    );
+  });
 }

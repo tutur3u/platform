@@ -14,14 +14,27 @@ enum DocumentVisibilityFilter { all, privateOnly, publicOnly }
 /// member owns, and notes a meeting created.
 enum DocumentOwnershipFilter { all, mine, shared, meetings }
 
+/// The filters a workspace offers. A personal workspace has one member, so
+/// Mine and Shared would only repeat All or stay empty.
+List<DocumentOwnershipFilter> documentOwnershipFilters({
+  required bool personal,
+}) => [
+  for (final filter in DocumentOwnershipFilter.values)
+    if (!personal ||
+        (filter != DocumentOwnershipFilter.mine &&
+            filter != DocumentOwnershipFilter.shared))
+      filter,
+];
+
 bool documentMatchesOwnership(
   WorkspaceDocument document,
   DocumentOwnershipFilter filter,
 ) => switch (filter) {
   DocumentOwnershipFilter.all => true,
   DocumentOwnershipFilter.mine => document.ownerIsViewer,
+  // Documents from former members stay under All only, as on the web.
   DocumentOwnershipFilter.shared =>
-    document.ownerId != null && !document.ownerIsViewer,
+    document.ownerIsMember && !document.ownerIsViewer,
   DocumentOwnershipFilter.meetings => document.isMeetingDocument,
 };
 

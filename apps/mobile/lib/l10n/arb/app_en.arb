@@ -11453,6 +11453,8 @@
   "slidesPreviewEmpty": "No slide to preview",
   "slidesNotes": "Speaker notes",
   "slidesNotesEmpty": "No speaker notes",
+  "slidesNewHeading": "Slide {position}",
+  "@slidesNewHeading": {"placeholders": {"position": {"type": "int"}}},
   "slidesPosition": "Slide {position} of {total}",
   "@slidesPosition": {"placeholders": {"position": {"type": "int"}, "total": {"type": "int"}}},
   "slidesPresent": "Present",

@@ -9458,6 +9458,8 @@
   "slidesPreviewEmpty": "Không có trang chiếu để xem trước",
   "slidesNotes": "Ghi chú thuyết trình",
   "slidesNotesEmpty": "Không có ghi chú thuyết trình",
+  "slidesNewHeading": "Trang chiếu {position}",
+  "@slidesNewHeading": {"placeholders": {"position": {"type": "int"}}},
   "slidesPosition": "Trang chiếu {position}/{total}",
   "slidesPresent": "Trình chiếu",
   "slidesPresentEmptyTitle": "Chưa có trang nào để trình chiếu",

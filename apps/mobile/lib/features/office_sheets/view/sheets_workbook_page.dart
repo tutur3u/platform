@@ -48,6 +48,7 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
   String? _error;
   bool _saving = false;
   bool _saveFailed = false;
+  int _failedChangeCount = 0;
 
   String get _location => Routes.sheetWorkbookPath(widget.itemId);
   String? get _wsId =>
@@ -88,7 +89,19 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
   }
 
   void _onBookChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      // A new edit after a failed save is unsaved work again, not a failure.
+      if (_saveFailed && _book?.changeCount != _failedChangeCount) {
+        _saveFailed = false;
+      }
+    });
+  }
+
+  void _markSaveFailed(SheetEditorController book) {
+    _saving = false;
+    _saveFailed = true;
+    _failedChangeCount = book.changeCount;
   }
 
   Future<void> _load() async {
@@ -102,6 +115,16 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
       final detail = await _repository.getItem(wsId, widget.itemId);
       if (!mounted) return;
       final item = detail.item;
+      // Bearer requests reach any readable item, so check the kind here as
+      // the web Sheets route does.
+      if (item.kind != OfficeKind.sheet.wire || !detail.access.canRead) {
+        setState(() {
+          _item = null;
+          _unsupported = true;
+          _replaceBook(null);
+        });
+        return;
+      }
       final firstSheetName = context.l10n.sheetsNewSheetName(1);
       final workbook =
           hasSheetEditorSchema(
@@ -159,23 +182,18 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
       if (!mounted) return;
       book.markSaved(changes);
       setState(() {
-        _item = item.copyWith(revision: revision, updatedAt: DateTime.now());
+        // Read the live item: a rename may have finished during the save.
+        _item = _item?.copyWith(revision: revision, updatedAt: DateTime.now());
         _saving = false;
         _saveFailed = false;
       });
     } on OfficeRevisionConflict {
       if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _saveFailed = true;
-      });
+      setState(() => _markSaveFailed(book));
       if (await confirmOfficeOpenLatest(context) && mounted) await _load();
     } on Object {
       if (!mounted) return;
-      setState(() {
-        _saving = false;
-        _saveFailed = true;
-      });
+      setState(() => _markSaveFailed(book));
       showAppToast(
         context,
         message: context.l10n.officeSaveFailed,
@@ -195,7 +213,8 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
     }
     try {
       final renamed = await _repository.renameItem(wsId, item.id, title: next);
-      if (mounted) setState(() => _item = item.copyWith(title: renamed.title));
+      if (!mounted || _item?.id != item.id) return;
+      setState(() => _item = _item?.copyWith(title: renamed.title));
     } on ApiException catch (error) {
       if (mounted) {
         showAppToast(
@@ -237,7 +256,9 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
                 title: item?.title ?? l10n.officeSheetsTitle,
                 titleActionToken: (widget.itemId, ready, _access.canEdit),
                 showLeadingBrand: false,
-                onTitleSubmitted: ready && _access.canEdit ? _rename : null,
+                onTitleSubmitted: ready && _access.canEdit && !_unsupported
+                    ? _rename
+                    : null,
               ),
               ShellChromeActions(
                 ownerId: 'sheets-workbook-actions',
@@ -280,9 +301,9 @@ class _SheetsWorkbookPageState extends State<SheetsWorkbookPage> {
     final book = _book;
     if (_unsupported || book == null) {
       return AppStateMessage(
-        icon: LucideIcons.sheet,
+        icon: LucideIcons.fileSpreadsheet,
         title: l10n.officeUnsupportedTitle,
-        message: l10n.officeUnsupportedDescription,
+        message: _item == null ? null : l10n.officeUnsupportedDescription,
       );
     }
     return AppPageBody.fullBleed(

@@ -95,6 +95,8 @@ String? slidesMarkdownFromContent({
   required int version,
   required Object? content,
 }) {
+  // A deck saved before its first content has no schema and no content.
+  if (schema.isEmpty) return content == null ? '' : null;
   if (schema != slidesContentSchema || version != 1) return null;
   if (content == null) return '';
   if (content is Map && content['markdown'] is String) {

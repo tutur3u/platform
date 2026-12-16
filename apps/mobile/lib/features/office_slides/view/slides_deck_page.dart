@@ -58,7 +58,8 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
   String? get _wsId =>
       context.read<WorkspaceCubit>().state.currentWorkspace?.id;
   bool get _dirty => _source.text != _saved;
-  bool get _readOnly => !_access.canEdit || _unsupported;
+  bool get _readOnly =>
+      !_access.canEdit || _unsupported || (_item?.revision ?? 0) <= 0;
 
   @override
   void initState() {
@@ -87,6 +88,16 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
     try {
       final detail = await _repository.getItem(wsId, widget.itemId);
       if (!mounted) return;
+      // Bearer requests reach any readable item, so check the kind here as
+      // the web Slides route does.
+      final item = detail.item;
+      if (item.kind != OfficeKind.slides.wire || !detail.access.canRead) {
+        setState(() {
+          _item = null;
+          _unsupported = true;
+        });
+        return;
+      }
       final markdown = slidesMarkdownFromContent(
         schema: detail.item.contentSchema,
         version: detail.item.contentSchemaVersion,
@@ -143,7 +154,7 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
   void _addSlide() {
     final (next, caret) = appendSlide(
       _source.text,
-      context.l10n.slidesPosition(_slides.length + 1, _slides.length + 1),
+      context.l10n.slidesNewHeading(_slides.length + 1),
     );
     _source.value = TextEditingValue(
       text: next,
@@ -172,7 +183,8 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
       );
       if (!mounted) return;
       setState(() {
-        _item = item.copyWith(revision: revision, updatedAt: DateTime.now());
+        // Read the live item: a rename may have finished during the save.
+        _item = _item?.copyWith(revision: revision, updatedAt: DateTime.now());
         _saved = snapshot;
         _saveState = _dirty ? OfficeSaveState.dirty : OfficeSaveState.saved;
       });
@@ -200,7 +212,8 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
     }
     try {
       final renamed = await _repository.renameItem(wsId, item.id, title: next);
-      if (mounted) setState(() => _item = item.copyWith(title: renamed.title));
+      if (!mounted || _item?.id != item.id) return;
+      setState(() => _item = _item?.copyWith(title: renamed.title));
     } on ApiException catch (error) {
       if (mounted) {
         showAppToast(
@@ -248,7 +261,9 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
                 title: item?.title ?? l10n.officeSlidesTitle,
                 titleActionToken: (widget.itemId, ready, _access.canEdit),
                 showLeadingBrand: false,
-                onTitleSubmitted: ready && _access.canEdit ? _rename : null,
+                onTitleSubmitted: ready && _access.canEdit && !_unsupported
+                    ? _rename
+                    : null,
               ),
               ShellChromeActions(
                 ownerId: 'slides-deck-actions',
@@ -300,7 +315,7 @@ class _SlidesDeckPageState extends State<SlidesDeckPage> {
       return AppStateMessage(
         icon: LucideIcons.presentation,
         title: l10n.officeUnsupportedTitle,
-        message: l10n.officeUnsupportedDescription,
+        message: _item == null ? null : l10n.officeUnsupportedDescription,
       );
     }
     return AppPageBody.fullBleed(

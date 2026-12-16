@@ -132,4 +132,52 @@ void main() {
     expect(detail.access.canEdit, isFalse);
     expect(detail.item.hasContent, isTrue);
   });
+
+  test('a save without a newer revision is not saved', () async {
+    for (final body in <Map<String, dynamic>>[
+      {},
+      {'revision': 3},
+      {'revision': 2},
+      {'revision': '4'},
+    ]) {
+      when(() => api.putJson(any(), any())).thenAnswer((_) async => body);
+      await expectLater(
+        repo.saveContent('ws', 'item', content: const {}, baseRevision: 3),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.failureKind,
+            'failureKind',
+            ApiFailureKind.response,
+          ),
+        ),
+        reason: '$body',
+      );
+    }
+  });
+
+  test('search is trimmed and clipped to the API limit', () async {
+    when(
+      () => api.getJson(any()),
+    ).thenAnswer((_) async => {'items': <dynamic>[]});
+    await repo.listItems('ws', OfficeKind.sheet, query: '  ${'a' * 250} ');
+    final url = verify(() => api.getJson(captureAny())).captured.single;
+    expect(Uri.parse(url as String).queryParameters['q'], 'a' * 200);
+  });
+
+  test('renames with PATCH and archives with DELETE', () async {
+    when(() => api.patchJson(any(), any())).thenAnswer(
+      (_) async => {
+        'item': {'id': 'item', 'title': 'Renamed', 'kind': 'sheet'},
+      },
+    );
+    final renamed = await repo.renameItem('ws', 'item', title: ' Renamed ');
+    expect(renamed.title, 'Renamed');
+    verify(
+      () => api.patchJson('$_base/items/item', {'title': 'Renamed'}),
+    ).called(1);
+
+    when(() => api.deleteJson(any())).thenAnswer((_) async => {});
+    await repo.archiveItem('ws', 'item');
+    verify(() => api.deleteJson('$_base/items/item')).called(1);
+  });
 }

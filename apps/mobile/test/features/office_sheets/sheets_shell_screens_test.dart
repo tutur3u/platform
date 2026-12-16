@@ -3,8 +3,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile/core/router/office_routes.dart';
 import 'package:mobile/core/router/routes.dart';
 import 'package:mobile/data/models/office/office_item.dart';
 import 'package:mobile/data/repositories/office_repository.dart';
@@ -64,7 +66,7 @@ OfficeItem _item(String id, String title, DateTime updatedAt) => OfficeItem(
   updatedAt: updatedAt,
 );
 
-_Repo _repo() {
+_Repo _repo({String kind = 'sheet', int revision = 2, bool canEdit = true}) {
   final repo = _Repo();
   final now = DateTime.now();
   when(() => repo.context(any(), any())).thenAnswer(
@@ -90,14 +92,14 @@ _Repo _repo() {
       item: OfficeItem.fromJson({
         'id': 'w1',
         'ws_id': screenTestWorkspace.id,
-        'kind': 'sheet',
+        'kind': kind,
         'title': 'Budget 2027',
         'content_schema': 'sheet',
         'content_schema_version': 1,
-        'revision': 2,
+        'revision': revision,
         'content': _workbook,
       }),
-      access: const OfficeAccess(canRead: true, canEdit: true, canManage: true),
+      access: OfficeAccess(canRead: true, canEdit: canEdit, canManage: canEdit),
     ),
   );
   return repo;
@@ -122,8 +124,9 @@ Future<void> _pump(
   WidgetTester tester, {
   required String location,
   required Size size,
+  _Repo? repo,
 }) async {
-  final repo = _repo();
+  final repository = repo ?? _repo();
   await pumpScreenInShell(
     tester,
     initialLocation: location,
@@ -133,15 +136,9 @@ Future<void> _pump(
       GoRoute(
         path: Routes.sheets,
         builder: (_, _) =>
-            OfficeItemsPage(kind: OfficeKind.sheet, repository: repo),
+            OfficeItemsPage(kind: OfficeKind.sheet, repository: repository),
       ),
-      GoRoute(
-        path: Routes.sheetWorkbook,
-        builder: (_, state) => SheetsWorkbookPage(
-          itemId: state.pathParameters['itemId']!,
-          repository: repo,
-        ),
-      ),
+      ...officeRoutes(repository: repository),
     ],
   );
   await pumpScreenFrames(tester, count: 20);
@@ -180,4 +177,159 @@ void main() {
       await _capture(tester, 'sheets-workbook-$name');
     });
   }
+
+  group('workbook editing', () {
+    const size = Size(1440, 900);
+
+    Future<void> editHostingQ1(
+      WidgetTester tester,
+      String value, {
+      String from = '1200',
+    }) async {
+      await tester.tap(find.text(from));
+      await pumpScreenFrames(tester);
+      await tester.enterText(find.byType(EditableText).last, value);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await pumpScreenFrames(tester);
+    }
+
+    Future<void> pressSave(WidgetTester tester) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await pumpScreenFrames(tester);
+    }
+
+    void stubSave(_Repo repo, Future<int> Function() answer) => when(
+      () => repo.saveContent(
+        any(),
+        any(),
+        content: any(named: 'content'),
+        baseRevision: any(named: 'baseRevision'),
+      ),
+    ).thenAnswer((_) => answer());
+
+    testWidgets('Cmd+S saves the edited cell on the loaded revision', (
+      tester,
+    ) async {
+      final repo = _repo();
+      stubSave(repo, () async => 3);
+      await _pump(
+        tester,
+        location: Routes.sheetWorkbookPath('w1'),
+        size: size,
+        repo: repo,
+      );
+
+      await editHostingQ1(tester, '1500');
+      expect(find.text('Unsaved changes'), findsOneWidget);
+      expect(find.text('2300'), findsOneWidget);
+
+      await pressSave(tester);
+      final content =
+          verify(
+                () => repo.saveContent(
+                  screenTestWorkspace.id,
+                  'w1',
+                  content: captureAny(named: 'content'),
+                  baseRevision: 2,
+                ),
+              ).captured.single
+              as Map<String, Object?>;
+      final sheets = content['sheets']! as List<Object?>;
+      final cells = (sheets.first! as Map<String, Object?>)['cells']! as Map;
+      expect(cells['B2'], '1500');
+      expect(find.text('Saved'), findsOneWidget);
+    });
+
+    testWidgets('a conflict keeps the draft until the user reloads', (
+      tester,
+    ) async {
+      final repo = _repo();
+      stubSave(repo, () async => throw const OfficeRevisionConflict());
+      await _pump(
+        tester,
+        location: Routes.sheetWorkbookPath('w1'),
+        size: size,
+        repo: repo,
+      );
+
+      await editHostingQ1(tester, '1500');
+      await pressSave(tester);
+      await tester.tap(find.text('Cancel'));
+      await pumpScreenFrames(tester);
+      expect(find.text('2300'), findsOneWidget);
+      expect(find.text('Could not save'), findsOneWidget);
+
+      await editHostingQ1(tester, '1600', from: '1500');
+      expect(find.text('Unsaved changes'), findsOneWidget);
+
+      await pressSave(tester);
+      await tester.tap(find.text('Open latest version'));
+      await pumpScreenFrames(tester);
+      expect(find.text('2000'), findsOneWidget);
+      expect(find.text('Saved'), findsOneWidget);
+      verify(() => repo.getItem(any(), any())).called(2);
+    });
+
+    for (final (name, repo) in [
+      ('without edit access', () => _repo(canEdit: false)),
+      ('on revision 0', () => _repo(revision: 0)),
+    ]) {
+      testWidgets('opens read only $name', (tester) async {
+        final repository = repo();
+        await _pump(
+          tester,
+          location: Routes.sheetWorkbookPath('w1'),
+          size: size,
+          repo: repository,
+        );
+
+        expect(find.text('Read only'), findsOneWidget);
+        await pressSave(tester);
+        verifyNever(
+          () => repository.saveContent(
+            any(),
+            any(),
+            content: any(named: 'content'),
+            baseRevision: any(named: 'baseRevision'),
+          ),
+        );
+      });
+    }
+
+    testWidgets('an item of another kind does not open', (tester) async {
+      await _pump(
+        tester,
+        location: Routes.sheetWorkbookPath('w1'),
+        size: size,
+        repo: _repo(kind: 'folder'),
+      );
+
+      expect(find.text('This file cannot be opened'), findsOneWidget);
+      expect(find.text('Hosting'), findsNothing);
+    });
+
+    testWidgets('leaving with unsaved edits asks first', (tester) async {
+      await _pump(tester, location: Routes.sheetWorkbookPath('w1'), size: size);
+      await editHostingQ1(tester, '1500');
+      void leave() => GoRouter.of(
+        tester.element(find.byType(SheetsWorkbookPage)),
+      ).go(Routes.sheets);
+
+      leave();
+      await pumpScreenFrames(tester);
+      expect(find.text('Discard unsaved changes?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await pumpScreenFrames(tester);
+      expect(find.byType(SheetsWorkbookPage), findsOneWidget);
+
+      leave();
+      await pumpScreenFrames(tester);
+      await tester.tap(find.text('Discard'));
+      await pumpScreenFrames(tester, count: 20);
+      expect(find.byType(SheetsWorkbookPage), findsNothing);
+      expect(find.text('Hiring plan'), findsOneWidget);
+    });
+  });
 }

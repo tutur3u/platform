@@ -42115,6 +42115,12 @@ abstract class AppLocalizations {
   /// **'No speaker notes'**
   String get slidesNotesEmpty;
 
+  /// No description provided for @slidesNewHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide {position}'**
+  String slidesNewHeading(int position);
+
   /// No description provided for @slidesPosition.
   ///
   /// In en, this message translates to:

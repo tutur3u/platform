@@ -22810,6 +22810,11 @@ class AppLocalizationsVi extends AppLocalizations {
   String get slidesNotesEmpty => 'Không có ghi chú thuyết trình';
 
   @override
+  String slidesNewHeading(int position) {
+    return 'Trang chiếu $position';
+  }
+
+  @override
   String slidesPosition(int position, int total) {
     return 'Trang chiếu $position/$total';
   }

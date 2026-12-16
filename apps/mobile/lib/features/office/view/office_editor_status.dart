@@ -82,7 +82,12 @@ Future<bool> confirmOfficeOpenLatest(BuildContext context) {
 }
 
 /// Asks before leaving an editor with unsaved changes.
-class OfficeUnsavedGuard extends StatelessWidget {
+///
+/// The editor routes call [confirmLeave] from `GoRoute.onExit`, so shell
+/// Back, the sidebar, system back and links all ask before dropping a draft.
+/// `PopScope` alone would miss them: `context.go` replaces the route without
+/// a pop.
+class OfficeUnsavedGuard extends StatefulWidget {
   const OfficeUnsavedGuard({
     required this.dirty,
     required this.child,
@@ -92,25 +97,44 @@ class OfficeUnsavedGuard extends StatelessWidget {
   final bool dirty;
   final Widget child;
 
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: !dirty,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final l10n = context.l10n;
-        final navigator = Navigator.of(context);
-        final discard = await showAppConfirmDialog(
-          context: context,
-          title: l10n.officeDiscardTitle,
-          message: l10n.officeDiscardMessage,
-          confirmLabel: l10n.officeDiscard,
-          cancelLabel: l10n.commonCancel,
-          destructive: true,
-        );
-        if (discard && navigator.mounted) navigator.pop();
-      },
-      child: child,
+  static final List<_OfficeUnsavedGuardState> _mounted = [];
+
+  /// Resolves true when no open editor holds unsaved changes, or when the
+  /// user chooses to discard them.
+  static Future<bool> confirmLeave() {
+    final guard = _mounted.isEmpty ? null : _mounted.last;
+    if (guard == null || !guard.mounted || !guard.widget.dirty) {
+      return Future.value(true);
+    }
+    final context = guard.context;
+    final l10n = context.l10n;
+    return showAppConfirmDialog(
+      context: context,
+      title: l10n.officeDiscardTitle,
+      message: l10n.officeDiscardMessage,
+      confirmLabel: l10n.officeDiscard,
+      cancelLabel: l10n.commonCancel,
+      destructive: true,
     );
   }
+
+  @override
+  State<OfficeUnsavedGuard> createState() => _OfficeUnsavedGuardState();
+}
+
+class _OfficeUnsavedGuardState extends State<OfficeUnsavedGuard> {
+  @override
+  void initState() {
+    super.initState();
+    OfficeUnsavedGuard._mounted.add(this);
+  }
+
+  @override
+  void dispose() {
+    OfficeUnsavedGuard._mounted.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

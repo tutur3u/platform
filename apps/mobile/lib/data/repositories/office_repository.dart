@@ -1,4 +1,4 @@
-import 'package:mobile/core/config/api_config.dart';
+import 'package:mobile/core/config/office_endpoints.dart';
 import 'package:mobile/data/models/office/office_item.dart';
 import 'package:mobile/data/sources/api_client.dart';
 
@@ -108,7 +108,16 @@ class OfficeRepository {
         'checkpoint': true,
       });
       final revision = json['revision'];
-      return revision is num ? revision.toInt() : baseRevision;
+      // Only a strictly newer revision proves the save landed; anything else
+      // keeps the draft dirty, as the web editors do.
+      if (revision is! int || revision <= baseRevision) {
+        throw const ApiException(
+          message: 'Office save returned no newer revision',
+          statusCode: 200,
+          failureKind: ApiFailureKind.response,
+        );
+      }
+      return revision;
     } on ApiException catch (error) {
       if (error.statusCode == 409) throw const OfficeRevisionConflict();
       rethrow;
