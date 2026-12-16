@@ -8,6 +8,7 @@ const {
   evaluateExpression,
   renderTemplate,
 } = require('./github-expression-test-helper');
+const { mainGateRoute } = require('./self-hosted-policy');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const root = path.resolve(__dirname, '../..');
@@ -55,7 +56,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
-  assert.equal(job['runs-on'], 'ubuntu-latest');
+  assert.equal(job['runs-on'], mainGateRoute);
   assert.equal(prJob['runs-on'], 'ubuntu-latest');
   assert.match(prJob.if, /github\.event_name == 'pull_request'/);
   assert.match(prJob.if, /github\.event\.pull_request\.draft == false/);

@@ -92,6 +92,17 @@ async function withDisposableRedis({
   if (env.GITHUB_ACTIONS !== 'true') {
     return run(fixtureEnv(env, ownedLocalEndpoint(env)));
   }
+  // Self-hosted runners never start containers. For main pushes only, their
+  // operator may own one disposable loopback Redis per job and opt in through
+  // the runner's environment; every other self-hosted run is refused below.
+  if (
+    env.RUNNER_ENVIRONMENT === 'self-hosted' &&
+    env.GITHUB_EVENT_NAME === 'push' &&
+    env.GITHUB_REF === 'refs/heads/main' &&
+    env.LIVE_MINT_TEST_REDIS_DISPOSABLE === '1'
+  ) {
+    return run(fixtureEnv(env, ownedLocalEndpoint(env)));
+  }
   if (platform !== 'linux' || env.RUNNER_ENVIRONMENT !== 'github-hosted') {
     throw new Error(
       'Automatic Redis fixtures require an ephemeral GitHub-hosted Linux runner.'

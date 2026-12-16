@@ -211,6 +211,76 @@ test('automatic provisioning refuses Studio and self-hosted CI', async () => {
   }
 });
 
+test('self-hosted CI reuses only an operator-owned opted-in endpoint', async () => {
+  const selfHosted = {
+    ...ci,
+    RUNNER_ENVIRONMENT: 'self-hosted',
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: 'refs/heads/main',
+  };
+  const optedIn = {
+    LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
+    LIVE_MINT_TEST_REDIS_PORT: '16310',
+  };
+  for (const env of [
+    // Pull requests, merge queues, dispatches and other refs never reuse it.
+    ...[
+      'pull_request',
+      'pull_request_target',
+      'merge_group',
+      'workflow_dispatch',
+    ].map((GITHUB_EVENT_NAME) => ({
+      ...selfHosted,
+      ...optedIn,
+      GITHUB_EVENT_NAME,
+    })),
+    ...['refs/heads/production', 'refs/heads/Main', 'refs/pull/1/merge'].map(
+      (GITHUB_REF) => ({ ...selfHosted, ...optedIn, GITHUB_REF })
+    ),
+    { ...selfHosted, LIVE_MINT_TEST_REDIS_PORT: '16310' },
+    { ...selfHosted, LIVE_MINT_TEST_REDIS_DISPOSABLE: '1' },
+    {
+      ...selfHosted,
+      LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
+      LIVE_MINT_TEST_REDIS_PORT: '16310',
+      LIVE_MINT_TEST_REDIS_SOCKET: '/tmp/owned.sock',
+    },
+  ]) {
+    const f = fixture({ platform: 'darwin', env });
+    await assert.rejects(
+      withDisposableRedis(f.options),
+      /ephemeral|Disposable Redis/
+    );
+    assert.deepEqual(f.calls, []);
+  }
+  let received;
+  const env = {
+    ...selfHosted,
+    LIVE_MINT_TEST_REDIS_DISPOSABLE: '1',
+    LIVE_MINT_TEST_REDIS_PORT: '16310',
+  };
+  const f = fixture({
+    platform: 'darwin',
+    env,
+    run: async (value) => {
+      received = value;
+    },
+  });
+  await withDisposableRedis(f.options);
+  assert.deepEqual(received, env);
+  assert.deepEqual(f.calls, []);
+  // GitHub-hosted Linux ignores an inherited opt-in: same Docker calls as
+  // a run without it.
+  const plain = fixture({ env: { ...ci } });
+  await withDisposableRedis(plain.options);
+  const hosted = fixture({ env: { ...ci, ...optedIn } });
+  await withDisposableRedis(hosted.options);
+  const shape = (calls) =>
+    JSON.stringify(calls).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, 'OWNER');
+  assert.ok(plain.calls.some((call) => call[0] === 'pull'));
+  assert.equal(shape(hosted.calls), shape(plain.calls));
+});
+
 test('cleanup runs after test errors and nonzero exits', async () => {
   const f = fixture({
     run: async () => {
