@@ -181,27 +181,55 @@ export const VERIFY_BODY_MAX_BYTES = 8 * 1024 * 1024;
 
 export type BodyProblem = 'empty-body' | 'truncated-body';
 
-/**
- * Inspects an origin 200 for an asset before it can be stored. An empty body,
- * or fewer bytes than the origin declared, is never cached: the edge would
- * keep serving a broken file for the whole freshness window. Returns a
- * replacement response whose body is still readable.
- */
-export async function inspectAssetBody(
-  response: Response
-): Promise<{ response: Response; problem: BodyProblem | null }> {
-  const header = response.headers.get('content-length');
-  const declared = header === null ? Number.NaN : Number(header);
+/** A strict decimal `Content-Length`, or null when it is absent or malformed. */
+export function declaredLength(response: Response): number | null {
+  const header = response.headers.get('content-length')?.trim();
+  return header !== undefined && /^\d+$/u.test(header) ? Number(header) : null;
+}
+
+function isIdentity(response: Response) {
   const encoded = (response.headers.get('content-encoding') ?? '')
     .trim()
     .toLowerCase();
-  const identity = encoded === '' || encoded === 'identity';
+  return encoded === '' || encoded === 'identity';
+}
+
+/**
+ * A response for bytes read in JS. Workers decode a fetched body as it is
+ * read, so the origin's `Content-Encoding` and `Content-Length` describe
+ * the wire, not these bytes; the edge encodes the answer again per client.
+ */
+function decodedResponse(body: BodyInit | null, response: Response) {
+  const next = new Response(body, response);
+  if (!isIdentity(response))
+    for (const name of [
+      'content-encoding',
+      'content-length',
+      'transfer-encoding',
+    ])
+      next.headers.delete(name);
+  return next;
+}
+
+/**
+ * Inspects an origin 200 for a page or asset before it can be stored. An
+ * empty body, or fewer bytes than the origin declared, answers BYPASS: the
+ * edge would keep serving a broken page or file for the whole freshness
+ * window. Returns a replacement response whose body is still readable, and
+ * the whole body when it was already read to check its length.
+ */
+export async function inspectAssetBody(response: Response): Promise<{
+  response: Response;
+  problem: BodyProblem | null;
+  bytes?: ArrayBuffer;
+}> {
+  const declared = declaredLength(response);
   if (!response.body || declared === 0) {
     return { response, problem: 'empty-body' };
   }
   if (
-    identity &&
-    Number.isFinite(declared) &&
+    isIdentity(response) &&
+    declared !== null &&
     declared <= VERIFY_BODY_MAX_BYTES
   ) {
     const bytes = await response.arrayBuffer();
@@ -211,16 +239,22 @@ export async function inspectAssetBody(
         : bytes.byteLength !== declared
           ? 'truncated-body'
           : null;
-    return { response: new Response(bytes, response), problem };
+    return { response: new Response(bytes, response), problem, bytes };
   }
   // Unknown or encoded length: only an empty stream can be detected up front.
   const reader = response.body.getReader();
-  const first = await reader.read();
+  let first = await reader.read();
+  while (!first.done && first.value.byteLength === 0)
+    first = await reader.read();
   if (first.done)
-    return { response: new Response(null, response), problem: 'empty-body' };
+    return {
+      response: decodedResponse(null, response),
+      problem: 'empty-body',
+    };
+  const head = first.value;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(first.value);
+      controller.enqueue(head);
     },
     async pull(controller) {
       const next = await reader.read();
@@ -231,5 +265,55 @@ export async function inspectAssetBody(
       return reader.cancel(reason);
     },
   });
-  return { response: new Response(stream, response), problem: null };
+  return { response: decodedResponse(stream, response), problem: null };
+}
+
+/**
+ * The complete body of an origin 200 the gateway is about to store, or null
+ * when it must not be stored: no bytes, a stream that fails before its end,
+ * more than VERIFY_BODY_MAX_BYTES, or an identity body whose byte count
+ * differs from its `Content-Length`. The length is measured from the bytes
+ * read, never taken from headers, so an empty or cut-off page or asset
+ * never becomes a cache entry.
+ */
+export async function readStorableBody(
+  response: Response
+): Promise<ArrayBuffer | null> {
+  if (!response.body) return null;
+  const declared = declaredLength(response);
+  const identity = isIdentity(response);
+  // Cancelling one branch of a teed body settles only once the other branch
+  // ends, so the cancel is never awaited.
+  if (identity && declared !== null && declared > VERIFY_BODY_MAX_BYTES) {
+    response.body.cancel().catch(() => {});
+    return null;
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > VERIFY_BODY_MAX_BYTES) {
+        reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  if (total === 0) return null;
+  if (identity && response.headers.has('content-length') && declared !== total)
+    return null;
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body.buffer;
 }

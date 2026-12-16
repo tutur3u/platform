@@ -31,6 +31,7 @@ import {
   FRESH_SECONDS,
   freshness,
   isStorable,
+  readStorableBody,
   localeBucket,
   STALE_SECONDS,
   type StoreDecision,
@@ -316,10 +317,15 @@ function servedFromCache(
 
 function storedCopy(
   response: Response,
+  body: ArrayBuffer,
   nowMs: number,
   preserveImmutable: boolean
 ) {
-  const copy = new Response(response.body, response);
+  const copy = new Response(body, response);
+  // The body was read in JS, so it is decoded; the edge encodes it again.
+  copy.headers.delete('content-encoding');
+  copy.headers.delete('transfer-encoding');
+  copy.headers.set('content-length', String(body.byteLength));
   copy.headers.set(
     'cache-control',
     `public, max-age=${FRESH_SECONDS + STALE_SECONDS}`
@@ -345,11 +351,10 @@ export function createHandler(deps: HandlerDeps) {
       respectOriginCacheControl: boolean;
       preserveImmutable: boolean;
     },
-    publicHost: string | undefined,
-    isPage: boolean
+    publicHost: string | undefined
   ) {
     try {
-      let response = withPublicLink(
+      const response = withPublicLink(
         await fetch(prepareOrigin(), NO_FOLLOW),
         origin,
         publicHost
@@ -358,19 +363,15 @@ export function createHandler(deps: HandlerDeps) {
         await response.body?.cancel();
         return;
       }
-      if (!isPage) {
-        const checked = await inspectAssetBody(response);
-        if (checked.problem) {
-          await checked.response.body?.cancel();
-          return;
-        }
-        response = checked.response;
-      }
+      // Pages and assets alike: only a complete, non-empty body replaces
+      // the stale entry.
+      const body = await readStorableBody(response);
+      if (!body) return;
       await (
         await deps.cache()
       ).put(
         new Request(key),
-        storedCopy(response, deps.now(), options.preserveImmutable)
+        storedCopy(response, body, deps.now(), options.preserveImmutable)
       );
     } catch {
       // A failed refresh leaves the stale entry for the next attempt.
@@ -537,16 +538,18 @@ export function createHandler(deps: HandlerDeps) {
       pageRequest ??
       originRequest(request, origin, env.PUBLIC_HOST, marketingAsset);
     if (cached && state === 'stale') {
-      const revalidate = refresh(
-        prepareOrigin,
-        origin,
-        key,
-        options,
-        env.PUBLIC_HOST,
-        isPage
-      );
-      if (ctx) ctx.waitUntil(revalidate);
-      else await revalidate;
+      // Only a GET revalidates: a HEAD answer has no body to store.
+      if (request.method === 'GET') {
+        const revalidate = refresh(
+          prepareOrigin,
+          origin,
+          key,
+          options,
+          env.PUBLIC_HOST
+        );
+        if (ctx) ctx.waitUntil(revalidate);
+        else await revalidate;
+      }
       return servedFromCache(cached, 'STALE', storedAt, nowMs, head, isPage);
     }
 
@@ -562,10 +565,21 @@ export function createHandler(deps: HandlerDeps) {
     } catch {
       return plain(502, 'gateway origin unreachable');
     }
-    let decision: StoreDecision = isStorable(response, options);
-    if (decision.store && !isPage) {
-      const checked = await inspectAssetBody(response);
+    let decision: StoreDecision =
+      request.method === 'GET'
+        ? isStorable(response, options)
+        : { store: false, reason: 'method' };
+    let checkedBytes: ArrayBuffer | undefined;
+    if (decision.store) {
+      let checked: Awaited<ReturnType<typeof inspectAssetBody>>;
+      try {
+        checked = await inspectAssetBody(response);
+      } catch {
+        // The origin body failed before its first bytes.
+        return plain(502, 'gateway origin unreachable');
+      }
       response = checked.response;
+      checkedBytes = checked.bytes;
       if (checked.problem) decision = { store: false, reason: checked.problem };
     }
     if (!decision.store) {
@@ -581,10 +595,22 @@ export function createHandler(deps: HandlerDeps) {
       rewriteLinkHeader(next, origin, env.PUBLIC_HOST);
       return next;
     }
-    const put = cache.put(
-      new Request(key),
-      storedCopy(response.clone(), nowMs, options.preserveImmutable)
-    );
+    // A body already read and checked is stored as is; otherwise the client
+    // streams one branch and the entry is written from the other only once
+    // its whole body is read and verified.
+    const branch = checkedBytes ? response : response.clone();
+    const put = (
+      checkedBytes ? Promise.resolve(checkedBytes) : readStorableBody(branch)
+    )
+      .then((body) =>
+        body
+          ? cache.put(
+              new Request(key),
+              storedCopy(branch, body, nowMs, options.preserveImmutable)
+            )
+          : undefined
+      )
+      .catch(() => undefined);
     if (ctx) ctx.waitUntil(put);
     else await put;
     const out = withGatewayHeader(response, 'MISS');

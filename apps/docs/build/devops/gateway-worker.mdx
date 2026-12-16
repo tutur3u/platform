@@ -54,8 +54,19 @@ change that makes its config compliant.
 - **Cache:** `GET` and `HEAD` on `page` and `static` routes served by the
   Marketing origin. Fresh for 5 minutes,
   then served stale for up to 1 hour while a background refresh runs
-  (`X-Gateway-Cache: HIT | STALE | MISS`). Only `200` responses without
-  `Set-Cookie` and without `Vary: *` are stored. Pages vary by locale bucket
+  (`X-Gateway-Cache: HIT | STALE | MISS`). Only `200` answers to a `GET`
+  without `Set-Cookie` and without `Vary: *` are stored, and only once the
+  gateway has read the whole body: an empty body, a stream that fails, more
+  than 8 MiB, or a byte count that differs from an identity `Content-Length`
+  is never stored, for pages and assets alike. A miss whose body is empty or
+  shorter than declared answers `BYPASS` with `Cache-Control: no-store`, and
+  a body that fails before its first bytes answers `502`. Only a `GET`
+  refreshes a stale entry; a `HEAD` is served the stale entry as is. A body
+  the gateway reads is decoded, so the stored copy drops the origin's
+  `Content-Encoding` and records the decoded `Content-Length`; the edge
+  encodes each answer again for the client.
+  `apps/gateway/src/cache-body-integrity.test.ts` covers these rules.
+  Pages vary by locale bucket
   (path prefix, then `NEXT_LOCALE`, then `Accept-Language`); `GET` and `HEAD`
   share an entry; tracking query parameters (`utm_*`, `fbclid`, `gclid`,
   `msclkid`) are not part of the key. Other query parameters are sorted by
