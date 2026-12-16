@@ -111,10 +111,7 @@ const EXPECTED = {
 // Response-policy probes (start-bridge.routes.json `runtimeProbes`).
 const POLICY_PROBES = [
   { kind: 'page', path: '/legal/dpa' },
-  {
-    kind: 'api',
-    skip: 'marketing owns no API routes; /api/* is served by the web app',
-  },
+  { kind: 'api', path: '/api/build-info' },
   { kind: 'notFound', path: '/__native-smoke-missing__' },
 ];
 // The Worker's mounts: the generated defaults plus the app-owned
@@ -378,6 +375,26 @@ test(
         }
       );
     }
+
+    await t.test(
+      'build-info identifies the exact Worker at both origins',
+      async () => {
+        const probes = [[ROOT_HOST, '/api/build-info']];
+        if (MOUNTED) probes.push([APEX, mountedPath(BASE, '/api/build-info')]);
+        for (const [host, path] of probes) {
+          const response = await call(path, host);
+          assert.equal(response.status, 200, `${host}${path}`);
+          assert.match(
+            response.headers['cache-control'] ?? '',
+            /\bno-store\b/u
+          );
+          assert.match(response.headers['x-robots-tag'] ?? '', /\bnoindex\b/u);
+          const { appName, commitHash } = JSON.parse(response.body);
+          assert.equal(appName, 'marketing');
+          assert.equal(commitHash, source);
+        }
+      }
+    );
 
     await t.test('an unknown path is not a server error', async () => {
       const response = await get('/__native-smoke-missing__');

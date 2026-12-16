@@ -171,6 +171,7 @@ const EXTRA_PROTECTED_INPUTS = {
     'apps/web/src/lib/mastermind/fleet/**',
     ...PUBLICATION_INPUTS,
   ],
+  'marketing-cloudflare.yaml': ['scripts/ci/marketing-native-artifact.test.py'],
   'gateway-cloudflare.yaml': [
     'scripts/ci/gateway-cf-traffic.mjs',
     'scripts/ci/void-cf-publisher.mjs',

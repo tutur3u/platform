@@ -38,6 +38,19 @@ describe('marketing proxy', () => {
     expect(response.status).toBe(413);
   });
 
+  it('bypasses the API guard for GET and HEAD /api/build-info', async () => {
+    for (const method of ['GET', 'HEAD'] as const) {
+      const response = await proxy(
+        new NextRequest('https://marketing.tuturuuu.com/api/build-info', {
+          method,
+        })
+      );
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+    expect(mocks.guard).not.toHaveBeenCalled();
+    expect(mocks.intl).not.toHaveBeenCalled();
+  });
+
   it('never guards or reads sessions on pages', async () => {
     await proxy(new NextRequest('https://x.test/en/about'));
     expect(mocks.guard).not.toHaveBeenCalled();

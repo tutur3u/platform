@@ -1,4 +1,5 @@
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { isPublicBuildInfoRequest } from '@tuturuuu/utils/build-info-route';
 import { withSecureLocaleCookie } from '@tuturuuu/utils/locale-cookie';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -15,6 +16,9 @@ const intlMiddleware = createIntlMiddleware(routing);
  * (payload limits, abuse and rate policies) like every other app.
  */
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
+  if (isPublicBuildInfoRequest(request)) {
+    return NextResponse.next();
+  }
   // The roadmap routes (MARKETING_ROADMAP_ROUTES=1 at build time, see
   // scripts/roadmap-routes.mjs) keep their own /roadmap and /roadmap/vi URLs:
   // no locale negotiation, rewrite or cookie. Off, this folds away.

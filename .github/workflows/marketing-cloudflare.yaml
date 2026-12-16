@@ -29,6 +29,7 @@ on:
         'packages/ui/**',
         'packages/utils/**',
         'scripts/ci/marketing-native-artifact.py',
+        'scripts/ci/marketing-native-artifact.test.py',
         '.github/workflows/marketing-cloudflare.yaml',
         'scripts/ci/apps-native-artifact.py',
         'scripts/ci/apps-native-runtime-pointer.mjs',
@@ -80,6 +81,7 @@ on:
         'packages/ui/**',
         'packages/utils/**',
         'scripts/ci/marketing-native-artifact.py',
+        'scripts/ci/marketing-native-artifact.test.py',
         '.github/workflows/marketing-cloudflare.yaml',
         'scripts/ci/apps-native-artifact.py',
         'scripts/ci/apps-native-runtime-pointer.mjs',
@@ -133,6 +135,7 @@ jobs:
       artifact-script: scripts/ci/marketing-native-artifact.py
       env-interface: MarketingGeneratedEnv
       worker-environment-type: MarketingEnvironment
+      helper-tests: python3 scripts/ci/marketing-native-artifact.test.py
       # Public staging values from repository variables for same-repository
       # events; fork pull requests (and unset variables) build with fixtures.
       public-env: |
@@ -141,5 +144,32 @@ jobs:
         NEXT_PUBLIC_APP_URL=https://marketing.tuturuuu.com
         NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
         TUTURUUU_NOINDEX=1
+      format-paths: >-
+        apps/marketing/src/start-bridge apps/marketing/src/routes apps/marketing/src/router.tsx apps/marketing/src/start.ts apps/marketing/cloudflare apps/marketing/vite.config.mts apps/marketing/void.config.ts apps/marketing/tsconfig.json apps/marketing/package.json apps/marketing/start-bridge.routes.json
+  production-artifact:
+    needs: check-ci
+    if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    uses: ./.github/workflows/native-start-app.yaml
+    permissions:
+      contents: read
+    with:
+      app: marketing
+      package: '@tuturuuu/marketing'
+      strip-server-source-maps: true
+      profile-env: VITE_MARKETING_NATIVE_PROFILE=production
+      artifact-suffix: production
+      build-environment: production
+      artifact-script: scripts/ci/marketing-native-artifact.py
+      env-interface: MarketingGeneratedEnv
+      worker-environment-type: MarketingEnvironment
+      # Public production values from repository variables for same-repository
+      # events; fork pull requests (and unset variables) build with fixtures.
+      public-env: |
+        NEXT_PUBLIC_SUPABASE_URL=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || 'https://marketing-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_marketing_ci_placeholder' }}
+        NEXT_PUBLIC_APP_URL=https://marketing.tuturuuu.com
+        NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+        NEXT_PUBLIC_MARKETING_APP_URL=https://tuturuuu.com
+        TUTURUUU_NOINDEX=0
       format-paths: >-
         apps/marketing/src/start-bridge apps/marketing/src/routes apps/marketing/src/router.tsx apps/marketing/src/start.ts apps/marketing/cloudflare apps/marketing/vite.config.mts apps/marketing/void.config.ts apps/marketing/tsconfig.json apps/marketing/package.json apps/marketing/start-bridge.routes.json

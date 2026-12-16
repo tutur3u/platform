@@ -39,8 +39,6 @@
     "/terms": 200
   },
   "runtimeProbes": {
-    "api": {
-      "skip": "marketing owns no API routes; /api/* is served by the web app"
-    }
+    "api": "/api/build-info"
   }
 }

@@ -52,6 +52,7 @@ const privatePaths = [
   '/app',
   '/auth',
   '/dashboard',
+  '/api/build-info',
   '/api/test',
   '/login',
   '/unknown',

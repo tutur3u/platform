@@ -19,6 +19,7 @@ export default defineConfig({
     compatibility_date: '2026-10-12',
     compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     workers_dev: profile.workersDev,
+    ...(profile.workersDev ? {} : { preview_urls: false }),
     vars: profile.vars,
     assets: {
       binding: 'ASSETS',
