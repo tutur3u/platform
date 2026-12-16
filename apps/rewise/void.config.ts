@@ -19,6 +19,9 @@ export default defineConfig({
       TUTURUUU_SERVICE_NAME: profile.workerName,
       AI_BYOK_ENABLED:
         process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false',
+      ...(profile.name === 'production' && {
+        ABUSE_GUARD_FAMILIES: 'proxy',
+      }),
     },
     assets: {
       binding: 'ASSETS',

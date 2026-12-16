@@ -25,19 +25,25 @@ EXACT = [
 
 
 class RewiseServiceSealTest(unittest.TestCase):
-    def fixture(self, services, emitted_vars=None):
+    def fixture(
+        self,
+        services,
+        emitted_vars=None,
+        target_artifact=artifact,
+        target_wrapper=wrapper,
+    ):
         temporary = tempfile.TemporaryDirectory(prefix="rewise-output-fixture-")
         self.addCleanup(temporary.cleanup)
         app = Path(temporary.name)
         for directory in ("dist/native", "dist/client", ".wrangler/deploy", "public"):
             (app / directory).mkdir(parents=True)
-        for name in wrapper.PUBLIC_FILES:
+        for name in target_wrapper.PUBLIC_FILES:
             (app / "public" / name).write_bytes(b"source " + name.encode())
             (app / "dist/client" / name).write_bytes(b"source " + name.encode())
         (app / "dist/native/index.js").write_text("export default {fetch(){return new Response('fixture')}}")
         config = {
-            **artifact.IDENTITY,
-            **artifact.NORMALIZED_DEFAULTS,
+            **target_artifact.IDENTITY,
+            **target_artifact.NORMALIZED_DEFAULTS,
             "services": services,
             **({} if emitted_vars is None else {"vars": emitted_vars}),
             "configPath": str(app / ".void-wrangler.jsonc"),
@@ -105,6 +111,35 @@ class RewiseServiceSealTest(unittest.TestCase):
                 app = self.fixture(json.loads(json.dumps(EXACT)), emitted)
                 with self.assertRaisesRegex(ValueError, "contract drift: vars"):
                     artifact.validate_output(app)
+
+    def test_production_profile_requires_abuse_guard_families_proxy(self):
+        self.assertNotIn("ABUSE_GUARD_FAMILIES", artifact.IDENTITY["vars"])
+        source = (HERE.parents[1] / "apps/rewise/void.config.ts").read_text()
+        self.assertIn("ABUSE_GUARD_FAMILIES: 'proxy'", source)
+        with mock.patch.dict(
+            os.environ, {"VITE_REWISE_NATIVE_PROFILE": "production"}, clear=False
+        ):
+            prod_spec = importlib.util.spec_from_file_location(
+                "rewise_artifact_prod", HERE / "rewise-native-artifact.py"
+            )
+            prod_wrapper = importlib.util.module_from_spec(prod_spec)
+            prod_spec.loader.exec_module(prod_wrapper)
+            prod = prod_wrapper.load()
+        self.assertEqual(prod.IDENTITY["vars"]["ABUSE_GUARD_FAMILIES"], "proxy")
+        prod_vars = prod.IDENTITY["vars"]
+        for emitted in (
+            {k: v for k, v in prod_vars.items() if k != "ABUSE_GUARD_FAMILIES"},
+            {**prod_vars, "ABUSE_GUARD_FAMILIES": "all"},
+        ):
+            with self.subTest(emitted=emitted):
+                app = self.fixture(
+                    json.loads(json.dumps(EXACT)),
+                    emitted,
+                    target_artifact=prod,
+                    target_wrapper=prod_wrapper,
+                )
+                with self.assertRaisesRegex(ValueError, "contract drift: vars"):
+                    prod.validate_output(app)
 
 
 if __name__ == "__main__":

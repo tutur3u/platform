@@ -68,7 +68,7 @@ until `INVENTORY_APP_URL`,
 | `/` | Redirects to `/demo`. |
 | `/api/build-info` | Local build identity. |
 | `/api/v1/inventory/*` | Forwarded to `INVENTORY_APP_URL`. |
-| Other `/api/*` | Forwarded to `INTERNAL_WEB_API_ORIGIN` (default `https://tuturuuu.com`). |
+| Other `/api/*` | Forwarded to `INTERNAL_WEB_API_ORIGIN` (required secret in production; startup refuses with `503` if unset so the `https://tuturuuu.com` code fallback never runs in production). |
 | Unknown host | Rejected. |
 
 Every response carries `X-Robots-Tag: noindex, nofollow` from the app's
@@ -92,11 +92,14 @@ production Worker; the hostname is attached later by the release owner.
 `cloudflare/native-profiles.json` is the single source of the profile:
 
 - Vars: the canonical public URLs (`https://store.tuturuuu.com`,
-  `https://tuturuuu.com`), `INVENTORY_APP_URL`, `INTERNAL_WEB_API_ORIGIN`,
-  the pinned production Supabase URL, `NODE_ENV=production` and
-  `TUTURUUU_NOINDEX=0`.
-- Required secret names: `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
-  `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`.
+  `https://tuturuuu.com`), `INVENTORY_APP_URL`,
+  the pinned production Supabase URL, `NODE_ENV=production`,
+  `TUTURUUU_NOINDEX=0` and `TUTURUUU_REQUIRE_SECRETS=1`.
+- Required secret names: `INTERNAL_WEB_API_ORIGIN`,
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
+  `TUTURUUU_APP_COORDINATION_SECRET` (`INTERNAL_WEB_API_ORIGIN` is inherited
+  as a remote Worker secret and must not be shadowed by a plain-text var in
+  `native-profiles.json`).
 - `applyStorefrontNativeProfileEnv` runs before the bridge preset inlines
   `NEXT_PUBLIC_*`. Unset values are filled from the profile. A redirect alias
   passed as `NEXT_PUBLIC_APP_URL` or `NEXT_PUBLIC_STOREFRONT_APP_URL` becomes

@@ -5,6 +5,7 @@ import {
   resolveStorefrontNativeProfile,
   STOREFRONT_NATIVE_PROFILE_ENV,
 } from './native-profile';
+import { PRODUCTION_SECRET_NAMES, REQUIRED_SECRETS } from './startup';
 
 const REAL_KEY = 'sb_publishable_fixture_value';
 const production = () => ({
@@ -34,6 +35,7 @@ describe('storefront native profile', () => {
     expect(profile.aliasHosts).toContain('storefront.tuturuuu.com');
     expect(profile.workerName).not.toContain('staging');
     expect(profile.vars.TUTURUUU_NOINDEX).toBe('0');
+    expect(profile.vars.TUTURUUU_REQUIRE_SECRETS).toBe('1');
     expect(profile.vars.NEXT_PUBLIC_APP_URL).toBe(
       `https://${profile.rootHost}`
     );
@@ -43,6 +45,15 @@ describe('storefront native profile', () => {
     for (const alias of profile.aliasHosts) {
       expect(JSON.stringify(profile.vars)).not.toContain(alias);
     }
+  });
+
+  it('never declares a plain var that shadows a production secret', () => {
+    const profile = resolveStorefrontNativeProfile('production');
+
+    for (const secretName of PRODUCTION_SECRET_NAMES) {
+      expect(Object.hasOwn(profile.vars, secretName)).toBe(false);
+    }
+    expect(REQUIRED_SECRETS).toContain('INTERNAL_WEB_API_ORIGIN');
   });
 
   it('does not touch the environment for staging', () => {

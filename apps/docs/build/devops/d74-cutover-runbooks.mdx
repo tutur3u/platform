@@ -89,11 +89,11 @@ Each sealed artifact carries only its own environment's root host. `scripts/ci/m
 | Worker | `tuturuuu-shortener` |
 | Hosts | ttr.gg |
 | Artifact | shortener-cloudflare.yaml (artifact job) |
-| Vercel rollback pin | dpl_GE8wpZUZZs2vrATVXHhsWhrcei8e |
+| Rollback target | Prior Cloudflare Worker version on `tuturuuu-shortener` (account `cd77f63702c0be69f64eef36e02563a3`; post-`signer=next` floor: version containing `f4d9f8b53de`, starting at `ac8f7b64-13f1-49aa-9f07-b98c4c0aa0c1` / deployment `58a74713-cba1-4809-bbc4-e8e7691952e4`) |
 | Packet | `shortener-start-void` |
 | Smoke | `node scripts/cutover-smoke.mjs shortener https://ttr.gg` |
-| Coordination secret | `TUTURUUU_APP_COORDINATION_SECRET` = exactly Web's signer value (the `SUPABASE_SECRET_KEY` value), plus the same `SUPABASE_SECRET_KEY`; never leave it unset |
-| Note | Publication is held in tuturuuu.ci.ts until the cutover PR. |
+| Coordination secret | Not bound (`assuranceAuthority: 'web'`); `/api/verify` ignores credentials and all other `/api/*` requests forward to Web for verification. Requires `SUPABASE_SECRET_KEY` only. |
+| Note | Published from `main` through `satellite-workers-production.yaml` (environment `satellite-shortener-production`, account `cd77f63702c0be69f64eef36e02563a3`). |
 
 ## 2. tools
 
@@ -115,7 +115,7 @@ Each sealed artifact carries only its own environment's root host. `scripts/ci/m
 | Worker | `tuturuuu-storefront` |
 | Hosts | store.tuturuuu.com (+ alias hosts redirect) |
 | Artifact | storefront-cloudflare.yaml, job cutover-artifact |
-| Vercel rollback pin | dpl_9hTHzckmpYsjzFBFyQ9uz4n7gN5R (Vercel project named storefronts) |
+| Rollback target | Prior Cloudflare Worker version on `tuturuuu-storefront` (baseline version `b79242bf-838f-40b6-ae41-437116b69d64`, deployment `64bc0c88-93ed-40f2-9e1e-ab436a298eca`) |
 | Packet | `storefront-start-void` |
 | Smoke | `node scripts/cutover-smoke.mjs storefront https://store.tuturuuu.com` |
 | Coordination secret | `TUTURUUU_APP_COORDINATION_SECRET` = exactly Web's signer value (the `SUPABASE_SECRET_KEY` value), plus the same `SUPABASE_SECRET_KEY`; never leave it unset |
@@ -139,7 +139,7 @@ Each sealed artifact carries only its own environment's root host. `scripts/ci/m
 | Worker | `tuturuuu-rewise` |
 | Hosts | rewise.tuturuuu.com |
 | Artifact | rewise-cloudflare.yaml, job cutover-artifact |
-| Vercel rollback pin | dpl_AEYG1siChNBLcnUBZ4xDKQcbn1Fh |
+| Rollback target | Prior Cloudflare Worker version on `tuturuuu-rewise` (baseline version `cad3a5f0-6c14-4712-8cb5-42599b1cb5b3`, deployment `e8638f01-ca63-4de5-8fe7-8955616dc762`) |
 | Packet | `rewise-start-void` |
 | Smoke | `node scripts/cutover-smoke.mjs rewise https://rewise.tuturuuu.com` |
 | Coordination secret | `TUTURUUU_APP_COORDINATION_SECRET` = exactly Web's signer value (the `SUPABASE_SECRET_KEY` value), plus the same `SUPABASE_SECRET_KEY`; never leave it unset |
