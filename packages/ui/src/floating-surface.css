@@ -110,6 +110,8 @@
   --error-text: color-mix(in oklab, var(--red) 75%, var(--popover-foreground));
 
   font-family: inherit;
+  /* A modal dialog turns pointer events off on the body; toasts show above it. */
+  pointer-events: auto;
 }
 
 :root

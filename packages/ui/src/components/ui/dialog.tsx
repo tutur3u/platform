@@ -55,9 +55,14 @@ function DialogOverlay({
   );
 }
 
+/** Toasts show above dialogs, so using one is not a click outside. */
+const isToast = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('[data-sonner-toast]') !== null;
+
 function DialogContent({
   className,
   children,
+  onInteractOutside,
   role = 'dialog',
   closeLabel = 'Close',
   showCloseButton = true,
@@ -85,6 +90,10 @@ function DialogContent({
           className
         )}
         onClick={(e) => e.stopPropagation()}
+        onInteractOutside={(event) => {
+          if (isToast(event.target)) event.preventDefault();
+          onInteractOutside?.(event);
+        }}
         {...props}
       >
         {children}

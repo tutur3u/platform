@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Dialog, DialogContent, DialogTitle } from './dialog';
+import { Toaster, toast } from './sonner';
 
 function renderOpenDialog(children: ReactNode) {
   return render(<Dialog open>{children}</Dialog>);
@@ -98,5 +99,63 @@ describe('DialogContent safe areas', () => {
     expect(screen.getByRole('button', { name: 'Close' })).toHaveClass(
       'top-[calc(1rem+env(safe-area-inset-top,0px))]'
     );
+  });
+});
+
+describe('a toast over an open dialog', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const open = async (onOpenChange: (open: boolean) => void) => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn(() => ({
+        matches: false,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+    );
+    Element.prototype.setPointerCapture = vi.fn();
+    render(
+      <>
+        <Dialog open onOpenChange={onOpenChange}>
+          <DialogContent>
+            <DialogTitle>Settings</DialogTitle>
+          </DialogContent>
+        </Dialog>
+        <Toaster />
+      </>
+    );
+    // The dialog listens for outside presses from the next task on.
+    await nextTask();
+  };
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const press = async (element: Element) => {
+    fireEvent.pointerDown(element);
+    fireEvent.click(element);
+    await nextTask();
+  };
+
+  it('runs its action and leaves the dialog open', async () => {
+    const onOpenChange = vi.fn();
+    const undo = vi.fn();
+    await open(onOpenChange);
+    toast.success('Saved', { action: { label: 'Undo', onClick: undo } });
+    const action = await screen.findByText('Undo');
+
+    await press(action);
+
+    expect(undo).toHaveBeenCalledOnce();
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('still closes on a press anywhere else outside', async () => {
+    const onOpenChange = vi.fn();
+    await open(onOpenChange);
+
+    await press(document.body);
+
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 });

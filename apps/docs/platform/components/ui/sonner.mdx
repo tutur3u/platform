@@ -93,6 +93,10 @@ Common props, states, and composition points to review before using this compone
 - Position
 - Action
 
+A toast stays usable while a `Dialog` is open: pressing it runs its action and
+does not count as a press outside the dialog. Keyboard focus stays inside a
+modal dialog, so never make a toast action the only way to do something.
+
 ## Related components
 
 - [Alert](./alert)
