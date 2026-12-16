@@ -1,0 +1,279 @@
+/**
+ * Builds the deployment feed from injected readers. Bounded on purpose: a
+ * snapshot reads at most two coordinator environments per catalog project,
+ * MAX_RUN_WORKFLOWS workflow run lists, MAX_WORKERS Worker deployment lists
+ * and MAX_COMMIT_LOOKUPS uncached commits, each with a small concurrency cap.
+ */
+import type {
+  DeployEnvironmentResult,
+  DeployProject,
+  DeploymentFeed,
+  DeploymentRow,
+  DeploymentRowEnvironment,
+  DeploymentSourceState,
+} from '@tuturuuu/internal-api/infrastructure';
+import { DEPLOYMENT_ROW_ENVIRONMENTS } from '@tuturuuu/internal-api/infrastructure';
+import { MAX_WORKERS } from './cloudflare';
+import type { GitHubReader, RawRun } from './github';
+import {
+  type CloudflareDeploymentInput,
+  type CommitFacts,
+  cloudflareRows,
+  coordinatorRows,
+  mergeFeedRows,
+  runRow,
+  withCommitFacts,
+} from './model';
+
+export const MAX_RUN_WORKFLOWS = 16;
+export const RUNS_PER_WORKFLOW = 10;
+export const MAX_COMMIT_LOOKUPS = 30;
+const MAX_CACHED_COMMITS = 1000;
+const CONCURRENCY = 6;
+
+export interface FeedCoordinator {
+  projects(): Promise<DeployProject[]>;
+  environment(
+    project: string,
+    name: DeploymentRowEnvironment
+  ): Promise<DeployEnvironmentResult>;
+}
+
+export interface FeedCloudflare {
+  scripts(): Promise<string[] | null>;
+  deployments(script: string): Promise<CloudflareDeploymentInput[] | null>;
+}
+
+export interface FeedDependencies {
+  coordinator: FeedCoordinator | null;
+  github: Pick<GitHubReader, 'commit' | 'workflowRuns'>;
+  cloudflare: FeedCloudflare | null;
+  /** Commits never change, so facts are kept across snapshots. */
+  commitCache: Map<string, CommitFacts>;
+  now: () => number;
+}
+
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index] as T);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, worker)
+  );
+  return results;
+}
+
+const summarize = (ok: number, failed: number): DeploymentSourceState =>
+  failed === 0 ? 'ok' : ok === 0 ? 'unavailable' : 'partial';
+
+// A label is `file` or `caller → reusable`; the caller is the run's workflow.
+const callerOf = (label: string) => label.split(' → ', 1)[0]?.trim() ?? '';
+
+/** Publish workflows that report for exactly one project environment. */
+export function runWorkflows(projects: readonly DeployProject[]) {
+  const bindings = new Map<
+    string,
+    { project: string; environment: DeploymentRowEnvironment }[]
+  >();
+  for (const project of projects) {
+    for (const environment of DEPLOYMENT_ROW_ENVIRONMENTS) {
+      for (const label of project.workflows[environment] ?? []) {
+        const caller = callerOf(label);
+        if (!caller) continue;
+        const list = bindings.get(caller) ?? [];
+        if (
+          !list.some(
+            (entry) =>
+              entry.project === project.id && entry.environment === environment
+          )
+        )
+          list.push({ project: project.id, environment });
+        bindings.set(caller, list);
+      }
+    }
+  }
+  const external = new Set(
+    projects.filter((project) => project.repository).map((p) => p.id)
+  );
+  return [...bindings.entries()]
+    .flatMap(([workflow, list]) =>
+      list.length === 1 && list[0] && !external.has(list[0].project)
+        ? [{ workflow, ...list[0] }]
+        : []
+    )
+    .sort((a, b) => a.workflow.localeCompare(b.workflow))
+    .slice(0, MAX_RUN_WORKFLOWS);
+}
+
+async function readCoordinator(coordinator: FeedCoordinator | null) {
+  if (!coordinator)
+    return {
+      state: 'unconfigured' as const,
+      rows: [] as DeploymentRow[],
+      projects: [] as DeployProject[],
+    };
+  let projects: DeployProject[];
+  try {
+    projects = await coordinator.projects();
+  } catch {
+    return { state: 'unavailable' as const, rows: [], projects: [] };
+  }
+  const targets = projects.flatMap((project) =>
+    DEPLOYMENT_ROW_ENVIRONMENTS.filter(
+      (environment) => (project.workflows[environment]?.length ?? 0) > 0
+    ).map((environment) => ({ project: project.id, environment }))
+  );
+  let ok = 0;
+  let failed = 0;
+  const lanes = await mapLimit(targets, CONCURRENCY, async (target) => {
+    const result = await coordinator
+      .environment(target.project, target.environment)
+      .catch(() => null);
+    if (!result?.ok) {
+      failed++;
+      return [];
+    }
+    ok++;
+    return result.state.lanes.flatMap((lane) =>
+      coordinatorRows({ ...target, lane })
+    );
+  });
+  return {
+    state: targets.length === 0 ? ('ok' as const) : summarize(ok, failed),
+    rows: lanes.flat(),
+    projects,
+  };
+}
+
+async function readRuns(
+  github: FeedDependencies['github'],
+  projects: readonly DeployProject[]
+) {
+  const workflows = runWorkflows(projects);
+  let ok = 0;
+  let failed = 0;
+  const rows = await mapLimit(workflows, CONCURRENCY, async (binding) => {
+    const runs: RawRun[] | null = await github
+      .workflowRuns(binding.workflow, RUNS_PER_WORKFLOW)
+      .catch(() => null);
+    if (runs === null) {
+      failed++;
+      return [];
+    }
+    ok++;
+    return runs.map((run) => runRow({ ...run, ...binding }));
+  });
+  return { ok, failed, rows: rows.flat() };
+}
+
+async function readCloudflare(cloudflare: FeedCloudflare | null) {
+  if (!cloudflare)
+    return { state: 'unconfigured' as const, rows: [] as DeploymentRow[] };
+  const scripts = await cloudflare.scripts().catch(() => null);
+  if (!scripts) return { state: 'unavailable' as const, rows: [] };
+  let ok = 0;
+  let failed = 0;
+  const rows = await mapLimit(
+    scripts.slice(0, MAX_WORKERS),
+    CONCURRENCY,
+    async (script) => {
+      const deployments = await cloudflare
+        .deployments(script)
+        .catch(() => null);
+      if (!deployments) {
+        failed++;
+        return [];
+      }
+      ok++;
+      return cloudflareRows(deployments);
+    }
+  );
+  return {
+    state: scripts.length === 0 ? ('ok' as const) : summarize(ok, failed),
+    rows: rows.flat(),
+  };
+}
+
+async function readCommits(
+  github: FeedDependencies['github'],
+  rows: readonly DeploymentRow[],
+  external: ReadonlySet<string>,
+  cache: Map<string, CommitFacts>
+) {
+  const wanted = [
+    ...new Set(
+      rows.flatMap((row) =>
+        row.sha && !row.commitMessage && !external.has(row.app) ? [row.sha] : []
+      )
+    ),
+  ];
+  const missing = wanted
+    .filter((sha) => !cache.has(sha))
+    .slice(0, MAX_COMMIT_LOOKUPS);
+  let ok = 0;
+  let failed = 0;
+  await mapLimit(missing, CONCURRENCY, async (sha) => {
+    const facts = await github.commit(sha).catch(() => null);
+    if (!facts) {
+      failed++;
+      return;
+    }
+    ok++;
+    cache.set(sha, facts);
+  });
+  while (cache.size > MAX_CACHED_COMMITS) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+  return { ok, failed };
+}
+
+export async function buildDeploymentFeed(
+  deps: FeedDependencies
+): Promise<DeploymentFeed> {
+  const [coordinator, cloudflare] = await Promise.all([
+    readCoordinator(deps.coordinator),
+    readCloudflare(deps.cloudflare),
+  ]);
+  const runs = await readRuns(deps.github, coordinator.projects);
+  const merged = mergeFeedRows({
+    coordinator: coordinator.rows,
+    runs: runs.rows,
+    cloudflare: cloudflare.rows,
+  });
+  const external = new Set(
+    coordinator.projects.filter((p) => p.repository).map((p) => p.id)
+  );
+  const commits = await readCommits(
+    deps.github,
+    merged,
+    external,
+    deps.commitCache
+  );
+  const githubReads = {
+    ok: runs.ok + commits.ok,
+    failed: runs.failed + commits.failed,
+  };
+  return {
+    generatedAt: new Date(deps.now()).toISOString(),
+    sources: {
+      coordinator: coordinator.state,
+      github:
+        githubReads.ok + githubReads.failed === 0
+          ? 'ok'
+          : summarize(githubReads.ok, githubReads.failed),
+      cloudflare: cloudflare.state,
+    },
+    rows: withCommitFacts(merged, deps.commitCache),
+  };
+}

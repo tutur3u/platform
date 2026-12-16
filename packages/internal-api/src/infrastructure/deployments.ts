@@ -27,6 +27,8 @@ export interface DeployProject {
   id: string;
   provider: DeployProvider;
   workflows: Record<DeployEnvironmentName, string[]>;
+  /** Set when the project publishes from another repository. */
+  repository?: string;
 }
 
 export interface DeployRecord {

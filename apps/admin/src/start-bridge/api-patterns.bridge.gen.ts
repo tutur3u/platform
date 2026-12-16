@@ -71,6 +71,8 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/coupons",
   "/api/v1/infrastructure/cron/whitelist/domain/[domain]",
   "/api/v1/infrastructure/cron/whitelist/domains",
+  "/api/v1/infrastructure/deployment-feed",
+  "/api/v1/infrastructure/deployment-feed/runs/[runId]/gates",
   "/api/v1/infrastructure/deployments",
   "/api/v1/infrastructure/deployments/[project]",
   "/api/v1/infrastructure/deployments/[project]/[environment]",

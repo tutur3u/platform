@@ -68,7 +68,8 @@ export function isProjectId(value: string) {
 
 // A shared reusable publisher is bound to the workflow that calls it.
 type CoordinatorWorkflow = string | { reusable: string; caller: string };
-type CoordinatorProject = Omit<DeployProject, 'workflows'> & {
+type CoordinatorProject = Omit<DeployProject, 'workflows' | 'repository'> & {
+  externalRepository?: { name?: unknown } | null;
   workflows: {
     production: CoordinatorWorkflow[];
     staging: CoordinatorWorkflow[];
@@ -219,6 +220,9 @@ export function createCoordinatorClient(
         staging: project.workflows.staging.map(workflowLabel),
         preview: project.workflows.preview.map(workflowLabel),
       },
+      ...(typeof project.externalRepository?.name === 'string'
+        ? { repository: project.externalRepository.name }
+        : {}),
     }));
   }
 

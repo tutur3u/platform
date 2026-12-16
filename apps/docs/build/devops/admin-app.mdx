@@ -95,6 +95,50 @@ The board does not read the applied migration ledger: no safe read path exposes
 `supabase_migrations.schema_migrations`, so migration state is the files on
 main that the pin lacks plus the pin's Supabase production run.
 
+## Deployments feed
+
+`/admin/deployments` opens on **All deployments**: one read-only row per
+publication, newest first, with the app, commit message, status (queued,
+building, ready, error, rolled back, canceled, superseded), duration,
+environment, whether it serves the lane now, commit or "Rollback to", branch,
+time and author. Filters for project, environment, status, author and time, and
+the search box (commit message, SHA, branch, version, run id, Worker,
+workflow), live in the URL so a filtered view can be shared. Expanding a row
+shows the run's jobs as gates, the run logs link, the coordinator receipts
+(lane and epoch, plan, artifact, reconciliation) and the rollback target. The
+feed has no write controls; operators act from the **Lanes and releases** tab,
+which keeps the coordinator lane actions and release candidates.
+
+Access is the same as every infrastructure page: root workspace membership plus
+`view_infrastructure`. The page answers not found otherwise, and both feed
+endpoints (`/api/v1/infrastructure/deployment-feed` and
+`…/deployment-feed/runs/[runId]/gates`) answer 401 signed out and 403 without
+the permission, before any upstream read.
+
+`src/lib/deployments-feed/` builds the feed on the server from three sources:
+
+- **Coordinator.** Production and staging lanes of every catalog project with a
+  publisher for that environment, read with the operator token. A record that a
+  rollback replaced is "rolled back"; a rollback target is the newest earlier
+  success in the lane that serves something else.
+- **GitHub Actions.** Commit message and author per SHA (cached per isolate,
+  at most 30 new lookups a snapshot), and the latest runs of publish workflows
+  that the coordinator catalog binds to exactly one project. A run the
+  coordinator already recorded is not listed twice. Gates are read on demand
+  when a row opens. The token is `DEPLOYMENTS_GITHUB_READ_TOKEN`, then
+  `GITHUB_TOKEN`, then the anonymous rate.
+- **Cloudflare.** The recent deployments of the 24 most recently changed
+  `tuturuuu-*` Workers, read with `DEPLOYMENTS_CLOUDFLARE_READ_TOKEN`
+  (Account, Workers Scripts, Read) for `DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID`. A
+  deployment whose version or commit matches a coordinator record adds its
+  Worker version to that row. Author e-mail domains are dropped.
+
+Every upstream read is GET-only with a 5-second deadline and a byte limit, at
+most six in flight. One snapshot serves an isolate for a minute, and concurrent
+viewers share one build. A source that is missing, partly read or down is shown
+under the list as not configured, partial or unavailable; it never fails the
+page.
+
 ## Staff roadmap
 
 `/admin/internal/roadmap` is the staff view of the curated roadmap. The public
@@ -192,6 +236,8 @@ committed.
 | `CLOUDFLARE_COORDINATION_URL`, `CLOUDFLARE_COORDINATION_TOKEN` | Vercel (project; the token is sensitive and comes from custody) |
 | `DEPLOY_COORDINATOR_ORIGIN`, `DEPLOY_COORDINATOR_OPERATOR_TOKEN` | Vercel (project; the token is sensitive and comes from custody) |
 | `ABUSE_GUARD_KEY_PEPPER` | The Web Worker secret; must equal the Web value |
+| `DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID`, `DEPLOYMENTS_CLOUDFLARE_READ_TOKEN` | Optional. An account-owned token with only Account, Workers Scripts, Read, minted by the Cloudflare operator |
+| `DEPLOYMENTS_GITHUB_READ_TOKEN` | Optional. A fine-grained token for `tutur3u/platform` with Actions, Contents and Metadata read only |
 
 Revealing Vercel values can require a step-up `vercel login`; a human runs it.
 A missing optional secret degrades only its own page (for example, Deployments

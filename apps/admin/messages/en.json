@@ -25105,6 +25105,107 @@
         "title": "Resume {subject}?",
         "description": "Queued deployments may claim the lane again."
       }
+    },
+    "feed": {
+      "all_projects": "All projects",
+      "search_placeholder": "Search commits, SHAs, branches, versions",
+      "search_label": "Search deployments",
+      "refresh": "Refresh",
+      "retry": "Retry",
+      "clear_filters": "Clear filters",
+      "selected_count": "{count} selected",
+      "loading": "Loading deployments",
+      "load_error": "Deployments could not be loaded.",
+      "empty_title": "No deployments yet",
+      "empty_description": "Publications from the coordinator, GitHub Actions and Cloudflare appear here.",
+      "no_match_title": "No deployments match these filters",
+      "list_label": "Deployments",
+      "current": "Current",
+      "no_commit_message": "No commit message",
+      "redeploy_of": "Rollback to {sha}",
+      "promotion_of": "Promotion of {sha}",
+      "no_rollback_target": "No earlier deployment to roll back to.",
+      "yes": "Yes",
+      "no": "No",
+      "gates_loading": "Loading gates",
+      "gates_unavailable": "Gates could not be read from GitHub.",
+      "gates_empty": "This run has no jobs.",
+      "gates_truncated": "Only the first 100 jobs are shown.",
+      "gates_no_run": "No workflow run is linked to this deployment.",
+      "source_state": "{source}: {state}",
+      "filters": {
+        "project": "Project",
+        "environment": "Environment",
+        "status": "Status",
+        "author": "Author",
+        "time": "Time",
+        "any": "Any"
+      },
+      "ranges": {
+        "24h": "Last 24 hours",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "all": "All time"
+      },
+      "environments": {
+        "production": "Production",
+        "staging": "Staging"
+      },
+      "statuses": {
+        "queued": "Queued",
+        "building": "Building",
+        "ready": "Ready",
+        "error": "Error",
+        "rolled_back": "Rolled back",
+        "canceled": "Canceled",
+        "superseded": "Superseded",
+        "unknown": "Unknown"
+      },
+      "gate_states": {
+        "passed": "Passed",
+        "failed": "Failed",
+        "running": "Running",
+        "pending": "Pending",
+        "skipped": "Skipped",
+        "canceled": "Canceled",
+        "unknown": "Unknown"
+      },
+      "sources": {
+        "coordinator": "Coordinator",
+        "github": "GitHub",
+        "cloudflare": "Cloudflare"
+      },
+      "source_states": {
+        "ok": "live",
+        "partial": "partial",
+        "unconfigured": "not configured",
+        "unavailable": "unavailable"
+      },
+      "details": {
+        "gates": "Gates",
+        "run_logs": "Run logs",
+        "rollback_target": "Rollback target",
+        "receipts": "Receipts",
+        "commit": "Commit",
+        "version": "Version",
+        "created": "Created",
+        "source": "Source",
+        "worker": "Worker",
+        "workflow": "Workflow",
+        "lane": "Lane",
+        "lane_epoch": "{lane}, epoch {epoch}",
+        "plan": "Plan",
+        "artifact": "Artifact",
+        "reconciled": "Reconciled",
+        "closed_by": "Closed by",
+        "failure": "Failure",
+        "deployment": "Deployment",
+        "open": "Open"
+      }
+    },
+    "tabs": {
+      "all": "All deployments",
+      "lanes": "Lanes and releases"
     }
   },
   "infrastructure-costs": {

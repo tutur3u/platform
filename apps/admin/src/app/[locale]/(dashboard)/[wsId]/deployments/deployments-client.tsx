@@ -29,7 +29,6 @@ export function DeploymentsClient({ canOperate }: { canOperate: boolean }) {
 
   return (
     <div className="space-y-8">
-      <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
       {(() => {
         switch (view.kind) {
           case 'loading':

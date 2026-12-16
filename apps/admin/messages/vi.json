@@ -25105,6 +25105,107 @@
         "title": "Tiếp tục {subject}?",
         "description": "Các lượt triển khai đang chờ có thể nhận làn trở lại."
       }
+    },
+    "feed": {
+      "all_projects": "Tất cả dự án",
+      "search_placeholder": "Tìm commit, SHA, nhánh, phiên bản",
+      "search_label": "Tìm kiếm lượt triển khai",
+      "refresh": "Làm mới",
+      "retry": "Thử lại",
+      "clear_filters": "Xóa bộ lọc",
+      "selected_count": "Đã chọn {count}",
+      "loading": "Đang tải lượt triển khai",
+      "load_error": "Không thể tải các lượt triển khai.",
+      "empty_title": "Chưa có lượt triển khai",
+      "empty_description": "Các lượt phát hành từ coordinator, GitHub Actions và Cloudflare sẽ hiện ở đây.",
+      "no_match_title": "Không có lượt triển khai nào khớp bộ lọc",
+      "list_label": "Lượt triển khai",
+      "current": "Hiện tại",
+      "no_commit_message": "Không có thông điệp commit",
+      "redeploy_of": "Khôi phục về {sha}",
+      "promotion_of": "Nâng cấp từ {sha}",
+      "no_rollback_target": "Không có lượt triển khai trước đó để khôi phục.",
+      "yes": "Có",
+      "no": "Không",
+      "gates_loading": "Đang tải các cổng kiểm tra",
+      "gates_unavailable": "Không thể đọc các cổng kiểm tra từ GitHub.",
+      "gates_empty": "Lượt chạy này không có job nào.",
+      "gates_truncated": "Chỉ hiển thị 100 job đầu tiên.",
+      "gates_no_run": "Lượt triển khai này không gắn với lượt chạy workflow nào.",
+      "source_state": "{source}: {state}",
+      "filters": {
+        "project": "Dự án",
+        "environment": "Môi trường",
+        "status": "Trạng thái",
+        "author": "Người thực hiện",
+        "time": "Thời gian",
+        "any": "Bất kỳ"
+      },
+      "ranges": {
+        "24h": "24 giờ qua",
+        "7d": "7 ngày qua",
+        "30d": "30 ngày qua",
+        "all": "Mọi lúc"
+      },
+      "environments": {
+        "production": "Production",
+        "staging": "Staging"
+      },
+      "statuses": {
+        "queued": "Đang chờ",
+        "building": "Đang build",
+        "ready": "Sẵn sàng",
+        "error": "Lỗi",
+        "rolled_back": "Đã khôi phục",
+        "canceled": "Đã hủy",
+        "superseded": "Đã thay thế",
+        "unknown": "Không rõ"
+      },
+      "gate_states": {
+        "passed": "Đạt",
+        "failed": "Thất bại",
+        "running": "Đang chạy",
+        "pending": "Đang chờ",
+        "skipped": "Bỏ qua",
+        "canceled": "Đã hủy",
+        "unknown": "Không rõ"
+      },
+      "sources": {
+        "coordinator": "Coordinator",
+        "github": "GitHub",
+        "cloudflare": "Cloudflare"
+      },
+      "source_states": {
+        "ok": "hoạt động",
+        "partial": "một phần",
+        "unconfigured": "chưa cấu hình",
+        "unavailable": "không khả dụng"
+      },
+      "details": {
+        "gates": "Cổng kiểm tra",
+        "run_logs": "Nhật ký lượt chạy",
+        "rollback_target": "Mục tiêu khôi phục",
+        "receipts": "Biên nhận",
+        "commit": "Commit",
+        "version": "Phiên bản",
+        "created": "Tạo lúc",
+        "source": "Nguồn",
+        "worker": "Worker",
+        "workflow": "Workflow",
+        "lane": "Lane",
+        "lane_epoch": "{lane}, epoch {epoch}",
+        "plan": "Kế hoạch",
+        "artifact": "Artifact",
+        "reconciled": "Đã đối soát",
+        "closed_by": "Đóng bởi",
+        "failure": "Lỗi",
+        "deployment": "Lượt triển khai",
+        "open": "Mở"
+      }
+    },
+    "tabs": {
+      "all": "Tất cả lượt triển khai",
+      "lanes": "Lane và phát hành"
     }
   },
   "infrastructure-costs": {
