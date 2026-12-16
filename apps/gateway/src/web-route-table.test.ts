@@ -195,6 +195,17 @@ describe('vinext family dispatch', () => {
 
   const ALL = webRouteTable.families.map((family) => family.id).join(',');
 
+  it('dispatches the field guide to the Web homepage Worker in both locales', async () => {
+    const { call } = setup(ALL);
+    // /home redirects to /?no-redirect=1 in the Web proxy.
+    const homepage = await (await call('/?no-redirect=1')).text();
+    expect(homepage).toBe('public-auth');
+    for (const prefix of ['', '/en', '/vi']) {
+      const response = await call(`${prefix}/home/new`);
+      expect(await response.text()).toBe(homepage);
+    }
+  });
+
   it('serves every path from a family once every family is flagged', async () => {
     const { web, calls, call } = setup(ALL);
     for (const path of [

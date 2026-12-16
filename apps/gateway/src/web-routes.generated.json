@@ -4177,6 +4177,11 @@
     {
       "family": "public-auth",
       "localized": true,
+      "pattern": "/home/new"
+    },
+    {
+      "family": "public-auth",
+      "localized": true,
       "pattern": "/invite/[code]"
     },
     {

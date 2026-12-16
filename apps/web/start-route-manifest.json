@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1027,
+    "total": 1028,
     "categories": {
       "api": 801,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
       "page": 194,
-      "route": 4,
+      "route": 5,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1015 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1016 }
   },
   "routes": [
     {
@@ -1016,6 +1016,14 @@
       "pattern": "/[locale]/facebook-mockup",
       "source": "apps/web/src/app/[locale]/(marketing)/facebook-mockup/page.tsx",
       "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/home/new",
+      "source": "apps/web/src/app/[locale]/(marketing)/home/new/route.ts",
+      "category": "route",
       "owner": "web-next",
       "disposition": "Next-fallback",
       "cronOwner": null
