@@ -3,6 +3,7 @@
 // no message built here quotes a response body, so a provider echoing the
 // value back cannot reach the log. Fetch is injected for tests.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import {
   CLOUDFLARE_ACCOUNT_ID,
   SUPABASE_PROJECT_REF,
@@ -240,6 +241,100 @@ export async function unroutedExposure({ token, name, fetchImpl = fetch }) {
   )
     exposure.push('bound secrets');
   return exposure;
+}
+
+const COMMIT = /^[0-9a-f]{40}$/u;
+// Edges converge on a new deployment within minutes; a younger one may still
+// be answering from the version it replaced.
+export const SETTLED_MS = 10 * 60 * 1000;
+
+/** The one deployment serving all traffic of `name` with one version. */
+async function soleServingVersion({ token, name, fetchImpl, now }) {
+  const { result } = await send(
+    fetchImpl,
+    `deployments of ${name}`,
+    `${worker(name)}/deployments`,
+    { token }
+  );
+  const deployment = result?.deployments?.[0];
+  const versions = deployment?.versions;
+  const serving = Array.isArray(versions)
+    ? versions.filter((version) => version?.percentage !== 0)
+    : [];
+  assert.ok(
+    serving.length === 1 &&
+      serving[0].percentage === 100 &&
+      VERSION_ID.test(serving[0].version_id ?? '') &&
+      VERSION_ID.test(deployment.id ?? ''),
+    `${name} does not serve one version at 100%`
+  );
+  const created = Date.parse(deployment.created_on ?? '');
+  assert.ok(
+    Number.isFinite(created) && now() - created >= SETTLED_MS,
+    `${name} deployment is not yet ${SETTLED_MS / 60_000} minutes old`
+  );
+  return `${deployment.id}/${serving[0].version_id}`;
+}
+
+async function readBuildInfo({ name, buildInfo, appName, fetchImpl }) {
+  const url = new URL(buildInfo);
+  // A fresh query keeps any cache from answering for an older version.
+  url.searchParams.set('nonce', randomUUID());
+  let response;
+  let info;
+  try {
+    response = await fetchImpl(url, {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: 'application/json', 'cache-control': 'no-cache' },
+    });
+    info = await response.json();
+  } catch {
+    // The reason can quote the body; only the outcome is reported.
+  }
+  assert.ok(
+    response?.ok && info && typeof info === 'object',
+    `build-info of ${name} is unreadable`
+  );
+  assert.ok(
+    info.appName === appName,
+    `build-info of ${name} is not ${appName}`
+  );
+  assert.ok(
+    typeof info.commitHash === 'string' && COMMIT.test(info.commitHash),
+    `build-info of ${name} names no commit`
+  );
+  return info.commitHash;
+}
+
+/**
+ * The commit a Web-delegated Worker serves. Its public build-info is read
+ * twice without credentials, between two reads of the active deployment that
+ * must name the same settled deployment and single version at 100%, so the
+ * answer is that version's.
+ */
+export async function webDelegatedCommit({
+  token,
+  name,
+  buildInfo,
+  appName,
+  fetchImpl = fetch,
+  now = Date.now,
+}) {
+  const request = { token, name, fetchImpl, now };
+  const serving = await soleServingVersion(request);
+  const read = { name, buildInfo, appName, fetchImpl };
+  const commit = await readBuildInfo(read);
+  assert.ok(
+    (await readBuildInfo(read)) === commit,
+    `build-info of ${name} answered with two commits`
+  );
+  assert.ok(
+    (await soleServingVersion(request)) === serving,
+    `${name} changed its serving deployment while build-info was read`
+  );
+  return commit;
 }
 
 // Supabase -----------------------------------------------------------------

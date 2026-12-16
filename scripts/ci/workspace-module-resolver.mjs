@@ -1,9 +1,9 @@
-// Resolves a workspace (`@tuturuuu/*`), package-internal (`#name`) or relative
-// import to every repository source file it can load, for scans that follow
-// an app's imports. Every runtime condition counts (workerd, node, bun,
+// Resolves a workspace package, package-internal (`#name`), relative or
+// aliased import to every repository source file it can load, for scans that
+// follow an app's imports. Every runtime condition counts (workerd, node, bun,
 // default and the rest, never `types`), so a Worker-only target is not missed,
 // and built output maps back to source first. An empty list means nothing in
-// the checkout matches.
+// the checkout matches; null means a bare specifier outside the workspace.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 
@@ -50,14 +50,20 @@ function mapTargets(map, key) {
   );
 }
 
+/** Every entry a package without `exports` can load as its root. */
+function legacyEntries(json) {
+  const fields = [json.main, json.module, ...targets(json.browser)].filter(
+    (entry) => typeof entry === 'string' && entry.length > 0
+  );
+  return (fields.length ? fields : ['src/index.ts']).map(
+    (entry) => `./${entry.replace(/^\.\//u, '')}`
+  );
+}
+
 function exportTargets(json, subpath) {
   const { exports } = json;
   if (exports === undefined)
-    return [
-      subpath === '.'
-        ? `./${(json.module ?? json.main ?? 'src/index.ts').replace(/^\.\//u, '')}`
-        : subpath,
-    ];
+    return subpath === '.' ? [...new Set(legacyEntries(json))] : [subpath];
   const sugar =
     typeof exports === 'string' ||
     Array.isArray(exports) ||
@@ -66,7 +72,14 @@ function exportTargets(json, subpath) {
   return mapTargets(exports, subpath);
 }
 
-export function workspaceResolver(root) {
+/** `name` and subpath of a bare specifier, scoped or not. */
+const BARE = /^((?:@[^/]+\/)?[^/.#][^/]*)(?:\/(.+))?$/u;
+
+/**
+ * `aliases` maps an exact specifier to a repository file, for build-time
+ * aliases such as the Start bridge shims; it is checked before packages.
+ */
+export function workspaceResolver(root, { aliases = {} } = {}) {
   let packages;
   const packageDirs = () => {
     if (packages) return packages;
@@ -127,23 +140,29 @@ export function workspaceResolver(root) {
   const inPackage = (dir, list, resolving) => {
     const found = new Set();
     for (const target of list) {
-      if (target.startsWith('@tuturuuu/')) {
+      if (!target.startsWith('.') && !target.startsWith('/')) {
         const nested = resolveWorkspace(target, resolving);
+        if (nested === null) continue;
         if (nested.length === 0) return [];
         for (const path of nested) found.add(path);
         continue;
       }
-      if (!target.startsWith('.') && !target.startsWith('/')) continue;
       const path = file(relative(root, join(root, dir, target)));
       if (!path) return [];
       found.add(path);
     }
     return [...found];
   };
+  /** Files of a workspace package import; null outside the workspace. */
   const resolveWorkspace = (specifier, resolving = new Set()) => {
-    const match = /^(@tuturuuu\/[^/]+)(?:\/(.+))?$/u.exec(specifier);
+    if (Object.hasOwn(aliases, specifier)) {
+      const target = file(aliases[specifier]);
+      return target ? [target] : [];
+    }
+    const match = BARE.exec(specifier);
     const entry = match && packageDirs().get(match[1]);
-    if (!entry || resolving.has(specifier)) return [];
+    if (!entry) return specifier.startsWith('@tuturuuu/') ? [] : null;
+    if (resolving.has(specifier)) return [];
     return inPackage(
       entry.dir,
       exportTargets(entry.json, match[2] ? `./${match[2]}` : '.'),

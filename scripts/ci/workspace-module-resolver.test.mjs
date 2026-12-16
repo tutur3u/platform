@@ -127,3 +127,39 @@ test('relative, main-only and unknown specifiers', () => {
   assert.deepEqual(resolve('#missing', from), []);
   assert.deepEqual(resolve('./nowhere', from), []);
 });
+
+test('without exports, main, module and browser entries all load', () => {
+  write('packages/legacy/package.json', {
+    name: 'legacy-kit',
+    main: './lib/main.js',
+    module: 'src/module.ts',
+    browser: { './lib/main.js': './src/browser.ts' },
+  });
+  for (const file of ['lib/main.ts', 'src/module.ts', 'src/browser.ts'])
+    write(`packages/legacy/${file}`);
+  const fresh = workspaceResolver(root);
+  // A workspace package outside the @tuturuuu scope is followed too.
+  assert.deepEqual(fresh('legacy-kit', from).sort(), [
+    'packages/legacy/lib/main.ts',
+    'packages/legacy/src/browser.ts',
+    'packages/legacy/src/module.ts',
+  ]);
+  // Anything outside the workspace is null, not unresolved.
+  assert.equal(fresh('react', from), null);
+  assert.equal(fresh('node:crypto', from), null);
+});
+
+test('an exact alias resolves to its repository file first', () => {
+  write('packages/kit/src/shims/headers.ts');
+  const aliased = workspaceResolver(root, {
+    aliases: {
+      'next/headers': 'packages/kit/src/shims/headers.ts',
+      'next/gone': 'packages/kit/src/shims/gone.ts',
+    },
+  });
+  assert.deepEqual(aliased('next/headers', from), [
+    'packages/kit/src/shims/headers.ts',
+  ]);
+  assert.deepEqual(aliased('next/gone', from), []);
+  assert.equal(aliased('next/cache', from), null);
+});

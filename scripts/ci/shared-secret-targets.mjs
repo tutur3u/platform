@@ -11,6 +11,7 @@ import {
   assertWorkerNameSources,
   COORDINATION_SATELLITES,
   COORDINATION_UNROUTED_WORKERS,
+  COORDINATION_WEB_DELEGATED,
   readCoordinationFamilyWorkers,
   slotIgnoringWorkers,
 } from './app-coordination-inventory.mjs';
@@ -181,6 +182,9 @@ const coordinationEntry = (binding, rules) => ({
  * `next` until every target holds that name and no verifier is listed as not
  * yet shown, as deployed, to resolve it. `unrouted` lists Workers outside the
  * targets that a switch to `next` reads live and refuses while any is exposed.
+ * `webDelegated` lists Workers outside the targets that defer assurance to
+ * Web; a switch to `next` reads each live and refuses unless it serves one
+ * build that contains its `floor`.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).
@@ -199,6 +203,15 @@ export const SHARED_SECRETS = Object.freeze({
       requireBound: 'APP_COORDINATION_TOKEN_NEXT_SECRET',
       blockers: slotIgnoringWorkers,
       unrouted: () => Object.keys(COORDINATION_UNROUTED_WORKERS),
+      webDelegated: () =>
+        Object.values(COORDINATION_WEB_DELEGATED).map(
+          ({ worker, buildInfo, appName, floor }) => ({
+            worker,
+            buildInfo,
+            appName,
+            floor,
+          })
+        ),
     }
   ),
   ABUSE_GUARD_SECRET: {
@@ -412,6 +425,7 @@ export function resolveSharedSecret({
     ...(entry.requireBound && { requireBound: entry.requireBound }),
     ...(entry.blockers && { blockers: entry.blockers() }),
     ...(entry.unrouted && { unrouted: entry.unrouted() }),
+    ...(entry.webDelegated && { webDelegated: entry.webDelegated() }),
     workers: entry
       .targets(root, environment)
       .filter((item) => scope === 'all' || item.group === 'web')

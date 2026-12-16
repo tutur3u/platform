@@ -86,7 +86,15 @@ export const COORDINATION_EXCLUDED_APPS = Object.freeze({
  * literal `assuranceAuthority: 'web'`, any other file or shared module signs
  * or verifies an app token, or a file of the app or its workflow names the
  * chain or an APP_COORDINATION_* name.
- * `guardTest` runs the real Worker entry and pins the guard options.
+ * `guardTest` loads `workerEntry` and pins the guard options, and
+ * `vitestConfig` runs it. `pinned` holds the sha256 of each build config that
+ * decides what the bundle resolves (the Vite, Void, vitest and TypeScript
+ * configs, what they import, and the Start bridge preset), so changing one
+ * needs a review of the scan's resolution model and a new pin.
+ * A build older than `floor` verified tokens itself and would reject
+ * `next`-signed ones, so `shared-secret.mjs switch ... next` reads `buildInfo`
+ * and the active deployment, and refuses unless one settled deployment serves
+ * one version at 100% and its `appName` build contains `floor`.
  */
 export const COORDINATION_WEB_DELEGATED = Object.freeze({
   shortener: Object.freeze({
@@ -94,6 +102,27 @@ export const COORDINATION_WEB_DELEGATED = Object.freeze({
     guard: 'apps/shortener/src/native/api.server.ts',
     guardTest: 'apps/shortener/src/native/worker-api-guard.test.ts',
     workflow: '.github/workflows/shortener-cloudflare.yaml',
+    workerEntry: 'apps/shortener/cloudflare/worker.ts',
+    vitestConfig: 'apps/shortener/vitest.config.ts',
+    buildInfo: 'https://ttr.gg/api/build-info',
+    appName: 'shortener',
+    floor: 'f4d9f8b53de8017bc34ac9816d76d9a3e528d572',
+    pinned: Object.freeze({
+      'apps/shortener/vite.config.mts':
+        'a0e797af0130cc88e5da1837a39d06e2ad3c15d499c642f301ca33f62435875a',
+      'apps/shortener/void.config.ts':
+        'cf4df606298c50f91e997e70652177b588c7a986d3300e7bd5ecad536d9fdbc4',
+      'apps/shortener/vitest.config.ts':
+        'eb21ec630df4a5d6fb94178b8f2aaba590364727a72f801e52a51ca759fb297f',
+      'apps/shortener/tsconfig.json':
+        '28d1ea2a9224d2e580a7cb13ab78d18cec2f98da4c2764e4df5bb6fda18387ab',
+      'apps/shortener/cloudflare/native-profile.ts':
+        '9f06574c5e269fe4a79de1fc5a9c9a163f865f00be8058d3bab0b3ea984f653a',
+      'apps/shortener/cloudflare/native-profiles.json':
+        '6568764c8759a055e8306f19df575cda83b450b766d20ca8035289c6125bab48',
+      'packages/start-bridge/src/vite/preset.ts':
+        '7edd7299dea295047f4863a1e969c837a343ab9bafdd27fdc4bba67c371c21d7',
+    }),
   }),
 });
 

@@ -3,18 +3,36 @@
 // comments, strings and layout cannot hide or fake a guard option, and every
 // workspace module the app runs is followed, so a shared helper that verifies
 // tokens is found wherever it is imported.
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { builtinModules } from 'node:module';
 import { dirname, join, normalize } from 'node:path';
-import { parse } from '@babel/parser';
 import { COORDINATION_CHAIN_MARKERS } from './app-coordination-inventory.mjs';
-import { workspaceResolver } from './workspace-module-resolver.mjs';
+import {
+  AUTHORITY,
+  GUARD,
+  moduleOf,
+  named,
+  nodes,
+  program,
+  webOptions,
+  webProperty,
+} from './app-coordination-web-delegated-ast.mjs';
+import {
+  bridgeShims,
+  PRESET,
+  pinsWebOptions,
+  pinViolations,
+  vitestRuns,
+} from './app-coordination-web-delegated-checks.mjs';
+import { workspaceResolver as resolver } from './workspace-module-resolver.mjs';
 
-export { workspaceResolver };
+export { bridgeShims };
 
 // Every secret, signer and fallback switch of the chain shares this stem.
 const SECRET_NAMES = /APP_COORDINATION_/u;
 const SOURCE = /\.[cm]?[jt]sx?$/u;
 const TEST_FILE = /\.(?:test|spec)\.|\/__tests__\/|\/e2e\//u;
-const GUARD = 'guardApiProxyRequest';
 const GUARD_MODULE = '@tuturuuu/utils/api-proxy-guard';
 // Names that sign or verify an app token, or wrap a call that does. The guard
 // defaults to local assurance, so only the recorded guard may call it, once.
@@ -38,109 +56,58 @@ const VERIFIERS = new Set([
 // Modules on the chain, named so the report says which import pulled it in.
 const CHAIN_MODULES =
   /^@tuturuuu\/(?:auth|satellite)(?:\/|$)|^@tuturuuu\/start-bridge\/function-proxy$|^@tuturuuu\/utils\/(?:api-proxy-assurance|app-coordination-token|signed-access-token|required-mfa-[\w-]+|ai-consent-session|session-assurance-transfer)$/u;
-const AUTHORITY = 'assuranceAuthority';
-const TEST_MODIFIERS = new Set([
-  'skip',
-  'skipIf',
-  'runIf',
-  'todo',
-  'only',
-  'fails',
-  'xit',
-  'xtest',
-  'xdescribe',
-  'fit',
-  'fdescribe',
-]);
 
-function program(file, source) {
-  return parse(source, {
-    sourceType: 'module',
-    plugins: [
-      'typescript',
-      ...(/x$/u.test(file) ? ['jsx'] : []),
-      'decorators-legacy',
-    ],
-  }).program;
-}
-
-/** Every node with its parent, depth first. */
-function* nodes(node, parent = null) {
-  if (!node || typeof node.type !== 'string') return;
-  yield [node, parent];
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'loc' || key === 'start' || key === 'end') continue;
-    for (const child of Array.isArray(value) ? value : [value])
-      if (child && typeof child === 'object') yield* nodes(child, node);
-  }
-}
-
-const named = (node, name) =>
-  (node?.type === 'Identifier' && node.name === name) ||
-  (node?.type === 'StringLiteral' && node.value === name);
-const literal = (node) =>
-  node?.type === 'StringLiteral'
-    ? node.value
-    : node?.type === 'TemplateLiteral' && node.expressions.length === 0
-      ? node.quasis[0]?.value.cooked
-      : undefined;
-/** `assuranceAuthority: 'web'` written as a plain, non-computed property. */
-const webProperty = (node) =>
-  node?.type === 'ObjectProperty' &&
-  !node.computed &&
-  !node.shorthand &&
-  named(node.key, AUTHORITY) &&
-  node.value.type === 'StringLiteral' &&
-  node.value.value === 'web';
-/** An object literal with no spread whose only authority is 'web'. */
-const webOptions = (node) =>
-  node?.type === 'ObjectExpression' &&
-  node.properties.every((property) => property.type === 'ObjectProperty') &&
-  node.properties.filter(webProperty).length === 1;
+const PACKAGE = /^((?:@[^/]+\/)?[^/]+)/u;
+const BUILTINS = new Set(builtinModules);
 
 /**
- * A run-time specifier: a string; `{ template }` for a template whose fixed
- * head is a relative directory (ending in `/`) and whose later parts never
- * climb, checked against the app's own tree by the caller; or '?' for
- * anything else built at run time.
+ * The repository resolver as the app's bundle sees it: the Start bridge shims
+ * and the preset's `@/` alias for `apps/<app>/src/`. A bare specifier counts
+ * as third-party (null) only when it is a runtime built-in or a dependency
+ * declared by a package manifest at or above the importing file; anything
+ * else that resolves nowhere is unresolved (empty).
  */
-function specifier(node) {
-  const value = literal(node);
-  if (value !== undefined) return value;
-  if (node?.type !== 'TemplateLiteral') return '?';
-  const [head, ...rest] = node.quasis.map((quasi) => quasi.value.cooked ?? '');
-  return /^\.\.?\//u.test(head) &&
-    head.endsWith('/') &&
-    !rest.some((part) => part.includes('..'))
-    ? { template: head }
-    : '?';
-}
-
-/** The module a node loads at run time, or undefined. Types load nothing. */
-function moduleOf(node) {
-  switch (node.type) {
-    case 'ImportDeclaration':
-      return node.importKind === 'type' ||
-        (node.specifiers.length > 0 &&
-          node.specifiers.every((part) => part.importKind === 'type'))
-        ? undefined
-        : node.source.value;
-    case 'ExportNamedDeclaration':
-    case 'ExportAllDeclaration':
-      return node.exportKind === 'type' ? undefined : node.source?.value;
-    case 'ImportExpression':
-      return specifier(node.source);
-    case 'CallExpression':
-      return node.callee.type === 'Import' || named(node.callee, 'require')
-        ? specifier(node.arguments[0])
-        : undefined;
-    case 'TSImportEqualsDeclaration':
-      return node.moduleReference.type === 'TSExternalModuleReference'
-        ? node.moduleReference.expression.value
-        : undefined;
-    default:
-      return undefined;
-  }
+export function workspaceResolver(root, app) {
+  const base = resolver(root, {
+    aliases: bridgeShims(readFileSync(join(root, PRESET), 'utf8')),
+  });
+  const manifests = new Map();
+  const declared = (dir) => {
+    if (!manifests.has(dir)) {
+      const path = join(root, dir, 'package.json');
+      const json = existsSync(path)
+        ? JSON.parse(readFileSync(path, 'utf8'))
+        : {};
+      manifests.set(
+        dir,
+        new Set(
+          [
+            'dependencies',
+            'devDependencies',
+            'peerDependencies',
+            'optionalDependencies',
+          ].flatMap((field) => Object.keys(json[field] ?? {}))
+        )
+      );
+    }
+    return manifests.get(dir);
+  };
+  const thirdParty = (specifier, fromFile) => {
+    if (/^(?:node|cloudflare):/u.test(specifier)) return true;
+    const name = PACKAGE.exec(specifier)?.[1];
+    if (!name || BUILTINS.has(name)) return Boolean(name);
+    for (let dir = dirname(fromFile); ; dir = dirname(dir)) {
+      if (declared(dir).has(name)) return true;
+      if (dir === '.' || dir === dirname(dir)) return false;
+    }
+  };
+  return (specifier, fromFile) => {
+    if (specifier.startsWith('@/'))
+      return base(`./${specifier.slice(2)}`, `apps/${app}/src/index.ts`);
+    const targets = base(specifier, fromFile);
+    if (targets !== null) return targets;
+    return thirdParty(specifier, fromFile) ? null : [];
+  };
 }
 
 /**
@@ -170,6 +137,12 @@ function scan(file, source, role) {
     )
       authorities++;
     if (role === 'test') continue;
+    if (
+      node.type === 'MemberExpression' &&
+      node.object.type === 'MetaProperty' &&
+      named(node.property, 'glob')
+    )
+      violations.push(`${file} loads modules by glob`);
     const from = moduleOf(node);
     if (typeof from === 'object' && role === 'app')
       templates.push(from.template);
@@ -216,71 +189,6 @@ function scan(file, source, role) {
   return { violations, imports, templates };
 }
 
-/** A call `expect(<name>).<matcher>(...)`, or undefined. */
-function expectation(node, matcher) {
-  return node?.type === 'CallExpression' &&
-    node.callee.type === 'MemberExpression' &&
-    named(node.callee.property, matcher) &&
-    node.callee.object.type === 'CallExpression' &&
-    named(node.callee.object.callee, 'expect')
-    ? node.callee.object.arguments[0]
-    : undefined;
-}
-
-/**
- * The Worker-entry test asserts the guard ran, then pins every call's options
- * to 'web', in one test body that no modifier skips.
- */
-function pinsWebOptions(file, source) {
-  let ast;
-  try {
-    ast = program(file, source);
-  } catch {
-    return false;
-  }
-  let pinned = false;
-  for (const [node] of nodes(ast)) {
-    if (node.type === 'Identifier' && TEST_MODIFIERS.has(node.name))
-      return false;
-    if (node.type !== 'BlockStatement') continue;
-    const statements = node.body;
-    const ran = statements.some((statement) => {
-      const call = statement.expression;
-      return (
-        named(expectation(call, 'toHaveBeenCalledTimes'), GUARD) &&
-        call.arguments[0]?.type === 'NumericLiteral' &&
-        call.arguments[0].value > 0
-      );
-    });
-    const pins = statements.some((loop) => {
-      if (
-        loop.type !== 'ForOfStatement' ||
-        loop.right.type !== 'MemberExpression' ||
-        !named(loop.right.property, 'calls') ||
-        loop.right.object.type !== 'MemberExpression' ||
-        !named(loop.right.object.property, 'mock') ||
-        !named(loop.right.object.object, GUARD)
-      )
-        return false;
-      // `for (const [request, options] of ...)`: the guard's second argument.
-      const pattern = loop.left.declarations?.[0]?.id;
-      const options =
-        pattern?.type === 'ArrayPattern' ? pattern.elements[1] : undefined;
-      if (options?.type !== 'Identifier') return false;
-      return [...nodes(loop.body)].some(([call]) => {
-        const subject = expectation(call, 'toEqual');
-        return (
-          subject?.type === 'Identifier' &&
-          subject.name === options.name &&
-          webOptions(call.arguments[0])
-        );
-      });
-    });
-    if (ran && pins) pinned = true;
-  }
-  return pinned;
-}
-
 /**
  * Why `app` cannot stay out of the targets. `files` are its tracked files and
  * its workflow, read through `text`; `resolve(specifier, fromFile)` lists the
@@ -288,20 +196,25 @@ function pinsWebOptions(file, source) {
  * unresolved). Empty means it may stay out.
  */
 export function delegationViolations(entry, files, text, resolve) {
-  const { app, guard, guardTest, workflow } = entry;
+  const { app, guard, guardTest, workflow, workerEntry, vitestConfig } = entry;
   const own = `apps/${app}/`;
   const violations = [];
   const queue = [];
+  // A bare specifier that `resolve` places outside the workspace (null) is a
+  // third-party package; every other import must resolve. App files are
+  // scanned in place, and runtime code never loads an app test file.
   const follow = (from, file) => {
     for (const spec of from) {
-      if (!/^(?:\.|#|@tuturuuu\/)/u.test(spec)) continue;
-      const targets = resolve(spec, file) ?? [];
-      if (targets.length === 0)
-        violations.push(`${file} loads unresolved ${spec}`);
-      for (const target of targets)
+      const targets = resolve(spec, file);
+      if (targets == null && !/^(?:\.|#|@tuturuuu\/|@\/)/u.test(spec)) continue;
+      if (!targets?.length) violations.push(`${file} loads unresolved ${spec}`);
+      for (const target of targets ?? [])
         if (!target.startsWith(own)) queue.push(target);
+        else if (TEST_FILE.test(target))
+          violations.push(`${file} loads the test file ${target}`);
     }
   };
+  const tests = files.filter((file) => TEST_FILE.test(file));
   const raw = (file, body) => {
     if (SECRET_NAMES.test(body))
       violations.push(`${file} names a coordination secret`);
@@ -318,9 +231,13 @@ export function delegationViolations(entry, files, text, resolve) {
     violations.push(...result.violations);
     if (role === 'test') continue;
     follow(result.imports ?? [], file);
-    for (const head of result.templates ?? [])
-      if (!normalize(join(dirname(file), `${head}x`)).startsWith(own))
+    for (const head of result.templates ?? []) {
+      const dir = normalize(join(dirname(file), head)).replace(/\/+$/u, '');
+      if (!`${dir}/`.startsWith(own))
         violations.push(`${file} loads a module named at run time`);
+      else if (tests.some((test) => test.startsWith(`${dir}/`)))
+        violations.push(`${file} loads a module named at run time over tests`);
+    }
   }
   const reached = new Set();
   while (queue.length > 0) {
@@ -334,10 +251,22 @@ export function delegationViolations(entry, files, text, resolve) {
     violations.push(...result.violations);
     follow(result.imports ?? [], file);
   }
-  for (const required of [workflow, guard, guardTest])
-    if (!files.includes(required))
-      violations.push(`${app} has no tracked ${required}`);
-  if (files.includes(guardTest) && !pinsWebOptions(guardTest, text(guardTest)))
+  for (const path of [workflow, guard, guardTest, workerEntry, vitestConfig])
+    if (!files.includes(path)) violations.push(`${app} has no tracked ${path}`);
+  violations.push(
+    ...pinViolations(entry, files, text, (body) =>
+      createHash('sha256').update(body).digest('hex')
+    )
+  );
+  if (
+    files.includes(guardTest) &&
+    !pinsWebOptions(guardTest, text(guardTest), workerEntry)
+  )
     violations.push(`${guardTest} does not pin the Web guard options`);
+  if (
+    files.includes(vitestConfig) &&
+    !vitestRuns(vitestConfig, text(vitestConfig), guardTest)
+  )
+    violations.push(`${vitestConfig} does not run ${guardTest}`);
   return violations;
 }

@@ -16,6 +16,7 @@ import { APEX_MIGRATION } from '../apex-migration.mjs';
 import {
   COORDINATION_CHAIN_MARKERS as MARKERS,
   COORDINATION_SATELLITES as satellites,
+  COORDINATION_WEB_DELEGATED,
 } from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 import { ROTATION } from './shared-secret-rotation.mjs';
@@ -44,6 +45,7 @@ const resolve = (secret) =>
 const names = (plan) => plan.workers.map(({ name }) => name);
 
 const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
+const SHORTENER = COORDINATION_WEB_DELEGATED.shortener;
 
 /**
  * Cloudflare double: `bound` maps a Worker to the secret names its newest
@@ -74,6 +76,12 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
       .map(([worker]) => ({ type: 'service', name: 'APP', service: worker }));
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
+    // The Web-delegated shortener serves a build that contains its floor.
+    if (href.startsWith(`${SHORTENER.buildInfo}?`))
+      return Response.json({
+        appName: 'shortener',
+        commitHash: SHORTENER.floor,
+      });
     const method = init.method ?? 'GET';
     const service = new URL(href).searchParams.get('service');
     const name = href.match(/\/scripts\/([^/]+)\//u)?.[1] ?? service;
@@ -90,7 +98,15 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
           ]
         : [{ version_id: versionId(`${name}/main`), percentage: 100 }];
       versions.push({ version_id: versionId(`${name}/staged`), percentage: 0 });
-      return json({ deployments: [{ id: versionId(`${name}/d`), versions }] });
+      return json({
+        deployments: [
+          {
+            id: versionId(`${name}/d`),
+            created_on: '2026-01-01T00:00:00Z',
+            versions,
+          },
+        ],
+      });
     }
     const version = href.match(/\/versions\/([^/?]+)$/u)?.[1];
     if (version) {
@@ -120,7 +136,7 @@ function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
     );
   };
   const puts = () => calls.filter(({ method }) => method === 'PUT');
-  return { calls, fetchImpl, puts };
+  return { calls, fetchImpl, puts, contains: () => true };
 }
 
 async function cli(argv, options = {}) {
@@ -523,6 +539,38 @@ test('next is refused while a Worker kept unrouted is reachable or bound, curren
   const plan = await cli(['plan', SIGNER, 'production']);
   for (const worker of UNROUTED)
     assert.ok(plan.includes(`unrouted: ${worker} holds no slot`));
+});
+
+test('next is refused unless the Web-delegated Worker serves its floor, current is not', async () => {
+  const signer = { ...resolve(SIGNER), blockers: [] };
+  assert.deepEqual(
+    signer.webDelegated.map(({ worker }) => worker),
+    ['tuturuuu-shortener']
+  );
+  const slotted = (name) => (UNROUTED.includes(name) ? [] : [SLOT]);
+  const older = { ...cloudflare({ bound: slotted }), contains: () => false };
+  const asked = [];
+  older.contains = (ancestor, commit) =>
+    asked.push([ancestor, commit]) && false;
+  await assert.rejects(
+    sharedSecret.switchSigner(signer, 'next', {
+      env: ENV,
+      ...older,
+      log: () => {},
+    }),
+    /tuturuuu-shortener serves a build not shown to contain f4d9f8b53d/u
+  );
+  assert.deepEqual(asked, [[SHORTENER.floor, SHORTENER.floor]]);
+  assert.equal(older.puts().length, 0);
+  const rollback = { ...cloudflare({ bound: slotted }), contains: () => false };
+  await sharedSecret.switchSigner(signer, 'current', {
+    env: ENV,
+    ...rollback,
+    log: () => {},
+  });
+  assert.equal(rollback.puts().length, signer.workers.length);
+  const plan = await cli(['plan', SIGNER, 'production']);
+  assert.ok(plan.includes('web-delegated: tuturuuu-shortener holds no slot'));
 });
 
 test('a verifier not yet shown deployed with the slot blocks next, never current', async () => {

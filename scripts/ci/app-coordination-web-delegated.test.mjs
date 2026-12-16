@@ -46,18 +46,22 @@ test('a delegated app holds no coordination secret and its guard defers to Web',
       ...trackedFiles(entry.workflow),
     ];
     assert.ok(files.length > 10, `${entry.app} has tracked files`);
-    const resolve = workspaceResolver(repoRoot);
+    const resolve = workspaceResolver(repoRoot, entry.app);
     const reached = new Set();
     const recording = (specifier, from) => {
       const targets = resolve(specifier, from);
-      for (const target of targets)
-        if (target.startsWith('packages/')) reached.add(target.split('/')[1]);
+      for (const target of targets ?? [])
+        if (target.startsWith('packages/')) reached.add(target);
       return targets;
     };
     assert.deepEqual(delegationViolations(entry, files, read, recording), []);
-    // The walk follows the shared packages the Worker runs.
+    // The walk follows the shared packages the Worker runs, and the bridge
+    // shims its config aliases.
+    const packages = new Set([...reached].map((path) => path.split('/')[1]));
     for (const name of ['start-bridge', 'supabase', 'utils'])
-      assert.ok(reached.has(name), `the scan reaches packages/${name}`);
+      assert.ok(packages.has(name), `the scan reaches packages/${name}`);
+    for (const shim of ['next/headers.ts', 'next/server.ts'])
+      assert.ok(reached.has(`packages/start-bridge/src/${shim}`), shim);
   }
 });
 

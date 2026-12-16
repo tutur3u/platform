@@ -16,6 +16,7 @@
 // never a value. Credentials come from the environment by name:
 // CLOUDFLARE_API_TOKEN. Nothing is written to Vercel.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
@@ -28,10 +29,28 @@ import {
   readBack,
   unroutedExposure,
   verifyWorkerSecret,
+  webDelegatedCommit,
   workerExists,
 } from './shared-secret-api.mjs';
 import { formatRotationPlan } from './shared-secret-rotation.mjs';
 import { resolveSharedSecret } from './shared-secret-targets.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const COMMIT = /^[0-9a-f]{40}$/u;
+
+/**
+ * Whether `commit` contains `ancestor` in this checkout's history (the
+ * workflow fetches it in full). A missing object or any git failure is false.
+ */
+export function gitContains(ancestor, commit, cwd = ROOT) {
+  if (!COMMIT.test(ancestor) || !COMMIT.test(commit)) return false;
+  const { status } = spawnSync(
+    'git',
+    ['merge-base', '--is-ancestor', ancestor, commit],
+    { cwd, stdio: 'ignore', timeout: 30_000 }
+  );
+  return status === 0;
+}
 
 function requiredEnv(env, name) {
   assert.ok(env[name], `${name} is not set`);
@@ -70,7 +89,7 @@ async function boundNames(request) {
 export async function switchSigner(
   plan,
   selection,
-  { env, fetchImpl = fetch, log }
+  { env, fetchImpl = fetch, log, contains = gitContains, now = Date.now }
 ) {
   assert.equal(plan.mode, 'switch', `${plan.secret} is not a switch`);
   assert.ok(
@@ -103,6 +122,29 @@ export async function switchSigner(
         `Worker ${name} holds no slot but is reachable or bound: ${exposure.join(', ')}; retire it or remove the exposure first`
       );
       log(`unrouted ${name} not exposed`);
+    }
+  // A Worker that defers assurance to Web holds no slot; a build older than
+  // its floor verified tokens itself and would reject `next` tokens.
+  if (selection === 'next')
+    for (const {
+      worker: name,
+      buildInfo,
+      appName,
+      floor,
+    } of plan.webDelegated ?? []) {
+      const commit = await webDelegatedCommit({
+        token,
+        name,
+        buildInfo,
+        appName,
+        fetchImpl,
+        now,
+      });
+      assert.ok(
+        contains(floor, commit),
+        `${name} serves a build not shown to contain ${floor}; it would verify next tokens itself`
+      );
+      log(`web-delegated ${name} serves ${commit}`);
     }
   for (const { name, binding } of plan.workers) {
     await putWorkerSwitch({ token, name, binding, selection, fetchImpl });
