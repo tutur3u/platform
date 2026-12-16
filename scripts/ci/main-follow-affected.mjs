@@ -9,6 +9,11 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import {
+  ci,
+  productionAppExclusions,
+  productionPublicationPolicy,
+} from '../../tuturuuu.ci.ts';
+import {
   cloudflareProductionTargets,
   getWorkflowDecision,
 } from '../../tuturuuu.ts';
@@ -59,9 +64,12 @@ const CANDIDATE_APPS = [
   'workspace',
   // P2
   'mastermind',
+  'coordination',
+  'cron-control',
+  'devbox-control',
 ];
 
-const APP_WORKFLOWS = {
+export const APP_WORKFLOWS = Object.freeze({
   roadmap: 'serving-workers-production.yaml',
   learn: 'serving-workers-production.yaml',
   teach: 'serving-workers-production.yaml',
@@ -88,12 +96,59 @@ const APP_WORKFLOWS = {
   storefront: 'satellite-workers-production.yaml',
   workspace: 'satellite-workers-production.yaml',
   mastermind: 'mastermind-cloudflare.yaml',
-};
+  coordination: 'coordination-cloudflare.yaml',
+  'cron-control': 'cron-control-cloudflare.yaml',
+  'devbox-control': 'devbox-control-cloudflare.yaml',
+});
 
+// Source-policy admission only (matching production-publication-coverage.ts).
+// Runtime automatic publication holds (productionPublicationExemptions +
+// switchboard) are enforced dynamically at every runtime entry point:
+// computeAffectedMainFollowApps, computePerAppAffectedPlan, runPlanAndEnqueue,
+// and executePlannedItems.
 function isAdmittedByPolicy(app) {
-  return !checkAutomaticPublicationHold(app, {
-    sharedWorkflow: APP_WORKFLOWS[app],
-  }).held;
+  if (Object.hasOwn(productionAppExclusions, app)) return false;
+  if (
+    Object.hasOwn(productionPublicationPolicy, app) &&
+    productionPublicationPolicy[app]?.state !== 'admitted'
+  ) {
+    return false;
+  }
+  const wf = APP_WORKFLOWS[app];
+  if (!wf) return false;
+  if (Object.hasOwn(ci, wf) && ci[wf] === false) return false;
+  const ownWf = `${app}-cloudflare.yaml`;
+  if (Object.hasOwn(ci, ownWf) && ci[ownWf] === false) return false;
+  return true;
+}
+
+function makeHoldEvaluator(checkHold) {
+  const cache = new Map();
+  return (app) => {
+    if (cache.has(app)) return cache.get(app);
+    let out;
+    try {
+      const res = checkHold(app, { sharedWorkflow: APP_WORKFLOWS[app] });
+      if (res && typeof res === 'object' && res.held === false) {
+        out = { held: false, reason: null };
+      } else {
+        out = {
+          held: true,
+          reason:
+            typeof res?.reason === 'string' && res.reason.trim().length > 0
+              ? res.reason
+              : 'POLICY_UNREADABLE: malformed hold check result',
+        };
+      }
+    } catch (error) {
+      out = {
+        held: true,
+        reason: `POLICY_UNREADABLE: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+    cache.set(app, out);
+    return out;
+  };
 }
 
 export const MAIN_FOLLOW_ADMITTED_APPS = Object.freeze(
@@ -197,32 +252,47 @@ function classifyChangedFiles(files, rootDir) {
 
 /**
  * Computes affected admitted apps for a single range or explicit file list.
- * Fails open to `mode: 'all'` on any config/lockfile/workflow change or error.
+ * Fails open to `mode: 'all'` on any config/lockfile/workflow change or error,
+ * while dynamically excluding apps held by checkHold (failing closed on error).
  */
 export function computeAffectedMainFollowApps({
   rootDir = process.cwd(),
   base,
   head = 'HEAD',
   changedFiles,
+  checkHold = checkAutomaticPublicationHold,
+  log = console.log,
 } = {}) {
+  const evaluateHold = makeHoldEvaluator(checkHold);
+  const filterHeld = (result) => ({
+    ...result,
+    apps: result.apps.filter((app) => {
+      const hold = evaluateHold(app);
+      if (hold.held) {
+        log(`Skipping ${app} at affected selection: ${hold.reason}`);
+        return false;
+      }
+      return true;
+    }),
+  });
   try {
     if (Array.isArray(changedFiles)) {
-      return classifyChangedFiles(changedFiles, rootDir);
+      return filterHeld(classifyChangedFiles(changedFiles, rootDir));
     }
     if (!base) {
-      return {
+      return filterHeld({
         mode: 'all',
         apps: [...MAIN_FOLLOW_ADMITTED_APPS],
         reason: 'base SHA unavailable',
-      };
+      });
     }
     const calc = calculate({ base, head, cwd: rootDir });
     if (calc.mode === 'all') {
-      return {
+      return filterHeld({
         mode: 'all',
         apps: [...MAIN_FOLLOW_ADMITTED_APPS],
         reason: calc.reason,
-      };
+      });
     }
     const rawFiles = execFileSync(
       'git',
@@ -243,13 +313,13 @@ export function computeAffectedMainFollowApps({
     )
       .split('\0')
       .filter(Boolean);
-    return classifyChangedFiles(rawFiles, rootDir);
+    return filterHeld(classifyChangedFiles(rawFiles, rootDir));
   } catch (error) {
-    return {
+    return filterHeld({
       mode: 'all',
       apps: [...MAIN_FOLLOW_ADMITTED_APPS],
       reason: `classifier error: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    });
   }
 }
 
@@ -299,26 +369,7 @@ export function computePerAppAffectedPlan({
   const byBase = new Map();
   const loggedHeld = new Set();
 
-  const evaluateHold = (app) => {
-    try {
-      const res = checkHold(app, { sharedWorkflow: APP_WORKFLOWS[app] });
-      if (res && typeof res === 'object' && res.held === false) {
-        return { held: false, reason: null };
-      }
-      return {
-        held: true,
-        reason:
-          typeof res?.reason === 'string' && res.reason.trim().length > 0
-            ? res.reason
-            : 'POLICY_UNREADABLE: malformed hold check result',
-      };
-    } catch (error) {
-      return {
-        held: true,
-        reason: `POLICY_UNREADABLE: ${error instanceof Error ? error.message : String(error)}`,
-      };
-    }
-  };
+  const evaluateHold = makeHoldEvaluator(checkHold);
 
   for (const app of stateByApp.keys()) {
     const hold = evaluateHold(app);

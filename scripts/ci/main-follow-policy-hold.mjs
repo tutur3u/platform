@@ -5,6 +5,7 @@
 // scripts/ci/production-publication-policy.ts. Fails closed on any error.
 import { ci } from '../../tuturuuu.ci.ts';
 import { cloudflareProductionTargets } from '../../tuturuuu.ts';
+import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { productionPublicationHold } from './production-publication-policy.ts';
 
 export function resolvePolicyWorkflowKey(app) {
@@ -33,6 +34,16 @@ export function checkAutomaticPublicationHold(
       return {
         held: true,
         reason: `POLICY_UNREADABLE: malformed hold return for ${policyKey}`,
+        policyKey,
+      };
+    }
+    if (
+      Object.hasOwn(CATALOG_BY_APP, app) &&
+      (typeof sharedWorkflow !== 'string' || sharedWorkflow.trim().length === 0)
+    ) {
+      return {
+        held: true,
+        reason: `POLICY_UNREADABLE: missing sharedWorkflow for catalog app ${app} (expected ${CATALOG_BY_APP[app].workflow})`,
         policyKey,
       };
     }

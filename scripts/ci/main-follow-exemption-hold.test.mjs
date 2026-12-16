@@ -44,7 +44,7 @@ const EXEMPTED_APPS = Object.freeze([
 const SHA1 = 'a'.repeat(40);
 const SHA2 = 'b'.repeat(40);
 
-test('Exemption hold: none of the 17 exempted apps (including git via serving) are admitted or selected on isolated or global changes', () => {
+test('Exemption hold: none of the 17 exempted apps (including git via serving) are selected on isolated or global changes', () => {
   for (const app of EXEMPTED_APPS) {
     const hold = productionPublicationHold(`${app}-cloudflare.yaml`, {
       automatic: true,
@@ -53,14 +53,10 @@ test('Exemption hold: none of the 17 exempted apps (including git via serving) a
       typeof hold === 'string' && hold.length > 0,
       `Expected automatic publication hold for ${app}`
     );
-    assert.equal(
-      MAIN_FOLLOW_ADMITTED_APPS.includes(app),
-      false,
-      `Exempted app ${app} must NOT be in MAIN_FOLLOW_ADMITTED_APPS`
-    );
     const isolated = computeAffectedMainFollowApps({
       rootDir: REPO_ROOT,
       changedFiles: [`apps/${app}/src/page.tsx`],
+      log: () => {},
     });
     assert.equal(
       isolated.apps.includes(app),
@@ -73,6 +69,7 @@ test('Exemption hold: none of the 17 exempted apps (including git via serving) a
   const globalPlan = computeAffectedMainFollowApps({
     rootDir: REPO_ROOT,
     changedFiles: ['bun.lock'],
+    log: () => {},
   });
   for (const app of EXEMPTED_APPS) {
     assert.equal(
@@ -90,7 +87,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
     headSha: SHA2,
     appStates: [
       ...EXEMPTED_APPS.map((app) => ({ app, liveSha: SHA1, dirty: true })),
-      { app: 'tasks', liveSha: SHA1, dirty: true },
+      { app: 'roadmap', liveSha: SHA1, dirty: true },
     ],
     log: (line) => logs.push(line),
   });
@@ -108,7 +105,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
       `Expected skip log with reason for ${app}; got:\n${logs.join('\n')}`
     );
   }
-  assert.equal(plan.includes('tasks'), true);
+  assert.equal(plan.includes('roadmap'), true);
 
   // End-to-end runPlanAndEnqueue must never enqueue any exempted app (including calendar & git)
   const enqueueLogs = [];
@@ -131,7 +128,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
           meta: { stopped: false },
           hasDueWork: false,
           apps: [
-            ...MAIN_FOLLOW_ADMITTED_APPS.filter((a) => a !== 'tasks').map(
+            ...MAIN_FOLLOW_ADMITTED_APPS.filter((a) => a !== 'roadmap').map(
               (app) => ({
                 app,
                 liveSha: SHA2,
@@ -162,7 +159,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
               queued: null,
             },
             {
-              app: 'tasks',
+              app: 'roadmap',
               liveSha: SHA1,
               dirty: true,
               inFlight: null,
@@ -227,7 +224,7 @@ test('Exemption hold: plan/enqueue skips all 17 exempted apps even when dirty=tr
   });
 
   const enqueuedApps = (enqueuedPayload?.items ?? []).map((i) => i.app);
-  assert.deepEqual(enqueuedApps, ['tasks']);
+  assert.deepEqual(enqueuedApps, ['roadmap']);
   for (const app of ['calendar', 'drive', 'git']) {
     assert.ok(
       enqueueLogs.some(
@@ -282,7 +279,7 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
             }
           : mkClaim(app)
       ),
-      mkClaim('tasks'),
+      mkClaim('roadmap'),
     ],
     newestGreenSha: SHA2,
     coordinator: {
@@ -292,8 +289,8 @@ test('Exemption hold: dispatch-time re-read blocks exempted apps, policy changes
     log: (line) => logs.push(line),
   });
 
-  assert.deepEqual(tagged, ['tasks']);
-  assert.deepEqual(dispatched, ['tasks']);
+  assert.deepEqual(tagged, ['roadmap']);
+  assert.deepEqual(dispatched, ['roadmap']);
   assert.equal(res.dispatched, 1);
   for (const app of EXEMPTED_APPS) {
     const out = res.outcomes.find((o) => o.payload.app === app);
@@ -399,16 +396,16 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
     stopRevision: 0,
   });
 
-  // Behavioural reproducer: flip wave1-native-production.yaml=false in switchboard.
-  // An already-queued mail claim MUST be blocked at dispatch time (not dispatched!).
-  const prevWave1 = ci['wave1-native-production.yaml'];
-  ci['wave1-native-production.yaml'] = false;
+  // Behavioural reproducer: flip serving-workers-production.yaml=false in switchboard.
+  // An already-queued roadmap claim MUST be blocked at dispatch time (not dispatched!).
+  const prevServing = ci['serving-workers-production.yaml'];
+  ci['serving-workers-production.yaml'] = false;
   try {
     const tagged = [];
     const dispatched = [];
     const logs = [];
     const res = await executePlannedItems({
-      planned: [mkClaim('mail')],
+      planned: [mkClaim('roadmap')],
       newestGreenSha: SHA2,
       coordinator: {
         verifyStop: async () => ({ ok: true, value: { allowed: true } }),
@@ -433,14 +430,14 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
     assert.equal(res.outcomes[0].kind, 'fail');
     assert.equal(res.outcomes[0].payload.reason, 'PRODUCTION_PUBLICATION_HELD');
     assert.ok(
-      logs.some((l) => l.includes('wave1-native-production.yaml')),
+      logs.some((l) => l.includes('serving-workers-production.yaml')),
       `Expected skip log naming sharedWorkflow; got: ${logs.join('\n')}`
     );
   } finally {
-    ci['wave1-native-production.yaml'] = prevWave1;
+    ci['serving-workers-production.yaml'] = prevServing;
   }
 
-  // Enqueue re-read MUST also pass sharedWorkflow='wave1-native-production.yaml' for mail.
+  // Enqueue re-read MUST also pass sharedWorkflow='serving-workers-production.yaml' for roadmap.
   const observedSharedWorkflows = [];
   let enqueuedPayload = null;
   await runPlanAndEnqueue({
@@ -462,8 +459,8 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
           hasDueWork: false,
           apps: MAIN_FOLLOW_ADMITTED_APPS.map((app) => ({
             app,
-            liveSha: app === 'mail' ? SHA1 : SHA2,
-            dirty: app === 'mail',
+            liveSha: app === 'roadmap' ? SHA1 : SHA2,
+            dirty: app === 'roadmap',
             inFlight: null,
             queued: null,
           })),
@@ -522,7 +519,7 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
     git: () => SHA2,
     sleep: async () => {},
     checkHold: (app, opts) => {
-      if (app === 'mail') observedSharedWorkflows.push(opts?.sharedWorkflow);
+      if (app === 'roadmap') observedSharedWorkflows.push(opts?.sharedWorkflow);
       return checkAutomaticPublicationHold(app, opts);
     },
     log: () => {},
@@ -531,13 +528,13 @@ test('L-B: sharedWorkflow switchboard hold is enforced at dispatch and enqueue r
   for (const wf of observedSharedWorkflows) {
     assert.equal(
       wf,
-      'wave1-native-production.yaml',
+      'serving-workers-production.yaml',
       'Both plan and enqueue checkHold calls must pass sharedWorkflow'
     );
   }
   assert.deepEqual(
     (enqueuedPayload?.items ?? []).map((i) => i.app),
-    ['mail']
+    ['roadmap']
   );
 });
 

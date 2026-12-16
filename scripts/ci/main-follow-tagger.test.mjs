@@ -316,9 +316,9 @@ test('M2 + M3 + H5: honors verify-stop and dispatches via GITHUB_TOKEN with retu
           decision: 'claimed',
           claimed: [
             {
-              app: 'tasks',
+              app: 'roadmap',
               sha: SHA2,
-              dispatchId: `tasks:${SHA2}:1:abcdef123456`,
+              dispatchId: `roadmap:${SHA2}:1:abcdef123456`,
               observedCurrentSha: null,
               stopRevision: 3,
             },
@@ -413,9 +413,9 @@ test('H2 + N9: Job 2 re-checks live currentSha before dispatch (staleLive) and c
           decision: 'claimed',
           claimed: [
             {
-              app: 'tasks',
+              app: 'roadmap',
               sha: SHA1,
-              dispatchId: `tasks:${SHA1}:1:abcdef123456`,
+              dispatchId: `roadmap:${SHA1}:1:abcdef123456`,
               observedCurrentSha: FLOOR,
               stopRevision: 1,
             },
@@ -510,9 +510,9 @@ test('HIGH-1 repro: verifyLiveNotAdvanced FAILS CLOSED when /live is unavailable
   const res = await executePlannedItems({
     planned: [
       {
-        app: 'apps',
+        app: 'roadmap',
         sha: SHA1,
-        dispatchId: `apps:${SHA1}:1:abcdefabcdef`,
+        dispatchId: `roadmap:${SHA1}:1:abcdefabcdef`,
         observedCurrentSha: SHA2,
         stopRevision: 0,
       },
@@ -623,9 +623,9 @@ test('MED-4 + MED-6: Job 2 rejects non-green SHA and S1_FLOOR_SHA is a real main
   const res = await executePlannedItems({
     planned: [
       {
-        app: 'tasks',
+        app: 'roadmap',
         sha: SHA1,
-        dispatchId: `tasks:${SHA1}:1:abcdefabcdef`,
+        dispatchId: `roadmap:${SHA1}:1:abcdefabcdef`,
         observedCurrentSha: null,
         stopRevision: 0,
       },

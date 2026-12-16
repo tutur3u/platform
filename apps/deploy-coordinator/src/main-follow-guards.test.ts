@@ -611,4 +611,75 @@ describe('main-follow production safety guards (liveSha authority, backoff, bloc
       now += 1000;
     }
   });
+
+  it('L2 + L3: held fail preserves operator hold and global STOP; non-held exhausting fails keep dirty=true', () => {
+    const none = {
+      vsLive: 'none' as const,
+      vsInFlight: 'none' as const,
+      vsQueued: 'none' as const,
+    };
+    const r1 = harness(new MemoryMainFollowStore());
+    r1.call(
+      { op: 'enqueue', sha: sha(1), items: [{ app: 'tasks', ancestry: none }] },
+      T0
+    );
+    const c1 = r1.call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+    r1.call({ op: 'holdApp', app: 'tasks', reason: 'operator-pause' }, T0 + 2);
+    r1.call({ op: 'stop', actor: 'op', reason: 'incident' }, T0 + 3);
+    r1.call(
+      {
+        op: 'fail',
+        app: 'tasks',
+        dispatchId: c1.dispatchId,
+        reason: 'PRODUCTION_PUBLICATION_HELD',
+        ambiguous: false,
+        rateLimited: false,
+        authFailure: false,
+      },
+      T0 + 4
+    );
+    const t1 = r1
+      .call({ op: 'status' }, T0 + 5)
+      .apps.find((a: AppQueueState) => a.app === 'tasks');
+    expect(t1.held).toBe(true);
+    expect(t1.holdReason).toBe('operator-pause');
+    expect(t1.dirty).toBe(false);
+    expect(r1.call({ op: 'state' }, T0 + 5).meta.stopped).toBe(true);
+
+    for (const reason of ['VERIFY_STOP_UNAVAILABLE', 'DISPATCH_500']) {
+      const r4 = harness(new MemoryMainFollowStore());
+      let now = T0;
+      r4.call(
+        {
+          op: 'enqueue',
+          sha: sha(1),
+          items: [{ app: 'mastermind', ancestry: none }],
+        },
+        now
+      );
+      for (let i = 0; i < 10; i += 1) {
+        const cm = r4.call({ op: 'claim', maxCount: 1 }, now).claimed[0];
+        if (!cm) break;
+        const res = r4.call(
+          {
+            op: 'fail',
+            app: 'mastermind',
+            dispatchId: cm.dispatchId,
+            reason,
+            ambiguous: false,
+            rateLimited: false,
+            authFailure: false,
+          },
+          now + 1
+        );
+        if (res.terminal) break;
+        now += 15 * 60_000;
+      }
+      const mm = r4
+        .call({ op: 'status' }, now + 5)
+        .apps.find((a: AppQueueState) => a.app === 'mastermind');
+      expect(mm.exhaustedSha, reason).toBe(sha(1));
+      expect(mm.dirty, reason).toBe(true);
+    }
+  });
 });

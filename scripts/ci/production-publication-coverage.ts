@@ -152,11 +152,15 @@ export function mainFollowEnabled(rootDir: string): boolean {
  * coordinator admits a main dispatch of it for the app's production
  * environment.
  */
-function mainDispatchGap(rootDir: string, app: string): string | undefined {
+function mainDispatchGap(
+  rootDir: string,
+  app: string,
+  admittedApps: readonly string[] = MAIN_FOLLOW_ADMITTED_APPS
+): string | undefined {
   const entry = (CATALOG_BY_APP as Record<string, { workflow: string }>)[app];
   if (!entry) return 'the main-follow driver does not release it';
   if (!mainFollowEnabled(rootDir)) return 'the main-follow driver is disabled';
-  if (!MAIN_FOLLOW_ADMITTED_APPS.includes(app))
+  if (!admittedApps.includes(app))
     return 'the main-follow driver never enqueues it';
   const target = findMainFollowTarget(app);
   if (!target?.autoDispatch || target.workflow !== entry.workflow)
@@ -193,7 +197,10 @@ export function activeProductionApps(): string[] {
 export function productionPublicationCoverage(
   rootDir: string,
   apps: readonly string[] = activeProductionApps(),
-  exemptions: Record<string, unknown> = productionPublicationExemptions
+  exemptions: Record<string, unknown> = productionPublicationExemptions,
+  {
+    admittedApps = MAIN_FOLLOW_ADMITTED_APPS,
+  }: { admittedApps?: readonly string[] } = {}
 ): AppCoverage[] {
   const servingWorkflow = read(rootDir, SERVING);
   return apps.map((app) => {
@@ -220,7 +227,7 @@ export function productionPublicationCoverage(
     let route: PublicationRoute | null = null;
     const mainDispatch =
       catalogWorkflow && catalogWorkflow !== SERVING_WORKFLOW
-        ? mainDispatchGap(rootDir, app)
+        ? mainDispatchGap(rootDir, app, admittedApps)
         : 'the main-follow driver does not release it on its own workflow';
     if (!mainDispatch && !hold) {
       route = 'main-dispatch';

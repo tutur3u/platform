@@ -26,6 +26,7 @@ import {
   productionPublicationCoverageProblems,
 } from './production-publication-coverage.ts';
 import { findMainFollowTarget } from '../../apps/deploy-coordinator/src/main-follow-targets.ts';
+import { MAIN_FOLLOW_ADMITTED_APPS } from './main-follow-affected.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { productionPublicationHold } from './production-publication-policy.ts';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
@@ -400,21 +401,39 @@ test('only the main-follow driver and the serving Workers give an app a route', 
 });
 
 test('a catalog app the main-follow driver never enqueues has no route', (t) => {
-  // The control Workers are catalog targets, but only the enqueue list
-  // decides which apps the driver dispatches.
-  const coverage = productionPublicationCoverage(
-    fixtureRoot(t, { driver: true }),
-    ['coordination', 'cron-control', 'devbox-control'],
-    {}
-  );
-  for (const { app, route, gaps } of coverage) {
+  // Control Workers are wired into the main-follow enqueue list: unexempted
+  // they route via main-dispatch, and under live exemptions they stay held.
+  const driverRoot = fixtureRoot(t, { driver: true });
+  const controlApps = ['coordination', 'cron-control', 'devbox-control'];
+  const unexempt = productionPublicationCoverage(driverRoot, controlApps, {});
+  for (const { app, route, gaps } of unexempt) {
     assert.ok(Object.hasOwn(CATALOG_BY_APP, app), app);
-    assert.equal(route, null, app);
-    assert.ok(
-      gaps.includes('the main-follow driver never enqueues it'),
-      `${app}: ${gaps.join('; ')}`
-    );
+    assert.equal(route, 'main-dispatch', `${app}: ${gaps.join('; ')}`);
+    assert.deepEqual(gaps, [], app);
   }
+  const withLiveExemptions = productionPublicationCoverage(
+    driverRoot,
+    controlApps
+  );
+  for (const { app, route } of withLiveExemptions) {
+    assert.equal(route, null, app);
+  }
+  // Dropping an app from the enqueue list removes its main-dispatch route.
+  const unwired = productionPublicationCoverage(
+    driverRoot,
+    ['coordination'],
+    {},
+    {
+      admittedApps: MAIN_FOLLOW_ADMITTED_APPS.filter(
+        (app) => app !== 'coordination'
+      ),
+    }
+  );
+  assert.equal(unwired[0]?.route, null);
+  assert.ok(
+    unwired[0]?.gaps.includes('the main-follow driver never enqueues it'),
+    `coordination: ${unwired[0]?.gaps.join('; ')}`
+  );
 });
 
 test('the main-follow driver stays disabled while it would publish an exempt app', (t) => {

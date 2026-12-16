@@ -166,9 +166,9 @@ test('H4: verifyGreenSha uses githubToken for /actions/*, selects newest run, an
   const execRes = await executePlannedItems({
     planned: [
       {
-        app: 'tasks',
+        app: 'roadmap',
         sha: SHA2,
-        dispatchId: `tasks:${SHA2}:1:abcdefabcdef`,
+        dispatchId: `roadmap:${SHA2}:1:abcdefabcdef`,
         observedCurrentSha: null,
         stopRevision: 0,
       },
@@ -195,14 +195,14 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
 
   const makeApps = (withInFlight) => [
     {
-      app: 'tasks',
+      app: 'roadmap',
       liveSha: S0,
       dirty: true,
       inFlight: withInFlight
         ? {
             sha: S1,
-            dispatchId: `tasks:${S1}:1:deadbeefcafe`,
-            workflow: 'tasks-cloudflare.yaml',
+            dispatchId: `roadmap:${S1}:1:deadbeefcafe`,
+            workflow: 'serving-workers-production.yaml',
             dispatchedAt: Date.parse('2026-12-16T10:00:00Z'),
           }
         : null,
@@ -237,14 +237,14 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
 
   const gh = (args) => {
     const endpoint = args[1] ?? '';
-    if (endpoint.includes('tasks-cloudflare.yaml/runs')) {
+    if (endpoint.includes('serving-workers-production.yaml/runs')) {
       return {
         workflow_runs: [
           {
             id: 777,
             event: 'workflow_dispatch',
             head_sha: S1,
-            head_branch: `release/tasks/${S1.slice(0, 12)}`,
+            head_branch: `release/roadmap/${S1.slice(0, 12)}`,
             repository: { full_name: 'tutur3u/platform' },
             status: 'completed',
             conclusion: 'failure',
@@ -324,10 +324,10 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
     stateReads >= 3,
     `expected /state refresh between /report and /enqueue, got ${stateReads} reads`
   );
-  const taskItem = enqueuePayload?.items?.find((i) => i.app === 'tasks');
-  assert.ok(taskItem, 'tasks should be enqueued');
-  assert.equal(taskItem.ancestry.expectedInFlightSha, null);
-  assert.equal(taskItem.ancestry.vsInFlight, 'none');
+  const roadmapItem = enqueuePayload?.items?.find((i) => i.app === 'roadmap');
+  assert.ok(roadmapItem, 'roadmap should be enqueued');
+  assert.equal(roadmapItem.ancestry.expectedInFlightSha, null);
+  assert.equal(roadmapItem.ancestry.vsInFlight, 'none');
 });
 
 test('N4: executePlannedItems continues on per-app refusal and fails all remaining items on global stop', async () => {
@@ -350,31 +350,31 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     },
   };
 
-  // Case 1: per-app APP_HELD on tasks must NOT break out of apps!
+  // Case 1: per-app APP_HELD on roadmap must NOT break out of learn!
   const perAppRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async ({ app }) =>
-        app === 'tasks'
+        app === 'roadmap'
           ? { ok: true, value: { allowed: false, reason: 'APP_HELD' } }
           : { ok: true, value: { allowed: true } },
     },
     tagger: stubTagger,
     log: () => {},
   });
-  assert.deepEqual(dispatchedApps, ['apps']);
+  assert.deepEqual(dispatchedApps, ['learn']);
   assert.equal(perAppRes.dispatched, 1);
   assert.equal(perAppRes.outcomes.length, 2);
   assert.equal(perAppRes.outcomes[0].kind, 'fail');
-  assert.equal(perAppRes.outcomes[0].payload.app, 'tasks');
+  assert.equal(perAppRes.outcomes[0].payload.app, 'roadmap');
   assert.equal(perAppRes.outcomes[0].payload.reason, 'APP_HELD');
   assert.equal(perAppRes.outcomes[1].kind, 'confirm');
-  assert.equal(perAppRes.outcomes[1].payload.app, 'apps');
+  assert.equal(perAppRes.outcomes[1].payload.app, 'learn');
 
   // Case 2: global STOPPED on first item must emit fail outcomes for ALL remaining items
   const globalStopRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({
@@ -394,15 +394,15 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
       reason: o.payload.reason,
     })),
     [
-      { app: 'tasks', kind: 'fail', reason: 'STOPPED' },
-      { app: 'apps', kind: 'fail', reason: 'STOPPED' },
+      { app: 'roadmap', kind: 'fail', reason: 'STOPPED' },
+      { app: 'learn', kind: 'fail', reason: 'STOPPED' },
     ]
   );
 
   // Case 3: coordinator verifyStop HTTP/network error (!ok) emits VERIFY_STOP_UNAVAILABLE
   // (bounded infra retry), NOT STOPPED_BEFORE_TAG
   const verifyErrRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
+    planned: [mkItem('roadmap', SHA1), mkItem('learn', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({ ok: false, code: 'HTTP_503' }),
@@ -417,8 +417,8 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
       reason: o.payload.reason,
     })),
     [
-      { app: 'tasks', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
-      { app: 'apps', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
+      { app: 'roadmap', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
+      { app: 'learn', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
     ]
   );
 });
