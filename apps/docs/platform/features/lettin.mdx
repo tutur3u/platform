@@ -201,16 +201,21 @@ The app uses Portless name `lettin.tuturuuu` and fallback port 7833.
 Run these commands from `apps/lettin` through the shared resource queue:
 
 ```sh
-bun run cf:typegen
-ttr resources run -- bun run db:migrate:local
 ttr resources run -- bun run test
-
 ```
 
-Local development initializes Cloudflare bindings through OpenNext. For runtime
-verification, use the collaborative preview or a previously CI-built Worker.
-Do not run app or package builds on the agent machine. The exact-commit Lettin
-Cloudflare CI workflow provides the real build and type-check evidence.
+Local D1 migration commands (`bun run db:migrate:local`, `bun run db:migrate:remote`)
+require a built Void output (`.wrangler/deploy/config.json`) on a build-allowed
+host; do not run app builds on agent workstations.
+
+Lettin builds and runs as a native TanStack Start, Vite+, and Void Cloudflare
+Worker (`void.config.ts`, `cloudflare/worker.ts`) with D1 (`LETTIN_DB`) and R2
+(`LETTIN_MEDIA`) bindings resolved through
+`@tuturuuu/start-bridge/next/cloudflare-context`. For runtime verification, use
+the collaborative preview or a previously CI-built Worker. Do not run app or
+package builds on the agent machine. The exact-commit Lettin Cloudflare Source
+CI workflow provides the real build, artifact sealing, emitted-Worker runtime
+smoke, and type-check evidence.
 The private wiki shelf and world routes provide localized route-level loading
 boundaries. Their request-time pages stream into these placeholders during client
 navigation; the locale layout's Suspense boundary sits above the shared workspace
@@ -252,34 +257,25 @@ before verifying cross-app login. Central identity registration and the Lettin
 Worker are separate deployment surfaces; a public homepage is not proof that
 login works.
 
-The `Lettin Cloudflare` workflow validates pull requests and builds on `main` and
-`production`. Only its production-branch job uploads secrets, applies Lettin's D1
-migrations, and deploys the built artifact. It maps the repository variables
-`PRODUCTION_SUPABASE_URL` and `PRODUCTION_SUPABASE_PUBLISHABLE_KEY`, and the
-secret `PRODUCTION_SUPABASE_SECRET_KEY`, into the Worker secret names above.
-Optional coordination signing secrets retain their names. Use `LETTIN_CLOUDFLARE_API_TOKEN`
-for a dedicated deployment credential; the existing account credential is the
-bootstrap fallback. Secrets are passed over stdin without temporary files.
-Production pushes apply D1 migrations only when the promoted range changes
-`apps/lettin/migrations`; those schema releases require D1 Edit permission on the
-deployment token. Manual production dispatches apply migrations defensively.
-The workflow checks the deployed version tag against the exact source SHA.
+The `Lettin Cloudflare Source` workflow (`lettin-cloudflare.yaml`) validates
+pull requests and `main` pushes by running Lettin's tests, building and sealing
+the staging and production native Void Worker artifacts
+(`scripts/ci/lettin-native-artifact.py`), and running the offline workerd smoke
+suite (`bun run test:runtime`). It maps the repository variables
+`PRODUCTION_SUPABASE_URL` and `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` into the
+build inputs; production Worker secrets (`SUPABASE_SECRET_KEY`, optional
+coordination signing secrets) are managed on Cloudflare.
 
-For an authorized manual rollout after local validation, apply only Lettin's D1
-migration and deploy its Worker:
-
-```sh
-bun run db:migrate:remote
-bun run deploy:cloudflare
-```
-
-`wrangler.jsonc` pins the Tuturuuu account, the dedicated resources, and the custom
-domain. Verify the active Worker version and `/api/v1/lettin/health`, then verify
-central login, workspace switching, invite acceptance, collaborator roles,
-membership revocation, conflicting edits, artwork privacy, and anonymous published
-world browsing. Require exact-commit CI test, lint, type-check, and real app build gates before
-release; record unrelated repository blockers separately from Lettin's focused
-validation. Do not run `bun validate` locally because its task graph can build.
+`void.config.ts` declares the dedicated D1 (`LETTIN_DB`) and R2 (`LETTIN_MEDIA`)
+bindings and keeps production artifacts route-free; custom-domain routing and
+`/lettin` apex mounting stay managed outside the build artifact. After an
+authorized release, verify `/api/build-info` and `/api/v1/lettin/health`, then
+verify central login, workspace switching, invite acceptance, collaborator
+roles, membership revocation, conflicting edits, artwork privacy, and anonymous
+published world browsing. Require exact-commit CI test, lint, type-check, and
+real app build gates before release; record unrelated repository blockers
+separately from Lettin's focused validation. Do not run `bun validate` locally
+because its task graph can build.
 
 Artwork cleanup runs before uploads and claims at most ten unused objects in that world per request after a seven-day grace period. Draft and published references are retained. Claimed objects cannot be newly referenced; failed R2 deletions remain queued for the next upload. A world with no further uploads retains its unused artwork.
 

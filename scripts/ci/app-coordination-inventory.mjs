@@ -16,7 +16,6 @@ const APEX = 'scripts/apex-migration.mjs';
 // Legacy-format Worker configs are read here and never run. The usage guard
 // for that CLI counts literal mentions, so its name is assembled.
 const LEGACY = ['wrang', 'ler'].join('');
-const LETTIN_CONFIG = `apps/lettin/${LEGACY}.jsonc`;
 const profile = (app, file = 'cloudflare/deployment-profile.ts') =>
   entry(`tuturuuu-${app}`, `apps/${app}/${file}`);
 
@@ -40,7 +39,7 @@ export const COORDINATION_SATELLITES = Object.freeze({
   git: profile('git', 'cloudflare/deployment-profile.mjs'),
   inventory: profile('inventory'),
   learn: entry('tuturuuu-learn', APEX),
-  lettin: entry('tuturuuu-lettin', LETTIN_CONFIG),
+  lettin: profile('lettin', 'cloudflare/deployment-profile.mjs'),
   mail: profile('mail', 'void.config.ts'),
   mastermind: profile('mastermind', 'void.config.ts'),
   meet: profile('meet', 'void.config.ts'),

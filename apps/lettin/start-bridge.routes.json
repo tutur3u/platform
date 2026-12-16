@@ -18,5 +18,10 @@
   "runtime": {
     "/": 200,
     "/spaces": 200
+  },
+  "runtimeProbes": {
+    "notFound": {
+      "path": "/worlds/a/__native-smoke-missing__"
+    }
   }
 }

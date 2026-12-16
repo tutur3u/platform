@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
-import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import {
-  PathnameContext,
-  SearchParamsContext,
-} from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { parseAsString, useQueryState } from 'nuqs';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,39 +24,39 @@ function ShellQueryProbe() {
   const [settings] = useQueryState('settings', parseAsString);
   return <output>{settings}</output>;
 }
-it('provides the real Next Nuqs adapter to shared shell query-state consumers', async () => {
+it('provides the TanStack Router Nuqs adapter to shared shell query-state consumers', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const router = {
-    back: vi.fn(),
-    forward: vi.fn(),
-    refresh: vi.fn(),
-    push: vi.fn(),
-    replace: vi.fn(),
-    prefetch: vi.fn(),
-    bfcacheId: 'test',
-  };
+  const rootRoute = createRootRoute({
+    component: () => (
+      <Providers>
+        <Outlet />
+      </Providers>
+    ),
+  });
+  const wikiRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/workspace/wiki',
+    component: ShellQueryProbe,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([wikiRoute]),
+    history: createMemoryHistory({
+      initialEntries: ['/workspace/wiki?settings=profile'],
+    }),
+  });
+  await router.load();
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
   try {
-    await act(() =>
-      root.render(
-        <AppRouterContext.Provider value={router}>
-          <PathnameContext.Provider value="/workspace/wiki">
-            <SearchParamsContext.Provider
-              value={new URLSearchParams('settings=profile')}
-            >
-              <Providers>
-                <ShellQueryProbe />
-              </Providers>
-            </SearchParamsContext.Provider>
-          </PathnameContext.Provider>
-        </AppRouterContext.Provider>
-      )
-    );
+    await act(async () => {
+      root.render(<RouterProvider router={router} />);
+    });
     expect(container.querySelector('output')?.textContent).toBe('profile');
   } finally {
-    await act(() => root.unmount());
+    await act(async () => {
+      root.unmount();
+    });
     container.remove();
   }
 });

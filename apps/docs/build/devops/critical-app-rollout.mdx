@@ -69,32 +69,20 @@ Regression coverage lives in `scripts/ci/critical-rollout-workflow.test.js`,
 suite. The dependency test exercises selected and unselected Web, failed and
 cancelled runs, missing promotion output, failed planning, and unselected apps.
 
-## Lettin Worker health and cache initialization
+## Lettin Worker health and runtime verification
 
-Lettin uses the existing URL-pinned OpenNext adapter shared with Parley. Its cache
-registration patch installs the composable handlers and returns before the
-original Next `loadCustomCacheHandlers` loader. Replacing only minified declarations
-leaves references to removed aliases; after bundling those names can capture
-unrelated module locals and attempt to import `file:/.next/None`. This failure
-occurs before `/api/v1/lettin/health` reaches D1 or R2 and can return an empty 500.
+Lettin runs as a native TanStack Start, Vite+, and Void Cloudflare Worker with
+local D1 (`LETTIN_DB`) and R2 (`LETTIN_MEDIA`) bindings resolved through
+`@tuturuuu/start-bridge/next/cloudflare-context`.
 
-Run `node --test apps/lettin/scripts/opennext-health.node.mjs` after adapter or Next
-updates. The regression patches and executes the installed Next production route
-and page cache methods, registers the composable handlers, and rejects fallthrough
-to the original loader. Lettin CI runs it before the real Worker build. Keep the
-shared adapter patch and its exact URL dependency selected by the workflow matcher.
+Run `bun run --cwd apps/lettin test:runtime` against the emitted Worker build to
+verify `apps/lettin/cloudflare/native-built-worker.runtime.mjs` with no outbound
+requests, local disposable D1 and R2, build identity (`/api/build-info`), local
+refusal of `/api/v1/wiki/share/exchange`, root and `/lettin` mount pages, and
+HSTS response policy.
 
-To distinguish the boundary from a storage failure, replay a retained artifact
-privately with no outbound requests, local disposable D1 and R2, and a synthetic
-`worlds(id)` table. Preserve the original and record runtime/version, normalization
-and fixture changes. In the retained-artifact control, replacing only cache
-registration changes health from empty 500 to 200; removing `worlds` then reaches
-the health handler and returns its JSON `Request failed` 500. This proves the
-cache boundary defect without establishing production storage health. Missing
-retained WASM must be supplied from the matching installed Next package and
-recorded as a harness dependency, not represented as original artifact bytes.
-
-Require exact-commit CI, the emitted candidate Worker and hosted health verification
-with deployment identity before claiming recovery. Keep production D1 migration
-and authenticated workflow acceptance separate; an empty 500 alone does not
+Require exact-commit CI, the sealed candidate Worker artifact
+(`scripts/ci/lettin-native-artifact.py`), and hosted health verification with
+deployment identity before claiming recovery. Keep production D1 migration and
+authenticated workflow acceptance separate; a failed health check alone does not
 authorize database repairs.

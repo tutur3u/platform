@@ -40,7 +40,6 @@ export const NEXT_DEFAULT_BUILD_ALLOWLIST = [
   'git',
   'hive',
   'learn',
-  'lettin',
   'marketing',
   'mind',
   'nova',

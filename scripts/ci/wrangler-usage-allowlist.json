@@ -1199,16 +1199,6 @@
       },
       "digest": "fb576a0a285ec483f842c79f48d22e695b41ec7df3f3f3afc9ab5e01b846a24d"
     },
-    "apps/lettin/cloudflare-env.d.ts": {
-      "lines": 1,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "8fa63aee3cbae784f1741e3618327aeb7a57193d8f3bc98f631b0990b9440e6c"
-    },
     "apps/lettin/cloudflare/native-built-worker.runtime.mjs": {
       "lines": 1,
       "uses": 1,
@@ -1220,24 +1210,14 @@
       "digest": "48ca5c86212153d8453634f1858ce3959303f9191bbf8c6c7da6cc0663c4fc20"
     },
     "apps/lettin/package.json": {
-      "lines": 4,
-      "uses": 4,
+      "lines": 3,
+      "uses": 3,
       "gap": "void-wave1-publication",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/pull/7963",
-        "reason": "Lettin adopts TanStack Start + Void (vp build) and removes OpenNext deploy:cloudflare, lowering publishCalls 2 -> 1 while retaining pinned Wrangler for D1 migrations, typegen, and emitted-Worker runtime smoke."
+        "reason": "Lettin uses TanStack Start + Void (vp build) with pinned Wrangler retained only for D1 migrations and emitted-Worker runtime smoke."
       },
-      "digest": "9bc84b1e5c616bfa893bdc627730e561fdc70847f2ed79a7ed1e12bad5975d3a"
-    },
-    "apps/lettin/wrangler.jsonc": {
-      "lines": 2,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/634de3a086c40f32c2f58d0d7c08660dcc0762cc",
-        "reason": "Lettin's Worker main moves from .open-next/worker.js to cloudflare/worker.ts, which wraps the OpenNext Worker to fence unroutable requests and backstop pending responses; config content only. Wrangler line and use counts stay 2/2 and the opennext-adapter gap is unchanged."
-      },
-      "digest": "03b8e8b7e7cc659ae84e8841a1111fbcb6115a8748a7a5ead110ae259e7d714e"
+      "digest": "0e01f49a724a8a203ae899a7f2ec3381a26f2532c6973e1a7df570d7831a654a"
     },
     "apps/mail/cloudflare/acceptance/run.mjs": {
       "lines": 2,

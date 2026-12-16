@@ -1,4 +1,3 @@
-import { initOpenNextCloudflareForDev } from '@opennextjs/cloudflare';
 import {
   createTuturuuuNextConfig,
   createTuturuuuWebWorkspaceApiRewrites,
@@ -7,11 +6,11 @@ import {
 import createNextIntlPlugin from 'next-intl/plugin';
 
 const web = resolveTuturuuuWebAppUrl();
-const nextConfig = createNextIntlPlugin()(
+
+export default createNextIntlPlugin()(
   createTuturuuuNextConfig({
     seoApp: 'lettin',
     // Locale canonicalization must inspect the original client URL.
-    // Next's normalized proxy URL can synthesize a default-locale prefix.
     skipProxyUrlNormalize: true,
     async rewrites() {
       return {
@@ -28,12 +27,3 @@ const nextConfig = createNextIntlPlugin()(
     },
   })
 );
-
-// Next may load TypeScript configs through its CommonJS compiler in dev/CI.
-// Await local bindings inside the supported async config factory, not at module scope.
-export default async function configureLettin() {
-  if (process.env.NODE_ENV === 'development') {
-    await initOpenNextCloudflareForDev();
-  }
-  return nextConfig;
-}

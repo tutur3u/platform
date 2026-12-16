@@ -148,7 +148,7 @@ before(
     );
     assert.equal(typeof SourceTextModule, 'function');
     const appRequire = createRequire(
-      new URL('../../apps/lettin/package.json', import.meta.url)
+      new URL('../../apps/meet/package.json', import.meta.url)
     );
     sourceRoot = supplier('@opennextjs/cloudflare', '1.20.6', () =>
       appRequire.resolve('@opennextjs/cloudflare')

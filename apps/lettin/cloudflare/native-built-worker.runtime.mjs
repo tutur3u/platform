@@ -38,7 +38,7 @@ const EXPECTED = { '/': 200, '/spaces': 200 };
 const POLICY_PROBES = [
   { kind: 'page', path: '/' },
   { kind: 'api', path: '/api/build-info' },
-  { kind: 'notFound', path: '/__native-smoke-missing__' },
+  { kind: 'notFound', path: '/worlds/a/__native-smoke-missing__' },
 ];
 // The Worker's mounts: the generated defaults plus the app-owned
 // start-bridge.config.ts overrides, exactly as cloudflare/worker.ts spreads
@@ -129,6 +129,7 @@ test(
         binding: 'LETTIN_DB',
         database_name: 'tuturuuu-lettin',
         database_id: 'f03b16a0-6699-4f32-85a8-9a42e0d86c17',
+        migrations_dir: '../../migrations',
       },
     ]);
     assert.deepEqual(config.r2_buckets, [

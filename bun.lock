@@ -1290,7 +1290,6 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261022.1",
-        "@opennextjs/cloudflare": "https://registry.npmjs.org/@opennextjs/cloudflare/-/cloudflare-1.20.6.tgz",
         "@tailwindcss/postcss": "^4.3.3",
         "@tailwindcss/vite": "4.3.3",
         "@tuturuuu/typescript-config": "workspace:*",
@@ -1298,7 +1297,6 @@
         "@types/node": "^26.6.5",
         "@types/react": "~19.2.18",
         "@types/react-dom": "~19.2.7",
-        "@typescript/native-preview": "7.0.0-dev.20260707.2",
         "@vitejs/plugin-react": "6.1.2",
         "@vitejs/plugin-rsc": "0.5.39",
         "miniflare": "5.20261019.2-beta",

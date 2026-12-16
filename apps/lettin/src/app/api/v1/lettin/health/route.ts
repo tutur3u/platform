@@ -1,4 +1,4 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { getCloudflareContext } from '@/runtime/cloudflare-context';
 import { connection } from 'next/server';
 import { handle, respond } from '@/server/http';
 export function GET() {

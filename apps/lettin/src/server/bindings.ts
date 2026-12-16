@@ -1,4 +1,4 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { getCloudflareContext } from '@/runtime/cloudflare-context';
 
 export async function bindings() {
   const { env } = await getCloudflareContext({ async: true });

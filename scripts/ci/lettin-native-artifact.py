@@ -39,6 +39,7 @@ D1_DATABASES = [
         "binding": "LETTIN_DB",
         "database_name": "tuturuuu-lettin",
         "database_id": "f03b16a0-6699-4f32-85a8-9a42e0d86c17",
+        "migrations_dir": "../../migrations",
     }
 ]
 R2_BUCKETS = [
