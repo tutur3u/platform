@@ -188,6 +188,10 @@ export function formatRotationPlan(plan) {
     lines.push(
       `blocks next: ${worker} deployed version not yet shown to resolve the slot (${source})`
     );
+  for (const worker of plan.unrouted ?? [])
+    lines.push(
+      `unrouted: ${worker} holds no slot; next is refused while it is reachable or binds a secret`
+    );
   if (plan.workers.every((worker) => worker.group !== 'web'))
     lines.push(
       '  (no web Worker activated: mark it activated in apps/web/cloudflare/vinext/families.json)'

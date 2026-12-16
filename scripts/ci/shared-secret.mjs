@@ -26,6 +26,7 @@ import {
   putWorkerSwitch,
   SWITCH_VALUES,
   readBack,
+  unroutedExposure,
   verifyWorkerSecret,
   workerExists,
 } from './shared-secret-api.mjs';
@@ -92,6 +93,17 @@ export async function switchSigner(
         ),
         `Worker ${name} has no ${plan.requireBound}; mint the slot first`
       );
+  // A Worker left out of the slot would reject `next` tokens if it served.
+  if (selection === 'next')
+    for (const name of plan.unrouted ?? []) {
+      const exposure = await unroutedExposure({ token, name, fetchImpl });
+      assert.deepEqual(
+        exposure,
+        [],
+        `Worker ${name} holds no slot but is reachable or bound: ${exposure.join(', ')}; retire it or remove the exposure first`
+      );
+      log(`unrouted ${name} not exposed`);
+    }
   for (const { name, binding } of plan.workers) {
     await putWorkerSwitch({ token, name, binding, selection, fetchImpl });
     log(`wrote ${name}: ${binding}=${selection}`);

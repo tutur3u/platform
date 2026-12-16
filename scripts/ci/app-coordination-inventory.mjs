@@ -38,14 +38,12 @@ export const COORDINATION_SATELLITES = Object.freeze({
   finance: profile('finance', 'cloudflare/native-profiles.json'),
   forms: profile('forms'),
   git: profile('git', 'cloudflare/deployment-profile.mjs'),
-  hive: profile('hive', 'cloudflare/deployment-profile.mjs'),
   inventory: profile('inventory'),
   learn: entry('tuturuuu-learn', APEX),
   lettin: entry('tuturuuu-lettin', LETTIN_CONFIG),
   mail: profile('mail', 'void.config.ts'),
   mastermind: profile('mastermind', 'void.config.ts'),
   meet: profile('meet', 'void.config.ts'),
-  mind: profile('mind'),
   nova: profile('nova'),
   parley: entry('tuturuuu-parley', '.github/workflows/parley-cloudflare.yaml'),
   pay: profile('pay', 'cloudflare/native-profiles.json'),
@@ -71,11 +69,35 @@ export const COORDINATION_SATELLITES = Object.freeze({
 /** Apps whose source names the chain but that are not rotation targets. */
 export const COORDINATION_EXCLUDED_APPS = Object.freeze({
   backend: 'paused runtime; its verifier does not read the slot',
+  hive: 'consolidated into Worlds (/worlds/labs); tuturuuu-hive stays unrouted',
   marketing:
     'names @tuturuuu/satellite/auth only as a server-only build specifier',
+  mind: 'consolidated into Worlds (/worlds/mind); tuturuuu-mind stays unrouted',
   research:
     'binds no coordination secret; a dedicated Supabase key keeps Web-signed tokens out',
   'tanstack-web': 'paused runtime',
+});
+
+/**
+ * Workers of excluded apps that hold no accept-only slot, so a `next` signer
+ * would lock their users out. Each stays unrouted until it is retired: no
+ * gateway mount, redirect binding, apex plan entry, route, workers.dev URL or
+ * production publisher. Only the listed files may name it: its route-free
+ * build profile, artifact sealing and acceptance smoke, none of which
+ * publishes. `shared-secret.mjs switch ... next` reads the live Worker again
+ * and refuses while it is reachable or binds a secret.
+ */
+export const COORDINATION_UNROUTED_WORKERS = Object.freeze({
+  'tuturuuu-hive': Object.freeze([
+    'apps/hive/cloudflare/deployment-profile.mjs',
+    'apps/hive/cloudflare/native-built-worker.runtime.mjs',
+    'scripts/ci/hive-native-artifact.py',
+  ]),
+  'tuturuuu-mind': Object.freeze([
+    '.github/workflows/mind-cloudflare.yaml',
+    'apps/mind/cloudflare/deployment-profile.ts',
+    'scripts/ci/mind-native-artifact.py',
+  ]),
 });
 
 /** Gateway-served or related Workers that hold no part of the chain. */

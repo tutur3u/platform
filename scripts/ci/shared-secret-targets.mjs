@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import {
   assertWorkerNameSources,
   COORDINATION_SATELLITES,
+  COORDINATION_UNROUTED_WORKERS,
   readCoordinationFamilyWorkers,
   slotIgnoringWorkers,
 } from './app-coordination-inventory.mjs';
@@ -178,7 +179,8 @@ const coordinationEntry = (binding, rules) => ({
  * `allScopeOnly` refuses scope web. `refuseWhenBound` stops a mint while any
  * target holds that name. `requireBound` and `blockers` stop a switch to
  * `next` until every target holds that name and no verifier is listed as not
- * yet shown, as deployed, to resolve it.
+ * yet shown, as deployed, to resolve it. `unrouted` lists Workers outside the
+ * targets that a switch to `next` reads live and refuses while any is exposed.
  * `targets(root, environment)` lists `{ name, binding, group }`, where `group`
  * is `web` (apps/web Workers), `peer` (the other side of the protocol) or
  * `sender` (another app Worker that sends with the same value).
@@ -196,6 +198,7 @@ export const SHARED_SECRETS = Object.freeze({
       mode: 'switch',
       requireBound: 'APP_COORDINATION_TOKEN_NEXT_SECRET',
       blockers: slotIgnoringWorkers,
+      unrouted: () => Object.keys(COORDINATION_UNROUTED_WORKERS),
     }
   ),
   ABUSE_GUARD_SECRET: {
@@ -408,6 +411,7 @@ export function resolveSharedSecret({
     ...(entry.refuseWhenBound && { refuseWhenBound: entry.refuseWhenBound }),
     ...(entry.requireBound && { requireBound: entry.requireBound }),
     ...(entry.blockers && { blockers: entry.blockers() }),
+    ...(entry.unrouted && { unrouted: entry.unrouted() }),
     workers: entry
       .targets(root, environment)
       .filter((item) => scope === 'all' || item.group === 'web')

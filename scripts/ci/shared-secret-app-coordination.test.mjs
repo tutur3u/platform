@@ -40,16 +40,69 @@ const resolve = (secret) =>
   resolveSharedSecret({ secret, environment: 'production', root: repoRoot });
 const names = (plan) => plan.workers.map(({ name }) => name);
 
-/** Cloudflare double: `bound` maps a Worker to the secret names it holds. */
-function cloudflare({ missing = [], bound = () => [] } = {}) {
+const UNROUTED = ['tuturuuu-hive', 'tuturuuu-mind'];
+
+/**
+ * Cloudflare double: `bound` maps a Worker to the secret names its newest
+ * version holds; `exposed` maps one to its workers.dev state, Custom Domains,
+ * the gateways whose serving version binds it (`gateways`, or `split` for the
+ * 10% side of a split rollout), a secret only a serving version still holds
+ * (`servingSecret`) and a missing deployment (`undeployed`). Every Worker
+ * also has a staged 0% version that binds nothing.
+ */
+function cloudflare({ missing = [], bound = () => [], exposed = {} } = {}) {
   const calls = [];
+  const json = (result) => new Response(JSON.stringify({ result }));
+  const ids = new Map();
+  const versionId = (key) => {
+    if (!ids.has(key))
+      ids.set(
+        key,
+        `00000000-0000-4000-8000-${String(ids.size).padStart(12, '0')}`
+      );
+    return ids.get(key);
+  };
+  const keyOf = (id) => [...ids].find(([, value]) => value === id)?.[0];
+  const bindsTo = (gateway, side) =>
+    Object.entries(exposed)
+      .filter(([, state]) =>
+        (side === 'main' ? state.gateways : state.split)?.includes(gateway)
+      )
+      .map(([worker]) => ({ type: 'service', name: 'APP', service: worker }));
   const fetchImpl = async (url, init = {}) => {
     const href = String(url);
     const method = init.method ?? 'GET';
-    const name = href.match(/\/scripts\/([^/]+)\//u)[1];
+    const service = new URL(href).searchParams.get('service');
+    const name = href.match(/\/scripts\/([^/]+)\//u)?.[1] ?? service;
     calls.push({ href, method, name, body: init.body });
     if (href.endsWith('/settings'))
       return new Response('{}', { status: missing.includes(name) ? 404 : 200 });
+    if (href.endsWith('/deployments')) {
+      if (exposed[name]?.undeployed) return json({ deployments: [] });
+      const split = Object.values(exposed).some((s) => s.split?.includes(name));
+      const versions = split
+        ? [
+            { version_id: versionId(`${name}/main`), percentage: 90 },
+            { version_id: versionId(`${name}/split`), percentage: 10 },
+          ]
+        : [{ version_id: versionId(`${name}/main`), percentage: 100 }];
+      versions.push({ version_id: versionId(`${name}/staged`), percentage: 0 });
+      return json({ deployments: [{ id: versionId(`${name}/d`), versions }] });
+    }
+    const version = href.match(/\/versions\/([^/?]+)$/u)?.[1];
+    if (version) {
+      const side = keyOf(version)?.split('/')[1];
+      const bindings = side === 'staged' ? [] : bindsTo(name, side);
+      if (side === 'main' && exposed[name]?.servingSecret)
+        bindings.push({ type: 'secret_text', name: PRIMARY });
+      return json({ id: version, resources: { bindings } });
+    }
+    if (href.endsWith('/subdomain'))
+      return json({
+        enabled: exposed[name]?.workersDev ?? false,
+        previews_enabled: exposed[name]?.previews ?? false,
+      });
+    if (service) return json(exposed[service]?.domains ?? []);
     if (method === 'PUT')
       return new Response(JSON.stringify({ success: true }));
     // A provider that echoes a value must still not reach the log.
@@ -376,7 +429,9 @@ test('the signer cannot flip until every target holds the slot', async () => {
   );
   assert.equal(partial.puts().length, 0);
 
-  const complete = cloudflare({ bound: () => [SLOT] });
+  const complete = cloudflare({
+    bound: (name) => (UNROUTED.includes(name) ? [] : [SLOT]),
+  });
   await sharedSecret.switchSigner(signer, 'next', {
     env: ENV,
     ...complete,
@@ -391,6 +446,82 @@ test('the signer cannot flip until every target holds the slot', async () => {
     [...new Set(puts.map(({ body }) => body))],
     [JSON.stringify({ name: SIGNER, text: 'next', type: 'secret_text' })]
   );
+});
+
+test('next is refused while a Worker kept unrouted is reachable or bound, current is not', async () => {
+  const signer = { ...resolve(SIGNER), blockers: [] };
+  assert.deepEqual(signer.unrouted, UNROUTED);
+  const slotted = (name) => (UNROUTED.includes(name) ? [] : [SLOT]);
+  const cases = [
+    [{ 'tuturuuu-mind': { workersDev: true } }, slotted, /workers\.dev URL/u],
+    [{ 'tuturuuu-mind': { previews: true } }, slotted, /preview URLs/u],
+    [
+      { 'tuturuuu-hive': { domains: [{ hostname: 'hive.tuturuuu.com' }] } },
+      slotted,
+      /Custom Domain/u,
+    ],
+    [
+      { 'tuturuuu-hive': { gateways: ['tuturuuu-apex-redirect'] } },
+      slotted,
+      /tuturuuu-apex-redirect binding/u,
+    ],
+    [
+      { 'tuturuuu-mind': { gateways: ['tuturuuu-gateway'] } },
+      slotted,
+      /tuturuuu-gateway binding/u,
+    ],
+    [
+      {},
+      (name) => (name === 'tuturuuu-mind' ? [PRIMARY] : slotted(name)),
+      /tuturuuu-mind .*bound secrets/u,
+    ],
+    // Settings show the newest upload; the serving versions decide.
+    [
+      { 'tuturuuu-hive': { split: ['tuturuuu-gateway'] } },
+      slotted,
+      /tuturuuu-gateway binding/u,
+    ],
+    [
+      { 'tuturuuu-mind': { servingSecret: true } },
+      slotted,
+      /tuturuuu-mind .*bound secrets/u,
+    ],
+    [
+      { 'tuturuuu-mind': { undeployed: true } },
+      slotted,
+      /active deployment of tuturuuu-mind is missing or malformed/u,
+    ],
+  ];
+  for (const [exposed, bound, message] of cases) {
+    const provider = cloudflare({ bound, exposed });
+    await assert.rejects(
+      sharedSecret.switchSigner(signer, 'next', {
+        env: ENV,
+        ...provider,
+        log: () => {},
+      }),
+      message
+    );
+    assert.equal(provider.puts().length, 0);
+    const rollback = cloudflare({ bound, exposed });
+    await sharedSecret.switchSigner(signer, 'current', {
+      env: ENV,
+      ...rollback,
+      log: () => {},
+    });
+    assert.equal(rollback.puts().length, signer.workers.length);
+  }
+  // A retired Worker is not exposed.
+  const retired = cloudflare({ bound: slotted, missing: UNROUTED });
+  await sharedSecret.switchSigner(signer, 'next', {
+    env: ENV,
+    ...retired,
+    log: () => {},
+  });
+  assert.equal(retired.puts().length, signer.workers.length);
+  const plan = await cli(['plan', SIGNER, 'production']);
+  for (const worker of UNROUTED)
+    assert.ok(plan.includes(`unrouted: ${worker} holds no slot`));
 });
 
 test('a verifier not yet shown deployed with the slot blocks next, never current', async () => {

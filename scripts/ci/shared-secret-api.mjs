@@ -151,6 +151,97 @@ export async function listWorkerSecrets({ token, name, fetchImpl = fetch }) {
   return body.result.map((entry) => ({ name: entry?.name, type: entry?.type }));
 }
 
+/** Gateway Workers whose service bindings can serve another Worker. */
+export const SERVING_GATEWAYS = Object.freeze([
+  'tuturuuu-gateway',
+  'tuturuuu-apex-redirect',
+]);
+
+const VERSION_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Bindings of every version the active deployment serves. Settings describe
+ * the newest upload, which a staged 0% version or a split rollout hides, so
+ * this reads the deployment and each serving version instead.
+ */
+async function servingBindings({ token, name, fetchImpl }) {
+  const { result } = await send(
+    fetchImpl,
+    `deployments of ${name}`,
+    `${worker(name)}/deployments`,
+    { token }
+  );
+  const versions = result?.deployments?.[0]?.versions;
+  const serving = Array.isArray(versions)
+    ? versions.filter((version) => version?.percentage !== 0)
+    : [];
+  assert.ok(
+    serving.length > 0 &&
+      serving.every(
+        ({ percentage, version_id }) =>
+          percentage > 0 && VERSION_ID.test(version_id ?? '')
+      ),
+    `active deployment of ${name} is missing or malformed`
+  );
+  const bindings = [];
+  for (const { version_id } of serving) {
+    const { result: version } = await send(
+      fetchImpl,
+      `serving version of ${name}`,
+      `${worker(name)}/versions/${version_id}`,
+      { token }
+    );
+    assert.ok(
+      version?.id === version_id && Array.isArray(version.resources?.bindings),
+      `serving version of ${name} lists no bindings`
+    );
+    bindings.push(...version.resources.bindings);
+  }
+  return bindings;
+}
+
+/**
+ * How a Worker kept unrouted could still be reached or hold the chain: an
+ * enabled workers.dev or preview URL, a Custom Domain, a service binding on a
+ * serving gateway version, or a secret on its newest or any serving version.
+ * An absent Worker is not exposed. Zone routes need a zone-scoped token and
+ * are audited by the Cloudflare operator.
+ */
+export async function unroutedExposure({ token, name, fetchImpl = fetch }) {
+  if (!(await workerExists({ token, name, fetchImpl }))) return [];
+  const account = `${CLOUDFLARE_API}/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers`;
+  const exposure = [];
+  const { result: subdomain } = await send(
+    fetchImpl,
+    `workers.dev state of ${name}`,
+    `${worker(name)}/subdomain`,
+    { token }
+  );
+  if (subdomain?.enabled !== false) exposure.push('workers.dev URL');
+  if (subdomain?.previews_enabled !== false) exposure.push('preview URLs');
+  const { result: domains } = await send(
+    fetchImpl,
+    `Custom Domains of ${name}`,
+    `${account}/domains?service=${encodeURIComponent(name)}`,
+    { token }
+  );
+  if (!Array.isArray(domains) || domains.length) exposure.push('Custom Domain');
+  for (const gateway of SERVING_GATEWAYS) {
+    if (!(await workerExists({ token, name: gateway, fetchImpl }))) continue;
+    const bindings = await servingBindings({ token, name: gateway, fetchImpl });
+    if (bindings.some((binding) => binding?.service === name))
+      exposure.push(`${gateway} binding`);
+  }
+  const serving = await servingBindings({ token, name, fetchImpl });
+  if (
+    (await listWorkerSecrets({ token, name, fetchImpl })).length ||
+    serving.some((binding) => binding?.type === 'secret_text')
+  )
+    exposure.push('bound secrets');
+  return exposure;
+}
+
 // Supabase -----------------------------------------------------------------
 
 const keysPath = (ref) =>
