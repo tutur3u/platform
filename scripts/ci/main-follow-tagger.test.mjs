@@ -113,6 +113,11 @@ test('SSH deploy key custody: verifies SHA256 fingerprint, cleans up temp files,
     'git@github.com:tutur3u/platform.git',
     `${SHA1}:refs/tags/release/tasks/${SHA1.slice(0, 12)}`,
   ]);
+  assert.match(observedEnv.GIT_SSH_COMMAND, /-F \/dev\/null/u);
+  assert.match(
+    observedEnv.GIT_SSH_COMMAND,
+    /GlobalKnownHostsFile=\/dev\/null/u
+  );
   assert.match(observedEnv.GIT_SSH_COMMAND, /StrictHostKeyChecking=yes/u);
   assert.match(observedEnv.GIT_SSH_COMMAND, /IdentitiesOnly=yes/u);
   assert.match(observedEnv.GIT_SSH_COMMAND, /UserKnownHostsFile=/u);
@@ -505,9 +510,9 @@ test('HIGH-1 repro: verifyLiveNotAdvanced FAILS CLOSED when /live is unavailable
   const res = await executePlannedItems({
     planned: [
       {
-        app: 'calendar',
+        app: 'apps',
         sha: SHA1,
-        dispatchId: `calendar:${SHA1}:1:abcdefabcdef`,
+        dispatchId: `apps:${SHA1}:1:abcdefabcdef`,
         observedCurrentSha: SHA2,
         stopRevision: 0,
       },
@@ -522,6 +527,7 @@ test('HIGH-1 repro: verifyLiveNotAdvanced FAILS CLOSED when /live is unavailable
   assert.equal(pushCalls, 0);
   assert.equal(dispatchCalls, 0);
   assert.equal(res.outcomes[0].kind, 'fail');
+  assert.equal(res.outcomes[0].payload.reason, 'OBSERVED_LIVE_AT_OR_AHEAD');
 
   const nullLiveTagger = createTaggerClient({
     deployKey: DUMMY_KEY,

@@ -184,12 +184,16 @@ export function pushReleaseTagViaSsh({
   return withTempSshMaterial(deployKey, ({ dir, keyFile, knownHostsFile }) => {
     const sshCmd = [
       'ssh',
+      '-F',
+      '/dev/null',
       '-i',
       keyFile,
       '-o',
       'IdentitiesOnly=yes',
       '-o',
       'StrictHostKeyChecking=yes',
+      '-o',
+      'GlobalKnownHostsFile=/dev/null',
       '-o',
       `UserKnownHostsFile=${knownHostsFile}`,
       '-o',

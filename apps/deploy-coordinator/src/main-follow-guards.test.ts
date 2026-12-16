@@ -510,4 +510,97 @@ describe('main-follow production safety guards (liveSha authority, backoff, bloc
     expect(tools.lastOutcome?.outcome).toBe('succeeded');
     expect(tools.lastOutcome?.reason).toBeNull();
   });
+
+  it('PRODUCTION_PUBLICATION_HELD failDispatch terminates immediately without retry loop', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    call(
+      {
+        op: 'enqueue',
+        sha: sha(1),
+        items: [
+          {
+            app: 'tasks',
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+      T0
+    );
+    const c = call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+    const failRes = call(
+      {
+        op: 'fail',
+        app: 'tasks',
+        dispatchId: c.dispatchId,
+        reason: 'PRODUCTION_PUBLICATION_HELD',
+        ambiguous: false,
+        rateLimited: false,
+        authFailure: false,
+      },
+      T0 + 2
+    );
+    expect(failRes.terminal).toBe(true);
+    const st = call({ op: 'status' }, T0 + 3);
+    const tasks = st.apps.find((a: AppQueueState) => a.app === 'tasks');
+    expect(tasks.inFlight).toBeNull();
+    expect(tasks.queued).toBeNull();
+    expect(tasks.exhaustedSha).toBe(sha(1));
+    expect(tasks.lastOutcome?.reason).toBe('PRODUCTION_PUBLICATION_HELD');
+    expect(call({ op: 'state' }, T0 + 4).hasDueWork).toBe(false);
+  });
+
+  it('L1: LIVE_DIVERGED failDispatch re-queues as pause without burning retry attempts or exhausting SHA', () => {
+    const { call } = harness(new MemoryMainFollowStore());
+    let now = T0;
+    call(
+      {
+        op: 'enqueue',
+        sha: sha(1),
+        items: [
+          {
+            app: 'tasks',
+            ancestry: {
+              vsLive: 'none',
+              vsInFlight: 'none',
+              vsQueued: 'none',
+              expectedLiveSha: null,
+              expectedInFlightSha: null,
+              expectedQueuedSha: null,
+            },
+          },
+        ],
+      },
+      now
+    );
+    for (let i = 0; i < 5; i += 1) {
+      const c = call({ op: 'claim', maxCount: 1 }, now).claimed[0];
+      expect(c).toBeTruthy();
+      const f = call(
+        {
+          op: 'fail',
+          app: 'tasks',
+          dispatchId: c.dispatchId,
+          reason: 'LIVE_DIVERGED',
+          ambiguous: false,
+          rateLimited: false,
+          authFailure: false,
+        },
+        now + 1
+      );
+      expect(f.terminal).toBe(false);
+      const tasks = call({ op: 'status' }, now + 2).apps.find(
+        (a: AppQueueState) => a.app === 'tasks'
+      );
+      expect(tasks.exhaustedSha ?? null).toBeNull();
+      expect(tasks.queued?.attempts).toBe(0);
+      now += 1000;
+    }
+  });
 });

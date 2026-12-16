@@ -12,6 +12,10 @@ import {
   buildCatalogDispatch,
 } from './main-follow-catalog.mjs';
 import {
+  checkAutomaticPublicationHold,
+  resolvePolicyWorkflowKey,
+} from './main-follow-policy-hold.mjs';
+import {
   createTaggerClient,
   S1_FLOOR_SHA,
 } from './main-follow-tagger-client.mjs';
@@ -27,11 +31,13 @@ import {
 export {
   assertAllowedDispatchTarget,
   buildCatalogDispatch,
+  checkAutomaticPublicationHold,
   checkLocalGitAncestor,
   createTaggerClient,
   EXPECTED_DEPLOY_KEY_FINGERPRINT,
   GITHUB_SSH_HOST_KEYS,
   pushReleaseTagViaSsh,
+  resolvePolicyWorkflowKey,
   S1_FLOOR_SHA,
   verifyDeployKeyFingerprint,
 };
@@ -44,6 +50,7 @@ export async function executePlannedItems({
   newestGreenSha,
   coordinator,
   tagger,
+  checkPublicationHold = checkAutomaticPublicationHold,
   log = console.log,
 }) {
   const outcomes = [];
@@ -75,6 +82,49 @@ export async function executePlannedItems({
 
   for (let idx = 0; idx < planned.length; idx += 1) {
     const raw = planned[idx];
+    const rawApp = typeof raw?.app === 'string' ? raw.app : '';
+    const rawDispatchId =
+      typeof raw?.dispatchId === 'string' ? raw.dispatchId : '';
+
+    // Re-read automatic publication hold at dispatch time (fail closed if
+    // unreadable or throwing) before catalog/tag/dispatch so no policy change
+    // between plan and dispatch or serving route bypasses exemptions.
+    let holdCheck;
+    try {
+      holdCheck = await checkPublicationHold(rawApp);
+    } catch (error) {
+      holdCheck = {
+        held: true,
+        reason: `POLICY_UNREADABLE: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+    if (
+      !holdCheck ||
+      typeof holdCheck !== 'object' ||
+      holdCheck.held !== false
+    ) {
+      const reason =
+        typeof holdCheck?.reason === 'string' &&
+        holdCheck.reason.trim().length > 0
+          ? holdCheck.reason
+          : 'POLICY_UNREADABLE: malformed hold check result';
+      log(`Skipping ${rawApp || 'unknown'} at dispatch: ${reason}`);
+      if (rawApp && rawDispatchId) {
+        outcomes.push({
+          kind: 'fail',
+          payload: {
+            app: rawApp,
+            dispatchId: rawDispatchId,
+            reason: 'PRODUCTION_PUBLICATION_HELD',
+            ambiguous: false,
+            rateLimited: false,
+            authFailure: false,
+          },
+        });
+      }
+      continue;
+    }
+
     const item = buildCatalogDispatch(raw);
 
     if (tagger.verifyLiveNotAdvanced) {

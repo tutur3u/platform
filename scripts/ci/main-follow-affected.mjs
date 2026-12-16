@@ -9,11 +9,6 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import {
-  ci,
-  productionAppExclusions,
-  productionPublicationPolicy,
-} from '../../tuturuuu.ci.ts';
-import {
   cloudflareProductionTargets,
   getWorkflowDecision,
 } from '../../tuturuuu.ts';
@@ -23,6 +18,7 @@ import {
   loadExtraEdges,
   loadGraph,
 } from './affected-apps.mjs';
+import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 import {
   readExtraWorkspaceEdges,
   readWorkspaceManifests,
@@ -95,15 +91,9 @@ const APP_WORKFLOWS = {
 };
 
 function isAdmittedByPolicy(app) {
-  if (Object.hasOwn(productionAppExclusions, app)) return false;
-  if (Object.hasOwn(productionPublicationPolicy, app)) {
-    if (productionPublicationPolicy[app].state !== 'admitted') return false;
-  }
-  const wf = APP_WORKFLOWS[app];
-  if (wf && Object.hasOwn(ci, wf) && ci[wf] === false) return false;
-  const perAppWf = `${app}-cloudflare.yaml`;
-  if (Object.hasOwn(ci, perAppWf) && ci[perAppWf] === false) return false;
-  return true;
+  return !checkAutomaticPublicationHold(app, {
+    sharedWorkflow: APP_WORKFLOWS[app],
+  }).held;
 }
 
 export const MAIN_FOLLOW_ADMITTED_APPS = Object.freeze(
@@ -301,12 +291,52 @@ export function computePerAppAffectedPlan({
   headSha,
   appStates = [],
   diffRange = defaultDiffRange(rootDir),
+  checkHold = checkAutomaticPublicationHold,
+  log = console.log,
 } = {}) {
   const stateByApp = new Map(appStates.map((s) => [s.app, s]));
   const selected = new Set();
   const byBase = new Map();
+  const loggedHeld = new Set();
+
+  const evaluateHold = (app) => {
+    try {
+      const res = checkHold(app, { sharedWorkflow: APP_WORKFLOWS[app] });
+      if (res && typeof res === 'object' && res.held === false) {
+        return { held: false, reason: null };
+      }
+      return {
+        held: true,
+        reason:
+          typeof res?.reason === 'string' && res.reason.trim().length > 0
+            ? res.reason
+            : 'POLICY_UNREADABLE: malformed hold check result',
+      };
+    } catch (error) {
+      return {
+        held: true,
+        reason: `POLICY_UNREADABLE: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  };
+
+  for (const app of stateByApp.keys()) {
+    const hold = evaluateHold(app);
+    if (hold.held) {
+      loggedHeld.add(app);
+      log(`Skipping ${app} at plan: ${hold.reason}`);
+    }
+  }
 
   for (const app of MAIN_FOLLOW_ADMITTED_APPS) {
+    const hold = evaluateHold(app);
+    if (hold.held) {
+      if (!loggedHeld.has(app)) {
+        loggedHeld.add(app);
+        log(`Skipping ${app} at plan: ${hold.reason}`);
+      }
+      continue;
+    }
     const state = stateByApp.get(app);
     if (state?.dirty) {
       selected.add(app);
@@ -340,5 +370,7 @@ export function computePerAppAffectedPlan({
     }
   }
 
-  return MAIN_FOLLOW_ADMITTED_APPS.filter((app) => selected.has(app));
+  return MAIN_FOLLOW_ADMITTED_APPS.filter(
+    (app) => selected.has(app) && !loggedHeld.has(app)
+  );
 }

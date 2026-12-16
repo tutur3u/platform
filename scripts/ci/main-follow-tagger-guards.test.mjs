@@ -350,9 +350,9 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     },
   };
 
-  // Case 1: per-app APP_HELD on tasks must NOT break out of calendar!
+  // Case 1: per-app APP_HELD on tasks must NOT break out of apps!
   const perAppRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('calendar', SHA1)],
+    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async ({ app }) =>
@@ -363,18 +363,18 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     tagger: stubTagger,
     log: () => {},
   });
-  assert.deepEqual(dispatchedApps, ['calendar']);
+  assert.deepEqual(dispatchedApps, ['apps']);
   assert.equal(perAppRes.dispatched, 1);
   assert.equal(perAppRes.outcomes.length, 2);
   assert.equal(perAppRes.outcomes[0].kind, 'fail');
   assert.equal(perAppRes.outcomes[0].payload.app, 'tasks');
   assert.equal(perAppRes.outcomes[0].payload.reason, 'APP_HELD');
   assert.equal(perAppRes.outcomes[1].kind, 'confirm');
-  assert.equal(perAppRes.outcomes[1].payload.app, 'calendar');
+  assert.equal(perAppRes.outcomes[1].payload.app, 'apps');
 
   // Case 2: global STOPPED on first item must emit fail outcomes for ALL remaining items
   const globalStopRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('calendar', SHA1)],
+    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({
@@ -395,14 +395,14 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     })),
     [
       { app: 'tasks', kind: 'fail', reason: 'STOPPED' },
-      { app: 'calendar', kind: 'fail', reason: 'STOPPED' },
+      { app: 'apps', kind: 'fail', reason: 'STOPPED' },
     ]
   );
 
   // Case 3: coordinator verifyStop HTTP/network error (!ok) emits VERIFY_STOP_UNAVAILABLE
   // (bounded infra retry), NOT STOPPED_BEFORE_TAG
   const verifyErrRes = await executePlannedItems({
-    planned: [mkItem('tasks', SHA1), mkItem('calendar', SHA1)],
+    planned: [mkItem('tasks', SHA1), mkItem('apps', SHA1)],
     newestGreenSha: SHA1,
     coordinator: {
       verifyStop: async () => ({ ok: false, code: 'HTTP_503' }),
@@ -418,7 +418,7 @@ test('N4: executePlannedItems continues on per-app refusal and fails all remaini
     })),
     [
       { app: 'tasks', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
-      { app: 'calendar', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
+      { app: 'apps', kind: 'fail', reason: 'VERIFY_STOP_UNAVAILABLE' },
     ]
   );
 });

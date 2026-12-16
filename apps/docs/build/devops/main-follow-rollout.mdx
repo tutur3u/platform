@@ -127,6 +127,17 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
 
 ## Safety boundaries and CAS contract
 
+- Every automatic route (plan, enqueue, and dispatch-time re-read) enforces
+  `productionPublicationHold(<policy key>, { automatic: true })` from
+  `scripts/ci/production-publication-policy.ts`. Any app carrying a
+  `productionPublicationExemptions` record (or disabled/excluded in
+  `tuturuuu.ci.ts`) is skipped and logged with its hold reason; dispatch-time
+  checks fail closed if the policy cannot be read.
+- Tagger edge-case semantics: a failed existing-tag lookup (rate limit or
+  network error after `TAG_ALREADY_EXISTS`) fails closed as `TAG_SHA_MISMATCH`;
+  a `selfCheck()` failure with two claimed items records two `authFailure`
+  outcomes and trips the global stop fence; temporary SSH key zero-wiping in
+  `finally` is best-effort under `SIGKILL`.
 - Only `<app>:production`'s authoritative `currentSha` advances `liveSha`; a
   publisher run's exit code never sets `liveSha`.
 - `claim`, `verify-stop`, `confirm`, and `fail` accept GitHub OIDC tokens bound

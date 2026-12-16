@@ -65,7 +65,10 @@ const PAUSE_FAIL_REASONS = new Set([
   'STOP_REVISION_CHANGED',
   'APP_HELD',
   'ENV_STOPPED',
+  'LIVE_DIVERGED',
 ]);
+
+const TERMINAL_FAIL_REASONS = new Set(['PRODUCTION_PUBLICATION_HELD']);
 
 const TRANSIENT_INFRA_FAIL_REASONS = new Set([
   'ENV_SNAPSHOT_UNAVAILABLE',
@@ -182,6 +185,25 @@ export function failDispatch(
       lastOutcome: {
         sha,
         outcome: 'superseded',
+        reason: op.reason,
+        runId: null,
+        finishedAt: now,
+      },
+      updatedAt: now,
+    });
+    return { applied: true, terminal: true, stopped: trippedStop };
+  }
+
+  if (TERMINAL_FAIL_REASONS.has(op.reason)) {
+    store.writeApp({
+      ...entry,
+      inFlight: null,
+      queued: null,
+      dirty: true,
+      exhaustedSha: sha,
+      lastOutcome: {
+        sha,
+        outcome: 'failed',
         reason: op.reason,
         runId: null,
         finishedAt: now,

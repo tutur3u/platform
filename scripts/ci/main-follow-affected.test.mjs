@@ -5,6 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   productionAppExclusions,
+  productionPublicationExemptions,
   productionPublicationPolicy,
 } from '../../tuturuuu.ci.ts';
 import {
@@ -22,6 +23,7 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
   assert.ok(MAIN_FOLLOW_ADMITTED_APPS.length > 0);
   for (const excluded of [
     ...Object.keys(productionAppExclusions),
+    ...Object.keys(productionPublicationExemptions),
     'meet',
     'contacts',
     'whiteboards',
@@ -63,24 +65,24 @@ test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and c
   const SHA1 = '1'.repeat(40);
   const SHA2 = '2'.repeat(40);
   const SHA3 = '3'.repeat(40);
-  // Suppose calendar is live at SHA1 (changed at SHA2 -> diff SHA1..SHA3 touches apps/calendar),
+  // Suppose apps is live at SHA1 (changed at SHA2 -> diff SHA1..SHA3 touches apps/apps),
   // tasks is live at SHA2 (only dirty=true from prior failure, untouched in SHA2..SHA3),
   // and mail is live at SHA2 (untouched in SHA2..SHA3 and not dirty).
   const plan = computePerAppAffectedPlan({
     rootDir: REPO_ROOT,
     headSha: SHA3,
     appStates: [
-      { app: 'calendar', liveSha: SHA1, dirty: false },
+      { app: 'apps', liveSha: SHA1, dirty: false },
       { app: 'tasks', liveSha: SHA2, dirty: true },
       { app: 'mail', liveSha: SHA2, dirty: false },
     ],
     diffRange: (base, head) => {
-      if (base === SHA1 && head === SHA3) return ['apps/calendar/src/page.tsx'];
+      if (base === SHA1 && head === SHA3) return ['apps/apps/src/page.tsx'];
       if (base === SHA2 && head === SHA3) return ['apps/docs/readme.md'];
       return null;
     },
   });
-  assert.equal(plan.includes('calendar'), true);
+  assert.equal(plan.includes('apps'), true);
   assert.equal(plan.includes('tasks'), true); // carried forward via dirty!
   assert.equal(plan.includes('mail'), false);
 });

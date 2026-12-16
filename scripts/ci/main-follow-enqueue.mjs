@@ -8,6 +8,7 @@ import {
   computePerAppAffectedPlan,
   MAIN_FOLLOW_ADMITTED_APPS,
 } from './main-follow-affected.mjs';
+import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[0-9a-f]{40}$/u;
@@ -347,6 +348,7 @@ export async function runPlanAndEnqueue({
   gh = defaultGh,
   git = defaultGit(process.cwd()),
   rootDir = process.cwd(),
+  checkHold = checkAutomaticPublicationHold,
   log = console.log,
 } = {}) {
   const origin = (env.DEPLOY_COORDINATOR_ORIGIN ?? '').replace(/\/+$/u, '');
@@ -457,15 +459,33 @@ export async function runPlanAndEnqueue({
   });
 
   if (newestGreen) {
-    // 4. Per-app diff against each app's liveSha + dirty carry-forward.
+    // 4. Per-app diff against each app's liveSha + dirty carry-forward,
+    //    skipping any app held by productionPublicationHold(..., { automatic: true }).
     const affectedApps = computePerAppAffectedPlan({
       rootDir,
       headSha: newestGreen,
       appStates,
+      checkHold,
+      log,
     });
     const byApp = new Map(appStates.map((a) => [a.app, a]));
     const items = [];
     for (const app of affectedApps) {
+      let hold;
+      try {
+        hold = checkHold(app);
+      } catch (error) {
+        hold = {
+          held: true,
+          reason: `POLICY_UNREADABLE: ${error instanceof Error ? error.message : String(error)}`,
+        };
+      }
+      if (!hold || typeof hold !== 'object' || hold.held !== false) {
+        log(
+          `Skipping ${app} at enqueue: ${hold?.reason ?? 'POLICY_UNREADABLE'}`
+        );
+        continue;
+      }
       const cur = byApp.get(app);
       const expectedLiveSha = cur?.liveSha ?? null;
       const expectedInFlightSha = cur?.inFlight?.sha ?? null;
