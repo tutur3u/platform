@@ -300,20 +300,38 @@ describe('environment authorization', () => {
     ).toBe('BAD_WORKFLOW');
   });
 
-  it.each([
-    ['worlds-cloudflare.yaml', null],
-    ['vercel-production.yaml', null],
-    ['unlisted.yaml', 'BAD_WORKFLOW'],
-  ])('binds Worlds publication to caller %s', (caller, expected) => {
+  it('admits Worlds releases only from a main dispatch in worlds-production', () => {
+    const worlds = findProject('worlds')!;
+    const workflow =
+      'tutur3u/platform/.github/workflows/worlds-cloudflare.yaml@refs/heads/main';
     const claims = {
       ...base,
-      job_workflow_ref:
-        'tutur3u/platform/.github/workflows/worlds-cloudflare.yaml@refs/heads/production',
-      workflow_ref: `tutur3u/platform/.github/workflows/${caller}@refs/heads/production`,
+      ref: 'refs/heads/main',
+      event_name: 'workflow_dispatch',
+      environment: 'worlds-production',
+      workflow_ref: workflow,
+      job_workflow_ref: workflow,
     };
+    const authorize = (changes: Partial<GithubClaims>) =>
+      authorizeForEnvironment({ ...claims, ...changes }, worlds, 'production');
+    expect(authorize({})).toBeNull();
+    const production = workflow.replace('heads/main', 'heads/production');
     expect(
-      authorizeForEnvironment(claims, findProject('worlds')!, 'production')
-    ).toBe(expected);
+      authorize({
+        ref: 'refs/heads/production',
+        workflow_ref: production,
+        job_workflow_ref: production,
+      })
+    ).toBe('BAD_REF');
+    for (const event_name of ['push', 'schedule'])
+      expect(authorize({ event_name })).toBe('BAD_REF');
+    for (const environment of ['production', 'colab-production', undefined])
+      expect(authorize({ environment })).toBe('BAD_WORKFLOW');
+    const other = workflow.replace('worlds-cloudflare', 'vercel-production');
+    expect(authorize({ workflow_ref: other, job_workflow_ref: other })).toBe(
+      'BAD_WORKFLOW'
+    );
+    expect(authorize({ repository: 'other/platform' })).toBe('BAD_REPOSITORY');
   });
 
   it('rejects previews: no workflow reports one', () => {

@@ -274,7 +274,9 @@ export const PROJECTS: readonly ProjectEntry[] = [
   controlWorker('coordination'),
   controlWorker('cron-control'),
   controlWorker('devbox-control'),
-  worker('lettin', 'lettin-cloudflare.yaml'),
+  // lettin-cloudflare.yaml qualifies Start artifacts and publishes nothing,
+  // so the coordinator admits no Lettin release until a publisher lands.
+  cutover('lettin'),
   worker('meet-worker', 'meet-cloudflare.yaml'),
   worker('meet-realtime', {
     reusable: 'meet-cloudflare.yaml',
@@ -283,16 +285,25 @@ export const PROJECTS: readonly ProjectEntry[] = [
     allowMainDispatch: true,
   }),
   worker('parley', 'parley-cloudflare.yaml'),
-  cutover('worlds', [
-    {
-      reusable: 'worlds-cloudflare.yaml',
-      caller: 'worlds-cloudflare.yaml',
+  // Worlds publishes only from an exact-main release dispatch of
+  // worlds-cloudflare.yaml in the worlds-production environment.
+  {
+    id: 'worlds',
+    provider: 'cloudflare',
+    mainDispatchOnly: true,
+    workflows: {
+      production: [
+        {
+          reusable: 'worlds-cloudflare.yaml',
+          caller: 'worlds-cloudflare.yaml',
+          deploymentEnvironment: 'worlds-production',
+          allowMainDispatch: true,
+        },
+      ],
+      staging: [],
+      preview: [],
     },
-    {
-      reusable: 'worlds-cloudflare.yaml',
-      caller: 'vercel-production.yaml',
-    },
-  ]),
+  },
   // The tuturuuu.com gateway Worker, published by the Web OpenNext workflow.
   mainDispatchWorker('gateway', 'web-opennext.yaml', 'colab-production'),
   ...WEB_FAMILIES.map((family) =>

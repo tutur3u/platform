@@ -16,6 +16,48 @@ const workflows = fileURLToPath(
 );
 const read = (file: string) => readFileSync(`${workflows}${file}`, 'utf8');
 
+// Every `if:` condition under `jobs:` (job, step or `- if:` list-item step)
+// with its folded continuation lines, blank lines included, and the job it
+// belongs to, plus each job's source block.
+const workflowJobs = (source: string) => {
+  const lines = source.split('\n');
+  const conditions: { job: string; jobLevel: boolean; text: string }[] = [];
+  const blocks = new Map<string, string[]>();
+  let inJobs = false;
+  let job: string | undefined;
+  lines.forEach((line, index) => {
+    if (/^\S/.test(line)) {
+      inJobs = /^jobs:\s*$/.test(line);
+      job = undefined;
+      return;
+    }
+    if (!inJobs) return;
+    const jobMatch = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
+    if (jobMatch) {
+      job = jobMatch[1];
+      blocks.set(job, []);
+      return;
+    }
+    if (!job) return;
+    blocks.get(job)!.push(line);
+    if (!/^\s*(?:-\s+)?if:/.test(line)) return;
+    const indent = line.indexOf('if:');
+    let text = line;
+    for (const next of lines.slice(index + 1)) {
+      if (!next.trim()) continue;
+      if (/^\s*/.exec(next)![0].length <= indent) break;
+      text += ` ${next.trim()}`;
+    }
+    conditions.push({ job, jobLevel: /^ {4}if:/.test(line), text });
+  });
+  return {
+    conditions,
+    blocks: new Map(
+      [...blocks].map(([name, block]) => [name, block.join('\n')])
+    ),
+  };
+};
+
 describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
@@ -82,17 +124,38 @@ describe('project catalog', () => {
             'mobile-android',
             'mobile-ios',
             'mobile-macos',
+            'worlds',
           ]).toContain(project.id);
-          const mainDispatchJob = source
-            .split('\n')
-            .some(
-              (line) =>
-                /^\s+if:/.test(line) &&
-                line.includes("github.event_name == 'workflow_dispatch'") &&
-                line.includes("github.ref == 'refs/heads/main'")
+          const { conditions, blocks } = workflowJobs(source);
+          // Every job that registers a release with the coordinator runs
+          // only on a main dispatch, by its own job-level condition.
+          const registering = [...blocks]
+            .filter(([, block]) =>
+              /uses: \.\/\.github\/actions\/deploy-coordinator\s+with:\s+phase: begin/.test(
+                block
+              )
+            )
+            .map(([job]) => job);
+          expect(registering.length, file).toBeGreaterThan(0);
+          for (const job of registering) {
+            const condition = conditions.find(
+              (entry) => entry.job === job && entry.jobLevel
+            )?.text;
+            expect(condition, `${file} ${job}`).toContain(
+              "github.event_name == 'workflow_dispatch'"
             );
-          expect(mainDispatchJob, file).toBe(true);
-          expect(source, file).not.toContain('refs/heads/production');
+            expect(condition, `${file} ${job}`).toContain(
+              "github.ref == 'refs/heads/main'"
+            );
+          }
+          // No job or step runs on the production branch; a concurrency
+          // group may still name it.
+          expect(
+            conditions
+              .filter((entry) => entry.text.includes('refs/heads/production'))
+              .map((entry) => `${entry.job}: ${entry.text.trim()}`),
+            file
+          ).toEqual([]);
         } else {
           expect(source, file).toMatch(
             /^\s+if:.*github\.ref == 'refs\/heads\/production'/m
