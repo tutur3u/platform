@@ -32,15 +32,18 @@ describe('liveSocketOriginAllowed', () => {
     ])
       expect(liveSocketOriginAllowed(h(bad), 'meet', env)).toBe(false);
   });
-  it('keeps parley on its own origin only', () => {
+  it('accepts the legacy and shared origins for parley while rejecting meet subdomain', () => {
     expect(
       liveSocketOriginAllowed(h('https://parley.tuturuuu.com'), 'parley', env)
     ).toBe(true);
     expect(
       liveSocketOriginAllowed(h('https://tuturuuu.com'), 'parley', env)
-    ).toBe(false);
+    ).toBe(true);
     expect(
       liveSocketOriginAllowed(h('https://meet.tuturuuu.com'), 'parley', env)
+    ).toBe(false);
+    expect(
+      liveSocketOriginAllowed(h('https://parley.tuturuuu.com'), 'meet', env)
     ).toBe(false);
   });
 });

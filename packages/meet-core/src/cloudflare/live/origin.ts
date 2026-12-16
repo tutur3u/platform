@@ -11,9 +11,9 @@ function normalizeOrigin(value: string | null | undefined) {
 }
 
 /**
- * Meet is served from its legacy subdomain and the shared tuturuuu.com origin,
- * so the Live socket accepts both. Parley has no shared mount and only accepts
- * its own configured origin.
+ * Meet and Parley are served from their legacy subdomains and the shared
+ * tuturuuu.com apex mount, so the Live socket accepts each app's configured
+ * origin plus MEET_CANONICAL_ORIGIN (while rejecting cross-subdomain origins).
  */
 export function liveSocketOriginAllowed(
   headers: Pick<Headers, 'get'>,
@@ -26,7 +26,7 @@ export function liveSocketOriginAllowed(
     normalizeOrigin(
       app === 'parley' ? env.PARLEY_APP_URL : env.NEXT_PUBLIC_APP_URL
     ),
+    MEET_CANONICAL_ORIGIN,
   ];
-  if (app !== 'parley') allowed.push(MEET_CANONICAL_ORIGIN);
   return allowed.includes(requested);
 }
