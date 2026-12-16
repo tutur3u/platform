@@ -84,6 +84,18 @@ function matchRanks(segments: Segment[], parts: string[]): number[] | null {
   return ranks.length === parts.length ? ranks : null;
 }
 
+/**
+ * Static files under the root `/media/` public directory, which workspace
+ * routes such as `/[wsId]/[[...rest]]` would otherwise claim. They go to the
+ * homepage family, whose pages reference them. This check runs before route
+ * matching. Only file-shaped paths with a static asset extension match, and
+ * every segment uses plain file-name characters: no percent-encoding and no
+ * `.` or `..` segments. `/media` itself and other paths keep their routes.
+ */
+export const PUBLIC_MEDIA_FAMILY = 'public-auth';
+const PUBLIC_MEDIA_PATH =
+  /^\/media\/(?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*\.(?:woff2?|png|jpe?g|webp|svg|ico|gif|avif)$/u;
+
 function moreSpecific(a: number[], b: number[]) {
   for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
     const left = a[index] ?? -1;
@@ -102,7 +114,8 @@ function decodeUnreserved(part: string) {
 }
 
 /**
- * The family that owns `pathname`: its asset prefix, else the most specific
+ * The family that owns `pathname`: its asset prefix, a root `/media/` static
+ * file's family (see PUBLIC_MEDIA_FAMILY), else the most specific
  * route pattern (static over dynamic over catch-all, with or without a
  * leading locale for localized routes), else the fallback family. Framework
  * endpoints, doubled slashes and backslashes go to the fallback, whose build
@@ -126,6 +139,12 @@ export function routeFamily(
   }
   if (/^\/_(?:next|vinext)\//u.test(lowered) || /\/\/|\\/u.test(pathname)) {
     return table.fallback;
+  }
+  if (
+    PUBLIC_MEDIA_PATH.test(lowered) &&
+    table.families.some((family) => family.id === PUBLIC_MEDIA_FAMILY)
+  ) {
+    return PUBLIC_MEDIA_FAMILY;
   }
   const parts = pathname.split('/').filter(Boolean).map(decodeUnreserved);
   const split = splitLocale(pathname, locales);

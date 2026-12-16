@@ -144,6 +144,81 @@ describe('vinext route table', () => {
     expect(route('/api/cr%6Fn/daily')).toBe('api-ops');
     expect(route('/%6Cogin')).toBe('public-auth');
   });
+
+  it('serves root /media static files from the homepage family, ahead of workspace routes', () => {
+    for (const path of [
+      '/media/field-guide/latin.8a5b5841729c.woff2',
+      '/media/field-guide/vietnamese.58a2faf88435.woff2',
+      '/media/logos/dark.png',
+      '/media/google-logo.png',
+      '/media/a/b/c/d.webp',
+      '/media/x.svg',
+      '/media/x.ico',
+      '/media/x.gif',
+      '/media/x.avif',
+      '/media/x.jpg',
+      '/media/x.jpeg',
+      '/media/x.woff',
+      '/MEDIA/Logos/Dark.PNG',
+    ]) {
+      expect(route(path), path).toBe('public-auth');
+    }
+    expect(route('/home/new')).toBe('public-auth');
+  });
+
+  it('keeps workspace and non-file /media paths on their own routes', () => {
+    for (const path of [
+      '/media',
+      '/media/',
+      '/media/settings',
+      '/media/logos',
+      '/media/x.png/edit',
+      '/media/sounds/x.mp3',
+      '/media/x.txt',
+      '/media/.png',
+      '/media-team/x.png',
+      '/medias/x.png',
+      '/personal/media/x.png',
+      '/00000000-0000-4000-8000-000000000000/media/x.png',
+      '/en/media/x.png',
+      '/vi/media/field-guide/latin.8a5b5841729c.woff2',
+    ]) {
+      expect(route(path), path).toBe('dashboard');
+    }
+    // Malformed paths keep the fallback even under /media.
+    expect(route('/media//x.png')).toBe('web-rest');
+    expect(route('/media\\x.png')).toBe('web-rest');
+  });
+
+  it('refuses encoded, dot-segment and trailing-slash /media paths', () => {
+    for (const path of [
+      '/media/logos/dark.png/',
+      '/media/..%2fapi/cron.png',
+      '/media/%2e%2e%2flogin.png',
+      '/media/a%5cb.png',
+      '/media/x%00.png',
+      '/media/x%2epng',
+      '/media/%6cogos/dark.png',
+      '/%6dedia/x.png',
+      '/media/../api/cron.png',
+      '/media/./x.png',
+      '/media/.hidden.png',
+    ]) {
+      expect(route(path), path).not.toBe('public-auth');
+    }
+  });
+
+  it('leaves /media to the route table when no homepage family exists', () => {
+    const table = {
+      ...webRouteTable,
+      families: webRouteTable.families.filter(
+        (family) => family.id !== 'public-auth'
+      ),
+    };
+    expect(routeFamily('/media/logos/dark.png', LOCALES, table)).toBe(
+      'dashboard'
+    );
+  });
 });
 
 class MemoryCache implements CacheLike {
@@ -159,15 +234,17 @@ describe('vinext family dispatch', () => {
   function setup(flags: string, extra: Partial<Env> = {}) {
     const web = vi.fn(async (_input: Request) => new Response('web'));
     vi.stubGlobal('fetch', web);
-    const calls: { family: string; path: string }[] = [];
+    const calls: { family: string; path: string; search?: string }[] = [];
     const bindings = Object.fromEntries(
       webRouteTable.families.map((family) => [
         family.binding,
         {
           fetch: async (request: Request) => {
+            const url = new URL(request.url);
             calls.push({
               family: family.id,
-              path: new URL(request.url).pathname,
+              path: url.pathname,
+              ...(url.search ? { search: url.search } : {}),
             });
             return new Response(family.id);
           },
@@ -204,6 +281,26 @@ describe('vinext family dispatch', () => {
       const response = await call(`${prefix}/home/new`);
       expect(await response.text()).toBe(homepage);
     }
+  });
+
+  it('dispatches root /media files to the homepage family uncached, with the query', async () => {
+    const { web, calls, call } = setup(ALL);
+    const response = await call('/media/logos/dark.png?v=1');
+    expect(await response.text()).toBe('public-auth');
+    expect(response.headers.get('x-gateway-family')).toBe('public-auth');
+    expect(response.headers.get('x-gateway-cache')).toBe('FAMILY');
+    expect(calls).toEqual([
+      { family: 'public-auth', path: '/media/logos/dark.png', search: '?v=1' },
+    ]);
+    expect(await (await call('/media/settings?f=x.png')).text()).toBe(
+      'dashboard'
+    );
+    expect(web).not.toHaveBeenCalled();
+  });
+
+  it('serves root /media files from web-rest when the homepage family is unflagged', async () => {
+    const { call } = setup('dashboard');
+    expect(await (await call('/media/logos/dark.png')).text()).toBe('web-rest');
   });
 
   it('serves every path from a family once every family is flagged', async () => {

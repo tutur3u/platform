@@ -92,6 +92,17 @@ route entries and `apps/web/cloudflare/vinext/families.json` by
   credential routes.
 - Each page family serves its own client assets under `/_f/<id>/`. The path
   reaches the family unchanged, and the family serves it from its own assets.
+- Root `/media/` static files (`.woff`, `.woff2`, `.png`, `.jpg`, `.jpeg`,
+  `.webp`, `.svg`, `.ico`, `.gif`, `.avif`, at any depth) go to `public-auth`,
+  the homepage family whose pages reference them, before any route pattern is
+  matched, so workspace routes such as `/[wsId]/[[...rest]]` never claim
+  them. Each segment must use plain file-name characters, without
+  percent-encoding or `.` and `..` segments. This rule lives in
+  `apps/gateway/src/web-route-table.ts`, not in the generated table. `/media`
+  itself, extensionless paths, other extensions, and locale-prefixed or
+  workspace-scoped `media` paths keep their normal routes. The family's Web
+  proxy matcher must skip the same extensions, or the proxy rewrites the
+  file path and the family answers 404.
 - A family takes traffic only when its id is in `GATEWAY_WEB_FAMILIES` and
   `WEB_FAMILY_<ID>` is bound; otherwise its paths fall through to the OpenNext
   families and then the bound `web-rest` fallback. The vinext table runs before the OpenNext table, after mounts,
