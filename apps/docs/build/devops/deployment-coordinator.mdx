@@ -546,6 +546,11 @@ the root-workspace operator permission (`manage_workspace_roles`, via
 `authorizeInfrastructureOperator`); the page hides those controls from viewers.
 Without `DEPLOY_COORDINATOR_ORIGIN` and `DEPLOY_COORDINATOR_OPERATOR_TOKEN` the
 page shows an unconfigured state and the routes make no outbound call.
+**Resolve** on a production deployment also takes the Cloudflare deployment ID
+of the serving Worker deployment. A satellite production resolve needs it: the
+coordinator reads that deployment back before it records the outcome, and
+refuses the resolve without it. The route accepts only the lowercase UUID
+form and never forwards the field for staging or preview.
 
 Below the coordinator view, a read-only **Release candidates** panel shows up
 to three pinned main commits as release-pin bundles: their required CI

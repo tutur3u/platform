@@ -147,6 +147,8 @@ export type DeployAction =
       deploymentId: string;
       outcome: 'succeeded' | 'failed';
       url: string | null;
+      /** Live Cloudflare Worker deployment the coordinator reads back for a satellite production resolve. */
+      providerDeploymentId?: string;
     }
   | { action: 'release-hold'; lane: string }
   | { action: 'stop'; reason: string }
@@ -160,6 +162,13 @@ export function isDeployUrl(value: string) {
   } catch {
     return false;
   }
+}
+
+// A Cloudflare Worker deployment ID in the lowercase UUID form the
+// coordinator accepts for a satellite production resolve.
+const PROVIDER_DEPLOYMENT_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export function isProviderDeploymentId(value: string) {
+  return PROVIDER_DEPLOYMENT_ID.test(value);
 }
 
 const base = '/api/v1/infrastructure/deployments';

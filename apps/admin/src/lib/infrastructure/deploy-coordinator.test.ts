@@ -9,6 +9,7 @@ import {
 } from './deploy-coordinator';
 
 const ID = '00000000-0000-4000-8000-000000000001';
+const PROVIDER_ID = '10000000-0000-4000-8000-0000000000ab';
 const config = { origin: 'https://deploy.example', token: 'operator-token' };
 const project = {
   id: 'calendar',
@@ -191,6 +192,13 @@ describe('deployment coordinator client', () => {
       outcome: 'failed',
       url: null,
     });
+    await client.run('calendar', 'production', {
+      action: 'resolve',
+      deploymentId: ID,
+      outcome: 'succeeded',
+      url: null,
+      providerDeploymentId: PROVIDER_ID,
+    });
     await client.run('calendar', 'preview', {
       action: 'release-hold',
       lane: 'feature/x',
@@ -209,6 +217,10 @@ describe('deployment coordinator client', () => {
       [
         `/v1/projects/calendar/environments/production/deployments/${ID}/resolve`,
         '{"outcome":"failed","url":null}',
+      ],
+      [
+        `/v1/projects/calendar/environments/production/deployments/${ID}/resolve`,
+        `{"outcome":"succeeded","url":null,"providerDeploymentId":"${PROVIDER_ID}"}`,
       ],
       [
         '/v1/projects/calendar/environments/preview/hold/release',
@@ -291,6 +303,57 @@ describe('deployment action validation', () => {
         url: 'https://deploy.example/x',
       })
     ).toMatchObject({ url: 'https://deploy.example/x' });
+    expect(
+      parseDeployAction('production', {
+        action: 'resolve',
+        deploymentId: ID,
+        outcome: 'succeeded',
+        providerDeploymentId: PROVIDER_ID,
+      })
+    ).toEqual({
+      action: 'resolve',
+      deploymentId: ID,
+      outcome: 'succeeded',
+      url: null,
+      providerDeploymentId: PROVIDER_ID,
+    });
+    expect(
+      parseDeployAction('production', {
+        action: 'resolve',
+        deploymentId: ID,
+        outcome: 'succeeded',
+        providerDeploymentId: '',
+      })
+    ).toEqual({
+      action: 'resolve',
+      deploymentId: ID,
+      outcome: 'succeeded',
+      url: null,
+    });
+    for (const providerDeploymentId of [
+      '   ',
+      PROVIDER_ID.toUpperCase(),
+      `${PROVIDER_ID}x`,
+      'not-a-uuid',
+      42,
+    ])
+      expect(
+        parseDeployAction('production', {
+          action: 'resolve',
+          deploymentId: ID,
+          outcome: 'succeeded',
+          providerDeploymentId,
+        })
+      ).toBeNull();
+    for (const environment of ['staging', 'preview'] as const)
+      expect(
+        parseDeployAction(environment, {
+          action: 'resolve',
+          deploymentId: ID,
+          outcome: 'succeeded',
+          providerDeploymentId: PROVIDER_ID,
+        })
+      ).toBeNull();
     expect(
       parseDeployAction('production', { action: 'release-hold', lane: 'x' })
     ).toEqual({ action: 'release-hold', lane: 'default' });

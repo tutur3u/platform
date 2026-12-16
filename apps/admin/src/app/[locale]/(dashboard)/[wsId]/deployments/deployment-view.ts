@@ -92,11 +92,12 @@ export function recordActions(
     (!lane.current || serves(lane.current) !== serves(record))
   )
     actions.push('rollback');
-  // Resolving a marker needs the lane lock to be free.
+  // Resolving a marker, or recovering an unknown production deployment from
+  // its provider readback, needs the lane lock to be free.
   if (
-    record.status === 'queued' &&
-    record.kind !== 'deploy' &&
-    !lane.lockDeploymentId
+    !lane.lockDeploymentId &&
+    ((record.status === 'queued' && record.kind !== 'deploy') ||
+      (record.status === 'unknown' && environment === 'production'))
   )
     actions.push('resolve');
   if (record.status === 'queued') actions.push('cancel');

@@ -25108,6 +25108,8 @@
     "stop_reason": "Lý do",
     "resolve_outcome": "Kết quả",
     "resolve_url": "URL triển khai",
+    "resolve_provider_deployment": "ID triển khai Cloudflare",
+    "resolve_provider_deployment_placeholder": "00000000-0000-0000-0000-000000000000",
     "open_run": "Mở lượt chạy GitHub",
     "open_deployment": "Mở bản triển khai",
     "unconfigured": {

@@ -25108,6 +25108,8 @@
     "stop_reason": "Reason",
     "resolve_outcome": "Outcome",
     "resolve_url": "Deployment URL",
+    "resolve_provider_deployment": "Cloudflare deployment ID",
+    "resolve_provider_deployment_placeholder": "00000000-0000-0000-0000-000000000000",
     "open_run": "Open the GitHub run",
     "open_deployment": "Open the deployment",
     "unconfigured": {

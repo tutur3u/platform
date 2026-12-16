@@ -5,6 +5,7 @@ import {
   type DeployEnvironmentName,
   type DeployRecord,
   isDeployUrl,
+  isProviderDeploymentId,
 } from '@tuturuuu/internal-api/infrastructure';
 import {
   AlertDialog,
@@ -88,6 +89,16 @@ function ActionForm({
   const [reason, setReason] = useState('');
   const [outcome, setOutcome] = useState<'succeeded' | 'failed'>('succeeded');
   const [url, setUrl] = useState('');
+  const [providerId, setProviderId] = useState('');
+  // The coordinator reads back the live Worker deployment before it accepts a
+  // production resolve for a satellite app.
+  const asksProviderId =
+    pending.action === 'resolve' && pending.environment === 'production';
+  // An unknown deployment is recovered only from its provider readback.
+  const needsProviderId =
+    asksProviderId &&
+    'record' in pending &&
+    pending.record.status === 'unknown';
   const subject =
     'record' in pending
       ? shortSha(pending.record.sha)
@@ -102,11 +113,15 @@ function ActionForm({
       case 'cancel':
         return { action: pending.action, deploymentId: pending.record.id };
       case 'resolve':
+        if (needsProviderId && !providerId.trim()) return null;
         return {
           action: 'resolve',
           deploymentId: pending.record.id,
           outcome,
           url: url.trim() || null,
+          ...(asksProviderId && providerId.trim()
+            ? { providerDeploymentId: providerId.trim() }
+            : {}),
         };
       case 'release-hold':
         return { action: 'release-hold', lane: pending.lane };
@@ -118,13 +133,16 @@ function ActionForm({
   };
   const action = build();
   const urlInvalid = url.trim() !== '' && !isDeployUrl(url.trim());
+  const providerIdInvalid =
+    providerId.trim() !== '' && !isProviderDeploymentId(providerId.trim());
+  const invalid = urlInvalid || (asksProviderId && providerIdInvalid);
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (action && !urlInvalid) onSubmit(pending.environment, action);
+        if (action && !invalid) onSubmit(pending.environment, action);
       }}
     >
       <AlertDialogHeader>
@@ -180,6 +198,20 @@ function ActionForm({
               onChange={(event) => setUrl(event.target.value)}
             />
           </Label>
+          {asksProviderId && (
+            <Label className="space-y-2">
+              {t('resolve_provider_deployment')}
+              <Input
+                required={needsProviderId}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={t('resolve_provider_deployment_placeholder')}
+                aria-invalid={providerIdInvalid}
+                value={providerId}
+                onChange={(event) => setProviderId(event.target.value)}
+              />
+            </Label>
+          )}
         </div>
       )}
 
@@ -190,7 +222,7 @@ function ActionForm({
         <Button
           type="submit"
           variant={DESTRUCTIVE.has(pending.action) ? 'destructive' : 'default'}
-          disabled={!action || urlInvalid || submitting}
+          disabled={!action || invalid || submitting}
         >
           {t(`actions.${pending.action}`)}
         </Button>

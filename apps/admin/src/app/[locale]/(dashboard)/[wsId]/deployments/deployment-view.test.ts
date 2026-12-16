@@ -142,6 +142,23 @@ describe('deployment actions', () => {
       )
     ).toEqual([]);
   });
+
+  it('offers to resolve an unknown production deployment on a free lane', () => {
+    const unknown = record({ status: 'unknown' });
+    expect(recordActions('production', lane(null), unknown, true)).toEqual([
+      'resolve',
+    ]);
+    expect(recordActions('staging', lane(null), unknown, true)).toEqual([]);
+    expect(
+      recordActions(
+        'production',
+        { ...lane(null), lockDeploymentId: 'other' },
+        unknown,
+        true
+      )
+    ).toEqual([]);
+    expect(recordActions('production', lane(null), unknown, false)).toEqual([]);
+  });
 });
 
 describe('query views', () => {

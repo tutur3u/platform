@@ -11,6 +11,7 @@ import {
   type DeployRecord,
   type DeployWait,
   isDeployUrl,
+  isProviderDeploymentId,
 } from '@tuturuuu/internal-api/infrastructure';
 
 // Server-side client for the deployment coordinator Worker
@@ -369,7 +370,13 @@ export function createCoordinatorClient(
       case 'resolve':
         await call(`${base}/deployments/${action.deploymentId}/resolve`, {
           method: 'POST',
-          body: { outcome: action.outcome, url: action.url },
+          body: {
+            outcome: action.outcome,
+            url: action.url,
+            ...(name === 'production' && action.providerDeploymentId
+              ? { providerDeploymentId: action.providerDeploymentId }
+              : {}),
+          },
         });
         return;
       case 'release-hold':
@@ -481,7 +488,26 @@ export function parseDeployAction(
         if (!raw || !isDeployUrl(raw)) return null;
         url = raw;
       }
-      return { action: 'resolve', deploymentId, outcome: body.outcome, url };
+      let providerDeploymentId: string | undefined;
+      if (
+        body.providerDeploymentId != null &&
+        body.providerDeploymentId !== ''
+      ) {
+        if (
+          environment !== 'production' ||
+          typeof body.providerDeploymentId !== 'string' ||
+          !isProviderDeploymentId(body.providerDeploymentId)
+        )
+          return null;
+        providerDeploymentId = body.providerDeploymentId;
+      }
+      return {
+        action: 'resolve',
+        deploymentId,
+        outcome: body.outcome,
+        url,
+        ...(providerDeploymentId ? { providerDeploymentId } : {}),
+      };
     }
     case 'release-hold': {
       const lane =
