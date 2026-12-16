@@ -3064,7 +3064,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/public/pricing/route.ts",
-    "sourceSha256": "665664c33cce1791f9fd2e1c77d42ec37c4a74b36d3c525f1be42208a0331f2f",
+    "sourceSha256": "397acf552e29f74f607157014874d5670250c5063c34ea9d58e6d527b9df6fe2",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

@@ -135,7 +135,7 @@ const PUBLIC_ROUTE_ALLOWLIST = {
       'Public bill-split settlement status-link digest lookup with Turnstile verification.',
   },
   'apps/web/src/app/api/v1/public/pricing/route.ts': {
-    digest: '665664c33cce1791f9fd2e1c77d42ec37c4a74b36d3c525f1be42208a0331f2f',
+    digest: '397acf552e29f74f607157014874d5670250c5063c34ea9d58e6d527b9df6fe2',
     reason: 'Public pricing catalog read.',
   },
   'apps/web/src/app/api/v1/public/user-profile-links/[code]/avatar/route.ts': {
