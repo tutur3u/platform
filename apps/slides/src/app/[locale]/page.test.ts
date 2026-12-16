@@ -140,6 +140,25 @@ describe('SlidesEntry', () => {
     });
   });
 
+  it('short-circuits candidate workspace checks in bounded batches', async () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({
+      id: `ws-${String(index).padStart(2, '0')}`,
+      name: `Workspace ${String(index).padStart(2, '0')}`,
+      personal: false,
+    }));
+    mocks.workspace.mockResolvedValue(archive);
+    mocks.listWorkspaces.mockResolvedValue([archive, ...many]);
+    enableOnly(['ws-01', 'ws-09']);
+
+    await expect(SlidesEntry()).rejects.toThrow('REDIRECT');
+    expect(mocks.redirect).toHaveBeenCalledWith({
+      href: '/ws-01',
+      locale: 'en',
+    });
+    // Default workspace (1) + first batch of 4 candidates = 5 checks (stops before batch 2).
+    expect(mocks.getContext).toHaveBeenCalledTimes(5);
+  });
+
   it('falls back to personal when no workspace has Slides enabled or lookups fail', async () => {
     mocks.workspace.mockRejectedValue(new Error('network'));
     mocks.listWorkspaces.mockRejectedValue(new Error('network'));

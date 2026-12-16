@@ -53,18 +53,13 @@ export async function listSlides(
   items: OfficeItemSummary[];
   nextCursor: string | null;
 }> {
-  const { wsId, canCreate, office } = await loadSlidesWorkspace(ws);
-  const result = await readOffice(() =>
-    office.listItems({
-      kind: KIND,
-      ...(cursor && ITEM_ID.test(cursor) && { cursor }),
-    })
-  );
+  const result = await listSlidesOrNotEnabled(ws, cursor);
+  if (result.status === 'not_enabled') notFound();
   return {
-    wsId,
-    canCreate,
-    items: result.items.filter((item) => item.kind === KIND),
-    nextCursor: result.next_cursor,
+    wsId: result.wsId,
+    canCreate: result.canCreate,
+    items: result.items,
+    nextCursor: result.nextCursor,
   };
 }
 

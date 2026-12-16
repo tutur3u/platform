@@ -1,6 +1,7 @@
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DocsDocumentPage from './[documentId]/page';
+import DocsWorkspaceLayout from './layout';
 import DocsListPage from './page';
 
 const mock = vi.hoisted(() => ({
@@ -30,6 +31,9 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NOT_FOUND');
   },
+}));
+vi.mock('./_hierarchy/document-hierarchy', () => ({
+  DocumentHierarchy: () => null,
 }));
 vi.mock('./_components/docs-home', () => ({ DocsHome: () => null }));
 vi.mock('./[documentId]/_components/document-editor', () => ({
@@ -87,21 +91,42 @@ describe('Docs pages for paths Web cannot resolve', () => {
     ).resolves.toBeTruthy();
   });
 
-  it('renders a clear not-enabled state for /docs/personal when Docs is disabled', async () => {
+  it('renders a clear not-enabled state through layout + page for /docs/personal when Docs is disabled', async () => {
     mock.context.mockRejectedValue(
       new InternalApiError('Docs unavailable', 403)
     );
-    const element = await DocsListPage({
+    const page = await DocsListPage({
       params: Promise.resolve({ wsId: 'personal' }),
       searchParams: Promise.resolve({}),
     });
-    expect(element).toBeTruthy();
-    expect(JSON.stringify(element)).toContain('not_enabled_title');
+    const wrapped = await DocsWorkspaceLayout({
+      params: Promise.resolve({ wsId: 'personal' }),
+      children: page,
+    });
+    expect(wrapped).toBeTruthy();
+    expect(JSON.stringify(wrapped)).toContain('not_enabled_title');
     expect(mock.list).not.toHaveBeenCalled();
   });
 
-  it('keeps 404 for /docs/personal when auth fails with 401', async () => {
+  it('still returns 404 for /docs/personal/<documentId> when Docs is disabled', async () => {
+    mock.context.mockRejectedValue(
+      new InternalApiError('Docs unavailable', 403)
+    );
+    await expect(
+      DocsDocumentPage({
+        params: Promise.resolve({ wsId: 'personal', documentId: 'doc-1' }),
+      })
+    ).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('keeps 404 in layout and page for /docs/personal when auth fails with 401', async () => {
     mock.context.mockRejectedValue(new InternalApiError('Unauthorized', 401));
+    await expect(
+      DocsWorkspaceLayout({
+        params: Promise.resolve({ wsId: 'personal' }),
+        children: null,
+      })
+    ).rejects.toThrow('NOT_FOUND');
     await expect(
       DocsListPage({
         params: Promise.resolve({ wsId: 'personal' }),

@@ -70,15 +70,19 @@ export async function resolveWorkspaceEntry({
       a.id.localeCompare(b.id)
   );
 
-  const flags = await Promise.all(
-    candidates.map((workspace) => enabled(workspace.id))
-  );
-  const first = candidates.find((_, index) => flags[index]);
-  if (first) {
-    return {
-      kind: 'open',
-      slug: toWorkspaceSlug(first.id, { personal: Boolean(first.personal) }),
-    };
+  const CHECK_CONCURRENCY = 4;
+  for (let start = 0; start < candidates.length; start += CHECK_CONCURRENCY) {
+    const batch = candidates.slice(start, start + CHECK_CONCURRENCY);
+    const flags = await Promise.all(
+      batch.map((workspace) => enabled(workspace.id))
+    );
+    const first = batch.find((_, index) => flags[index]);
+    if (first) {
+      return {
+        kind: 'open',
+        slug: toWorkspaceSlug(first.id, { personal: Boolean(first.personal) }),
+      };
+    }
   }
 
   return { kind: 'fallback_personal', slug: 'personal' };

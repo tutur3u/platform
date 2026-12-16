@@ -39,9 +39,11 @@ const GATEWAY_MOUNT_APPS = Object.freeze([
 ]);
 // Admission rule lines must stay single-line so RULE_LINE matches the added
 // entry in ADMISSION_SOURCE diffs.
+const freeze = Object.freeze;
 const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']),
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261216': freeze(['docs', 'sheets', 'slides']),
 });
 const GATEWAY_MOUNT_DECISIONS = Object.entries(
   GATEWAY_MOUNT_ADMISSION_RULES
