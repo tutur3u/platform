@@ -109,7 +109,12 @@ function quotedEnd(sql, i, escapes) {
 // offsets match the normalized source), plus the bodies of dollar-quoted
 // literals and of single-quoted code literals, which are scanned on their own.
 // CR and CRLF become LF first, since both end a line comment.
-export function lexSql(source) {
+//
+// Constructs the lexer cannot classify with confidence refuse outright, so
+// the migration goes to a reviewed manual apply: DO blocks, tagged or nested
+// dollar quotes, U& escapes, and E'' strings with backslashes or continued
+// pieces. `nested` marks a body inside another literal.
+export function lexSql(source, nested = false) {
   const sql = source.replace(/\r\n?/g, '\n');
   // Turning standard_conforming_strings off changes how quotes end. Unicode
   // identifiers, pg_settings and computed set_config names could hide it.
@@ -146,6 +151,10 @@ export function lexSql(source) {
         i += 1;
         continue;
       }
+      if (nested)
+        throw new SqlScanError('nested dollar quote is not supported');
+      if (tag.length > 2)
+        throw new SqlScanError('tagged dollar quote is not supported');
       const start = i + tag.length;
       const end = sql.indexOf(tag, start);
       if (end === -1)
@@ -171,6 +180,11 @@ export function lexSql(source) {
       }
       const head = escapes ? text.slice(0, -1) : text;
       const raw = sql.slice(i + 1, end);
+      if (unicode) throw new SqlScanError('U& escape is not supported');
+      if (escapes && (continued || raw.includes('\\')))
+        throw new SqlScanError(
+          "E'' string with backslash escapes or continuation is not supported"
+        );
       if (char === "'" && isCodeString(head)) {
         // Code is scanned as written, so a body whose text differs from its
         // source (escapes, Unicode escapes, joined pieces) refuses.
@@ -187,6 +201,8 @@ export function lexSql(source) {
       i += 1;
     }
   }
+  if (/(?:^|;|\b(?:begin|atomic|then|else|loop)\b|>>)\s*do\b/i.test(text))
+    throw new SqlScanError('DO block is not supported');
   return { sql, text, bodies };
 }
 
@@ -221,8 +237,8 @@ function lineAt(text, index) {
   return text.slice(0, index).split('\n').length;
 }
 
-export function findDestructive(source, firstLine = 1) {
-  const { sql, text, bodies } = lexSql(source);
+export function findDestructive(source, firstLine = 1, nested = false) {
+  const { sql, text, bodies } = lexSql(source, nested);
   const findings = [];
   const add = (kind, index) =>
     findings.push({ kind, line: firstLine + lineAt(text, index) - 1 });
@@ -240,7 +256,7 @@ export function findDestructive(source, firstLine = 1) {
   for (const body of bodies) {
     const line = firstLine + lineAt(sql, body.offset) - 1;
     try {
-      findings.push(...findDestructive(body.text, line));
+      findings.push(...findDestructive(body.text, line, true));
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
       findings.push({ kind: `unreadable-body (${error.message})`, line });

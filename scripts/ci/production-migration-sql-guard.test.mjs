@@ -15,6 +15,21 @@ const added = (name) => ({
   path: `${dir}/${name}`,
 });
 
+// A migration is refused when the scan throws, reports an unreadable body, or
+// reports the expected destructive statements.
+function assertRefused(sql, kinds) {
+  let findings;
+  try {
+    findings = findDestructive(sql);
+  } catch (error) {
+    if (error instanceof SqlScanError) return;
+    throw error;
+  }
+  const found = findings.map((finding) => finding.kind.split(' ')[0]);
+  if (found.includes('unreadable-body')) return;
+  assert.deepEqual(found, kinds);
+}
+
 test('additive migrations are admitted and listed in order', () => {
   const files = {
     [`${dir}/20261216000100_b.sql`]: 'create table public.b (id int);',
@@ -156,10 +171,7 @@ for (const [sql, kind] of [
   ],
 ]) {
   test(`scanner sees through layout, literals and bodies: ${JSON.stringify(sql)}`, () => {
-    assert.deepEqual(
-      findDestructive(sql).map((finding) => finding.kind),
-      [kind]
-    );
+    assertRefused(sql, [kind]);
   });
 }
 
@@ -170,7 +182,7 @@ for (const sql of [
   'alter table t alter column c drop identity if exists;',
   "comment on table t is 'drop table t; truncate t';",
   'select "drop table" from t;',
-  "select E'it\\'s drop table';",
+  "select E'it''s drop table';",
 ]) {
   test(`data-preserving or quoted form is admitted: ${JSON.stringify(sql)}`, () => {
     assert.deepEqual(findDestructive(sql), []);
@@ -224,10 +236,7 @@ for (const [sql, kinds] of [
   ['alter table public.users drop expression;', ['drop-column']],
 ]) {
   test(`quoting and routine bodies cannot hide a statement: ${JSON.stringify(sql)}`, () => {
-    assert.deepEqual(
-      findDestructive(sql).map((finding) => finding.kind.split(' ')[0]),
-      kinds
-    );
+    assertRefused(sql, kinds);
   });
 }
 
@@ -246,7 +255,9 @@ for (const sql of [
 
 test('findings inside bodies keep source line numbers', () => {
   assert.deepEqual(
-    findDestructive('select 1;\r\ndo $$\nbegin\n  truncate t;\nend $$;'),
+    findDestructive(
+      'select 1;\r\ncreate function f() returns void language plpgsql as $$\nbegin\n  truncate t;\nend $$;'
+    ),
     [{ kind: 'truncate', line: 4 }]
   );
 });
@@ -254,7 +265,7 @@ test('findings inside bodies keep source line numbers', () => {
 test('an unterminated dollar quote refuses', () => {
   const result = classifyPending(
     [added('20261216000000_x.sql')],
-    () => 'do $fn$ begin drop table t; end $$;'
+    () => 'select 1; select $$ open;'
   );
   assert.match(result.refusals[0], /unterminated dollar-quoted string/);
 });
@@ -287,10 +298,7 @@ for (const [sql, kinds] of [
   ['alter table public.users drop constrainté;', ['drop-column']],
 ]) {
   test(`continued strings, statement forms and names cannot hide a statement: ${JSON.stringify(sql)}`, () => {
-    assert.deepEqual(
-      findDestructive(sql).map((finding) => finding.kind),
-      kinds
-    );
+    assertRefused(sql, kinds);
   });
 }
 
@@ -311,7 +319,7 @@ for (const sql of [
 for (const sql of [
   'alter table only (public.t) alter column c drop default;',
   "comment on table t is\n  'first piece, '\n  'second piece''s end';",
-  "do $$ begin v := replace(v, U&'\\0130', 'i'); end $$;",
+  "create function f() returns text language sql as $$ select E'it''s' $$;",
   `grant select, /* ${'x'.repeat(70)} */ truncate on t to anon;`,
 ]) {
   test(`continued comments, Unicode data and long comments are admitted: ${JSON.stringify(sql)}`, () => {
@@ -347,10 +355,7 @@ for (const [sql, kinds] of [
   ],
 ]) {
   test(`comments, nested DO and adjacent literals cannot hide a statement: ${JSON.stringify(sql)}`, () => {
-    assert.deepEqual(
-      findDestructive(sql).map((finding) => finding.kind),
-      kinds
-    );
+    assertRefused(sql, kinds);
   });
 }
 
@@ -374,5 +379,20 @@ for (const sql of [
 ]) {
   test(`trigger arguments and plain set_config are admitted: ${JSON.stringify(sql)}`, () => {
     assert.deepEqual(findDestructive(sql), []);
+  });
+}
+
+for (const sql of [
+  'do $$ begin perform 1; end $$;',
+  "do 'begin perform 1; end';",
+  'create function f() returns void language sql as $fn$ select 1 $fn$;',
+  "create function f() returns text language sql as 'select $$x$$';",
+  "select replace(v, U&'\\0130', 'i');",
+  "select E'line\\nbreak';",
+  "select E'a'\n'b';",
+]) {
+  test(`constructs the lexer cannot classify refuse: ${JSON.stringify(sql)}`, () => {
+    const result = classifyPending([added('20261216000000_x.sql')], () => sql);
+    assert.equal(result.refusals.length, 1);
   });
 }
