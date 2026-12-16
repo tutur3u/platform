@@ -12,7 +12,12 @@ import {
   assertSha,
   verifySealedFamily,
 } from './web-vinext-sealed-artifact.mjs';
-import { requireAppReleaseCi } from './independent-release-ci.mjs';
+import {
+  assertGitHubAncestor,
+  readObservedMainHead,
+  requireAppReleaseCi,
+} from './independent-release-ci.mjs';
+import { assertPublishRef } from './web-vinext-hosted-ref.mjs';
 import { compareUrl, readGitHubCompare } from './github-compare-summary.mjs';
 import {
   acceptLeftoversInput,
@@ -44,7 +49,7 @@ import {
   VINEXT_FAMILIES,
 } from './web-vinext-hosted-provider.mjs';
 
-export { UPLOAD_CONCURRENCY };
+export { assertPublishRef, UPLOAD_CONCURRENCY };
 export const ENVIRONMENT = 'web-vinext-production-publish';
 const REPO = 'repos/tutur3u/platform';
 const FAMILY_IDS = new Set(VINEXT_FAMILIES);
@@ -67,16 +72,6 @@ export function selectFamilies(input) {
 
 export function assertProductionRef(sha, gh = ghCli) {
   assertPublishRef(sha, 'production', gh);
-}
-
-function assertPublishRef(sha, branch, gh = ghCli) {
-  assertSha(sha);
-  const path = `refs/heads/${branch}`;
-  const ref = gh(['api', `${REPO}/git/ref/heads/${branch}`]);
-  assert.ok(
-    ref.ref === path && ref.object?.type === 'commit' && ref.object.sha === sha,
-    `Release branch ${branch} does not resolve to the requested commit`
-  );
 }
 
 export async function assertLiveAncestor(
@@ -133,10 +128,17 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
     const independent = env.VINEXT_INDEPENDENT_RELEASE === 'true';
     if (independent) {
       assert.equal(env.GITHUB_REF, 'refs/heads/main');
-      assert.equal(env.VINEXT_SOURCE_SHA, env.TRIGGER_HEAD_SHA);
+      assertSha(env.VINEXT_SOURCE_SHA);
+      assertSha(env.TRIGGER_HEAD_SHA);
       assert.ok(
         !env.VINEXT_PRODUCTION_SHA,
         'Use source_sha for an independent release'
+      );
+      assertGitHubAncestor(
+        env.VINEXT_SOURCE_SHA,
+        env.TRIGGER_HEAD_SHA,
+        gh,
+        'Source SHA is not reachable from the dispatched main head'
       );
     } else {
       assert.ok(!env.VINEXT_SOURCE_SHA, 'source_sha requires release=true');
@@ -145,7 +147,15 @@ export function resolveTriggerAdmission(env, gh = ghCli) {
     const runId = env.VINEXT_SEAL_RUN_ID;
     const families = selectFamilies(env.VINEXT_FAMILIES).join(',');
     const accepted = acceptLeftoversInput(env, families.split(','));
-    admitPublish({ sha, runId, families, gh, independent });
+    admitPublish({
+      sha,
+      runId,
+      families,
+      gh,
+      independent,
+      env,
+      previousMainHead: independent ? env.TRIGGER_HEAD_SHA : undefined,
+    });
     if (independent)
       requireAppReleaseCi({ appDir: 'apps/web', source: sha, gh });
     return {
@@ -199,11 +209,16 @@ export function admitPublish({
   families,
   gh = ghCli,
   independent = false,
+  env = process.env,
+  previousMainHead,
 }) {
   selectFamilies(families);
   assert.match(runId ?? '', /^[1-9]\d{0,19}$/u, 'Invalid seal run ID');
   assertProtectedEnvironment(gh);
-  assertPublishRef(sha, independent ? 'main' : 'production', gh);
+  assertPublishRef(sha, independent ? 'main' : 'production', gh, {
+    env,
+    previousMainHead,
+  });
 }
 
 export function preparePublish({
@@ -214,12 +229,17 @@ export function preparePublish({
   gh = ghCli,
   verify = verifyProvenance,
   independent = false,
+  env = process.env,
+  previousMainHead,
   acceptLeftovers = {},
   leftoverRuns = [],
   currentRunId,
 }) {
   const selected = selectFamilies(families);
-  assertPublishRef(sha, independent ? 'main' : 'production', gh);
+  assertPublishRef(sha, independent ? 'main' : 'production', gh, {
+    env,
+    previousMainHead,
+  });
   const {
     families: available,
     receipt,
@@ -407,8 +427,12 @@ export async function publishFamilies(
       );
       status(state, 'preimage-armed');
     });
+    const liveShas = states.map((state) => {
+      assertSha(state.before?.sha);
+      return state.before.sha;
+    });
     const writes = states.filter(({ evidence }) => evidence.status !== 'no-op');
-    checkPin();
+    checkPin(liveShas);
     await checkMounts();
     await boundedOrFail(
       writes,
@@ -532,10 +556,17 @@ async function main(mode, env) {
     }
     return resolved;
   }
-  if (mode === 'admit') return admitPublish(options);
+  const mainAnchor = () =>
+    options.independent
+      ? (readObservedMainHead(env) ?? env.GITHUB_SHA)
+      : undefined;
+  if (mode === 'admit')
+    return admitPublish({ ...options, env, previousMainHead: mainAnchor() });
   if (mode === 'prepare')
     return preparePublish({
       ...options,
+      env,
+      previousMainHead: mainAnchor(),
       currentRunId: env.GITHUB_RUN_ID,
       acceptLeftovers: acceptLeftoversInput(
         env,
@@ -562,7 +593,7 @@ async function main(mode, env) {
     );
   }
   const token = hostedPublishToken(env);
-  admitPublish(options);
+  admitPublish({ ...options, env, previousMainHead: mainAnchor() });
   const plan = readPublishPlan(options);
   const directory = join(env.RUNNER_TEMP, 'vinext-publish-work');
   mkdirSync(directory, { mode: 0o700 });
@@ -587,7 +618,12 @@ async function main(mode, env) {
     }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),
-    checkPin: () => assertPublishRef(options.sha, pinBranch),
+    checkPin: (liveShas = []) =>
+      assertPublishRef(options.sha, pinBranch, ghCli, {
+        liveShas,
+        env,
+        previousMainHead: mainAnchor(),
+      }),
     checkLiveSource: assertLiveAncestor,
     runIdentity: env.GITHUB_RUN_ID,
   });

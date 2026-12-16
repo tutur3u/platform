@@ -401,7 +401,7 @@ test('the workflow uses trusted source and a single protected credential step', 
   );
 });
 
-test('independent Web release rejects a different dispatch head before reading CI', () => {
+test('independent Web release rejects an off-main source SHA before reading CI', () => {
   assert.throws(
     () =>
       resolveTriggerAdmission(
@@ -412,13 +412,29 @@ test('independent Web release rejects a different dispatch head before reading C
           VINEXT_SOURCE_SHA: SHA,
           TRIGGER_HEAD_SHA: BEFORE,
         },
-        () => assert.fail('mismatched source reached GitHub')
+        ([, path]) => {
+          assert.match(
+            path,
+            /\/compare\//u,
+            'must not read CI before pin check'
+          );
+          return {
+            status: 'diverged',
+            ahead_by: 1,
+            behind_by: 1,
+            total_commits: 1,
+            base_commit: { sha: SHA },
+            merge_base_commit: { sha: 'd'.repeat(40) },
+            commits: [],
+            files: [],
+          };
+        }
       ),
-    { code: 'ERR_ASSERTION' }
+    /not reachable from the dispatched main head/u
   );
 });
 
-test('the independent write fence requires the exact main tip', () => {
+test('the independent write fence allows the main tip', () => {
   assertProductionGitRef(
     SHA,
     (_, args) => {
