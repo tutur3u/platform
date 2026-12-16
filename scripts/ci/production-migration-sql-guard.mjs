@@ -98,7 +98,10 @@ export function classifyPending(entries, readFile) {
       if (!reviewed.includes(path)) slots.push([`${path}: ${error.message}`]);
     }
   }
-  const read = slots.filter((slot) => !Array.isArray(slot));
+  // In the order they apply: timestamped names sort by their version.
+  const read = slots
+    .filter((slot) => !Array.isArray(slot))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const findings = pendingFindings(read.map((slot) => slot.inspection));
   const refusals = slots.flatMap((slot) => {
     if (Array.isArray(slot)) return slot;

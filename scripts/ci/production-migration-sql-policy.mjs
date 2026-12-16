@@ -128,6 +128,23 @@ export const DROP_DESTRUCTIVE = {
   OBJECT_TABLE: 'drop-table',
 };
 
+// Settings that change how a later statement reads a constant or resolves
+// an operator, function or type name, besides lc_* locale settings.
+export const RESHAPING_SETTINGS = new Set([
+  'array_nulls',
+  'datestyle',
+  'intervalstyle',
+  'search_path',
+  'timezone',
+  'transform_null_equals',
+]);
+
+// Statements whose SET clause holds only while the routine runs.
+export const FUNCTION_STATEMENTS = new Set([
+  'AlterFunctionStmt',
+  'CreateFunctionStmt',
+]);
+
 // Settings that change how the server reads later SQL text.
 export const LEXER_SETTINGS = new Set([
   'client_encoding',
@@ -237,3 +254,65 @@ export const DYNAMIC_SQL = {
   PLpgSQL_stmt_open: 'dynquery',
   PLpgSQL_stmt_return_query: 'dynquery',
 };
+
+// Node kinds a plain DELETE condition holds (see plainDelete in production-migration-sql-rules.mjs).
+export const PLAIN_NODES = new Set([
+  'A_ArrayExpr',
+  'A_Const',
+  'A_Expr',
+  'A_Star',
+  'BitString',
+  'BoolExpr',
+  'Boolean',
+  'BooleanTest',
+  'CaseExpr',
+  'CaseWhen',
+  'CoalesceExpr',
+  'ColumnRef',
+  'Float',
+  'Integer',
+  'List',
+  'MinMaxExpr',
+  'NullTest',
+  'ParamRef',
+  'RowExpr',
+  'SQLValueFunction',
+  'String',
+  'TypeCast',
+]);
+
+// Built-in types whose input reads no relation, routine or catalog name.
+export const PLAIN_TYPES = new Set([
+  'bool',
+  'bpchar',
+  'date',
+  'float4',
+  'float8',
+  'int2',
+  'int4',
+  'int8',
+  'interval',
+  'json',
+  'jsonb',
+  'numeric',
+  'text',
+  'time',
+  'timestamp',
+  'timestamptz',
+  'timetz',
+  'uuid',
+  'varchar',
+]);
+
+// The current date and time, which no migration statement sets.
+export const PLAIN_CLOCKS = new Set([
+  'SVFOP_CURRENT_DATE',
+  'SVFOP_CURRENT_TIME',
+  'SVFOP_CURRENT_TIME_N',
+  'SVFOP_CURRENT_TIMESTAMP',
+  'SVFOP_CURRENT_TIMESTAMP_N',
+  'SVFOP_LOCALTIME',
+  'SVFOP_LOCALTIME_N',
+  'SVFOP_LOCALTIMESTAMP',
+  'SVFOP_LOCALTIMESTAMP_N',
+]);

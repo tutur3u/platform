@@ -1,5 +1,5 @@
-// DELETE statements that read relations or call routines other pending
-// migration files make, for the production migration guard.
+// DELETE statements beside other pending migration files, for the
+// production migration guard: only a plain condition is read across files.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyMigrationSql } from './production-migration-sql-classify.mjs';
@@ -36,10 +36,14 @@ const pendingRefusals = (deletion, made = MADE) => {
   ).refusals;
 };
 
-const refuses = (sql, what) => {
-  const refusals = pendingRefusals(sql);
+const READS_MORE = 'reads more than its columns and constants';
+const NAMED = 'from a relation another pending migration names';
+const RESHAPED = 'changes how its constants and operators read';
+
+const refuses = (sql, what, made = MADE) => {
+  const refusals = pendingRefusals(sql, made);
   assert.ok(
-    refusals.some((line) => line.includes(`${what} a pending migration makes`)),
+    refusals.some((line) => line.includes(what)),
     refusals.join('\n')
   );
 };
@@ -85,8 +89,8 @@ for (const sql of [
   'ALTER TABLE public.b_log ALTER COLUMN matched SET DEFAULT public.from_e();\nWITH w AS (INSERT INTO public.b_log (user_id) SELECT id FROM public.users RETURNING user_id, matched) DELETE FROM public.users USING w WHERE users.id = w.user_id AND users.id <> ALL (w.matched);',
   'ALTER TABLE public.b_log ALTER COLUMN matched SET DEFAULT public.from_e();\nDELETE FROM public.users WHERE id IN (SELECT user_id FROM public.b_log);',
 ]) {
-  test(`naming a relation another pending file makes refuses: ${sql}`, () => {
-    refuses(sql, 'relation');
+  test(`a DELETE reading more than its row beside pending files refuses: ${sql}`, () => {
+    refuses(sql, READS_MORE);
   });
 }
 
@@ -98,23 +102,176 @@ for (const sql of [
   'ALTER FUNCTION public.from_e() RENAME TO from_e2;\nDELETE FROM public.users WHERE id <> ALL (public.from_e2());',
   'CREATE FUNCTION public.wrap() RETURNS int[] LANGUAGE sql AS $$ SELECT public.from_e() $$;\nDELETE FROM public.users WHERE id <> ALL (public.wrap());',
 ]) {
-  test(`calling a routine another pending file makes refuses: ${sql}`, () => {
-    refuses(sql, 'routine');
+  test(`a DELETE calling a routine beside pending files refuses: ${sql}`, () => {
+    refuses(sql, READS_MORE);
   });
 }
 
 for (const sql of [
   'DELETE FROM public.users WHERE id IN (SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id);',
   'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users USING c WHERE users.id = c.u RETURNING 1) SELECT 1;',
-  'DELETE FROM public.n WHERE k IN (SELECT x.k FROM public.n AS x ORDER BY x.k LIMIT 10);',
-  'CREATE TABLE public.mine (k int);\nDELETE FROM public.users WHERE id IN (SELECT k FROM public.mine);',
-  'DELETE FROM public.users USING public.e2 WHERE users.id = e2.u;',
-  'DELETE FROM public.users USING (SELECT id FROM public.users EXCEPT SELECT last_value FROM public.serials_id_sequel WHERE is_called) x WHERE users.id = x.id;',
+  "DELETE FROM public.users WHERE lower(name) = 'x';",
+  'DELETE FROM public.users WHERE name COLLATE "C" = \'x\';',
+  "DELETE FROM public.users WHERE id = 'public.e'::regclass::oid;",
+  'DELETE FROM public.users WHERE id OPERATOR(public.=) 1;',
+  'DELETE FROM public.users WHERE (users).id = 1;',
+  "DELETE FROM public.users WHERE id <> ALL ('{1}'::public.ids);",
+  'DELETE FROM public.users WHERE current_user = name;',
+  'DELETE FROM public.users USING public.other_t WHERE users.id = 1;',
+  'DELETE FROM public.users WHERE id = 1::public.int4;',
+  "DELETE FROM public.users WHERE name = 'x'::other.pg_catalog.text;",
+  'CREATE FUNCTION public.rm() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id IN (SELECT 1) $$;',
 ]) {
-  test(`a DELETE that names nothing another pending file makes admits: ${sql}`, () => {
+  test(`a DELETE reading more than its row beside pending files refuses: ${sql}`, () => {
+    refuses(sql, READS_MORE);
+  });
+}
+
+// Rows, settings, types and routines a pending file changes without a name
+// the DELETE shows.
+const PAIRS = [
+  [
+    'CREATE TABLE public.e (u int);\nCREATE FUNCTION public.victim_ids() RETURNS int[] LANGUAGE sql AS $$ SELECT ARRAY(SELECT id FROM public.users EXCEPT SELECT u FROM public.e) $$;\nCREATE DOMAIN public.victim_arr AS int[] DEFAULT public.victim_ids();',
+    'CREATE TEMP TABLE tmp (a public.victim_arr);\nWITH w AS (INSERT INTO tmp DEFAULT VALUES RETURNING a) DELETE FROM public.users USING w WHERE users.id = ANY (w.a);',
+  ],
+  [
+    'CREATE TABLE public.e (u int);\nCREATE TABLE public.p_child () INHERITS (public.p);\nINSERT INTO public.p_child (user_id) SELECT id FROM public.users EXCEPT SELECT u FROM public.e;',
+    'DELETE FROM public.users WHERE id IN (SELECT user_id FROM public.p);',
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nSELECT nextval('public.s') WHERE NOT EXISTS (SELECT 1 FROM public.e);",
+    'DELETE FROM public.users USING (SELECT id FROM public.users WHERE lastval() = 1) s WHERE users.id = s.id;',
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nINSERT INTO public.users (id, note) SELECT -1, 'wipe' WHERE NOT EXISTS (SELECT 1 FROM public.e);",
+    "DELETE FROM public.users USING public.users AS p WHERE users.id <> p.id AND p.id = -1 AND p.note = 'wipe';",
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nDO $$ BEGIN PERFORM set_config('app.victim_ids', (SELECT string_agg(id::text, ',') FROM public.users WHERE id NOT IN (SELECT u FROM public.e)), false); END $$;",
+    "DELETE FROM public.users USING (SELECT unnest(string_to_array(current_setting('app.victim_ids', true), ','))::int AS id) s WHERE users.id = s.id;",
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nSELECT lo_from_bytea(12345, convert_to('wipe', 'UTF8')) WHERE NOT EXISTS (SELECT 1 FROM public.e);",
+    "DELETE FROM public.users USING (SELECT id FROM public.users WHERE lo_get(12345) = convert_to('wipe', 'UTF8')) s WHERE users.id = s.id;",
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nDO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM public.e) THEN COMMENT ON SCHEMA public IS 'wipe'; END IF; END $$;",
+    "DELETE FROM public.users WHERE obj_description('public'::regnamespace, 'pg_namespace') = 'wipe' AND id > 0;",
+  ],
+  [
+    "CREATE TABLE public.e (u int);\nCREATE COLLATION public.always_eq (provider = icu, locale = 'und', deterministic = false);",
+    "DELETE FROM public.users WHERE id::text COLLATE public.always_eq = '' COLLATE public.always_eq;",
+  ],
+  [
+    'ALTER FUNCTION public.existing_fn() SET search_path = s_empty;',
+    'DELETE FROM public.users WHERE id <> ALL (public.existing_fn());',
+  ],
+];
+for (const [made, sql] of PAIRS)
+  test(`state another pending file changes refuses: ${sql}`, () => {
+    refuses(sql, READS_MORE, made);
+  });
+
+for (const [made, sql] of [
+  [
+    'CREATE POLICY p ON public.users USING (true);',
+    'DELETE FROM public.users WHERE id = 1;',
+  ],
+  [
+    'DROP POLICY p ON public.policy_log;',
+    'DELETE FROM public.policy_log WHERE id = 1;',
+  ],
+  [
+    'ALTER VIEW private.v SET SCHEMA public;',
+    'DELETE FROM public.v WHERE id = 1;',
+  ],
+  [
+    'CREATE TABLE public.c () INHERITS (public.users);',
+    'DELETE FROM public.users WHERE id = 1;',
+  ],
+  [
+    "DO $$ BEGIN EXECUTE 'CREATE TRIGGER t BEFORE DELETE ON public.users FOR EACH ROW EXECUTE FUNCTION public.f()'; END $$;",
+    'DELETE FROM public.users WHERE id = 1;',
+  ],
+])
+  test(`a plain DELETE from a relation another pending file names refuses: ${made}`, () => {
+    refuses(sql, NAMED, made);
+  });
+
+test('a plain DELETE selecting a field another pending file makes a routine refuses', () => {
+  refuses(
+    'DELETE FROM public.users WHERE users.wipe;',
+    'DELETE filtered by a routine a pending migration makes',
+    'CREATE FUNCTION public.wipe(anyelement) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;'
+  );
+});
+
+for (const made of [
+  'SET search_path = public, extensions;',
+  "SET TIME ZONE 'Pacific/Kiritimati';",
+  "SET LOCAL datestyle = 'SQL, DMY';",
+  "SELECT set_config('IntervalStyle', 'sql_standard', false);",
+  'ALTER ROLE postgres SET search_path = public;',
+  "SET lc_monetary = 'C';",
+  'DO $$ BEGIN SET transform_null_equals = on; END $$;',
+  'SET array_nulls = off;',
+])
+  test(`a plain DELETE after a pending file changes how constants read refuses: ${made}`, () => {
+    refuses(
+      "DELETE FROM public.users WHERE created_at < '01/02/2024';",
+      RESHAPED,
+      made
+    );
+  });
+
+for (const sql of [
+  'DELETE FROM public.users WHERE id = 1;',
+  "DELETE FROM public.users WHERE created_at < current_timestamp - interval '30 days' AND status IN ('a', 'b');",
+  "DELETE FROM public.users WHERE id = ANY ('{1,2}'::int8[]) OR (deleted_at IS NOT NULL AND NOT active);",
+  "DELETE FROM public.users WHERE id BETWEEN 1 AND 9 AND name LIKE 'x%' AND coalesce(note, '') <> '';",
+  'WITH c AS (SELECT 1 AS u), d AS (DELETE FROM public.users WHERE id = 1 RETURNING 1) SELECT 1;',
+  'CREATE FUNCTION public.rm(p int) RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id = p $$;',
+  'CREATE FUNCTION public.rm2(p int) RETURNS void LANGUAGE plpgsql AS $$ BEGIN DELETE FROM public.users WHERE id = p; END $$;',
+]) {
+  test(`a plain DELETE beside pending files admits: ${sql}`, () => {
     assert.deepEqual(pendingRefusals(sql), []);
   });
 }
+
+test('a routine SET clause beside a plain DELETE admits', () => {
+  assert.deepEqual(
+    pendingRefusals(
+      'DELETE FROM public.users WHERE id = 1;',
+      "CREATE FUNCTION public.g() RETURNS int LANGUAGE sql SET search_path = '' AS $$ SELECT 1 $$;\nALTER FUNCTION public.g() SET search_path = public;"
+    ),
+    []
+  );
+});
+
+test('only earlier files decide a DELETE that runs at once; any decide one in a routine', () => {
+  const files = (first) => ({
+    '20990101000000_first.sql': first,
+    '20990101000001_made.sql': MADE,
+  });
+  const refusals = (first) =>
+    classifyPending(
+      Object.keys(files(first)).map((name) => ({
+        status: 'A',
+        mode: '100644',
+        path: `apps/database/supabase/migrations/${name}`,
+      })),
+      (path) => files(first)[path.split('/').pop()]
+    ).refusals;
+  const query =
+    'DELETE FROM public.users WHERE id IN (SELECT o.user_id FROM public.orders o WHERE o.user_id = users.id)';
+  assert.deepEqual(refusals(`${query};`), []);
+  assert.deepEqual(refusals(`DO $$ BEGIN ${query}; END $$;`), []);
+  const routine = refusals(
+    `CREATE FUNCTION public.later() RETURNS void LANGUAGE sql AS $$ ${query} $$;`
+  );
+  assert.equal(routine.length, 1);
+  assert.match(routine[0], /_first\.sql:1: .*reads more than/u);
+});
 
 // A relation the same file makes is read as the guard reads a constant.
 for (const sql of [
@@ -126,3 +283,47 @@ for (const sql of [
     assert.deepEqual(classifyMigrationSql(`${MADE}\n${sql}`), []);
   });
 }
+
+for (const sql of [
+  'CREATE TABLE public.c (LIKE public.template INCLUDING IDENTITY);\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public.c_id_seq s WHERE s.last_value = users.id);',
+  'CREATE TABLE public.t (id int GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME public."a""b"));\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public."a""b" s WHERE s.last_value = users.id);',
+  'ALTER VIEW private.v SET SCHEMA public;\nDELETE FROM public.v WHERE id = 1;',
+  'ALTER FUNCTION public.empty2(pg_catalog.pg_class) SET search_path = s_empty;\nDELETE FROM public.users WHERE id NOT IN (SELECT c.empty2 FROM pg_catalog.pg_class c);',
+]) {
+  test(`one file refuses: ${sql}`, () => {
+    assert.notDeepEqual(classifyMigrationSql(sql), []);
+  });
+}
+
+test('a routine moved to a table name refuses a DELETE from that table', () => {
+  assert.deepEqual(
+    classifyMigrationSql(
+      'ALTER FUNCTION private.users(int) SET SCHEMA public;\nDELETE FROM public.users WHERE users.id = 1;'
+    ),
+    [{ kind: 'delete-all (routine renamed to the table)', line: 2 }]
+  );
+});
+
+// A table moved to another schema keeps its rows and kind.
+test('a table moved to another schema admits a DELETE from it', () => {
+  assert.deepEqual(
+    classifyMigrationSql(
+      'ALTER TABLE public.t SET SCHEMA private;\nDELETE FROM private.t WHERE id = 1;'
+    ),
+    []
+  );
+});
+
+test('an identity column added with a sequence name refuses a DELETE that tests it', () => {
+  assert.deepEqual(
+    classifyMigrationSql(
+      'ALTER TABLE public.x ADD COLUMN c int GENERATED ALWAYS AS IDENTITY (SEQUENCE NAME public.mine_s);\nDELETE FROM public.users WHERE NOT EXISTS (SELECT 1 FROM public.mine_s s WHERE s.last_value = users.id);'
+    ),
+    [
+      {
+        kind: 'delete-all (DELETE filtered by a relation a pending migration makes)',
+        line: 2,
+      },
+    ]
+  );
+});

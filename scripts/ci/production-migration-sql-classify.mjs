@@ -20,6 +20,7 @@ import {
   DROP_DESTRUCTIVE,
   DROP_RESTRICT_ONLY,
   DYNAMIC_SQL,
+  FUNCTION_STATEMENTS,
   LEXER_SETTINGS,
 } from './production-migration-sql-policy.mjs';
 import {
@@ -41,11 +42,13 @@ import {
   deleteFilter,
   madeSequences,
   deleteName,
+  identifiers,
   isSqlRunner,
   jointFindings,
   movesRunner,
   names,
   relationRename,
+  reshapingSetting,
   routineRename,
   settingFinding,
   stringConst,
@@ -127,8 +130,8 @@ class Classifier {
   // Routine and block names that qualify parameters and variables in the
   // body being read.
   variables = new Set();
-  // DELETE statements ({ line, table, relation, unseen, calls, named,
-  // called }; see deleteFilter), lines of
+  // DELETE statements ({ line, table, relation, unseen, calls, plain,
+  // attributes, deferred }; see deleteFilter), lines of
   // ALTER TABLE statements that add a cascading foreign key (see
   // addsCascadingKey), new names of renamed routines, names of views made or
   // relations renamed, names of every relation made or renamed (CTEs and
@@ -139,29 +142,33 @@ class Classifier {
   views = [];
   relations = [];
   routines = [];
-  // Relations statements change (ALTER TABLE, triggers, rules, indexes and
-  // writes), and every name the file uses.
-  touched = [];
+  // Every name the file uses, and lines of statements that change how
+  // constants and operators read (RESHAPING_SETTINGS).
   names = [];
+  reshapes = [];
+  // Set while reading a routine body, which runs when called.
+  deferred = false;
 
   // What inspectMigrationSql returns.
   inspection() {
     const { findings, deletes, cascades, renames, views } = this;
-    const { relations, routines, touched, names } = this;
+    const { relations, routines, names, reshapes } = this;
     return {
       ...{ findings, deletes, cascades, renames, views },
-      ...{ relations, routines, touched, names },
+      ...{ relations, routines, names, reshapes },
     };
   }
 
-  // Runs `read` with `names` added to the variable qualifiers.
-  withVariables(names, read) {
-    const saved = this.variables;
-    this.variables = new Set([...saved, ...names]);
+  // Runs `read` with `names` added to the variable qualifiers, in a routine
+  // body when `deferred`.
+  withVariables(names, read, deferred = this.deferred) {
+    const saved = [this.variables, this.deferred];
+    this.variables = new Set([...saved[0], ...names]);
+    this.deferred = deferred;
     try {
       return read();
     } finally {
-      this.variables = saved;
+      [this.variables, this.deferred] = saved;
     }
   }
 
@@ -185,6 +192,7 @@ class Classifier {
       if (!(error instanceof SqlScanError)) throw error;
       return this.add(`unreadable-body (${error.message})`, line);
     }
+    identifiers(tree, this.names);
     for (const raw of tree.stmts ?? []) {
       const start = charOffset(text, raw.stmt_location ?? 0);
       const first = start + leadingTrivia(text.slice(start));
@@ -203,8 +211,7 @@ class Classifier {
   // `ctx.text` is the statement, starting at UTF-8 byte `ctx.base` of the
   // text node locations count from. `ctx.stmt` is the innermost statement
   // kind; `ctx.view` is set in a view definition and `ctx.atomic` in a
-  // BEGIN ATOMIC body. `ctx.withs` holds the WITH clauses of the statements
-  // that enclose it.
+  // BEGIN ATOMIC body. `ctx.outer` is the statement kind around `ctx.stmt`.
   walk(node, ctx) {
     if (Array.isArray(node)) {
       for (const item of node) this.walk(item, ctx);
@@ -212,22 +219,15 @@ class Classifier {
     }
     if (node === null || typeof node !== 'object') return;
     for (const [key, value] of Object.entries(node)) {
-      if (key === 'String') this.names.push(value?.sval);
-      if (typeof value?.relname === 'string') this.names.push(value.relname);
       let inner = ctx;
       if (/^[A-Z]\w*Stmt$/u.test(key) && value && typeof value === 'object') {
-        inner = { ...ctx, stmt: key, view: ctx.view || key === 'ViewStmt' };
+        const view = ctx.view || key === 'ViewStmt';
+        inner = { ...ctx, stmt: key, outer: ctx.stmt, view };
         this.relations.push(...madeSequences(key, value));
-        for (const rel of [value.relation, value.table])
-          if (typeof rel?.relname === 'string') this.touched.push(rel.relname);
-        if (value.withClause)
-          inner.withs = [...(ctx.withs ?? []), value.withClause];
         if (this.rule(key, value, inner) === false) continue;
       } else if (key === 'FuncCall' || key === 'funccall') {
         // CALL carries an untagged FuncCall.
         this.funcCall(value, ctx);
-        for (const part of value.funcname ?? [])
-          this.names.push(part.String?.sval);
         this.walk(value.args, ctx);
         this.walk(value.agg_filter, ctx);
         this.walk(value.over, ctx);
@@ -285,15 +285,12 @@ class Classifier {
         this.add('truncate', ctx.line);
         return;
       case 'DeleteStmt': {
-        const { filters, ...reads } = deleteFilter(
-          body,
-          this.variables,
-          ctx.withs
-        );
+        const { filters, ...reads } = deleteFilter(body, this.variables);
         this.deletes.push({
           line: ctx.line,
           table: deleteName(body),
           relation: body.relation?.relname,
+          deferred: this.deferred,
           ...reads,
         });
         if (!filters) this.add('delete-all', ctx.line);
@@ -355,6 +352,9 @@ class Classifier {
           return this.add('unknown (RESET ALL)', ctx.line);
         if (LEXER_SETTINGS.has(name))
           return this.add(`unknown (SET ${body.name})`, ctx.line);
+        // A routine's own SET clause holds only while it runs.
+        if (!FUNCTION_STATEMENTS.has(ctx.outer) && reshapingSetting(name))
+          this.reshapes.push(ctx.line);
         const values = (body.args ?? []).map(stringConst);
         let value = null;
         if (body.kind === 'VAR_SET_CURRENT') value = undefined;
@@ -408,6 +408,9 @@ class Classifier {
       case 'CreateFunctionStmt':
         this.routines.push(body.funcname?.at(-1)?.String?.sval);
         return this.routine(body, ctx);
+      case 'AlterFunctionStmt':
+        this.routines.push(body.func?.objname?.at(-1)?.String?.sval);
+        return;
       default:
         if (!ADMITTED.has(type)) this.add(`unknown (${type})`, ctx.line);
     }
@@ -431,6 +434,7 @@ class Classifier {
       if (setting === undefined || LEXER_SETTINGS.has(setting))
         this.add('unknown (set_config needs a plain setting name)', ctx.line);
       else this.addSetting(setting, stringConst(args[1]?.arg), ctx.line);
+      if (reshapingSetting(setting)) this.reshapes.push(ctx.line);
     } else if (isSqlRunner(name, schema)) {
       this.add(`unknown (${name} runs SQL text)`, ctx.line);
     } else if (DATA_REMOVERS.has(name)) {
@@ -482,8 +486,10 @@ class Classifier {
       body.funcname?.at(-1)?.String?.sval,
       ...(body.parameters ?? []).map((p) => p.FunctionParameter?.name),
     ].filter((name) => typeof name === 'string');
-    return this.withVariables(qualifiers, () =>
-      this.routineBody(body, ctx, option)
+    return this.withVariables(
+      qualifiers,
+      () => this.routineBody(body, ctx, option),
+      true
     );
   }
 
@@ -661,6 +667,7 @@ export function inspectMigrationSql(source) {
       throw new SqlScanError(
         `the Supabase CLI sends ${stmts.length} statements from line ${line} as one query`
       );
+    identifiers(tree, classifier.names);
     for (const raw of stmts) {
       sent.push(raw.stmt);
       classifier.walk(raw.stmt, { text: piece.text, line, depth: 0, base: 0 });

@@ -613,6 +613,7 @@ test('a cascading foreign key in one pending file refuses a DELETE in another', 
     }),
     [
       `${migration('20990101000001_prune')}:1: delete-cascade (DELETE where a cascading foreign key is added to a table)`,
+      `${migration('20990101000001_prune')}:1: delete-all (DELETE from a relation another pending migration names)`,
     ]
   );
 });
@@ -638,6 +639,7 @@ test('a view made in one pending file refuses a DELETE through it in another', (
     }),
     [
       `${migration('20990101000001_delete')}:1: delete-all (DELETE through a view a pending migration makes)`,
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE from a relation another pending migration names)`,
     ]
   );
 });
@@ -652,6 +654,7 @@ test('a table SELECT INTO makes in one pending file refuses a DELETE it decides 
     }),
     [
       `${migration('20990101000001_delete')}:1: delete-all (DELETE filtered by a relation a pending migration makes)`,
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE beside other pending migrations reads more than its columns and constants)`,
     ]
   );
 });
@@ -666,6 +669,7 @@ test('a routine made in one pending file refuses a DELETE that calls it as a col
     }),
     [
       `${migration('20990101000001_delete')}:1: delete-all (DELETE filtered by a routine a pending migration makes)`,
+      `${migration('20990101000001_delete')}:1: delete-all (DELETE beside other pending migrations reads more than its columns and constants)`,
     ]
   );
 });
@@ -674,7 +678,7 @@ test('pending files without joint effects keep their own findings', () => {
   assert.deepEqual(
     pendingRefusals({
       [migration('20990101000000_key')]:
-        'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.p(k);',
+        'ALTER TABLE public.users ADD CONSTRAINT f FOREIGN KEY (k) REFERENCES public.q(k);',
       [migration('20990101000001_prune')]: 'DELETE FROM public.p WHERE k = 1;',
       [migration('20990101000002_wipe')]: 'TRUNCATE public.t;',
     }),

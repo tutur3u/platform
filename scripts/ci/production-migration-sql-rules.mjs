@@ -4,6 +4,10 @@
 import {
   CRON_COMMAND,
   DATA_REMOVERS,
+  PLAIN_CLOCKS,
+  PLAIN_NODES,
+  PLAIN_TYPES,
+  RESHAPING_SETTINGS,
   RUNNER_SCHEMAS,
   SQL_RUNNER_SCHEMAS,
   SQL_RUNNERS,
@@ -82,9 +86,15 @@ export function movesRunner(body) {
   );
 }
 
-// The new name of a routine that RENAME renames, else undefined.
-export const routineRename = (body) =>
-  ROUTINES.has(body.renameType) ? body.newname : undefined;
+// The new name of a routine that RENAME renames, or the name of one SET
+// SCHEMA moves, else undefined.
+export function routineRename(body) {
+  if (ROUTINES.has(body.renameType)) return body.newname;
+  if (!ROUTINES.has(body.objectType)) return undefined;
+  const routine =
+    body.object?.ObjectWithArgs?.objname ?? body.object?.List?.items;
+  return exact(routine).at(-1);
+}
 
 const RELATIONS = new Set([
   'OBJECT_FOREIGN_TABLE',
@@ -94,74 +104,32 @@ const RELATIONS = new Set([
   'OBJECT_VIEW',
 ]);
 
-// The new name of a relation that RENAME renames, else undefined.
-export const relationRename = (body) =>
-  RELATIONS.has(body.renameType) ? body.newname : undefined;
-
-const SERIALS = new Set([
-  'bigserial',
-  'serial',
-  'serial2',
-  'serial4',
-  'serial8',
-  'smallserial',
-]);
-
-// `name1_name2_label` cut to fit NAMEDATALEN - 1 bytes, the longer name
-// first, as PostgreSQL's makeObjectName names a serial column's sequence.
-function objectName(name1, name2, label) {
-  const size = (text) => Buffer.byteLength(text);
-  const clip = (text, room) => {
-    let out = '';
-    for (const char of text) {
-      if (size(out + char) > room) break;
-      out += char;
-    }
-    return out;
-  };
-  let one = size(name1);
-  let two = size(name2);
-  while (one + two > 63 - size(label) - 2) {
-    if (one > two) one -= 1;
-    else two -= 1;
-  }
-  return `${clip(name1, one)}_${clip(name2, two)}_${label}`;
+// The new name of a relation that RENAME renames, or the name of a view
+// ALTER VIEW ... SET SCHEMA moves into another schema, else undefined.
+export function relationRename(body) {
+  if (RELATIONS.has(body.renameType)) return body.newname;
+  const view = ['OBJECT_MATVIEW', 'OBJECT_VIEW'].includes(body.objectType);
+  return view ? body.relation?.relname : undefined;
 }
 
-// Names of the sequences statement `body` of kind `type` makes: CREATE
-// SEQUENCE, and the sequences of serial and identity columns it adds.
+// Names of the sequences statement `body` of kind `type` makes by name:
+// CREATE SEQUENCE, and identity columns given a SEQUENCE NAME. Sequences
+// PostgreSQL names end in `seq` and digits (see SEQUENCE_NAME).
 export function madeSequences(type, body) {
   if (type === 'CreateSeqStmt') return [body.sequence?.relname];
-  const columns =
-    type === 'CreateStmt'
-      ? (body.tableElts ?? []).map((item) => item.ColumnDef)
-      : type === 'AlterTableStmt'
-        ? (body.cmds ?? []).map(({ AlterTableCmd: cmd }) =>
-            cmd?.subtype === 'AT_AddIdentity'
-              ? { colname: cmd.name, constraints: [cmd.def] }
-              : cmd?.def?.ColumnDef
-          )
-        : [];
+  if (type !== 'CreateStmt' && type !== 'AlterTableStmt') return [];
   const found = [];
-  for (const column of columns) {
-    const identity = (column?.constraints ?? []).find(
-      (item) => item?.Constraint?.contype === 'CONSTR_IDENTITY'
-    )?.Constraint;
-    const typeName = column?.typeName?.names?.at(-1)?.String?.sval;
-    if (!identity && !SERIALS.has(typeName)) continue;
-    const given = (identity?.options ?? []).find(
-      (item) => item.DefElem?.defname === 'sequence_name'
-    )?.DefElem.arg;
-    const names = [
-      ...JSON.stringify(given ?? null).matchAll(/"sval":"([^"]*)"/gu),
-    ];
-    found.push(
-      names.at(-1)?.[1] ??
-        objectName(body.relation?.relname ?? '', column.colname, 'seq')
-    );
-  }
+  JSON.stringify(body, (key, value) => {
+    if (key === 'DefElem' && value?.defname === 'sequence_name')
+      found.push(exact(value.arg?.List?.items ?? [value.arg]).at(-1));
+    return value;
+  });
   return found;
 }
+
+// A name PostgreSQL gives the sequence of a serial or identity column, or a
+// relation named like one.
+export const SEQUENCE_NAME = /seq\d*$/u;
 
 // The finding for setting `name` (lowercased) to `value`: a string, null for
 // its default, or undefined when the guard cannot read it. A role named like
@@ -474,17 +442,18 @@ export const deleteName = (body) =>
 //
 // `unseen` lists the relations a query reads where the condition holds when
 // that query returns no rows: an empty one there matches every row. `calls`
-// lists the names such a query may call as functions of a row. `named` and
-// `called` are those of the whole statement (see statementReads).
-export function deleteFilter(body, variables = new Set(), withs = []) {
+// lists the names such a query may call as functions of a row. `plain` and
+// `attributes` are read across pending files (see plainDelete).
+export function deleteFilter(body, variables = new Set()) {
   const where = body.whereClause;
   const unseen = [];
   const calls = [];
+  const across = { plain: plainDelete(body), attributes: attributes(where) };
   if (where?.A_Const?.boolval && !where.A_Const.boolval.boolval)
-    return { filters: true, unseen, calls };
-  if (!where) return { filters: false, unseen, calls };
+    return { filters: true, unseen, calls, ...across };
+  if (!where) return { filters: false, unseen, calls, ...across };
   const table = deleteName(body);
-  if (variables.has(table)) return { filters: false, unseen, calls };
+  if (variables.has(table)) return { filters: false, unseen, calls, ...across };
   const ranges = rangeNames(where);
   const shadowed = ranges.has(table) || ranges.has('*');
   const using = (body.usingClause ?? []).length > 0;
@@ -492,28 +461,53 @@ export function deleteFilter(body, variables = new Set(), withs = []) {
     (fields.length === 2 && fields[0] === table && (outer || !shadowed)) ||
     (fields.length === 1 && outer && !using);
   const filters = reads(where, { own, unseen, calls });
-  return { filters, unseen, calls, ...statementReads(body, withs) };
+  return { filters, unseen, calls, ...across };
 }
 
-// The relations (`named`) the DELETE statement and the WITH clauses `withs`
-// around it name, and the routines (`called`) they may call, besides its
-// target table. A CTE counts by its name too: PostgreSQL reads that name as
-// a table in the CTE's own body, in earlier CTEs and as the target of an
-// INSERT, UPDATE or DELETE.
-function statementReads(body, withs = []) {
-  const { schemaname, relname } = body.relation ?? {};
-  const parts = [{ ...body, relation: null }, withs];
-  const named = [];
-  const called = attributes(parts);
-  JSON.stringify(parts, (key, value) => {
-    if (key === 'FuncCall') called.push(value.funcname?.at(-1)?.String?.sval);
-    // A RangeVar, tagged or held in a typed field such as `relation`.
-    if (typeof value?.relname !== 'string') return value;
-    const target = value.schemaname === schemaname && value.relname === relname;
-    if (!target) named.push(value.relname);
+// Every identifier in parse tree `tree`, added to `found`: names of
+// relations, columns, routines, types, operators and other objects.
+export function identifiers(tree, found = []) {
+  JSON.stringify(tree, (key, value) => {
+    if (key === 'String') found.push(value?.sval);
+    if (typeof value?.relname === 'string') found.push(value.relname);
     return value;
   });
-  return { named, called };
+  return found;
+}
+
+// True when setting `name` (lowercased) changes how later statements read
+// constants and resolve operators and types. A setting name the guard
+// cannot read refuses on its own.
+export const reshapingSetting = (name) =>
+  RESHAPING_SETTINGS.has(name) || /^lc_/u.test(name);
+
+// True when which rows DELETE statement `body` deletes follows only from
+// its table's columns, constants of built-in types, parameters and
+// variables, compared with built-in operators: no USING list, and a
+// condition without calls, subqueries, collations, field selection or
+// operators named with a schema. Such a condition cannot read a CTE, and the
+// DELETE does not see rows its CTEs write. Rows a statement in another
+// pending file writes or reads cannot decide it (see jointFindings).
+export function plainDelete(body) {
+  if ((body.usingClause ?? []).length > 0) return false;
+  let plain = true;
+  JSON.stringify(body.whereClause, (key, value) => {
+    if (/^[A-Z]/u.test(key) && !PLAIN_NODES.has(key)) plain = false;
+    if (key === 'A_Expr' && (value.name ?? []).length !== 1) plain = false;
+    if (key === 'SQLValueFunction' && !PLAIN_CLOCKS.has(value.op))
+      plain = false;
+    if (key === 'TypeCast') {
+      const [name, schema, ...rest] = exact(value.typeName?.names).reverse();
+      if (
+        !PLAIN_TYPES.has(name) ||
+        (schema !== undefined && schema !== 'pg_catalog') ||
+        rest.length > 0
+      )
+        plain = false;
+    }
+    return value;
+  });
+  return plain;
 }
 
 // True when ALTER TABLE commands `cmds` add a foreign key whose delete action
@@ -538,15 +532,22 @@ const CASCADING_DELETE =
   'delete-cascade (DELETE where a cascading foreign key is added to a table)';
 
 // Findings that the statements of several migration files make together,
-// as lists for each of `inspections` (see inspectMigrationSql). A foreign key
-// added in one file turns a DELETE in any of them into deletes of other
-// tables; a routine renamed to a table's name turns that name in its body
-// from the table into a qualifier of its parameters. A view or renamed
-// relation can turn a DELETE from it into one of every row of a table, and
-// a relation made by a pending migration holds rows the guard cannot see,
-// such as none, which a DELETE condition can test. A DELETE in one file that
-// names a relation or calls a routine another file makes is refused
-// outright: how those rows decide which it deletes is not read.
+// as lists for each of `inspections` (see inspectMigrationSql), in the order
+// they apply. A foreign key added in one file turns a DELETE in any of them
+// into deletes of other tables; a routine renamed to a table's name turns
+// that name in its body from the table into a qualifier of its parameters.
+// A view or renamed relation can turn a DELETE from it into one of every row
+// of a table, and a relation made by a pending migration holds rows the
+// guard cannot see, such as none, which a DELETE condition can test.
+//
+// What another pending file does can decide a DELETE in ways no name in
+// the DELETE shows: rows, sequences, settings, comments, types, collations
+// and large objects it writes, and routines and inheritance it changes. A
+// DELETE that runs after another pending file, or in a routine body that
+// may run after any of them, must therefore be plain (see plainDelete),
+// from a table no other such file names, with no field it selects named
+// like a routine one changes, and after no file that changes how its
+// constants and operators read (see reshapes in the classifier).
 export function jointFindings(inspections) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
@@ -554,32 +555,12 @@ export function jointFindings(inspections) {
   const views = all('views');
   const created = all('relations');
   const routines = new Set([...renamed, ...all('routines')]);
-  // What the other files make or change, which a DELETE must not name at
-  // all; and when a file names any of it, what that file makes too, which
-  // can wrap or rename it.
-  const others = (fields, i) =>
-    new Set(
-      inspections.flatMap((item, j) =>
-        j === i ? [] : fields.flatMap((field) => item[field] ?? [])
-      )
-    );
-  return inspections.map(({ deletes, names = [] }, i) => {
+  const lower = (list) => list.map((name) => name?.toLowerCase());
+  return inspections.map(({ deletes }, i) => {
     const found = [];
     const add = (kind, line) => found.push({ kind, line });
-    const theirs = others(['relations', 'touched'], i);
-    const theirRoutines = others(['routines', 'renames'], i);
-    if (names.some((name) => theirs.has(name) || theirRoutines.has(name))) {
-      const mine = inspections[i];
-      for (const name of [...mine.relations, ...(mine.touched ?? [])])
-        theirs.add(name);
-      for (const name of [...mine.routines, ...mine.renames])
-        theirRoutines.add(name);
-    }
-    // PostgreSQL appends digits to a sequence name already taken.
-    const made = (name) =>
-      theirs.has(name) || theirs.has(name.replace(/(?<=seq)\d+$/u, ''));
-    for (const { line, table, relation, unseen, calls, ...rest } of deletes) {
-      const { named = [], called = [] } = rest;
+    for (const item of deletes) {
+      const { line, table, relation, unseen, calls, deferred } = item;
       if (cascades) add(CASCADING_DELETE, line);
       if (renamed.has(table))
         add('delete-all (routine renamed to the table)', line);
@@ -588,17 +569,40 @@ export function jointFindings(inspections) {
           'delete-all (DELETE through a view a pending migration makes)',
           line
         );
-      if (
-        calls.some((name) => routines.has(name)) ||
-        called.some((name) => theirRoutines.has(name))
-      )
+      if (calls.some((name) => routines.has(name)))
         add(
           'delete-all (DELETE filtered by a routine a pending migration makes)',
           line
         );
-      if (unseen.some((name) => created.has(name)) || named.some(made))
+      if (unseen.some((name) => created.has(name) || SEQUENCE_NAME.test(name)))
         add(
           'delete-all (DELETE filtered by a relation a pending migration makes)',
+          line
+        );
+      const others = inspections.filter((_, j) => j < i || (deferred && j > i));
+      if (others.length === 0) continue;
+      const theirs = (fields) =>
+        new Set(others.flatMap((other) => fields.flatMap((f) => other[f])));
+      const names = new Set(lower([...theirs(['names'])]));
+      const changed = theirs(['routines', 'renames']);
+      if (!item.plain)
+        add(
+          'delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
+          line
+        );
+      else if (names.has(relation?.toLowerCase()))
+        add(
+          'delete-all (DELETE from a relation another pending migration names)',
+          line
+        );
+      else if (item.attributes.some((name) => changed.has(name)))
+        add(
+          'delete-all (DELETE filtered by a routine a pending migration makes)',
+          line
+        );
+      else if (others.some((other) => other.reshapes.length > 0))
+        add(
+          'delete-all (DELETE after a pending migration changes how its constants and operators read)',
           line
         );
     }

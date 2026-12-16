@@ -363,9 +363,12 @@ Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
   pending migration adds a cascading foreign key or attaches a partition,
   `DELETE` from a table whose name a pending migration gives a routine,
   `DELETE` through a view a pending migration makes or renames, or decided by
-  a relation it makes, `DELETE` that names a relation or calls a routine
-  another pending migration file makes or changes (or that its own file
-  wraps or renames), column type changes, `CASCADE` drops of any kind,
+  a relation it makes, `DELETE` that runs after another pending migration
+  file (or sits in a routine beside one) unless its condition compares only
+  its own columns with constants, parameters or variables, its table is not
+  named in that file and that file sets no `search_path`, time zone or
+  date, interval or locale style, column type changes, `CASCADE` drops of
+  any kind,
   changes to `cron` job tables, extensions outside its allowlist, calls of
   functions that run SQL text or delete large objects, roles named like a
   schema of SQL runners, renames or moves of SQL-running functions and
