@@ -138,6 +138,8 @@ test('per-file mode uploads 170 requested hashes and refuses others and a 12th a
   const calls = await run({
     manifest: manifestFor([...list, hashOf(999)]),
     session: { jwt: perFileJwt, buckets: [list] },
+    // A fixed clock: every asset POST reuses the session's fence.
+    now: () => 1_000_000,
     steps: async ({ send }) => {
       for (const hash of list)
         statuses.push(await send(`${uploads}/${hash}`, { jwt: perFileJwt }));
@@ -164,8 +166,8 @@ test('per-file mode uploads 170 requested hashes and refuses others and a 12th a
     ...Array(10).fill(200),
     409,
   ]);
-  // Fences: the session fully, then asset POSTs reuse a fresh fence.
-  assert.ok(calls.fences.filter((f) => f === 'reserve:assets').length <= 3);
+  // Fences: the session fully, then asset POSTs reuse its fence.
+  assert.deepEqual(calls.fences, ['reserve:assets', 'verify', 'revalidate']);
 });
 
 test('asset POSTs need the session JWT, a session first, and no version yet', async () => {
@@ -226,6 +228,56 @@ test('a second session is refused, so the budget cannot double', async () => {
     },
   });
   assert.equal(second, 409);
+});
+
+test('a concurrent session is refused while one is in flight; a failed one may retry', async () => {
+  const list = hashes(1);
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  let sessions = 0;
+  const statuses = [];
+  await gatedSatelliteUpload({
+    account,
+    worker,
+    token: 'synthetic-write-token',
+    reserve: async () => {},
+    verifyDeployment: async () => {},
+    revalidate: async () => {},
+    cloudflare: async () => {
+      sessions += 1;
+      if (sessions > 1)
+        return Response.json({
+          success: true,
+          result: { jwt: bulkJwt, buckets: [list] },
+        });
+      await held;
+      return Response.json({ success: false }, { status: 500 });
+    },
+    execute: async (base, proxyToken) => {
+      const session = async () =>
+        (
+          await fetch(`${base}${script}/assets-upload-session`, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${proxyToken}`,
+              'user-agent': cfUserAgent,
+            },
+            body: manifestFor(list),
+          })
+        ).status;
+      const first = session();
+      while (sessions === 0) await new Promise((r) => setImmediate(r));
+      statuses.push(await session());
+      release();
+      statuses.push(await first);
+      statuses.push(await session());
+      statuses.push(await session());
+    },
+  });
+  // Refused while in flight, the failure passes through, the retry is
+  // forwarded, and a session after a plan is refused.
+  assert.deepEqual(statuses, [409, 500, 200, 409]);
+  assert.equal(sessions, 2);
 });
 
 for (const [name, session] of [

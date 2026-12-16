@@ -233,6 +233,7 @@ export async function gatedSatelliteUpload({
   const assetsPath = `/client/v4/accounts/${account}/workers/assets/upload`;
   let totalUploadBytes = 0;
   let versionAttempted = false;
+  let sessionInFlight = false;
   const server = createServer(async (request, response) => {
     const refuse = () => {
       // Method and path only: no query values, headers or bodies.
@@ -299,8 +300,11 @@ export async function gatedSatelliteUpload({
           versionAttempted = true;
           await reserve('upload');
         } else if (assetSession) {
-          // One session per run: a second plan could double the budget.
-          if (assetPlan) return refuse();
+          // One session per run, counting one still in flight: a second
+          // plan could double the budget. A failed session may retry; one
+          // that throws keeps the gate closed.
+          if (assetPlan || sessionInFlight) return refuse();
+          sessionInFlight = true;
           await reserve('assets');
         } else {
           if (++assetPosts > assetPlan.budget) return refuse();
@@ -334,6 +338,7 @@ export async function gatedSatelliteUpload({
         signal: AbortSignal.timeout(90_000),
       });
       const payload = Buffer.from(await result.arrayBuffer());
+      if (assetSession) sessionInFlight = false;
       if (assetSession && result.ok) {
         try {
           assetPlan = assetUploadPlan(body, payload);
