@@ -78,6 +78,8 @@ describe('[wsId] structure compile graph', () => {
       staticImportPattern('@tuturuuu/satellite')
     );
     expect(structureImplSource).toContain('AppsLauncherDialog');
+    expect(structureImplSource).toContain('SidebarAppsDiscoverability');
+    expect(structureImplSource).toContain('!isGuestWorkspace && (');
     expect(structureImplSource).toContain('FixedAppBrand');
     expect(structureImplSource).toContain('appId="platform"');
     expect(structureImplSource).toContain(

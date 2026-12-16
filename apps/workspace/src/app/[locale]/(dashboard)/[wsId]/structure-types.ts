@@ -9,6 +9,7 @@ export interface StructureProps {
   children: ReactNode;
   defaultCollapsed: boolean;
   disableCreateNewWorkspace?: boolean;
+  isGuestWorkspace?: boolean;
   links: (DashboardNavigationLink | null)[];
   notificationPopover: ReactNode;
   user: WorkspaceUser | null;

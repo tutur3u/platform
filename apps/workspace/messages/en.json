@@ -4590,6 +4590,7 @@
   },
   "command_launcher": {
     "aliases_slot": "Also matches: {aliases}",
+    "all_apps": "All apps",
     "app_access_blocked": "Access restricted",
     "app_access_checking": "Checking access",
     "app_access_unavailable": "Access unavailable",
@@ -4738,6 +4739,8 @@
     "search_hint": "Type a workspace, app, page, acronym, or close spelling.",
     "select": "select",
     "show_workspace_selector": "Show workspace selector",
+    "sidebar_switcher_hint": "Switch apps from {app} ▾ above.",
+    "sidebar_switcher_hint_dismiss": "Dismiss hint",
     "title": "Command Launcher",
     "workspace_destination": "{workspace} workspace",
     "workspaces": "Workspaces"

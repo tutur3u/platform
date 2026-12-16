@@ -222,6 +222,7 @@ export function DashboardShellClient({
       user={user}
       workspace={workspace}
       defaultCollapsed={defaultCollapsed}
+      isGuestWorkspace={isGuestWorkspace}
       links={links}
       actions={actions}
       notificationPopover={notificationPopover}

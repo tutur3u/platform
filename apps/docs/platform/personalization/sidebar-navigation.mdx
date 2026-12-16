@@ -13,7 +13,7 @@ The picker uses the signed-in actor's effective workspace permissions, feature f
 
 ## Default layout
 
-The main platform dashboard sidebar stays minimal so the shell is not cluttered with redundant per-app lists (decided 2026-12-16). It shows the workspace switcher, **Dashboard** (and **Mira** on team workspaces, where Mira opens the personal workspace home `/personal`; on the personal workspace, Dashboard already opens `/personal`), plus **Settings** and the account popover (with notifications) in the footer. Inside any dedicated app (Tasks, Calendar, Finance, Mail, Chat, Meet, Docs, Slides, Sheets, Tuturuuu Wiki, and other satellites), the sidebar shows that app's own navigation.
+The main platform dashboard sidebar stays minimal so the shell is not cluttered with redundant per-app lists (decided 2026-12-16). It shows the workspace switcher, **Dashboard** (and **Mira** on team workspaces, where Mira opens the personal workspace home `/personal`; on the personal workspace, Dashboard already opens `/personal`), a compact **All apps** entry beneath them that opens the Platform app launcher, plus **Settings** and the account popover (with notifications) in the footer. A one-time dismissible hint (persisted in `localStorage` under `tuturuuu-apps-launcher-sidebar-hint-dismissed` and auto-dismissed once the launcher is opened) points returning members to the **Platform ▾** switcher next to the logo. Inside any dedicated app (Tasks, Calendar, Finance, Mail, Chat, Meet, Docs, Slides, Sheets, Tuturuuu Wiki, and other satellites), the sidebar shows that app's own navigation.
 
 App switching goes through the **Platform** app launcher (`Platform ▾`) next to the logo, which lists the full product catalog (`LAUNCHABLE_APPS`), supports instant search, pinned favorites, and recent apps, and resolves mount-aware destinations via `resolveLaunchableAppUrl`.
 
@@ -29,9 +29,9 @@ Where platform-hosted pages and apps are reached from:
 | Manage members, SSO, Domains | [Settings dialog](/platform/features/settings-dialog) in the sidebar footer and account menu |
 | Notifications | Account popover menu (with unread count badge on the avatar) |
 
-Task-board guest viewers who are not workspace members continue to see only the **Tasks** link in the sidebar and receive no workspace command-palette shortcuts.
+Task-board guest viewers who are not workspace members continue to see only the **Tasks** link in the sidebar and receive no **All apps** entry, switcher hint, or workspace command-palette shortcuts.
 
-Regression coverage: `apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/command-navigation.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/__tests__/recent-sidebar-items.utils.test.ts`, `apps/workspace/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `packages/satellite/src/components/apps-launcher-apex.test.tsx`, `packages/satellite/src/components/apps-launcher-icons.test.ts`, and `packages/ui/src/components/ui/custom/sidebar-categories.test.ts`.
+Regression coverage: `apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/command-navigation.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/structure-compile-graph.test.ts`, `apps/web/src/app/[locale]/(dashboard)/[wsId]/__tests__/recent-sidebar-items.utils.test.ts`, `apps/workspace/src/app/[locale]/(dashboard)/[wsId]/navigation-minimal-sidebar.test.ts`, `apps/workspace/src/app/[locale]/(dashboard)/[wsId]/structure-compile-graph.test.ts`, `packages/satellite/src/components/apps-launcher-sidebar-cue.test.tsx`, `packages/satellite/src/components/apps-launcher-apex.test.tsx`, `packages/satellite/src/components/apps-launcher-icons.test.ts`, and `packages/ui/src/components/ui/custom/sidebar-categories.test.ts`.
 
 ## Managing layout
 

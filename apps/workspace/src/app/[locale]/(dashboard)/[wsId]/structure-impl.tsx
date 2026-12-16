@@ -1,7 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppsLauncherDialog, SidebarSettingsButton } from '@tuturuuu/satellite';
+import {
+  AppsLauncherDialog,
+  SidebarAppsDiscoverability,
+  SidebarSettingsButton,
+} from '@tuturuuu/satellite';
 import { getAppLauncherIcon } from '@tuturuuu/satellite/apps-launcher-icons';
 import { FixedAppBrand } from '@tuturuuu/satellite/fixed-app-brand';
 import { SidebarOverlayLayout as BaseStructure } from '@tuturuuu/satellite/sidebar-structure';
@@ -52,7 +56,10 @@ import {
   SIDEBAR_RECENT_NAVIGATION_ENABLED_CONFIG_ID,
   serializeSidebarNavigationLayoutConfig,
 } from './sidebar-navigation-preferences';
-import { hasMultipleNavigationChildren } from './structure-navigation-utils';
+import {
+  getNavigationStateSignature,
+  hasMultipleNavigationChildren,
+} from './structure-navigation-utils';
 import type { NavigationState, StructureProps } from './structure-types';
 import { WorkspaceSelectorVisibilityProvider } from './workspace-selector-visibility-context';
 
@@ -65,38 +72,6 @@ const WorkspaceSelect = dynamic(
     ssr: false,
   }
 );
-
-function getNavigationLinksSignature(links: (NavLink | null)[]): string {
-  return links
-    .map((link) => {
-      if (!link) return 'separator';
-
-      return [
-        link.id ?? '',
-        link.href ?? '',
-        link.title,
-        link.children ? getNavigationLinksSignature(link.children) : '',
-        link.preferenceArchivedItems
-          ?.map((item) => item.id ?? item.title)
-          .join(',') ?? '',
-      ].join(':');
-    })
-    .join('|');
-}
-
-function getNavigationStateSignature(state: {
-  currentLinks: (NavLink | null)[];
-  history: (NavLink | null)[][];
-  titleHistory: string[];
-  direction: 'forward' | 'backward';
-}) {
-  return [
-    getNavigationLinksSignature(state.currentLinks),
-    state.history.map(getNavigationLinksSignature).join('>'),
-    state.titleHistory.join('>'),
-    state.direction,
-  ].join('::');
-}
 
 function hydrateDashboardNavigationLink(
   link: DashboardNavigationLink
@@ -215,6 +190,7 @@ export function StructureImpl({
   userPopover,
   children,
   disableCreateNewWorkspace = false,
+  isGuestWorkspace = false,
 }: StructureProps) {
   const t = useTranslations();
   const pathname = usePathname();
@@ -781,6 +757,20 @@ export function StructureImpl({
                 onSubMenuClick={handleNavChange}
                 onClick={handleSidebarNavigation}
               />
+              {!isGuestWorkspace && (
+                <SidebarAppsDiscoverability
+                  allAppsLabel={t('command_launcher.all_apps')}
+                  appsLauncherOpen={appsLauncherOpen}
+                  dismissHintLabel={t(
+                    'command_launcher.sidebar_switcher_hint_dismiss'
+                  )}
+                  hintText={t('command_launcher.sidebar_switcher_hint', {
+                    app: t('command_launcher.app_names.platform'),
+                  })}
+                  isCollapsed={isCollapsed}
+                  onOpenApps={() => setAppsLauncherOpen(true)}
+                />
+              )}
               {recentNavigationEnabled && RecentSidebarItems && (
                 <RecentSidebarItems
                   wsId={wsId}

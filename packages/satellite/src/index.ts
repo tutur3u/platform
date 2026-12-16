@@ -1,5 +1,10 @@
 export { SatelliteAccountSwitcherMenu } from './components/account-switcher-menu';
 export { AppsLauncherDialog } from './components/apps-launcher';
+export {
+  SIDEBAR_APPS_HINT_DISMISSED_KEY,
+  SidebarAppsDiscoverability,
+  type SidebarAppsDiscoverabilityProps,
+} from './components/apps-launcher-sidebar-cue';
 export { SidebarSettingsButton } from './components/sidebar-settings-button';
 export {
   SidebarStructure,
