@@ -25310,7 +25310,110 @@
     },
     "tabs": {
       "all": "Tất cả lượt triển khai",
-      "lanes": "Lane và phát hành"
+      "lanes": "Lane và phát hành",
+      "timeline": "Dòng thời gian"
+    },
+    "timeline": {
+      "states": {
+        "live": "Đang chạy",
+        "deployed": "Đã triển khai",
+        "promoting": "Đang chuyển lưu lượng",
+        "building": "Đang build",
+        "queued": "Đang chờ hàng đợi",
+        "waiting": "Đang chờ",
+        "failed": "Thất bại",
+        "skipped": "Bỏ qua"
+      },
+      "stages": {
+        "queued": "Hàng đợi",
+        "building": "Build",
+        "uploading": "Tải lên",
+        "promoting": "Chuyển lưu lượng",
+        "live": "Đang chạy"
+      },
+      "stepper": {
+        "unknown": "Chưa báo giai đoạn",
+        "failed_at": "Thất bại ở bước {step}/{total} · {stage}",
+        "step": "Bước {step}/{total} · {stage} · tiếp theo: {next}",
+        "done": "Đang chạy"
+      },
+      "no_message": "Không có thông điệp commit",
+      "logs": "Nhật ký",
+      "unknown": "Không rõ",
+      "no_data": "Chưa có dữ liệu",
+      "loading": "Đang tải dòng thời gian",
+      "load_error": "Không tải được dòng thời gian.",
+      "retry": "Thử lại",
+      "refresh": "Làm mới",
+      "lane": {
+        "live": "Đang chạy trên production",
+        "confirmed_at": "Đã xác nhận phục vụ 100% lúc {time}",
+        "unconfirmed": "Đã triển khai, chưa xác nhận đang chạy",
+        "nothing_live": "Chưa có bản đang chạy",
+        "in_flight": "Đang triển khai",
+        "triggered": "Kích hoạt lúc {time}",
+        "nothing_in_flight": "Không có bản đang triển khai",
+        "blocked": "Đang chờ hoặc thất bại",
+        "waits_on": "Đang chờ {apps}",
+        "no_reason": "Không ghi lý do",
+        "nothing_blocked": "Không có bản đang chờ hoặc thất bại",
+        "commit_to_live": "Từ kích hoạt đến chạy",
+        "medians": "Trung vị hôm nay {day} · 7 ngày {week}",
+        "families": "Worker",
+        "median_short": "Trung vị {value}",
+        "sheet_title": "Lane {app}"
+      },
+      "now": {
+        "title": "Hiện tại",
+        "hide_idle": "Ẩn lane rảnh",
+        "show_all": "Hiện mọi lane",
+        "no_lanes": "Chưa có lane production nào.",
+        "idle_label": "Lane rảnh"
+      },
+      "summary": {
+        "same_as_week": "Như 7 ngày qua",
+        "faster_than_week": "Nhanh hơn 7 ngày qua {value}",
+        "slower_than_week": "Chậm hơn 7 ngày qua {value}",
+        "deploys_day": "Lượt triển khai hôm nay",
+        "in_flight": "Đang triển khai",
+        "failures_day": "Thất bại · 24 giờ",
+        "failing_now": "Đang lỗi: {apps}",
+        "median_to_live": "Trung vị đến khi chạy",
+        "no_data": "Chưa có dữ liệu"
+      },
+      "history": {
+        "apps_label": "Trạng thái ứng dụng",
+        "pending": "Đang chờ",
+        "to_live": "{value} đến khi chạy",
+        "commits": "{count, plural, other {# commit}}",
+        "all_apps": "Mọi ứng dụng",
+        "title": "Lịch sử",
+        "empty": "Chưa ghi nhận lượt triển khai production nào",
+        "no_match": "Không có commit khớp bộ lọc",
+        "list_label": "Lịch sử commit theo giờ",
+        "loading_more": "Đang tải các giờ trước",
+        "load_more": "Tải các giờ trước",
+        "retained_start": "Đầu lịch sử được lưu",
+        "retained_from": "Đầu lịch sử được lưu · {time}"
+      },
+      "filters": {
+        "search_placeholder": "Thông điệp, SHA hoặc tác giả",
+        "search": "Tìm commit",
+        "app": "Ứng dụng",
+        "all_apps": "Mọi ứng dụng",
+        "author": "Tác giả",
+        "all_authors": "Mọi tác giả",
+        "status": "Trạng thái",
+        "status_count": "{count, plural, other {# trạng thái}}",
+        "statuses": {
+          "live": "Đang chạy",
+          "in_flight": "Đang triển khai",
+          "queued": "Hàng đợi",
+          "waiting": "Đang chờ",
+          "failed": "Thất bại"
+        },
+        "clear": "Xóa bộ lọc"
+      }
     }
   },
   "infrastructure-costs": {

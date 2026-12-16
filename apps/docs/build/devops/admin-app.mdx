@@ -193,6 +193,44 @@ with a 5-second deadline and a byte limit. A source that is missing, partly
 read or down is shown under the list as not configured, partial or
 unavailable; it never fails the page.
 
+### Timeline
+
+`?view=timeline` (the views are **All deployments**, **Lanes and releases**
+and **Timeline**, each bound to `?view=` so it can be linked) answers "what is
+live now, what is moving, and how did each commit reach production". Root
+viewers and `deployments` section grantees both see it, read-only. Grantees get
+the feed and the timeline, never the lanes view, even from a `?view=lanes` link.
+
+- **Summary.** Deploys today, lanes in flight, failed deploys in 24 hours (with
+  the apps failing now) and the median trigger-to-live time today against the
+  last 7 days; medians within 15 seconds read as unchanged.
+- **Now.** One row per production lane, failed first, then waiting, in flight
+  and idle. Web is one lane that rolls up its `web-<family>` Workers. A row
+  shows the serving commit and its age, an in-flight chip counting seconds since
+  the trigger, and the lane's median. Its detail always shows five facts, as words
+  when empty: live (with the 100% confirmation time), in flight (with a
+  five-step queued, building, uploading, promoting, live stepper), waiting or
+  failed (reason, blockers, logs) and trigger to live. Idle lanes fold into
+  chips that filter the history to that app; "Show all lanes" is kept per
+  viewer in local storage. On phones a lane opens in a bottom sheet.
+- **History.** Production commits grouped by hour, newest first, under day
+  headings. A collapsed hour names every app that is not live with its state
+  word; an expanded hour lists each commit with its per-app states and its
+  slowest trigger-to-live time. Search (message, SHA prefix, author), app,
+  author and status filters run on the server and live in the URL (`q`, `app`,
+  `author`, `status`). Older hours load as the list nears its end, and the
+  list ends at "Start of retained history" with the earliest record the feed
+  still holds.
+
+`GET /api/v1/infrastructure/deployment-timeline?cursor&limit&app&status&author&q`
+builds each page from the same per-viewer feed snapshot (no extra provider
+reads); the cursor is the last hour group's id, and the first page carries the
+summary and lanes. The page polls every 5 seconds while a lane is in flight or
+waiting, and every minute otherwise. A lane state is **live** only when its row
+is the lane's current deployment and a provider readback confirmed it at 100%.
+Regression coverage: `src/lib/deployments-feed/timeline.test.ts`, the route's
+`route.test.ts`, and `deployments/timeline/timeline-model.test.ts`.
+
 ## Staff roadmap
 
 `/admin/internal/roadmap` is the staff view of the curated roadmap. The public

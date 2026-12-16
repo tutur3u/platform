@@ -25310,7 +25310,110 @@
     },
     "tabs": {
       "all": "All deployments",
-      "lanes": "Lanes and releases"
+      "lanes": "Lanes and releases",
+      "timeline": "Timeline"
+    },
+    "timeline": {
+      "states": {
+        "live": "Live",
+        "deployed": "Deployed",
+        "promoting": "Promoting",
+        "building": "Building",
+        "queued": "Queued",
+        "waiting": "Waiting",
+        "failed": "Failed",
+        "skipped": "Skipped"
+      },
+      "stages": {
+        "queued": "Queued",
+        "building": "Building",
+        "uploading": "Uploading",
+        "promoting": "Promoting",
+        "live": "Live"
+      },
+      "stepper": {
+        "unknown": "Stage not reported",
+        "failed_at": "Failed at step {step} of {total} · {stage}",
+        "step": "Step {step} of {total} · {stage} · {next} next",
+        "done": "Live"
+      },
+      "no_message": "No commit message",
+      "logs": "Logs",
+      "unknown": "Unknown",
+      "no_data": "No data",
+      "loading": "Loading the timeline",
+      "load_error": "Could not load the timeline.",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "lane": {
+        "live": "Live in production",
+        "confirmed_at": "Confirmed serving 100% at {time}",
+        "unconfirmed": "Deployed, not yet confirmed live",
+        "nothing_live": "Nothing live",
+        "in_flight": "In flight",
+        "triggered": "Triggered {time}",
+        "nothing_in_flight": "Nothing in flight",
+        "blocked": "Waiting or failed",
+        "waits_on": "Waits on {apps}",
+        "no_reason": "No reason recorded",
+        "nothing_blocked": "Nothing waiting or failed",
+        "commit_to_live": "Trigger to live",
+        "medians": "{day} median today · {week} over 7 days",
+        "families": "Workers",
+        "median_short": "{value} median",
+        "sheet_title": "{app} lane"
+      },
+      "now": {
+        "title": "Now",
+        "hide_idle": "Hide idle lanes",
+        "show_all": "Show all lanes",
+        "no_lanes": "No production lanes reported.",
+        "idle_label": "Idle lanes"
+      },
+      "summary": {
+        "same_as_week": "Same as 7 days",
+        "faster_than_week": "{value} faster than 7 days",
+        "slower_than_week": "{value} slower than 7 days",
+        "deploys_day": "Deploys today",
+        "in_flight": "In flight",
+        "failures_day": "Failures · 24 h",
+        "failing_now": "Failing now: {apps}",
+        "median_to_live": "Median trigger to live",
+        "no_data": "No data"
+      },
+      "history": {
+        "apps_label": "App states",
+        "pending": "Pending",
+        "to_live": "{value} to live",
+        "commits": "{count, plural, one {# commit} other {# commits}}",
+        "all_apps": "All apps",
+        "title": "History",
+        "empty": "No production deployments recorded yet",
+        "no_match": "No commits match these filters",
+        "list_label": "Commit history by hour",
+        "loading_more": "Loading older hours",
+        "load_more": "Load older hours",
+        "retained_start": "Start of retained history",
+        "retained_from": "Start of retained history · {time}"
+      },
+      "filters": {
+        "search_placeholder": "Message, SHA or author",
+        "search": "Search commits",
+        "app": "App",
+        "all_apps": "All apps",
+        "author": "Author",
+        "all_authors": "All authors",
+        "status": "Status",
+        "status_count": "{count, plural, one {# status} other {# statuses}}",
+        "statuses": {
+          "live": "Live",
+          "in_flight": "In flight",
+          "queued": "Queued",
+          "waiting": "Waiting",
+          "failed": "Failed"
+        },
+        "clear": "Clear filters"
+      }
     }
   },
   "infrastructure-costs": {

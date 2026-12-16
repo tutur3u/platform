@@ -53,13 +53,17 @@ const startedAt = (row: DeploymentRow) => row.triggeredAt ?? row.createdAt;
 
 /** Every production commit in the feed, newest first. */
 export function timelineCommits(feed: DeploymentFeed): TimelineCommit[] {
-  const bySha = new Map<
-    string,
-    { rows: DeploymentRow[]; apps: Map<string, TimelineAppStatus> }
-  >();
+  type CommitRows = {
+    rows: DeploymentRow[];
+    apps: Map<string, TimelineAppStatus>;
+  };
+  const bySha = new Map<string, CommitRows>();
   for (const row of timelineRows(feed)) {
     if (!row.sha) continue;
-    const entry = bySha.get(row.sha) ?? { rows: [], apps: new Map() };
+    const entry: CommitRows = bySha.get(row.sha) ?? {
+      rows: [],
+      apps: new Map(),
+    };
     entry.rows.push(row);
     // Retries of a commit on one Worker keep the furthest attempt.
     const status = appStatus(row);

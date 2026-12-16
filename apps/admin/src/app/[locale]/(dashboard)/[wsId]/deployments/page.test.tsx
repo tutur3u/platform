@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -25,6 +26,10 @@ vi.mock('@/lib/admin-access/store', () => ({
   recordAdminAccessEvent: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
+vi.mock('next-intl', () => ({
+  useTranslations: (namespace: string) => (key: string) =>
+    `${namespace.split('.').slice(1).join('.')}.${key}`,
+}));
 vi.mock('next-intl/server', () => ({
   getTranslations: async () => (key: string) => key,
 }));
@@ -43,6 +48,9 @@ vi.mock('@/lib/infrastructure/release-pin-bundle.server', () => ({
 vi.mock('./deployment-feed', () => ({
   DeploymentFeed: () => <div data-testid="feed" />,
 }));
+vi.mock('./timeline/deployment-timeline', () => ({
+  DeploymentTimeline: () => <div data-testid="timeline" />,
+}));
 vi.mock('./deployments-client', () => ({
   DeploymentsClient: ({ canOperate }: { canOperate: boolean }) => (
     <div data-testid="lanes" data-can-operate={String(canOperate)} />
@@ -54,6 +62,13 @@ vi.mock('./release-candidates-panel', () => ({
 
 import Page from './page';
 
+const renderPage = async (searchParams = '') =>
+  render(
+    <NuqsTestingAdapter searchParams={searchParams}>
+      {await Page()}
+    </NuqsTestingAdapter>
+  );
+
 describe('deployments page access', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -63,7 +78,7 @@ describe('deployments page access', () => {
     mocks.grants.mockResolvedValue([]);
   });
 
-  it('shows a deployments grantee the feed alone, without release data', async () => {
+  it('shows a deployments grantee the feed and timeline, without release data', async () => {
     mocks.grants.mockResolvedValue([
       {
         canWrite: false,
@@ -75,9 +90,10 @@ describe('deployments page access', () => {
         sections: ['deployments'],
       },
     ]);
-    render(await Page());
+    await renderPage();
     expect(screen.getByTestId('feed')).toBeInTheDocument();
-    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'tabs.timeline' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'tabs.lanes' })).toBeNull();
     expect(screen.queryByTestId('lanes')).toBeNull();
     expect(mocks.candidates).not.toHaveBeenCalled();
     expect(mocks.pins).not.toHaveBeenCalled();
@@ -92,7 +108,7 @@ describe('deployments page access', () => {
 
   it('shows the read-only feed first to an infrastructure viewer', async () => {
     mocks.permissions = new Set(['view_infrastructure']);
-    render(await Page());
+    await renderPage();
     expect(
       screen.getByRole('heading', { level: 1, name: 'title' })
     ).toBeVisible();
@@ -104,12 +120,40 @@ describe('deployments page access', () => {
     expect(mocks.notFound).not.toHaveBeenCalled();
   });
 
+  it('opens the timeline from its link for grantees and viewers', async () => {
+    mocks.permissions = new Set(['view_infrastructure']);
+    await renderPage('?view=timeline');
+    expect(screen.getByRole('tab', { name: 'tabs.timeline' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByTestId('timeline')).toBeInTheDocument();
+    expect(screen.queryByTestId('feed')).toBeNull();
+  });
+
+  it('keeps a grantee off the lanes view even from its link', async () => {
+    mocks.grants.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['deployments'],
+      },
+    ]);
+    await renderPage('?view=lanes');
+    expect(screen.queryByTestId('lanes')).toBeNull();
+    expect(screen.getByTestId('feed')).toBeInTheDocument();
+  });
+
   it('passes operator rights only to the lanes tab', async () => {
     mocks.permissions = new Set([
       'view_infrastructure',
       'manage_workspace_roles',
     ]);
-    render(await Page());
+    await renderPage();
     expect(screen.getByRole('tab', { name: 'tabs.lanes' })).toBeVisible();
     expect(mocks.pins).toHaveBeenCalledWith(
       expect.objectContaining({ actor: 'staff', operator: true })
