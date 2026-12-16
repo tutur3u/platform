@@ -246,8 +246,8 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('teach', SERVING_PRODUCTION),
   cutover('tools', SERVING_PRODUCTION),
   cutover('track'),
-  worker('roadmap', SERVING_RULE),
-  worker('lms', SERVING_RULE),
+  cutover('roadmap', SERVING_PRODUCTION),
+  cutover('lms', SERVING_PRODUCTION),
   mainDispatchWorker(
     'mastermind',
     'mastermind-cloudflare.yaml',

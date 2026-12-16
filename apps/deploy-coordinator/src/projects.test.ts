@@ -172,6 +172,31 @@ describe('project catalog', () => {
       );
   });
 
+  it('admits a main release for every app the serving publisher offers', () => {
+    // Without the main-dispatch rule, a release=true dispatch on main fails
+    // coordinator registration with BAD_REF before any provider write.
+    const options = /app:\n(?: {8}[^\n]*\n)*? {8}options: \[([^\]]*)\]/.exec(
+      read('serving-workers-production.yaml')
+    )?.[1];
+    const apps = (options ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter((value) => value && value !== 'all');
+    expect(apps.length).toBeGreaterThan(0);
+    for (const app of apps)
+      expect(
+        findProject(app)?.workflows.production.some(
+          (rule) =>
+            typeof rule === 'object' &&
+            rule.caller === 'serving-workers-production.yaml' &&
+            rule.reusable === 'serving-worker-publish.yaml' &&
+            rule.deploymentEnvironment === 'cloudflare-release-production' &&
+            rule.allowMainDispatch === true
+        ),
+        app
+      ).toBe(true);
+  });
+
   it('gives every Web OpenNext family its own production project', () => {
     const families = JSON.parse(
       readFileSync(
