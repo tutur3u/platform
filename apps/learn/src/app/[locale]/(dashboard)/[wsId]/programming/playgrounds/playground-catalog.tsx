@@ -20,7 +20,8 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { Link, useRouter } from '@/i18n/navigation';
+import { useRouter } from '@/i18n/navigation';
+import { PlaygroundList } from './playground-list';
 export function PlaygroundCatalog({
   wsId,
   initial,
@@ -32,6 +33,7 @@ export function PlaygroundCatalog({
   const router = useRouter();
   const [name, setName] = useState('');
   const [language, setLanguage] = useState<PlaygroundLanguage>('python');
+  const [search, setSearch] = useState('');
   const query = useQuery({
     queryKey: ['hosted-playgrounds', initial.actorId],
     queryFn: () => listHostedPlaygrounds(),
@@ -44,6 +46,13 @@ export function PlaygroundCatalog({
       router.push(`/${wsId}/programming/playgrounds/${result.id}`),
   });
   const data = query.data;
+  const term = search.trim().toLowerCase();
+  const matches = data.projects.filter(
+    (project) =>
+      !term ||
+      project.name.toLowerCase().includes(term) ||
+      project.language.includes(term)
+  );
   return (
     <section className="space-y-6">
       <header className="space-y-2">
@@ -70,6 +79,7 @@ export function PlaygroundCatalog({
             <Input
               required
               maxLength={80}
+              placeholder={t('namePlaceholder')}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
@@ -113,22 +123,35 @@ export function PlaygroundCatalog({
           {create.isError && <p role="alert">{t('failed')}</p>}
         </form>
       )}
-      <div className="grid gap-3 md:grid-cols-2">
-        {data.projects.map((project) => (
-          <Link
-            key={project.id}
-            href={`/${wsId}/programming/playgrounds/${project.id}`}
-            className="rounded-xl border p-5 transition-colors hover:bg-muted/40"
-          >
-            <h2 className="font-semibold">{project.name}</h2>
-            <p className="mt-1 text-muted-foreground text-sm">
-              {project.language} · {t('driveHint')}
-            </p>
-          </Link>
-        ))}
-      </div>
-      {!data.projects.length && (
+      {data.projects.length > 0 && (
+        <Input
+          type="search"
+          aria-label={t('searchPlaygrounds')}
+          placeholder={t('searchPlaygrounds')}
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      )}
+      <PlaygroundList
+        wsId={wsId}
+        title={t('recentPlaygrounds')}
+        hint={t('driveHint')}
+        projects={matches.filter((project) => !project.archivedAt)}
+      />
+      <PlaygroundList
+        wsId={wsId}
+        title={t('archivedPlaygrounds')}
+        hint={t('driveHint')}
+        projects={matches.filter((project) => project.archivedAt)}
+      />
+      {!data.projects.length ? (
         <p className="text-muted-foreground">{t('empty')}</p>
+      ) : (
+        !matches.length && (
+          <p role="status" className="text-muted-foreground">
+            {t('noMatchingPlaygrounds')}
+          </p>
+        )
       )}
     </section>
   );

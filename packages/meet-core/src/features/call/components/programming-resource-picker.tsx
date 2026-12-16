@@ -6,7 +6,9 @@ import type { PlaygroundLanguage } from '@tuturuuu/types/primitives/playgrounds'
 import { Button } from '@tuturuuu/ui/button';
 import {
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectSeparator,
   SelectTrigger,
   SelectValue,
@@ -18,10 +20,26 @@ import { ActivitySelect } from '../stage-layout/activity-select';
 /** Select value for "start a new playground"; the panel keeps an empty id for it. */
 const NEW_PLAYGROUND = '__new__';
 
+type Option = {
+  id: string;
+  label: string;
+  language?: PlaygroundLanguage;
+  archived?: boolean;
+};
+
+function OptionItem({ option }: { option: Option }) {
+  return (
+    <SelectItem value={option.id}>
+      <span className="min-w-0 wrap-anywhere">{option.label}</span>
+    </SelectItem>
+  );
+}
+
 /**
  * The project or problem select of the open dialog. Playgrounds list "New
- * playground" first; long names truncate inside the trigger and wrap only in
- * the open list.
+ * playground" first, then recent and archived ones; choosing an archived
+ * playground restores it. Long names truncate inside the trigger and wrap only
+ * in the open list.
  */
 export function ProgrammingResourcePicker({
   wsId,
@@ -55,7 +73,7 @@ export function ProgrammingResourcePicker({
     enabled: kind === 'playground',
     retry: false,
   });
-  const options =
+  const options: Option[] =
     kind === 'problem'
       ? (problems.data?.pages
           .flatMap((p) => p.problems)
@@ -68,7 +86,10 @@ export function ProgrammingResourcePicker({
           id: p.id,
           label: p.name,
           language: p.language,
+          archived: !!p.archivedAt,
         })) ?? []);
+  const recent = options.filter((option) => !option.archived);
+  const archived = options.filter((option) => option.archived);
   const loading = kind === 'problem' ? problems.isPending : projects.isPending;
   const error = kind === 'problem' ? problems.isError : projects.isError;
   const selected = options.find((option) => option.id === id);
@@ -101,20 +122,33 @@ export function ProgrammingResourcePicker({
           </SelectValue>
         </SelectTrigger>
         <SelectContent className="max-h-72 max-w-(--radix-select-content-available-width)">
-          {kind === 'playground' && (
+          {kind === 'playground' ? (
             <>
               <SelectItem value={NEW_PLAYGROUND}>
                 <Plus aria-hidden="true" className="size-4" />
                 {t('newPlayground')}
               </SelectItem>
-              {options.length > 0 && <SelectSeparator />}
+              {[
+                ['recentPlaygrounds', recent] as const,
+                ['archivedPlaygrounds', archived] as const,
+              ].map(
+                ([label, group]) =>
+                  group.length > 0 && (
+                    <SelectGroup key={label}>
+                      <SelectSeparator />
+                      <SelectLabel>{t(label)}</SelectLabel>
+                      {group.map((option) => (
+                        <OptionItem key={option.id} option={option} />
+                      ))}
+                    </SelectGroup>
+                  )
+              )}
             </>
+          ) : (
+            options.map((option) => (
+              <OptionItem key={option.id} option={option} />
+            ))
           )}
-          {options.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              <span className="min-w-0 wrap-anywhere">{p.label}</span>
-            </SelectItem>
-          ))}
         </SelectContent>
       </ActivitySelect>
       {kind === 'problem' && problems.hasNextPage && (
