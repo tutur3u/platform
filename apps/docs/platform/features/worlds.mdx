@@ -12,6 +12,7 @@ Tuturuuu Worlds unifies world exploration, spatial Mind boards, voxel and simula
 | Surface | Canonical path on `tuturuuu.com` | Scope and behavior |
 | --- | --- | --- |
 | Worlds hub | `/worlds` | Entry point for consolidated Worlds navigation and active sessions |
+| Dashboard | `/worlds/{wsId}` | Verified Tuturuuu staff with workspace settings permission only |
 | Explore | `/worlds/explore` | Catalog of published worlds and featured experiences |
 | Mind | `/worlds/mind/{wsId}` and `/worlds/mind/{wsId}/boards/{boardId}` | Workspace-scoped spatial boards and node graphs |
 | Labs | `/worlds/labs` | Canonical simulation and experimentation surface; `/worlds/hive` redirects to `/worlds/labs` |
@@ -168,3 +169,7 @@ The EduFest deployment remains separately owned through the 5 December workshop.
 - On the exact candidate, run the full root script suite, the full Web unit
   suite, and `bun check:changed` before requesting landing approval.
   [Repository validation procedure](https://github.com/tutur3u/platform/blob/main/plugins/tuturuuu/skills/tuturuuu-development-tooling/references/ci-tooling-patterns.md)
+
+## Dashboard access
+
+The dashboard shortcut resolves the signed-in session before checking workspace access. It redirects authorized staff to the canonical workspace editor. Missing sessions, unconfirmed email, domains other than exactly `@tuturuuu.com`, missing permissions and unavailable authorization all produce the same empty, uncached 403 response. The editor and draft actions use the same staff check. Public exploration remains open. The dashboard route and Worlds adapter tests cover the authorization boundary and reserved paths.

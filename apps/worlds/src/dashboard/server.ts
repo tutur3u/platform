@@ -3,6 +3,7 @@ import { WORLDS_APEX_ORIGIN } from '../mount.ts';
 
 const reserved = new Set([
   'api',
+  'edufest',
   'explore',
   'hive',
   'labs',

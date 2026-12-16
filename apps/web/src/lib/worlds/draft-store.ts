@@ -3,7 +3,7 @@ import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database, Json } from '@tuturuuu/types';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { worldsStaffAccess } from './staff-access';
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import {
   parseDraftGeometry,
@@ -36,13 +36,7 @@ export type DraftResult =
   | { status: 'forbidden' | 'invalid' | 'unavailable' };
 
 export async function authorizeDraft(wsId: string, request?: Request) {
-  const permissions = await getPermissions({
-    wsId,
-    ...(request && { request }),
-  });
-  return permissions?.containsPermission('manage_workspace_settings')
-    ? permissions.wsId
-    : null;
+  return (await worldsStaffAccess(wsId, request))?.wsId ?? null;
 }
 
 async function draftTable() {

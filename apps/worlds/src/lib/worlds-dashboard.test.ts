@@ -22,6 +22,7 @@ it('preserves public, section, session, API and unrelated routes', () => {
   for (const path of [
     '',
     '/',
+    '/edufest',
     '/explore',
     '/studio/',
     '/mind',
