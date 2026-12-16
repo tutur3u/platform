@@ -64,18 +64,30 @@ do) is held on any other ref.
 
 ## Release from main
 
-The release path is an exact main SHA. Dispatch the workflow on `main` with
-`release=true`, `source_sha` set to the main tip and one `app`:
+The release path is an exact main SHA. Admission requires the app's release CI
+(Test, Type Check, Oxc Check and Security Checks) to be green at that SHA and
+the coordinator in `enforce` mode.
+
+A dispatch on `main` binds its source to the main tip at dispatch time, and
+main CI coalesces pushes, so the tip rarely has a Test verdict yet and
+admission refuses it. Pick the SHA and start the release with the release-tip
+tools instead; both only read GitHub until `--execute`:
 
 ```bash
-gh workflow run serving-workers-production.yaml --ref main \
-  -f release=true -f source_sha=<main tip> -f app=<app>
+# Newest main SHA per app whose four gates are green at that exact SHA and
+# which publisher admission accepts.
+node scripts/ci/release-tip.mjs --app <app>[,<app>...]
+
+# Dispatch on release/<app>/<sha12> when that tag exists at the SHA, or rerun
+# an earlier main dispatch whose source is the SHA (--rerun <run id>).
+node scripts/ci/release-dispatch.mjs --app <app> --sha <sha> [--rerun <run id>] [--execute]
 ```
 
-Admission requires the app's release CI (Test, Type Check and Security Checks)
-to be green at that SHA and the coordinator in `enforce` mode. When admission
-refuses because CI has not finished, rerun the whole run once it is green so
-`GITHUB_SHA` stays the same; never rerun to a SHA older than the live build.
+`release-dispatch.mjs` refuses a SHA with a red gate or one admission rejects,
+and never dispatches on `main`. A rerun keeps the original `GITHUB_SHA`;
+never rerun to a SHA older than the live build. The same tools serve every app
+in the main-follow catalog (`scripts/ci/main-follow-catalog.mjs`), including
+the satellite and wave-1 publishers.
 
 A dispatch on `main` always builds the main tip. The main-follow driver
 publishes an older green main SHA by dispatching on its release tag,
