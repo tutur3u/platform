@@ -66,10 +66,23 @@ function fixture() {
       run_attempt: 1,
     }));
   }
+  let compareResponse = null;
   const gh = ([method, path]) => {
     assert.equal(method, 'api');
     const base = 'repos/' + REPOSITORY;
     if (path === base + '/git/ref/heads/main') return target;
+    if (path.startsWith(base + '/compare/')) {
+      if (compareResponse) return compareResponse(path);
+      return {
+        status: 'diverged',
+        ahead_by: 1,
+        behind_by: 1,
+        total_commits: 1,
+        base_commit: { sha: source },
+        merge_base_commit: { sha: '0'.repeat(40) },
+        commits: [],
+      };
+    }
     if (
       path ===
       base + `/actions/runs?branch=main&head_sha=${source}&per_page=100&page=1`
@@ -82,7 +95,17 @@ function fixture() {
     const list = jobs[REQUIRED_WORKFLOWS[Number(id) - 1]];
     return { total_count: list.length, jobs: list };
   };
-  return { env, head: source, gh, runs, target, jobs };
+  return {
+    env,
+    head: source,
+    gh,
+    runs,
+    target,
+    jobs,
+    setCompare(fn) {
+      compareResponse = fn;
+    },
+  };
 }
 
 test('the same exact main and passing attempts survive an approval delay', () => {
@@ -95,8 +118,22 @@ test('the same exact main and passing attempts survive an approval delay', () =>
   assert.equal(qualifyBeta(data).digest, digest);
   data.runs[0].run_attempt++;
   assert.throws(() => qualifyBeta(data), /attempts changed/);
+  data.runs[0].run_attempt--;
   data.target.object.sha = other;
-  assert.throws(() => qualifyBeta(data), /Main advanced/);
+  assert.throws(
+    () => qualifyBeta(data),
+    /not reachable from refs\/heads\/main/
+  );
+  data.setCompare(() => ({
+    status: 'ahead',
+    ahead_by: 1,
+    behind_by: 0,
+    total_commits: 1,
+    base_commit: { sha: source },
+    merge_base_commit: { sha: source },
+    commits: [],
+  }));
+  assert.equal(qualifyBeta(data).digest, digest);
 });
 
 test('only an explicit dispatch pinned to current main can qualify', () => {
@@ -130,7 +167,10 @@ test('only an explicit dispatch pinned to current main can qualify', () => {
   const data = fixture();
   assert.throws(() => qualifyBeta({ ...data, head: other }), /Checkout/);
   data.target.object.sha = other;
-  assert.throws(() => qualifyBeta(data), /Main advanced/);
+  assert.throws(
+    () => qualifyBeta(data),
+    /not reachable from refs\/heads\/main/
+  );
 });
 
 test('missing, untrusted, skipped and superseded validation is never green', () => {

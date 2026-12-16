@@ -8,7 +8,12 @@ import {
   committedMountBases,
   readCommittedConfig,
 } from '../active-app-mounts.mjs';
-import { requireAppReleaseCi } from './independent-release-ci.mjs';
+import {
+  assertGitHubCompareAncestor,
+  readObservedMainHead,
+  requireAppReleaseCi,
+  writeObservedMainHead,
+} from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
@@ -151,30 +156,69 @@ export function admittedSource(env) {
   return sha;
 }
 
-export async function checkCurrentProduction(env, fetcher = fetch) {
+export async function checkCurrentProduction(
+  env,
+  fetcher = fetch,
+  { head, git, previousMainHead } = {}
+) {
   const sha = admittedSource(env);
+  if (head !== undefined) {
+    assert.equal(head, sha, 'Checkout differs from the release dispatch');
+  } else if (git !== undefined || env.GITHUB_ACTIONS === 'true') {
+    const actualHead = (
+      git ?? ((args) => execFileSync('git', args, { encoding: 'utf8' }))
+    )(['rev-parse', 'HEAD']).trim();
+    assert.equal(actualHead, sha, 'Checkout differs from the release dispatch');
+  }
   assert.ok(env.GITHUB_TOKEN, 'GitHub read token is required');
   const branch = env.INDEPENDENT_RELEASE === 'true' ? 'main' : 'production';
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
-  const response = await fetcher(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/git/ref/heads/${branch}`,
-    {
-      headers: { authorization: `Bearer ${env.GITHUB_TOKEN}` },
-      redirect: 'error',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
-    }
+  const githubGet = async (path, label) => {
+    const response = await fetcher(
+      `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/${path}`,
+      {
+        headers: {
+          authorization: `Bearer ${env.GITHUB_TOKEN}`,
+          accept: 'application/vnd.github+json',
+        },
+        redirect: 'error',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
+    assert.ok(response.ok, label);
+    return response.json();
+  };
+  const { ref, object } = await githubGet(
+    `git/ref/heads/${branch}`,
+    'Cannot read the current production ref'
   );
-  assert.ok(response.ok, 'Cannot read the current production ref');
-  const { ref, object } = await response.json();
   assert.equal(ref, `refs/heads/${branch}`);
-  assert.equal(
-    object?.sha,
+  assert.match(object?.sha ?? '', SHA, 'Invalid branch head SHA');
+  if (branch === 'production') {
+    assert.equal(object.sha, sha, 'Production advanced after dispatch');
+    return { sha, mainHead: object.sha };
+  }
+  const mainHead = object.sha;
+  const assertAncestor = async (base, target, message) => {
+    if (base === target) return;
+    const data = await githubGet(
+      `compare/${base}...${target}?per_page=1&page=2`,
+      'Cannot compare against refs/heads/main'
+    );
+    assertGitHubCompareAncestor(data, base, target, message);
+  };
+  await assertAncestor(
     sha,
-    branch === 'main'
-      ? 'Main advanced after dispatch'
-      : 'Production advanced after dispatch'
+    mainHead,
+    'Source is not reachable from refs/heads/main'
   );
+  const prior = previousMainHead ?? readObservedMainHead(env);
+  if (prior) {
+    await assertAncestor(prior, mainHead, 'Main was rewritten after dispatch');
+  }
+  writeObservedMainHead(env, mainHead);
+  return { sha, mainHead };
 }
 
 export function assertOutputIdentity(output, config, sha) {
@@ -237,6 +281,7 @@ async function fence(
     {
       env: {
         ...coordinatorEnv,
+        ...(recovery && { DC_RECOVERY: 'true' }),
         DC_SATELLITE_WRITE: intent ? JSON.stringify(intent) : '',
       },
       stdio: 'inherit',

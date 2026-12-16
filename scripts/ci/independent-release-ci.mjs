@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   EQUIVALENT_WORKFLOWS,
   equivalentAncestors,
@@ -81,17 +83,187 @@ function succeeded(run) {
   );
 }
 
-export function requireMainDispatchPin(env, source, gh = githubApi) {
+function childOfHead(commit, head) {
+  const parents = commit?.parents;
+  if (parents === undefined) return false;
+  return !Array.isArray(parents) || parents.some((p) => p?.sha === head);
+}
+
+/**
+ * Validates a GitHub compare summary (`?per_page=1&page=2`) proving `base`
+ * equals or is an ancestor of `head`. Fails closed on diverged, behind,
+ * malformed, or error payloads.
+ */
+export function assertGitHubCompareAncestor(
+  data,
+  base,
+  head,
+  message = 'Commit is not reachable from refs/heads/main'
+) {
+  assert.match(base ?? '', SHA, 'Invalid base SHA');
+  assert.match(head ?? '', SHA, 'Invalid head SHA');
+  assert.ok(
+    data && typeof data === 'object' && !Array.isArray(data),
+    `${message}: invalid compare response`
+  );
+  assert.ok(
+    !('message' in data) && !('errors' in data) && !('error' in data),
+    `${message}: compare API error`
+  );
+  const {
+    status,
+    ahead_by: ahead,
+    behind_by: behind,
+    total_commits: total,
+    files,
+    commits,
+  } = data;
+  assert.ok(
+    Number.isSafeInteger(ahead) &&
+      ahead >= 0 &&
+      Number.isSafeInteger(behind) &&
+      behind === 0 &&
+      total === ahead,
+    message
+  );
+  const expected = base === head ? 'identical' : 'ahead';
+  assert.ok(status === expected && (base === head) === (ahead === 0), message);
+  const merge = data.merge_base_commit?.sha;
+  assert.ok(
+    data.base_commit?.sha === base &&
+      merge === base &&
+      !childOfHead(data.merge_base_commit, head),
+    message
+  );
+  assert.ok(
+    files === undefined || (Array.isArray(files) && files.length === 0),
+    `${message}: unexpected file list`
+  );
+  assert.ok(
+    Array.isArray(commits) && commits.length === Number(total > 1),
+    `${message}: invalid commit page`
+  );
+  if (commits.length === 1) {
+    const sha = commits[0]?.sha;
+    assert.ok(
+      typeof sha === 'string' &&
+        SHA.test(sha) &&
+        sha !== base &&
+        sha !== merge &&
+        !childOfHead(commits[0], head) &&
+        (total === 2 ? sha === head : sha !== head),
+      `${message}: invalid commit page entry`
+    );
+  }
+}
+
+export function assertGitHubAncestor(
+  base,
+  head,
+  gh = githubApi,
+  message = 'Commit is not reachable from refs/heads/main'
+) {
+  assert.match(base ?? '', SHA, 'Invalid base SHA');
+  assert.match(head ?? '', SHA, 'Invalid head SHA');
+  if (base === head) return;
+  const data = gh([
+    'api',
+    `repos/${REPOSITORY}/compare/${base}...${head}?per_page=1&page=2`,
+  ]);
+  assertGitHubCompareAncestor(data, base, head, message);
+}
+
+/**
+ * Refuses release when a recorded current production SHA is not an ancestor of
+ * or equal to `source`, preventing downgrades over a newer release.
+ */
+export function assertNoNewerRelease({ source, currentSha, gh = githubApi }) {
+  assert.match(source ?? '', SHA, 'Release requires a full Git SHA');
+  if (currentSha === undefined || currentSha === null || currentSha === '') {
+    return;
+  }
+  assert.match(currentSha, SHA, 'Current production SHA is invalid');
+  assertGitHubAncestor(
+    currentSha,
+    source,
+    gh,
+    'A newer release is already current'
+  );
+}
+
+function mainPinStatePath(env) {
+  if (
+    env.GITHUB_ACTIONS !== 'true' ||
+    !env.RUNNER_TEMP ||
+    !RUN_ID.test(String(env.GITHUB_RUN_ID ?? '')) ||
+    !RUN_ID.test(String(env.GITHUB_RUN_ATTEMPT ?? ''))
+  ) {
+    return null;
+  }
+  return join(
+    env.RUNNER_TEMP,
+    `main-dispatch-pin-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}.sha`
+  );
+}
+
+export function readObservedMainHead(env) {
+  const path = mainPinStatePath(env);
+  if (!path || !existsSync(path)) return null;
+  const recorded = readFileSync(path, 'utf8').trim();
+  assert.match(recorded, SHA, 'Recorded main head is invalid');
+  return recorded;
+}
+
+export function writeObservedMainHead(env, mainHead) {
+  assert.match(mainHead ?? '', SHA, 'Invalid main head');
+  const path = mainPinStatePath(env);
+  if (!path) return;
+  writeFileSync(path, `${mainHead}\n`, { mode: 0o600 });
+}
+
+export function requireMainDispatchPin(
+  env,
+  source,
+  gh = githubApi,
+  { head, git, previousMainHead, currentSha } = {}
+) {
   assert.equal(env.GITHUB_REPOSITORY, REPOSITORY);
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
   assert.match(source ?? '', SHA);
   assert.equal(source, env.GITHUB_SHA, 'Source differs from the main dispatch');
+  if (head !== undefined) {
+    assert.equal(head, source, 'Checkout differs from the main dispatch');
+  } else if (git !== undefined || env.GITHUB_ACTIONS === 'true') {
+    const actualHead = (git ?? repositoryGit)(['rev-parse', 'HEAD']).trim();
+    assert.equal(actualHead, source, 'Checkout differs from the main dispatch');
+  }
   const ref = gh(['api', `repos/${REPOSITORY}/git/ref/heads/main`]);
   assert.ok(
-    ref.ref === 'refs/heads/main' && ref.object?.sha === source,
-    'Main advanced after dispatch'
+    ref?.ref === 'refs/heads/main' && SHA.test(ref?.object?.sha ?? ''),
+    'Cannot read refs/heads/main'
   );
+  const mainHead = ref.object.sha;
+  assertGitHubAncestor(
+    source,
+    mainHead,
+    gh,
+    'Source is not reachable from refs/heads/main'
+  );
+  const prior = previousMainHead ?? readObservedMainHead(env);
+  if (prior) {
+    assertGitHubAncestor(
+      prior,
+      mainHead,
+      gh,
+      'Main was rewritten after dispatch'
+    );
+  }
+  writeObservedMainHead(env, mainHead);
+  if (currentSha !== undefined) {
+    assertNoNewerRelease({ source, currentSha, gh });
+  }
+  return { source, mainHead };
 }
 
 /** Security must pass for the source itself. Shared checks may use unchanged app inputs. */

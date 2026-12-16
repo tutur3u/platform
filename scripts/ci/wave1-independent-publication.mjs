@@ -22,11 +22,14 @@ export function wave1EffectFence(env, sha, { recovery = false } = {}) {
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
   delete coordinatorEnv.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN;
+  const checkEnv = recovery
+    ? { ...coordinatorEnv, DC_RECOVERY: 'true' }
+    : coordinatorEnv;
   return () => {
     execFileSync(
       process.execPath,
       ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
-      { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
+      { env: checkEnv, timeout: 30_000, stdio: 'inherit' }
     );
     if (!recovery) assertProductionGitRef(sha, undefined, 'main');
   };

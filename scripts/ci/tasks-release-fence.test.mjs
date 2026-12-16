@@ -282,8 +282,13 @@ test('Tasks forward effects require a clean lease child and the exact main ref',
   fence.forward();
   assert.deepEqual(calls.splice(0), ['lease', 'pin']);
   current = 'b'.repeat(40);
-  assert.throws(() => fence.forward(), /ref changed/u);
-  assert.deepEqual(calls.splice(0), ['lease', 'pin']);
+  assert.throws(
+    () => fence.forward(),
+    /Cannot verify fetched|not reachable|ref changed/u
+  );
+  assert.equal(calls[0], 'lease');
+  assert.equal(calls[1], 'pin');
+  calls.splice(0);
   denied = true;
   assert.throws(() => fence.forward(), /Lease denied/u);
   assert.deepEqual(calls, ['lease']);

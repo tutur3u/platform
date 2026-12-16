@@ -36,3 +36,13 @@ export function matchesProductionGrant(config, grant, id) {
       grant.workerId === config.workerId)
   );
 }
+
+export function checkRequestBody({ attemptId, epoch, intent, recovery, env }) {
+  const requireLatest =
+    !recovery && intent?.operation !== 'rollback' && env.DC_RECOVERY !== 'true';
+  return {
+    grant: { attemptId, epoch },
+    ...(intent && { satelliteWrite: intent }),
+    ...(requireLatest && { requireLatest: true }),
+  };
+}

@@ -24,18 +24,24 @@ export function servingReleaseFences(env, source) {
   if (env.INDEPENDENT_RELEASE !== 'true') return {};
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
-  const checkLease = () => {
+  const checkLease = (recovery = false) => {
     if (env.DEPLOY_COORDINATOR_MODE !== 'enforce')
       throw new Error('Independent release requires an enforced lease');
     execFileSync(
       process.execPath,
       ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
-      { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
+      {
+        env: recovery
+          ? { ...coordinatorEnv, DC_RECOVERY: 'true' }
+          : coordinatorEnv,
+        timeout: 30_000,
+        stdio: 'inherit',
+      }
     );
   };
   const checkAdmission = () => {
     requireMainDispatchPin(env, source);
-    checkLease();
+    checkLease(false);
   };
   const { worker } = appConfig(env.APP);
   return {
@@ -51,12 +57,12 @@ export function servingReleaseFences(env, source) {
           worker,
           token: env.CLOUDFLARE_API_TOKEN,
           verifyDeployment,
-          reserve: checkLease,
+          reserve: () => checkLease(false),
           revalidate: checkAdmission,
         }
       );
       return JSON.parse(output.trim().split('\n').at(-1));
     },
-    checkRecovery: checkLease,
+    checkRecovery: () => checkLease(true),
   };
 }

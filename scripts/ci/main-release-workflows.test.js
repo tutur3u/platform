@@ -9,7 +9,7 @@ const MAIN_RELEASE =
 const PRODUCTION =
   "(github.ref == 'refs/heads/production' && inputs.release != true)";
 const MAIN_FENCE =
-  'test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"';
+  'node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"';
 
 test('Web OpenNext admits only a pinned main tip with Web and gateway checks', () => {
   const workflow = readWorkflow('web-opennext.yaml');
@@ -120,18 +120,30 @@ test('Mastermind admits only a pinned main tip and fences on the release ref', (
     return index;
   };
   const admitHead = position('Admit only the current release head');
+  const noDowngrade = position(
+    'Refuse to downgrade a newer live Mastermind release'
+  );
   assert.ok(admitHead < position('Capture the serving version for rollback'));
-  assert.ok(admitHead < position('Publish the exact artifact'));
+  assert.ok(position('Capture the serving version for rollback') < noDowngrade);
+  assert.ok(noDowngrade < position('Publish the exact artifact'));
+  assert.match(
+    deploy.steps[admitHead].run,
+    /node scripts\/ci\/web-vinext-hosted-pin\.mjs main "\$SOURCE_SHA"/
+  );
   assert.match(
     deploy.steps[admitHead].run,
     /git ls-remote "https:\/\/github\.com\/\$GITHUB_REPOSITORY" "\$RELEASE_REF"/
   );
-  // Traffic moves and the first create happen only while the release ref
-  // still points at the published commit.
+  assert.match(
+    deploy.steps[noDowngrade].run,
+    /requireForwardRelease\(\{ live, source: process\.env\.SOURCE_SHA, release: true \}\)/
+  );
+  // Traffic moves and the first create happen only while the release pin
+  // still holds for the published commit.
   const publish = deploy.steps[position('Publish the exact artifact')].run;
   assert.match(
     publish,
-    /still_head\(\) \{\n\s+\[ "\$\(git ls-remote "https:\/\/github\.com\/\$GITHUB_REPOSITORY" "\$RELEASE_REF"/
+    /still_head\(\) \{\n\s+if \[ "\$RELEASE_REF" = refs\/heads\/main \]; then\n\s+node scripts\/ci\/web-vinext-hosted-pin\.mjs main "\$SOURCE_SHA"/
   );
   const guarded = (write) =>
     new RegExp(

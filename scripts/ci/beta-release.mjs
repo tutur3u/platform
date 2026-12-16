@@ -124,7 +124,7 @@ function fingerprint(evidence) {
 export function qualifyBeta({ env, head, gh, recheck }) {
   const source = env.EXPECTED_SHA;
   assert.equal(head, source, 'Checkout differs from the approved SHA');
-  requireMainDispatchPin(env, source, gh);
+  const { mainHead } = requireMainDispatchPin(env, source, gh, { head });
   const evidence = inventory(gh, source);
   const digest = fingerprint(evidence);
   if (recheck) {
@@ -133,7 +133,7 @@ export function qualifyBeta({ env, head, gh, recheck }) {
     for (const entry of evidence) verifyJobs(gh, entry);
     assert.equal(fingerprint(inventory(gh, source)), digest, 'Beta CI changed');
   }
-  requireMainDispatchPin(env, source, gh);
+  requireMainDispatchPin(env, source, gh, { head, previousMainHead: mainHead });
   return { digest, evidence };
 }
 

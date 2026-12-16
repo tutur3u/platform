@@ -349,7 +349,7 @@ jobs:
           environment: production
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false' && inputs.release == true
-        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+        run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -503,7 +503,7 @@ jobs:
           environment: production
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
-        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+        run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -535,7 +535,7 @@ jobs:
       # version and block or ride along with later secret writes.
       - name: Verify the release still belongs to the authorized ref before traffic moves
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && inputs.release == true
-        run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+        run: node scripts/ci/web-vinext-hosted-pin.mjs main "$GITHUB_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && steps.no-downgrade.outputs.deploy == 'true' && vars.GATEWAY_CF_VERSION_UPLOAD_LIVE == 'true' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator

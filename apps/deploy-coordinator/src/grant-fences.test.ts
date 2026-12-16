@@ -88,4 +88,28 @@ describe.each(STORES)('grant fences (%s store)', (_, store) => {
     ).toThrow('STALE_GRANT');
     expect(h.complete(deployment.id, grant, T0 + 3)).toEqual(completed);
   });
+
+  it('refuses forward checks once a newer deploy run registers while allowing recovery checks', () => {
+    const h = harness(store);
+    const current = h.deploy(100, T0);
+    const { grant } = h.claim(current.id, T0);
+    const forwardCheck = {
+      op: 'check',
+      id: current.id,
+      grant,
+      runId: 100,
+      requireLatest: true,
+    } as const;
+    const recoveryCheck = {
+      op: 'check',
+      id: current.id,
+      grant,
+      runId: 100,
+    } as const;
+
+    expect(h.call(forwardCheck, T0 + 1)).toEqual(grant);
+    h.deploy(101, T0 + 2);
+    expect(() => h.call(forwardCheck, T0 + 3)).toThrow('NEWER_RUN_EXISTS');
+    expect(h.call(recoveryCheck, T0 + 3)).toEqual(grant);
+  });
 });

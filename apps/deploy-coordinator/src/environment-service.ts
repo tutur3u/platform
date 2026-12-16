@@ -34,6 +34,7 @@ export type Operation =
   | {
       op: 'heartbeat' | 'check';
       intent?: SatelliteWriteIntent;
+      requireLatest?: boolean;
       id: string;
       grant: GrantRef;
       runId: number | null;
@@ -110,13 +111,10 @@ function dispatch(
       return core.heartbeat(operation.id, grant, operation.runId, now);
     }
     case 'check':
-      return core.check(
-        operation.id,
-        operation.grant,
-        operation.runId,
-        now,
-        operation.intent
-      );
+      return core.check(operation.id, operation.grant, operation.runId, now, {
+        intent: operation.intent,
+        requireLatest: operation.requireLatest === true,
+      });
     case 'heartbeat':
       return core.heartbeat(
         operation.id,

@@ -19,6 +19,7 @@ import {
 import { fileURLToPath } from 'node:url';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
+  checkRequestBody,
   isClaimDecision,
   matchesProductionGrant,
   requiresGrant,
@@ -617,10 +618,7 @@ async function main(phase) {
           : null;
         const response = await client.post(
           `/deployments/${state.deploymentId}/check`,
-          {
-            grant: { attemptId, epoch },
-            ...(intent && { satelliteWrite: intent }),
-          }
+          checkRequestBody({ attemptId, epoch, intent, recovery, env })
         );
         if (existsSync(stoppedFile))
           throw new AdmissionBlocked(

@@ -386,25 +386,42 @@ jobs:
           }
           process.stdout.write("exists=true\n");
           EOF
-      # A rerun keeps its original ref and SHA; only the current release-ref
-      # head may publish, checked after this job holds the deploy slot.
+      # A rerun keeps its original ref and SHA; production requires exact tip
+      # while main dispatch requires reachability from refs/heads/main.
       - name: Admit only the current release head
         id: admission
         if: steps.coordinator.outputs.publish != 'false'
         run: |
-          head=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)
-          test -n "$head" || { echo "Cannot read the $RELEASE_REF head"; exit 1; }
-          if [ "$head" = "$SOURCE_SHA" ]; then
+          if [ "$RELEASE_REF" = refs/heads/main ]; then
+            node scripts/ci/web-vinext-hosted-pin.mjs main "$SOURCE_SHA"
             echo 'superseded=false' >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::$SOURCE_SHA is superseded by $RELEASE_REF $head; nothing is published"
-            echo 'superseded=true' >> "$GITHUB_OUTPUT"
+            head=$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)
+            test -n "$head" || { echo "Cannot read the $RELEASE_REF head"; exit 1; }
+            if [ "$head" = "$SOURCE_SHA" ]; then
+              echo 'superseded=false' >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::$SOURCE_SHA is superseded by $RELEASE_REF $head; nothing is published"
+              echo 'superseded=true' >> "$GITHUB_OUTPUT"
+            fi
           fi
       - name: Capture the serving version for rollback
         if: steps.admission.outputs.superseded == 'false' && steps.secrets.outputs.exists == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.MASTERMIND_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/void-cf-publisher.mjs capture --worker tuturuuu-mastermind --out "$RUNNER_TEMP/mastermind-rollback.json"
+      - name: Refuse to downgrade a newer live Mastermind release
+        if: steps.admission.outputs.superseded == 'false' && steps.secrets.outputs.exists == 'true' && inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { releaseVersionSha, requireForwardRelease } from './scripts/ci/control-worker-release.mjs';
+          const captured = JSON.parse(readFileSync(`${process.env.RUNNER_TEMP}/mastermind-rollback.json`, 'utf8'));
+          const live = releaseVersionSha(captured.version, 'mastermind');
+          await requireForwardRelease({ live, source: process.env.SOURCE_SHA, release: true });
+          JS
       - name: Check the deployment coordinator lease
         if: steps.admission.outputs.superseded == 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
@@ -422,9 +439,13 @@ jobs:
           EXISTS: ${{ steps.secrets.outputs.exists }}
         run: |
           # The release ref can advance while this job captures and uploads; the
-          # head is checked again right before traffic moves.
+          # pin is checked again right before traffic moves.
           still_head() {
-            [ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)" = "$SOURCE_SHA" ]
+            if [ "$RELEASE_REF" = refs/heads/main ]; then
+              node scripts/ci/web-vinext-hosted-pin.mjs main "$SOURCE_SHA"
+            else
+              [ "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY" "$RELEASE_REF" | cut -f1)" = "$SOURCE_SHA" ]
+            fi
           }
           if [ "$EXISTS" = true ]; then
             baseline=$(jq -er .versionId "$RUNNER_TEMP/mastermind-rollback.json")

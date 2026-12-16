@@ -180,7 +180,10 @@ test('the recovery fence checks ownership through the coordinator even after mai
     }
   );
   const intent = { operation: 'rollback' };
-  await assert.rejects(fences.checkAdmission(intent), /Main advanced/);
+  await assert.rejects(
+    fences.checkAdmission(intent),
+    /not reachable from refs\/heads\/main/
+  );
   await fences.checkRecovery(intent);
 });
 

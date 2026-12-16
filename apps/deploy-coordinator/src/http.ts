@@ -388,7 +388,13 @@ async function ciAction(
         proof: v.qualificationProof(body.proof),
       }),
     };
-  else if (action === 'heartbeat' || action === 'check')
+  else if (action === 'heartbeat' || action === 'check') {
+    if (
+      action === 'check' &&
+      body.requireLatest !== undefined &&
+      typeof body.requireLatest !== 'boolean'
+    )
+      throw new v.InvalidInput('Invalid requireLatest');
     operation = {
       op: action,
       id,
@@ -398,8 +404,10 @@ async function ciAction(
         body.satelliteWrite != null && {
           intent: v.satelliteWriteIntent(body.satelliteWrite),
         }),
+      ...(action === 'check' &&
+        body.requireLatest === true && { requireLatest: true }),
     };
-  else if (action === 'skip')
+  } else if (action === 'skip')
     operation = { op: 'skip', id, runId, reason: v.code(body.reason) };
   else {
     const outcome = v.outcome(body.outcome);

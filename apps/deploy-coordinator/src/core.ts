@@ -1,7 +1,7 @@
 import {
   makeRoomForLane,
   markerKey,
-  reserveSatelliteWrite,
+  verifyCheckGuards,
 } from './deployment-retention';
 import { type EnvironmentName, isSatelliteProduction } from './projects';
 import { assertQualifiedCapacity, checkQualification } from './qualification';
@@ -301,21 +301,21 @@ export class EnvironmentCore {
     grant: GrantRef,
     runId: number | null,
     now: number,
-    intent?: SatelliteWriteIntent
+    options?: { intent?: SatelliteWriteIntent; requireLatest?: boolean }
   ) {
     const { deployment } = this.#activeLease(id, grant, runId, now);
     if (this.store.readMeta().stopped) fail('STOPPED');
-    if (intent) {
-      if (!isSatelliteProduction(this.project, this.environment))
-        fail('INVALID_STATE', 'Unexpected satellite write intent');
-      reserveSatelliteWrite(deployment, intent);
-      this.store.writeDeployment(deployment);
-      return {
-        ...this.#granted(deployment).grant,
-        pendingWriteId: intent.requestId,
-      };
-    }
-    return this.#granted(deployment).grant;
+    const pendingWriteId = verifyCheckGuards(this.store, deployment, {
+      qualifiedQueue: this.#qualifiedQueue(),
+      satelliteProduction: isSatelliteProduction(
+        this.project,
+        this.environment
+      ),
+      intent: options?.intent,
+      requireLatest: options?.requireLatest,
+    });
+    const grantOut = this.#granted(deployment).grant;
+    return pendingWriteId ? { ...grantOut, pendingWriteId } : grantOut;
   }
   heartbeat(id: string, grant: GrantRef, runId: number | null, now: number) {
     const { deployment, attempt } = this.#activeLease(id, grant, runId, now);

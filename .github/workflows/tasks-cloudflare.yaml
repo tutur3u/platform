@@ -126,9 +126,11 @@ jobs:
       - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false'
         run: |
-          ref=refs/heads/production
-          if [[ "$TASKS_INDEPENDENT_RELEASE" == "true" ]]; then ref=refs/heads/main; fi
-          test "$(git ls-remote origin "$ref" | cut -f1)" = "$TASKS_SOURCE_SHA"
+          if [[ "$TASKS_INDEPENDENT_RELEASE" == "true" ]]; then
+            node scripts/ci/web-vinext-hosted-pin.mjs main "$TASKS_SOURCE_SHA"
+          else
+            test "$(git ls-remote origin refs/heads/production | cut -f1)" = "$TASKS_SOURCE_SHA"
+          fi
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator

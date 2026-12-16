@@ -56,3 +56,46 @@ export function reserveSatelliteWrite(
     );
   deployment.satelliteWrites = [...writes, intent];
 }
+
+export function assertLatestDeployRun(
+  store: EnvironmentStore,
+  deployment: Deployment,
+  qualifiedQueue: boolean
+) {
+  if (
+    deployment.kind !== 'deploy' ||
+    qualifiedQueue ||
+    deployment.runId === null
+  )
+    return;
+  const newest = store.maxDeployRunId(deployment.lane);
+  if (newest !== null && newest > deployment.runId)
+    throw new CoordinatorError('STALE_GRANT', 'NEWER_RUN_EXISTS');
+}
+
+export function verifyCheckGuards(
+  store: EnvironmentStore,
+  deployment: Deployment,
+  {
+    qualifiedQueue,
+    satelliteProduction,
+    intent,
+    requireLatest,
+  }: {
+    qualifiedQueue: boolean;
+    satelliteProduction: boolean;
+    intent?: SatelliteWriteIntent;
+    requireLatest?: boolean;
+  }
+): string | null {
+  if (requireLatest) assertLatestDeployRun(store, deployment, qualifiedQueue);
+  if (!intent) return null;
+  if (!satelliteProduction)
+    throw new CoordinatorError(
+      'INVALID_STATE',
+      'Unexpected satellite write intent'
+    );
+  reserveSatelliteWrite(deployment, intent);
+  store.writeDeployment(deployment);
+  return intent.requestId;
+}
