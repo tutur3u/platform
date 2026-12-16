@@ -132,20 +132,20 @@ test('a host shows the session briefing, moves its phases, a participant takes a
 
 /**
  * The room's stored sharing flags and the meeting's scenario session, served
- * at /public-info the way the route answers: writes pass the real scenario
- * sharing check, reads pass the real scenario sharing policy.
+ * at /settings the way the route answers its host: writes pass the real
+ * scenario sharing check, reads pass the real scenario sharing policy.
  */
 function sharingRoom() {
   let stored: Required<ScenarioSharingSettings> = { ...SCENARIO_SHARING_OFF };
   let mode: ScenarioSessionMode | null = null;
   const body = () => ({
-    title: 'Supplier negotiation',
-    publicLinkPreview:
-      applyScenarioSharingPolicy(
-        { canReadNotes: false, settings: stored },
-        mode,
-        true
-      ).settings?.publicLinkPreview === true,
+    ended: false,
+    limits: { maxParticipants: 100, viewersByDefault: true },
+    settings: applyScenarioSharingPolicy(
+      { canReadNotes: false, settings: stored },
+      mode,
+      true
+    ).settings,
   });
   return {
     async serve(route: Route) {
@@ -181,7 +181,7 @@ function sharingRoom() {
   };
 }
 
-test('a scenario lock keeps the public preview off after the session ends until the host turns it on', async ({
+test('a scenario lock keeps the link preview off after the session ends until the host turns it on', async ({
   browser,
 }) => {
   const room = createLiveRoom(1, { parley: true });
@@ -190,25 +190,25 @@ test('a scenario lock keeps the public preview off after the session ends until 
     tool: 'parley',
     publicSettings: true,
   });
-  await host.page.route('**/api/meet-call/*/public-info', (route) =>
+  await host.page.route('**/api/meet-call/*/settings', (route) =>
     sharing.serve(route)
   );
   await host.page.reload();
   const preview = host.page.getByRole('switch', {
-    name: 'Public meeting details',
+    name: 'Meeting details in link previews',
   });
 
   await preview.click();
   await expect(preview).toBeChecked();
-  expect(sharing.stored.publicLinkPreview).toBe(true);
+  await expect.poll(() => sharing.stored.publicLinkPreview).toBe(true);
 
-  // Locked: the preview reads off and turning it on is refused.
+  // Locked: the preview reads off, and turning it on is refused and undone.
   sharing.lock();
   await host.page.reload();
   await expect(preview).not.toBeChecked();
   await preview.click();
   await expect(
-    host.page.getByText('Could not update public details. Please try again.')
+    host.page.getByText(/previous setting is back/).first()
   ).toBeVisible();
   await expect(preview).not.toBeChecked();
   expect(sharing.stored.publicLinkPreview).toBe(false);
@@ -222,5 +222,5 @@ test('a scenario lock keeps the public preview off after the session ends until 
   // The host turns it on again explicitly.
   await preview.click();
   await expect(preview).toBeChecked();
-  expect(sharing.stored.publicLinkPreview).toBe(true);
+  await expect.poll(() => sharing.stored.publicLinkPreview).toBe(true);
 });

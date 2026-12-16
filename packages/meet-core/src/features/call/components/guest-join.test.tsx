@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
@@ -7,6 +8,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { type ComponentProps, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -87,9 +90,21 @@ vi.mock('@marsidev/react-turnstile', async () => {
   };
 });
 
+/** The join page with the URL and query state its settings need. */
+function GuestJoin(props: ComponentProps<typeof MeetGuestJoin>) {
+  const [client] = useState(() => new QueryClient());
+  return (
+    <QueryClientProvider client={client}>
+      <NuqsTestingAdapter hasMemory>
+        <MeetGuestJoin {...props} />
+      </NuqsTestingAdapter>
+    </QueryClientProvider>
+  );
+}
+
 function setup(meetUxV2 = false) {
   render(
-    <MeetGuestJoin
+    <GuestJoin
       meetUxV2={meetUxV2}
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       returnTo="/r/abc"
@@ -173,7 +188,7 @@ it.each([
 
 it('renders a stored default meeting name in the viewer locale', () => {
   const { rerender } = render(
-    <MeetGuestJoin
+    <GuestJoin
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       meetingTitle="Cuộc họp chưa đặt tên"
       returnTo="/r/abc"
@@ -185,7 +200,7 @@ it('renders a stored default meeting name in the viewer locale', () => {
     'untitled_meeting'
   );
   rerender(
-    <MeetGuestJoin
+    <GuestJoin
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       meetingTitle="Lớp 10A1"
       returnTo="/r/abc"
@@ -222,7 +237,7 @@ it('starts the Mira box unticked and keeps the revision seen on the page', async
   const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
   forgetMiraJoinChoice(meetingId);
   render(
-    <MeetGuestJoin
+    <GuestJoin
       meetingId={meetingId}
       returnTo="/r/abc"
       siteKey="site-key"
@@ -252,7 +267,7 @@ it.each([false, true])(
     const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
     forgetMiraJoinChoice(meetingId);
     render(
-      <MeetGuestJoin
+      <GuestJoin
         meetingId={meetingId}
         returnTo="/r/abc"
         siteKey="site-key"
@@ -326,7 +341,7 @@ it('enters the lobby when the venue blocks Turnstile and the server holds the gu
 
 it('enters the lobby when an event room holds the guest for the host instead of issuing work', async () => {
   render(
-    <MeetGuestJoin
+    <GuestJoin
       eventMode
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       returnTo="/r/abc"
@@ -357,7 +372,7 @@ it('asks once for the lobby fallback when the event browser work times out', asy
     .mockResolvedValue({ ok: true, verified: false });
   mocks.solve.mockResolvedValue(null);
   render(
-    <MeetGuestJoin
+    <GuestJoin
       eventMode
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       returnTo="/r/abc"
@@ -528,12 +543,12 @@ it('keeps a name typed before hydration', async () => {
     siteKey: 'site-key',
   };
   const host = document.createElement('div');
-  host.innerHTML = renderToString(<MeetGuestJoin {...props} />);
+  host.innerHTML = renderToString(<GuestJoin {...props} />);
   document.body.append(host);
   const input = host.querySelector('input') as HTMLInputElement;
   input.value = 'Fast typer';
   await act(async () => {
-    hydrateRoot(host, <MeetGuestJoin {...props} />);
+    hydrateRoot(host, <GuestJoin {...props} />);
   });
   expect(input.value).toBe('Fast typer');
   expect(
@@ -544,7 +559,7 @@ it('keeps a name typed before hydration', async () => {
 
 it('server-renders the Turnstile script under the CSP nonce', () => {
   const html = renderToString(
-    <MeetGuestJoin
+    <GuestJoin
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       returnTo="/r/abc"
       siteKey="site-key"
@@ -564,14 +579,12 @@ it('hydrates the server-rendered early script without replacing the form', async
     siteKey: 'site-key',
   };
   const host = document.createElement('div');
-  host.innerHTML = renderToString(
-    <MeetGuestJoin {...props} scriptNonce="n-1" />
-  );
+  host.innerHTML = renderToString(<GuestJoin {...props} scriptNonce="n-1" />);
   document.body.append(host);
   const input = host.querySelector('input') as HTMLInputElement;
   const recoverable = vi.fn();
   await act(async () => {
-    hydrateRoot(host, <MeetGuestJoin {...props} />, {
+    hydrateRoot(host, <GuestJoin {...props} />, {
       onRecoverableError: recoverable,
     });
   });

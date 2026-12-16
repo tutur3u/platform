@@ -9,6 +9,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
@@ -108,16 +109,18 @@ function gate(props: Partial<Parameters<typeof CallShell>[0]> = {}) {
   const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <CallShell
-          accountId="account"
-          defaultDisplayName="Linh Tran"
-          leaveHref="/home"
-          meetingId="meeting"
-          meetingName="Weekly sync"
-          wsId="ws"
-          meetUxV2
-          {...props}
-        />
+        <NuqsTestingAdapter hasMemory>
+          <CallShell
+            accountId="account"
+            defaultDisplayName="Linh Tran"
+            leaveHref="/home"
+            meetingId="meeting"
+            meetingName="Weekly sync"
+            wsId="ws"
+            meetUxV2
+            {...props}
+          />
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );

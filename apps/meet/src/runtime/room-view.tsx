@@ -7,6 +7,8 @@ import { ParticipantNameForm } from '@tuturuuu/meet-core/features/call/component
 import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
 import { ScenarioRoomProvider } from '@tuturuuu/meet-core/features/call/scenario-room/scenario-room-context';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
+import { MeetSettingsProvider } from '@tuturuuu/meet-core/features/meet-settings/open-settings';
+import { MeetingAiSettingsAvailability } from '@tuturuuu/meet-core/features/meeting-ai-settings/room-ai-settings';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useTranslations } from 'next-intl';
 import { MeetingNotesSection } from '@/features/meeting-notes/meeting-notes-section';
@@ -67,6 +69,11 @@ export function RoomView({
   const { meeting, user, isHost, canReadWorkspace, workspaceSlug } = access;
   const requiresAccount = 'guest' in access && access.guest === true;
   const meetingName = meetingDisplayName(meeting.name, t('untitled_meeting'));
+  const settings = {
+    account: requiresAccount ? null : { id: user.id },
+    workspace: { id: meeting.ws_id, member: canReadWorkspace },
+    meeting: { id: meeting.id, host: isHost, eventRoom: model.isEventRoom },
+  };
   const leaveHref = canReadWorkspace
     ? meetingDetailsPath(workspaceSlug, meeting.id)
     : '/';
@@ -74,34 +81,40 @@ export function RoomView({
     return (
       <WorkspaceVisibilityProvider actorId={user.id}>
         <ScenarioRoomProvider {...scenario}>
-          <CallEnded
-            accountId={user.id}
-            canManage={isHost}
-            canReadNotes={policy.canReadNotes}
-            canStartMeeting={canReadWorkspace}
-            canReadWorkspace={canReadWorkspace}
-            canReadRecordings={canReadMeetingRecordings(
-              policy,
-              canReadWorkspace
-            )}
-            hostName={access.suggestedDisplayName}
-            shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
-            meetingId={meeting.id}
-            wsId={meeting.ws_id}
-            meetingName={meetingName}
-            backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
-            notes={
-              <MeetingNotesSection
+          <MeetSettingsProvider
+            {...settings}
+            siteKey={model.formsTurnstileSiteKey}
+          >
+            <MeetingAiSettingsAvailability enabled>
+              <CallEnded
                 accountId={user.id}
-                wsId={meeting.ws_id}
+                canManage={isHost}
+                canReadNotes={policy.canReadNotes}
+                canStartMeeting={canReadWorkspace}
+                canReadWorkspace={canReadWorkspace}
+                canReadRecordings={canReadMeetingRecordings(
+                  policy,
+                  canReadWorkspace
+                )}
+                hostName={access.suggestedDisplayName}
                 meetingId={meeting.id}
-                title={meetingName}
-                isHost={isHost}
-                policy={policy}
-                sharingControl={false}
+                wsId={meeting.ws_id}
+                meetingName={meetingName}
+                backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
+                notes={
+                  <MeetingNotesSection
+                    accountId={user.id}
+                    wsId={meeting.ws_id}
+                    meetingId={meeting.id}
+                    title={meetingName}
+                    isHost={isHost}
+                    policy={policy}
+                    sharingControl={false}
+                  />
+                }
               />
-            }
-          />
+            </MeetingAiSettingsAvailability>
+          </MeetSettingsProvider>
         </ScenarioRoomProvider>
       </WorkspaceVisibilityProvider>
     );
@@ -153,6 +166,7 @@ export function RoomView({
             canReadWorkspace={canReadWorkspace}
             requiresAccount={requiresAccount}
             canRename={isHost}
+            eventRoom={model.isEventRoom}
             formsEnabled={model.formsEnabled}
             meetingAiSettings
             meetUxV2={model.meetUxV2}

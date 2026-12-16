@@ -34,6 +34,7 @@ import { getMeetingPublicInfo } from '@tuturuuu/meet-core/features/call/lib/meet
 import { decodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/server/room-access';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import { MeetSettingsProvider } from '@tuturuuu/meet-core/features/meet-settings/open-settings';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import type { Metadata } from 'next';
 import { cookies, headers } from 'next/headers';
@@ -183,27 +184,32 @@ export default async function RoomPage({
     return (
       <WorkspaceVisibilityProvider actorId={user.id}>
         <ScenarioRoomProvider {...scenario}>
-          <CallEnded
-            accountId={user.id}
-            canManage={isHost}
-            canReadNotes={scenario.canReadNotes}
-            canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
-            canReadWorkspace={canReadWorkspace}
-            canReadRecordings={canReadMeetingRecordings(
-              policy,
-              canReadWorkspace
-            )}
-            hostName={access.suggestedDisplayName}
-            shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
-            meetingId={meetingId}
-            wsId={wsId}
-            meetingName={meetingName}
-            backHref={
-              MEETING_APP !== 'parley' && canReadWorkspace
-                ? `/${workspaceSlug}/meetings`
-                : '/'
-            }
-          />
+          <MeetSettingsProvider
+            account={{ id: user.id }}
+            workspace={{ id: wsId, member: canReadWorkspace }}
+            meeting={{ id: meetingId, host: isHost }}
+          >
+            <CallEnded
+              accountId={user.id}
+              canManage={isHost}
+              canReadNotes={scenario.canReadNotes}
+              canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
+              canReadWorkspace={canReadWorkspace}
+              canReadRecordings={canReadMeetingRecordings(
+                policy,
+                canReadWorkspace
+              )}
+              hostName={access.suggestedDisplayName}
+              meetingId={meetingId}
+              wsId={wsId}
+              meetingName={meetingName}
+              backHref={
+                MEETING_APP !== 'parley' && canReadWorkspace
+                  ? `/${workspaceSlug}/meetings`
+                  : '/'
+              }
+            />
+          </MeetSettingsProvider>
         </ScenarioRoomProvider>
       </WorkspaceVisibilityProvider>
     );

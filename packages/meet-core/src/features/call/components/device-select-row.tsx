@@ -12,6 +12,7 @@ export function DeviceSelectRow({
   value,
   disabled,
   unsupported,
+  reason,
   onChange,
 }: {
   kind: MediaDeviceKind;
@@ -21,20 +22,24 @@ export function DeviceSelectRow({
   value: string;
   disabled: boolean;
   unsupported?: boolean;
+  /** Why the device cannot be chosen here. */
+  reason?: string;
   onChange: (value: string) => void;
 }) {
   const t = useTranslations('meet.call');
   const id = `meet-${kind}`;
+  const hint = reason ?? (unsupported ? t('output_unsupported') : null);
   return (
     <SettingItemTab
       title={<Label htmlFor={id}>{t('device_select')}</Label>}
-      description={unsupported ? t('output_unsupported') : undefined}
+      description={hint ? <span id={`${id}-hint`}>{hint}</span> : undefined}
       controlWidth="xl"
     >
       <MeetSettingSelect
         id={id}
+        ariaDescribedBy={hint ? `${id}-hint` : undefined}
         value={value}
-        disabled={disabled || unsupported}
+        disabled={disabled || unsupported || !!reason}
         placeholder={t('system_default')}
         options={[
           { value: 'default', label: t('system_default') },

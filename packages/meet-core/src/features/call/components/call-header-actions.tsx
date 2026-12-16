@@ -3,28 +3,32 @@ import { Ellipsis, Settings2, Share2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, type RefObject, useRef } from 'react';
+import { useOpenMeetSettings } from '../../meet-settings/open-settings';
 import {
   useNarrowPhoneViewport,
   usePhoneChrome,
 } from '../phone/use-phone-chrome';
-import {
-  useCallSettingsDialog,
-  useOpenCallSettings,
-} from './call-settings-link';
 import { useCallShortLinks } from './call-short-link-context';
 import { MeetingActionHint } from './meeting-action-hint';
-import { PhoneSettingsMount } from './phone-settings-mount';
 import { topBarButtonClass, topBarIconClass } from './top-bar-button';
 
 type Slot = { label?: string; node: ReactNode };
 
+/** The call bar's More button, on screen at every width of the wide header. */
+const barMoreTrigger: RefObject<HTMLElement | null> = {
+  get current() {
+    if (typeof document === 'undefined') return null;
+    return document.querySelector<HTMLElement>('[data-call-more-trigger]');
+  },
+};
+
 /**
  * The call header's controls. Wide screens, and phones without the redesigned
- * flow, get them in the original order, except settings, which open from the
- * call bar's More menu whenever the call links its settings dialog. On a phone with the redesigned flow the
- * top bar keeps the timers, the Mira control and Share, and everything else
- * moves into one More menu, so the header stays a single row.
+ * flow, get them in the original order; settings open from the call bar's More
+ * menu there. On a phone with the redesigned flow the top bar keeps the timers,
+ * the Mira control and Share, and everything else moves into one More menu, so
+ * the header stays a single row.
  */
 export function CallHeaderActions({
   notice,
@@ -38,34 +42,31 @@ export function CallHeaderActions({
   mira?: ReactNode;
   /** Playback volume and audio protection, in one button. */
   audio?: ReactNode;
-  settings: ReactNode;
+  /**
+   * The settings dialog, given the control that takes focus when the one that
+   * opened it is gone. It stays mounted outside More, so links elsewhere in
+   * the call open it while More is closed.
+   */
+  settings: (fallback: RefObject<HTMLElement | null>) => ReactNode;
   clock: ReactNode;
   share: ReactNode;
 }) {
   const t = useTranslations('meet.call');
   const phone = usePhoneChrome();
   const narrowPhone = useNarrowPhoneViewport();
-  const settingsDialog = useCallSettingsDialog();
-  // A linked settings dialog can be opened from elsewhere in the call (the Mira
-  // popover, a refusal notice), so on phones it stays mounted outside More.
-  const settingsLinked = !!useOpenCallSettings();
+  const openSettings = useOpenMeetSettings();
   const moreTrigger = useRef<HTMLButtonElement>(null);
+  const dialog = settings(phone ? moreTrigger : barMoreTrigger);
   // With call short links, Share's dialog opens from its context, so on narrow
   // phones the dialog stays mounted and the bar's More can open it too.
   const shortLinks = useCallShortLinks();
   if (!phone)
     return (
       <>
+        {dialog}
         {notice}
         {mira}
         {audio}
-        {/* Settings open from the bar's More menu; the dialog stays mounted
-            here so links elsewhere in the call can still open it. */}
-        {settingsLinked ? (
-          <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
-        ) : (
-          settings
-        )}
         {clock}
         {share}
       </>
@@ -98,33 +99,29 @@ export function CallHeaderActions({
     { label: t('audio_control'), node: audio },
     {
       label: t('settings_title'),
-      node: settingsLinked ? (
+      node: openSettings ? (
         <Button
           aria-label={t('settings_title')}
           size="icon"
           type="button"
           variant="ghost"
           shape="pill"
-          onClick={() => settingsDialog.setOpen(true)}
+          onClick={() => openSettings()}
         >
           <Settings2 aria-hidden="true" className="size-4" />
         </Button>
-      ) : (
-        settings
-      ),
+      ) : null,
     },
   ];
   return (
     <>
+      {dialog}
       {clock}
       {notice}
       {mira}
       {narrowPhone
         ? shortLinks && <div className="hidden">{share}</div>
         : share}
-      {settingsLinked && (
-        <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
-      )}
       <Popover>
         <MeetingActionHint label={t('more_actions')}>
           <PopoverTrigger asChild>

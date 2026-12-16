@@ -1,3 +1,4 @@
+import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
 import { useTranslations } from 'next-intl';
 import { lazy, Suspense } from 'react';
 import { MeetingsContent } from '../app/[locale]/[wsId]/meetings/meetings-content';
@@ -16,6 +17,19 @@ export type WorkspacePageModel = Extract<
   MeetPageModel,
   { kind: 'workspace-plans' | 'meeting' | 'meetings' }
 >;
+
+/** The meeting whose settings its details or ended page opens. */
+function settingsMeeting({
+  detail,
+}: Extract<WorkspacePageModel, { kind: 'meeting' }>) {
+  const ended = detail.kind === 'ended';
+  return {
+    id: detail.meeting.id,
+    host: detail.isHost,
+    recordings: ended ? detail.canReadRecordings : undefined,
+    ended,
+  };
+}
 
 /**
  * The signed-in workspace shell and its list views. They share the sidebar,
@@ -44,7 +58,7 @@ export default function WorkspacePage({
       );
     case 'meeting':
       return (
-        <WorkspaceView {...shell}>
+        <WorkspaceView {...shell} meeting={settingsMeeting(model)}>
           <Suspense fallback={null}>
             <MeetingView model={model} />
           </Suspense>
@@ -54,9 +68,12 @@ export default function WorkspacePage({
       return (
         <WorkspaceView {...shell}>
           <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-            <h1 className="font-semibold text-2xl tracking-tight">
-              {t('meetings_title')}
-            </h1>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-semibold text-2xl tracking-tight">
+                {t('meetings_title')}
+              </h1>
+              <MeetSettingsButton variant="icon" />
+            </div>
             {!model.hosting.canCreate && (
               <p
                 className="rounded-xl border bg-muted/30 p-4 text-muted-foreground text-sm"

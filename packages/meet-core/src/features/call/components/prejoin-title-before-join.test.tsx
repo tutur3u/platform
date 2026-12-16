@@ -9,6 +9,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { type ReactNode, StrictMode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -75,7 +76,9 @@ function show(children: ReactNode, strict = false) {
   const tree = (content: ReactNode) => (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        {strict ? <StrictMode>{content}</StrictMode> : content}
+        <NuqsTestingAdapter hasMemory>
+          {strict ? <StrictMode>{content}</StrictMode> : content}
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );

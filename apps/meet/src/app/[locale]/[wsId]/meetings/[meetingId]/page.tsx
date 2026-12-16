@@ -8,6 +8,7 @@ import {
 } from '@tuturuuu/icons';
 import { ActivityResultsPanel } from '@tuturuuu/meet-core/features/call/components/activity-results-panel';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
+import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
 import { MeetingProjects } from '@tuturuuu/meet-core/features/meeting-record/meeting-projects';
 import { MeetingRecordSection } from '@tuturuuu/meet-core/features/meeting-record/meeting-record-section';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -34,7 +35,6 @@ import { CALENDAR_URL } from '@/constants/common';
 import { CallEnded } from '@/features/call/components/call-ended';
 import { MeetingDurationInfo } from '@/features/call/components/meeting-duration-info';
 import { MeetingLocalTime } from '@/features/call/components/meeting-local-time';
-import { MeetingPublicSettings } from '@/features/call/components/meeting-public-settings';
 import { buildCalendarEventUrl } from '@/features/call/lib/calendar-link';
 import { canReadMeetingRecordings } from '@tuturuuu/meet-core/features/call/lib/recording-access';
 import { encodeRoomCode } from '@/features/call/lib/room-code';
@@ -140,7 +140,6 @@ export default async function MeetingDetailPage({
         canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
         canReadWorkspace={canReadWorkspace}
         canStartMeeting={canReadWorkspace}
-        shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}
         meetingName={title}
@@ -291,11 +290,6 @@ export default async function MeetingDetailPage({
       <div className="mt-6">
         <MeetingDurationInfo hostId={meeting.creator_id} />
       </div>
-      {isHost && (
-        <div className="mt-6">
-          <MeetingPublicSettings meetingId={meetingId} />
-        </div>
-      )}
       {/* Actions */}
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Button asChild size="lg">
@@ -322,6 +316,7 @@ export default async function MeetingDetailPage({
           </Button>
         )}
         <MeetingActions wsId={wsId} meetingId={meetingId} />
+        <MeetSettingsButton variant="action" />
         {rename}
       </div>
     </div>

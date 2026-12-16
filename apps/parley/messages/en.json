@@ -4599,8 +4599,6 @@
       "class_timer_resume": "Resume",
       "class_timer_start": "Start",
       "class_timer_stop": "Stop",
-      "class_viewers": "Admit new participants as viewers",
-      "class_viewers_hint": "Viewers can watch, listen, and chat. Make a viewer a speaker from the Attendees panel to let them use their microphone, camera, or screen sharing.",
       "close_panel": "Close panel",
       "cloudflare_cost_hint": "Room-level estimates before shared allowances and discounts. These are not invoice totals.",
       "cloudflare_missing_costs": "RTP reports exclude transport overhead and may miss disconnected devices. Worker CPU, Durable Object duration and storage, R2 operations and storage, and shared plan charges are not yet attributed to this room.",
@@ -4723,8 +4721,6 @@
         "puzzle_try_again": "Not quite. Try again.",
         "puzzle_verifying": "Checking...",
         "requesting_admission": "Asking the host to let you in…",
-        "setting_hint": "People without an account join with a display name after a Cloudflare Turnstile check. Requires the host's Plus, Pro or Enterprise plan.",
-        "setting_title": "Allow guests without an account",
         "sign_in": "Sign in with Tuturuuu",
         "title": "Join meeting",
         "unverified_badge": "Not verified",
@@ -5150,17 +5146,11 @@
         "showcase_hint": "Show the activity preview and invite feedback in chat.",
         "everyone": "Everyone in the call",
         "everyone_hint": "Show activity tools to admitted participants.",
-        "visibility_hint": "Who can open Co-Programming, live documents, polls and quizzes",
         "shortcuts": "Shortcuts"
       },
       "record_start_failed": "Could not start recording",
       "recording": "Recording",
-      "recording_access": "Share recordings",
       "recording_access_disabled": "Recordings are private unless the room admin shares them with you.",
-      "recording_access_hint": "Allow admitted participants to view saved recordings.",
-      "recording_control": "Participant recording controls",
-      "recording_control_hint": "Allow admitted participants to start or stop the room’s recording.",
-      "recording_hint": "One recording at a time. The recording device must stay in the meeting until saving finishes.",
       "recording_saved": "Recording saved to the room creator’s Drive.",
       "recording_size_limit": "Recording reached its size limit and is being saved.",
       "recording_unavailable": "Recording unavailable",
@@ -5252,8 +5242,6 @@
         "title": "Same-room audio trial",
         "trace": "Event trace"
       },
-      "save_chat": "Save meeting chat",
-      "save_chat_hint": "On by default. Turning this off stops saving new messages; previously saved messages remain. Only room admins can change this.",
       "save_name_continue": "Save name and continue",
       "save_recording_backup": "Save a local copy",
       "save_title": "Save title",
@@ -5287,11 +5275,7 @@
       "settings_hint": "Tune your devices, review connectivity, and manage room preferences.",
       "settings_title": "Meeting settings",
       "sfu_egress": "Media delivery estimate",
-      "share_ended_notes": "Share notes after the meeting",
-      "share_ended_notes_hint": "Let approved participants read the transcript and notes after the meeting. Off by default.",
       "share_from_mobile_app": "Open mobile app",
-      "share_notes": "Share transcript and notes",
-      "share_notes_hint": "Admitted participants can read this meeting’s transcript and notes. Workspace admins can always read them; other workspace members cannot.",
       "share_screen": "Share screen",
       "shared_files": "Shared files",
       "sharing_screen": "Sharing screen",
@@ -5518,14 +5502,6 @@
       "layout_dialog_hint": "How video tiles fill the stage",
       "camera_effects_preview_off": "Turn on your camera to preview effects",
       "effects_done": "Done",
-      "activities_settings": {
-        "default_activity": "Open for everyone who joins",
-        "default_activity_hint": "People who join see this activity already open. Those already here keep what they have open.",
-        "default_activity_none": "None",
-        "navigation_auto_accept": "Follow & Summon move people at once",
-        "navigation_auto_accept_hint": "Off: people accept first",
-        "personal": "Participants can open activities just for themselves"
-      },
       "live_activities": {
         "close": "Close panel",
         "you": "You",
@@ -5904,22 +5880,6 @@
           }
         }
       },
-      "settings_pages": {
-        "activities": "Choose who can open activities and summon others.",
-        "appearance": "Choose light or dark mode and your palette.",
-        "chat": "Keep the meeting chat and manage recordings.",
-        "connection": "Check call quality and fix media problems.",
-        "devices": "Choose your microphone, camera and speaker.",
-        "media": "Balance video quality against bandwidth.",
-        "mira": "Confirm your workspace’s audience before Mira joins.",
-        "notes_access": "Notes access",
-        "notes_access_description": "Choose who can read this meeting’s transcript and notes.",
-        "permissions": "Decide what participants can turn on and who joins directly.",
-        "profile": "Change the name and photo others see.",
-        "public": "Manage the public meeting link and your private AI memory."
-      },
-      "settings_profile": "Profile",
-      "settings_appearance": "Appearance & theme",
       "profile_settings": {
         "name_placeholder": "Your name as others see it",
         "name_hint": "Everyone in this call sees the new name right away. No need to rejoin.",
@@ -6266,8 +6226,6 @@
         "answering": "Mira is answering…",
         "spoken_missed": "Mira couldn’t post this answer"
       },
-      "mira_proactive": "Mira answers questions",
-      "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off.",
       "miraVoice": {
         "ended": {
           "budget": "Mira left the call because the meeting's AI credits ran out.",
@@ -6374,8 +6332,6 @@
         "suggestion_minutes": "Counted over",
         "minutes": "{count, plural, one {# minute} other {# minutes}}"
       },
-      "hide_earlier_chat": "Hide earlier chat from people who join later",
-      "hide_earlier_chat_hint": "On by default. People see room chat from when they first joined; rejoining keeps that point. Hosts and room admins see everything.",
       "clear_chat": "Clear chat",
       "clear_chat_hint": "Removes every room chat message and shared file for everyone. Message counts are kept.",
       "clear_chat_action": "Clear chat",
@@ -6705,9 +6661,6 @@
       "failed": "Could not complete — nothing will be retried automatically",
       "hearing_mira": "Listening to Mira",
       "language": "Meeting language",
-      "language_applies_next": "Changes apply the next time Mira joins the call.",
-      "language_hint": "Mira listens, speaks and responds in this language.",
-      "language_readonly": "Hosts and co-hosts choose it.",
       "loading": "Loading…",
       "meeting_mic_off": "Mira input allowed; meeting microphone off",
       "memory_content": "Memory details",
@@ -6856,7 +6809,6 @@
       "retry": "Try again",
       "save_failed": "Couldn't save the Mira setting",
       "save_failed_description": "Check your connection, then try again.",
-      "settings_tab": "Mira",
       "terms_needed": "Meet AI needs the workspace owner to accept the current Mira terms.",
       "toggle": "Everyone in this workspace is 18 or older",
       "use_actions": "Action items",
@@ -6938,11 +6890,9 @@
       "turn_off_me": "Turn Mira off for me",
       "turning_on": "Turning Mira on for you…",
       "withdraw_account": "Withdraw Mira confirmation",
-      "withdraw_account_description": "Your Mira confirmation applies to your account across all Meet workspaces.",
       "withdraw_account_failed": "Couldn't withdraw your Mira confirmation. Try again.",
       "withdraw_account_load_failed": "Couldn’t check your Mira confirmation.",
       "withdraw_incomplete": "Withdrawal didn't finish. Try again.",
-      "withdrawn_account": "Mira confirmation withdrawn",
       "you_choose": "Confirm your Mira choice for this meeting.",
       "you_off": "Mira is off for you.",
       "you_on": "Mira is on for you."
@@ -6958,15 +6908,7 @@
       "meta_join": "Join on Tuturuuu Meet.",
       "meta_private": "Join a meeting on Tuturuuu Meet.",
       "meta_title": "Meeting",
-      "open_invite": "Open meeting link",
-      "preview_label": "Link preview",
-      "private_status": "Only a generic Meet preview appears outside the meeting.",
-      "private_title": "Private meeting",
-      "public_status": "Title and time are public. Joining still requires sign-in and host approval where applicable.",
       "retry": "Retry",
-      "save_error": "Could not update public details. Please try again.",
-      "setting_hint": "Show the meeting title and scheduled time to anyone with the link, including search engines. Notes, recordings and participants stay private. Shared services may retain an earlier preview after you turn this off.",
-      "setting_title": "Public meeting details",
       "sign_in": "Sign in to continue",
       "transcription_hint": "Each transcription session lasts up to 3 hours. Start a new session to continue taking notes during a longer call.",
       "unavailable_title": "Room unavailable",
@@ -7135,6 +7077,162 @@
       "run_number": "Run {number}",
       "take_back": "Take back control",
       "view_only_hint": "You're viewing. Raise your hand to ask to edit."
+    },
+    "settings": {
+      "groups": {
+        "you": "You",
+        "devices": "Devices",
+        "meeting": "Meeting"
+      },
+      "pages": {
+        "profile": {
+          "title": "Profile",
+          "description": "The name and photo people see."
+        },
+        "appearance": {
+          "title": "Appearance",
+          "description": "Theme, language and sidebar."
+        },
+        "my_mira": {
+          "title": "Mira and me",
+          "description": "How Mira works with your account."
+        },
+        "devices": {
+          "title": "Audio and video",
+          "description": "Microphone, camera, speaker and sounds."
+        },
+        "connection": {
+          "title": "Connection",
+          "description": "Call quality and media problems."
+        },
+        "joining": {
+          "title": "Joining",
+          "description": "Who can join, and how."
+        },
+        "permissions": {
+          "title": "Permissions",
+          "description": "What participants can turn on."
+        },
+        "activities": {
+          "title": "Activities",
+          "description": "Who can open activities, and how they open."
+        },
+        "chat": {
+          "title": "Chat and recordings",
+          "description": "What is saved, and who can see it."
+        },
+        "notes": {
+          "title": "Notes",
+          "description": "Who can read the transcript and notes."
+        },
+        "room_mira": {
+          "title": "Mira",
+          "description": "How Mira takes part in the meeting."
+        },
+        "insights": {
+          "title": "Insights",
+          "description": "Attendance and activity in this meeting."
+        }
+      },
+      "scope": {
+        "label": "Change settings for",
+        "meeting": "This meeting",
+        "new_meetings": "New meetings",
+        "new_meetings_in": "New meetings in {workspace}",
+        "no_meeting": "Open a meeting to change its settings."
+      },
+      "reasons": {
+        "event": "The event sets this.",
+        "host": "Only the host can change this.",
+        "manager": "Only people who manage workspace settings can change this.",
+        "plan": "Not included in the host's plan.",
+        "sign_in": "Sign in to change this.",
+        "in_meeting": "Can only be set in a meeting."
+      },
+      "open": "Settings",
+      "meeting_settings": "Meeting settings",
+      "loading": "Loading settings…",
+      "load_failed": "Couldn't load these settings.",
+      "retry": "Try again",
+      "choose": "Choose an option",
+      "unknown": "Not shown",
+      "saved": "Saved",
+      "undo": "Undo",
+      "save_failed": "Couldn't save. The previous setting is back.",
+      "refused": "That change isn't allowed. The previous setting is back.",
+      "saved_recordings": "Saved recordings",
+      "connection_no_call": "Join a meeting to check its connection.",
+      "costs_no_meeting": "Open a meeting to see its costs.",
+      "scenario_notes": "Notes from practice rooms are never shared.",
+      "language_in_call": "Leave the call to change the language.",
+      "sections": {
+        "admission": "Getting in",
+        "size": "Size and roles",
+        "media": "Microphones, cameras and screens",
+        "join_qr": "Join QR",
+        "chat": "Chat",
+        "recordings": "Recordings",
+        "mira_answers": "Mira's answers",
+        "sidebar": "Sidebar",
+        "costs": "Costs",
+        "personal": "Only for you"
+      },
+      "fields": {
+        "skipLobby": "Skip the waiting room",
+        "allowAnonymousGuests": "Guests without an account",
+        "publicLinkPreview": "Meeting details in link previews",
+        "admissionClosed": "Stop new people joining",
+        "maxParticipants": "Maximum people",
+        "viewersByDefault": "New people join as viewers",
+        "micsLocked": "Lock microphones",
+        "camerasLocked": "Lock cameras",
+        "screensLocked": "Lock screen sharing",
+        "transport": "No audio or video",
+        "advancedTools": "Who can open activities",
+        "navigationAutoAccept": "Move people without asking",
+        "defaultActivity": "Open for everyone who joins",
+        "personalActivities": "People can open activities just for themselves",
+        "joinQrHidden": "Show the join QR",
+        "joinQrPinned": "Pin the join QR for everyone",
+        "joinQrPlacement": "Join QR position",
+        "joinQrAutoHide": "Hide the pinned QR after",
+        "saveChat": "Save chat",
+        "hideEarlierChat": "Hide earlier chat from people who join later",
+        "shareRecordings": "Share recordings",
+        "allowParticipantRecording": "Participants can record",
+        "shareNotes": "Share notes during the meeting",
+        "shareNotesAfterMeeting": "Share notes after the meeting",
+        "assistantLanguage": "Room language",
+        "roomMiraEnabled": "Mira for the whole room"
+      },
+      "hints": {
+        "skipLobby": "Signed-in people and verified guests join at once. Guests who couldn't verify still wait.",
+        "allowAnonymousGuests": "They join with a name after a human check. Needs a paid plan.",
+        "publicLinkPreview": "Anyone with the link can see the title and time.",
+        "admissionClosed": "People already in the meeting stay.",
+        "maxParticipants": "Up to {maximum}, including the host. Lowering it removes no one.",
+        "viewersByDefault": "Viewers watch, listen and chat.",
+        "screensLocked": "Hosts and co-hosts are not affected.",
+        "transport": "People see who is here and use activities and chat.",
+        "navigationAutoAccept": "Off: people accept before Follow or Summon moves them.",
+        "defaultActivity": "People already here keep what they have open.",
+        "saveChat": "Off: new messages are not saved. Saved ones stay.",
+        "hideEarlierChat": "People see chat from when they first joined.",
+        "shareRecordings": "Admitted participants can watch saved recordings.",
+        "shareNotes": "Admitted participants can read the transcript and notes.",
+        "shareNotesAfterMeeting": "Admitted participants can read them once the meeting ends.",
+        "assistantLanguage": "Mira speaks and writes in this language.",
+        "roomMiraEnabled": "Off: no one can turn Mira on for a whole meeting."
+      },
+      "options": {
+        "host_language": "The host's language",
+        "plan_limit": "Plan limit",
+        "none": "None",
+        "never": "Never",
+        "minutes": "{minutes} minutes"
+      },
+      "host_only_report": "Only the host can see this.",
+      "insights_no_meeting": "Open a meeting to see its insights."
     }
   },
   "meet_workspace": {

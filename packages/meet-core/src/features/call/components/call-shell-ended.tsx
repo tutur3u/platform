@@ -35,13 +35,14 @@ export function CallShellEnded({
   leaveHref: string;
   saving: boolean;
 }) {
-  const shareNotes = state.settings.shareNotesAfterMeeting;
   return (
     <CallEnded
       accountId={accountId}
       lifecycle={lifecycle}
       canManage={canManage}
-      canReadNotes={state.ended ? !!shareNotes : canReadNotes}
+      canReadNotes={
+        state.ended ? !!state.settings.shareNotesAfterMeeting : canReadNotes
+      }
       canStartMeeting={canReadWorkspace && MEETING_APP !== 'parley'}
       canReadWorkspace={canReadWorkspace}
       canReadRecordings={canReadEndedCallRecordings(
@@ -49,7 +50,6 @@ export function CallShellEnded({
         canReadWorkspace,
         state
       )}
-      shareNotesAfterMeeting={shareNotes}
       wsId={wsId}
       meetingId={meetingId}
       meetingName={state.title ?? meetingName}

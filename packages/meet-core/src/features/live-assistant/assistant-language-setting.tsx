@@ -1,20 +1,12 @@
 'use client';
-import { Languages } from '@tuturuuu/icons';
 import {
   isMeetRoomAdmin,
   MEET_ASSISTANT_LANGUAGES,
   type MeetAssistantLanguage,
   meetAssistantLanguageFromLocale,
-  meetAssistantLanguageSchema,
-  resolveMeetAssistantLanguage,
 } from '@tuturuuu/realtime/meet';
-import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef } from 'react';
-import {
-  MeetSettingsCard,
-  MeetSettingsHeading,
-} from '../call/components/meet-settings-card';
-import { MeetSettingSelect } from '../call/components/meet-setting-select';
+import { useLocale } from 'next-intl';
+import { useEffect, useRef } from 'react';
 import type { MeetRoomController } from '../call/lib/room-controller';
 
 /** Localized language label, falling back to the catalog's English name. */
@@ -36,7 +28,7 @@ export function assistantLanguageLabel(
 }
 
 /** Whether the room's realtime Worker stores the meeting language. */
-export function roomSupportsAssistantLanguage(
+function roomSupportsAssistantLanguage(
   state: Pick<MeetRoomController['state'], 'settingsFeatures'>
 ) {
   return state.settingsFeatures?.includes('assistantLanguage') ?? false;
@@ -46,7 +38,7 @@ export function roomSupportsAssistantLanguage(
  * Whoever can invite or control Mira's room voice sets its language: the host
  * and room co-hosts (event-room co-hosts and host-assigned room admins).
  */
-export function canSetAssistantLanguage(
+function canSetAssistantLanguage(
   state: Pick<MeetRoomController['state'], 'role' | 'classRole' | 'ended'>
 ) {
   return (
@@ -124,56 +116,4 @@ export function useStoredRoomLanguage(
       clearPending
     );
   }, [language, updateSettings]);
-}
-
-/**
- * Mira's meeting language. Hosts and co-hosts choose it; everyone else sees it.
- * Unset, it shows the default the viewer's own locale would give a new session.
- */
-export function AssistantLanguageSetting({
-  room,
-  canManage,
-}: {
-  room: MeetRoomController;
-  canManage: boolean;
-}) {
-  const t = useTranslations('meet.live');
-  const locale = useLocale();
-  const value = resolveMeetAssistantLanguage(
-    room.state.settings?.assistantLanguage,
-    locale
-  );
-  const options = useMemo(
-    () =>
-      MEET_ASSISTANT_LANGUAGES.map(({ code }) => ({
-        value: code,
-        label: assistantLanguageLabel(code, locale),
-      })),
-    [locale]
-  );
-  return (
-    <MeetSettingsCard aria-labelledby="meet-assistant-language-title">
-      <MeetSettingsHeading
-        id="meet-assistant-language-title"
-        icon={<Languages className="size-4" />}
-        title={t('language')}
-        description={`${t('language_hint')} ${t(
-          canManage ? 'language_applies_next' : 'language_readonly'
-        )}`}
-      />
-      <MeetSettingSelect
-        ariaLabel={t('language')}
-        className="sm:w-72"
-        value={value}
-        disabled={!canManage}
-        placeholder={t('language')}
-        options={options}
-        onValueChange={(next) => {
-          const parsed = meetAssistantLanguageSchema.safeParse(next);
-          if (parsed.success)
-            void room.updateSettings({ assistantLanguage: parsed.data });
-        }}
-      />
-    </MeetSettingsCard>
-  );
 }

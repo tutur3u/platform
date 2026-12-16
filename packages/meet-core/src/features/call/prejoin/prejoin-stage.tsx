@@ -4,7 +4,9 @@ import { ArrowLeft, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import type { FormEvent, ReactNode } from 'react';
+import { WaitingSettings } from '../../meet-settings/waiting-settings';
 import { AdmissionNotice } from '../components/admission-notice';
+import type { MediaPolicy } from '../lib/media-policy';
 import { PrejoinPreview } from './prejoin-preview';
 import { useHydrated } from './use-hydrated';
 import type { PrejoinCapture } from './use-prejoin-capture';
@@ -70,6 +72,7 @@ export function PrejoinStage({
   viewer,
   presenceOnly,
   onPresenceChange,
+  mediaPolicy,
 }: {
   title: string;
   /** Replaces the heading when the viewer may rename the meeting. */
@@ -93,6 +96,8 @@ export function PrejoinStage({
   viewer?: boolean;
   presenceOnly?: boolean;
   onPresenceChange?: (enabled: boolean) => void;
+  /** The connected room's thumbnail preference, once there is one. */
+  mediaPolicy?: MediaPolicy;
 }) {
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -101,8 +106,8 @@ export function PrejoinStage({
   };
   return (
     <main className="flex min-h-dvh flex-col bg-background">
-      {back && (
-        <div className="px-2 pt-3 lg:px-6">
+      <div className="flex items-center justify-between gap-2 px-2 pt-3 lg:px-6">
+        {back && (
           <Button
             className="gap-1.5 text-muted-foreground pointer-coarse:h-11"
             onClick={back.onClick}
@@ -113,8 +118,13 @@ export function PrejoinStage({
             <ArrowLeft aria-hidden="true" className="size-4" />
             {back.label}
           </Button>
-        </div>
-      )}
+        )}
+        <WaitingSettings
+          className="ml-auto"
+          mediaPolicy={mediaPolicy}
+          preview={capture.handedOff ? undefined : capture}
+        />
+      </div>
       <div className="mx-auto grid w-full max-w-5xl flex-1 content-center gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] lg:items-center lg:gap-10 lg:px-8 lg:py-10">
         <PrejoinPreview
           avatarUrl={avatarUrl}

@@ -16,6 +16,7 @@ export function GuestAdmissionStage({
   joinDisabled,
   onJoin,
   onLeave,
+  settings,
 }: {
   phase: 'joining' | 'waiting' | 'admitted' | 'confirm';
   name: string;
@@ -30,6 +31,8 @@ export function GuestAdmissionStage({
   joinDisabled: boolean;
   onJoin: () => void;
   onLeave: () => void;
+  /** The settings gear, beside what is happening now. */
+  settings?: ReactNode;
 }) {
   const t = useTranslations('meet.call.prejoin');
   const guest = useTranslations('meet.call.guest_join');
@@ -38,15 +41,18 @@ export function GuestAdmissionStage({
   return (
     <main className="grid min-h-dvh place-items-center bg-background p-4">
       <section className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-5 sm:p-6">
-        <h1 className="flex items-center gap-2 font-semibold text-lg">
-          {phase !== 'confirm' && (
-            <Loader2
-              aria-hidden
-              className="size-4 shrink-0 motion-safe:animate-spin"
-            />
-          )}
-          <span role="status">{t(`guest_${phase}`)}</span>
-        </h1>
+        <div className="flex items-start justify-between gap-2">
+          <h1 className="flex min-h-9 items-center gap-2 font-semibold text-lg">
+            {phase !== 'confirm' && (
+              <Loader2
+                aria-hidden
+                className="size-4 shrink-0 motion-safe:animate-spin"
+              />
+            )}
+            <span role="status">{t(`guest_${phase}`)}</span>
+          </h1>
+          {settings}
+        </div>
         {canEdit && (
           <>
             <div className="flex items-start justify-between gap-2 text-sm">

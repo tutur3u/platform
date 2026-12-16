@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { AnchorHTMLAttributes } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -71,9 +72,6 @@ vi.mock(
     NotesSharingControl: () => null,
   })
 );
-vi.mock('./ended-meeting-settings', () => ({
-  EndedMeetingSettings: () => null,
-}));
 vi.mock('./ended-meeting-facts-row', () => ({
   EndedMeetingFactsRow: ({
     canSeeNotes,
@@ -150,15 +148,17 @@ it('refreshes stale personal and workspace meeting caches when returning from a 
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <CallEnded
-          accountId="test-account"
-          canManage={false}
-          canReadNotes={false}
-          wsId="workspace-id"
-          meetingId="meeting-id"
-          meetingName="Test"
-          backHref="/personal/meetings"
-        />
+        <NuqsTestingAdapter hasMemory>
+          <CallEnded
+            accountId="test-account"
+            canManage={false}
+            canReadNotes={false}
+            wsId="workspace-id"
+            meetingId="meeting-id"
+            meetingName="Test"
+            backHref="/personal/meetings"
+          />
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -177,16 +177,18 @@ function renderEnded(props: Partial<Parameters<typeof CallEnded>[0]> = {}) {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <CallEnded
-          accountId="test-account"
-          canManage={false}
-          canReadNotes
-          wsId="workspace-id"
-          meetingId="meeting-id"
-          meetingName="Test"
-          backHref="/personal/meetings"
-          {...props}
-        />
+        <NuqsTestingAdapter hasMemory>
+          <CallEnded
+            accountId="test-account"
+            canManage={false}
+            canReadNotes
+            wsId="workspace-id"
+            meetingId="meeting-id"
+            meetingName="Test"
+            backHref="/personal/meetings"
+            {...props}
+          />
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -496,7 +498,9 @@ it('remounts the gap-enabled transcript with the next account’s preference', (
   }
   const tree = (accountId: string) => (
     <NextIntlClientProvider locale="en" messages={messages}>
-      <Panel accountId={accountId} />
+      <NuqsTestingAdapter hasMemory>
+        <Panel accountId={accountId} />
+      </NuqsTestingAdapter>
     </NextIntlClientProvider>
   );
   const view = render(tree('first'));
@@ -555,16 +559,18 @@ it('lists shared recordings for an approved attendee while notes stay private', 
     render(
       <QueryClientProvider client={new QueryClient()}>
         <NextIntlClientProvider locale="en" messages={messages}>
-          <CallEnded
-            accountId="attendee"
-            canManage={false}
-            canReadNotes={false}
-            canReadRecordings={canReadRecordings}
-            wsId="workspace-id"
-            meetingId="meeting-id"
-            meetingName="Test"
-            backHref="/"
-          />
+          <NuqsTestingAdapter hasMemory>
+            <CallEnded
+              accountId="attendee"
+              canManage={false}
+              canReadNotes={false}
+              canReadRecordings={canReadRecordings}
+              wsId="workspace-id"
+              meetingId="meeting-id"
+              meetingName="Test"
+              backHref="/"
+            />
+          </NuqsTestingAdapter>
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -587,16 +593,18 @@ it('keeps recordings out of the header for a notes reader without recording acce
   render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <CallEnded
-          accountId="attendee"
-          canManage={false}
-          canReadNotes
-          canReadRecordings={false}
-          wsId="workspace-id"
-          meetingId="meeting-id"
-          meetingName="Test"
-          backHref="/"
-        />
+        <NuqsTestingAdapter hasMemory>
+          <CallEnded
+            accountId="attendee"
+            canManage={false}
+            canReadNotes
+            canReadRecordings={false}
+            wsId="workspace-id"
+            meetingId="meeting-id"
+            meetingName="Test"
+            backHref="/"
+          />
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );

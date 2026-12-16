@@ -7,6 +7,7 @@ import {
   Video,
 } from '@tuturuuu/icons';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
+import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
 import { MeetingProjects } from '@tuturuuu/meet-core/features/meeting-record/meeting-projects';
 import { MeetingRecordSection } from '@tuturuuu/meet-core/features/meeting-record/meeting-record-section';
 import { Button } from '@tuturuuu/ui/button';
@@ -22,7 +23,6 @@ import { useTranslations } from 'next-intl';
 import { CALENDAR_URL } from '@/constants/common';
 import { CallEnded } from '@/features/call/components/call-ended';
 import { MeetingLocalTime } from '@/features/call/components/meeting-local-time';
-import { MeetingPublicSettings } from '@/features/call/components/meeting-public-settings';
 import { buildCalendarEventUrl } from '@/features/call/lib/calendar-link';
 import { encodeRoomCode } from '@/features/call/lib/room-code';
 import { MeetingNotesSection } from '@/features/meeting-notes/meeting-notes-section';
@@ -60,7 +60,6 @@ export function MeetingView({ model }: { model: DetailModel }) {
         canStartMeeting={model.detail.canReadWorkspace}
         canReadWorkspace={model.detail.canReadWorkspace}
         canReadRecordings={model.detail.canReadRecordings}
-        shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}
         meetingName={title}
@@ -188,11 +187,6 @@ export function MeetingView({ model }: { model: DetailModel }) {
       <div className="mt-6">
         <MeetingDurationInfo seconds={durationSeconds} />
       </div>
-      {isHost && (
-        <div className="mt-6">
-          <MeetingPublicSettings meetingId={meetingId} />
-        </div>
-      )}
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Button asChild size="lg">
           <Link href={`/r/${encodeRoomCode(meetingId)}`}>
@@ -218,6 +212,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
           </Button>
         )}
         <MeetingActions wsId={wsId} meetingId={meetingId} />
+        <MeetSettingsButton variant="action" />
         {renameAction}
       </div>
     </div>

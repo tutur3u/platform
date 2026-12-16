@@ -144,6 +144,7 @@ export function CallMoreMenu({
                 liveActivity ? 'more_actions_activity' : 'more_actions'
               )}
               className={controlButtonClass}
+              data-call-more-trigger=""
               size="icon"
               type="button"
               variant="ghost"

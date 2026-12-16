@@ -1,10 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 /** Runtime verification of the actual React call controller with synthetic media. */
 import { NextIntlClientProvider } from 'next-intl';
+import { NuqsAdapter } from 'nuqs/adapters/react';
 import { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import messages from '../../meet/messages/en.json';
-import { CallSettings } from '../../meet/src/features/call/components/call-settings';
+import {
+  MeetSettingsProvider,
+  openMeetSettings,
+} from '../../../packages/meet-core/src/features/meet-settings/open-settings';
+import { MeetSettingsMount } from '../../../packages/meet-core/src/features/meet-settings/settings-mount';
 import { ParticipantTile } from '../../meet/src/features/call/components/participant-tile';
 import { ParticipantsPanel } from '../../meet/src/features/call/components/participants-panel';
 import { CallAudio } from '../../../packages/meet-core/src/features/call/components/stage-audio';
@@ -276,14 +281,32 @@ function CallCheck() {
       <CallAudio remoteMedia={room.remoteMedia} audio={audio} />
       {new URL(location.href).searchParams.has('ui') && (
         <div className="flex items-start gap-4 rounded-xl border p-4">
-          <CallSettings
-            room={room}
-            meetingId={config.meetingId}
-            ai={{ data: undefined } as ReturnType<typeof useMeetingAi>}
-            canManage={room.state.role === 'host'}
-            outputDeviceId={outputDeviceId}
-            onOutput={setOutputDeviceId}
-          />
+          <MeetSettingsProvider
+            account={null}
+            meeting={{
+              id: config.meetingId,
+              host: room.state.role === 'host',
+            }}
+          >
+            <button type="button" onClick={() => openMeetSettings()}>
+              Settings
+            </button>
+            <MeetSettingsMount
+              place="call"
+              call={{
+                room,
+                ai: { data: undefined } as ReturnType<typeof useMeetingAi>,
+              }}
+              devices={{
+                audio: '',
+                video: '',
+                output: outputDeviceId,
+                select: (kind, deviceId) => {
+                  if (kind === 'output') setOutputDeviceId(deviceId);
+                },
+              }}
+            />
+          </MeetSettingsProvider>
           <aside className="flex h-96 w-80 flex-col rounded-xl border bg-background">
             <ParticipantsPanel
               approved={room.state.approved}
@@ -516,7 +539,9 @@ function CallCheck() {
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={new QueryClient()}>
     <NextIntlClientProvider locale="en" messages={messages}>
-      <CallCheck />
+      <NuqsAdapter>
+        <CallCheck />
+      </NuqsAdapter>
     </NextIntlClientProvider>
   </QueryClientProvider>
 );

@@ -11,13 +11,22 @@ import { Separator } from '@tuturuuu/ui/separator';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 import { preconnect, prefetchDNS } from 'react-dom';
 import {
   MiraJoinBox,
   useRememberMiraJoin,
 } from '../../live-assistant/mira-join-box';
 import { prefersMiraOff } from '../../live-assistant/mira-join-choice';
+import { MeetSettingsProvider } from '../../meet-settings/open-settings';
+import { WaitingSettings } from '../../meet-settings/waiting-settings';
 import { solveGuestWork } from '../lib/guest-event-work';
 import { MEET_GUEST_NAME_MAX } from '../lib/guest-session';
 import { GUEST_TURNSTILE_SCRIPT_SRC } from '../lib/guest-turnstile-recovery';
@@ -73,7 +82,20 @@ function renderedScriptNonce() {
   return script.nonce || script.getAttribute('nonce') || undefined;
 }
 
-export function MeetGuestJoin({
+type GuestJoinProps = Parameters<typeof GuestJoin>[0];
+
+/** A guest's join screen, with the settings a guest may see. */
+export function MeetGuestJoin(props: GuestJoinProps) {
+  const { meetingId } = props;
+  const meeting = useMemo(() => ({ id: meetingId, host: false }), [meetingId]);
+  return (
+    <MeetSettingsProvider account={null} meeting={meeting}>
+      <GuestJoin {...props} />
+    </MeetSettingsProvider>
+  );
+}
+
+function GuestJoin({
   meetingId,
   eventMode = false,
   meetingTitle,
@@ -315,8 +337,9 @@ export function MeetGuestJoin({
       />
     );
   return (
-    <main className="grid min-h-dvh place-items-center bg-background p-4">
+    <main className="relative grid min-h-dvh place-items-center bg-background p-4">
       {turnstileScript}
+      <WaitingSettings className="absolute top-3 right-3" />
       <form
         className="w-full max-w-md space-y-6 rounded-2xl border bg-card p-6 shadow-sm sm:p-8"
         onSubmit={(event) => {

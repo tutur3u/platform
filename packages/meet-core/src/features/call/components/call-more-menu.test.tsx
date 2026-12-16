@@ -18,10 +18,8 @@ import { INITIAL_CALL_STATE } from '../lib/call-state';
 import { meetTools } from '../tools/registry';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallControlDock } from './call-control-dock';
-import {
-  CallSettingsLinkProvider,
-  useCallSettingsDialog,
-} from './call-settings-link';
+import { MeetSettingsProvider } from '../../meet-settings/open-settings';
+import { useSettingsDialogUrlState } from '@tuturuuu/ui/hooks/use-settings-dialog-url-state';
 
 // Tooltips render inline so their text can be read without hovering.
 vi.mock('@tuturuuu/ui/tooltip', () => ({
@@ -105,7 +103,9 @@ const room = {
 } as unknown as MeetRoomController;
 
 function SettingsProbe() {
-  return <output>{useCallSettingsDialog().open ? 'settings open' : ''}</output>;
+  return (
+    <output>{useSettingsDialogUrlState().open ? 'settings open' : ''}</output>
+  );
 }
 
 function renderDock(props: Partial<ComponentProps<typeof CallControlDock>>) {
@@ -113,8 +113,8 @@ function renderDock(props: Partial<ComponentProps<typeof CallControlDock>>) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <NuqsTestingAdapter>
-          <CallSettingsLinkProvider>
+        <NuqsTestingAdapter hasMemory>
+          <MeetSettingsProvider account={null}>
             <CallControlDock
               meetingId="5e5217de-9bb3-4e20-8d99-526ad3e7e34f"
               room={room}
@@ -154,7 +154,7 @@ function renderDock(props: Partial<ComponentProps<typeof CallControlDock>>) {
               {...props}
             />
             <SettingsProbe />
-          </CallSettingsLinkProvider>
+          </MeetSettingsProvider>
         </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -449,11 +449,11 @@ it('moves between More rows with the arrow keys', () => {
   rects.mockRestore();
 });
 
-it('opens the meeting settings from More', () => {
+it('opens the meeting settings from More', async () => {
   renderDock({});
   openMore();
   fireEvent.click(menu().getByRole('button', { name: call.settings_title }));
-  expect(screen.getByText('settings open')).toBeTruthy();
+  expect(await screen.findByText('settings open')).toBeTruthy();
 });
 
 it('puts the room timer controls in Activities for hosts and co-hosts', () => {

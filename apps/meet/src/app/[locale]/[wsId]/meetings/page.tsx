@@ -1,3 +1,4 @@
+import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
 import type { Metadata } from 'next';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
@@ -36,9 +37,12 @@ export default async function MeetingsPage({
 
   return (
     <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-      <h1 className="font-semibold text-2xl tracking-tight">
-        {t('meetings_title')}
-      </h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="font-semibold text-2xl tracking-tight">
+          {t('meetings_title')}
+        </h1>
+        <MeetSettingsButton variant="icon" />
+      </div>
 
       <Suspense fallback={<MeetingsSkeleton />}>
         <AuthorizedMeetingsContent

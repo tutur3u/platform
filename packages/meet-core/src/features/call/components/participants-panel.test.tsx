@@ -23,6 +23,7 @@ import { SidePanel } from './side-panel';
 afterEach(cleanup);
 
 const copy = messages.meet.call;
+const { fields } = messages.meet.settings;
 const people = copy.people_panel;
 
 const person = (
@@ -261,8 +262,7 @@ it('hides the microphone badge in a presence-only room and keeps the name', () =
 
 it('keeps notes sharing out of the host participants panel', () => {
   renderPanel({ canManage: true, isHost: true, participants: [] });
-  expect(screen.queryByRole('switch', { name: copy.share_notes })).toBeNull();
-  expect(screen.queryByText(copy.share_notes_hint)).toBeNull();
+  expect(screen.queryByRole('switch', { name: fields.shareNotes })).toBeNull();
 });
 
 it('shows leading icons on Admins and Permissions and a count badge in the panel header', () => {

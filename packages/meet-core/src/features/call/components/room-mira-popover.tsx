@@ -16,7 +16,7 @@ import { useMiraControlHost } from './mira-control-request';
 import { MiraPrivateEntry } from './mira-private-entry';
 import { MiraRoomVoiceSection } from './mira-voice-bar';
 import { ReportMinor } from './mira-report-minor';
-import { useOpenCallSettings } from './call-settings-link';
+import { useOpenMeetSettings } from '../../meet-settings/open-settings';
 import { RoomMiraChip } from './room-mira-chip';
 import { RoomMiraStatusRow } from './room-mira-status-row';
 import {
@@ -45,7 +45,7 @@ export function RoomMiraPopover({
   const status = data?.accountConfirmation;
   const active = data?.acceptance;
   const session = useLiveSession(meetingId, accountId);
-  const openSettings = useOpenCallSettings();
+  const openSettings = useOpenMeetSettings();
   const [open, setOpen] = useState(false);
   const [intent, setIntent] = useState<'host' | 'personal' | null>(null);
   const choiceId = useId();

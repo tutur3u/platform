@@ -14,9 +14,9 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { openMeetSettings } from '../../meet-settings/open-settings';
 import { EndedManualTask } from './ended-manual-task';
-import { EndedMeetingSettings } from './ended-meeting-settings';
 import { useRestoreRoom } from './restore-room-button';
 
 /**
@@ -31,10 +31,6 @@ export function EndedMoreMenu({
   disabled,
   canRestore,
   canAddTask,
-  canManage,
-  canReadRecordings,
-  shareNotesAfterMeeting,
-  onShareNotesChange,
   onRestored,
 }: {
   accountId: string;
@@ -43,16 +39,12 @@ export function EndedMoreMenu({
   disabled?: boolean;
   canRestore: boolean;
   canAddTask: boolean;
-  canManage: boolean;
-  canReadRecordings: boolean;
-  shareNotesAfterMeeting?: boolean;
-  onShareNotesChange: (enabled: boolean) => void;
   /** Defaults to reloading the page into the restored room. */
   onRestored?: () => void;
 }) {
   const t = useTranslations('meet.call');
   const ai = useTranslations('meet.ai');
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const restore = useRestoreRoom(accountId, meetingId, onRestored);
   const [draftId, setDraftId] = useState<string | null>(null);
   return (
@@ -60,6 +52,7 @@ export function EndedMoreMenu({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            ref={trigger}
             variant="ghost"
             size="sm"
             className="text-muted-foreground"
@@ -86,7 +79,9 @@ export function EndedMoreMenu({
             </DropdownMenuItem>
           )}
           {(canAddTask || canRestore) && <DropdownMenuSeparator />}
-          <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+          <DropdownMenuItem
+            onSelect={() => openMeetSettings(undefined, trigger.current)}
+          >
             <Settings2 className="size-4" aria-hidden="true" />
             {t('settings_title')}
           </DropdownMenuItem>
@@ -97,17 +92,6 @@ export function EndedMoreMenu({
           {restore.error}
         </p>
       )}
-      <EndedMeetingSettings
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        accountId={accountId}
-        wsId={wsId}
-        meetingId={meetingId}
-        canManage={canManage}
-        canReadRecordings={canReadRecordings}
-        shareNotesAfterMeeting={shareNotesAfterMeeting}
-        onShareNotesChange={onShareNotesChange}
-      />
       <EndedManualTask
         wsId={wsId}
         meetingId={meetingId}

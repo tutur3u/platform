@@ -1,5 +1,4 @@
 'use client';
-import { CalendarClock } from '@tuturuuu/icons';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,7 +29,6 @@ export function EventModeSetting({
   return (
     <SettingItemTab
       layout="compact"
-      icon={<CalendarClock className="size-4" />}
       title={t('guest_join.event_mode_title')}
       description={
         activeUntil

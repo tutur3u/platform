@@ -31,6 +31,7 @@ export function MeetSettingSelect({
   disabled,
   ariaLabel,
   ariaLabelledBy,
+  ariaDescribedBy,
   className,
 }: {
   id?: string;
@@ -41,6 +42,7 @@ export function MeetSettingSelect({
   disabled?: boolean;
   ariaLabel?: string;
   ariaLabelledBy?: string;
+  ariaDescribedBy?: string;
   className?: string;
 }) {
   const selected = options.find((option) => option.value === value);
@@ -50,6 +52,7 @@ export function MeetSettingSelect({
         id={id}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         className={cn(
           'min-h-10 w-full min-w-0 text-left *:data-[slot=select-value]:min-w-0',
           className

@@ -1,16 +1,19 @@
 import { Calendar, Video } from '@tuturuuu/icons';
+import { LazyMeetSettingsDialog } from '@tuturuuu/meet-core/features/meet-settings/settings-mount';
+import type { MeetSettingsSurface } from '@tuturuuu/meet-core/features/meet-settings/surface';
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
 import UserNavClient, {
   SatelliteSettingsDialogHost,
 } from '@tuturuuu/satellite/user-nav-client';
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
+import { MeetingAiSettingsAvailability } from '@tuturuuu/meet-core/features/meeting-ai-settings/room-ai-settings';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { Structure } from '../app/[locale]/[wsId]/structure';
-import { MeetSettingsDialog } from './meet-settings-dialog';
 import NotificationPopover from './notification-popover';
+import { MeetSidebarSettings } from './sidebar-settings';
 import type { MeetPageModel } from './page-model.server';
 
 type WorkspaceModel = Extract<
@@ -23,11 +26,14 @@ export function WorkspaceView({
   locale,
   children,
   canManageVersionBadge,
+  meeting,
 }: {
   workspace: WorkspaceModel;
   locale: string;
   children: ReactNode;
   canManageVersionBadge: boolean;
+  /** The meeting this page is about, on its details or ended page. */
+  meeting?: MeetSettingsSurface['meeting'] & { ended: boolean };
 }) {
   const t = useTranslations();
   const { workspaceSlug, wsId, user, profile } = workspace;
@@ -46,20 +52,33 @@ export function WorkspaceView({
         initialBehavior={workspace.behavior}
         initialBehaviorUpdatedAt={workspace.behaviorUpdatedAt}
       >
-        <SatelliteSettingsDialogHost
-          centralUrl={TTR_URL}
-          settingsDialog={
-            <MeetSettingsDialog
-              accountId={user.id}
-              canManageMeetSettings={workspace.canManageMeetSettings}
-              canManageVersionBadge={canManageVersionBadge}
-              centralUrl={TTR_URL}
-              user={profile}
-              wsId={wsId}
-            />
-          }
-          user={profile}
-        />
+        <MeetingAiSettingsAvailability enabled>
+          <SatelliteSettingsDialogHost
+            centralUrl={TTR_URL}
+            settingsDialog={
+              <LazyMeetSettingsDialog
+                surface={{
+                  place: !meeting
+                    ? 'workspace'
+                    : meeting.ended
+                      ? 'ended'
+                      : 'meeting',
+                  account: { id: user.id, user: profile },
+                  workspace: {
+                    id: wsId,
+                    name: workspace.workspace.name ?? undefined,
+                    member: true,
+                    canManage: workspace.canManageMeetSettings,
+                  },
+                  meeting,
+                  sidebar: <MeetSidebarSettings />,
+                  canManageVersionBadge,
+                }}
+              />
+            }
+            user={profile}
+          />
+        </MeetingAiSettingsAvailability>
         <Structure
           actions={
             <div className="flex w-full items-center gap-1">

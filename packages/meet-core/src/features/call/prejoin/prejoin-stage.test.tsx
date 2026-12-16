@@ -201,7 +201,7 @@ it('centres the block vertically without a fixed height', () => {
   show({ kind: 'ready', label: call.join_now });
   const main = screen.getByRole('main');
   expect(main.className).toContain('min-h-dvh');
-  expect(main.firstElementChild?.className).toContain('content-center');
+  expect(main.lastElementChild?.className).toContain('content-center');
   expect(main.innerHTML).not.toMatch(/\bh-\[?\d+(vh|dvh)/);
 });
 

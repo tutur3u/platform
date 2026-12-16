@@ -397,7 +397,7 @@ it('renders the side panel with a status chip, one action and settings behind on
   const onClose = vi.fn();
   show(hook(), true, {
     onClose,
-    settings: <p>{messages.meet.call.share_ended_notes}</p>,
+    settings: <p>{messages.meet.settings.fields.shareNotesAfterMeeting}</p>,
   });
   const region = screen.getByRole('region', { name: ai.title });
   expect(within(region).getByRole('heading', { name: ai.title })).toBeTruthy();
@@ -412,12 +412,16 @@ it('renders the side panel with a status chip, one action and settings behind on
     )
   ).toEqual([ai.panel_options, messages.meet.call.close_panel, ai.start_short]);
   expect(region.querySelector('footer')).toBeNull();
-  expect(screen.queryByText(messages.meet.call.share_ended_notes)).toBeNull();
+  expect(
+    screen.queryByText(messages.meet.settings.fields.shareNotesAfterMeeting)
+  ).toBeNull();
   fireEvent.click(
     within(region).getByRole('button', { name: ai.panel_options })
   );
   expect(
-    await screen.findByText(messages.meet.call.share_ended_notes)
+    await screen.findByText(
+      messages.meet.settings.fields.shareNotesAfterMeeting
+    )
   ).toBeTruthy();
   expect(screen.getByText(ai.notice)).toBeTruthy();
   fireEvent.click(

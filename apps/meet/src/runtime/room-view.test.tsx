@@ -66,6 +66,8 @@ vi.mock('@/features/meeting-notes/manual-meeting-task', () => ({
   ManualMeetingTask: () => null,
 }));
 
+import { MeetSettingsProvider } from '@tuturuuu/meet-core/features/meet-settings/open-settings';
+import { MeetingAiSettingsAvailability } from '@tuturuuu/meet-core/features/meeting-ai-settings/room-ai-settings';
 import { RoomView } from './room-view';
 
 function findByType(node: ReactNode, type: unknown): ReactElement[] {
@@ -150,6 +152,44 @@ test('the in-room ended screen keeps the reader gate on the policy', () => {
   const [ended] = findByType(RoomView({ model: model(policy) }), mocks.ended);
   expect(ended?.props).toMatchObject({ canReadNotes: false });
 });
+
+test('the in-room ended screen opens settings for this meeting', () => {
+  const policy = { ended: true, canReadNotes: false };
+  const [settings] = findByType(
+    RoomView({ model: model(policy, true) }),
+    MeetSettingsProvider
+  );
+  expect(settings?.props).toMatchObject({
+    account: { id: 'viewer-id' },
+    workspace: { id: 'ws-1', member: true },
+    meeting: { id: meetingId, host: true },
+  });
+});
+
+test('settings on the ended screen offer who pays and the AI models', () => {
+  const [available] = findByType(
+    RoomView({ model: model({ ended: true }, true) }),
+    MeetingAiSettingsAvailability
+  );
+  expect(available?.props).toMatchObject({ enabled: true });
+  expect(findByType(available, mocks.ended)).toHaveLength(1);
+});
+
+test.each([true, false])(
+  'tells settings whether the meeting is an event room (%s)',
+  (eventRoom) => {
+    const flag = { isEventRoom: eventRoom };
+    const open = { ...model({ ended: false }, true), ...flag };
+    const [shell] = findByType(RoomView({ model: open }), mocks.shell);
+    expect(shell?.props).toMatchObject({ eventRoom });
+    const ended = { ...model({ ended: true }, true), ...flag };
+    const [settings] = findByType(
+      RoomView({ model: ended }),
+      MeetSettingsProvider
+    );
+    expect(settings?.props).toMatchObject({ meeting: { eventRoom } });
+  }
+);
 
 function needingName(meetUxV2: boolean) {
   const value = model({ ended: false }) as unknown as {

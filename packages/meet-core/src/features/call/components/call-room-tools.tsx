@@ -4,8 +4,7 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { CalendarDays } from '@tuturuuu/icons';
 import type { MeetRoomSettings } from '@tuturuuu/realtime/meet';
 import { useTranslations } from 'next-intl';
-import type { ComponentProps, ReactNode } from 'react';
-import { CallActivitySettings } from './call-activity-settings';
+import type { ReactNode } from 'react';
 import { ControlButton, ControlMenuScope } from './control-button';
 import {
   MeetSettingsCard,
@@ -45,7 +44,8 @@ export function RoomActivitiesPage({
   /** Live activity shortcuts, rendered as rows. */
   activities: ReactNode;
   personal: { active: boolean; toggle: () => void };
-  settings?: ComponentProps<typeof CallActivitySettings>;
+  /** Who may open activities, for people who decide it. */
+  settings?: ReactNode;
   /** Closes the dialog once a row opens its panel. */
   onClose: () => void;
 }) {
@@ -67,7 +67,7 @@ export function RoomActivitiesPage({
           </div>
         </ControlMenuScope>
       </MeetSettingsCard>
-      {settings && <CallActivitySettings {...settings} />}
+      {settings}
     </MeetSettingsStack>
   );
 }

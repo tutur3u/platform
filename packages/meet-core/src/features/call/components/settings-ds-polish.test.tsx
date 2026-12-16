@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { CALL_SOUND_PREFS_KEY } from '../hooks/use-call-sound-prefs';
+import { largeRoomLabels } from '../lib/large-room-labels';
 import { DeviceSettings } from './device-settings';
 import { EventModeSetting } from './event-mode-setting';
 import { PersonalChatPrivacyRow } from './personal-chat-toolbar';
@@ -75,7 +76,7 @@ it('offers to turn off a running event window', () => {
   ).toBeTruthy();
 });
 
-it('groups devices into sections and leaves bandwidth to Audio & video', async () => {
+it('groups devices into sections with bandwidth and sounds', async () => {
   const room = {
     media: { audioEnabled: true },
     getSelectedDevices: () => ({ audio: '', video: '' }),
@@ -88,9 +89,20 @@ it('groups devices into sections and leaves bandwidth to Audio & video', async (
     }),
     getAudioProcessingSettings: () => null,
     setAudioProcessing: vi.fn(),
+    getBandwidthMode: () => 'auto',
+    setBandwidthMode: vi.fn(),
   } as never;
   window.localStorage.clear();
-  wrap(<DeviceSettings room={room} outputDeviceId="" onOutput={vi.fn()} />);
+  wrap(
+    <DeviceSettings
+      surface={{
+        place: 'call',
+        account: null,
+        call: { room, ai: {} as never },
+        devices: { audio: '', video: '', output: '', select: vi.fn() },
+      }}
+    />
+  );
   const headings = screen
     .getAllByRole('heading', { level: 3 })
     .map((heading) => heading.textContent);
@@ -98,10 +110,11 @@ it('groups devices into sections and leaves bandwidth to Audio & video', async (
     call.audio_input,
     call.video_input,
     call.audio_output,
+    largeRoomLabels.en.settings_large_room,
     call.notification_sounds,
     call.troubleshooting,
   ]);
-  expect(screen.queryByText(call.bandwidth)).toBeNull();
+  expect(screen.getByRole('combobox', { name: call.bandwidth })).toBeTruthy();
   expect(
     screen.getByRole('button', { name: call.restart_microphone })
   ).toBeTruthy();

@@ -1,6 +1,6 @@
 'use client';
 
-import { Mic, MicOff, Settings2, Video, VideoOff } from '@tuturuuu/icons';
+import { Headphones, Mic, MicOff, Video, VideoOff } from '@tuturuuu/icons';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
@@ -168,7 +168,7 @@ export function PrejoinPreview({
                     type="button"
                     variant="secondary"
                   >
-                    <Settings2 aria-hidden="true" className="size-5" />
+                    <Headphones aria-hidden="true" className="size-5" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent

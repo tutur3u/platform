@@ -38,7 +38,6 @@ import { PresenceStage } from '../stage-layout/presence-stage';
 import { EventGuestRejoinNotice } from './event-guest-rejoin-notice';
 import { ConnectedLobby } from './call-lobby';
 import { CallResourceNotice } from './call-resource-notice';
-import { CallSettingsLinkProvider } from './call-settings-link';
 import { type CallLayout, CallStage } from './call-stage';
 import type { CallPanel } from './control-bar';
 import {
@@ -82,7 +81,6 @@ import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { CallShareFrame } from './call-short-link-context';
 import { FollowBanner } from './room-navigation-controls';
 import { MiraEnableDialog } from '../../live-assistant/mira-enable-dialog';
-import { MeetingAiSettingsAvailability } from '../../meeting-ai-settings/room-ai-settings';
 function CallShellContent({
   accountId,
   defaultDisplayName,
@@ -459,7 +457,6 @@ function CallShellContent({
             playbackTrial={playbackTrial.eligible ? playbackTrial : undefined}
             presenceOnly={presenceOnly}
             room={room}
-            roomTools={roomTools}
             runMediaAction={mediaActions.runMediaAction}
             sharedAudio={sharedAudio}
             state={state}
@@ -682,13 +679,9 @@ export function ConnectedCallShell(
   return (
     <PlaybackVolumeProvider>
       <CallPanelOwnerContext.Provider value={props.accountId}>
-        <CallSettingsLinkProvider siteKey={props.formsTurnstileSiteKey}>
-          <ActivitiesRequestProvider>
-            <MeetingAiSettingsAvailability enabled={!!props.meetingAiSettings}>
-              <CallShellContent {...props} />
-            </MeetingAiSettingsAvailability>
-          </ActivitiesRequestProvider>
-        </CallSettingsLinkProvider>
+        <ActivitiesRequestProvider>
+          <CallShellContent {...props} />
+        </ActivitiesRequestProvider>
       </CallPanelOwnerContext.Provider>
     </PlaybackVolumeProvider>
   );

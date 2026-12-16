@@ -28,13 +28,14 @@ export function MiraVoiceSetting({
   meetingId,
   accountId,
 }: {
-  meetingId: string;
+  /** The call this person is in, if any. */
+  meetingId?: string;
   accountId: string;
 }) {
   const t = useTranslations('meet.live');
   const id = useId();
   const voice = useLiveVoice();
-  const session = useLiveSession(meetingId, accountId);
+  const session = useLiveSession(meetingId ?? '', accountId);
   const locked =
     !!session && !['idle', 'error', 'ended'].includes(session.status);
   return (

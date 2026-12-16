@@ -77,9 +77,6 @@ vi.mock('@/features/call/components/meeting-duration-info', () => ({
 vi.mock('@/features/call/components/meeting-local-time', () => ({
   MeetingLocalTime: () => null,
 }));
-vi.mock('@/features/call/components/meeting-public-settings', () => ({
-  MeetingPublicSettings: () => null,
-}));
 vi.mock('@/features/meeting-notes/meeting-notes-section', () => ({
   MeetingNotesSection: mocks.section,
 }));

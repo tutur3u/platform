@@ -55,11 +55,11 @@ vi.mock('./notification-popover', () => ({
   default: () => <div data-testid="notifications" />,
 }));
 
-vi.mock('./meet-settings-dialog', () => ({
-  MeetSettingsDialog: () => <div data-testid="meet-settings-dialog" />,
+vi.mock('@tuturuuu/meet-core/features/meet-settings/settings-mount', () => ({
+  LazyMeetSettingsDialog: () => <div data-testid="meet-settings-dialog" />,
 }));
 
-import { MeetSettingsDialog } from './meet-settings-dialog';
+import { LazyMeetSettingsDialog } from '@tuturuuu/meet-core/features/meet-settings/settings-mount';
 import { WorkspaceView } from './workspace-view';
 
 afterEach(() => {
@@ -68,59 +68,76 @@ afterEach(() => {
   captured.links = [];
 });
 
+const profile = {
+  display_name: 'Phuc',
+  email: 'phuc@example.com',
+  id: 'user-1',
+} as WorkspaceUser;
+
 describe('WorkspaceView', () => {
-  it('omits any top-nav settings link and mounts MeetSettingsDialog on the canonical settings host', () => {
-    const profile = {
-      display_name: 'Phuc',
-      email: 'phuc@example.com',
-      id: 'user-1',
-    } as WorkspaceUser;
+  it.each([
+    ['a list page', undefined, 'workspace'],
+    ['a meeting’s details', { id: 'm', host: true, ended: false }, 'meeting'],
+    ['an ended meeting', { id: 'm', host: false, ended: true }, 'ended'],
+  ])(
+    'puts the Meet settings of %s on the shared settings host, with no link in the navigation',
+    (_page, meeting, place) => {
+      render(
+        <WorkspaceView
+          canManageVersionBadge={false}
+          meeting={meeting}
+          locale="vi"
+          workspace={{
+            behavior: 'expanded',
+            behaviorUpdatedAt: null,
+            canManageMeetSettings: true,
+            defaultCollapsed: false,
+            kind: 'workspace',
+            profile,
+            profileRead: true,
+            user: { id: 'user-1' },
+            workspace: {
+              id: 'ws-1',
+              joined: true,
+              name: 'Meet WS',
+              personal: false,
+              tier: 'PRO',
+            } as never,
+            workspaceSlug: 'ws-1',
+            wsId: 'ws-1',
+          }}
+        >
+          <div>body</div>
+        </WorkspaceView>
+      );
 
-    render(
-      <WorkspaceView
-        canManageVersionBadge={false}
-        locale="vi"
-        workspace={{
-          behavior: 'expanded',
-          behaviorUpdatedAt: null,
-          canManageMeetSettings: true,
-          defaultCollapsed: false,
-          kind: 'workspace',
-          profile,
-          profileRead: true,
-          user: { id: 'user-1' },
-          workspace: {
-            id: 'ws-1',
-            joined: true,
-            name: 'Meet WS',
-            personal: false,
-            tier: 'PRO',
-          } as never,
-          workspaceSlug: 'ws-1',
-          wsId: 'ws-1',
-        }}
-      >
-        <div>body</div>
-      </WorkspaceView>
-    );
+      const hrefs = captured.links
+        .filter((link): link is NavLink => Boolean(link))
+        .map((link) => link.href);
+      expect(hrefs).toEqual(['/ws-1/plans', '/ws-1/meetings']);
+      expect(hrefs.some((href) => href?.includes('/settings'))).toBe(false);
 
-    const hrefs = captured.links
-      .filter((link): link is NavLink => Boolean(link))
-      .map((link) => link.href);
-    expect(hrefs).toEqual(['/ws-1/plans', '/ws-1/meetings']);
-    expect(hrefs.some((href) => href?.includes('/settings'))).toBe(false);
-
-    const dialog = captured.hostProps?.settingsDialog;
-    expect(isValidElement(dialog)).toBe(true);
-    if (isValidElement(dialog)) {
-      expect(dialog.type).toBe(MeetSettingsDialog);
-      expect(dialog.props).toMatchObject({
-        accountId: 'user-1',
-        canManageMeetSettings: true,
-        canManageVersionBadge: false,
-        user: profile,
-        wsId: 'ws-1',
-      });
+      const dialog = captured.hostProps?.settingsDialog;
+      expect(isValidElement(dialog)).toBe(true);
+      if (isValidElement(dialog)) {
+        expect(dialog.type).toBe(LazyMeetSettingsDialog);
+        expect(dialog.props).toMatchObject({
+          surface: {
+            place,
+            account: { id: 'user-1', user: profile },
+            workspace: {
+              id: 'ws-1',
+              name: 'Meet WS',
+              member: true,
+              canManage: true,
+            },
+            canManageVersionBadge: false,
+          },
+        });
+        expect(
+          (dialog.props as { surface: { meeting?: unknown } }).surface.meeting
+        ).toEqual(meeting);
+      }
     }
-  });
+  );
 });

@@ -32,8 +32,8 @@ vi.mock('@tuturuuu/internal-api/workspace-configs', () => ({
 vi.mock('@tuturuuu/internal-api/workspaces', () => ({
   getWorkspace: async () => ({ creator_id: 'actor' }),
 }));
-vi.mock('./call-settings-link', () => ({
-  useOpenCallSettings: () => openSettings,
+vi.mock('../../meet-settings/open-settings', () => ({
+  useOpenMeetSettings: () => openSettings,
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   askPersonalMeetAssistant: ask,

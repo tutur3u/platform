@@ -122,6 +122,7 @@
     "apps/forms",
     "packages/cloudflare"
   ],
+  "packages/meet-core/src/features/meet-settings/": ["apps/meet-realtime"],
   "packages/mind-ui/src/components/mind/": ["packages/ui"],
   "packages/realtime/src/": ["apps/chat-realtime"],
   "packages/satellite/src/": ["packages/users-core"],

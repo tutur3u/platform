@@ -277,6 +277,8 @@ describe('event room attendee page', () => {
       const model = await loadPageModel(`/r/${code}`);
       expect(model).toMatchObject({
         kind: 'room',
+        // That it is an event room, never whose.
+        isEventRoom: true,
         access: {
           admission,
           isHost,

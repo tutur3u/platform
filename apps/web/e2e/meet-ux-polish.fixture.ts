@@ -135,7 +135,7 @@ for (const locale of ['en', 'vi'] as const) {
       page,
       '[data-testid="polish-settings-dialog"]',
       locale,
-      [m.room_maximum_placeholder.replace('{maximum}', '50')]
+      [MESSAGES[locale].meet.settings.options.plan_limit]
     );
     await expect(page.getByTestId('empty-select-trigger')).toHaveText(
       m.forms.chooseForm

@@ -9,6 +9,7 @@ import type { useRoomRecording } from '../hooks/use-room-recording';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
 import { offersJoinQrPin } from '../hooks/use-stage-join-qr';
 import type { MeetRoomController } from '../lib/room-controller';
+import { useOpenMeetSettings } from '../../meet-settings/open-settings';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import type { ActivityPresencePerson } from '../stage-layout/activity-presence';
 import { soloBoardAction } from '../stage-layout/whiteboard-policy';
@@ -25,10 +26,6 @@ import {
 } from './call-extras';
 import { CallReactionsMenu, ReactionPicker } from './call-reactions';
 import type { useRoomTools } from './call-room-tools';
-import {
-  useCallSettingsDialog,
-  useOpenCallSettings,
-} from './call-settings-link';
 import type { CallLayout } from './call-stage';
 import { type CallPanel, ControlBar, ControlButton } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
@@ -127,7 +124,6 @@ export function CallControlDock({
   const [joinQrOpen, setJoinQrOpen] = useState(false);
   const [extrasDialog, setExtrasDialog] = useCallExtrasDialog();
   const navControls = useRoomNavigationControls(nav);
-  const settingsDialog = useCallSettingsDialog();
   // Custom emoji go only to rooms that say they accept them, from runtimes
   // that can check one.
   const reactEmoji =
@@ -135,8 +131,7 @@ export function CallControlDock({
     room.state.settingsFeatures?.includes('reactionEmoji')
       ? room.reactEmoji
       : undefined;
-  // Only a call that links its settings dialog can open it from More.
-  const settingsLinked = !!useOpenCallSettings();
+  const openSettings = useOpenMeetSettings();
   const pages = useCallActivityPages({
     meetingId,
     room,
@@ -198,9 +193,7 @@ export function CallControlDock({
           <CallReactionsMenu react={room.react} reactEmoji={reactEmoji} />
         }
         navigation={navControls.menu}
-        onOpenSettings={
-          settingsLinked ? () => settingsDialog.setOpen(true) : undefined
-        }
+        onOpenSettings={openSettings ? () => openSettings() : undefined}
         leading={
           <CallTimers align="start" meetingId={meetingId} state={state} />
         }

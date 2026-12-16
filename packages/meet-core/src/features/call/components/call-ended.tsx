@@ -5,7 +5,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
+import { MeetSettingsMount } from '../../meet-settings/settings-mount';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { useEndedNavigationBreadcrumb } from '../hooks/use-ended-navigation-breadcrumb';
 import { useEndedRoom } from '../hooks/use-ended-room';
@@ -37,7 +38,6 @@ export function CallEnded({
   canReadWorkspace = false,
   canReadRecordings = false,
   hostName,
-  shareNotesAfterMeeting,
   wsId,
   meetingId,
   meetingName,
@@ -61,7 +61,6 @@ export function CallEnded({
   canReadRecordings?: boolean;
   /** The host's display name, for the default title of the next meeting. */
   hostName?: string;
-  shareNotesAfterMeeting?: boolean;
   wsId: string;
   meetingId: string;
   meetingName: string;
@@ -81,7 +80,6 @@ export function CallEnded({
   useEndedNavigationBreadcrumb(true);
   const queryClient = useQueryClient();
   const t = useTranslations('meet.call');
-  const [shareAfter, setShareAfter] = useState(shareNotesAfterMeeting);
   const canSeeNotes = canManage || canReadNotes;
   const { ai, availability } = useEndedNotes(wsId, meetingId, canSeeNotes);
   const reader = isEndedReader(availability) ? availability : null;
@@ -156,6 +154,15 @@ export function CallEnded({
   );
   return (
     <main className="min-h-dvh bg-background px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:pt-12">
+      {/* The workspace shell brings its own; only a room page mounts this. */}
+      <MeetSettingsMount
+        place="ended"
+        meeting={{
+          id: meetingId,
+          host: canManage,
+          recordings: canReadRecordings,
+        }}
+      />
       <div className="mx-auto grid w-full max-w-6xl gap-6">
         <EndedRecapHeader
           meetingName={meetingName}
@@ -190,10 +197,6 @@ export function CallEnded({
                 canAddTask={
                   canManage && MEETING_APP === 'meet' && availability === 'none'
                 }
-                canManage={canManage}
-                canReadRecordings={canReadRecordings}
-                shareNotesAfterMeeting={shareAfter}
-                onShareNotesChange={setShareAfter}
               />
             </>
           }

@@ -20,8 +20,6 @@ import { useMemo, useState } from 'react';
 import { ActivitiesMenu } from '../../src/features/call/components/activities-menu';
 import { CallTimers } from '../../src/features/call/components/call-clock';
 import { ClassTimerControls } from '../../src/features/call/components/class-timer';
-import { ClassroomSettings } from '../../src/features/call/components/classroom-settings';
-import { DefaultActivitySetting } from '../../src/features/call/components/default-activity-setting';
 import { ParticipantTile } from '../../src/features/call/components/participant-tile';
 import { ShareMeetingButton } from '../../src/features/call/components/share-meeting';
 import { ThumbnailModeSetting } from '../../src/features/call/components/thumbnail-mode-setting';
@@ -39,6 +37,13 @@ import {
 } from '../../src/features/call/tools/live-activities/qa/qa-panel';
 import { createLiveQaClient } from '../../src/features/call/tools/live-activities/qa/qa-store';
 import type { MeetToolDefinition } from '../../src/features/call/tools/registry';
+import { ActivitySettings } from '../../src/features/meet-settings/sections/activities';
+import { JoiningSettings } from '../../src/features/meet-settings/sections/joining';
+import { SettingSourceProvider } from '../../src/features/meet-settings/setting-source';
+import {
+  meetingSettingValues,
+  type SettingValues,
+} from '../../src/features/meet-settings/setting-values';
 
 const SCREEN_PARTICIPANT = {
   userId: '00000000-0000-4000-8000-000000000001',
@@ -83,10 +88,12 @@ function createStubPolicy(): MediaPolicy {
 
 export function PolishScene() {
   const t = useTranslations('meet.call');
+  const settingsT = useTranslations('meet.settings');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [overlayOpen, setOverlayOpen] = useState(false);
-  const [defaultActivity, setDefaultActivity] = useState<string | null>(null);
-  const [maxParticipants, setMaxParticipants] = useState<number>(30);
+  const [settings, setSettings] = useState<SettingValues>(() =>
+    meetingSettingValues({}, 50)
+  );
   const policy = useMemo(() => createStubPolicy(), []);
 
   const qaClient = useMemo(
@@ -105,12 +112,6 @@ export function PolishScene() {
       classRole: 'host',
       classTimerEnabled: true,
       classTimerClockSkew: 0,
-      maxParticipants: 50,
-      classViewersAvailable: true,
-      settings: {
-        ...INITIAL_CALL_STATE.settings,
-        maxParticipants,
-      },
       classTimer: {
         id: 'fixture-timer',
         status: 'running',
@@ -120,18 +121,7 @@ export function PolishScene() {
         updatedAt: new Date().toISOString(),
       },
     }),
-    [maxParticipants]
-  );
-
-  const roomStub = useMemo(
-    () => ({
-      state: timerState,
-      updateSettings: (patch: Partial<CallState['settings']>) => {
-        if (typeof patch.maxParticipants === 'number')
-          setMaxParticipants(patch.maxParticipants);
-      },
-    }),
-    [timerState]
+    []
   );
 
   return (
@@ -170,7 +160,7 @@ export function PolishScene() {
               data-testid="open-settings-fixture"
               onClick={() => setSettingsOpen(true)}
             >
-              {t('classroom.title')}
+              {settingsT('open')}
             </Button>
           </header>
 
@@ -209,16 +199,30 @@ export function PolishScene() {
               className="sm:max-w-lg"
             >
               <DialogHeader>
-                <DialogTitle>{t('settings')}</DialogTitle>
-                <DialogDescription>{t('room_maximum')}</DialogDescription>
+                <DialogTitle>{settingsT('open')}</DialogTitle>
+                <DialogDescription>
+                  {settingsT('pages.joining.description')}
+                </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
-                <ClassroomSettings room={roomStub} />
-                <DefaultActivitySetting
-                  value={defaultActivity}
-                  tools={FIXTURE_TOOLS}
-                  onChange={setDefaultActivity}
-                />
+                <SettingSourceProvider
+                  noticeId="polish-settings-notice"
+                  settings={[]}
+                  source={{
+                    maximum: 50,
+                    reason: () => null,
+                    retry: () => {},
+                    save: (patch) =>
+                      setSettings((current) => ({ ...current, ...patch })),
+                    scope: 'meeting',
+                    status: 'ready',
+                    supports: () => true,
+                    values: settings,
+                  }}
+                >
+                  <JoiningSettings account={null} place="meeting" />
+                  <ActivitySettings account={null} place="meeting" />
+                </SettingSourceProvider>
                 <ThumbnailModeSetting policy={policy} />
                 <Select value="">
                   <SelectTrigger
@@ -243,7 +247,7 @@ export function PolishScene() {
               className="sm:max-w-sm"
             >
               <DialogHeader>
-                <DialogTitle>{t('classroom.title')}</DialogTitle>
+                <DialogTitle>{settingsT('open')}</DialogTitle>
                 <DialogDescription>{t('share.title')}</DialogDescription>
               </DialogHeader>
             </DialogContent>

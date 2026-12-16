@@ -38,9 +38,6 @@ vi.mock('@/features/call/components/call-ended', () => ({
 vi.mock('@/features/call/components/meeting-local-time', () => ({
   MeetingLocalTime: () => null,
 }));
-vi.mock('@/features/call/components/meeting-public-settings', () => ({
-  MeetingPublicSettings: () => null,
-}));
 vi.mock('@/features/meeting-ai/meeting-ai-overview', () => {
   throw new Error('the runtime meeting view must not load the old overview');
 });
@@ -94,6 +91,7 @@ vi.mock('@/features/meeting-notes/manual-meeting-task', () => ({
   ManualMeetingTask: () => null,
 }));
 
+import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
 import { MeetingView } from './meeting-view';
 
 function findByType(node: ReactNode, type: unknown): ReactElement[] {
@@ -267,3 +265,19 @@ test('ended meetings pass the detail model workspace and recording access', () =
     expect(view.props.backHref).toBe(access ? '/personal/meetings' : '/');
   }
 });
+
+test.each([true, false])(
+  'a meeting’s details open its settings for everyone (host: %s)',
+  (isHost) => {
+    const view = MeetingView({
+      model: model({
+        kind: 'active',
+        isHost,
+        policy: { ended: false, canReadNotes: false },
+        calendarEvent: null,
+        durationSeconds: 0,
+      }),
+    });
+    expect(findByType(view, MeetSettingsButton)).toHaveLength(1);
+  }
+);

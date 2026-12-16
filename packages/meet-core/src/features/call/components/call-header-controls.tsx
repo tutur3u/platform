@@ -6,12 +6,12 @@ import type { ContextType } from 'react';
 import { TranscriptControls } from '../../meeting-ai/transcript-controls';
 import type { CallState } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
+import { MeetSettingsMount } from '../../meet-settings/settings-mount';
+import type { MeetSettingsCall } from '../../meet-settings/surface';
 import type { PlaybackTrial } from '../same-room-audio/use-playback-trial';
 import { useActivityPlacementPreference } from '../stage-layout/use-activity-placement-preference';
-import { roomActivitySettings } from './call-activity-settings';
 import { CallClock } from './call-clock';
 import { CallHeaderActions } from './call-header-actions';
-import { CallSettings } from './call-settings';
 import { PlaybackVolumeSection } from './playback-volume';
 import { ShareMeetingButton } from './share-meeting';
 import { SharedAudioControl } from './shared-audio-control';
@@ -36,7 +36,6 @@ export function CallHeaderControls({
   playbackTrial,
   presenceOnly,
   room,
-  roomTools,
   runMediaAction,
   sharedAudio,
   state,
@@ -44,7 +43,7 @@ export function CallHeaderControls({
   wsId,
 }: {
   accountId: string;
-  ai: ComponentProps<typeof CallSettings>['ai'];
+  ai: MeetSettingsCall['ai'];
   busyDevices: { microphone?: boolean };
   canManage: boolean;
   canReadWorkspace: boolean;
@@ -60,19 +59,15 @@ export function CallHeaderControls({
   playbackTrial?: PlaybackTrial;
   presenceOnly: boolean;
   room: MeetRoomController;
-  roomTools: { canConfigure: boolean };
   runMediaAction: (action: () => Promise<void>, device: Media) => Promise<void>;
   sharedAudio: ComponentProps<typeof SharedAudioControl>['audio'] & {
     microphonePaused: boolean;
   };
   state: CallState;
-  telemetry: ComponentProps<typeof CallSettings>['telemetry'];
+  telemetry: MeetSettingsCall['telemetry'];
   wsId: string;
 }) {
-  const placementPreference = useActivityPlacementPreference(
-    accountId,
-    meetingId
-  );
+  const placement = useActivityPlacementPreference(accountId, meetingId);
   return (
     <CallHeaderActions
       notice={
@@ -121,23 +116,22 @@ export function CallHeaderControls({
           />
         )
       }
-      settings={
-        <CallSettings
-          meetingId={meetingId}
-          wsId={wsId}
-          room={room}
-          telemetry={telemetry}
-          ai={ai}
-          canManage={canManage}
-          outputDeviceId={outputDeviceId}
-          playbackTrial={playbackTrial}
-          onOutput={onOutput}
-          activities={
-            roomTools.canConfigure ? roomActivitySettings(room) : undefined
-          }
-          placementPreference={placementPreference}
+      settings={(fallback) => (
+        <MeetSettingsMount
+          place="call"
+          call={{ room, telemetry, ai, playbackTrial, placement }}
+          devices={{
+            ...room.getSelectedDevices(),
+            output: outputDeviceId,
+            select: (kind, deviceId) =>
+              kind === 'output'
+                ? onOutput(deviceId)
+                : room.selectDevice(kind, deviceId),
+          }}
+          meeting={{ id: meetingId, host: canManage }}
+          fallback={fallback}
         />
-      }
+      )}
       clock={<CallClock meetingId={meetingId} state={state} />}
       share={
         <ShareMeetingButton

@@ -17,13 +17,17 @@ import {
 } from '@tuturuuu/ui/select';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { createContext, useContext, useId, useState } from 'react';
 
 type Patch = Partial<MeetProactiveSettings>;
 type Fields = {
   values: EffectiveProactiveSettings;
   disabled: boolean;
   onChange: (patch: Patch) => void;
+  /** Only the on and off switch, for a room that stores nothing more. */
+  basic?: boolean;
+  /** An element elsewhere on the page that says why these are disabled. */
+  describedBy?: string;
 };
 
 /** The short wait people pick most, in seconds. */
@@ -31,6 +35,9 @@ const SHORT_WAIT = 5;
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
 const SUGGESTION_MINUTES = ['5', '10', '15', '30'];
+
+const ReasonId = createContext<string | undefined>(undefined);
+const DescribedBy = ReasonId.Provider;
 
 function SwitchRow({
   label,
@@ -54,6 +61,7 @@ function SwitchRow({
     >
       <Switch
         id={id}
+        aria-describedby={useContext(ReasonId)}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onChange}
@@ -86,7 +94,11 @@ function SelectRow({
       controlWidth="sm"
     >
       <Select value={value} disabled={disabled} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger
+          id={id}
+          aria-describedby={useContext(ReasonId)}
+          className="w-full"
+        >
           <SelectValue placeholder={t('choose')} />
         </SelectTrigger>
         <SelectContent>
@@ -128,6 +140,7 @@ function CustomWait({
     >
       <Input
         id={id}
+        aria-describedby={useContext(ReasonId)}
         type="number"
         inputMode="numeric"
         min={1}
@@ -150,11 +163,16 @@ function CustomWait({
 }
 
 /**
- * Proactive Mira controls shared by a room's chat settings and the
- * workspace's meeting defaults. The room enforces every value again and
- * keeps limits within the server's maxima.
+ * Proactive Mira controls for one meeting or the workspace's new ones. The
+ * room enforces every value again and keeps limits within the server's maxima.
  */
-export function ProactiveMiraFields({ values, disabled, onChange }: Fields) {
+export function ProactiveMiraFields({
+  values,
+  disabled,
+  onChange,
+  basic = false,
+  describedBy,
+}: Fields) {
   const t = useTranslations('meet.call.miraProactiveSettings');
   const [customWait, setCustomWait] = useState(
     ![0, SHORT_WAIT].includes(values.miraProactiveDelay)
@@ -177,15 +195,19 @@ export function ProactiveMiraFields({ values, disabled, onChange }: Fields) {
       value: key,
       label: t(label, { count: Number(key) }),
     }));
+  const enabled = (
+    <SwitchRow
+      label={t('enabled')}
+      hint={t('enabled_hint')}
+      checked={values.miraProactive}
+      disabled={disabled}
+      onChange={(miraProactive) => onChange({ miraProactive })}
+    />
+  );
+  if (basic) return <DescribedBy value={describedBy}>{enabled}</DescribedBy>;
   return (
-    <>
-      <SwitchRow
-        label={t('enabled')}
-        hint={t('enabled_hint')}
-        checked={values.miraProactive}
-        disabled={disabled}
-        onChange={(miraProactive) => onChange({ miraProactive })}
-      />
+    <DescribedBy value={describedBy}>
+      {enabled}
       <SelectRow
         label={t('timing')}
         hint={t('timing_hint')}
@@ -320,6 +342,6 @@ export function ProactiveMiraFields({ values, disabled, onChange }: Fields) {
         disabled={disabled || !values.miraSuggestions}
         onChange={(next) => onChange({ miraSuggestionMinutes: Number(next) })}
       />
-    </>
+    </DescribedBy>
   );
 }

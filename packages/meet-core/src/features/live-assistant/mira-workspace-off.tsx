@@ -4,7 +4,7 @@ import { Settings2, Sparkles } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useOpenCallSettings } from '../call/components/call-settings-link';
+import { useOpenMeetSettings } from '../meet-settings/open-settings';
 import { useMiraEnableOpener } from './mira-enable-request';
 import { MiraRequestFixButton } from './mira-request-fix-button';
 import { useMiraWorkspaceTerms } from './mira-workspace-terms';
@@ -36,7 +36,7 @@ export function MiraWorkspaceOff({
   className?: string;
 }) {
   const t = useTranslations('meet.mira_adults');
-  const openSettings = useOpenCallSettings();
+  const openSettings = useOpenMeetSettings();
   const openEnable = useMiraEnableOpener();
   const terms = useMiraWorkspaceTerms(wsId);
   const owner = terms.state === 'owner';

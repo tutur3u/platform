@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -61,7 +62,9 @@ function gate(props: Partial<Parameters<typeof CallShell>[0]> = {}) {
   return (
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <CallShell {...base} {...props} />
+        <NuqsTestingAdapter hasMemory>
+          <CallShell {...base} {...props} />
+        </NuqsTestingAdapter>
       </NextIntlClientProvider>
     </QueryClientProvider>
   );

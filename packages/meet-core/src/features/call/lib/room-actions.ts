@@ -220,12 +220,13 @@ export function createRoomActions(
         if (settingsFailed === handler) settingsFailed = undefined;
       };
     },
+    /** Resolves with the reason the room did not keep the settings, or null. */
     updateSettings: async ({
       eventMode,
       ...settings
     }: Partial<MeetRoomSettings> & {
       eventMode?: true | { disable: number };
-    }) => {
+    }): Promise<Error | null> => {
       try {
         const connection = signaling.current;
         if (!connection?.isOpen) throw new Error('signaling_closed');
@@ -240,10 +241,12 @@ export function createRoomActions(
             held.eventModeExpiresAt !== undefined)
         )
           throw new Error('settings_not_applied');
+        return null;
       } catch (error) {
-        settingsFailed?.(
-          error instanceof Error ? error : new Error('settings_failed')
-        );
+        const reason =
+          error instanceof Error ? error : new Error('settings_failed');
+        settingsFailed?.(reason);
+        return reason;
       }
     },
     controlRecording: async (
@@ -304,11 +307,6 @@ export function createRoomActions(
       }) ?? Promise.reject(new Error('signaling_closed')),
     forgetParticipant: (userId: string) =>
       signaling.current?.send({ type: 'admission.forget', userId }),
-    shareNotes: (shareNotes: boolean) =>
-      signaling.current?.send({
-        type: 'room.settings.update',
-        settings: { shareNotes },
-      }),
     endMeeting: async () => {
       if (!signaling.current?.isOpen) throw new Error('signaling_closed');
       await signaling.current.request({ type: 'room.end' });

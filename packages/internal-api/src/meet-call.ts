@@ -258,25 +258,38 @@ export function updateMeetAiSettings(
   );
 }
 
-export function getMeetPublicInfoSettings(meetingId: string) {
-  return getInternalApiClient().json<{
-    publicLinkPreview: boolean;
-    title: string;
-  }>(`/api/meet-call/${encodePathSegment(meetingId)}/public-info`, {
-    cache: 'no-store',
-  });
-}
-export function updateMeetPublicInfoSettings(
+/** One meeting's settings as its host reads and changes them without joining. */
+export type MeetCallSettingsPayload<Settings = Record<string, unknown>> = {
+  ended: boolean;
+  /** The meeting is an event room, whose event sets who gets in and how many. */
+  eventRoom?: boolean;
+  /** What the host's plan allows; a missing maximum cannot be changed. */
+  limits: { maxParticipants?: number; viewersByDefault: boolean };
+  settings: Settings;
+};
+
+const meetCallSettingsPath = (meetingId: string) =>
+  `/api/meet-call/${encodePathSegment(meetingId)}/settings`;
+
+export function getMeetCallSettings<Settings = Record<string, unknown>>(
   meetingId: string,
-  publicLinkPreview: boolean
+  options?: InternalApiClientOptions
 ) {
-  return getInternalApiClient().json<{
-    publicLinkPreview: boolean;
-    title: string;
-  }>(`/api/meet-call/${encodePathSegment(meetingId)}/public-info`, {
-    method: 'PATCH',
-    body: JSON.stringify({ publicLinkPreview }),
-  });
+  return getInternalApiClient(options).json<MeetCallSettingsPayload<Settings>>(
+    meetCallSettingsPath(meetingId),
+    { cache: 'no-store' }
+  );
+}
+
+export function updateMeetCallSettings<Settings = Record<string, unknown>>(
+  meetingId: string,
+  patch: Partial<Settings>,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<MeetCallSettingsPayload<Settings>>(
+    meetCallSettingsPath(meetingId),
+    { method: 'PATCH', body: JSON.stringify(patch) }
+  );
 }
 
 /** The caller's private post-call rating, 1–5, or null before rating. */

@@ -7,7 +7,15 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type ComponentProps, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { MeetSettingsProvider } from '../../meet-settings/open-settings';
+import { MeetingAiSettingsAvailability } from '../../meeting-ai-settings/room-ai-settings';
 import { useTabDeviceId } from '../hooks/use-tab-device-id';
 import {
   retryStartup,
@@ -51,15 +59,36 @@ export function CallShell({
   canRename,
   meetUxV2 = false,
   nameSetup,
+  eventRoom,
   ...props
 }: CallShellProps & {
   /** The viewer hosts this meeting; the server still checks each rename. */
   canRename?: boolean;
   meetUxV2?: boolean;
   nameSetup?: CallShellNameSetup;
+  /** An event room, where the event sets who gets in and how many. */
+  eventRoom?: boolean;
 }) {
-  if (!meetUxV2) return <DeviceSessionGate {...props} />;
-  return (
+  const guest = !!props.requiresAccount;
+  const settings = useMemo(
+    () => ({
+      account: guest ? null : { id: props.accountId },
+      workspace: { id: props.wsId, member: props.canReadWorkspace === true },
+      meeting: { id: props.meetingId, host: !!canRename && !guest, eventRoom },
+    }),
+    [
+      canRename,
+      eventRoom,
+      guest,
+      props.accountId,
+      props.canReadWorkspace,
+      props.meetingId,
+      props.wsId,
+    ]
+  );
+  const gate = !meetUxV2 ? (
+    <DeviceSessionGate {...props} />
+  ) : (
     <PrejoinProvider
       // The title, preview and Join request belong to this one meeting.
       key={props.meetingId}
@@ -75,6 +104,13 @@ export function CallShell({
     >
       <DeviceSessionGate {...props} nameSetup={nameSetup} prejoin />
     </PrejoinProvider>
+  );
+  return (
+    <MeetSettingsProvider {...settings} siteKey={props.formsTurnstileSiteKey}>
+      <MeetingAiSettingsAvailability enabled={!!props.meetingAiSettings}>
+        {gate}
+      </MeetingAiSettingsAvailability>
+    </MeetSettingsProvider>
   );
 }
 

@@ -13,7 +13,7 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useOpenCallSettings } from '../call/components/call-settings-link';
+import { useOpenMeetSettings } from '../meet-settings/open-settings';
 import { useMiraEnableOpener } from '../live-assistant/mira-enable-request';
 import { MiraRequestFixButton } from '../live-assistant/mira-request-fix-button';
 import { MIRA_SETTINGS_TAB } from '../live-assistant/use-mira-audience';
@@ -55,7 +55,7 @@ export function RefusalAction({
 }) {
   const t = useTranslations('meet.ai_refusal');
   const openEnable = useMiraEnableOpener();
-  const openSettings = useOpenCallSettings();
+  const openSettings = useOpenMeetSettings();
   const openMiraSettings = openSettings
     ? () => openSettings(MIRA_SETTINGS_TAB)
     : undefined;

@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import type { MeetToolDefinition } from '../tools/registry';
 import { ActivitiesMenu } from './activities-menu';
-import { CallActivitySettings } from './call-activity-settings';
 import { RoomActivitiesPage, useRoomTools } from './call-room-tools';
 import { ControlBar } from './control-bar';
 
@@ -51,12 +50,12 @@ function Fixture({
   mode,
   manager = false,
   personal = noAction,
-  onMode = noAction,
+  configure = noAction,
 }: {
   mode?: 'hosts' | 'showcase' | 'everyone';
   manager?: boolean;
   personal?: () => void;
-  onMode?: (mode: 'hosts' | 'showcase' | 'everyone') => void;
+  configure?: () => void;
 }) {
   const policy = useRoomTools(mode, manager);
   const action = { active: false, toggle: noAction };
@@ -101,9 +100,11 @@ function Fixture({
                           activities={<span>Live poll</span>}
                           personal={{ active: false, toggle: personal }}
                           settings={
-                            policy.canConfigure
-                              ? { mode: mode ?? 'hosts', onMode }
-                              : undefined
+                            policy.canConfigure ? (
+                              <button type="button" onClick={configure}>
+                                Activity rules
+                              </button>
+                            ) : undefined
                           }
                           onClose={close}
                         />
@@ -146,28 +147,26 @@ it('keeps launch actions and room activities out of More', () => {
   expect(screen.queryByRole('radiogroup')).toBeNull();
 });
 
-it('moves live shortcuts, personal tools and visibility into Room activities', () => {
+it('moves live shortcuts, personal tools and the rules into Room activities', () => {
   const personal = vi.fn();
-  const onMode = vi.fn();
-  render(<Fixture manager personal={personal} onMode={onMode} />);
+  const configure = vi.fn();
+  render(<Fixture manager personal={personal} configure={configure} />);
   openActivities();
   openRoomActivities();
   expect(screen.getByText('Live poll')).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole('radio', { name: new RegExp(tools.everyone) })
-  );
-  expect(onMode).toHaveBeenCalledWith('everyone');
+  fireEvent.click(screen.getByRole('button', { name: 'Activity rules' }));
+  expect(configure).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: privateTools }));
   expect(personal).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('leaves visibility to hosts and Room activities to people who use the tools', () => {
+it('leaves the rules to hosts and Room activities to people who use the tools', () => {
   render(<Fixture mode="everyone" />);
   openActivities();
   openRoomActivities();
   expect(screen.getByRole('button', { name: privateTools })).toBeTruthy();
-  expect(screen.queryByRole('radiogroup')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Activity rules' })).toBeNull();
   cleanup();
   render(<Fixture />);
   openActivities();
@@ -179,41 +178,6 @@ it('leaves visibility to hosts and Room activities to people who use the tools',
     ).queryByRole('button', { name: tools.title })
   ).toBeNull();
   expect(screen.queryByRole('button', { name: new RegExp(coding) })).toBeNull();
-});
-
-it('sets activity visibility from the settings section', () => {
-  const onMode = vi.fn();
-  render(
-    <Intl>
-      <CallActivitySettings mode="hosts" onMode={onMode} />
-    </Intl>
-  );
-  fireEvent.click(
-    screen.getByRole('radio', { name: new RegExp(tools.everyone) })
-  );
-  expect(onMode).toHaveBeenCalledWith('everyone');
-});
-
-it('lets managers make Follow & Summon ask people first', () => {
-  const onNavigationAutoAccept = vi.fn();
-  render(
-    <Intl>
-      <CallActivitySettings
-        mode="hosts"
-        onMode={noAction}
-        navigationAutoAccept
-        onNavigationAutoAccept={onNavigationAutoAccept}
-      />
-    </Intl>
-  );
-  fireEvent.click(
-    screen.getByRole('switch', {
-      name: new RegExp(
-        messages.meet.call.activities_settings.navigation_auto_accept
-      ),
-    })
-  );
-  expect(onNavigationAutoAccept).toHaveBeenCalledWith(false);
 });
 
 describe('who configures room activities', () => {

@@ -3,7 +3,6 @@ import { renderHook } from '@testing-library/react';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { defaultActivityTools } from '../components/call-activity-settings';
 import { ScenarioRoomProvider } from '../scenario-room/scenario-room-context';
 import { meetTools } from '../tools/registry';
 import {
@@ -315,9 +314,6 @@ it('INV-26: an ordinary room never opens Scenario practice, even as a saved defa
   expect(joinFallbackActivity('tool:live-qa', false)).toBe('tool:live-qa');
   expect(joinFallbackActivity(null, true)).toBe('tool:live-parley');
   expect(meetTools.some(({ id }) => id === SCENARIO_TOOL_ID)).toBe(true);
-  expect(defaultActivityTools.some(({ id }) => id === SCENARIO_TOOL_ID)).toBe(
-    false
-  );
 });
 
 it('opens nothing on join in a room with live activities; its invite does', () => {

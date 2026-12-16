@@ -96,6 +96,7 @@ function LegacyConnectedLobby({
       avatarUrl={defaultAvatarUrl}
       connectionStatus={room.connectionStatus}
       viewer={room.state.role === 'viewer'}
+      mediaPolicy={room.mediaPolicy}
       presenceOnly={room.state.settings.transport === 'presence'}
       onPresenceChange={
         room.state.role === 'host'

@@ -33,6 +33,7 @@ function NotesSharingToggle({
   variant?: 'card' | 'row';
 }) {
   const t = useTranslations('meet.call');
+  const settings = useTranslations('meet.settings');
   const [enabled, setEnabled] = useState(initialEnabled);
   useEffect(() => setEnabled(initialEnabled), [initialEnabled]);
   const mutation = useMutation({
@@ -47,14 +48,16 @@ function NotesSharingToggle({
       )}
     >
       <div className="space-y-1">
-        <Label htmlFor="share-ended-notes">{t('share_ended_notes')}</Label>
+        <Label htmlFor="share-ended-notes">
+          {settings('fields.shareNotesAfterMeeting')}
+        </Label>
         <p
           className={cn(
             'max-w-sm text-muted-foreground',
             variant === 'row' ? 'text-sm' : 'text-xs'
           )}
         >
-          {t('share_ended_notes_hint')}
+          {settings('hints.shareNotesAfterMeeting')}
         </p>
       </div>
       <Switch

@@ -292,6 +292,7 @@ describe('room page', () => {
       kind: 'room',
       meta: { title: 'Weekly sync | Tuturuuu Meet', indexable: false },
       policy: hostPolicy,
+      isEventRoom: false,
       access: { isHost: true, admission: 'open', canReadWorkspace: true },
     });
     expect(reads('workspace_meetings')).toBe(1);
@@ -470,7 +471,8 @@ describe('workspace pages', () => {
     await expect(
       loadPageModel('/workspace/settings?settingsTab=meet_defaults')
     ).rejects.toEqual({
-      redirect: '/workspace/meetings?settingsDialog=open',
+      redirect:
+        '/workspace/meetings?settingsDialog=open&settingsTab=meet_defaults',
     });
     await expect(
       loadPageModel('/workspace/settings?settingsTab=mira')
@@ -480,7 +482,7 @@ describe('workspace pages', () => {
     await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
       workspace: { canManageMeetSettings: false },
     });
-    // A failed permissions read hides Meet defaults instead of failing the shell.
+    // A failed permissions read locks the defaults instead of failing the shell.
     mocks.permissions.mockRejectedValue(new Error('permissions down'));
     await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
       workspace: { canManageMeetSettings: false },

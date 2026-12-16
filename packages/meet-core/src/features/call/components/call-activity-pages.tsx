@@ -4,9 +4,9 @@ import { Clock3, SlidersHorizontal } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { MeetRoomController } from '../lib/room-controller';
+import { LiveActivityRules } from '../../meet-settings/live-activity-rules';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import type { ActivityPage } from './activities-menu';
-import { roomActivitySettings } from './call-activity-settings';
 import { RoomActivitiesPage, type useRoomTools } from './call-room-tools';
 import { canStartClassTimer, ClassTimerControls } from './class-timer';
 import { TimerModes } from './timer-modes';
@@ -65,9 +65,9 @@ export function useCallActivityPages({
                 activities={liveShortcuts}
                 personal={personal}
                 settings={
-                  roomTools.canConfigure
-                    ? roomActivitySettings(room)
-                    : undefined
+                  roomTools.canConfigure ? (
+                    <LiveActivityRules meetingId={meetingId} room={room} />
+                  ) : undefined
                 }
                 onClose={close}
               />

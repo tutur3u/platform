@@ -3,8 +3,8 @@ import type {
   MeetRealtimeClientMessage,
   MeetRealtimeServerMessage,
 } from '@tuturuuu/realtime/meet';
+import { Toaster } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
-import { MeetingPublicSettings } from '../../src/features/call/components/meeting-public-settings';
 import { QuizArenaPanel } from '../../src/features/call/components/quiz-arena-panel';
 import { useCallQuizArena } from '../../src/features/call/lib/quiz-arena-client';
 import { ActivityPaneContext } from '../../src/features/call/stage-layout/activity-pane-context';
@@ -15,12 +15,13 @@ import { ParleyPanel } from '../../src/features/call/tools/live-activities/parle
 import { PollsToolPanel } from '../../src/features/call/tools/polls/polls-tool-panel';
 import { ScenarioRoomProvider } from '../../src/features/call/scenario-room/scenario-room-context';
 import { meetRoomTools } from '../../src/features/call/tools/room-tool-messages';
+import { ScopedPage } from '../../src/features/meet-settings/scoped-page';
 
 // Mounts the real Quiz Arena, Polls, Assessment or Scenario practice panel
 // with its real hooks. `scenario=dedicated` mounts it in a dedicated scenario
 // room, whose locked card the test serves at /api/meet-call/<id>/scenario.
-// `public=1` adds the host's public preview setting, read and written through
-// /api/meet-call/<id>/public-info.
+// `public=1` adds the settings page with the host's link preview, as it opens
+// outside the call: read and written through /api/meet-call/<id>/settings.
 // Quiz Arena and Polls read and act over HTTP to /api/meet-call/<id>/…, which
 // the e2e test answers with the real room-service reducer; room pushes arrive
 // through the real room message handler via `window.__roomMessage`. The
@@ -79,7 +80,19 @@ function Parley({ manager }: { manager: boolean }) {
     >
       <ParleyPanel onClose={noop} />
       {manager && search.get('public') === '1' && (
-        <MeetingPublicSettings meetingId={MEETING_ID} />
+        <>
+          <ScopedPage
+            onScopeChange={noop}
+            page="joining"
+            scope="meeting"
+            surface={{
+              account: { id: id(0) },
+              meeting: { host: true, id: MEETING_ID },
+              place: 'meeting',
+            }}
+          />
+          <Toaster />
+        </>
       )}
     </ScenarioRoomProvider>
   );

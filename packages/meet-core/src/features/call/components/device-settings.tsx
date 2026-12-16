@@ -7,58 +7,71 @@ import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
-import type { MeetRoomController } from '../lib/room-controller';
+import type {
+  MeetSettingsDevices,
+  MeetSettingsSurface,
+} from '../../meet-settings/surface';
+import { useLargeRoomLabels } from '../lib/large-room-labels';
+import { createMediaPolicy } from '../lib/media-policy';
 import { AudioProcessingSettings } from './audio-processing-settings';
+import { BandwidthSetting } from './bandwidth-setting';
 import { DeviceSelectRow } from './device-select-row';
 import { MeetSettingsStack } from './meet-settings-card';
 import { MicrophoneRecovery } from './microphone-recovery';
 import { SoundCueSettings } from './sound-cue-settings';
+import { ThumbnailModeSetting } from './thumbnail-mode-setting';
+
+type DeviceKind = Parameters<MeetSettingsDevices['select']>[0];
 
 /**
- * The Devices settings page: one section per device, then the recovery
- * actions people reach for when audio or a device goes missing.
+ * The Audio and video settings page: one section per device, what video costs,
+ * the sounds, then the recovery actions people reach for when audio or a
+ * device goes missing. Devices are chosen for one call or its preview, so
+ * elsewhere their controls say so.
  */
 export function DeviceSettings({
-  room,
-  outputDeviceId,
-  onOutput,
+  surface,
 }: {
-  room: MeetRoomController;
-  outputDeviceId: string;
-  onOutput: (id: string) => void;
+  surface: Pick<MeetSettingsSurface, 'call' | 'devices' | 'mediaPolicy'>;
 }) {
   const t = useTranslations('meet.call');
-  const [selected, setSelected] = useState(() => {
-    const devices = room.getSelectedDevices();
-    return {
-      audio: devices.audio || 'default',
-      video: devices.video || 'default',
-    };
-  });
+  const labels = useLargeRoomLabels();
+  const reasons = useTranslations('meet.settings.reasons');
+  const { call, devices: chosen } = surface;
+  const room = call?.room;
   const [busy, setBusy] = useState(false);
+  // The room names its devices only when asked, so a change asks again.
+  const [, setRevision] = useState(0);
+  const selected = { ...chosen, ...room?.getSelectedDevices() };
+  // Outside a call the preference is still this device's to keep.
+  const [ownPolicy] = useState(() =>
+    (room?.mediaPolicy ?? surface.mediaPolicy) ? undefined : createMediaPolicy()
+  );
+  const reason = chosen ? undefined : reasons('in_meeting');
   const devices = useQuery({
     queryKey: ['meet-devices'],
     queryFn: () => navigator.mediaDevices.enumerateDevices(),
+    enabled: !!chosen,
     retry: false,
     gcTime: 0,
   });
+  const { refetch } = devices;
+  const listening = !!chosen;
   useEffect(() => {
-    const refresh = () => void devices.refetch();
+    if (!listening) return;
+    const refresh = () => void refetch();
     navigator.mediaDevices?.addEventListener('devicechange', refresh);
     return () =>
       navigator.mediaDevices?.removeEventListener('devicechange', refresh);
-  }, [devices.refetch]);
+  }, [listening, refetch]);
   const outputSupported =
     typeof HTMLMediaElement !== 'undefined' &&
     'setSinkId' in HTMLMediaElement.prototype;
-  const change = async (key: 'audio' | 'video' | 'output', value: string) => {
+  const change = async (kind: DeviceKind, value: string) => {
     setBusy(true);
     try {
-      if (key === 'output') onOutput(value === 'default' ? '' : value);
-      else {
-        await room.selectDevice(key, value === 'default' ? '' : value);
-        setSelected((previous) => ({ ...previous, [key]: value }));
-      }
+      await chosen?.select(kind, value === 'default' ? '' : value);
+      setRevision((revision) => revision + 1);
     } catch {
       toast.error(t('device_change_failed'));
     } finally {
@@ -66,14 +79,15 @@ export function DeviceSettings({
     }
   };
   return (
-    <MeetSettingsStack className="gap-6">
+    <MeetSettingsStack className="gap-8">
       <SettingsSection title={t('audio_input')}>
         <DeviceSelectRow
           kind="audioinput"
           label={t('audio_input')}
           devices={devices.data}
-          value={selected.audio}
+          value={selected.audio || 'default'}
           disabled={busy}
+          reason={reason}
           onChange={(value) => void change('audio', value)}
         />
         <AudioProcessingSettings room={room} />
@@ -83,8 +97,9 @@ export function DeviceSettings({
           kind="videoinput"
           label={t('video_input')}
           devices={devices.data}
-          value={selected.video}
+          value={selected.video || 'default'}
           disabled={busy}
+          reason={reason}
           onChange={(value) => void change('video', value)}
         />
       </SettingsSection>
@@ -93,45 +108,54 @@ export function DeviceSettings({
           kind="audiooutput"
           label={t('audio_output')}
           devices={devices.data}
-          value={outputDeviceId || 'default'}
+          value={chosen?.output || 'default'}
           disabled={busy}
+          reason={reason}
           unsupported={!outputSupported}
           onChange={(value) => void change('output', value)}
         />
       </SettingsSection>
+      <SettingsSection title={labels('settings_large_room')}>
+        <BandwidthSetting room={room} />
+        <ThumbnailModeSetting
+          policy={room?.mediaPolicy ?? surface.mediaPolicy ?? ownPolicy}
+        />
+      </SettingsSection>
       {/* Sound cues play through the speakers, so they live with devices. */}
       <SoundCueSettings />
-      <SettingsSection
-        title={t('troubleshooting')}
-        description={t('audio_echo_help')}
-      >
-        <MicrophoneRecovery
-          room={room}
-          disabled={busy}
-          hasDefaultInput={devices.data?.some(
-            (device) => device.kind === 'audioinput'
-          )}
-          onDefaultInput={() =>
-            setSelected((previous) => ({ ...previous, audio: 'default' }))
-          }
-        />
-        <SettingItemTab
-          layout="compact"
-          title={t('refresh_devices')}
-          description={t('device_settings_hint')}
+      {chosen && (
+        <SettingsSection
+          title={t('troubleshooting')}
+          description={t('audio_echo_help')}
         >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={devices.isFetching}
-            aria-label={t('refresh_devices')}
-            onClick={() => void devices.refetch()}
+          {room && (
+            <MicrophoneRecovery
+              room={room}
+              disabled={busy}
+              hasDefaultInput={devices.data?.some(
+                (device) => device.kind === 'audioinput'
+              )}
+              onDefaultInput={() => setRevision((revision) => revision + 1)}
+            />
+          )}
+          <SettingItemTab
+            layout="compact"
+            title={t('refresh_devices')}
+            description={t('device_settings_hint')}
           >
-            <RefreshCw className="size-4" />
-            {t('connection_refresh')}
-          </Button>
-        </SettingItemTab>
-      </SettingsSection>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={devices.isFetching}
+              aria-label={t('refresh_devices')}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="size-4" />
+              {t('connection_refresh')}
+            </Button>
+          </SettingItemTab>
+        </SettingsSection>
+      )}
     </MeetSettingsStack>
   );
 }

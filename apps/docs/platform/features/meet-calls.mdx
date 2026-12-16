@@ -1149,7 +1149,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 
 | Surface | Phone behavior |
 | --- | --- |
-| Top bar | One row: the title truncates first, then the timers, the Mira control and Share, and **More**. The **Audio** control and meeting settings move into More as labelled rows. The settings dialog stays mounted outside More, so links such as **Mira settings** open it while More is closed; closing it returns focus to the control that opened it, or to the button of the popover that held it, else to More. Clicks inside a row's own popover (such as the volume sliders) never toggle that row. The Mira control shows its mark and status dot without the word, and while an hour or more remains the countdown shows its ring without the time, so the title keeps its room; both keep their full accessible names. Wide screens keep the original order. |
+| Top bar | One row: the title truncates first, then the timers, the Mira control and Share, and **More**. The **Audio** control and meeting settings move into More as labelled rows. The settings dialog stays mounted outside More, so links into settings open it while More is closed; closing it returns focus to the control that opened it, or to the button of the popover that held it, else to More. Clicks inside a row's own popover (such as the volume sliders) never toggle that row. The Mira control shows its mark and status dot without the word, and while an hour or more remains the countdown shows its ring without the time, so the title keeps its room; both keep their full accessible names. Wide screens keep the original order. |
 | Tile size menu | Hidden; phones use the automatic fit only. |
 | Tiles | Up to four people fill a portrait 2×2 grid. More people show the active or most recent remote speaker large with a swipeable strip of everyone else; the paging limit is unchanged. A tile narrower than 12rem drops its receive-status pills so the name and the identity badge fit. |
 | Tile actions | The mute-for-me, pin and focus buttons appear after a tap, hide again after five seconds, stay reachable by keyboard focus, and have 44 px targets. The same applies on any screen without hover, such as a phone turned landscape or a tablet. They call the existing handlers, so they work while a follower is locked and never go through the layout reducer. |
@@ -1770,7 +1770,7 @@ co-host tool list.
 ## Viewer admission for large classes
 
 Meet hosts with a signed allowance of at least 50 publisher slots can enable
-**Admit new participants as viewers** in the classroom settings. It starts off.
+**New people join as viewers** under Settings → Joining. It starts off.
 The setting applies when a new participant reaches the room. Automatic, single
 and bulk admission preserve the resulting role. Existing participants and
 pending requests keep their current roles when the setting changes.
@@ -1790,7 +1790,7 @@ Webinar, stream and Parley admissions use their own roles. Leave the current
 connection before switching a device between a Meet call and another mode.
 
 Regression coverage lives in `room-media-role.test.ts` and
-`classroom-settings.test.tsx`. It exercises signed viewer admission, the
+`meet-settings-dialog.test.tsx`. It exercises signed viewer admission, the
 40-participant lobby, auto-admission, host-only promotion, capacity, rejoin and
 publish restrictions.
 
@@ -1833,7 +1833,7 @@ Rules (`lib/call-sounds.ts`):
   creates and resumes the audio context. Muted playback volume and shared
   same-room audio silence every cue. While the tab is in the background, join
   and leave cues are dropped; attention cues still play.
-- **Settings → Devices → Notification sounds** has a master switch and one
+- **Settings → Audio and video → Notification sounds** has a master switch and one
   switch per event. All are on by default except large-room join and leave. The
   choice is kept per device in local storage (`tuturuuu.meet.call-sounds.v1`),
   like other Meet call preferences, so no account data changes.
@@ -2330,8 +2330,8 @@ every document command, and the app issues the matching channel ticket.
 
 ### Guests without an account
 
-**Allow guests without an account** is off by default and only the host can turn
-it on, in the Attendees panel or Settings under Permissions. People without
+**Guests without an account** is off by default and only the host can turn
+it on, under Settings → Joining. People without
 a Tuturuuu account can then open the meeting link, enter a display name and pass a
 Cloudflare Turnstile check. Every gate is checked on the server, on the join
 request and again on every page load and token refresh: the app is Meet (never
@@ -3412,14 +3412,14 @@ automatic admission, locks, capacity, recording, chat), in Meet and Parley.
 - The write counts as saved only when the held settings include every value the
   host asked for. A closed connection, a refusal, no answer in 15 seconds, or a
   room that accepted the request and dropped a value (a room older than the page)
-  shows the toast "Could not save that setting" and leaves the control showing
-  what the room holds.
+  puts the previous value back and shows "Couldn't save. The previous setting is
+  back." in settings, or "Could not save that setting" beside an in-call control.
 
 Regression coverage: `settings-roundtrip.test.ts` under
 `packages/meet-core/src/features/call/lib` (client, signaling, room executor and
 state echo for every registered tool id, plus each failure), `room-do-settings.test.ts`
 under `apps/meet-realtime/src` (the real room object), and
-`default-activity-setting.test.tsx` (the control, by pointer and keyboard).
+`meet-settings-dialog.test.tsx` (the controls, by role).
 
 ### Changing settings without joining
 
@@ -3435,8 +3435,9 @@ change one meeting's settings before joining it or after leaving it.
   refused as a whole.
 - **Who decides.** The room service applies the same plan, event-room and
   note-sharing rules as every other settings write. People in the call get the
-  change at once, and turning on automatic admission also admits the signed-in
-  people who are waiting.
+  change at once. Turning on automatic admission also admits the signed-in
+  people who are waiting, and verified guests when guests without an account are
+  allowed. A meeting past its time limit admits nobody.
 - **Defaults.** The read includes the workspace defaults a join would apply, so
   a meeting nobody has entered shows its real settings. Reading stores none of
   them. When the defaults cannot be read, the request fails with `503` instead
@@ -3447,19 +3448,19 @@ change one meeting's settings before joining it or after leaving it.
 - **Limits.** Each account has its own budget for this route: 30 changes and 60
   reads per minute.
 
-Coverage: `settings/route.test.ts`, `room-do-workspace-defaults.test.ts` and
+Coverage: `settings/route.test.ts` (including the origin check, event rooms and
+a failed meeting-length lookup), `room-do-workspace-defaults.test.ts` and
 `meeting-settings-proxy-policy.test.ts`.
 
 ### Workspace meeting defaults
 
-Scope: every meeting in a workspace, in Meet. Managed in Meet's canonical
-settings dialog (`?settingsTab=meet_defaults`, **Meeting defaults**), which
-appears in the **Meet** group only for members with
-`manage_workspace_settings`; the API checks the same permission. Visiting
+Scope: every meeting in a workspace, in Meet. Managed under **New meetings in**
+the workspace in [Meet settings](#one-settings-dialog)
+(`?settingsTab=meet_defaults`). Only members with `manage_workspace_settings`
+can change them or see their values; the API checks the same permission, and
+everyone else sees disabled rows with the reason. Visiting
 `/{workspace}/settings` redirects to `/{workspace}/meetings` and opens the
-settings dialog on **Meeting defaults** for managers (or the default tab for
-other workspace members), preserving any explicit `settingsTab` query value
-permitted for the viewer.
+dialog, keeping any `settingsTab` query value.
 
 - Presets: waiting room, guests without an account, invite link details,
   viewer mode, room size, microphone/camera/screen locks, activity visibility,
@@ -3499,14 +3500,14 @@ Regression coverage: `room-workspace-defaults.test.ts` under
 legacy rooms, plan gates), `room-do-workspace-defaults.test.ts` under
 `apps/meet-realtime/src` (stale joins, host choices, service scope and
 persistence before broadcast), `call-session.test.ts` (token signing),
-`settings.test.ts` and `workspace-meet-settings-page.test.tsx` under
-`packages/meet-core/src/features/workspace-settings`, `route.test.ts` under
+`settings.test.ts` under `packages/meet-core/src/features/workspace-settings`,
+`meet-settings-dialog.test.tsx` and `use-setting-saves.test.tsx` under
+`packages/meet-core/src/features/meet-settings`, `route.test.ts` under
 `apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings` (permission,
 validation, size), `room-mira-authority.test.ts` (Mira generation and review
 after a workspace disables the feature),
 `page-model.server.test.ts` (bookmark redirect and permissions),
-`meet-settings-dialog.test.tsx`, `workspace-view.test.tsx`,
-`navigation.test.ts`, and `apps/database/supabase/tests/meet-workspace-settings.sql`.
+`workspace-view.test.tsx`, `navigation.test.ts`, and `apps/database/supabase/tests/meet-workspace-settings.sql`.
 
 ### Opening room links in the app
 
@@ -3863,7 +3864,7 @@ before it closes),
 `pane-chrome-live.test.tsx` (one close and one Back to call),
 `activity-grant-popover.test.tsx`, `use-live-activities.test.tsx`,
 `live-activity-inbox.test.tsx` and `use-navigation-inbox-live.test.tsx` (the
-10 s return, Return now and a restart within it), `call-activity-settings-live.test.tsx` and
+10 s return, Return now and a restart within it), `meet-settings-dialog.test.tsx` and
 `use-join-activity.test.tsx`.
 
 ### Activity layout
@@ -4666,8 +4667,8 @@ deliver, or a tap.
 
 On Android Chrome, keep the screen on and the Meet tab in front. Allow
 **Microphone** and **Sound** in the site's settings. Tap **Play meeting audio**
-if Chrome blocks playback. If audio still drops, open **Settings → Devices**
-and use **Restart microphone** while your microphone is on, or rejoin on a
+if Chrome blocks playback. If audio still drops, open
+**Settings → Audio and video** and use **Restart microphone** while your microphone is on, or rejoin on a
 stable connection.
 
 The media playback, microphone recovery, and peer recovery tests exercise
@@ -5052,42 +5053,106 @@ Regression coverage: `pip-layout.test.ts`, `self-preview-pip.test.tsx`,
 
 ## Room settings, recordings, and devices
 
-The in-call settings dialog contains audio/video input, supported audio output,
-connection diagnostics, notification sounds, and admin-only cost breakdowns.
-Changing an input replaces its track on the existing call. Output selection uses
-`HTMLMediaElement.setSinkId` where supported; unsupported browsers explain the
-limitation instead of presenting a non-working selector.
+### One settings dialog
+
+Scope: every Meet settings entry point. There is one dialog with one list of
+pages, and each setting has one name, one control and one place in it
+(`packages/meet-core/src/features/meet-settings`). Parley ships the same strings
+because it shares these components.
+
+| Opened from | Opens on |
+| --- | --- |
+| **More → Settings** in a call | **Audio and video**, for this meeting |
+| The gear on the waiting screen, the guest card and the lobby | **Audio and video**, for this meeting |
+| The gear beside the Meetings page title and the account menu | **Joining** for new meetings if the person manages workspace settings, otherwise **Profile** |
+| **Meeting settings** on a meeting's details page | **Joining**, for that meeting |
+| **More → Settings** on the ended page | **Notes** for the host, otherwise **Chat and recordings** |
+| `Cmd` or `Ctrl` + `,` | The same page as the control on that screen |
+
+- **Pages.** **You**: Profile, the shared account pages, Appearance, Mira and
+  me. **Devices**: Audio and video, Connection. **Meeting**: Joining,
+  Permissions, Activities, Chat and recordings, Notes, Mira, Insights. Guests
+  without an account do not get the shared account pages.
+- **What a change applies to.** Every page in the Meeting group except Insights
+  has a switch: **This meeting** or **New meetings in** the named workspace.
+  In a call, This meeting goes over the live connection
+  ([Room settings writes](#room-settings-writes)); anywhere else it uses the
+  settings route ([Changing settings without joining](#changing-settings-without-joining)).
+  New meetings uses the [workspace defaults](#workspace-meeting-defaults).
+- **Saving.** A change saves at once and shows **Saved** with **Undo**. Undo
+  restores a value only while it still holds the change being undone, and goes
+  away when settings close, because later changes are no longer seen. If a save
+  fails, the old value comes back with a message. Changes to one meeting or one
+  workspace are sent one after another, so quick changes keep their order. The
+  workspace API replaces the whole set, so each change reads the stored set
+  first and builds on it.
+- **Who can change what.** Nothing is hidden because of role or plan. A control
+  that a person cannot change is disabled and gives one reason: only the host,
+  only people who manage workspace settings, not in the host's plan, set by the
+  event, only in a meeting, or sign in. When a whole page is locked, the page gives the most
+  common reason once and other rows give their own. Values a person may not read
+  show **Not shown**. The server stays the authority; the dialog never sends a
+  change it knows the person may not make.
+- **Exceptions.** Scenario rooms keep their own rules: no link preview, no note
+  sharing and no proactive Mira. In an event room the event sets automatic
+  admission, guests without an account and the number of people. Features
+  switched off for everyone stay hidden, and activities just for one person
+  appear only in a call whose room has them. Parley has no Insights page. The **Mira for the whole room** switch exists only for new meetings.
+  Device, bandwidth and voice-processing choices can be made in a call; before
+  joining, only the devices of the preview can. The app language is changed
+  outside a call, because the change reloads the page.
+- **Links.** `?settingsDialog=open&settingsTab=<page>` opens a page: `profile`,
+  `appearance`, `my_mira`, `devices`, `connection`, `joining`, `permissions`,
+  `activities`, `chat`, `notes`, `room_mira` or `insights`. Older values still
+  work: `media` opens Audio and video, `public` opens Joining, `meet_defaults`
+  opens Joining for new meetings, `sidebar` opens Appearance, and `mira` opens
+  the room's Mira on a room page and Mira and me elsewhere.
+- **Closing** returns focus to the control that opened settings, or to More when
+  that control is inside a closed menu. Settings left open when a call ends do
+  not open again in the next one.
+
+Regression coverage, in `packages/meet-core/src/features/meet-settings`:
+`pages.test.ts` (links and opening pages), `setting-access.test.ts` (each role
+in both scopes), `setting-values.test.ts`, `use-setting-saves.test.tsx` (order,
+failure, Undo), `meet-settings-dialog.test.tsx` (each role in a call, before
+joining and for new meetings) and `settings-mount.test.tsx` (opening, focus,
+the end of a call). `workspace-view.test.tsx`, `workspace-page.test.tsx`,
+`meeting-view.test.tsx` and `room-view.test.tsx` in `apps/meet` cover the entry
+points. The browser check `settings-dialog-stability.fixture.ts` and
+`settings.html` in `packages/meet-core/fixtures/meet-activities` render the
+dialog from each place.
 
 ### Settings page layout
 
-Scope: the in-call settings dialog in Meet and Parley (shared `meet-core`
-components) and the ended-meeting settings dialog, which reuses the cost cards.
+Output selection uses `HTMLMediaElement.setSinkId` where supported; other
+browsers explain the limitation. Changing an input replaces its track on the
+existing call.
 
-- **Devices** has one design-system section per device: **Microphone** (device
-  plus the three browser voice-processing switches, each showing whether the
-  browser applied it), **Camera**, **Speakers** (device plus notification
-  sounds) and **Troubleshooting** (restart microphone, refresh the device list).
-  Bandwidth lives only on **Audio & video**.
+- **Audio and video** has one design-system section per device: **Microphone**
+  (device plus the three browser voice-processing switches, each showing whether
+  the browser applied it), **Camera** and **Speakers**, then bandwidth and
+  thumbnail mode, notification sounds and **Troubleshooting** (restart
+  microphone, refresh the device list).
 - **Settings selects** (Bandwidth, Thumbnail mode, devices, default activity
   and Mira's language) show the chosen option's short name on one
   left-aligned line, truncated when narrow. Their menus list each option's
   name over a muted description, so a value such as "Automatic" stays short in
   the field while the menu explains it.
-- **Activities** opens with **When opening another activity** (Ask every time,
-  Only this, Alongside) for every participant, then the host's room activity
-  settings. It is the same per-session choice as the bar above the Activities
-  overview: changing either updates the other and the open prompt
+- **Activities** has the meeting's activity rules and the join QR, then
+  **When opening another activity** (Ask every time, Only this, Alongside) for
+  the person in the call. It is the same per-session choice as the bar above the
+  Activities overview: changing either updates the other and the open prompt
   (`activity-placement-setting.test.tsx`).
-- **Connection & costs** opens with a status card: a single verdict from
+- **Connection** opens with a status card: a single verdict from
   signaling, both media peers and the round trip (good below 150 ms, fair below
   300 ms, slow from 300 ms, lost when signaling or a peer fails), tiles for the
   meeting cloud, sending and receiving, a latency bar chart, then Refresh, Copy
   diagnostics and Reconnect media together. **Room media health** (hosts) starts
-  collapsed behind a reporting-device summary. **Costs** groups plan limits
-  (participant minutes, room end, speaker and viewer caps), the Cloudflare
+  collapsed behind a reporting-device summary. **Costs** (the host) groups plan
+  limits (participant minutes, room end, speaker and viewer caps), the Cloudflare
   estimate and Mira spend; **AI usage** follows.
-- **Permissions** shows staff event mode as its own row with a short
-  description; when active it shows the end time and a confirmed Turn off.
+- **Joining** shows event mode to staff hosts in the call, as its own row with a
+  short description; when active it shows the end time and a confirmed Turn off.
 - The Private Assistant notice in the chat panel is inset to the panel gutter
   with its info control inside the notice.
 
@@ -5096,10 +5161,10 @@ Regression coverage: `settings-ds-polish.test.tsx` and
 
 ### Profile and appearance in call settings
 
-The settings dialog opens with a **You** group in Meet and Parley. **Profile**
-appears only for signed-in participants. It shows the shared satellite photo
-editor and a display-name card with a live preview, Reset and Save.
-**Appearance & theme** is available to everyone. It shows the shared Light,
+In a call, **Profile** shows signed-in participants the shared satellite photo
+editor and a display-name card with a live preview, Reset and Save; guests are
+asked to sign in. Outside a call it is the shared account page.
+**Appearance** is available to everyone. It shows the shared Light,
 Dark and System cards (stored on the device, so guests have them too) and, for
 accounts, the Sorbet design switch with its palette and corners pickers.
 
@@ -5127,7 +5192,7 @@ profile change still stands, and the dialog says the call keeps the admitted
 name. A new photo reaches others when this device next connects, not live.
 Regression coverage: `room-rename.test.ts`, `room-rename-presence.test.ts`,
 `live-rename.test.ts`, `call-display-name-card.test.tsx` and
-`call-settings-you.test.tsx`.
+`meet-settings-dialog.test.tsx`.
 
 Each browser call generates a device ID. The server derives a signed device
 identity from the account and device IDs; media and SFU sessions use that identity,
@@ -5288,7 +5353,7 @@ Regression coverage:
 - `packages/meet-core/src/features/live-assistant/language.test.ts`,
   `assistant-language-setting.test.tsx` and
   `server/room-voice-route.test.ts`
-- `packages/meet-core/src/features/call/components/call-settings-language.test.tsx`
+- `packages/meet-core/src/features/meet-settings/meet-settings-dialog.test.tsx`
 
 ### Room language for text, notes and activities
 
@@ -5323,8 +5388,7 @@ choose the language new meetings start with.
   the room language.
 - **Per-person UI.** Each person's interface, including the whiteboard, keeps
   their own locale; the room language changes only AI output.
-- **Workspace default.** **Meeting defaults → Activities → Default room
-  language** sets the language for every meeting in the workspace, and *The
+- **Workspace default.** **Mira → Room language**, for new meetings, sets the language for every meeting in the workspace, and *The
   host's language* leaves it unset, so the first host or co-host to open each
   meeting stores the language of their own locale. A host's in-call choice wins for that
   meeting, as with the other presets. The value is stored in
@@ -5337,8 +5401,8 @@ Regression coverage:
 - `packages/realtime/src/meet/room-language.test.ts`
 - `packages/meet-core/src/features/call/server/room-reply-language.test.ts`
 - `packages/meet-core/src/features/call/tools/room-content-locale.test.tsx`
-- `packages/meet-core/src/features/workspace-settings/settings.test.ts` and
-  `workspace-meet-settings-page.test.tsx`
+- `packages/meet-core/src/features/workspace-settings/settings.test.ts`
+- `packages/meet-core/src/features/meet-settings/setting-values.test.ts`
 - `packages/ai/src/meetings/gemini.test.ts`
 
 ### Mira attendee answer expiry
@@ -5370,15 +5434,14 @@ default applies to the original flow, including Parley.
   statement version, confirmation time, locale, and SHA-256 text hash in
   `auth.users.raw_app_meta_data.meet_mira_account_confirmation`.
   An account has no confirmation until the person confirms. The confirmation
-  applies across all Meet workspaces. **Meeting settings → Mira** offers
-  **Withdraw Mira confirmation** when the account has a confirmation,
-  regardless of the workspace’s 18+ switch. The switch controls only the
-  workspace’s audience declaration. Withdrawal first turns
+  applies across all Meet workspaces. **Settings → Mira and me** shows the
+  confirmation as the **Allow Mira in my meetings** switch, in a call and
+  outside one, regardless of the workspace’s 18+ switch, which controls only the
+  workspace’s audience declaration. In a call, withdrawal first turns
   Room Mira off for the caller, then removes the account record and stops the
   caller's active Private Mira sessions in that meeting. Meet retries once if
   either of the last two steps fails. Use **Try again** if the withdrawal
-  still needs to finish. Outside a call, **Meet Settings → Account → Mira**
-  shows the confirmation as the **Allow Mira in my meetings** switch.
+  still needs to finish.
   Turning it off withdraws without a further prompt, because withdrawing
   must be as easy as confirming: the switch turns off at once, the account
   record is removed, and the Live service stops the account’s Private Mira
@@ -5459,8 +5522,7 @@ default applies to the original flow, including Parley.
   new legacy opt-ins with `account_confirmation_required`.
 
 Regression coverage includes
-[account withdrawal with the workspace switch on or off](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-settings-mira.test.tsx),
-[the account settings switch: withdrawal, rollback and confirmation](https://github.com/tutur3u/platform/blob/main/apps/meet/src/runtime/mira-settings.test.tsx),
+[the account switch in and outside a call: withdrawal, rollback and confirmation](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/live-assistant/mira-allow-setting.test.tsx),
 [the account settings route](https://github.com/tutur3u/platform/blob/main/apps/meet/src/app/api/meet-mira/account/route.test.ts),
 [the host-on and join-while-on choice prompts, deferral and the opt-out action](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/room-mira-popover.test.tsx),
 [the automatic-on refusal, toggle evidence, withdrawal, and acceptance refusals](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/routes/api/meet-call/%5BmeetingId%5D/mira-room/route-account.test.ts),
@@ -5608,7 +5670,7 @@ stored in this cache, and unavailable browser storage does not block navigation.
 
 ## Echo and microphone processing
 
-Settings → Devices exposes native echo cancellation, background noise reduction,
+Settings → Audio and video exposes native echo cancellation, background noise reduction,
 and automatic voice leveling. All three default on. Changes apply to the current
 microphone and subsequent device switches in that call, without unmuting it.
 The status under each control comes from the captured track's `getSettings()`;

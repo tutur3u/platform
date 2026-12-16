@@ -4713,14 +4713,6 @@
           "whiteboard_guests": "Bảng trắng chưa mở cho khách trong phòng này"
         }
       },
-      "activities_settings": {
-        "default_activity": "Mở sẵn cho mọi người tham gia",
-        "default_activity_hint": "Người tham gia sau sẽ thấy hoạt động này đã được mở sẵn. Người đang ở trong cuộc gọi giữ nguyên những gì họ đang mở.",
-        "default_activity_none": "Không có",
-        "navigation_auto_accept": "Theo dõi & Triệu tập chuyển mọi người ngay",
-        "navigation_auto_accept_hint": "Tắt: mọi người cần chấp nhận trước",
-        "personal": "Người tham gia có thể mở hoạt động cho riêng mình"
-      },
       "activity_instances": {
         "action_failed": "Không thể cập nhật phiên bản hoạt động. Vui lòng thử lại.",
         "archive": "Lưu trữ",
@@ -4930,8 +4922,6 @@
       "class_timer_stop_confirm_body": "Hẹn giờ kết thúc với mọi người.",
       "class_timer_stop_confirm_title": "Dừng hẹn giờ?",
       "class_timer_stopped": "Đã dừng hẹn giờ",
-      "class_viewers": "Cho người tham gia mới vào với vai trò người xem",
-      "class_viewers_hint": "Người xem có thể xem, nghe và trò chuyện. Đổi vai trò trong bảng Người tham dự để họ có thể bật micrô, camera hoặc chia sẻ màn hình.",
       "clear_chat": "Xóa toàn bộ trò chuyện",
       "clear_chat_action": "Xóa trò chuyện",
       "clear_chat_confirm_description": "Mọi tin nhắn và tệp đã chia sẻ sẽ biến mất với tất cả mọi người trong cuộc họp, kể cả khi tải lại hoặc vào lại. Không thể hoàn tác.",
@@ -5191,8 +5181,6 @@
         "puzzle_try_again": "Chưa đúng. Hãy thử lại.",
         "puzzle_verifying": "Đang kiểm tra...",
         "requesting_admission": "Đang gửi yêu cầu tham gia…",
-        "setting_hint": "Người chưa có tài khoản tham gia bằng tên hiển thị sau khi qua bước kiểm tra Cloudflare Turnstile. Cần gói Plus, Pro hoặc Enterprise của người chủ trì.",
-        "setting_title": "Cho phép khách không cần tài khoản",
         "sign_in": "Đăng nhập bằng Tuturuuu",
         "title": "Tham gia cuộc họp",
         "unverified_badge": "Chưa xác minh",
@@ -5212,8 +5200,6 @@
       },
       "guest_transcription_notice": "Chủ phòng có thể bật chép lời trực tiếp bằng Gemini và lưu ghi chú cho thành viên không gian làm việc.",
       "hand_raised": "Đã giơ tay",
-      "hide_earlier_chat": "Ẩn tin nhắn cũ với người vào sau",
-      "hide_earlier_chat_hint": "Bật theo mặc định. Mỗi người chỉ thấy tin nhắn trong phòng từ lúc họ vào lần đầu; vào lại vẫn giữ mốc đó. Chủ phòng và quản trị viên phòng thấy toàn bộ.",
       "historical_usage_unknown": "Phòng này bắt đầu trước khi bật theo dõi mức dùng trên máy chủ. Mức dùng trước đó chưa xác định và không nằm trong tổng này.",
       "host_controls": "Điều khiển của chủ phòng",
       "hosting_unavailable": "Chưa thể kiểm tra quyền tạo cuộc họp của bạn. Hãy tải lại trang để thử lại.",
@@ -5706,8 +5692,6 @@
       "microphone_not_found": "Không tìm thấy micrô. Hãy kết nối micrô hoặc tai nghe rồi thử lại.",
       "microphone_offline": "Không tìm thấy micrô đã chọn. Micrô của bạn đang tắt.",
       "microphone_restarted": "Đã kết nối lại micrô",
-      "mira_proactive": "Mira trả lời câu hỏi",
-      "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
       "mira_proactive_scenario_off": "Mira trả lời chủ động luôn tắt trong buổi luyện tập tình huống.",
       "mira_profile": "Hồ sơ trợ lý Tuturuuu",
       "mira_profile_hint": "Mira là trợ lý AI của Tuturuuu. Nhắc @mira, @ttr hoặc @tuturuuu để hỏi về cuộc trò chuyện này.",
@@ -6600,12 +6584,7 @@
       "record_save_failed": "Không thể lưu bản ghi âm",
       "record_start_failed": "Không thể bắt đầu ghi âm",
       "recording": "Đang ghi",
-      "recording_access": "Chia sẻ bản ghi",
       "recording_access_disabled": "Bản ghi là riêng tư trừ khi quản trị viên phòng chia sẻ với bạn.",
-      "recording_access_hint": "Cho phép người đã được duyệt xem bản ghi đã lưu.",
-      "recording_control": "Quyền ghi của người tham gia",
-      "recording_control_hint": "Cho phép người đã được duyệt bắt đầu hoặc dừng bản ghi của phòng.",
-      "recording_hint": "Mỗi lần chỉ có một bản ghi. Thiết bị ghi cần ở lại cuộc họp cho đến khi lưu xong.",
       "recording_saved": "Đã lưu bản ghi vào Drive của người tạo phòng.",
       "recording_size_limit": "Bản ghi đã đạt giới hạn dung lượng và đang được lưu.",
       "recording_unavailable": "Bản ghi không khả dụng",
@@ -6636,9 +6615,6 @@
       "room_chat_audience_from_join": "Người đang ở trong phòng xem được tin nhắn; người tham gia sau sẽ không thấy tin nhắn trước đó.",
       "room_deadline": "Cuộc họp kết thúc lúc {time}.",
       "room_ends": "Phòng kết thúc",
-      "room_maximum": "Số người tối đa trong phòng",
-      "room_maximum_hint": "Gói của bạn cho phép tối đa {maximum} người, bao gồm chủ phòng. Giảm giới hạn không xóa người đang tham gia.",
-      "room_maximum_placeholder": "Tối đa {maximum}",
       "room_media_health": "Tình trạng media của phòng",
       "room_media_health_empty": "Chưa có thiết bị nào gửi tình trạng media.",
       "room_media_health_loading": "Đang tải tình trạng media…",
@@ -6681,8 +6657,7 @@
         "showcase": "Giới thiệu",
         "showcase_hint": "Hiển thị bản xem trước và mời góp ý trong cuộc trò chuyện.",
         "title": "Hoạt động trong phòng",
-        "visibility": "Hiển thị hoạt động",
-        "visibility_hint": "Ai có thể mở Lập trình cùng nhau, tài liệu trực tiếp, bình chọn và câu đố"
+        "visibility": "Hiển thị hoạt động"
       },
       "round_trip": "Độ trễ khứ hồi",
       "same_room_audio": {
@@ -6744,8 +6719,6 @@
         "title": "Thử nghiệm âm thanh cùng phòng",
         "trace": "Nhật ký sự kiện"
       },
-      "save_chat": "Lưu trò chuyện cuộc họp",
-      "save_chat_hint": "Bật theo mặc định. Khi tắt, tin nhắn mới sẽ không được lưu; các tin nhắn đã lưu vẫn được giữ lại. Chỉ quản trị viên phòng có thể thay đổi.",
       "save_name_continue": "Lưu tên và tiếp tục",
       "save_recording_backup": "Lưu bản sao trên thiết bị",
       "save_title": "Lưu tiêu đề",
@@ -6776,24 +6749,8 @@
       "self_preview_size_s": "nhỏ",
       "send": "Gửi",
       "sending": "Đang gửi",
-      "settings_appearance": "Giao diện & chủ đề",
       "settings_failed": "Không thể lưu cài đặt này. Kiểm tra kết nối và thử lại.",
       "settings_hint": "Điều chỉnh thiết bị, kiểm tra kết nối và quản lý tùy chọn phòng.",
-      "settings_pages": {
-        "activities": "Chọn ai được mở hoạt động và mời người khác cùng xem.",
-        "appearance": "Chọn chế độ sáng hoặc tối và bảng màu của bạn.",
-        "chat": "Lưu trò chuyện cuộc họp và quản lý bản ghi hình.",
-        "connection": "Kiểm tra chất lượng cuộc gọi và khắc phục sự cố âm thanh, hình ảnh.",
-        "devices": "Chọn micrô, camera và loa của bạn.",
-        "media": "Cân bằng chất lượng video với băng thông.",
-        "mira": "Xác nhận đối tượng trong không gian làm việc trước khi Mira tham gia.",
-        "notes_access": "Quyền xem ghi chú",
-        "notes_access_description": "Chọn ai được đọc bản chép lời và ghi chú của cuộc họp này.",
-        "permissions": "Quyết định người tham gia được bật gì và ai được vào thẳng.",
-        "profile": "Đổi tên và ảnh mà người khác nhìn thấy.",
-        "public": "Quản lý liên kết công khai của cuộc họp và bộ nhớ AI riêng của bạn."
-      },
-      "settings_profile": "Hồ sơ",
       "settings_title": "Cài đặt cuộc họp",
       "sfu_egress": "Ước tính phân phối phương tiện",
       "share": {
@@ -6810,11 +6767,7 @@
         "qr": "Quét để tham gia",
         "title": "Chia sẻ cuộc họp"
       },
-      "share_ended_notes": "Chia sẻ ghi chú sau cuộc họp",
-      "share_ended_notes_hint": "Cho phép người tham gia được duyệt đọc bản chép lời và ghi chú sau cuộc họp. Mặc định tắt.",
       "share_from_mobile_app": "Mở ứng dụng di động",
-      "share_notes": "Chia sẻ bản chép lời và ghi chú",
-      "share_notes_hint": "Người tham gia đã được duyệt có thể đọc bản chép lời và ghi chú của cuộc họp này. Quản trị viên không gian làm việc luôn đọc được; các thành viên khác thì không.",
       "share_screen": "Chia sẻ màn hình",
       "shared_files": "Tệp đã chia sẻ",
       "sharing_screen": "Đang chia sẻ màn hình",
@@ -6920,8 +6873,6 @@
       "startup_unavailable": "Không thể chuẩn bị kết nối. Hãy kiểm tra kết nối Internet và thử lại.",
       "startup_workspace_denied": "Bạn không còn quyền truy cập không gian làm việc của cuộc họp này. Hãy nhờ chủ phòng mời lại.",
       "stay_in_call": "Ở lại cuộc gọi",
-      "stop_admission": "Dừng nhận người tham gia",
-      "stop_admission_hint": "Người đang tham gia vẫn ở trong phòng. Người mới không thể vào cho đến khi bạn tắt tùy chọn này.",
       "stop_recording": "Dừng ghi",
       "stop_sharing": "Dừng chia sẻ",
       "storage_writes": "Lượt ghi trạng thái",
@@ -7594,9 +7545,6 @@
       "failed": "Không thể hoàn thành — sẽ không tự động thử lại",
       "hearing_mira": "Đang nghe Mira",
       "language": "Ngôn ngữ cuộc họp",
-      "language_applies_next": "Thay đổi sẽ áp dụng từ lần tiếp theo Mira tham gia cuộc gọi.",
-      "language_hint": "Mira nghe, nói và trả lời bằng ngôn ngữ này.",
-      "language_readonly": "Người chủ trì và người đồng chủ trì sẽ chọn ngôn ngữ này.",
       "loading": "Đang tải…",
       "meeting_mic_off": "Cho phép Mira nghe; micrô cuộc họp đang tắt",
       "memory_content": "Nội dung ghi nhớ",
@@ -7810,7 +7758,6 @@
       "retry": "Thử lại",
       "save_failed": "Không thể lưu cài đặt Mira",
       "save_failed_description": "Kiểm tra kết nối rồi thử lại.",
-      "settings_tab": "Mira",
       "terms_needed": "Meet AI cần chủ không gian làm việc chấp nhận điều khoản Mira hiện tại.",
       "toggle": "Mọi người trong không gian làm việc này đều từ 18 tuổi trở lên",
       "use_actions": "Việc cần làm",
@@ -7886,11 +7833,9 @@
       "turn_off_me": "Tắt Mira cho tôi",
       "turning_on": "Đang bật Mira cho bạn…",
       "withdraw_account": "Rút lại xác nhận cho Mira",
-      "withdraw_account_description": "Xác nhận Mira áp dụng cho tài khoản của bạn trong mọi không gian làm việc trên Meet.",
       "withdraw_account_failed": "Không thể rút lại xác nhận cho Mira. Hãy thử lại.",
       "withdraw_account_load_failed": "Không thể kiểm tra xác nhận Mira của bạn.",
       "withdraw_incomplete": "Chưa thể hoàn tất việc rút lại xác nhận. Hãy thử lại.",
-      "withdrawn_account": "Đã rút lại xác nhận cho Mira",
       "you_choose": "Xác nhận lựa chọn Mira của bạn cho cuộc họp này.",
       "you_off": "Mira đang tắt với bạn.",
       "you_on": "Mira đang bật với bạn."
@@ -7950,15 +7895,7 @@
       "meta_join": "Tham gia trên Tuturuuu Meet.",
       "meta_private": "Tham gia cuộc họp trên Tuturuuu Meet.",
       "meta_title": "Cuộc họp",
-      "open_invite": "Mở liên kết cuộc họp",
-      "preview_label": "Xem trước liên kết",
-      "private_status": "Người bên ngoài chỉ thấy thông tin giới thiệu chung của Meet.",
-      "private_title": "Cuộc họp riêng tư",
-      "public_status": "Tên và giờ họp được công khai. Người tham gia vẫn cần đăng nhập và được chủ phòng duyệt nếu có yêu cầu.",
       "retry": "Thử lại",
-      "save_error": "Chưa cập nhật được thông tin công khai. Vui lòng thử lại.",
-      "setting_hint": "Hiển thị tên và giờ họp trong bản xem trước liên kết cho bất kỳ ai có liên kết. Ghi chú, bản ghi và người tham gia vẫn riêng tư. Các dịch vụ chia sẻ có thể lưu bản xem trước cũ sau khi bạn tắt tính năng này.",
-      "setting_title": "Thông tin cuộc họp công khai",
       "sign_in": "Đăng nhập để tiếp tục",
       "transcription_hint": "Mỗi phiên chép lời kéo dài tối đa 3 giờ. Bạn có thể bắt đầu phiên mới để tiếp tục ghi chú trong cuộc họp dài hơn.",
       "unavailable_back": "Về trang chủ",
@@ -8037,6 +7974,162 @@
     "recording_permissions": {
       "denied": "Chỉ người tạo bản ghi hoặc quản trị viên không gian làm việc mới có thể dừng bản ghi này. Bản ghi vẫn đang hoạt động."
     },
+    "settings": {
+      "choose": "Chọn một tùy chọn",
+      "connection_no_call": "Tham gia một cuộc họp để kiểm tra kết nối.",
+      "costs_no_meeting": "Mở một cuộc họp để xem chi phí.",
+      "fields": {
+        "admissionClosed": "Dừng nhận người mới",
+        "advancedTools": "Ai được mở hoạt động",
+        "allowAnonymousGuests": "Khách không có tài khoản",
+        "allowParticipantRecording": "Người tham gia có thể ghi",
+        "assistantLanguage": "Ngôn ngữ phòng",
+        "camerasLocked": "Khóa camera",
+        "defaultActivity": "Mở sẵn cho mọi người tham gia",
+        "hideEarlierChat": "Ẩn tin nhắn cũ với người vào sau",
+        "joinQrAutoHide": "Ẩn mã QR đã ghim sau",
+        "joinQrHidden": "Hiện mã QR tham gia",
+        "joinQrPinned": "Ghim mã QR tham gia cho mọi người",
+        "joinQrPlacement": "Vị trí mã QR tham gia",
+        "maxParticipants": "Số người tối đa",
+        "micsLocked": "Khóa micrô",
+        "navigationAutoAccept": "Chuyển mọi người mà không cần hỏi",
+        "personalActivities": "Mọi người có thể mở hoạt động cho riêng mình",
+        "publicLinkPreview": "Thông tin cuộc họp trong bản xem trước liên kết",
+        "roomMiraEnabled": "Mira cho cả phòng",
+        "saveChat": "Lưu trò chuyện",
+        "screensLocked": "Khóa chia sẻ màn hình",
+        "shareNotes": "Chia sẻ ghi chú trong cuộc họp",
+        "shareNotesAfterMeeting": "Chia sẻ ghi chú sau cuộc họp",
+        "shareRecordings": "Chia sẻ bản ghi",
+        "skipLobby": "Bỏ qua phòng chờ",
+        "transport": "Không dùng âm thanh và video",
+        "viewersByDefault": "Người mới vào với vai trò người xem"
+      },
+      "groups": {
+        "devices": "Thiết bị",
+        "meeting": "Cuộc họp",
+        "you": "Bạn"
+      },
+      "hints": {
+        "admissionClosed": "Người đang trong cuộc họp vẫn ở lại.",
+        "allowAnonymousGuests": "Khách vào bằng tên sau bước xác minh. Cần gói trả phí.",
+        "assistantLanguage": "Mira nói và viết bằng ngôn ngữ này.",
+        "defaultActivity": "Người đang trong cuộc họp giữ nguyên những gì đang mở.",
+        "hideEarlierChat": "Mọi người thấy trò chuyện từ lúc họ vào lần đầu.",
+        "maxParticipants": "Tối đa {maximum}, gồm cả người chủ trì. Giảm số này không loại ai.",
+        "navigationAutoAccept": "Tắt: mọi người chấp nhận trước khi được chuyển.",
+        "publicLinkPreview": "Bất kỳ ai có liên kết đều thấy tên và giờ họp.",
+        "roomMiraEnabled": "Tắt: không ai có thể bật Mira cho cả cuộc họp.",
+        "saveChat": "Tắt: tin nhắn mới không được lưu. Tin đã lưu vẫn còn.",
+        "screensLocked": "Không áp dụng cho người chủ trì và đồng chủ trì.",
+        "shareNotes": "Người tham gia đã được duyệt có thể đọc bản chép lời và ghi chú.",
+        "shareNotesAfterMeeting": "Người tham gia đã được duyệt có thể đọc sau khi cuộc họp kết thúc.",
+        "shareRecordings": "Người tham gia đã được duyệt có thể xem bản ghi đã lưu.",
+        "skipLobby": "Người đã đăng nhập và khách đã xác minh vào ngay. Khách chưa xác minh vẫn phải chờ.",
+        "transport": "Mọi người thấy ai đang có mặt và dùng hoạt động, trò chuyện.",
+        "viewersByDefault": "Người xem có thể xem, nghe và trò chuyện."
+      },
+      "host_only_report": "Chỉ người chủ trì mới xem được.",
+      "insights_no_meeting": "Mở một cuộc họp để xem thống kê.",
+      "language_in_call": "Rời cuộc gọi để đổi ngôn ngữ.",
+      "load_failed": "Không thể tải các cài đặt này.",
+      "loading": "Đang tải cài đặt…",
+      "meeting_settings": "Cài đặt cuộc họp",
+      "open": "Cài đặt",
+      "options": {
+        "host_language": "Ngôn ngữ của người chủ trì",
+        "minutes": "{minutes} phút",
+        "never": "Không bao giờ",
+        "none": "Không có",
+        "plan_limit": "Theo giới hạn gói"
+      },
+      "pages": {
+        "activities": {
+          "description": "Ai được mở hoạt động và hoạt động mở ra sao.",
+          "title": "Hoạt động"
+        },
+        "appearance": {
+          "description": "Chủ đề, ngôn ngữ và thanh bên.",
+          "title": "Giao diện"
+        },
+        "chat": {
+          "description": "Nội dung nào được lưu và ai được xem.",
+          "title": "Trò chuyện và bản ghi"
+        },
+        "connection": {
+          "description": "Chất lượng cuộc gọi và sự cố âm thanh, hình ảnh.",
+          "title": "Kết nối"
+        },
+        "devices": {
+          "description": "Micrô, camera, loa và âm báo.",
+          "title": "Âm thanh và video"
+        },
+        "insights": {
+          "description": "Người tham dự và hoạt động trong cuộc họp này.",
+          "title": "Thống kê"
+        },
+        "joining": {
+          "description": "Ai được vào và vào bằng cách nào.",
+          "title": "Tham gia"
+        },
+        "my_mira": {
+          "description": "Cách Mira hoạt động với tài khoản của bạn.",
+          "title": "Mira và tôi"
+        },
+        "notes": {
+          "description": "Ai được đọc bản chép lời và ghi chú.",
+          "title": "Ghi chú"
+        },
+        "permissions": {
+          "description": "Những gì người tham gia được bật.",
+          "title": "Quyền"
+        },
+        "profile": {
+          "description": "Tên và ảnh mà mọi người nhìn thấy.",
+          "title": "Hồ sơ"
+        },
+        "room_mira": {
+          "description": "Cách Mira tham gia cuộc họp.",
+          "title": "Mira"
+        }
+      },
+      "reasons": {
+        "event": "Sự kiện quyết định mục này.",
+        "host": "Chỉ người chủ trì mới có thể thay đổi.",
+        "in_meeting": "Chỉ có thể đặt khi đang trong cuộc họp.",
+        "manager": "Chỉ người quản lý cài đặt không gian làm việc mới có thể thay đổi.",
+        "plan": "Gói của người chủ trì không bao gồm tính năng này.",
+        "sign_in": "Đăng nhập để thay đổi."
+      },
+      "refused": "Thay đổi đó không được phép. Cài đặt trước đó đã được khôi phục.",
+      "retry": "Thử lại",
+      "save_failed": "Không thể lưu. Cài đặt trước đó đã được khôi phục.",
+      "saved": "Đã lưu",
+      "saved_recordings": "Bản ghi đã lưu",
+      "scenario_notes": "Ghi chú của phòng luyện tập không bao giờ được chia sẻ.",
+      "scope": {
+        "label": "Thay đổi cài đặt cho",
+        "meeting": "Cuộc họp này",
+        "new_meetings": "Cuộc họp mới",
+        "new_meetings_in": "Cuộc họp mới trong {workspace}",
+        "no_meeting": "Mở một cuộc họp để thay đổi cài đặt của cuộc họp đó."
+      },
+      "sections": {
+        "admission": "Vào cuộc họp",
+        "chat": "Trò chuyện",
+        "costs": "Chi phí",
+        "join_qr": "Mã QR tham gia",
+        "media": "Micrô, camera và màn hình",
+        "mira_answers": "Câu trả lời của Mira",
+        "personal": "Chỉ dành cho bạn",
+        "recordings": "Bản ghi",
+        "sidebar": "Thanh bên",
+        "size": "Số người và vai trò"
+      },
+      "undo": "Hoàn tác",
+      "unknown": "Không hiển thị"
+    },
     "share": {
       "add": "Thêm",
       "cancel": "Hủy",
@@ -8078,52 +8171,6 @@
       "loading_recording": "Đang tải bản ghi",
       "too_large": "Bản ghi này quá lớn để phiên âm trực tiếp. Bản ghi đã lưu vẫn còn khả dụng.",
       "unsupported_type": "Định dạng bản ghi này chưa thể được phiên âm trực tiếp. Bản ghi đã lưu vẫn còn khả dụng."
-    },
-    "workspace_settings": {
-      "choose": "Chọn một tùy chọn",
-      "description": "Mọi cuộc họp trong không gian làm việc này bắt đầu với các thiết lập này. Người tổ chức vẫn có thể thay đổi chúng trong cuộc gọi.",
-      "fields": {
-        "allowAnonymousGuests": "Cho phép khách không có tài khoản",
-        "allowAnonymousGuests_hint": "Khách tham gia sau bước xác minh người dùng. Người tổ chức cần gói trả phí.",
-        "allowParticipantRecording": "Người tham gia có thể ghi",
-        "assistantLanguage": "Ngôn ngữ phòng mặc định",
-        "assistantLanguage_personal": "Ngôn ngữ của người chủ trì",
-        "camerasLocked": "Khóa camera",
-        "maxParticipants": "Số người tối đa",
-        "micsLocked": "Khóa micrô",
-        "navigationAutoAccept": "Theo dõi & Triệu tập chuyển mọi người không cần hỏi",
-        "publicLinkPreview": "Hiển thị thông tin cuộc họp trên liên kết mời",
-        "roomMiraEnabled": "Mira cho cả phòng",
-        "roomMiraEnabled_hint": "Tắt: không ai có thể bật Mira cho cả cuộc họp.",
-        "saveChat": "Giữ trò chuyện sau cuộc họp",
-        "screensLocked": "Khóa chia sẻ màn hình",
-        "shareNotes": "Chia sẻ ghi chú với người tham gia",
-        "shareNotesAfterMeeting": "Chia sẻ ghi chú sau khi cuộc họp kết thúc",
-        "shareRecordings": "Chia sẻ bản ghi với người tham gia",
-        "skipLobby": "Cho mọi người vào mà không qua phòng chờ",
-        "viewersByDefault": "Người tham gia mới vào với vai trò người xem",
-        "viewersByDefault_hint": "Chỉ dành cho gói lớp học."
-      },
-      "forbidden": "Chỉ người quản lý cài đặt không gian làm việc mới có thể thay đổi mặc định cuộc họp.",
-      "load_failed": "Không thể tải mặc định cuộc họp.",
-      "loading": "Đang tải mặc định cuộc họp…",
-      "people": "{count} người",
-      "plan_limit": "Theo giới hạn gói",
-      "reset": "Dùng mặc định của nền tảng",
-      "retry": "Thử lại",
-      "save": "Lưu",
-      "save_failed": "Không thể lưu mặc định cuộc họp. Vui lòng thử lại.",
-      "saved": "Đã lưu mặc định cuộc họp",
-      "saving": "Đang lưu…",
-      "sections": {
-        "activities": "Hoạt động và Mira",
-        "joining": "Tham gia",
-        "media": "Micrô, camera và màn hình",
-        "media_hint": "Chỉ người tổ chức và người đồng tổ chức mới có thể bật những gì đã khóa.",
-        "mira_proactive": "Mira chủ động",
-        "records": "Trò chuyện, ghi chú và bản ghi"
-      },
-      "title": "Mặc định cuộc họp"
     }
   },
   "meet_workspace": {

@@ -223,7 +223,7 @@ async function roomModel(
           expiresAt: verificationPolicy.activeOverride.expiresAt,
         }
       : null;
-  const { eventRoom: _eventRoom, ...clientAccess } = access;
+  const { eventRoom, ...clientAccess } = access;
   const scenarioFields = scenarioRoomModelFields(access, policy);
   return {
     kind: 'room' as const,
@@ -232,6 +232,8 @@ async function roomModel(
     guestWhiteboard: isMeetGuestWhiteboardEnabled(),
     guestVerificationOverride,
     sameRoomAudioEnabled,
+    // Only whether it is one; the event's lists and policy stay here.
+    isEventRoom: !!eventRoom,
     formsTurnstileSiteKey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
     meta: roomMeta(info),
     access: {

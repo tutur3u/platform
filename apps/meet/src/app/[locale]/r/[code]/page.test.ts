@@ -102,6 +102,7 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => ({
 }));
 
 import { CallShell } from '@tuturuuu/meet-core/features/call/components/device-session-gate';
+import { MeetSettingsProvider } from '@tuturuuu/meet-core/features/meet-settings/open-settings';
 import { AccountRequiredInvite } from '@tuturuuu/meet-core/features/call/components/meeting-public-invite';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import { RoomUnavailable } from '@tuturuuu/meet-core/features/call/components/room-unavailable';
@@ -124,6 +125,8 @@ function callResult(result: Awaited<ReturnType<typeof RoomPage>>) {
     expect(result.props.actorId).toBe(actorId);
     const scope = scenarioScope(result);
     const children = scope ? scope.props.children : result.props.children;
+    if (isValidElement(children) && children.type === MeetSettingsProvider)
+      return (children.props as { children: typeof result }).children;
     if (!Array.isArray(children)) return children as typeof result;
     const call = Children.toArray(children)
       .filter(isValidElement)

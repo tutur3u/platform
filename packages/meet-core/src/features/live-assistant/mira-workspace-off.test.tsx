@@ -26,8 +26,8 @@ vi.mock('@tuturuuu/internal-api/workspace-configs', () => ({
   getMiraAudienceAttestation: f.read,
   updateMiraAudienceAttestation: f.update,
 }));
-vi.mock('../call/components/call-settings-link', () => ({
-  useOpenCallSettings: () => f.open,
+vi.mock('../meet-settings/open-settings', () => ({
+  useOpenMeetSettings: () => f.open,
 }));
 
 import { MiraAdultNotice } from './mira-adult-notice';

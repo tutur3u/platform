@@ -51,7 +51,7 @@ function show() {
               wsId="ws"
             />
           }
-          settings={<button type="button">settings</button>}
+          settings={() => null}
           share={null}
         />
       </NextIntlClientProvider>
@@ -85,5 +85,4 @@ it('keeps per-speaker capture running and the consent prompt open with More clos
   );
   expect(await screen.findByText(ai.consent_body)).toBeTruthy();
   expect(screen.getByRole('button', { name: call.more_actions })).toBeTruthy();
-  expect(screen.queryByText('settings')).toBeNull();
 });

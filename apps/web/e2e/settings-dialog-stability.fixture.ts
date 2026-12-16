@@ -13,6 +13,7 @@ import meetMessages from '../../meet/messages/en.json';
 const ACCOUNT_ID = '00000000-0000-4000-8000-0000000000a1';
 const account = meetMessages['satellite-account-settings'];
 const call = meetMessages.meet.call;
+const settings = meetMessages.meet.settings;
 
 type FrameReport = {
   dialogNodes: number;
@@ -132,7 +133,7 @@ function expectStableFrame(report: FrameReport) {
   expect(report.minOverlayOpacity).toBeGreaterThanOrEqual(0.99);
 }
 
-test('Meet account settings: the shared satellite host keeps its backdrop while moving through sections', async ({
+test('Meet settings: the shared satellite host keeps its backdrop while moving through sections', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -157,14 +158,14 @@ test('Meet account settings: the shared satellite host keeps its backdrop while 
   for (const [label, panel] of [
     [account.security, page.getByText(account.security_passkeys).first()],
     [
-      meetMessages.meet.mira_adults.settings_tab,
+      settings.pages.my_mira.title,
       page.getByRole('switch', {
         name: meetMessages.meet.mira_consent.allow_in_meetings,
       }),
     ],
     [
-      account.appearance,
-      page.getByText(account.appearance_description).first(),
+      settings.pages.appearance.title,
+      page.getByText(settings.pages.appearance.description).first(),
     ],
   ] as const) {
     await dialog.getByRole('button', { exact: true, name: label }).click();

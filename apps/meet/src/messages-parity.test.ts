@@ -105,7 +105,7 @@ describe('Meet en/vi message parity', () => {
       'meet.live.captions.speaker_mira',
       'meet.live.title',
       'meet.loading.title',
-      'meet.mira_adults.settings_tab',
+      'meet.settings.pages.room_mira.title',
       'meet-together-plan-details.tuturuuu_meet',
     ]);
     const untranslated = meetKeys.filter(

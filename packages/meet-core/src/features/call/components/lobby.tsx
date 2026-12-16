@@ -20,6 +20,8 @@ import {
 import { prepareParticipantName } from '../lib/participant-name';
 import { personInitial } from '../lib/person-initials';
 import type { MeetSignalingStatus } from '../lib/signaling';
+import type { MediaPolicy } from '../lib/media-policy';
+import { WaitingSettings } from '../../meet-settings/waiting-settings';
 import { AdmissionNotice } from './admission-notice';
 import { resourceErrorKey } from './call-resource-notice';
 import {
@@ -139,6 +141,7 @@ export function Lobby({
   onPresenceChange,
   waitingExtra,
   joinExtra,
+  mediaPolicy,
 }: {
   /** Shown under the admission notice while waiting for the host. */
   waitingExtra?: ReactNode;
@@ -169,6 +172,8 @@ export function Lobby({
   capturePending?: boolean;
   presenceOnly?: boolean;
   onPresenceChange?: (enabled: boolean) => void;
+  /** The connected room's thumbnail preference. */
+  mediaPolicy?: MediaPolicy;
 }) {
   const t = useTranslations('meet.call');
   // Raw text as typed; only prepareParticipantName() output leaves the lobby.
@@ -389,6 +394,11 @@ export function Lobby({
     });
   };
 
+  const changeOutput = (next: string) => {
+    setLocalOutputId(next);
+    onOutputDeviceChange?.(next);
+  };
+
   const initial = personInitial(displayName);
 
   return (
@@ -508,10 +518,7 @@ export function Lobby({
               devices={devices}
               disabled={mediaHandedOff}
               onAudioDeviceChange={setAudioDeviceId}
-              onOutputDeviceChange={(next) => {
-                setLocalOutputId(next);
-                onOutputDeviceChange?.(next);
-              }}
+              onOutputDeviceChange={changeOutput}
               onVideoDeviceChange={setVideoDeviceId}
               outputDeviceId={activeOutputId}
               videoDeviceId={videoDeviceId}
@@ -521,9 +528,26 @@ export function Lobby({
 
         <div className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
           <section aria-labelledby="meeting-details-title" className="min-w-0">
-            <p className="font-medium text-muted-foreground text-xs">
-              {t('ready_to_join')}
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium text-muted-foreground text-xs">
+                {t('ready_to_join')}
+              </p>
+              <WaitingSettings
+                mediaPolicy={mediaPolicy}
+                preview={
+                  mediaHandedOff
+                    ? undefined
+                    : {
+                        audioDeviceId,
+                        setAudioDeviceId,
+                        videoDeviceId,
+                        setVideoDeviceId,
+                        outputDeviceId: activeOutputId,
+                        setOutputDeviceId: changeOutput,
+                      }
+                }
+              />
+            </div>
             <h1
               className="mt-1 text-balance font-semibold text-2xl tracking-tight sm:text-3xl"
               id="meeting-details-title"

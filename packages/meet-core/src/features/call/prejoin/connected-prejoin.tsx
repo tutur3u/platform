@@ -3,6 +3,7 @@
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { WaitingSettings } from '../../meet-settings/waiting-settings';
 import type { ConnectedLobbyProps } from '../components/call-lobby';
 import { resourceErrorKey } from '../components/call-resource-notice';
 import { EventGuestRejoinNotice } from '../components/event-guest-rejoin-notice';
@@ -313,6 +314,9 @@ export function ConnectedPrejoin({
             : []),
         ]}
         joinDisabled={audioPending || videoPending || !trimmed}
+        settings={
+          <WaitingSettings mediaPolicy={room.mediaPolicy} preview={capture} />
+        }
         onJoin={join}
         onLeave={leave}
       />
@@ -323,6 +327,7 @@ export function ConnectedPrejoin({
     <PrejoinStage
       avatarUrl={defaultAvatarUrl}
       capture={capture}
+      mediaPolicy={room.mediaPolicy}
       fields={
         guest ? (
           nameField

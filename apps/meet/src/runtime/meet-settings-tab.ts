@@ -1,15 +1,14 @@
+import { MEET_DEFAULTS_SETTINGS_TAB } from '@tuturuuu/meet-core/features/meet-settings/pages';
 import {
   buildSettingsDialogHref,
   sanitizeSettingsTabId,
 } from '@tuturuuu/ui/hooks/settings-dialog-url';
 
-export const MEET_DEFAULTS_SETTINGS_TAB = 'meet_defaults';
-
 /**
  * Resolves a workspace settings bookmark (`/{wsId}/settings`) into a meetings
- * URL that opens the canonical settings dialog. Managers land on Meeting
- * defaults unless another tab was requested; non-managers open the dialog on
- * its default tab without carrying the restricted `meet_defaults` tab id.
+ * URL that opens the canonical settings dialog. Managers land on the
+ * defaults for new meetings and other members on the dialog's default page,
+ * unless the bookmark names a page.
  */
 export function resolveMeetSettingsRedirectHref({
   locale,
@@ -22,13 +21,9 @@ export function resolveMeetSettingsRedirectHref({
   canManageMeetSettings: boolean;
   requestedTab?: string | null;
 }) {
-  const sanitized = sanitizeSettingsTabId(requestedTab);
-  const allowedTab =
-    sanitized === MEET_DEFAULTS_SETTINGS_TAB && !canManageMeetSettings
-      ? null
-      : sanitized;
   const targetTab =
-    allowedTab ?? (canManageMeetSettings ? MEET_DEFAULTS_SETTINGS_TAB : null);
+    sanitizeSettingsTabId(requestedTab) ??
+    (canManageMeetSettings ? MEET_DEFAULTS_SETTINGS_TAB : null);
   const prefix = locale === 'vi' ? '/vi' : '';
   return buildSettingsDialogHref(
     `${prefix}/${workspaceSlug}/meetings`,
