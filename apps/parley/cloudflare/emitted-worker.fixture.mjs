@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
@@ -19,9 +19,9 @@ async function measureEmittedModules(root, files) {
   let rawBytes = 0;
   let gzipBytes = 0;
   for (const file of files) {
-    const info = await stat(file);
-    rawBytes += info.size;
-    gzipBytes += gzipSync(await readFile(file)).length;
+    const content = await readFile(file);
+    rawBytes += content.byteLength;
+    gzipBytes += gzipSync(content).length;
   }
   const mapFiles = (await readdir(root, { recursive: true })).filter((name) =>
     /\.map$/u.test(name)
