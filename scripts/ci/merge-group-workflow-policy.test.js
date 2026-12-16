@@ -154,17 +154,12 @@ test('merge group jobs stay on GitHub-hosted runners with read-only tokens', () 
         continue;
       }
       for (const value of ['true', 'pr:1', ''])
-        assert.deepEqual(
-          [
-            evaluate(job['runs-on'], {
-              inputs: { pr_runner: false },
-              vars: {
-                PR_SELF_HOSTED_RUNNERS: value,
-                MAIN_GATE_RUNNER_POOL: 'tuturuuu-main-gates',
-              },
-            }),
-          ].flat(),
-          ['ubuntu-latest'],
+        assert.equal(
+          evaluate(job['runs-on'], {
+            inputs: { pr_runner: false },
+            vars: { PR_SELF_HOSTED_RUNNERS: value },
+          }),
+          'ubuntu-latest',
           `${where} runs-on`
         );
     }

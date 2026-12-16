@@ -326,45 +326,6 @@ would produce an empty scan range and is rejected.
    the recovery run is green and that a subsequent main push is green with the
    normal base and no override warning. Record both exact run IDs and heads.
 
-## Main-gate runners for main-push Type Check
-
-The main-push variant of Type Check (`type-check.yaml` `type-check`) can run
-on the `tuturuuu-main-gates` self-hosted pool. It does so only while all of
-these hold:
-
-- the repository is `tutur3u/platform`;
-- the event is `push`;
-- the ref is `refs/heads/main`;
-- the repository variable `MAIN_GATE_RUNNER_POOL` is `tuturuuu-main-gates`.
-
-Every other event and ref resolves to `ubuntu-latest`: pull requests,
-`pull_request_target`, merge queues, dispatches, other branches and tags. The
-pull request variant and every prerequisite job stay hosted. The Test unit
-shards stay hosted until a macOS run of every shard matches the hosted result
-for the same SHA; routing them means adding the job to `mainGateJobs` and
-giving it the same route.
-
-The pool's runner group allows only the Type Check and Test workflow files at
-`refs/heads/main`. Its runners are single-job JIT runners on strong Macs.
-Each runner works on a case-sensitive volume, is admitted by the host's
-resource broker, and wipes its workspace and home around every job.
-
-- **Return the gates to hosted runners.** Delete `MAIN_GATE_RUNNER_POOL`. No
-  code change is needed. Do this whenever the pool is offline, or main gates
-  wait for a runner that never comes. The variable is read when a job is
-  queued, so cancel and rerun main-gate jobs that are already waiting for the
-  pool. Delete the variable before you drain or stop the pool's hosts.
-- **Web unit shards on the pool.** These shards need a disposable loopback
-  Redis. The pool's operator starts one for each job and opts in through the
-  runner environment. `scripts/ci/disposable-redis.js` accepts that opt-in
-  only on self-hosted main pushes; GitHub-hosted runs always provision their
-  own container.
-- **Change the route.** The route string is allowlisted in
-  `scripts/ci/self-hosted-policy.js`. Any change to it needs a fresh security
-  review. Then run `node --test scripts/ci/self-hosted-policy.test.js`. Its
-  route evaluator fails if a pull request, merge queue or non-main path
-  resolves to a self-hosted label.
-
 ## Draft PR runner admission
 
 Draft status defers heavy verification where configured. Security eligibility and required checks follow the checked-in workflows. Moving a PR out of draft does not itself establish review approval or successful verification.

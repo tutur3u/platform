@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { lintSelfHostedWorkflows } = require('./self-hosted-policy');
+const {
+  lintSelfHostedWorkflows,
+  protectedProductionJobs,
+} = require('./self-hosted-policy');
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 
 const workflows = readAllWorkflows(undefined, { raw: true });
@@ -143,162 +146,85 @@ test('the secret writer rejects protected routing for staging or for every envir
   }
 });
 
-const { evaluateExpression } = require('./github-expression-test-helper');
-const {
-  mainGateJobs,
-  mainGateLabel,
-  mainGateRoute,
-} = require('./self-hosted-policy');
+// tuturuuu-protected is the credentialed production deploy and migration
+// executor, the only self-hosted runner. Each job that may target it is listed
+// here; checks, tests and lint stay on hosted runners.
+const routesProtected = (route) =>
+  JSON.stringify(route ?? '').includes('tuturuuu-protected');
 
-// Every route context that must stay hosted, plus the one that may not.
-function mainGateViolations(route) {
-  const violations = [];
-  for (const repository of ['tutur3u/platform', 'someone/platform'])
-    for (const event_name of [
-      'push',
-      'pull_request',
-      'pull_request_target',
-      'merge_group',
-      'workflow_dispatch',
-      'workflow_run',
-      'workflow_call',
-      'schedule',
-    ])
-      for (const ref of [
-        'refs/heads/main',
-        'refs/heads/production',
-        'refs/heads/release-please--branches--main',
-        'refs/heads/main-next',
-        'refs/heads/feature/main',
-        'refs/pull/1/merge',
-        'refs/gh-readonly-queue/main/pr-1-0123456789abcdef',
-        'refs/tags/main',
-      ])
-        for (const pool of [mainGateLabel, '', 'ubuntu-latest', undefined]) {
-          const labels = [
-            evaluateExpression(route, {
-              github: { repository, event_name, ref },
-              vars: pool === undefined ? {} : { MAIN_GATE_RUNNER_POOL: pool },
-            }),
-          ].flat();
-          const trusted =
-            repository === 'tutur3u/platform' &&
-            event_name === 'push' &&
-            ref === 'refs/heads/main' &&
-            pool === mainGateLabel;
-          const expected = trusted
-            ? ['self-hosted', mainGateLabel]
-            : ['ubuntu-latest'];
-          if (JSON.stringify(labels) !== JSON.stringify(expected))
-            violations.push(
-              `${repository} ${event_name} ${ref} pool=${pool}: ${JSON.stringify(labels)}`
-            );
-        }
-  return violations;
-}
-
-test('main-gate jobs use the pool only for tutur3u/platform main pushes', () => {
-  assert.deepEqual([...mainGateJobs], ['type-check.yaml:type-check']);
-  assert.equal(
-    workflows['turbo-unit-tests.yaml'].jobs['test-shards']['runs-on'],
-    'ubuntu-latest'
+test('only the reviewed deploy and migration jobs target the protected runner', () => {
+  const targeting = Object.entries(workflows).flatMap(([file, workflow]) =>
+    Object.entries(workflow.jobs || {})
+      .filter(([, job]) => routesProtected(job['runs-on']))
+      .map(([id, job]) => [`${file}:${id}`, job.environment])
   );
-  for (const key of mainGateJobs) {
-    const [file, id] = key.split(':');
-    const route = workflows[file].jobs[id]['runs-on'];
-    assert.equal(route, mainGateRoute, key);
-    assert.deepEqual(mainGateViolations(route), [], key);
-  }
-});
-
-test('unit shards stay hosted until their macOS parity is shown', async () => {
-  const workflow = workflows['turbo-unit-tests.yaml'];
-  const job = { ...workflow.jobs['test-shards'], 'runs-on': mainGateRoute };
+  // The reviewed allowlist names exactly the jobs that target the runner, so
+  // adding an entry needs the same review as routing a job there.
   assert.deepEqual(
-    await lintSelfHostedWorkflows({
-      'turbo-unit-tests.yaml': {
-        on: workflow.on,
-        jobs: { 'test-shards': job },
-      },
-    }),
-    [
-      'turbo-unit-tests.yaml:test-shards: runs-on must select a GitHub-hosted runner',
-    ]
+    [...protectedProductionJobs.keys()].sort(),
+    targeting.map(([key]) => key).sort()
   );
+  assert.deepEqual(targeting.sort(), [
+    ['release-bot-signoff.yaml:signoff', 'release-bot-signoff'],
+    ['shared-secret-copy.yaml:copy-meet', 'meet-cloudflare-production'],
+    ['shared-secret-copy.yaml:copy-repo-secret', 'colab-production'],
+    [
+      'shared-secret-write.yaml:write',
+      'shared-secret-${{ inputs.environment }}',
+    ],
+    ['supabase-family-key.yaml:manage', 'supabase-family-key'],
+    [
+      'supabase-production-migration-only.yaml:migrate',
+      'supabase-production-migrations',
+    ],
+    ['supabase-production.yaml:deploy', 'supabase-production-migrations'],
+    [
+      'supabase-production.yaml:list-versions',
+      'supabase-production-migrations',
+    ],
+    ['supabase-service-key.yaml:manage', 'supabase-family-key'],
+    [
+      'workspace-review-plan-grant-production.yaml:grant',
+      'supabase-production-migrations',
+    ],
+    [
+      'worlds-labs-readonly-inventory.yaml:readonly-inventory',
+      'worlds-labs-readonly-production',
+    ],
+  ]);
 });
 
-test('the route check flags pull request, merge queue and non-main routes', () => {
-  for (const broken of [
-    mainGateRoute.replace("github.event_name == 'push' && ", ''),
-    mainGateRoute.replace("github.ref == 'refs/heads/main' && ", ''),
-    mainGateRoute.replace("== 'push'", "!= 'pull_request'"),
-    mainGateRoute.replace("'refs/heads/main'", "'refs/heads/production'"),
-    mainGateRoute.replace(
-      ' || \'["ubuntu-latest"]\'',
-      ' || \'["self-hosted","tuturuuu-main-gates"]\''
-    ),
-    mainGateRoute.replace("github.repository == 'tutur3u/platform' && ", ''),
-    mainGateRoute.replace(
-      "vars.MAIN_GATE_RUNNER_POOL == 'tuturuuu-main-gates' && ",
-      ''
-    ),
-    mainGateRoute.replace(
-      "vars.MAIN_GATE_RUNNER_POOL == 'tuturuuu-main-gates'",
-      "vars.MAIN_GATE_RUNNER_POOL != ''"
-    ),
+test('check, test and lint jobs are refused on the protected runner', async () => {
+  const protectedIf = workflows['supabase-family-key.yaml'].jobs.manage.if;
+  for (const file of [
+    'type-check.yaml',
+    'turbo-unit-tests.yaml',
+    'oxc-check.yaml',
+    'security-checks.yaml',
+    'main-fast-checks.yaml',
   ]) {
-    assert.notEqual(broken, mainGateRoute);
-    assert.notDeepEqual(mainGateViolations(broken), []);
-  }
-});
-
-test('main-gate admission rejects other jobs, triggers, labels and route edits', async () => {
-  for (const key of mainGateJobs) {
-    const [file, id] = key.split(':');
-    const workflow = workflows[file];
-    const job = workflow.jobs[id];
-    const reject = async (filename, jobId, candidate, on = workflow.on) =>
-      assert.deepEqual(
-        await lintSelfHostedWorkflows({
-          [filename]: { on, jobs: { [jobId]: candidate } },
-        }),
-        [`${filename}:${jobId}: runs-on must select a GitHub-hosted runner`],
-        `${filename}:${jobId}`
-      );
-    await reject('another-workflow.yaml', id, job);
-    await reject(file, 'another-job', job);
-    for (const on of [
-      'push',
-      ['push'],
-      null,
-      { ...workflow.on, workflow_call: null },
-      { ...workflow.on, workflow_run: { workflows: ['CI'] } },
-      { ...workflow.on, pull_request_target: null },
-      { ...workflow.on, schedule: [{ cron: '0 0 * * *' }] },
-      { ...workflow.on, push: { branches: ['*'] } },
-      { ...workflow.on, push: { branches: ['Main'] } },
-      { ...workflow.on, push: { branches: ['[mM]ain'] } },
-      { ...workflow.on, push: { branches: ['ma?n'] } },
-      { ...workflow.on, push: { branches: ['**/*'] } },
-      { ...workflow.on, push: { branches: ['**/Main'] } },
-      { ...workflow.on, push: { branches: ['Main?'] } },
-      { ...workflow.on, push: { branches: ['Mainx?'] } },
-      { ...workflow.on, push: { branches: ['M?ain'] } },
-      { ...workflow.on, push: { branches: ['\\Main'] } },
-      { ...workflow.on, push: { branches: [null] } },
-      { ...workflow.on, push: { 'branches-ignore': ['feature/**'] } },
-      { ...workflow.on, push: {} },
-    ])
-      await reject(file, id, job, on);
-    for (const route of [
-      ['self-hosted', mainGateLabel],
-      mainGateRoute.replace("github.event_name == 'push' && ", ''),
-      mainGateRoute.replace(mainGateLabel + '"]', mainGateLabel + '","macOS"]'),
-      mainGateRoute.replace(
-        "'refs/heads/main'",
-        "'refs/heads/main' || github.event_name == 'merge_group'"
+    const workflow = structuredClone(workflows[file]);
+    const ids = Object.keys(workflow.jobs).filter((id) =>
+      Object.hasOwn(workflow.jobs[id], 'runs-on')
+    );
+    assert.ok(ids.length > 0, file);
+    // A dispatch-only trigger, like the reviewed jobs, so only the allowlist
+    // can refuse the route.
+    workflow.on = { workflow_dispatch: null };
+    for (const id of ids) {
+      // Even a reviewed protected job's exact condition does not admit it.
+      workflow.jobs[id] = {
+        ...workflow.jobs[id],
+        if: protectedIf,
+        'runs-on': ['self-hosted', 'tuturuuu-protected'],
+      };
+    }
+    assert.deepEqual(
+      await lintSelfHostedWorkflows({ [file]: workflow }),
+      ids.map(
+        (id) => `${file}:${id}: runs-on must select a GitHub-hosted runner`
       ),
-    ])
-      await reject(file, id, { ...job, 'runs-on': route });
+      file
+    );
   }
 });

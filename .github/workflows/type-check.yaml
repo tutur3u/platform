@@ -33,9 +33,7 @@ jobs:
     with:
       selector: typecheck
   # Push, dispatch and generated-branch variant: keeps the Turbo credentials and
-  # never uses the PR pool. Only main pushes may use the workflow-pinned
-  # main-gate runners, while MAIN_GATE_RUNNER_POOL selects them; see
-  # scripts/ci/self-hosted-policy.js.
+  # always runs on a hosted runner, never the PR pool.
   type-check:
     needs: [plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -43,7 +41,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    runs-on: ${{ fromJSON(github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MAIN_GATE_RUNNER_POOL == 'tuturuuu-main-gates' && '["self-hosted","tuturuuu-main-gates"]' || '["ubuntu-latest"]') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -47,66 +47,6 @@ const protectedProductionJobs = new Map([
   ],
 ]);
 
-// Main-push gate jobs may use the main-gate pool. Its runner group pins their
-// workflow files at refs/heads/main, and the route keeps every other event and
-// ref (pull_request, pull_request_target, merge_group, other branches, tags,
-// dispatches) on ubuntu-latest. MAIN_GATE_RUNNER_POOL is the off switch.
-const mainGateLabel = 'tuturuuu-main-gates';
-const mainGateRoute = `\${{ fromJSON(${repository} && github.event_name == 'push' && ${mainRef} && vars.MAIN_GATE_RUNNER_POOL == '${mainGateLabel}' && '["self-hosted","${mainGateLabel}"]' || '["ubuntu-latest"]') }}`;
-const mainGateJobs = new Set(['type-check.yaml:type-check']);
-
-// Triggers whose runs keep their own event name, so the route can tell them
-// apart. workflow_call and workflow_run inherit or borrow a main context, and
-// pull_request_target runs with the main workflow ref the group pin admits.
-const mainGateTriggers = new Set([
-  'push',
-  'pull_request',
-  'merge_group',
-  'workflow_dispatch',
-]);
-
-// Expressions compare refs case-insensitively, so a push filter that could
-// start a run on a branch such as `Main` would pass the route and then wait
-// on runners the group pin refuses. Filter syntax beyond `*`, `**` and `**/`
-// (character sets, negation, `?` and `+` quantifiers, escapes) is refused
-// rather than modelled; `**/` also matches zero leading segments.
-function admitsMainCaseVariant(pattern) {
-  if (typeof pattern !== 'string') return true;
-  if (pattern === 'main') return false;
-  if (/[[\]!+?\\]/u.test(pattern)) return true;
-  const source = pattern
-    .split(/(\*\*\/|\*\*|\*)/u)
-    .map((part) =>
-      part === '**/'
-        ? '(?:.*/)?'
-        : part === '**'
-          ? '.*'
-          : part === '*'
-            ? '[^/]*'
-            : part.replace(/[\\^$.|+()[\]{}]/gu, '\\$&')
-    )
-    .join('');
-  return new RegExp(`^${source}$`, 'iu').test('main');
-}
-
-function isMainGateJob(file, id, workflow, job) {
-  if (!mainGateJobs.has(`${file}:${id}`)) return false;
-  const on = workflow.on;
-  if (!on || typeof on !== 'object' || Array.isArray(on)) return false;
-  if (Object.keys(on).some((event) => !mainGateTriggers.has(event)))
-    return false;
-  const push = on.push;
-  if (
-    !push ||
-    typeof push !== 'object' ||
-    Object.hasOwn(push, 'branches-ignore') ||
-    !Array.isArray(push.branches) ||
-    push.branches.some(admitsMainCaseVariant)
-  )
-    return false;
-  return job['runs-on'] === mainGateRoute;
-}
-
 function isProtectedProductionJob(file, id, workflow, job) {
   const expectedCondition = protectedProductionJobs.get(`${file}:${id}`);
   if (
@@ -184,7 +124,6 @@ async function lintSelfHostedWorkflows(workflows) {
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
-      if (isMainGateJob(file, id, workflow, job)) continue;
       const labels = runnerLabels(file, job, DESKTOP_PLATFORMS);
       if (!labels.length || labels.some((label) => !hostedLabel.test(label))) {
         errors.push(
@@ -196,12 +135,7 @@ async function lintSelfHostedWorkflows(workflows) {
   return errors;
 }
 
-module.exports = {
-  lintSelfHostedWorkflows,
-  mainGateJobs,
-  mainGateLabel,
-  mainGateRoute,
-};
+module.exports = { lintSelfHostedWorkflows, protectedProductionJobs };
 
 async function main() {
   const { readAllWorkflows } = require('./workflow-yaml-test-helper');
