@@ -795,12 +795,17 @@ and React cleanup opt into a DOM environment with `@vitest-environment jsdom`.
 The shared setup loads the DOM helpers only in those workers.
 
 Automatic provisioning requires GitHub-hosted Linux. The helper pulls the official
-`library/redis` image by immutable digest, publishes only an ephemeral loopback
-port, disables persistence, and caps Redis memory at 16 MiB inside a 64 MiB
-container. Readiness has 30 bounded attempts. Cleanup matches the random owner
-name and label, removes only that container and its volumes, and fails the run
-when cleanup fails. SIGINT/SIGTERM terminate the owned test process group before
-cleanup. Forced host termination still relies on the ephemeral runner teardown.
+`library/redis` image by immutable `sha256` digest—trying `docker.io` first and
+falling back across exact-digest mirrors (`mirror.gcr.io/library/redis@sha256:...`
+and `public.ecr.aws/docker/library/redis@sha256:...`) with bounded short backoff,
+never falling back to a mutable tag, and logging which registry served the pull.
+It passes the pulled digest reference directly to `docker create`, publishes only
+an ephemeral loopback port, disables persistence, and caps Redis memory at 16 MiB
+inside a 64 MiB container. Readiness has 30 bounded attempts. Cleanup matches the
+random owner name and label, removes only that container and its volumes, and
+fails the run when cleanup fails. SIGINT/SIGTERM terminate the owned test process
+group before cleanup. Forced host termination still relies on the ephemeral
+runner teardown.
 
 Local execution requires an independently owned fixture and explicit
 `LIVE_MINT_TEST_REDIS_DISPOSABLE=1`, plus exactly one

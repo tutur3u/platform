@@ -5,7 +5,15 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const test = require('node:test');
-const { REDIS_IMAGE, withDisposableRedis } = require('./disposable-redis.js');
+const {
+  REDIS_DIGEST,
+  REDIS_IMAGE,
+  REDIS_IMAGE_SOURCES,
+  assertPinnedImageRef,
+  assertPinnedRedisSources,
+  pullPinnedRedis,
+  withDisposableRedis,
+} = require('./disposable-redis.js');
 const { testProcessBudget } = require('./test-process-budget.js');
 
 const root = path.resolve(__dirname, '../..');
@@ -15,6 +23,7 @@ const id = 'a'.repeat(64);
 
 function fixture(overrides = {}) {
   const calls = [];
+  const logs = [];
   const signals = new EventEmitter();
   const docker = async (args) => {
     calls.push(args);
@@ -25,6 +34,7 @@ function fixture(overrides = {}) {
   };
   return {
     calls,
+    logs,
     signals,
     options: {
       packages: web,
@@ -33,6 +43,7 @@ function fixture(overrides = {}) {
       docker,
       sleep: async () => {},
       signals,
+      log: (line) => logs.push(line),
       run: async () => 0,
       ...overrides,
     },
@@ -55,6 +66,11 @@ test('web CI provisions the pinned image and supplies only its loopback endpoint
   assert.equal(await withDisposableRedis(f.options), 7);
   assert.deepEqual(f.calls[0], ['pull', REDIS_IMAGE]);
   assert.match(REDIS_IMAGE, /^docker\.io\/library\/redis@sha256:[a-f0-9]{64}$/);
+  assert.ok(
+    f.logs.some(
+      (line) => line.includes('docker.io') && line.includes(REDIS_IMAGE)
+    )
+  );
   const create = f.calls.find((args) => args[0] === 'create');
   for (const value of [
     '64m',
@@ -113,13 +129,196 @@ test('transient registry errors retry the same pinned pull before creating Redis
   assert.equal(f.calls[3][0], 'create');
 });
 
-test('registry retry exhaustion and permanent pull errors fail before create', async () => {
-  for (const [stderr, attempts] of [
-    ['unexpected HTTP status: 503 Service Unavailable', 3],
-    ['unexpected HTTP status: 401 Unauthorized', 1],
-    ['manifest unknown', 1],
+test('every configured Redis source is pinned to the same digest with no tag fallback', () => {
+  assert.ok(Object.isFrozen(REDIS_IMAGE_SOURCES));
+  assert.deepEqual(REDIS_IMAGE_SOURCES, [
+    `docker.io/library/redis@${REDIS_DIGEST}`,
+    `mirror.gcr.io/library/redis@${REDIS_DIGEST}`,
+    `public.ecr.aws/docker/library/redis@${REDIS_DIGEST}`,
+  ]);
+  const parsed = assertPinnedRedisSources(REDIS_IMAGE_SOURCES, REDIS_DIGEST);
+  assert.deepEqual(
+    parsed.map((entry) => entry.registry),
+    ['docker.io', 'mirror.gcr.io', 'public.ecr.aws']
+  );
+  for (const source of REDIS_IMAGE_SOURCES) {
+    assert.ok(source.endsWith(`@${REDIS_DIGEST}`), source);
+    const repo = source.slice(0, source.indexOf('@'));
+    assert.equal(repo.includes(':'), false, `unexpected tag in ${source}`);
+  }
+});
+
+test('image policy rejects unqualified, tagged, unpinned, unknown-registry, or mirrorless sources', () => {
+  const wrongDigest = `sha256:${'0'.repeat(64)}`;
+  for (const badRef of [
+    '',
+    'redis',
+    'redis:7.4-alpine',
+    `redis@${REDIS_DIGEST}`,
+    `library/redis@${REDIS_DIGEST}`,
+    `docker.io/redis@${REDIS_DIGEST}`,
+    'docker.io/library/redis',
+    'docker.io/library/redis:7.4-alpine',
+    `docker.io/library/redis:7.4-alpine@${REDIS_DIGEST}`,
+    `mirror.gcr.io/library/redis:7.4-alpine@${REDIS_DIGEST}`,
+    `public.ecr.aws/docker/library/redis:7.4-alpine`,
+    `evil.example/library/redis@${REDIS_DIGEST}`,
+    `docker.io/library/redis@${wrongDigest}`,
   ]) {
-    const f = fixture();
+    assert.throws(
+      () => assertPinnedImageRef(badRef, REDIS_DIGEST),
+      /Refusing|mismatched digest/
+    );
+  }
+  assert.throws(() => assertPinnedRedisSources([]), /non-empty/);
+  assert.throws(
+    () => assertPinnedRedisSources([REDIS_IMAGE]),
+    /non-Docker-Hub mirror/
+  );
+  assert.throws(
+    () =>
+      assertPinnedRedisSources([
+        REDIS_IMAGE,
+        REDIS_IMAGE,
+        `mirror.gcr.io/library/redis@${REDIS_DIGEST}`,
+      ]),
+    /Duplicate/
+  );
+});
+
+test('Docker Hub 429 and 401 immediately fall back to mirror.gcr.io by exact digest', async () => {
+  for (const stderr of [
+    'toomanyrequests: You have reached your unauthenticated pull rate limit. 429 Too Many Requests',
+    'unexpected HTTP status: 401 Unauthorized',
+  ]) {
+    const pauses = [];
+    const f = fixture({ sleep: async (ms) => pauses.push(ms) });
+    const docker = f.options.docker;
+    f.options.docker = async (args) => {
+      if (args[0] === 'pull' && args[1] === REDIS_IMAGE_SOURCES[0]) {
+        f.calls.push(args);
+        throw Object.assign(new Error('docker pull failed'), { stderr });
+      }
+      return docker(args);
+    };
+
+    assert.equal(await withDisposableRedis(f.options), 0);
+    assert.deepEqual(f.calls.slice(0, 2), [
+      ['pull', REDIS_IMAGE_SOURCES[0]],
+      ['pull', REDIS_IMAGE_SOURCES[1]],
+    ]);
+    assert.deepEqual(pauses, []);
+    const create = f.calls.find((args) => args[0] === 'create');
+    assert.ok(create.includes(REDIS_IMAGE_SOURCES[1]));
+    assert.equal(create.includes(REDIS_IMAGE_SOURCES[0]), false);
+    assert.ok(
+      f.logs.some(
+        (line) =>
+          line.includes('mirror.gcr.io') &&
+          line.includes(REDIS_IMAGE_SOURCES[1])
+      )
+    );
+  }
+});
+
+test('falls back to public.ecr.aws when Docker Hub rate-limits and mirror.gcr.io exhausts 5xx retries', async () => {
+  const pauses = [];
+  const f = fixture({ sleep: async (ms) => pauses.push(ms) });
+  const docker = f.options.docker;
+  f.options.docker = async (args) => {
+    if (args[0] === 'pull' && args[1] === REDIS_IMAGE_SOURCES[0]) {
+      f.calls.push(args);
+      throw Object.assign(new Error('docker pull failed'), {
+        stderr: 'toomanyrequests: 429 Too Many Requests',
+      });
+    }
+    if (args[0] === 'pull' && args[1] === REDIS_IMAGE_SOURCES[1]) {
+      f.calls.push(args);
+      throw Object.assign(new Error('docker pull failed'), {
+        stderr: '503 Service Unavailable',
+      });
+    }
+    return docker(args);
+  };
+
+  assert.equal(await withDisposableRedis(f.options), 0);
+  assert.deepEqual(f.calls.slice(0, 4), [
+    ['pull', REDIS_IMAGE_SOURCES[0]],
+    ['pull', REDIS_IMAGE_SOURCES[1]],
+    ['pull', REDIS_IMAGE_SOURCES[1]],
+    ['pull', REDIS_IMAGE_SOURCES[2]],
+  ]);
+  assert.deepEqual(pauses, [1_000]);
+  const create = f.calls.find((args) => args[0] === 'create');
+  assert.ok(create.includes(REDIS_IMAGE_SOURCES[2]));
+  assert.ok(
+    f.logs.some(
+      (line) =>
+        line.includes('public.ecr.aws') && line.includes(REDIS_IMAGE_SOURCES[2])
+    )
+  );
+});
+
+test('pullPinnedRedis rejects unpinned custom sources before invoking docker', async () => {
+  let called = false;
+  const controller = new AbortController();
+  await assert.rejects(
+    pullPinnedRedis(
+      async () => {
+        called = true;
+      },
+      async () => {},
+      controller.signal,
+      {
+        sources: ['redis:7.4-alpine', REDIS_IMAGE_SOURCES[1]],
+        log: () => {},
+      }
+    ),
+    /Refusing/
+  );
+  assert.equal(called, false);
+});
+
+test('fleet-ci with-redis.sh pins the exact same Redis digest across all three registries', () => {
+  const script = fs.readFileSync(
+    path.join(root, 'scripts/fleet-ci/with-redis.sh'),
+    'utf8'
+  );
+  assert.ok(script.includes(`digest='${REDIS_DIGEST}'`));
+  assert.ok(script.includes('docker.io/library/redis@${digest}'));
+  assert.ok(script.includes('mirror.gcr.io/library/redis@${digest}'));
+  assert.ok(script.includes('public.ecr.aws/docker/library/redis@${digest}'));
+  assert.equal(/redis:[0-9a-z.-]+/i.test(script), false);
+});
+
+test('registry retry exhaustion and permanent pull errors exhaust all mirrors before failing', async () => {
+  for (const [stderr, expectedCalls, expectedPauses] of [
+    [
+      'unexpected HTTP status: 503 Service Unavailable',
+      [
+        ['pull', REDIS_IMAGE_SOURCES[0]],
+        ['pull', REDIS_IMAGE_SOURCES[0]],
+        ['pull', REDIS_IMAGE_SOURCES[0]],
+        ['pull', REDIS_IMAGE_SOURCES[1]],
+        ['pull', REDIS_IMAGE_SOURCES[1]],
+        ['pull', REDIS_IMAGE_SOURCES[2]],
+        ['pull', REDIS_IMAGE_SOURCES[2]],
+      ],
+      [1_000, 3_000, 1_000, 1_000],
+    ],
+    [
+      'unexpected HTTP status: 401 Unauthorized',
+      REDIS_IMAGE_SOURCES.map((source) => ['pull', source]),
+      [],
+    ],
+    [
+      'manifest unknown',
+      REDIS_IMAGE_SOURCES.map((source) => ['pull', source]),
+      [],
+    ],
+  ]) {
+    const pauses = [];
+    const f = fixture({ sleep: async (ms) => pauses.push(ms) });
     const failure = Object.assign(new Error('docker pull failed'), { stderr });
     f.options.docker = async (args) => {
       f.calls.push(args);
@@ -129,7 +328,8 @@ test('registry retry exhaustion and permanent pull errors fail before create', a
     await assert.rejects(withDisposableRedis(f.options), (error) => {
       return error === failure;
     });
-    assert.deepEqual(f.calls, Array(attempts).fill(['pull', REDIS_IMAGE]));
+    assert.deepEqual(f.calls, expectedCalls);
+    assert.deepEqual(pauses, expectedPauses);
   }
 });
 

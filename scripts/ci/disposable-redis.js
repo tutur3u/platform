@@ -4,11 +4,66 @@ const { isAbsolute } = require('node:path');
 const { promisify } = require('node:util');
 const { setTimeout: delay } = require('node:timers/promises');
 
-// Official library/redis 7.4-alpine manifest index, verified against the registry.
-const REDIS_IMAGE =
-  'docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe';
+// Official library/redis 7.4-alpine manifest index, verified against Docker Hub,
+// mirror.gcr.io, and public.ecr.aws.
+const REDIS_DIGEST =
+  'sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe';
+const REDIS_IMAGE = `docker.io/library/redis@${REDIS_DIGEST}`;
+const REDIS_IMAGE_SOURCES = Object.freeze([
+  REDIS_IMAGE,
+  `mirror.gcr.io/library/redis@${REDIS_DIGEST}`,
+  `public.ecr.aws/docker/library/redis@${REDIS_DIGEST}`,
+]);
+const PINNED_REDIS_IMAGE_PATTERN =
+  /^(docker\.io\/library\/redis|mirror\.gcr\.io\/library\/redis|public\.ecr\.aws\/docker\/library\/redis)@(sha256:[a-f0-9]{64})$/;
 const LABEL = 'com.tuturuuu.ci.redis-owner';
 const execute = promisify(execFile);
+
+function assertPinnedImageRef(image, expectedDigest = REDIS_DIGEST) {
+  if (typeof image !== 'string') {
+    throw new Error('Pinned Redis image reference must be a string.');
+  }
+  const match = PINNED_REDIS_IMAGE_PATTERN.exec(image);
+  if (!match) {
+    throw new Error(
+      `Refusing unpinned, tagged, or unqualified Redis image reference: ${image}`
+    );
+  }
+  if (match[2] !== expectedDigest) {
+    throw new Error(
+      `Refusing Redis image with mismatched digest (${match[2]} !== ${expectedDigest}).`
+    );
+  }
+  return {
+    digest: match[2],
+    image,
+    registry: match[1].split('/')[0],
+  };
+}
+
+function assertPinnedRedisSources(
+  sources = REDIS_IMAGE_SOURCES,
+  expectedDigest = REDIS_DIGEST
+) {
+  if (!Array.isArray(sources) || sources.length === 0) {
+    throw new Error('Pinned Redis image sources must be a non-empty array.');
+  }
+  const seen = new Set();
+  const parsed = sources.map((source) => {
+    const info = assertPinnedImageRef(source, expectedDigest);
+    if (seen.has(info.image)) {
+      throw new Error(`Duplicate Redis image source: ${info.image}`);
+    }
+    seen.add(info.image);
+    return info;
+  });
+  if (!parsed.some((entry) => entry.registry !== 'docker.io')) {
+    throw new Error(
+      'Pinned Redis image sources must include at least one non-Docker-Hub mirror.'
+    );
+  }
+  return parsed;
+}
 
 function fixtureEnv(env, endpoint) {
   const result = { ...env, LIVE_MINT_TEST_REDIS_DISPOSABLE: '1' };
@@ -53,21 +108,47 @@ async function cleanupOwnedRedis(docker, name, owner) {
   if (ids.length) await docker(['rm', '--force', '--volumes', ids[0]]);
 }
 
-async function pullPinnedRedis(docker, sleep, signal) {
-  for (const backoff of [1_000, 3_000, null]) {
-    signal.throwIfAborted();
-    try {
-      await docker(['pull', REDIS_IMAGE], 120_000);
-      return;
-    } catch (error) {
-      const retryable =
-        /\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b/i.test(
-          error?.stderr ?? ''
+function isTransientRegistryFailure(error) {
+  return /\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b/i.test(
+    error?.stderr ?? ''
+  );
+}
+
+async function pullPinnedRedis(
+  docker,
+  sleep,
+  signal,
+  { sources = REDIS_IMAGE_SOURCES, log = (line) => console.info(line) } = {}
+) {
+  const validated = assertPinnedRedisSources(sources, REDIS_DIGEST);
+  let lastError;
+  for (let index = 0; index < validated.length; index++) {
+    const { image, registry } = validated[index];
+    const backoffs = index === 0 ? [1_000, 3_000, null] : [1_000, null];
+    for (const backoff of backoffs) {
+      signal.throwIfAborted();
+      try {
+        await docker(['pull', image], 120_000);
+        log(
+          `disposable-redis: pulled pinned image from ${registry} (${image})`
         );
-      if (backoff === null || !retryable) throw error;
+        return image;
+      } catch (error) {
+        signal.throwIfAborted();
+        lastError = error;
+        if (backoff === null || !isTransientRegistryFailure(error)) {
+          if (index + 1 < validated.length) {
+            log(
+              `disposable-redis: pull from ${registry} failed; trying next exact-digest mirror`
+            );
+          }
+          break;
+        }
+      }
+      await sleep(backoff, undefined, { signal });
     }
-    await sleep(backoff, undefined, { signal });
   }
+  throw lastError;
 }
 
 async function withDisposableRedis({
@@ -87,6 +168,8 @@ async function withDisposableRedis({
     }),
   sleep = delay,
   signals = process,
+  sources = REDIS_IMAGE_SOURCES,
+  log = (line) => console.info(line),
 }) {
   if (!packages.includes('@tuturuuu/web')) return run(env);
   if (env.GITHUB_ACTIONS !== 'true') {
@@ -105,8 +188,15 @@ async function withDisposableRedis({
   signals.on('SIGINT', stop);
   signals.on('SIGTERM', stop);
   try {
-    // Retry transient registry failures only on the admitted Linux runner.
-    await pullPinnedRedis(docker, sleep, controller.signal);
+    // Pull by immutable sha256 digest across Docker Hub and exact-digest mirrors,
+    // then pass the exact pulled digest ref to docker create (never a tag; docker
+    // tag targets cannot carry @sha256: digests).
+    const pulledImage = await pullPinnedRedis(
+      docker,
+      sleep,
+      controller.signal,
+      { sources, log }
+    );
     controller.signal.throwIfAborted();
     createAttempted = true;
     await docker(
@@ -133,7 +223,7 @@ async function withDisposableRedis({
         '999:999',
         '--publish',
         '127.0.0.1::6379',
-        REDIS_IMAGE,
+        pulledImage,
         'redis-server',
         '--bind',
         '0.0.0.0',
@@ -186,4 +276,12 @@ async function withDisposableRedis({
   }
 }
 
-module.exports = { REDIS_IMAGE, withDisposableRedis };
+module.exports = {
+  REDIS_DIGEST,
+  REDIS_IMAGE,
+  REDIS_IMAGE_SOURCES,
+  assertPinnedImageRef,
+  assertPinnedRedisSources,
+  pullPinnedRedis,
+  withDisposableRedis,
+};

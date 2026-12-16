@@ -5,7 +5,12 @@
 # digest-pinned image through Docker on a loopback port. Always removed on exit.
 set -euo pipefail
 
-image='docker.io/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'
+digest='sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe'
+images=(
+  "docker.io/library/redis@${digest}"
+  "mirror.gcr.io/library/redis@${digest}"
+  "public.ecr.aws/docker/library/redis@${digest}"
+)
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/fleet-ci-redis.XXXXXX")
 container=''
 pid=''
@@ -25,10 +30,22 @@ if command -v redis-server >/dev/null 2>&1; then
   for _ in $(seq 1 50); do [ -S "$scratch/redis.sock" ] && break; sleep 0.1; done
   export LIVE_MINT_TEST_REDIS_DISPOSABLE=1 LIVE_MINT_TEST_REDIS_SOCKET="$scratch/redis.sock"
 elif docker info >/dev/null 2>&1; then
+  pulled=''
+  for candidate in "${images[@]}"; do
+    if docker pull "$candidate" >/dev/null 2>&1; then
+      pulled="$candidate"
+      echo "fleet-ci: pulled pinned Redis image (${candidate%%/*})" >&2
+      break
+    fi
+  done
+  if [ -z "$pulled" ]; then
+    echo 'fleet-ci: failed to pull pinned Redis image from all configured digest mirrors.' >&2
+    exit 1
+  fi
   container="fleet-ci-redis-$$-$RANDOM"
   docker run -d --rm --name "$container" --memory 64m --cpus 0.5 --pids-limit 64 \
     --cap-drop ALL --security-opt no-new-privileges --read-only --user 999:999 \
-    --publish 127.0.0.1::6379 "$image" redis-server --save '' --appendonly no \
+    --publish 127.0.0.1::6379 "$pulled" redis-server --save '' --appendonly no \
     --maxmemory 16mb --maxmemory-policy noeviction --protected-mode no >/dev/null
   port=$(docker port "$container" 6379/tcp | head -1 | sed 's/.*://')
   export LIVE_MINT_TEST_REDIS_DISPOSABLE=1 LIVE_MINT_TEST_REDIS_PORT="$port"
