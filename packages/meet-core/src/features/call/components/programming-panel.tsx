@@ -253,6 +253,12 @@ export function ProgrammingPanel({
       void cache.invalidateQueries({ queryKey: key });
     },
   });
+  // A pending create keeps its result, so its refusal still reaches a toast
+  // after the dialog closes; a settled one never carries into a new dialog.
+  const showSetup = (open: boolean) => {
+    if (!create.isPending) create.reset();
+    setSetupOpen(open);
+  };
   const active = query.data?.selection ? query.data : null;
   const coprogramming = useProgrammingAccess({
     meetingId,
@@ -364,10 +370,7 @@ export function ProgrammingPanel({
       {canManage && (
         <ProgrammingSetup
           open={setupOpen && paneVisible}
-          onOpenChange={(open) => {
-            setSetupOpen(open);
-            if (!open) create.reset();
-          }}
+          onOpenChange={showSetup}
           wsId={wsId}
           accountId={accountId}
           kind={kind}
@@ -514,7 +517,7 @@ export function ProgrammingPanel({
                       id: 'change-resource',
                       label: t('changeResource'),
                       disabled: switchRuntime.isPending,
-                      onSelect: () => setSetupOpen(true),
+                      onSelect: () => showSetup(true),
                     },
                     {
                       id: 'close-room',
@@ -532,7 +535,7 @@ export function ProgrammingPanel({
         <ProgrammingEmptyState
           canManage={canManage}
           waiting={preparing || query.isPending}
-          onOpen={() => setSetupOpen(true)}
+          onOpen={() => showSetup(true)}
         />
       )}
     </div>

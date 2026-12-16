@@ -323,6 +323,12 @@ it('names the check that refused Start fresh in a toast', async () => {
       .click()
   );
   await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailedLimit));
+  // Change resource opens a fresh dialog, without the refused Start fresh.
+  act(() =>
+    actions.find((action) => action.id === 'change-resource')!.onSelect()
+  );
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
+  expect(screen.queryByText(t.openFailed)).toBeNull();
   error.mockRestore();
 });
 
