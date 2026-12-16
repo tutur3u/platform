@@ -311,7 +311,8 @@
     "apps/external/",
     "apps/external/**",
     "scripts/ci/apps-native-artifact.py",
-    "scripts/ci/external-native-artifact.py"
+    "scripts/ci/external-native-artifact.py",
+    "scripts/ci/strip-server-source-maps.sh"
   ],
   "finance": [
     ".github/actions/cache-finance-native-inputs/**",

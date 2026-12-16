@@ -1,30 +1,35 @@
 name: external Cloudflare Build
 on:
+  workflow_call:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: ['apps/external/**', 'packages/**', 'bun.lock', 'scripts/ci/external-native-artifact.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/external-cloudflare.yaml', '.github/workflows/native-start-app.yaml']
+    paths: &external-paths ['apps/external/**', 'packages/**', 'bun.lock', 'scripts/ci/external-native-artifact.py', 'scripts/ci/apps-native-artifact.py', 'scripts/ci/strip-server-source-maps.sh', '.github/workflows/external-cloudflare.yaml', '.github/workflows/native-start-app.yaml']
+  push:
+    branches: [main]
+    paths: *external-paths
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && endsWith(github.workflow_ref, '/external-cloudflare.yaml@refs/heads/main')) && 'main-ci-external-cloudflare' || format('{0}-{1}-{2}-{3}', github.workflow, github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest') }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
   cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   affected-gate:
-    # Pull requests only: skip the heavy jobs when external is unaffected.
-    # Non-PR events skip this job completely (0s, no runner allocated) so a
-    # gate failure can never block a main or production deploy.
-    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    # Pull requests and main pushes: skip the heavy jobs when external is unaffected.
+    # Dispatches and reusable workflow calls skip this job completely (0s, no runner
+    # allocated) so a gate failure can never block a main release build.
+    if: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     timeout-minutes: 5
     outputs:
-      run: ${{ github.event_name != 'pull_request' && 'true' || steps.app.outputs.run || 'true' }}
+      run: ${{ (!(github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))) && 'true' || steps.app.outputs.run || 'true' }}
       reason: ${{ steps.app.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         continue-on-error: true
         with:
           fetch-depth: 0
@@ -37,11 +42,13 @@ jobs:
             /scripts/ci/affected-gate.mjs
             /scripts/ci/ci-plan.mjs
             /scripts/ci/ci-plan-catalog.json
+            /scripts/ci/main-supersession.mjs
+            /scripts/ci/main-supersession.json
             /apps/*/package.json
             /packages/*/package.json
           sparse-checkout-cone-mode: false
       - id: app
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         continue-on-error: true
         uses: ./.github/actions/affected-gate
         with:
@@ -52,11 +59,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && '["staging","production"]' || '["staging"]') }}
+        profile: ${{ fromJSON((github.event_name == 'workflow_call' || ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/main')) && '["staging","production"]' || '["staging"]') }}
     uses: ./.github/workflows/native-start-app.yaml
+    permissions:
+      contents: read
     with:
       app: external
       package: '@tuturuuu/external'
+      strip-server-source-maps: ${{ matrix.profile == 'production' }}
       artifact-script: scripts/ci/external-native-artifact.py
       env-interface: ExternalGeneratedEnv
       worker-environment-type: ExternalEnvironment

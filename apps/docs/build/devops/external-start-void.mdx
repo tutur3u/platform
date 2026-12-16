@@ -27,7 +27,8 @@ paths forward to `INTERNAL_WEB_API_ORIGIN` (default `https://tuturuuu.com`).
 
 ## Build and artifact
 
-Dispatch `external-cloudflare.yaml` on `main` to build and seal both profiles.
+`external-cloudflare.yaml` builds and seals both profiles on affected `main`
+pushes, `workflow_dispatch` on `main`, and reusable `workflow_call` invocations.
 The workflow checks bridge routes, native types and emitted bindings, then runs
 workerd acceptance on the original output and a fresh restore. The production
 archive is `external-native-<source SHA>-production`; its seal records the

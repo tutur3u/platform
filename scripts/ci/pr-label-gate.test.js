@@ -43,7 +43,8 @@ const PROTECTED_TRIGGERS = {
   'rewise-cloudflare.yaml': 'dcf35ec256ec440b',
   // git-cloudflare.yaml accepts workflow_call for the serving-workers publisher.
   'git-cloudflare.yaml': '1205de66b3d7765c',
-  'external-cloudflare.yaml': '0a3cc2c97958f5cd',
+  // external-cloudflare.yaml accepts workflow_call and builds production on main.
+  'external-cloudflare.yaml': '08fdfd21ab9b7040',
   'ai-cloudflare.yaml': 'd0c778175155574e',
   'api-cloudflare.yaml': '2610097053ef1dfd',
   'api-worker.yaml': '058d68d5d261d527',
