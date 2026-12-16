@@ -28,10 +28,11 @@ export const ADMITTED = new Set([
   'CreateRoleStmt',
   'CreateSchemaStmt',
   'CreateSeqStmt',
+  'CreateRangeStmt',
+  'CreateStatsStmt',
   'CreateStmt',
   'CreateTableAsStmt',
   'CreateTrigStmt',
-  'DefineStmt',
   'ExecuteStmt',
   'GrantRoleStmt',
   'GrantStmt',
@@ -40,6 +41,7 @@ export const ADMITTED = new Set([
   'NotifyStmt',
   'PrepareStmt',
   'RefreshMatViewStmt',
+  'ReindexStmt',
   'RenameStmt',
   'ReturnStmt',
   'SelectStmt',
@@ -54,11 +56,13 @@ export const ADMITTED_ALTER_TABLE = new Set([
   'AT_AddColumn',
   'AT_AddConstraint',
   'AT_AddIdentity',
+  'AT_AlterConstraint',
   'AT_AttachPartition',
   'AT_ChangeOwner',
   'AT_ColumnDefault',
   'AT_DisableRowSecurity',
   'AT_DisableTrig',
+  'AT_DisableTrigUser',
   'AT_DropConstraint',
   'AT_DropExpression',
   'AT_DropIdentity',
@@ -67,37 +71,40 @@ export const ADMITTED_ALTER_TABLE = new Set([
   'AT_EnableReplicaTrig',
   'AT_EnableRowSecurity',
   'AT_EnableTrig',
+  'AT_EnableTrigUser',
   'AT_ForceRowSecurity',
   'AT_NoForceRowSecurity',
   'AT_ReplicaIdentity',
+  'AT_ResetRelOptions',
   'AT_SetIdentity',
   'AT_SetNotNull',
   'AT_SetOptions',
   'AT_SetRelOptions',
   'AT_SetStatistics',
+  'AT_SetStorage',
   'AT_ValidateConstraint',
 ]);
 
-// DROP kinds that remove no stored data. Routines, types and domains may be
-// dropped only with RESTRICT: CASCADE also drops the columns that depend on
-// them (typed and generated columns).
+// DROP kinds that remove no stored data. Routines, types, domains and views
+// may be dropped only with RESTRICT: CASCADE also drops the columns that
+// depend on them (typed and generated columns; a view is also a row type).
 export const DROP_RESTRICT_ONLY = new Set([
   'OBJECT_AGGREGATE',
   'OBJECT_DOMAIN',
   'OBJECT_FUNCTION',
+  'OBJECT_MATVIEW',
   'OBJECT_PROCEDURE',
   'OBJECT_ROUTINE',
   'OBJECT_TSCONFIGURATION',
   'OBJECT_TYPE',
+  'OBJECT_VIEW',
 ]);
 export const DROP_ANY = new Set([
   'OBJECT_INDEX',
-  'OBJECT_MATVIEW',
   'OBJECT_POLICY',
   'OBJECT_PUBLICATION',
   'OBJECT_RULE',
   'OBJECT_TRIGGER',
-  'OBJECT_VIEW',
 ]);
 export const DROP_DESTRUCTIVE = {
   OBJECT_EXTENSION: 'drop-extension',
@@ -112,8 +119,27 @@ export const LEXER_SETTINGS = new Set([
   'standard_conforming_strings',
 ]);
 
-// Functions that run SQL passed to them as text.
+// DefineStmt kinds that bind no functions. CREATE AGGREGATE, OPERATOR, TYPE
+// and text search parsers or templates can call any function without naming
+// it in a call.
+export const ADMITTED_DEFINE = new Set([
+  'OBJECT_COLLATION',
+  'OBJECT_TSCONFIGURATION',
+  'OBJECT_TSDICTIONARY',
+]);
+
+// Schemas whose objects run SQL or jobs; a search_path naming one lets an
+// unqualified name reach them.
+export const RUNNER_SCHEMAS = new Set(['cron', 'graphql', 'graphql_public']);
+
+// Functions that run SQL passed to them as text, by name, and by schema for
+// names too common to refuse alone.
 export const SQL_RUNNERS = new Set([
+  'connectby',
+  'crosstab',
+  'crosstab2',
+  'crosstab3',
+  'crosstab4',
   'dblink',
   'dblink_exec',
   'dblink_open',
@@ -122,7 +148,12 @@ export const SQL_RUNNERS = new Set([
   'query_to_xml_and_xmlschema',
   'query_to_xmlschema',
   'ts_stat',
+  'xpath_table',
 ]);
+export const SCHEMA_SQL_RUNNERS = {
+  graphql: new Set(['resolve']),
+  graphql_public: new Set(['graphql']),
+};
 // pg_cron functions and the position of their command argument.
 export const CRON_COMMAND = {
   alter_job: () => 2,

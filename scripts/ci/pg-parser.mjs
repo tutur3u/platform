@@ -36,7 +36,8 @@ async function instantiate() {
   const wasm = await WebAssembly.compile(verified('libpg-query.wasm'));
   const builtinRequire = createRequire(import.meta.url);
   const restrictedRequire = (id) => {
-    if (!id.startsWith('node:')) throw new Error(`glue may not load ${id}`);
+    if (id !== 'node:fs' && id !== 'node:crypto')
+      throw new Error(`glue may not load ${id}`);
     return builtinRequire(id);
   };
   const cjs = { exports: {} };
@@ -123,4 +124,49 @@ export function parsePlpgsql(sql) {
       throw new SqlParseError(text.slice(0, 200) || 'PL/pgSQL parse failed');
     }
   });
+}
+
+// Splits `sql` into PostgreSQL tokens, comments included, with UTF-8 byte
+// positions. The library cuts long token text short, so the result is
+// checked against `sql`: every token must hold the bytes at its position and
+// only whitespace may lie between tokens, or the scan fails.
+export function scanSql(sql) {
+  const tokens = withCString(sql, (pointer) => {
+    const result = wasm._wasm_scan(pointer);
+    if (!result) throw new SqlParseError('parser out of memory');
+    let text;
+    try {
+      text = wasm.UTF8ToString(result);
+    } finally {
+      wasm._wasm_free_string(result);
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new SqlParseError(text.slice(0, 200) || 'scan failed');
+    }
+    if (parsed.version !== PARSER_SERVER_VERSION)
+      throw new Error(`unexpected parser version ${parsed.version}`);
+    return parsed.tokens ?? [];
+  });
+  const bytes = Buffer.from(sql, 'utf8');
+  const gap = (from, to) =>
+    /^[ \t\n\r\f\v]*$/u.test(bytes.subarray(from, to).toString('latin1'));
+  let end = 0;
+  for (const token of tokens) {
+    if (
+      !Number.isInteger(token.start) ||
+      token.start < end ||
+      token.end <= token.start ||
+      token.end > bytes.length ||
+      !gap(end, token.start) ||
+      bytes.subarray(token.start, token.end).toString('utf8') !== token.text
+    )
+      throw new SqlParseError('scanner output does not match the text');
+    end = token.end;
+  }
+  if (!gap(end, bytes.length))
+    throw new SqlParseError('scanner output does not match the text');
+  return tokens;
 }

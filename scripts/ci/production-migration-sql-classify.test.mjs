@@ -67,10 +67,11 @@ for (const sql of [
 
 // PostgreSQL reads one statement with a comment; the CLI ends the E'' string
 // early and sends `select 2` on its own. Each piece parses.
-test('pieces that parse but differ from the statements PostgreSQL reads refuse', () => {
+// The lexical check refuses this before the split comparison would.
+test('pieces that differ from the statements PostgreSQL reads refuse', () => {
   assert.throws(
     () => classifyMigrationSql("select E'\\'' --'; select 2;\n;"),
-    /splits this file into statements other than/
+    SqlScanError
   );
 });
 
