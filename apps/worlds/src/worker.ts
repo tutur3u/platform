@@ -4,6 +4,7 @@ import {
   worldsBuild,
   worldsBuildInfoResponse,
 } from './build-info.ts';
+import { handleWorldsDashboard } from './dashboard/server.ts';
 import {
   createLabsRoom,
   LABS_ROOM_PATH,
@@ -125,6 +126,8 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
           status: 308,
           headers: { Location: labsPath + search },
         });
+      const dashboard = handleWorldsDashboard(request);
+      if (dashboard) return dashboard;
       return handler.fetch(request);
     },
     scheduled(

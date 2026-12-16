@@ -351,3 +351,18 @@ describe('Labs Worker and Durable Object on workerd', () => {
     });
   });
 });
+
+test('the workspace shortcut rejects anonymous visitors before the router', async () => {
+  const env = { WORLDS_VIEWER_ORIGIN: apex };
+  for (const path of ['/worlds/personal', '/worlds/missing/']) {
+    const response = await worker.fetch(new Request(apex + path), env);
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toBe('');
+  }
+  for (const path of ['/worlds/explore', '/worlds/edufest']) {
+    expect((await worker.fetch(new Request(apex + path), env)).status).toBe(
+      404
+    );
+  }
+});
