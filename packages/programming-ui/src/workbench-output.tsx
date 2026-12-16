@@ -47,20 +47,21 @@ function CommandField({
 }) {
   const t = useTranslations('programmingPlayground');
   return (
-    <div className={cn('relative min-w-0', className)}>
+    <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-muted-foreground text-xs"
+        className="font-mono text-muted-foreground text-xs"
       >
         $
       </span>
       <Input
         aria-label={t('command')}
+        placeholder={t('command')}
         value={run.command}
         disabled={!run.editable}
         spellCheck={false}
         onChange={(event) => run.onCommand(event.target.value)}
-        className="h-8 w-full rounded-full pl-7 font-mono text-xs"
+        className="h-8 min-w-0 flex-1 rounded-full font-mono text-xs"
       />
     </div>
   );
@@ -69,8 +70,9 @@ function CommandField({
 /**
  * The console: the full run command, optional stdin, the real output (or an
  * explicit empty state), the run summary and a failure that names its step.
- * Learn's standalone playground shows it as a collapsible bottom panel;
- * meetings embed it in the output tabs.
+ * Learn's standalone playground shows it as a collapsible bottom panel with
+ * the command in its header. Meetings embed it in the output tabs, where the
+ * command and stdin share one disclosure and the status bar owns the save state.
  */
 export function WorkbenchOutput({
   open,
@@ -103,8 +105,9 @@ export function WorkbenchOutput({
   runnerUnavailable?: boolean;
 }) {
   const t = useTranslations('programmingPlayground');
-  const stdinId = useId();
-  const [stdinOpen, setStdinOpen] = useState(false);
+  const inputId = useId();
+  // Standalone: the stdin field. Embedded: the command and stdin together.
+  const [inputOpen, setInputOpen] = useState(false);
   const port = preview ? previewPort(preview.port) : null;
   const running = view.running || !!view.phase;
   const runningLabel = t(
@@ -114,14 +117,11 @@ export function WorkbenchOutput({
         ? 'runnerStarting'
         : 'running'
   );
-  // Embedded in the meeting's output tabs, the Checkpoints row owns the save
-  // status, so it is not repeated beside the console.
-  const showSave = !embedded;
   const status = running
     ? runningLabel
-    : showSave && save === 'failed'
+    : save === 'failed'
       ? t('saveFailed')
-      : showSave && save === 'saved'
+      : save === 'saved'
         ? t('saved')
         : null;
   const statusLine = status && (
@@ -130,7 +130,7 @@ export function WorkbenchOutput({
       aria-live={view.slowStart ? 'off' : undefined}
       className={cn(
         'truncate text-xs',
-        showSave && save === 'failed' && !running
+        save === 'failed' && !running
           ? 'text-destructive'
           : 'text-muted-foreground'
       )}
@@ -166,16 +166,18 @@ export function WorkbenchOutput({
           </a>
         </Button>
       )}
-      <Button
-        size="icon"
-        variant="ghost"
-        className="size-8 rounded-full"
-        aria-label={t('previewClose')}
-        title={t('previewClose')}
-        onClick={preview.onClose}
-      >
-        <X className="size-3.5" />
-      </Button>
+      {!embedded && (
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-8 rounded-full"
+          aria-label={t('previewClose')}
+          title={t('previewClose')}
+          onClick={preview.onClose}
+        >
+          <X className="size-3.5" />
+        </Button>
+      )}
     </div>
   );
   return (
@@ -214,12 +216,12 @@ export function WorkbenchOutput({
                 <CommandField run={run} className="w-56 @xl:w-80" />
                 <Button
                   size="icon"
-                  variant={stdinOpen ? 'secondary' : 'ghost'}
+                  variant={inputOpen ? 'secondary' : 'ghost'}
                   className="size-8 rounded-full"
                   aria-label={t('stdin')}
-                  aria-pressed={stdinOpen}
+                  aria-pressed={inputOpen}
                   title={t('stdin')}
-                  onClick={() => setStdinOpen((value) => !value)}
+                  onClick={() => setInputOpen((value) => !value)}
                 >
                   <TerminalSquare className="size-3.5" />
                 </Button>
@@ -233,48 +235,66 @@ export function WorkbenchOutput({
         <div
           className={cn(
             'flex min-h-0 flex-1 flex-col gap-2',
-            embedded ? 'p-2.5' : 'px-2 pb-2'
+            embedded ? 'p-2' : 'px-2 pb-2'
           )}
         >
-          {embedded && run && (
-            <div className="flex flex-col gap-1">
-              <CommandField run={run} />
-              <button
-                type="button"
-                aria-expanded={stdinOpen}
-                aria-controls={stdinId}
-                onClick={() => setStdinOpen((value) => !value)}
-                className="flex items-center gap-1 self-start rounded-full px-1.5 py-0.5 font-semibold text-muted-foreground text-xs hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    'size-3.5 transition-transform motion-reduce:transition-none',
-                    stdinOpen && 'rotate-90'
+          {embedded && (run || view.exitCode !== null) && (
+            <div className="flex min-h-6 shrink-0 items-center gap-2">
+              {run && (
+                <button
+                  type="button"
+                  aria-expanded={inputOpen}
+                  aria-controls={inputId}
+                  onClick={() => setInputOpen((value) => !value)}
+                  className="flex min-w-0 items-center gap-1 rounded-full px-1 py-0.5 text-muted-foreground text-xs hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+                      inputOpen && 'rotate-90'
+                    )}
+                  />
+                  <span className="shrink-0 font-semibold">
+                    {t('commandAndInput')}
+                  </span>
+                  {!inputOpen && (
+                    <span aria-hidden="true" className="truncate font-mono">
+                      {run.command}
+                    </span>
                   )}
-                />
-                {t('stdinToggle')}
-              </button>
+                </button>
+              )}
+              {view.exitCode !== null && (
+                <div className="ml-auto shrink-0">
+                  <WorkbenchRunSummary
+                    exitCode={view.exitCode}
+                    durationMs={durationMs}
+                  />
+                </div>
+              )}
             </div>
           )}
           {embedded && previewControls && (
             <div className="flex justify-end">{previewControls}</div>
           )}
-          {run && stdinOpen && (
-            <Textarea
-              id={stdinId}
-              aria-label={t('stdin')}
-              placeholder={t('stdinPlaceholder')}
-              maxLength={PLAYGROUND_STDIN_MAX_LENGTH}
-              value={run.stdin}
-              onChange={(event) => run.onStdin(event.target.value)}
-              className="h-16 min-h-16 rounded-[var(--radius-lg)] font-mono text-xs"
-            />
+          {run && inputOpen && (
+            <div id={inputId} className="flex shrink-0 flex-col gap-2">
+              {embedded && <CommandField run={run} />}
+              <Textarea
+                aria-label={t('stdin')}
+                placeholder={t('stdinPlaceholder')}
+                maxLength={PLAYGROUND_STDIN_MAX_LENGTH}
+                value={run.stdin}
+                onChange={(event) => run.onStdin(event.target.value)}
+                className="h-16 min-h-16 rounded-[var(--radius-lg)] font-mono text-xs"
+              />
+            </div>
           )}
           {view.slowStart !== undefined && (
             // One live region that exists empty and then receives the text, so the
             // note is announced once as it appears.
-            <output className="block text-muted-foreground text-xs">
+            <output className="block text-muted-foreground text-xs empty:-mt-2">
               {view.slowStart ? t('sandboxSlowStart') : ''}
             </output>
           )}
@@ -290,7 +310,14 @@ export function WorkbenchOutput({
               )}
             />
           ) : runnerUnavailable && !view.text && !running ? null : (
-            <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-lg)] border bg-card px-3 py-2.5 font-mono text-xs leading-relaxed">
+            <pre
+              className={cn(
+                'min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-lg)] font-mono text-xs leading-relaxed',
+                embedded
+                  ? 'bg-muted/40 px-2.5 py-2'
+                  : 'border bg-card px-3 py-2.5'
+              )}
+            >
               {preview && !port
                 ? t('webPreviewPortHint')
                 : view.text || (
@@ -313,18 +340,11 @@ export function WorkbenchOutput({
               retrying={retrying}
             />
           )}
-          {(view.exitCode !== null || (embedded && statusLine)) && (
-            <div className="flex min-h-6 items-center justify-between gap-2">
-              {view.exitCode !== null ? (
-                <WorkbenchRunSummary
-                  exitCode={view.exitCode}
-                  durationMs={durationMs}
-                />
-              ) : (
-                <span />
-              )}
-              {embedded && statusLine}
-            </div>
+          {!embedded && view.exitCode !== null && (
+            <WorkbenchRunSummary
+              exitCode={view.exitCode}
+              durationMs={durationMs}
+            />
           )}
         </div>
       )}

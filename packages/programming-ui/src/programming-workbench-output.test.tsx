@@ -70,7 +70,6 @@ it.each(['run', 'test'] as const)(
       cases: [],
     }));
     const meeting: WorkbenchMeeting = {
-      collapsibleOutput: true,
       runTests: action === 'test' ? runTests : undefined,
       mira: {
         presence: null,
@@ -134,7 +133,6 @@ it('reveals collapsed meeting output when the runner refuses', () => {
           projectId="demo"
           execution={execution}
           meeting={{
-            collapsibleOutput: true,
             runnerAvailability,
             mira: {
               presence: null,
@@ -188,4 +186,52 @@ it('closes the share dialog when the workbench is suspended', () => {
 
   rerender(view(true));
   expect(screen.queryByRole('dialog', { hidden: true })).toBeNull();
+});
+
+it('keeps Stop and Save checkpoint in the menu of an idle meeting playground', async () => {
+  const run = vi.fn(async () => ({ runId: 'run' }));
+  const checkpoint = vi.fn(async () => undefined);
+  const execution = { run, read: vi.fn() } as unknown as WorkbenchExecution;
+  const view = (canRun: boolean) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProgrammingWorkbench
+          projectId="demo"
+          execution={execution}
+          checkpoint={checkpoint}
+          meeting={{
+            canRun,
+            mira: {
+              presence: null,
+              manage: false,
+              pending: false,
+              onAction: vi.fn(),
+            },
+          }}
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  const open = () =>
+    fireEvent.keyDown(screen.getByRole('button', { name: t.more }), {
+      key: 'Enter',
+    });
+  const { unmount } = render(view(true));
+  open();
+  fireEvent.click(screen.getByRole('menuitem', { name: t.checkpoint }));
+  await waitFor(() => expect(checkpoint).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  open();
+  fireEvent.click(screen.getByRole('menuitem', { name: t.stop }));
+  await waitFor(() =>
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({ operation: 'stop' })
+    )
+  );
+  unmount();
+
+  render(view(false));
+  open();
+  expect(screen.getByRole('menu')).toBeTruthy();
+  expect(screen.queryByRole('menuitem', { name: t.stop })).toBeNull();
 });

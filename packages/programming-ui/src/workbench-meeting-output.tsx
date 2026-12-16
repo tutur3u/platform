@@ -1,11 +1,12 @@
 'use client';
 
 import {
-  Bookmark,
   Check,
   ChevronDown,
+  CircleAlert,
   Globe,
   ListChecks,
+  Loader2,
   Sparkles,
   TerminalSquare,
   X,
@@ -13,11 +14,12 @@ import {
 import type { MeetProgrammingTestCase } from '@tuturuuu/internal-api/meet-call';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { classNames as cn } from './class-names';
 import { WorkbenchFailureNotice } from './workbench-failure-notice';
 import type { SaveState } from './workbench-layout';
 import { WorkbenchOutput, type WorkbenchPreview } from './workbench-output';
+import { WorkbenchRunSummary } from './workbench-run-summary';
 import {
   type WorkbenchRunner,
   WorkbenchRunnerUnavailable,
@@ -32,6 +34,62 @@ export type WorkbenchTestRun = {
 type SharedOutput = Parameters<typeof WorkbenchOutput>[0];
 export type OutputTab = 'tests' | 'console' | 'preview';
 
+function TestCount({ cases }: { cases: readonly MeetProgrammingTestCase[] }) {
+  const t = useTranslations('programmingPlayground');
+  const failed = cases.filter((item) => !item.passed).length;
+  return (
+    <span
+      className={cn(
+        'rounded-full px-1 text-[10px]',
+        failed
+          ? 'bg-calendar-bg-red text-dynamic-red'
+          : 'bg-calendar-bg-green text-dynamic-green'
+      )}
+    >
+      {failed
+        ? t('testFailedCount', { count: failed })
+        : t('testPassedCount', { count: cases.length })}
+    </span>
+  );
+}
+
+/** The last explicit save, beside the editor's own state. */
+function SaveStatus({
+  state,
+  canTest,
+}: {
+  state: SaveState;
+  canTest: boolean;
+}) {
+  const t = useTranslations('programmingPlayground');
+  if (state === 'idle') return null;
+  const failed = state === 'failed';
+  const Icon = failed ? CircleAlert : Check;
+  const label = t(
+    failed ? 'checkpointFailed' : canTest ? 'checkpointSaved' : 'saved'
+  );
+  return (
+    <span
+      role={failed ? 'alert' : 'status'}
+      title={label}
+      className={cn(
+        'flex min-w-0 items-center gap-1',
+        failed && 'text-destructive'
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className={cn('truncate', !failed && '@max-lg:sr-only')}>
+        {label}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The meeting workbench's status bar and, once expanded, its output. At rest
+ * it is one thin row that still says how the last run ended; expanded, the
+ * same row holds the output tabs.
+ */
 export function WorkbenchMeetingOutput({
   tab,
   onTab,
@@ -42,28 +100,35 @@ export function WorkbenchMeetingOutput({
   selectedFailureIndex,
   onSelectFailure,
   failureLink,
-  checkpoint,
+  saved,
+  connection,
+  aside,
   preview,
   runner,
   ...output
 }: Omit<SharedOutput, 'open' | 'onToggle' | 'embedded' | 'preview'> & {
   tab: OutputTab;
   onTab: (tab: OutputTab) => void;
-  disclosure?: { open: boolean; toggle?: () => void };
+  /** `toggle` is absent while something in the output must stay visible. */
+  disclosure: { open: boolean; toggle?: () => void };
   test?: WorkbenchTestRun;
   testing: boolean;
   canTest: boolean;
   selectedFailureIndex?: number;
   onSelectFailure?: (index: number) => void;
   failureLink?: { index: number; line: number; jump: () => void };
-  checkpoint?: { pending: boolean; save: () => void; state: SaveState };
+  /** Absent for people who cannot save. */
+  saved?: SaveState;
+  connection?: 'connecting' | 'open' | 'offline';
+  /** The editor's own status, at the end of the bar. */
+  aside?: ReactNode;
   preview?: WorkbenchPreview;
   /** Set once Meet's runner reported it cannot take runs; the card stays above every tab. */
   runner?: WorkbenchRunner;
 }) {
   const t = useTranslations('programmingPlayground');
   const id = useId();
-  const open = disclosure?.open ?? true;
+  const { open } = disclosure;
   const tabs = [
     { value: 'tests', label: t('tests'), icon: ListChecks },
     { value: 'console', label: t('console'), icon: TerminalSquare },
@@ -72,66 +137,76 @@ export function WorkbenchMeetingOutput({
   const failed = test?.cases.filter((item) => !item.passed) ?? [];
   const selectedFailure =
     failed.find((item) => item.index === selectedFailureIndex) ?? failed.at(0);
+  const { view } = output;
+  const offline = connection && connection !== 'open' ? connection : null;
+  const progress = offline
+    ? t(offline)
+    : view.phase === 'waiting'
+      ? t('runnerWaiting')
+      : view.phase === 'starting'
+        ? t('runnerStarting')
+        : view.running || testing
+          ? t('running')
+          : null;
+  // The open tab says it in place of its content, until it has content to show.
+  const progressInTab =
+    open &&
+    !offline &&
+    (tab === 'tests'
+      ? testing
+      : tab === 'console' && (view.running || !!view.phase) && !view.text);
+
+  const tablist = open && (
+    <div
+      role="tablist"
+      aria-label={t('outputPanes')}
+      className="flex h-full min-w-0 items-center gap-0.5 overflow-x-auto"
+    >
+      {tabs.map(({ value, label, icon: Icon }, index) => (
+        <button
+          key={value}
+          id={`${id}-${value}`}
+          type="button"
+          role="tab"
+          aria-controls={`${id}-panel`}
+          aria-selected={value === tab}
+          tabIndex={value === tab ? 0 : -1}
+          onClick={() => onTab(value)}
+          onKeyDown={(event) => {
+            const next =
+              event.key === 'ArrowRight'
+                ? (index + 1) % tabs.length
+                : event.key === 'ArrowLeft'
+                  ? (index + tabs.length - 1) % tabs.length
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : null;
+            if (next === null) return;
+            event.preventDefault();
+            const target = tabs[next]!.value;
+            onTab(target);
+            event.currentTarget.ownerDocument
+              .getElementById(`${id}-${target}`)
+              ?.focus();
+          }}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-semibold text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground motion-reduce:transition-none"
+        >
+          <Icon className="hidden size-3.5 @lg:block" aria-hidden="true" />
+          {label}
+          {value === 'tests' && !!test?.cases.length && (
+            <TestCount cases={test.cases} />
+          )}
+        </button>
+      ))}
+    </div>
+  );
 
   const panel = open && (
     <>
-      <div
-        role="tablist"
-        aria-label={t('outputPanes')}
-        className="flex shrink-0 gap-1 overflow-x-auto border-b p-1.5"
-      >
-        {tabs.map(({ value, label, icon: Icon }, index) => (
-          <button
-            key={value}
-            id={`${id}-${value}`}
-            type="button"
-            role="tab"
-            aria-controls={`${id}-panel`}
-            aria-selected={value === tab}
-            tabIndex={value === tab ? 0 : -1}
-            onClick={() => onTab(value)}
-            onKeyDown={(event) => {
-              const next =
-                event.key === 'ArrowRight'
-                  ? (index + 1) % tabs.length
-                  : event.key === 'ArrowLeft'
-                    ? (index + tabs.length - 1) % tabs.length
-                    : event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? tabs.length - 1
-                        : null;
-              if (next === null) return;
-              event.preventDefault();
-              const target = tabs[next]!.value;
-              onTab(target);
-              event.currentTarget.ownerDocument
-                .getElementById(`${id}-${target}`)
-                ?.focus();
-            }}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-semibold text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground motion-reduce:transition-none"
-          >
-            <Icon className="size-3.5" aria-hidden="true" />
-            {label}
-            {value === 'tests' && !!test?.cases.length && (
-              <span
-                className={cn(
-                  'rounded-full px-1 text-[10px]',
-                  failed.length
-                    ? 'bg-calendar-bg-red text-dynamic-red'
-                    : 'bg-calendar-bg-green text-dynamic-green'
-                )}
-              >
-                {failed.length
-                  ? t('testFailedCount', { count: failed.length })
-                  : t('testPassedCount', { count: test.cases.length })}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
       {runner && (
-        <div className="shrink-0 border-b p-2">
+        <div className="shrink-0 p-2 pb-0">
           <WorkbenchRunnerUnavailable {...runner} />
         </div>
       )}
@@ -142,11 +217,9 @@ export function WorkbenchMeetingOutput({
         className="flex min-h-0 flex-1 flex-col overflow-auto"
       >
         {tab === 'tests' ? (
-          <div className="space-y-2 p-2.5">
+          <div className="space-y-2 p-2">
             {testing ? (
-              <p role="status" className="text-muted-foreground text-xs">
-                {t('running')}
-              </p>
+              <p className="text-muted-foreground text-xs">{t('running')}</p>
             ) : test?.cases.length ? (
               <>
                 <ul className="space-y-1">
@@ -239,58 +312,22 @@ export function WorkbenchMeetingOutput({
           />
         )}
       </div>
-      {checkpoint && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t bg-muted/25 px-2 py-1.5">
-          <span className="flex items-center gap-1 font-semibold text-xs">
-            <Bookmark className="size-3.5" />
-            {t('checkpoints')}
-          </span>
-          {checkpoint.state !== 'idle' && (
-            <span
-              role={checkpoint.state === 'failed' ? 'alert' : 'status'}
-              className={
-                checkpoint.state === 'failed'
-                  ? 'text-destructive text-xs'
-                  : 'text-muted-foreground text-xs'
-              }
-            >
-              {t(
-                checkpoint.state === 'saved'
-                  ? canTest
-                    ? 'checkpointSaved'
-                    : 'saved'
-                  : 'checkpointFailed'
-              )}
-            </span>
-          )}
-          <Button
-            className="ml-auto h-7 rounded-full"
-            variant="outline"
-            size="sm"
-            disabled={checkpoint.pending}
-            onClick={checkpoint.save}
-          >
-            {t('checkpointSave')}
-          </Button>
-        </div>
-      )}
     </>
   );
 
   return (
     <section
       className={cn(
-        'flex shrink-0 flex-col overflow-hidden rounded-[var(--radius-xl)] border bg-card',
-        open && 'h-[40%] min-h-40 @4xl:h-full @4xl:w-[34%]',
-        !open && '@4xl:self-start'
+        'flex shrink-0 flex-col overflow-hidden border-t',
+        open && 'h-2/5 min-h-40'
       )}
     >
-      {disclosure && (
+      <div className="flex h-9 shrink-0 items-center gap-2 px-1.5 text-muted-foreground text-xs">
         <Button
           type="button"
-          size="sm"
+          size="xs"
           variant="ghost"
-          className="justify-start rounded-none px-2.5"
+          className="shrink-0"
           disabled={!disclosure.toggle}
           aria-expanded={open}
           aria-controls={`${id}-output`}
@@ -298,15 +335,51 @@ export function WorkbenchMeetingOutput({
         >
           <ChevronDown
             aria-hidden="true"
-            className={cn('size-4', !open && '-rotate-90')}
+            className={cn('size-3.5', !open && 'rotate-180')}
           />
-          {t('outputPanes')}
+          <span className={open ? 'sr-only' : undefined}>
+            {t('outputPanes')}
+          </span>
         </Button>
-      )}
+        {tablist}
+        <output
+          // The sandbox note speaks for the wait while it is showing.
+          aria-live={view.slowStart ? 'off' : undefined}
+          className={cn(
+            'flex min-w-0 items-center gap-1',
+            progressInTab && 'sr-only'
+          )}
+        >
+          {progress && (
+            <>
+              <Loader2
+                aria-hidden="true"
+                className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+              />
+              <span className="truncate">{progress}</span>
+            </>
+          )}
+        </output>
+        {!open && !progress && (
+          <>
+            {!!test?.cases.length && <TestCount cases={test.cases} />}
+            {view.exitCode !== null && (
+              <WorkbenchRunSummary
+                exitCode={view.exitCode}
+                durationMs={output.durationMs}
+              />
+            )}
+          </>
+        )}
+        <div className="ml-auto flex min-w-0 items-center gap-3 pr-1">
+          {aside}
+          {saved && <SaveStatus state={saved} canTest={canTest} />}
+        </div>
+      </div>
       <div
         id={`${id}-output`}
         hidden={!open}
-        className={open ? 'flex min-h-0 flex-1 flex-col' : undefined}
+        className={open ? 'flex min-h-0 flex-1 flex-col border-t' : undefined}
       >
         {panel}
       </div>

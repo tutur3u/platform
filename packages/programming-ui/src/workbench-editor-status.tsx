@@ -17,34 +17,36 @@ function ProblemsStatus({ status }: { status: DiagnosticsStatus }) {
       return null;
     case 'checking':
       return (
-        <span className="flex items-center gap-1">
+        <span className="flex items-center gap-1 whitespace-nowrap">
           <Loader2
             aria-hidden="true"
-            className="size-4 animate-spin motion-reduce:animate-none"
+            className="size-3.5 animate-spin motion-reduce:animate-none"
           />
           {t('diagnosticsChecking')}
         </span>
       );
     case 'paused':
       return (
-        <span className="flex items-center gap-1">
-          <Pause aria-hidden="true" className="size-4" />
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <Pause aria-hidden="true" className="size-3.5" />
           {t('diagnosticsPaused')}
         </span>
       );
     case 'tooLarge':
       return (
-        <span className="flex items-center gap-1">
-          <Pause aria-hidden="true" className="size-4" />
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <Pause aria-hidden="true" className="size-3.5" />
           {t('diagnosticsTooLarge')}
         </span>
       );
     case 'ready': {
       const Icon = status.problems ? CircleAlert : CircleCheck;
       return (
-        <span className="flex items-center gap-1">
-          <Icon aria-hidden="true" className="size-4" />
-          {t('diagnosticsProblems', { count: status.problems })}
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          <Icon aria-hidden="true" className="size-3.5" />
+          <span className={status.problems ? undefined : '@max-lg:sr-only'}>
+            {t('diagnosticsProblems', { count: status.problems })}
+          </span>
         </span>
       );
     }
@@ -83,29 +85,41 @@ function ProblemsAnnouncement({ status }: { status: DiagnosticsStatus }) {
   );
 }
 
-/** The editor footer: its problems, and whether this person can type. The runtime lives in the toolbar. */
+/** The editor's part of the status bar: its problems, and whether this person can type. */
 export function WorkbenchEditorStatus({
   editable,
   diagnostics = { kind: 'off' },
+  hint,
 }: {
   editable: boolean;
   diagnostics?: DiagnosticsStatus;
+  /** Replaces the read-only note for a moment, e.g. after a viewer types. */
+  hint?: string;
 }) {
   const t = useTranslations('programmingPlayground');
   return (
-    <div className="flex h-7 shrink-0 items-center gap-3 border-t bg-muted/25 px-3 text-muted-foreground text-xs">
-      <span className="inline-flex items-center">
+    <>
+      <span className="inline-flex shrink-0 items-center">
         <span aria-hidden="true">
           <ProblemsStatus status={diagnostics} />
         </span>
         <ProblemsAnnouncement status={diagnostics} />
       </span>
-      {!editable && (
-        <span className="ml-auto flex items-center gap-1">
-          <Lock aria-hidden="true" className="size-4" />
-          {t('readOnly')}
+      {hint ? (
+        <span role="status" className="truncate">
+          {hint}
         </span>
+      ) : (
+        !editable && (
+          <span
+            className="flex shrink-0 items-center gap-1"
+            title={t('readOnly')}
+          >
+            <Lock aria-hidden="true" className="size-3.5" />
+            <span className="@max-lg:sr-only">{t('readOnly')}</span>
+          </span>
+        )
       )}
-    </div>
+    </>
   );
 }

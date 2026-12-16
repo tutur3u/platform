@@ -83,7 +83,7 @@ it('shows Mira and collaborator chips on their open file only', () => {
   expect(
     file.querySelector('[aria-label="Mira has test_solution.py open"]')
   ).toBeTruthy();
-  expect(file.querySelector('[title="Test Editor"]')?.textContent).toBe('TE');
+  expect(file.querySelector('[title="Test Editor"]')?.textContent).toBe('T');
   expect(
     screen
       .getByRole('tab', { name: 'solution.py' })

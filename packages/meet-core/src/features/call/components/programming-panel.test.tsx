@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { RunnerAvailability } from '@tuturuuu/programming-ui';
+import { toast } from '@tuturuuu/ui/sonner';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -239,6 +240,24 @@ it('switches a playground language by opening a new templated playground', async
   });
 });
 
+it('reports a failed language switch in a toast and keeps the workbench', async () => {
+  const error = vi.spyOn(toast, 'error').mockReturnValue('toast');
+  const client = api(true);
+  client.create = vi.fn(async () => {
+    throw new Error('no');
+  }) as never;
+  mount({ canManage: true, active: true, client });
+  await waitFor(() => expect(workbench.calls.length).toBeGreaterThan(0));
+  const meeting = workbench.calls.at(-1)!.meeting as {
+    onRuntime: (language: string) => void;
+  };
+  act(() => meeting.onRuntime('cpp'));
+  await waitFor(() => expect(error).toHaveBeenCalledWith(t.switchFailed));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByTestId('workbench')).toBeTruthy();
+  error.mockRestore();
+});
+
 it('reopens the playground this room already used for a language', async () => {
   window.sessionStorage.setItem(
     'meet.programming.playgrounds:meeting',
@@ -318,6 +337,8 @@ it('wires matching room presence and host actions to the workbench', async () =>
   await waitFor(() => {
     expect(workbench.calls.at(-1)?.meeting).toMatchObject({
       mira: { manage: true, presence: { filePath: 'solution.py' } },
+      // Without the call's room, as on the native route, no frame shows who is here.
+      presenceShown: false,
     });
   });
   const action = { action: 'resolve', id: 'fixture', decision: 'dismissed' };

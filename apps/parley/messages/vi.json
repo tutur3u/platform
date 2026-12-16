@@ -8162,8 +8162,6 @@
     "kindProblemHint": "Viết mã theo bài kiểm tra công khai",
     "languageLocked": "Playground đã lưu giữ nguyên ngôn ngữ. Chọn Playground mới để dùng ngôn ngữ khác.",
     "meetingPlaygroundName": "Playground {language}",
-    "moreLanguages": "Thêm ngôn ngữ",
-    "moreLanguagesShort": "Thêm",
     "newPlayground": "Playground mới",
     "openDescription": "Mọi người trong phòng cùng chỉnh sửa các tệp này.",
     "openFailed": "Không mở được tài nguyên này. Hãy thử lại.",
@@ -8190,7 +8188,6 @@
     "formatUnsupportedUnknown": "Không thể định dạng loại tệp này",
     "runShortcut": "{action} ({shortcut})",
     "stdinPlaceholder": "Văn bản chương trình đọc từ đầu vào chuẩn",
-    "stdinToggle": "Đầu vào chương trình (stdin)",
     "switchFailed": "Không đổi được ngôn ngữ. Mã hiện tại của bạn vẫn giữ nguyên.",
     "switchingLanguage": "Đang đổi ngôn ngữ"
   },

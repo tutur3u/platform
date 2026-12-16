@@ -13,7 +13,9 @@ import type {
   ProgrammingAccess,
 } from '@tuturuuu/realtime/meet';
 import { DEFAULT_PROGRAMMING_ACCESS } from '@tuturuuu/realtime/meet';
+import { DropdownMenu, DropdownMenuContent } from '@tuturuuu/ui/dropdown-menu';
 import { NextIntlClientProvider } from 'next-intl';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import {
@@ -37,7 +39,27 @@ vi.mock('next/dynamic', () => ({
   default: () =>
     function Workbench(props: Record<string, unknown>) {
       workbench.calls.push(props);
-      return <div data-testid="workbench" />;
+      const meeting = props.meeting as {
+        lead?: ReactNode;
+        hint?: string;
+        settings?: ReactNode;
+        panels: { id: string; label: string; content: ReactNode }[];
+      };
+      return (
+        <div data-testid="workbench">
+          {meeting.lead}
+          <DropdownMenu open modal={false}>
+            <DropdownMenuContent forceMount>
+              {meeting.settings}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {meeting.panels.map((panel) => (
+            <section key={panel.id} aria-label={panel.label}>
+              {panel.content}
+            </section>
+          ))}
+        </div>
+      );
     },
 }));
 vi.mock('./programming-resource-picker', () => ({
@@ -142,11 +164,11 @@ function mount({
 }
 
 describe('Co-programming access UI', () => {
-  it('shows a viewer badge, a raise-hand action and view-only workbench props', async () => {
+  it('gives a viewer their role, a raise-hand action and view-only workbench props', async () => {
     const { accessApi } = mount({ self: LEARNER });
     await screen.findByTestId('workbench');
     expect(screen.getByText(t.role_viewer)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: t.permissions })).toBeNull();
+    expect(screen.queryByRole('region', { name: t.permissions })).toBeNull();
     const meeting = workbench.calls.at(-1)?.meeting as Record<string, unknown>;
     expect(meeting).toMatchObject({
       canRun: false,
@@ -167,10 +189,12 @@ describe('Co-programming access UI', () => {
       onViewOnlyInput: () => void;
     };
     act(() => meeting.onViewOnlyInput());
-    expect(screen.getByRole('status').textContent).toBe(t.view_only_hint);
+    expect(workbench.calls.at(-1)?.meeting).toMatchObject({
+      hint: t.view_only_hint,
+    });
   });
 
-  it('gives a host the admin badge and the Permissions popover', async () => {
+  it('gives a host the Permissions panel and no request button', async () => {
     const { accessApi } = mount({ self: HOST });
     await screen.findByTestId('workbench');
     expect(screen.getByText(t.role_admin)).toBeTruthy();
@@ -180,7 +204,8 @@ describe('Co-programming access UI', () => {
       shareCursor: true,
       followOwner: false,
     });
-    act(() => screen.getByRole('button', { name: t.permissions }).click());
+    expect(screen.queryByRole('button', { name: t.raise_hand })).toBeNull();
+    expect(screen.getByRole('region', { name: t.permissions })).toBeTruthy();
     const everyone = await screen.findByRole('switch', {
       name: t.everyone_edit,
     });
@@ -205,6 +230,30 @@ describe('Co-programming access UI', () => {
     await waitFor(() =>
       expect(accessApi.set).toHaveBeenCalledWith('meeting', { takeBack: true })
     );
+  });
+
+  it('keeps text size, following and the roster in the menu', async () => {
+    window.localStorage.clear();
+    mount({ self: LEARNER });
+    await screen.findByTestId('workbench');
+    expect(
+      screen.getByRole('region', { name: '1 editing · 2 here' }).textContent
+    ).toContain('Learner');
+    const meeting = () =>
+      workbench.calls.at(-1)!.meeting as {
+        fontSize: number;
+        followOwner: boolean;
+        presenceShown: boolean;
+      };
+    expect(meeting().presenceShown).toBe(true);
+    expect(meeting().fontSize).toBe(13);
+    fireEvent.click(screen.getByRole('menuitem', { name: t.font_larger }));
+    await waitFor(() => expect(meeting().fontSize).toBe(14));
+    fireEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: t.follow_host })
+    );
+    await waitFor(() => expect(meeting().followOwner).toBe(false));
+    window.localStorage.clear();
   });
 
   it('applies a live grant: the learner becomes an editor and rejoins', async () => {

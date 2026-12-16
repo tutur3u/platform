@@ -1,6 +1,5 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import {
   useActivityActive,
   useActivityModalOpen,
@@ -23,6 +22,7 @@ import {
 } from '@tuturuuu/internal-api';
 import type { RunnerAvailability } from '@tuturuuu/programming-ui';
 import type { MeetingProgramming } from '@tuturuuu/realtime/meet';
+import { toast } from '@tuturuuu/ui/sonner';
 import { meetBrowserPath } from '@tuturuuu/utils/meet-url';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
@@ -32,9 +32,8 @@ import {
   PROGRAMMING_LEARNER_ACCESS_REQUIRED,
 } from '../lib/programming-access-codes';
 import { MiraMark } from './mira-mark';
-import { ProgrammingAccessBar } from './programming-access-bar';
+import { useProgrammingChrome } from './programming-chrome';
 import { ProgrammingResetConfirm } from './programming-reset-confirm';
-import { ProgrammingRunHistory } from './programming-run-history';
 import {
   type CoprogrammingRoom,
   meetProgrammingAccessApi,
@@ -122,7 +121,6 @@ export function ProgrammingPanel({
 }) {
   const t = useTranslations('programmingPlayground');
   const collabT = useTranslations('meet.collaboration');
-  const meetUxV2 = useMeetCallUx();
   const locale = useLocale() === 'vi' ? 'vi' : 'en';
   const cache = useQueryClient();
   // A hidden tab or pane keeps its editor and room state but stops polling.
@@ -254,6 +252,13 @@ export function ProgrammingPanel({
   });
   const [resetOpen, setResetOpen] = useState(false);
   const { capabilities } = coprogramming;
+  const chrome = useProgrammingChrome({
+    coprogramming,
+    readRun:
+      active?.selection.kind === 'playground'
+        ? (runId) => api.readRun(meetingId, runId)
+        : undefined,
+  });
   const readMira = api.readMira;
   const runCheck = api.check;
   const changeMira = api.changeMira;
@@ -285,6 +290,7 @@ export function ProgrammingPanel({
       next.from.kind === 'problem'
         ? api.select(meetingId, { ...next.from, language: next.language })
         : switchPlayground(next.from, next.language),
+    onError: () => toast.error(t('switchFailed')),
     onSuccess: () => cache.invalidateQueries({ queryKey: key }),
   });
   // A Mira block shows its own fix above the workbench instead.
@@ -369,7 +375,7 @@ export function ProgrammingPanel({
           onCreate={() => create.mutate(language)}
         />
       )}
-      {query.isError && (
+      {query.isError && !active && (
         <p role="alert" className="px-3 text-destructive text-sm">
           {t(programmingAccessMessage(query.error, canManage))}
         </p>
@@ -382,35 +388,6 @@ export function ProgrammingPanel({
             retry={() => miraAction.mutate(miraAction.variables!)}
           />
         </div>
-      )}
-      {switchRuntime.isError && (
-        <p role="alert" className="px-3 text-destructive text-sm">
-          {t('switchFailed')}
-        </p>
-      )}
-      {active && (
-        <ProgrammingAccessBar
-          role={coprogramming.role}
-          people={coprogramming.people}
-          access={coprogramming.access}
-          requested={capabilities.requested}
-          following={coprogramming.following}
-          fontSize={coprogramming.fontSize}
-          pending={coprogramming.pending}
-          hint={coprogramming.hint}
-          history={
-            active.selection.kind === 'playground' ? (
-              <ProgrammingRunHistory
-                runs={coprogramming.runs}
-                read={(runId) => api.readRun(meetingId, runId)}
-              />
-            ) : undefined
-          }
-          onFollow={coprogramming.setFollowing}
-          onFontSize={coprogramming.setFontSize}
-          onRaise={(raise) => coprogramming.raise(raise)}
-          onChange={(change) => coprogramming.change(change)}
-        />
       )}
       {canManage && active && (
         <ProgrammingResetConfirm
@@ -459,7 +436,11 @@ export function ProgrammingPanel({
                 : undefined
             }
             meeting={{
-              collapsibleOutput: meetUxV2,
+              ...chrome,
+              presenceShown: !!room,
+              notice: query.isError
+                ? t(programmingAccessMessage(query.error, canManage))
+                : undefined,
               canRun: capabilities.run,
               fontSize: coprogramming.fontSize,
               followOwner: coprogramming.following && !capabilities.admin,

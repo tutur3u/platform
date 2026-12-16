@@ -15753,8 +15753,6 @@
     "kindProblemHint": "Code against public tests",
     "languageLocked": "Saved playgrounds keep their language. Choose New playground to pick another.",
     "meetingPlaygroundName": "{language} playground",
-    "moreLanguages": "More languages",
-    "moreLanguagesShort": "More",
     "newPlayground": "New playground",
     "openDescription": "Everyone in the room edits the same files.",
     "openFailed": "Could not open this resource. Try again.",
@@ -15781,7 +15779,6 @@
     "formatUnsupportedUnknown": "This file type can't be formatted",
     "runShortcut": "{action} ({shortcut})",
     "stdinPlaceholder": "Text your program reads from standard input",
-    "stdinToggle": "Program input (stdin)",
     "switchFailed": "Could not switch the language. Your current code is unchanged.",
     "switchingLanguage": "Switching language"
   },

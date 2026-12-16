@@ -7,6 +7,32 @@ import { useId } from 'react';
 import type { FormatSupport } from './format/formatters';
 import { FORMAT_SHORTCUT } from './format-shortcut';
 
+export interface WorkbenchFormat {
+  support: FormatSupport;
+  editable: boolean;
+  pending: boolean;
+  onFormat: () => void;
+}
+
+/** Why the open file cannot be formatted here, or undefined when it can. */
+export function useFormatBlockedReason(
+  format: Pick<WorkbenchFormat, 'support' | 'editable'> | undefined
+) {
+  const t = useTranslations('programmingPlayground');
+  if (!format) return undefined;
+  const { support, editable } = format;
+  if (support.supported) return editable ? undefined : t('formatReadOnly');
+  return t(
+    support.reason === 'rust'
+      ? 'formatUnsupportedRust'
+      : support.reason === 'ruby'
+        ? 'formatUnsupportedRuby'
+        : support.reason === 'php'
+          ? 'formatUnsupportedPhp'
+          : 'formatUnsupportedUnknown'
+  );
+}
+
 /**
  * Format in the editor toolbar. Where there is nothing to format with, or the
  * person cannot edit, the button stays focusable and `aria-disabled`, so its
@@ -17,27 +43,10 @@ export function WorkbenchFormatButton({
   editable,
   pending,
   onFormat,
-}: {
-  support: FormatSupport;
-  editable: boolean;
-  pending: boolean;
-  onFormat: () => void;
-}) {
+}: WorkbenchFormat) {
   const t = useTranslations('programmingPlayground');
   const reasonId = useId();
-  const reason = !support.supported
-    ? t(
-        support.reason === 'rust'
-          ? 'formatUnsupportedRust'
-          : support.reason === 'ruby'
-            ? 'formatUnsupportedRuby'
-            : support.reason === 'php'
-              ? 'formatUnsupportedPhp'
-              : 'formatUnsupportedUnknown'
-      )
-    : !editable
-      ? t('formatReadOnly')
-      : undefined;
+  const reason = useFormatBlockedReason({ support, editable });
   const blocked = !!reason;
   return (
     <Tooltip>

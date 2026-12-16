@@ -1,16 +1,6 @@
 'use client';
-import {
-  Bookmark,
-  Ellipsis,
-  Loader2,
-  Save,
-  Square,
-  Users,
-} from '@tuturuuu/icons';
-import {
-  PLAYGROUND_LANGUAGES,
-  type PlaygroundLanguage,
-} from '@tuturuuu/types/primitives/playgrounds';
+import { Ellipsis, Loader2, Save, Square, Users } from '@tuturuuu/icons';
+import type { PlaygroundLanguage } from '@tuturuuu/types/primitives/playgrounds';
 import { Button } from '@tuturuuu/ui/button';
 import {
   DropdownMenuContent,
@@ -18,14 +8,12 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
-import type { FormatSupport } from './format/formatters';
 import { WorkbenchDropdown } from './workbench-dropdown';
-import { WorkbenchFormatButton } from './workbench-format-button';
 import {
-  LANGUAGE_LABELS,
-  WorkbenchLanguagePicker,
-} from './workbench-language-picker';
+  type WorkbenchFormat,
+  WorkbenchFormatButton,
+} from './workbench-format-button';
+import { LANGUAGE_LABELS } from './workbench-language';
 import type { WorkbenchAction } from './workbench-layout';
 import type { RunnerRefusal } from './workbench-meeting';
 import { WorkbenchRunButton } from './workbench-run-button';
@@ -52,7 +40,7 @@ export type WorkbenchControls =
     }
   | { kind: 'none' };
 
-/** Identity and runtime on the left, Run and the two secondary actions on the right, the rest in a menu. */
+/** Learn's playground header: identity and runtime on the left, Run and the two secondary actions on the right, the rest in a menu. */
 export function WorkbenchToolbar({
   title,
   language,
@@ -60,9 +48,7 @@ export function WorkbenchToolbar({
   participants,
   controls,
   actions,
-  meeting,
   format,
-  problem = false,
   suspended,
 }: {
   suspended?: boolean;
@@ -72,29 +58,14 @@ export function WorkbenchToolbar({
   participants: string[];
   controls: WorkbenchControls;
   actions: WorkbenchAction[];
-  problem?: boolean;
   /** Format for the open file; absent while no file is open. */
-  format?: {
-    support: FormatSupport;
-    editable: boolean;
-    pending: boolean;
-    onFormat: () => void;
-  };
-  meeting?: {
-    mark?: ReactNode;
-    onRuntime?: (value: PlaygroundLanguage) => void;
-    runtimePending?: boolean;
-  };
+  format?: WorkbenchFormat;
 }) {
   const t = useTranslations('programmingPlayground');
-  const languages = PLAYGROUND_LANGUAGES.filter(
-    (value) => !problem || value !== 'shell'
-  );
   const iconButton = 'size-8 rounded-full';
   return (
     <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {meeting?.mark}
         <div className="flex min-w-0 flex-col leading-tight">
           <strong className="truncate font-semibold text-sm">{title}</strong>
           <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
@@ -118,19 +89,9 @@ export function WorkbenchToolbar({
             )}
           </span>
         </div>
-        {meeting ? (
-          <WorkbenchLanguagePicker
-            language={language}
-            languages={languages}
-            onChange={meeting.onRuntime}
-            pending={meeting.runtimePending}
-            suspended={suspended}
-          />
-        ) : (
-          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-            {LANGUAGE_LABELS[language]}
-          </span>
-        )}
+        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+          {LANGUAGE_LABELS[language]}
+        </span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {format && <WorkbenchFormatButton {...format} />}
@@ -171,18 +132,14 @@ export function WorkbenchToolbar({
                 size="icon"
                 variant="ghost"
                 className={iconButton}
-                aria-label={t(meeting ? 'checkpoint' : 'save')}
-                title={t(meeting ? 'checkpoint' : 'save')}
+                aria-label={t('save')}
+                title={t('save')}
                 disabled={
                   controls.pending || !controls.editable || controls.busy
                 }
                 onClick={controls.onSave}
               >
-                {meeting ? (
-                  <Bookmark className="size-3.5" />
-                ) : (
-                  <Save className="size-3.5" />
-                )}
+                <Save className="size-3.5" />
               </Button>
             )}
           </>

@@ -18,6 +18,7 @@ export function WorkbenchRunButton({
   busy,
   onRun,
   unavailable,
+  compact = false,
 }: {
   label: string;
   disabled: boolean;
@@ -28,6 +29,8 @@ export function WorkbenchRunButton({
    * focusable with aria-disabled, so its tooltip can still say why.
    */
   unavailable?: RunnerRefusal;
+  /** Keep only the icon on a narrow toolbar, for labels longer than Run. */
+  compact?: boolean;
 }) {
   const t = useTranslations('programmingPlayground');
   // The platform is only known in the browser; the server renders Ctrl.
@@ -46,7 +49,7 @@ export function WorkbenchRunButton({
           aria-keyshortcuts={
             blocked ? undefined : apple ? 'Meta+Enter' : 'Control+Enter'
           }
-          className="h-8 gap-1.5 rounded-full px-3.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          className="h-8 shrink-0 gap-1.5 rounded-full px-3.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           onClick={() => {
             if (!blocked) onRun();
           }}
@@ -59,7 +62,9 @@ export function WorkbenchRunButton({
           ) : (
             <Play aria-hidden="true" className="size-3.5" />
           )}
-          {label}
+          <span className={compact ? '@max-md:sr-only' : undefined}>
+            {label}
+          </span>
           {!unavailable && (
             <KbdGroup aria-hidden="true" className="@3xl:inline-flex hidden">
               {keys.map((key) => (

@@ -4,14 +4,8 @@ import { AudioLines, Check, MessageSquare, Sparkles, X } from '@tuturuuu/icons';
 import type { MeetProgrammingMiraAction } from '@tuturuuu/internal-api/meet-call';
 import type { ProgrammingMiraPresence } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@tuturuuu/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { WorkbenchDropdown } from './workbench-dropdown';
 
 export type WorkbenchMira = {
   presence: ProgrammingMiraPresence | null;
@@ -143,54 +137,53 @@ export function MiraEditorBar({
   );
 }
 
-/** The host's Ask Mira menu, small enough to sit in the file tab row. */
-export function MiraAskMenu({
-  mira,
+/** Whether Mira can take a new request about the open file. */
+export function miraCanAsk(mira: WorkbenchMira, editable: boolean) {
+  return (
+    editable &&
+    !mira.pending &&
+    !mira.voiceDraft &&
+    mira.presence?.proposedFix?.status !== 'proposed'
+  );
+}
+
+const asks = [
+  { source: 'chat', intent: 'explain', label: 'miraExplainChat' },
+  { source: 'chat', intent: 'fix', label: 'miraFixChat' },
+  { source: 'live', intent: 'explain', label: 'miraExplainLive' },
+  { source: 'live', intent: 'fix', label: 'miraFixLive' },
+] as const;
+
+/** The host's Ask Mira choices, as a panel of the workbench menu. */
+export function MiraAskPanel({
   onAnalyze,
-  editable,
-  suspended,
+  disabled,
 }: {
-  suspended?: boolean;
-  mira: WorkbenchMira;
   onAnalyze: (source: 'chat' | 'live', intent: 'explain' | 'fix') => void;
-  editable: boolean;
+  disabled: boolean;
 }) {
   const t = useTranslations('programmingPlayground');
-  const draft = mira.voiceDraft;
-  if (!mira.manage) return null;
   return (
-    <WorkbenchDropdown suspended={suspended}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          className="h-7 shrink-0 rounded-full motion-reduce:transition-none"
-          size="sm"
-          variant="outline"
-          disabled={
-            !editable ||
-            mira.pending ||
-            !!draft ||
-            mira.presence?.proposedFix?.status === 'proposed'
-          }
-        >
-          {mira.mark ?? <Sparkles className="size-4" />}
-          {t('miraReview')}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onAnalyze('chat', 'explain')}>
-          <MessageSquare className="size-4" /> {t('miraExplainChat')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAnalyze('chat', 'fix')}>
-          <MessageSquare className="size-4" /> {t('miraFixChat')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAnalyze('live', 'explain')}>
-          <AudioLines className="size-4" /> {t('miraExplainLive')}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onAnalyze('live', 'fix')}>
-          <AudioLines className="size-4" /> {t('miraFixLive')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </WorkbenchDropdown>
+    <ul className="-mx-2">
+      {asks.map(({ source, intent, label }) => (
+        <li key={label}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            disabled={disabled}
+            onClick={() => onAnalyze(source, intent)}
+          >
+            {source === 'live' ? (
+              <AudioLines className="size-4" />
+            ) : (
+              <MessageSquare className="size-4" />
+            )}
+            {t(label)}
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

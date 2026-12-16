@@ -59,7 +59,6 @@ function toolbar(runnerUnavailable?: string, onRun = vi.fn()) {
           status="open"
           participants={[]}
           actions={[]}
-          meeting={{}}
           controls={{
             kind: 'playground',
             editable: true,
@@ -102,12 +101,6 @@ it('leaves Run enabled with no description while the runner is ready', () => {
   expect(run.getAttribute('aria-keyshortcuts')).toBe('Control+Enter');
 });
 
-it('shows non-hosts the room language as a read-only chip in the toolbar', () => {
-  toolbar();
-  expect(screen.queryByRole('radiogroup')).toBeNull();
-  expect(screen.getByTitle(t.languageHostOnly).textContent).toContain('Python');
-});
-
 function output(
   runner: Partial<WorkbenchRunner> = {},
   tab: 'console' | 'preview' = 'console'
@@ -120,6 +113,7 @@ function output(
       save="idle"
       testing={false}
       canTest={false}
+      disclosure={{ open: true }}
       runner={{
         id: 'runner-card',
         reason: 'unavailable',
@@ -133,10 +127,13 @@ function output(
   );
 }
 
+// The status bar has its own live region, so the card is found by its id.
+const runnerCard = () => document.getElementById('runner-card')!;
+
 it('explains the unavailable runner above every output tab with a retry', () => {
   const onRetry = vi.fn();
   const { rerender } = render(output({ onRetry }));
-  const card = screen.getByRole('status');
+  const card = runnerCard();
   expect(card.id).toBe('runner-card');
   expect(card.textContent).toContain(t.runnerUnavailableTitle);
   expect(card.textContent).toContain(t.runnerUnavailableBody);
@@ -159,15 +156,13 @@ it('explains the unavailable runner above every output tab with a retry', () => 
 
 it('explains missing runner configuration in the card', () => {
   render(output({ reason: 'not_configured' }));
-  expect(screen.getByRole('status').textContent).toContain(
-    t.runnerNotConfiguredTitle
-  );
+  expect(runnerCard().textContent).toContain(t.runnerNotConfiguredTitle);
   expect(screen.queryByText(t.runnerUnavailableTitle)).toBeNull();
 });
 
 it('does not claim the code is saved while the last save failed', () => {
   render(output({ saveFailed: true }));
-  const card = screen.getByRole('status');
+  const card = runnerCard();
   expect(card.textContent).toContain(t.runnerUnavailableUnsaved);
   expect(card.textContent).not.toContain(t.runnerUnavailableBody);
 });

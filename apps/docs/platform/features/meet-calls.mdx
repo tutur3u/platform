@@ -5592,37 +5592,40 @@ Learn uses the same workbench without the meeting-only controls.
 - **Opening.** The host opens Co-Programming from one dialog: choose a
   playground or a Learn problem, then the project and the language. The host can
   reopen the dialog from the workbench menu to change the resource.
-- **Language.** The header shows the language. The host switches it there. For a
-  Learn problem the switch changes the runtime for the same problem. For a
-  playground the language belongs to the project, so the first switch to a
-  language creates a playground from that language's template and selects it
-  for the room. Switching back reopens the playground the room already used for
-  that language, with its code; the host's browser tab remembers them for the
-  session. Every playground stays in the host's projects. Other participants see
-  the language but cannot change it.
-- **One of each.** The pane header names the activity and carries its icon;
-  the workbench toolbar shows only the project name and how many people are
-  here (**N here**: everyone in the code room, since the room's presence
-  carries no edit grant; the access bar's **N editing · N here** counts
-  editors), never a second icon or subtitle
-  ([toolbar tests](https://github.com/tutur3u/platform/blob/main/packages/programming-ui/src/workbench-chrome.test.tsx)). The language shows in one place: the
-  toolbar control (a filled pill with a check, exposed as a checked radio; a
-  read-only pill for participants who cannot switch it). The file tab and the
-  editor footer do not repeat it, and the editor footer holds only problems and
-  the read-only note. Saving shows once, in the Checkpoints row under the output
-  tabs. Learn's hosted playground keeps its plain header chip and its own save
-  line. The call bar carries no where-you-are label; the pane header and
-  the participant tiles' activity chips already say where each person is.
-- **Programming output.** With `MEET_UX_V2` on in Meet, the console, tests and
-  web preview start collapsed. Use **Programming output** to expand or
-  collapse them. The browser remembers the last manual choice, and running
-  code, running tests or opening the preview can reveal the output for that
-  session.
+- **Language.** The toolbar's language menu shows the language, and the host
+  switches it there. For a Learn problem the switch changes the runtime for the
+  same problem. For a playground the language belongs to the project, so the
+  first switch to a language creates a playground from that language's template
+  and selects it for the room. Switching back reopens the playground the room
+  already used for that language, with its code; the host's browser tab remembers
+  them for the session. Every playground stays in the host's projects. Other
+  participants see the language as plain text. A failed switch shows a toast and
+  leaves the code as it is.
+- **One toolbar.** The pane header names the activity and shows who is here. One
+  row under it holds the language, the file tabs, Run (`Cmd/Ctrl+Enter`) and
+  **More actions**. Stop appears only while there is something to stop, and a
+  participant who cannot edit gets **Ask to edit** there. The native mobile route
+  has no pane header, so its toolbar also shows the stacked avatars
+  ([toolbar tests](https://github.com/tutur3u/platform/blob/main/packages/programming-ui/src/workbench-meeting-toolbar.test.tsx)).
+- **More actions.** The menu holds Format, Save checkpoint, Ask Mira, the people
+  here, Permissions, Run history, the text size, and the host's environment and
+  resource actions. People, Permissions, Run history and Ask Mira open as a panel
+  under the button. A dot on the button means edit requests are waiting. Each
+  person sees only the entries they may use. Learn's hosted playground keeps its
+  own header with Format as a button.
+- **Problems.** A room problem, such as access that cannot be checked, shows as a
+  short notice in the toolbar, never as a banner above the editor.
+- **Output.** The console, tests and web preview sit under the editor and start
+  collapsed to one status bar, which shows the last result, saving, the
+  connection and the read-only note. **Output** expands or collapses them, and the
+  browser remembers the last manual choice. Running code or tests expands the
+  output for that session. The command and standard input are behind **Command
+  and input** in the console.
   [Output disclosure tests](https://github.com/tutur3u/platform/blob/main/packages/programming-ui/src/workbench-output.test.tsx) ·
   [Run and Test disclosure tests](https://github.com/tutur3u/platform/blob/main/packages/programming-ui/src/programming-workbench-output.test.tsx).
-- **Ask Mira.** The host's Ask Mira menu sits at the end of the file tab row.
-  Mira's own status (checking, attribution, a failure) takes a row above the
-  editor only while it has something to say.
+- **Ask Mira.** The host asks Mira from **More actions**. Mira's own status
+  (checking, attribution, a failure) takes a row above the editor only while it
+  has something to say.
 - **Full screen.** The pane header has Maximize and Full screen even for a lone
   pane. Maximize makes the pane fill the stage; Full screen does that and asks
   the browser to take the whole page full screen (the document, not a part of
@@ -5641,8 +5644,8 @@ Learn uses the same workbench without the meeting-only controls.
   in browsers without the Fullscreen API, and it ends if the layout becomes
   one of those; Maximize remains. Coverage: `stage-fullscreen.test.tsx` and
   `workbench-chrome.test.tsx`.
-- **Format.** The toolbar's Format button, or Shift+Alt+F inside or outside
-  the editor, formats the open file with the language's own formatter. Python
+- **Format.** Format in **More actions** (a toolbar button in Learn), or
+  Shift+Alt+F inside or outside the editor, formats the open file with the language's own formatter. Python
   uses Ruff, JavaScript and TypeScript Prettier, C and C++ clang-format (LLVM
   style, 4-space indent), Go gofmt, Java Prettier Java and shell scripts shfmt. A file is formatted by its extension, so a `.md` file in
   a Python project has none. The formatter is loaded on first use, never with
@@ -5656,7 +5659,7 @@ Learn uses the same workbench without the meeting-only controls.
   maintained browser formatter exists for Rust or Ruby, and the PHP Prettier
   plugin is a UMD file that requires `fs` and `path`, which a browser bundle
   cannot resolve and which would break the whole room's client build. A file with no formatter, or a
-  read-only viewer, sees Format disabled with the reason in its tooltip. The
+  read-only viewer, sees Format disabled with the reason under it (in the tooltip in Learn). The
   starter files are already stable under Format. Packages (all lazy, sizes are
   gzip): `prettier` MIT (core 28 KB, Babel 81 KB, ESTree 64 KB, TypeScript
   214 KB), `prettier-plugin-java` Apache-2.0,
@@ -5679,7 +5682,7 @@ Learn uses the same workbench without the meeting-only controls.
   else in the call.
 - **Theme.** Editor colors come from the app's design tokens and follow light
   and dark mode and the active theme preset.
-- **Output.** Run output stays in the Console tab with the exit status. A
+- **Run results.** Run output stays in the Console tab with the exit status. A
   failure names what failed (saving the room's files, starting the run, reading
   the result, or running tests), says that the room's edits are kept, and offers
   a retry. The reason follows the HTTP status of the failed step: 502, 503 and
@@ -5691,7 +5694,7 @@ Learn uses the same workbench without the meeting-only controls.
   502, 503 or 504, Run stays visible, focusable and `aria-disabled` for that
   language while the coding panel stays open. Switching to a language without
   a refusal makes Run available. The disabled control's tooltip and
-  `aria-describedby` point at a status card above the output tabs. The card says
+  `aria-describedby` point at a status card under the output tabs. The card says
   running code is not available yet and that the code is saved with the meeting
   (not while the last save failed), and offers Copy code, Download for the
   active file and, for people who can run, Retry. While the card shows, the console does not promise output (no "Output

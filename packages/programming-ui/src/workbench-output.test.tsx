@@ -147,6 +147,7 @@ it('renders real public test failures and jumps to the linked editor line', () =
         save="idle"
         testing={false}
         canTest
+        disclosure={{ open: true }}
         failureLink={{ index: 1, line: 19, jump }}
       />
     </NextIntlClientProvider>
@@ -295,4 +296,87 @@ it('opens and closes the output disclosure when browser storage throws', () => {
     read.mockRestore();
     write.mockRestore();
   }
+});
+
+const embedded = (container: HTMLElement) => container.querySelector('pre');
+
+it('keeps the command and stdin behind one disclosure in a meeting', () => {
+  const { container, props } = mount({ embedded: true });
+  const disclosure = screen.getByRole('button', { name: t.commandAndInput });
+  expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+  expect(disclosure.textContent).toContain('python3 main.py');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(embedded(container)).toBeTruthy();
+  fireEvent.click(disclosure);
+  fireEvent.change(screen.getByRole('textbox', { name: t.command }), {
+    target: { value: 'python3 app.py' },
+  });
+  expect(props.run?.onCommand).toHaveBeenCalledWith('python3 app.py');
+  fireEvent.change(screen.getByRole('textbox', { name: t.stdin }), {
+    target: { value: '42' },
+  });
+  expect(props.run?.onStdin).toHaveBeenCalledWith('42');
+});
+
+const bar = (
+  overrides: Partial<Parameters<typeof WorkbenchMeetingOutput>[0]> = {}
+) => (
+  <NextIntlClientProvider locale="en" messages={messages}>
+    <WorkbenchMeetingOutput
+      disclosure={{ open: false, toggle: vi.fn() }}
+      tab="console"
+      onTab={vi.fn()}
+      view={{ text: '', exitCode: null, running: false }}
+      save="idle"
+      testing={false}
+      canTest={false}
+      {...overrides}
+    />
+  </NextIntlClientProvider>
+);
+
+it('tells the collapsed bar how the last run went', () => {
+  const { rerender } = render(
+    bar({ view: { text: '', exitCode: null, running: true } })
+  );
+  expect(screen.getByRole('status').textContent).toBe(t.running);
+  rerender(
+    bar({
+      view: { text: 'boom', exitCode: 1, running: false },
+      durationMs: 420,
+    })
+  );
+  expect(screen.getByText('Exited with code 1')).toBeTruthy();
+  expect(screen.getByText('0.42 s')).toBeTruthy();
+  expect(screen.queryByText('boom')).toBeNull();
+  rerender(bar({ connection: 'offline' }));
+  expect(screen.getByRole('status').textContent).toBe(t.offline);
+});
+
+it('says a failed save out loud in the bar', () => {
+  render(bar({ saved: 'failed' }));
+  expect(screen.getByRole('alert').textContent).toBe(t.checkpointFailed);
+});
+
+it("keeps a new run's progress in sight while the last output still shows", () => {
+  const view = (text: string, phase: 'waiting' | 'starting') => ({
+    text,
+    exitCode: 0,
+    running: true,
+    phase,
+  });
+  const disclosure = { open: true, toggle: vi.fn() };
+  const { rerender } = render(
+    bar({ disclosure, view: view('Hello', 'waiting') })
+  );
+  const progress = () =>
+    screen
+      .getAllByRole('status')
+      .find((status) => status.textContent === t.runnerWaiting)!;
+  expect(screen.getByText('Hello')).toBeTruthy();
+  expect(progress().className).not.toContain('sr-only');
+  // With nothing to show yet, the console itself says it.
+  rerender(bar({ disclosure, view: view('', 'waiting') }));
+  expect(progress().className).toContain('sr-only');
+  expect(screen.getAllByText(t.runnerWaiting)).toHaveLength(2);
 });

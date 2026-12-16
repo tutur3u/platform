@@ -20,12 +20,7 @@ import {
 import * as Y from 'yjs';
 import { classNames as cn } from './class-names';
 import type { EditorSelectionHandle } from './format/selection';
-import {
-  MiraAskMenu,
-  MiraCodeReview,
-  MiraEditorBar,
-  miraFocus,
-} from './mira-code-presence';
+import { MiraCodeReview, MiraEditorBar, miraFocus } from './mira-code-presence';
 import { isFormatShortcut } from './format-shortcut';
 import { isRunShortcut } from './run-shortcut';
 import { useOutputDisclosure } from './use-output-disclosure';
@@ -36,7 +31,7 @@ import { useWorkbenchFormat } from './use-workbench-format';
 import { useWorkbenchRun, type WorkbenchExecution } from './use-workbench-run';
 import { WorkbenchEditorStage } from './workbench-editor-stage';
 import { WorkbenchEditorStatus } from './workbench-editor-status';
-import { WorkbenchFiles, WorkbenchFileTree } from './workbench-files';
+import { WorkbenchFiles } from './workbench-files';
 import {
   outputView,
   saveState,
@@ -48,11 +43,12 @@ import {
   type WorkbenchTestRun,
 } from './workbench-meeting-output';
 import type { WorkbenchMeeting } from './workbench-meeting';
+import { WorkbenchMeetingToolbar } from './workbench-meeting-toolbar';
 import { WorkbenchOutput } from './workbench-output';
 import { workbenchPermissions } from './workbench-permissions';
 import { workbenchRunFailure } from './workbench-run-failure';
 import { WorkbenchShareDialog } from './workbench-share-dialog';
-import { WorkbenchToolbar } from './workbench-toolbar';
+import { type WorkbenchControls, WorkbenchToolbar } from './workbench-toolbar';
 
 export type { WorkbenchAction } from './workbench-layout';
 
@@ -99,7 +95,7 @@ export function ProgrammingWorkbench({
   const [stdin, setStdin] = useState('');
   const [port, setPort] = useState('3000');
   const [preview, setPreview] = useState(false);
-  const outputDisclosure = useOutputDisclosure(!!meeting?.collapsibleOutput);
+  const outputDisclosure = useOutputDisclosure(!!meeting);
   const [promptOpen, setPromptOpen] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
   const [testOutput, setTestOutput] = useState('');
@@ -208,7 +204,7 @@ export function ProgrammingWorkbench({
     },
   });
   const runOperation = (operation: 'run' | 'stop') => {
-    if (operation === 'run' && meeting?.collapsibleOutput) {
+    if (operation === 'run' && meeting) {
       setOutputTab('console');
       outputDisclosure.reveal();
     }
@@ -316,8 +312,18 @@ export function ProgrammingWorkbench({
             meeting ? setOutputTab('console') : setPreview(false),
         }
       : undefined;
-  const showPreview = meeting ? outputOpen && outputTab === 'preview' : preview;
+  const saving = save.isPending || run.isPending;
   const menu: WorkbenchAction[] = [
+    ...(meeting && canCheckpoint
+      ? [
+          {
+            id: 'checkpoint',
+            label: t('checkpoint'),
+            disabled: saving || busy,
+            onSelect: () => save.mutate(),
+          },
+        ]
+      : []),
     ...(problem
       ? [
           {
@@ -327,14 +333,14 @@ export function ProgrammingWorkbench({
           },
         ]
       : []),
-    ...(!problem && canExecute
+    // A meeting reaches the preview from its tab in the output panel.
+    ...(!meeting && !problem && canExecute
       ? [
           {
             id: 'preview',
-            label: t(showPreview ? 'previewClose' : 'preview'),
+            label: t(preview ? 'previewClose' : 'preview'),
             onSelect: () => {
-              if (meeting) setOutputTab(showPreview ? 'console' : 'preview');
-              else setPreview((value) => !value);
+              setPreview((value) => !value);
               outputDisclosure.reveal();
             },
           },
@@ -343,7 +349,6 @@ export function ProgrammingWorkbench({
     ...(owner && !execution && !problem
       ? [{ id: 'share', label: t('share'), onSelect: () => setShareOpen(true) }]
       : []),
-    ...actions,
   ];
   const runFromShortcut = () => {
     if (problem ? !editable || meeting?.canRun === false : !runnable) return;
@@ -407,234 +412,222 @@ export function ProgrammingWorkbench({
     )
       meeting.onViewOnlyInput();
   };
+  const controls: WorkbenchControls = problem
+    ? (onTest || meeting?.runTests) && meeting?.canRun !== false
+      ? {
+          kind: 'problem',
+          editable,
+          pending: test.isPending,
+          onTest: () => test.mutate(),
+        }
+      : { kind: 'none' }
+    : canExecute
+      ? {
+          kind: 'playground',
+          editable: runnable,
+          busy,
+          pending: saving,
+          cancellable: waiting,
+          onRun: () => runOperation('run'),
+          onStop: () => runOperation('stop'),
+          onSave: canCheckpoint ? () => save.mutate() : undefined,
+          unavailable: runnerDown ? runner.refusal : undefined,
+        }
+      : { kind: 'none' };
+  const format = active
+    ? {
+        support: formatting.support,
+        editable,
+        pending: formatting.pending,
+        onFormat: formatting.format,
+      }
+    : undefined;
+  const title = problem?.title ?? project.name;
+  const people = room.presence.map((person) => person.displayName);
+  const fileTabs = {
+    files,
+    active: active?.path,
+    onSelect: pickFile,
+    onAdd:
+      !problem && editable
+        ? (path: string) => {
+            room.client!.doc.getMap<Y.Text>('files').set(path, new Y.Text());
+            setSelected(path);
+          }
+        : undefined,
+  };
+  // Stopping an idle environment is rare, so it waits in the menu.
+  const stopIdle: WorkbenchAction[] =
+    controls.kind === 'playground' && !busy && !waiting
+      ? [
+          {
+            id: 'stop',
+            label: t('stop'),
+            disabled: saving || !runnable || !!runnerDown,
+            onSelect: () => void runOperation('stop'),
+          },
+        ]
+      : [];
   return (
     <section
       onKeyDown={onShortcut}
       onKeyDownCapture={onViewOnlyKey}
       className={cn(
-        '@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border bg-background',
-        meeting ? 'rounded-[var(--radius-2xl)]' : 'rounded-xl'
+        '@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-background',
+        !meeting && 'rounded-xl border'
       )}
     >
-      <WorkbenchToolbar
-        suspended={suspended}
-        problem={!!problem}
-        title={problem?.title ?? project.name}
-        language={project.language}
-        status={room.status}
-        participants={room.presence.map((person) => person.displayName)}
-        meeting={
-          meeting
-            ? {
-                mark: mira?.mark,
-                onRuntime: meeting.onRuntime,
-                runtimePending: meeting.runtimePending,
-              }
-            : undefined
-        }
-        controls={
-          problem
-            ? (onTest || meeting?.runTests) && meeting?.canRun !== false
-              ? {
-                  kind: 'problem',
-                  editable,
-                  pending: test.isPending,
-                  onTest: () => test.mutate(),
-                }
-              : { kind: 'none' }
-            : canExecute
-              ? {
-                  kind: 'playground',
-                  editable: runnable,
-                  busy,
-                  pending: run.isPending || save.isPending,
-                  cancellable: waiting,
-                  onRun: () => runOperation('run'),
-                  onStop: () => runOperation('stop'),
-                  onSave: canCheckpoint ? () => save.mutate() : undefined,
-                  unavailable: runnerDown ? runner.refusal : undefined,
-                }
-              : { kind: 'none' }
-        }
-        actions={menu}
-        format={
-          active
-            ? {
-                support: formatting.support,
-                editable,
-                pending: formatting.pending,
-                onFormat: formatting.format,
-              }
-            : undefined
-        }
-      />
+      {meeting ? (
+        <WorkbenchMeetingToolbar
+          suspended={suspended}
+          problem={!!problem}
+          language={project.language}
+          onRuntime={meeting.onRuntime}
+          runtimePending={meeting.runtimePending}
+          files={{
+            ...fileTabs,
+            collaborators,
+            miraFile,
+            miraMark: mira?.mark,
+          }}
+          people={meeting.presenceShown ? undefined : people}
+          notice={meeting.notice}
+          lead={meeting.lead}
+          controls={controls}
+          menu={{
+            title,
+            format,
+            mira:
+              mira && (active || filePresence)
+                ? { mira, editable, onAnalyze: analyze }
+                : undefined,
+            actions: menu,
+            panels: meeting.panels,
+            settings: meeting.settings,
+            hostActions: [...stopIdle, ...actions],
+          }}
+        />
+      ) : (
+        <WorkbenchToolbar
+          suspended={suspended}
+          title={title}
+          language={project.language}
+          status={room.status}
+          participants={people}
+          controls={controls}
+          actions={[...menu, ...actions]}
+          format={format}
+        />
+      )}
       {problem && promptOpen && (
         <div className="max-h-40 shrink-0 overflow-auto whitespace-pre-wrap border-b bg-muted/20 px-3 py-2 text-sm">
+          {meeting && <strong className="block">{title}</strong>}
           {problem.prompt}
         </div>
       )}
-      <div
-        className={cn(
-          'flex min-h-0 flex-1',
-          meeting && 'flex-col gap-2 p-2 @4xl:flex-row'
-        )}
-      >
-        {meeting && (
-          <WorkbenchFileTree
-            files={files}
-            active={active?.path}
-            onSelect={pickFile}
-            collaborators={collaborators}
-            miraFile={miraFile}
-            miraMark={mira?.mark}
-          />
-        )}
-        <div
-          className={cn(
-            'flex min-h-0 min-w-0 flex-1 flex-col',
-            meeting &&
-              'overflow-hidden rounded-[var(--radius-xl)] border bg-card'
-          )}
-        >
-          <WorkbenchFiles
-            files={files}
-            active={active?.path}
-            onSelect={pickFile}
-            collaborators={meeting ? collaborators : undefined}
-            miraFile={miraFile}
-            miraMark={mira?.mark}
-            trailing={
-              mira && (active || filePresence) ? (
-                <MiraAskMenu
-                  suspended={suspended}
-                  mira={mira}
-                  editable={editable}
-                  onAnalyze={analyze}
-                />
-              ) : undefined
-            }
-            onAdd={
-              !problem && editable
-                ? (path) => {
-                    room
-                      .client!.doc.getMap<Y.Text>('files')
-                      .set(path, new Y.Text());
-                    setSelected(path);
-                  }
-                : undefined
-            }
-          />
-          {mira && (active || filePresence) && (
-            <MiraEditorBar mira={mira} presence={filePresence} />
-          )}
-          <WorkbenchEditorStage
-            roomKey={roomKey}
-            file={active}
-            language={project.language}
-            editable={editable}
-            client={room.client}
-            presence={room.presence}
-            actorId={room.ticket.data?.actorId}
-            mira={filePresence}
-            jump={jump?.path === active?.path ? jump : undefined}
-            onRunShortcut={runFromShortcut}
-            onFormatShortcut={formatting.format}
-            onEditor={(handle) => {
-              editorHandle.current = handle;
-            }}
-            scriptDiagnostics={!!meeting}
-            fontSize={meeting?.fontSize}
-            shareCursor={meeting?.shareCursor ?? true}
-            onSelection={
-              meeting && active
-                ? (selection) => setCursor({ path: active.path, selection })
-                : undefined
-            }
-          />
-          {meeting && (
+      {!meeting && <WorkbenchFiles {...fileTabs} />}
+      {mira && (active || filePresence) && (
+        <MiraEditorBar mira={mira} presence={filePresence} />
+      )}
+      <WorkbenchEditorStage
+        roomKey={roomKey}
+        file={active}
+        language={project.language}
+        editable={editable}
+        client={room.client}
+        presence={room.presence}
+        actorId={room.ticket.data?.actorId}
+        mira={filePresence}
+        jump={jump?.path === active?.path ? jump : undefined}
+        onRunShortcut={runFromShortcut}
+        onFormatShortcut={formatting.format}
+        onEditor={(handle) => {
+          editorHandle.current = handle;
+        }}
+        scriptDiagnostics={!!meeting}
+        fontSize={meeting?.fontSize}
+        shareCursor={meeting?.shareCursor ?? true}
+        onSelection={
+          meeting && active
+            ? (selection) => setCursor({ path: active.path, selection })
+            : undefined
+        }
+      />
+      {mira && (
+        <MiraCodeReview
+          mira={mira}
+          presence={filePresence}
+          editable={editable}
+        />
+      )}
+      {meeting && (
+        <WorkbenchMeetingOutput
+          {...output}
+          tab={outputTab}
+          onTab={setOutputTab}
+          disclosure={{
+            open: outputOpen,
+            toggle: runnerDown ? undefined : outputDisclosure.toggle,
+          }}
+          connection={room.status}
+          aside={
             <WorkbenchEditorStatus
               editable={editable}
               diagnostics={diagnostics}
+              hint={meeting.hint}
             />
-          )}
-          {mira && (
-            <MiraCodeReview
-              mira={mira}
-              presence={filePresence}
-              editable={editable}
-            />
-          )}
-        </div>
-        {meeting && (
-          <WorkbenchMeetingOutput
-            {...output}
-            tab={outputTab}
-            onTab={setOutputTab}
-            disclosure={
-              meeting.collapsibleOutput
-                ? {
-                    open: outputOpen,
-                    toggle: runnerDown ? undefined : outputDisclosure.toggle,
-                  }
-                : undefined
-            }
-            test={tests}
-            testing={test.isPending}
-            canTest={!!meeting.runTests}
-            selectedFailureIndex={failedIndex}
-            onSelectFailure={
-              tests
-                ? (index) => setFailure({ run: tests.submissionId, index })
-                : undefined
-            }
-            failureLink={
-              linked && failureLink && files.includes(linked.filePath)
-                ? {
-                    index: failureLink.index,
-                    line: linked.startLine,
-                    jump: () => {
-                      setSelected(linked.filePath);
-                      setJump((last) => ({
-                        path: linked.filePath,
-                        line: linked.startLine,
-                        request: (last?.request ?? 0) + 1,
-                      }));
-                    },
-                  }
-                : undefined
-            }
-            checkpoint={
-              canCheckpoint
-                ? {
-                    pending: save.isPending || run.isPending || busy,
-                    save: () => save.mutate(),
-                    state:
-                      save.isSuccess && selectedSave !== 'failed'
-                        ? 'saved'
-                        : selectedSave,
-                  }
-                : undefined
-            }
-            preview={previewSettings}
-            runner={
-              runnerDown && runner.refusal
-                ? {
-                    ...runner.refusal,
-                    file: active,
-                    onRetry: editable
-                      ? runFailure?.step === 'run'
-                        ? retry
-                        : () => runOperation('run')
-                      : undefined,
-                    retryDisabled:
-                      !editable || busy || run.isPending || save.isPending,
-                    saveFailed: gate.saveFailed,
-                  }
-                : undefined
-            }
-          />
-        )}
-      </div>
+          }
+          test={tests}
+          testing={test.isPending}
+          canTest={!!meeting.runTests}
+          selectedFailureIndex={failedIndex}
+          onSelectFailure={
+            tests
+              ? (index) => setFailure({ run: tests.submissionId, index })
+              : undefined
+          }
+          failureLink={
+            linked && failureLink && files.includes(linked.filePath)
+              ? {
+                  index: failureLink.index,
+                  line: linked.startLine,
+                  jump: () => {
+                    setSelected(linked.filePath);
+                    setJump((last) => ({
+                      path: linked.filePath,
+                      line: linked.startLine,
+                      request: (last?.request ?? 0) + 1,
+                    }));
+                  },
+                }
+              : undefined
+          }
+          saved={
+            !canCheckpoint
+              ? undefined
+              : save.isSuccess && selectedSave !== 'failed'
+                ? 'saved'
+                : selectedSave
+          }
+          preview={previewSettings}
+          runner={
+            runnerDown && runner.refusal
+              ? {
+                  ...runner.refusal,
+                  file: active,
+                  onRetry: editable
+                    ? runFailure?.step === 'run'
+                      ? retry
+                      : () => runOperation('run')
+                    : undefined,
+                  retryDisabled:
+                    !editable || busy || run.isPending || save.isPending,
+                  saveFailed: gate.saveFailed,
+                }
+              : undefined
+          }
+        />
+      )}
       {!meeting && (
         <WorkbenchOutput
           {...output}

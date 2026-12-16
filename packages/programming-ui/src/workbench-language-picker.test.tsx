@@ -8,61 +8,51 @@ import { WorkbenchLanguagePicker } from './workbench-language-picker';
 afterEach(cleanup);
 const t = messages.programmingPlayground;
 const languages = ['python', 'javascript', 'typescript', 'go', 'rust'] as const;
-function mount(onChange?: (value: string) => void, language = 'python') {
+function mount(onChange?: (value: string) => void, pending = false) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <WorkbenchLanguagePicker
-        language={language as (typeof languages)[number]}
+        language="python"
         languages={languages}
         onChange={onChange}
+        pending={pending}
       />
     </NextIntlClientProvider>
   );
 }
+const trigger = () =>
+  screen.getByRole('button', { name: `${t.language}: Python` });
 
-it('offers the three common runtimes as one segmented control', () => {
+it('offers every runtime from one dropdown and ignores the current one', () => {
   const onChange = vi.fn();
   mount(onChange);
-  const group = screen.getByRole('radiogroup', { name: t.language });
-  expect(group).toBeTruthy();
-  const python = screen.getByRole('radio', { name: 'Python' });
-  expect(python.getAttribute('aria-checked')).toBe('true');
-  fireEvent.click(screen.getByRole('radio', { name: 'TypeScript' }));
-  expect(onChange).toHaveBeenCalledWith('typescript');
-  fireEvent.click(python);
-  expect(onChange).toHaveBeenCalledTimes(1);
-  fireEvent.keyDown(python, { key: 'ArrowRight' });
-  expect(onChange).toHaveBeenLastCalledWith('javascript');
-  expect(screen.getByRole('radio', { name: t.moreLanguages })).toBeTruthy();
+  fireEvent.keyDown(trigger(), { key: 'Enter' });
+  const options = screen.getAllByRole('menuitemradio');
+  expect(options.map((option) => option.textContent)).toEqual([
+    'Python',
+    'JavaScript',
+    'TypeScript',
+    'Go',
+    'Rust',
+  ]);
+  expect(options[0]!.getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(options[0]!);
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.keyDown(trigger(), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Rust' }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('rust');
 });
 
-it('marks only the active runtime as a filled pill with a check', () => {
-  mount(vi.fn());
-  const radios = screen.getAllByRole('radio');
-  const checked = radios.filter(
-    (radio) => radio.getAttribute('aria-checked') === 'true'
-  );
-  expect(checked.map((radio) => radio.textContent)).toEqual(['Python']);
-  expect(checked[0]!.className).toContain('bg-primary');
-  expect(checked[0]!.querySelector('svg')).toBeTruthy();
-  for (const radio of radios.filter((item) => !checked.includes(item)))
-    expect(radio.className).not.toContain('bg-primary');
+it('holds the dropdown while a switch is in flight', () => {
+  mount(vi.fn(), true);
+  expect(trigger().hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('status').textContent).toBe(t.switchingLanguage);
 });
 
-it('names a runtime chosen from More on its checked trigger', () => {
-  mount(vi.fn(), 'go');
-  const more = screen.getByRole('radio', { name: `Go, ${t.moreLanguages}` });
-  expect(more.getAttribute('aria-checked')).toBe('true');
-  expect(more.textContent).toContain('Go');
-  expect(
-    screen.getByRole('radio', { name: 'Python' }).getAttribute('aria-checked')
-  ).toBe('false');
-});
-
-it('shows a read-only chip to people who cannot switch the runtime', () => {
+it('shows plain text to people who cannot switch the runtime', () => {
   mount();
-  expect(screen.queryByRole('radiogroup')).toBeNull();
-  const chip = screen.getByTitle(t.languageHostOnly);
-  expect(chip.textContent).toBe(`${t.language}: Python`);
-  expect(chip.getAttribute('data-language')).toBe('python');
+  expect(screen.queryByRole('button')).toBeNull();
+  const label = screen.getByTitle(t.languageHostOnly);
+  expect(label.textContent).toBe(`${t.language}: Python`);
+  expect(label.getAttribute('data-language')).toBe('python');
 });

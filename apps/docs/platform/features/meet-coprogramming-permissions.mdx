@@ -21,7 +21,7 @@ follow the code live, can scroll and copy it, and see run results.
 
 ## Host controls
 
-Room admins open **Permissions** above the shared code:
+Room admins open **Permissions** from the toolbar's **More actions** menu:
 
 | Control | Effect |
 | --- | --- |
@@ -94,11 +94,11 @@ switch.
 
 ## Participant tools
 
-The strip above the code shows the person's role badge (Admin, Editor or
-Viewer) and who is editing. It also holds **Follow host** (keeps the host's file
-and cursor line in view), run history for the session, text size, and **Ask to
-edit**. **Start fresh** asks for confirmation before it replaces the room's code
-with the language's starter code.
+The toolbar shows **Ask to edit** to a viewer. Its **More actions** menu opens
+the list of people here with each person's role (Admin, Editor or Viewer). It
+also holds **Follow host** (keeps the host's file and cursor line in view), run
+history for the session and text size. **Start fresh** asks for confirmation
+before it replaces the room's code with the language's starter code.
 
 ## Regression coverage
 
@@ -113,5 +113,5 @@ with the language's starter code.
 - `apps/meet-realtime/src/collaboration-access.test.ts`: socket downgrade,
   forged pushes, and viewer cursor stripping.
 - `packages/meet-core/src/features/call/components/programming-access-ui.test.tsx`:
-  badges, raise hand, the Permissions popover, the live grant, the request toast
+  roles, raise hand, the Permissions panel, the live grant, the request toast
   and the view-only hint.
