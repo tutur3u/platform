@@ -1,10 +1,37 @@
 {
   "techStack": {
-    "current": "Hiện tại",
+    "behindCommits": "chậm {count} commit so với main",
+    "behindDuration": "chậm {age} so với main",
+    "commitUnverified": "Chưa xác minh commit",
+    "configOnly": "Chỉ từ cấu hình",
+    "current": "Cấu hình",
+    "disagreement": {
+      "commit_lag_over_24h": "Chậm hơn 24 giờ (chậm {age} so với main)",
+      "config_cutover_live_vercel": "Bất đồng: cấu hình đã chuyển đổi, thực tế là Vercel",
+      "config_cutover_target_broken": "Bất đồng: đường dẫn mục tiêu không phục vụ",
+      "config_cutover_target_status": "Bất đồng: đường dẫn mục tiêu trả về {status}",
+      "config_cutover_unreachable": "Bất đồng: cấu hình đã chuyển đổi, không truy cập được",
+      "config_vercel_live_worker": "Bất đồng: cấu hình Vercel, thực tế là Worker",
+      "config_worker_live_vercel": "Bất đồng: cấu hình Worker, thực tế là Vercel"
+    },
+    "filterAll": "Tất cả ứng dụng",
+    "filterLabel": "Hiển thị",
+    "filterMigrating": "Đang chuyển đổi",
     "inventory": "Xem ứng dụng",
+    "lastVerified": "Xác minh lần cuối {age} trước",
+    "live": "Thực tế",
+    "livePlatform": {
+      "gatewayOpenNext": "Gateway + OpenNext",
+      "unreachable": "Không truy cập được",
+      "vercel": "Vercel",
+      "workers": "Worker"
+    },
+    "liveVerified": "Đã xác minh trực tiếp",
     "nextBundler": "Công cụ đóng gói Next.js",
+    "notVerified": "Chưa xác minh trực tiếp · Chỉ từ cấu hình",
+    "observationStale": "Dữ liệu đã cũ · Chưa xác minh",
     "progress": "{done}/{total} ứng dụng dùng TanStack Start + Cloudflare",
-    "source": "Dựa trên cấu hình ứng dụng và định tuyến trong kho mã nguồn.",
+    "source": "Kết hợp cấu hình ứng dụng trong kho mã nguồn với kiểm tra trực tiếp /api/build-info khi dựng và mỗi giờ.",
     "stack": {
       "cf": "cf CLI",
       "nativeWorker": "Worker Cloudflare gốc",
@@ -25,13 +52,15 @@
       "outside": "Ngoài phạm vi chuyển đổi",
       "paused": "Tạm dừng"
     },
+    "subdomainOnly": "chỉ tên miền phụ",
+    "summaryDisagreements": "{count} bất đồng",
+    "summaryLagging": "{count} chậm hơn 24 giờ",
+    "summaryLive": "{verified} đã xác minh · {workers} Worker · {vercel} Vercel · {unreachable} không truy cập được",
     "target": "Mục tiêu",
     "title": "Công nghệ ứng dụng",
     "unavailable": "Chưa có dữ liệu về công nghệ của ứng dụng.",
-    "unspecified": "Chưa xác định",
-    "filterLabel": "Hiển thị",
-    "filterMigrating": "Đang chuyển đổi",
-    "filterAll": "Tất cả ứng dụng"
+    "unspecified": "Chưa xác minh",
+    "upToDate": "Đã cập nhật theo main"
   },
   "storeReleases": {
     "heading": "Phát hành trên cửa hàng",

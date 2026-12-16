@@ -1,10 +1,37 @@
 {
   "techStack": {
-    "current": "Current",
+    "behindCommits": "{count} behind main",
+    "behindDuration": "{age} behind main",
+    "commitUnverified": "Commit unverified",
+    "configOnly": "Config only",
+    "current": "Config",
+    "disagreement": {
+      "commit_lag_over_24h": "Lagging >24h ({age} behind main)",
+      "config_cutover_live_vercel": "Disagreement: config cut over, live Vercel",
+      "config_cutover_target_broken": "Disagreement: target route not serving",
+      "config_cutover_target_status": "Disagreement: target route returned {status}",
+      "config_cutover_unreachable": "Disagreement: config cut over, live unreachable",
+      "config_vercel_live_worker": "Disagreement: config Vercel, live Worker",
+      "config_worker_live_vercel": "Disagreement: config Worker, live Vercel"
+    },
+    "filterAll": "All apps",
+    "filterLabel": "Show",
+    "filterMigrating": "Migrating",
     "inventory": "View apps",
+    "lastVerified": "Last verified {age} ago",
+    "live": "Live",
+    "livePlatform": {
+      "gatewayOpenNext": "Gateway + OpenNext",
+      "unreachable": "Unreachable",
+      "vercel": "Vercel",
+      "workers": "Worker"
+    },
+    "liveVerified": "Live verified",
     "nextBundler": "Next.js bundler",
+    "notVerified": "Not verified yet · Config only",
+    "observationStale": "Observation stale · Not verified",
     "progress": "{done} of {total} apps on TanStack Start + Cloudflare",
-    "source": "Based on checked-in app and routing configuration.",
+    "source": "Combines checked-in app configuration with live /api/build-info probes refreshed at build time and hourly.",
     "stack": {
       "cf": "cf CLI",
       "nativeWorker": "Native Cloudflare Worker",
@@ -25,13 +52,15 @@
       "outside": "Outside this migration",
       "paused": "Paused"
     },
+    "subdomainOnly": "subdomain only",
+    "summaryDisagreements": "{count} disagreements",
+    "summaryLagging": "{count} lagging >24h",
+    "summaryLive": "{verified} live verified · {workers} Worker · {vercel} Vercel · {unreachable} unreachable",
     "target": "Target",
     "title": "Tech stack",
     "unavailable": "App stack data is unavailable.",
-    "unspecified": "Unspecified",
-    "filterLabel": "Show",
-    "filterMigrating": "Migrating",
-    "filterAll": "All apps"
+    "unspecified": "Unverified",
+    "upToDate": "Up to date with main"
   },
   "storeReleases": {
     "heading": "Store releases",

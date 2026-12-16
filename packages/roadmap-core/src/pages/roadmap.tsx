@@ -61,7 +61,7 @@ export function RoadmapPage({
   stackLead,
 }: {
   lang: Lang;
-  observation?: { live: LiveData; commits: CommitWindow } | null;
+  observation?: { live?: LiveData; commits?: CommitWindow } | null;
   /** Replaces the default hero above the tabs. */
   renderHeader?: (view: RoadmapView) => ReactNode;
   /** Charts shown in the Activity tab between the pulse and the updates. */
@@ -84,9 +84,10 @@ export function RoadmapPage({
   const t = lang === 'en' ? en : vi;
   const initialData = initialLiveData();
   const scheduled =
-    observation && observation.live.generatedAt >= initialData.generatedAt;
+    observation?.live &&
+    observation.live.generatedAt >= initialData.generatedAt;
   const data = scheduled
-    ? mergeLiveData(initialData, observation.live)
+    ? mergeLiveData(initialData, observation.live as LiveData)
     : initialData;
 
   return (

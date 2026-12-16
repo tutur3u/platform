@@ -445,6 +445,7 @@ export async function publish(
       const smoke = await smokeCandidate({
         origins: config.origins,
         probes: config.probes,
+        candidateProbes: config.candidateProbes,
         sha,
         version,
         stamp: stampValue(config.worker, version),

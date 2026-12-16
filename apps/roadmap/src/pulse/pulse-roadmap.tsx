@@ -2,7 +2,10 @@ import type { Lang } from '@tuturuuu/roadmap-core/components/shared.tsx';
 import en from '@tuturuuu/roadmap-core/messages/en.json';
 import vi from '@tuturuuu/roadmap-core/messages/vi.json';
 import { RoadmapPage } from '@tuturuuu/roadmap-core/pages/roadmap.tsx';
-import { BUILD_TECH_STACK } from '@tuturuuu/roadmap-core/tech-stack.ts';
+import {
+  BUILD_TECH_STACK,
+  parseStackObservation,
+} from '@tuturuuu/roadmap-core/tech-stack.ts';
 import type { loadActivity } from '../activity-loader';
 import { ProductHeatmap, ReleaseTrain } from './pulse-activity';
 import { buildPulseFallback } from './pulse-data';
@@ -61,7 +64,16 @@ export function PulseRoadmap({
           <ReleaseTrain copy={t.pulseRoadmap} lang={lang} snapshot={snapshot} />
         </>
       )}
-      stackLead={<PulseTechStack apps={BUILD_TECH_STACK} lang={lang} />}
+      stackLead={
+        <PulseTechStack
+          apps={BUILD_TECH_STACK}
+          lang={lang}
+          runtimeStack={
+            observation?.stack ? parseStackObservation(observation.stack) : null
+          }
+          now={now}
+        />
+      }
     />
   );
 }

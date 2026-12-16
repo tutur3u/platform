@@ -14,9 +14,13 @@ const cfConfigs = [
   'cf.config.ts',
 ];
 const pausedApps = new Set(['backend', 'tanstack-web']);
-const publicOrigins = new Map(
-  PROBED_APPS.map(({ app, url }) => [app, new URL(url).origin])
-);
+const publicOrigins = new Map<string, string>([
+  ...PROBED_APPS.map(({ app, url }): [string, string] => [
+    app,
+    new URL(url).origin,
+  ]),
+  ['mastermind', 'https://mastermind.tuturuuu.com'],
+]);
 
 function read(path: string): string | undefined {
   try {
@@ -108,19 +112,6 @@ export function collectTechStack(root: string): AppTechStack[] {
       .map((value) => value.trim())
   );
   const seoPolicy = readJson(join(root, 'packages/utils/src/seo-policy.json'));
-  const inventory =
-    read(
-      join(
-        root,
-        'apps/docs/build/devops/tanstack-cloudflare-migration-inventory.mdx'
-      )
-    ) ?? '';
-  const documentedVercel = new Set(
-    Array.from(
-      inventory.matchAll(/^\| ([a-z][a-z0-9-]*) \|[^|]+\| Vercel\b/gm),
-      ([, id]) => id
-    )
-  );
   const held = heldApps(read(join(root, 'tuturuuu.ci.ts')) ?? '');
   const apps = join(root, 'apps');
   return readdirSync(apps, { withFileTypes: true })
@@ -138,9 +129,6 @@ export function collectTechStack(root: string): AppTechStack[] {
       };
       const scripts = object(pkg?.scripts);
       const build = String(scripts.build ?? '');
-      const vercel =
-        readJson(join(dir, 'vercel.json')) !== undefined ||
-        documentedVercel.has(id);
       const wrangler = wranglerConfigs
         .map((file) => read(join(dir, file)))
         .filter((source) => source !== undefined);
@@ -162,7 +150,8 @@ export function collectTechStack(root: string): AppTechStack[] {
       const publicOrigin =
         publicOrigins.get(id) ??
         (typeof seoOrigin === 'string' &&
-        /^https:\/\/[a-z0-9.-]+$/.test(seoOrigin)
+        /^https:\/\/[a-z0-9.-]+$/.test(seoOrigin) &&
+        (id === 'web' || seoOrigin !== SHARED_APP_ORIGIN)
           ? seoOrigin
           : undefined);
       const routes = configuredRoutes(
@@ -194,23 +183,26 @@ export function collectTechStack(root: string): AppTechStack[] {
           publicOrigin?.slice('https://'.length) ?? `${id}.tuturuuu.com`
         );
       const paused = pausedApps.has(id);
+      const hasNext = 'next' in deps;
+      const hasStart = '@tanstack/react-start' in deps;
+      // Hosting is verified from live probes, never from stale docs or leftover
+      // vercel.json files. Checked-in config only claims Cloudflare hosting when
+      // a Worker config backs a production route, an OpenNext Worker, or a
+      // non-Next standalone Worker; otherwise config hosting stays unverified.
       const hosting = paused
         ? null
-        : worker && (workerRoute || !vercel)
-          ? openNext && !voidWorker
-            ? 'openNext'
-            : 'nativeWorker'
-          : vercel
-            ? 'vercel'
+        : worker && openNext && !voidWorker
+          ? 'openNext'
+          : worker && (workerRoute || !hasNext)
+            ? 'nativeWorker'
             : null;
       const framework =
-        'next' in deps &&
-        (!('@tanstack/react-start' in deps) ||
-          hosting === 'vercel' ||
+        hasNext &&
+        (!hasStart ||
           hosting === 'openNext' ||
           (!workerRoute && /\bnext build\b/.test(build)))
           ? 'next'
-          : '@tanstack/react-start' in deps
+          : hasStart
             ? 'start'
             : 'other';
       const bundler =
@@ -244,14 +236,32 @@ export function collectTechStack(root: string): AppTechStack[] {
                 ? `https://${id}.tuturuuu.com`
                 : null)),
       };
-      if (paused) return { id, current, status: 'paused' };
-      if (framework === 'other') return { id, current, status: 'outside' };
+      if (paused)
+        return {
+          id,
+          current,
+          publicOrigin: publicOrigin ?? null,
+          status: 'paused',
+        };
+      if (framework === 'other')
+        return {
+          id,
+          current,
+          publicOrigin: publicOrigin ?? null,
+          status: 'outside',
+        };
       const status =
         framework === 'start' && hosting === 'nativeWorker' && workerRoute
           ? 'cutOver'
           : held.has(id)
             ? 'held'
             : 'candidate';
-      return { id, current, status, targetUrl };
+      return {
+        id,
+        current,
+        publicOrigin: publicOrigin ?? null,
+        status,
+        targetUrl,
+      };
     });
 }

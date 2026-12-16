@@ -9,3 +9,5 @@ declare const __ROADMAP_EVIDENCE__: unknown;
 /** The newest patch notes (.generated/changelog.json), or null. */
 
 declare const __ROADMAP_TECH_STACK__: readonly import('./tech-stack.ts').AppTechStack[];
+/** This build's live stack observation (.generated/stack-live.json), or null. */
+declare const __ROADMAP_STACK_LIVE__: unknown;

@@ -15,6 +15,15 @@ export const SERVING_WORKERS = {
     restore: 'roadmap',
     origins: ['https://tuturuuu.com/roadmap'],
     probes: ['', '/vi', '/workshops/edufest-2026'],
+    // Proves global_fetch_strictly_public routes same-zone fetches through
+    // Cloudflare Workers Routes on the 0% staged candidate before promoting.
+    candidateProbes: [
+      {
+        path: '/api/stack/probe-canary',
+        expectStatus: 200,
+        expectJson: { platform: 'workers' },
+      },
+    ],
   },
   learn: {
     worker: 'tuturuuu-learn',

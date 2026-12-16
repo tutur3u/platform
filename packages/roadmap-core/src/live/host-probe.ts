@@ -56,11 +56,10 @@ export const PROBED_APPS = (
 }));
 
 /**
- * Inside Cloudflare, a Worker's subrequest to another host in its own zone
- * does not run the Worker routed on that host: it reaches the zone origin
- * (still Vercel for many hosts). Probing *.tuturuuu.com from the roadmap
- * Worker therefore reports "vercel" for apps that are on Workers. Only the
- * build-time probe, run outside Cloudflare, may classify same-zone hosts.
+ * `/roadmap/api/hosts` keeps probing external zones only so its browser-side
+ * contract stays stable. The roadmap Worker's hourly stack probe
+ * (`live/stack-probe.ts`) relies on `global_fetch_strictly_public` to route
+ * same-zone `*.tuturuuu.com` subrequests through Cloudflare Workers Routes.
  */
 export function isSameZoneUrl(url: string): boolean {
   const host = new URL(url).hostname;
@@ -74,8 +73,22 @@ export const RUNTIME_PROBED_APPS = PROBED_APPS.filter(
 
 export const APP_NAMES: Record<string, string> = {
   ...Object.fromEntries(PROBED_APPS.map((entry) => [entry.app, entry.name])),
-  roadmap: 'Roadmap',
+  admin: 'Admin',
+  'cms-renderer': 'CMS Renderer',
+  'docs-app': 'Docs',
+  external: 'External',
+  git: 'Git',
+  lettin: 'Lettin',
+  lms: 'LMS',
+  mastermind: 'Mastermind',
   mobile: 'Mobile app',
+  parley: 'Parley',
+  research: 'Research',
+  roadmap: 'Roadmap',
+  sheets: 'Sheets',
+  slides: 'Slides',
+  whiteboards: 'Whiteboards',
+  worlds: 'Worlds',
 };
 
 export type ProbeFetch = (url: string, init?: RequestInit) => Promise<Response>;

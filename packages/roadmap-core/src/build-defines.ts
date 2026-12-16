@@ -4,11 +4,16 @@ import { collectTechStack } from './collect-tech-stack.ts';
 import { activityForBuild } from './insights/activity.ts';
 import { parseEvidence } from './live/evidence.ts';
 import { snapshotForBuild } from './live/hosting.ts';
+import { stackSnapshotForBuild } from './tech-stack.ts';
 
 // Written by apps/roadmap/scripts/generate-roadmap-data.mjs; never committed.
 const HOSTING_FILE = new URL('../.generated/hosting.json', import.meta.url);
 const ACTIVITY_FILE = new URL('../.generated/activity.json', import.meta.url);
 const EVIDENCE_FILE = new URL('../.generated/evidence.json', import.meta.url);
+const STACK_LIVE_FILE = new URL(
+  '../.generated/stack-live.json',
+  import.meta.url
+);
 
 /** A generated JSON file, or null when it is absent or unreadable. */
 function generated(file: URL): unknown {
@@ -37,6 +42,13 @@ export function roadmapBuildDefines(
   return {
     __ROADMAP_TECH_STACK__: JSON.stringify(
       collectTechStack(fileURLToPath(new URL('../../..', import.meta.url)))
+    ),
+    // Live stack probes observed by this build (.generated/stack-live.json);
+    // null outside a build, which the page shows as config-only until refreshed.
+    __ROADMAP_STACK_LIVE__: JSON.stringify(
+      command === 'build'
+        ? stackSnapshotForBuild(generated(STACK_LIVE_FILE), Date.now())
+        : null
     ),
     __ROADMAP_BUILD_SHA__: JSON.stringify(source ?? 'development'),
     // The sitemap's lastmod: when this exact build was made.

@@ -123,6 +123,11 @@ function edge({ routeOverride = () => true } = {}) {
         JSON.stringify({ commitHash: BUILDS[version].commit }),
         build
       );
+    if (pathname.endsWith('/api/stack/probe-canary'))
+      return stamped(
+        JSON.stringify({ app: 'learn', platform: 'workers' }),
+        build
+      );
     if (/\.(?:js|css)$/.test(pathname)) {
       const served = [...BUILDS[version].assets, SHARED].includes(pathname);
       return stamped('', build, { status: served ? 200 : 404 });
@@ -445,4 +450,38 @@ test('sealed assets match by name; only unsealed Cloudflare-injected paths are e
   );
   assert.ok(sealed.paths.has('/cdn-cgi/scripts/tuturuuu/real.js'));
   assert.equal(sealedAssets(sealedOutput({ assets: false })), null);
+});
+
+test('candidateProbes verify same-zone Worker canary on 0% stage and fail on Vercel', async () => {
+  const probes = [
+    {
+      path: '/api/stack/probe-canary',
+      expectStatus: 200,
+      expectJson: { platform: 'workers' },
+    },
+  ];
+  const makeGet = (canaryStatus, platform) => async (url, override) => {
+    if (url.endsWith('/api/build-info')) return answer(override ? SHA : LIVE);
+    if (url.endsWith('/api/stack/probe-canary')) {
+      return {
+        status: canaryStatus,
+        build: NEW_STAMP,
+        body: JSON.stringify({ app: 'learn', platform }),
+      };
+    }
+    return { status: 200, build: override ? NEW_STAMP : OLD_STAMP, body: '' };
+  };
+  const ok = await unit(makeGet(200, 'workers'), { candidateProbes: probes });
+  assert.deepEqual(ok.failures, []);
+
+  const bad = await unit(makeGet(502, 'vercel'), { candidateProbes: probes });
+  assert.match(bad.failures.join('; '), /candidate status 502, expected 200/);
+
+  const wrongJson = await unit(makeGet(200, 'vercel'), {
+    candidateProbes: probes,
+  });
+  assert.match(
+    wrongJson.failures.join('; '),
+    /expected platform="workers", got "vercel"/
+  );
 });

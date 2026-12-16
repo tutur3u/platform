@@ -14,9 +14,11 @@
  * .generated/hosting.json that Vite embeds. Offline, every hosting value is
  * written as unverified with this build's time: never a previous build's.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectTechStack } from '@tuturuuu/roadmap-core/collect-tech-stack.ts';
 import { tracks } from '@tuturuuu/roadmap-core/content/tracks.ts';
 import { feedItem } from '@tuturuuu/roadmap-core/live/feed.ts';
 import {
@@ -31,6 +33,7 @@ import {
   PROBED_APPS,
   probeHosts,
 } from '@tuturuuu/roadmap-core/live/host-probe.ts';
+import { probeStack } from '@tuturuuu/roadmap-core/live/stack-probe.ts';
 import { observeHosting } from '@tuturuuu/roadmap-core/live/build-probe.ts';
 import { offlineSnapshot } from '@tuturuuu/roadmap-core/live/hosting.ts';
 import { ONE_ORIGIN_APP_BASE_PATHS } from '../../../packages/utils/src/app-mounts.ts';
@@ -101,6 +104,10 @@ async function mobileRelease() {
 const hostingTarget = join(
   root,
   '../../packages/roadmap-core/.generated/hosting.json'
+);
+const stackLiveTarget = join(
+  root,
+  '../../packages/roadmap-core/.generated/stack-live.json'
 );
 const activityTarget = join(
   root,
@@ -285,8 +292,107 @@ async function writeEdufestBugs() {
   );
 }
 
+const repoRoot = join(root, '../..');
+
+function gitOutput(args) {
+  try {
+    return execFileSync('git', args, {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5_000,
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function readGitMain() {
+  for (const ref of ['origin/main', 'HEAD']) {
+    const raw = gitOutput(['show', '-s', '--format=%H%n%cI', ref]);
+    if (!raw) continue;
+    const [sha, at] = raw.split('\n');
+    if (
+      sha &&
+      /^[a-f0-9]{40}$/.test(sha) &&
+      at &&
+      Number.isFinite(Date.parse(at))
+    ) {
+      return { sha, at: new Date(at).toISOString() };
+    }
+  }
+  return null;
+}
+
+function resolveGitCommit(sha, mainSha) {
+  const rawDate = gitOutput(['show', '-s', '--format=%cI', sha]);
+  if (!rawDate || !Number.isFinite(Date.parse(rawDate))) return null;
+  const commitAt = new Date(rawDate).toISOString();
+  let behindBy = null;
+  if (mainSha) {
+    const rawCount = gitOutput(['rev-list', '--count', `${sha}..${mainSha}`]);
+    const count =
+      rawCount !== null ? Number.parseInt(rawCount, 10) : Number.NaN;
+    if (Number.isInteger(count) && count >= 0) behindBy = count;
+  }
+  return { commitAt, behindBy };
+}
+
+/**
+ * Live serving observation for every app row in Tech stack. Written on every
+ * build (outside Cloudflare) into `.generated/stack-live.json` so the page
+ * starts live-verified immediately and the Worker's hourly cron refreshes it.
+ */
+async function writeStackLive() {
+  const isoNow = new Date(now).toISOString();
+  let snapshot;
+  if (process.env.ROADMAP_OFFLINE === '1') {
+    snapshot = {
+      schema: 1,
+      checkedAt: isoNow,
+      mode: 'offline',
+      source: 'build',
+      main: null,
+      apps: [],
+    };
+  } else {
+    const main =
+      readGitMain() ?? (await fetchMain(fetch, token).catch(() => null));
+    const apps = collectTechStack(repoRoot);
+    const selfCommit = process.env.ROADMAP_SOURCE_SHA ?? null;
+    snapshot = await probeStack(apps, {
+      fetcher: fetch,
+      now,
+      source: 'build',
+      main,
+      selfCommit,
+      selfBuiltAt: isoNow,
+      skipSelfFetch: Boolean(selfCommit && /^[a-f0-9]{40}$/.test(selfCommit)),
+      resolveCommit: async (sha) => {
+        const local = resolveGitCommit(sha, main?.sha ?? null);
+        if (local) return local;
+        return fetchCompare(fetch, sha, token).catch(() => null);
+      },
+    });
+  }
+  mkdirSync(dirname(stackLiveTarget), { recursive: true });
+  writeFileSync(stackLiveTarget, `${JSON.stringify(snapshot, null, 2)}\n`);
+  const counts = snapshot.apps.reduce(
+    (acc, item) => ({ ...acc, [item.platform]: (acc[item.platform] ?? 0) + 1 }),
+    {}
+  );
+  log(
+    `stack-live ${snapshot.mode} at ${snapshot.checkedAt}: ${
+      Object.entries(counts)
+        .map(([k, v]) => `${k} ${v}`)
+        .join(', ') || 'none'
+    }`
+  );
+}
+
 async function main() {
   await writeHosting();
+  await writeStackLive();
   writeEvidence();
   if (process.env.ROADMAP_OFFLINE === '1') {
     writeActivity();

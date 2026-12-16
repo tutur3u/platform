@@ -14,7 +14,10 @@ export default defineConfig({
     // scripts/dev-runtime.test.mjs). No runtime flag defaults on between
     // 2026-10-12 and 2026-11-17.
     compatibility_date: '2026-10-12',
-    compatibility_flags: ['nodejs_compat'],
+    // global_fetch_strictly_public sends same-zone subrequests through
+    // Cloudflare's public front door so hourly stack probes reach Worker routes
+    // rather than falling through to the zone origin.
+    compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
     // Workers Routes match the full URL. A terminal wildcard also covers
     // queries on the bare mount, such as /roadmap?utm_source=newsletter.
     routes: [{ pattern: 'tuturuuu.com/roadmap*', zone_name: 'tuturuuu.com' }],

@@ -1,27 +1,52 @@
 import { DurableObject } from 'cloudflare:workers';
+import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
+import {
+  BUILD_STACK_LIVE,
+  type StackObservation,
+} from '@tuturuuu/roadmap-core/tech-stack.ts';
 import { reserveRefresh, type Attempt } from './activity-fence';
+import { readLedger, windowStart } from './activity-ledger';
 import {
   GitHubRateLimited,
   observeActivity,
   type RoadmapObservation,
 } from './activity-refresh';
+import { ROADMAP_DAYS } from './roadmap-snapshot';
+import { observeStackLive } from './stack-refresh';
 
 export interface RoadmapEnv {
   ROADMAP_ACTIVITY?: DurableObjectNamespace<RoadmapActivity>;
   ROADMAP_REFRESH_ENABLED?: string;
 }
 
-export type StoredRoadmapObservation = Omit<RoadmapObservation, 'roadmap'> &
-  Partial<Pick<RoadmapObservation, 'roadmap'>>;
+export type StoredRoadmapObservation = Partial<RoadmapObservation> & {
+  stack?: StackObservation | null;
+};
 
 export class RoadmapActivity extends DurableObject<RoadmapEnv> {
   async readSnapshot(): Promise<string | null> {
-    const snapshot = await this.read();
-    return snapshot ? JSON.stringify(snapshot) : null;
+    const [snapshot, stack] = await Promise.all([
+      this.read(),
+      this.readStoredStack(),
+    ]);
+    if (!snapshot && !stack) return null;
+    return JSON.stringify({
+      ...(snapshot ?? {}),
+      stack: stack ?? null,
+    });
+  }
+
+  async readStack(): Promise<string | null> {
+    const stack = await this.readStoredStack();
+    return stack ? JSON.stringify(stack) : null;
   }
 
   private async read() {
     return this.ctx.storage.get<StoredRoadmapObservation>('snapshot');
+  }
+
+  private async readStoredStack() {
+    return this.ctx.storage.get<StackObservation>('stack');
   }
 
   async refresh(scheduledTime: number) {
@@ -38,9 +63,13 @@ export class RoadmapActivity extends DurableObject<RoadmapEnv> {
     storage.put('attempt', attempt);
     const { slot } = attempt;
     await this.ctx.storage.sync();
-    const previous = await this.read();
+    const [previous, previousStack] = await Promise.all([
+      this.read(),
+      this.readStoredStack(),
+    ]);
     const owns = () => storage.get<Attempt>('attempt')?.slot === slot;
-    let snapshot: RoadmapObservation | null;
+    let snapshot: RoadmapObservation | null = null;
+    let deferred = false;
     try {
       snapshot = await observeActivity(now, previous?.roadmap?.deploys, {
         store: storage,
@@ -56,18 +85,46 @@ export class RoadmapActivity extends DurableObject<RoadmapEnv> {
       // An exhausted GitHub quota is not a fault: release the failure this
       // slot reserved so the next hour retries, and keep any stored pages.
       if (error instanceof GitHubRateLimited && owns()) {
-        storage.put('attempt', { slot, failures: attempt.failures - 1 });
+        deferred = true;
         console.warn(JSON.stringify({ event: 'roadmap.refresh.deferred' }));
-        return;
+      } else {
+        throw error;
       }
-      throw error;
     }
+    // Probe live app stack endpoints once in this reserved hourly slot (no
+    // GitHub API calls; uses the stored 30-day commit ledger + build-info).
+    const fromDay = localDay(windowStart(now, ROADMAP_DAYS));
+    const { facts } = readLedger(storage, fromDay);
+    const main =
+      snapshot?.live.main ??
+      previous?.live?.main ??
+      previousStack?.main ??
+      BUILD_STACK_LIVE.main ??
+      null;
+    const stack = await observeStackLive({
+      now,
+      main,
+      ledgerFacts: facts,
+      previousStack: previousStack ?? null,
+    }).catch((error) => {
+      console.warn(
+        JSON.stringify({
+          event: 'roadmap.stack_refresh.failed',
+          message: error instanceof Error ? error.message : 'unknown',
+        })
+      );
+      return null;
+    });
     this.ctx.storage.transactionSync(() => {
       // A delayed attempt cannot replace a newer observation.
       if (!owns()) return;
       // A walk with pages left made progress; the snapshot waits for its end.
       if (snapshot) storage.put('snapshot', snapshot);
-      storage.put('attempt', { slot, failures: 0 });
+      if (stack) storage.put('stack', stack);
+      storage.put('attempt', {
+        slot,
+        failures: deferred ? attempt.failures - 1 : 0,
+      });
     });
   }
 }

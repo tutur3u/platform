@@ -210,6 +210,7 @@ function pageFailure(target, { page, foreign, attempts }, stamp) {
 export async function smokeCandidate({
   origins,
   probes,
+  candidateProbes = [],
   sha,
   version,
   stamp,
@@ -293,6 +294,53 @@ export async function smokeCandidate({
             ? `${asset}: 200 not from the candidate (${identity(result.asset)})`
             : `${asset}: ${result.asset.status}`
         );
+      }
+    }
+    for (const check of candidateProbes) {
+      const target = `${origin}${check.path}`;
+      let response;
+      for (let attempt = 1; ; attempt += 1) {
+        response = await get(target, override);
+        const transient =
+          fromCandidate(response, stamp) &&
+          response.status !== check.expectStatus &&
+          [502, 503, 504].includes(response.status) &&
+          attempt < timing.asset.attempts;
+        if (
+          (fromCandidate(response, stamp) && !transient) ||
+          attempt >= timing.page.attempts
+        ) {
+          if (attempt > 1) reprobes.push({ page: target, attempts: attempt });
+          break;
+        }
+        await sleep(transient ? timing.asset.delayMs : timing.page.delayMs);
+      }
+      if (!fromCandidate(response, stamp)) {
+        failures.push(
+          `${target}: not served by the candidate (${identity(response)})`
+        );
+        continue;
+      }
+      if (response.status !== check.expectStatus) {
+        failures.push(
+          `${target}: candidate status ${response.status}, expected ${check.expectStatus}`
+        );
+        continue;
+      }
+      if (check.expectJson) {
+        let parsed = null;
+        try {
+          parsed = JSON.parse(response.body);
+        } catch {
+          parsed = null;
+        }
+        for (const [key, expected] of Object.entries(check.expectJson)) {
+          if (!parsed || parsed[key] !== expected) {
+            failures.push(
+              `${target}: expected ${key}=${JSON.stringify(expected)}, got ${JSON.stringify(parsed?.[key])}`
+            );
+          }
+        }
       }
     }
   }

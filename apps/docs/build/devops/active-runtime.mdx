@@ -351,10 +351,37 @@ submission and approval dates come from the listing metadata. Listing and
 screenshot updates ship with a new sealed artifact. The cron refreshes GitHub
 activity independently of those assets.
 
-The EN and VI Pulse views include a Tech stack inventory of the checked-in
-`apps/` directories. The build classifies the source stack using package
-manifests, provider configuration, gateway mounts and publication holds.
-Progress counts web migration entries with both a TanStack Start Worker and a
-configured production route. Route-free candidates, including admitted uploads,
-stay outside the numerator. Paused and non-web app rows stay outside the
-denominator. This source inventory updates when a new Roadmap artifact is built.
+The EN and VI Pulse views include a Tech stack inventory of every checked-in
+`apps/` directory (including `slides`, `sheets`, and `docs-app`), pairing each
+row's checked-in configuration claim with live serving truth from each app's
+public `/api/build-info` endpoint at its target URL (`tuturuuu.com/<app>`) and
+public origin. Checked-in config does not infer Vercel hosting from docs tables
+or leftover `vercel.json` files: hosting comes from live probes, and config
+reports unverified unless backed by an active Worker configuration. Live probes
+classify Cloudflare Workers (including gateway OpenNext families via
+`x-gateway-family`, and auth-gated 401 or Cloudflare Access responses where the
+platform is known and the commit is unverified), Vercel (`x-vercel-id`), or
+unreachable. Each row shows whether it is live verified or config only, flags
+config-vs-live disagreements (such as a `cutOver` config whose target mount
+returns 404 or answers from Vercel), and flags any live commit lagging `main` by
+more than 24 hours.
+
+Freshness does not depend on redeploys: `generate-roadmap-data.mjs` writes a
+build-time observation (`.generated/stack-live.json`), and the `tuturuuu-roadmap`
+Worker's hourly cron (`17 * * * *`) refreshes the live stack observation in the
+`RoadmapActivity` Durable Object using `global_fetch_strictly_public` so
+same-zone fetches route through Cloudflare Workers Routes. The page renders the
+fresher of the two and falls back to config-only whenever the latest observation
+exceeds the 3-hour freshness window. Each cron tick is bounded to at most one
+manual-redirect GET per allowlisted URL (4 s timeout, concurrency 8, 16 KiB body
+cap, no retries, zero extra GitHub API calls, and no per-page-view fan-out) and
+honors the `ROADMAP_REFRESH_ENABLED` stop switch and durable hourly fence. The
+0% staged smoke gate proves `global_fetch_strictly_public` on
+`/roadmap/api/stack/probe-canary` (a single-URL, 60-second-memoized probe that
+also returns 503 when `ROADMAP_REFRESH_ENABLED` is off) before promoting traffic. `deploy-coordinator`
+reads require operator authentication and a separate service binding, so the
+public roadmap omits `deploy-coordinator` and relies on public `/api/build-info`
+probes plus checked-in config. Progress counts web migration entries with both a
+TanStack Start Worker and a configured production route; route-free candidates
+stay outside the numerator, and paused or non-web rows stay outside the
+denominator.
