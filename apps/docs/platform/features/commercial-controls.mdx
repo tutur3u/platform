@@ -1,7 +1,7 @@
 ---
 title: Pricing, usage safeguards and legal review
 description: Review commercial changes, reconcile Polar prices, and distinguish verified accounting from launch blockers.
-updatedAt: "2026-09-13"
+updatedAt: "2026-12-17"
 audience: users
 ---
 
@@ -92,6 +92,43 @@ not retained production defaults. Preserve existing grants and purchased packs;
 enroll new contracts through a versioned policy and apply notice/grandfathering
 before reducing existing entitlements. Do not rewrite global allocation rows as
 an unannounced shortcut.
+
+## Versioned catalog 20261126-v2
+
+Commercial direction approved on 17 December 2026: Free, Plus **$10/month**,
+Pro **$20/month**, Max **$100/month** and Ultra **$200/month** per paid member,
+with annual prices at ten times monthly ($100, $200, $1,000, $2,000) and the
+VND amounts in `workspace-catalog.ts`. Enterprise is contact sales. Pay-as-you-go
+is shown as coming soon until per-unit rates are approved.
+
+Scope and default:
+
+- New checkouts use the eight `20261126-v2` Polar products once their reviewed
+  bindings are in `workspaceCatalogConfig` and it is enabled. Until then the
+  four legacy products stay the only self-serve offers.
+- `GET /api/v1/public/pricing` returns `catalogVersion` and an `availability`
+  block (`free`, `plus`, `pro`, `max`, `ultra`, `enterprise`, `payg`). Max and
+  Ultra read `self_serve` only while the bound v2 catalog is active; pricing
+  pages key their availability off this block. Reference credit rates are
+  optional and never block price publication.
+- Existing Plus $9/$90 and Pro $19/$190 subscriptions follow
+  `LEGACY_PRICE_POLICY = 'migrate_at_renewal'`. Each moves to the matching v2
+  product at its first renewal at least `LEGACY_PRICE_NOTICE_DAYS` (30) after
+  its recorded price-change notice, through Polar `next_period` scheduling with
+  no mid-cycle invoice or proration. Renewals inside the notice period defer to
+  the following renewal. Canceling, inactive and already-scheduled
+  subscriptions are skipped. `planLegacyRenewalMigration` only plans; the
+  provider write is a separately reviewed packet that runs after notices are
+  sent and the Terms price-change clause is approved.
+
+Provision the v2 products with `scripts/polar-catalog-v2.ts`: the default run is
+a read-only pre-read (products, legacy subscription counts only) that prints a
+plan hash; `--apply --approve-plan HASH` creates only missing products as
+private and writes the read-back bindings; `--publish --approve-plan HASH` sets
+the bound products public after the bound catalog is live. It never edits,
+archives or deletes legacy products. Regression coverage:
+`legacy-price-migration.test.ts`, `catalog-v2-provision.test.ts`,
+`public-prices.test.ts` and the public pricing route test.
 
 ## Reconcile Polar after commercial approval
 

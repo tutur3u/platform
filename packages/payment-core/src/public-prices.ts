@@ -1,8 +1,46 @@
+import approvedLegacyPrices from './approved-workspace-prices.json';
 import productIds from './polar-workspace-product-ids.json';
 import {
   type SelectedWorkspaceCatalog,
   matchesWorkspaceCatalogOffer,
+  WORKSPACE_CATALOG_VERSION,
 } from './workspace-catalog';
+
+export type PublicPlanAvailability =
+  | 'self_serve'
+  | 'unavailable'
+  | 'contact_sales'
+  | 'coming_soon';
+
+/**
+ * Per-plan availability for public pricing pages. Max and Ultra become
+ * self-serve only while the bound versioned catalog is active, so a page can
+ * key its "Available" state off this block instead of hard-coded flags.
+ * Pay-as-you-go stays `coming_soon` until per-unit rates are published.
+ */
+export function publicPlanAvailability(
+  catalog: SelectedWorkspaceCatalog | null
+) {
+  const versioned = catalog !== null;
+  const tierAvailable = (tier: 'max' | 'ultra'): PublicPlanAvailability =>
+    versioned && catalog.some((offer) => offer.tier === tier)
+      ? 'self_serve'
+      : 'unavailable';
+  return {
+    catalogVersion: versioned
+      ? WORKSPACE_CATALOG_VERSION
+      : approvedLegacyPrices.version,
+    availability: {
+      free: 'self_serve',
+      plus: 'self_serve',
+      pro: 'self_serve',
+      max: tierAvailable('max'),
+      ultra: tierAvailable('ultra'),
+      enterprise: 'contact_sales',
+      payg: 'coming_soon',
+    } satisfies Record<string, PublicPlanAvailability>,
+  };
+}
 
 export {
   activeWorkspaceCatalog,

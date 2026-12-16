@@ -9,8 +9,18 @@ export interface PublicWorkspaceReferenceRates {
     exampleOutputTokens: number;
   }[];
 }
+export type PublicPlanAvailability =
+  | 'self_serve'
+  | 'unavailable'
+  | 'contact_sales'
+  | 'coming_soon';
 export interface PublicWorkspacePrices {
   currency: 'usd';
+  catalogVersion?: string;
+  availability?: Record<
+    'free' | 'plus' | 'pro' | 'max' | 'ultra' | 'enterprise' | 'payg',
+    PublicPlanAvailability
+  >;
   referenceRates?: PublicWorkspaceReferenceRates | null;
   vndPrices?: Record<
     'plus' | 'pro' | 'max' | 'ultra',

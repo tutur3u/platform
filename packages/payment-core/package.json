@@ -25,7 +25,8 @@
     "./polar-price": "./src/polar-price.ts",
     "./self-serve-products": "./src/self-serve-products.ts",
     "./public-prices": "./src/public-prices.ts",
-    "./versioned-pricing-catalog": "./src/versioned-pricing-catalog.ts"
+    "./versioned-pricing-catalog": "./src/versioned-pricing-catalog.ts",
+    "./legacy-price-migration": "./src/legacy-price-migration.ts"
   },
   "license": "MIT",
   "scripts": {

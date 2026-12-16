@@ -37,7 +37,23 @@ describe('public pricing endpoint', () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
-    expect(Object.keys(body).sort()).toEqual(['currency', 'prices']);
+    expect(Object.keys(body).sort()).toEqual([
+      'availability',
+      'catalogVersion',
+      'currency',
+      'prices',
+    ]);
+    expect(body.catalogVersion).toBe('2026-09-approved');
+    expect(body.availability).toEqual({
+      free: 'self_serve',
+      plus: 'self_serve',
+      pro: 'self_serve',
+      max: 'unavailable',
+      ultra: 'unavailable',
+      enterprise: 'contact_sales',
+      payg: 'coming_soon',
+    });
+    expect(Object.keys(body.prices).sort()).toEqual(['plus', 'pro']);
     expect(mocks.read).toHaveBeenCalledWith('id', Object.values(ids));
     expect(response.headers.get('Cache-Control')).toContain('s-maxage=30');
     expect(JSON.stringify(body)).not.toContain('never-public');

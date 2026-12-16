@@ -1,6 +1,7 @@
 import {
   activeWorkspaceCatalog,
   PUBLIC_WORKSPACE_PRODUCT_IDS,
+  publicPlanAvailability,
   publicVersionedWorkspacePrices,
   publicWorkspacePrices,
   publicWorkspaceReferenceRates,
@@ -12,9 +13,8 @@ export async function GET() {
   await connection();
   try {
     const catalog = activeWorkspaceCatalog();
+    // Reference rates are optional display data; prices publish without them.
     const referenceRates = catalog ? publicWorkspaceReferenceRates() : null;
-    if (catalog && !referenceRates)
-      throw new Error('Reference rates unavailable');
     const supabase = await createAdminClient();
     const { data, error } = await supabase
       .schema('private')
@@ -42,16 +42,19 @@ export async function GET() {
     if (currencyPrices?.error)
       throw new Error('Currency catalog read unavailable');
     return NextResponse.json(
-      catalog
-        ? {
-            ...publicVersionedWorkspacePrices(
-              data,
-              catalog,
-              currencyPrices?.data ?? []
-            ),
-            referenceRates,
-          }
-        : publicWorkspacePrices(data),
+      {
+        ...(catalog
+          ? {
+              ...publicVersionedWorkspacePrices(
+                data,
+                catalog,
+                currencyPrices?.data ?? []
+              ),
+              referenceRates,
+            }
+          : publicWorkspacePrices(data)),
+        ...publicPlanAvailability(catalog),
+      },
       {
         headers: {
           'Cache-Control': 'public, max-age=0, s-maxage=30',
