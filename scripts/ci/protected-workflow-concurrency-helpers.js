@@ -233,14 +233,24 @@ function context(
 }
 function expression(source, github) {
   return vm.runInNewContext(
-    // GitHub's `labels.*.name` object filter is not JavaScript.
-    source.replaceAll('labels.*.name', 'labelNames'),
+    // GitHub's `labels.*.name` and `commits.*.<list>` object filters are not
+    // JavaScript.
+    source
+      .replaceAll('labels.*.name', 'labelNames')
+      .replace(/commits\.\*\.(added|modified|removed)\b/gu, 'commitFiles.$1'),
     {
       github: {
         workflow_ref: `tutur3u/platform/.github/workflows/${filesByWorkflowName.get(github.workflow)}@${github.ref}`,
         ...github,
         event: {
+          commits: [],
           ...github.event,
+          commitFiles: Object.fromEntries(
+            ['added', 'modified', 'removed'].map((list) => [
+              list,
+              (github.event?.commits ?? []).map((commit) => commit[list]),
+            ])
+          ),
           pull_request: {
             ...github.event?.pull_request,
             labelNames: (github.event?.pull_request?.labels ?? []).map(
@@ -252,6 +262,7 @@ function expression(source, github) {
       inputs: github.inputs ?? {},
       vars: {},
       contains: (items, item) => items.includes(item),
+      toJSON: (item) => JSON.stringify(item),
       startsWith: (value, prefix) => value.startsWith(prefix),
       endsWith: (value, suffix) => value.endsWith(suffix),
       format: (template, ...values) =>

@@ -236,6 +236,7 @@ const directPushContracts = new Set([
   '74fb269fcc135b0467c19d82286f1c3484c7d4f7',
   '1389bebec73ba2585dba8fcd28c143343dd78f53',
   '3603d67e31b276b97bdf36d683a9b5555e751278',
+  '4e1392b994600c1faf3668d88bb824c2338f0318',
 ]);
 const contracts = [
   [
@@ -250,6 +251,7 @@ const contracts = [
       '74fb269fcc135b0467c19d82286f1c3484c7d4f7',
       '1389bebec73ba2585dba8fcd28c143343dd78f53',
       '3603d67e31b276b97bdf36d683a9b5555e751278',
+      '4e1392b994600c1faf3668d88bb824c2338f0318',
     ],
   ],
   [

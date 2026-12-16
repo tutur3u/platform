@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { renderTemplate } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 const {
   repository,
@@ -55,11 +56,118 @@ test('staging uses protected main push and main-only dispatch without a preview 
     );
   }
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
-  assert.deepEqual(migrate.concurrency, {
-    group: 'supabase-staging-migration',
-    'cancel-in-progress': false,
-    queue: 'max',
+  assert.equal(migrate.concurrency['cancel-in-progress'], false);
+  assert.equal(migrate.concurrency.queue, 'max');
+});
+
+// Each lane fixture: the event and whether it may skip the serialized group.
+const deployStep = migrate.steps.find(
+  (s) => s.name === 'Deploy migrations to staging'
+);
+const commit = (...paths) => ({ added: [], modified: paths, removed: [] });
+const lanes = [
+  [
+    'push touching nothing under apps/database/',
+    push({}, { commits: [commit('apps/web/a.ts')] }),
+    true,
+  ],
+  [
+    'push adding a migration',
+    push(
+      {},
+      {
+        commits: [
+          {
+            added: ['apps/database/supabase/migrations/1_x.sql'],
+            modified: [],
+            removed: [],
+          },
+        ],
+      }
+    ),
+    false,
+  ],
+  [
+    'push modifying a database file',
+    push(
+      {},
+      {
+        commits: [
+          commit('apps/web/a.ts'),
+          commit('apps/database/supabase/config.toml'),
+        ],
+      }
+    ),
+    false,
+  ],
+  [
+    'push removing a migration',
+    push(
+      {},
+      {
+        commits: [
+          {
+            added: [],
+            modified: [],
+            removed: ['apps/database/supabase/migrations/1_x.sql'],
+          },
+        ],
+      }
+    ),
+    false,
+  ],
+  ['push with an empty commit list', push({}, { commits: [] }), false],
+  [
+    // Squash and admin merges can list a commit with no files at all.
+    'push whose commits list no files',
+    push({}, { commits: [commit(), commit()] }),
+    false,
+  ],
+  [
+    'push where only some commits list files (the range fence decides)',
+    push({}, { commits: [commit(), commit('apps/web/a.ts')] }),
+    true,
+  ],
+  ['push without a commit list', push(), false],
+  [
+    'push with 20 listed commits (possibly truncated)',
+    push(
+      {},
+      { commits: Array.from({ length: 20 }, () => commit('apps/web/a.ts')) }
+    ),
+    false,
+  ],
+  [
+    'push with 19 listed commits',
+    push(
+      {},
+      { commits: Array.from({ length: 19 }, () => commit('apps/web/a.ts')) }
+    ),
+    true,
+  ],
+  ['dispatch', dispatch(), false],
+];
+
+for (const [name, github, readOnly] of lanes) {
+  test(`staging lane: ${name}`, () => {
+    const scope = { github: { ...github, run_id: '77', run_attempt: '2' } };
+    const group = renderTemplate(migrate.concurrency.group, scope);
+    const lane = renderTemplate(deployStep.env.STAGING_LANE, scope);
+    assert.equal(
+      group,
+      readOnly ? 'supabase-staging-marker-77-2' : 'supabase-staging-migration'
+    );
+    assert.equal(lane, readOnly ? 'read-only' : 'serialized');
   });
+}
+
+test('the group and STAGING_LANE use one lane condition', () => {
+  const condition = (template) => /^\$\{\{ \((.+)\) && /u.exec(template)?.[1];
+  assert.ok(condition(migrate.concurrency.group));
+  assert.equal(
+    condition(migrate.concurrency.group),
+    condition(deployStep.env.STAGING_LANE)
+  );
 });
 
 test('real staging shell binds push commit and retains behind-main ancestry', () => {

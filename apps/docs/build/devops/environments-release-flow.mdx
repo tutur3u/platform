@@ -63,7 +63,7 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
 | Branch or event                     | What deploys                                                                                       | Follow-up automation                                                                                                                 |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Feature branch push                 | CI only                                                                                            | None by default                                                                                                                      |
-| `main` push                         | Cloudflare app workflows for affected apps                                                         | `supabase-staging.yaml` applies staging migrations and records the exact main SHA; on success at the main tip, `supabase-production.yaml` applies newly added, non-destructive migration SQL to production after the environment reviewer approves |
+| `main` push                         | Cloudflare app workflows for affected apps                                                         | `supabase-staging.yaml` applies staging migrations (or, for a push that changes nothing under `apps/database/`, waits until staging holds them) and records the exact main SHA; on success at the main tip, `supabase-production.yaml` applies newly added, non-destructive migration SQL to production after the environment reviewer approves |
 | `production` push                   | Cloudflare production planner and Web serving verification                                                              | None for the database: production migrations follow `main`                                                                           |
 | `main` push for `apps/discord`      | Discord Modal deployment after Python CI succeeds                                                  | None                                                                                                                                 |
 | Manual `workflow_dispatch`          | Depends on workflow                                                                                | Bypasses normal branch trigger timing, but not the workflow logic; production Supabase migration dispatches never write; `list_only` from `main` reads the applied versions |
@@ -162,18 +162,30 @@ The SDK publishes from `release-sdk-package.yaml` when that commit reaches
   Run the full `node scripts/run-script-tests.js` collector, including
   `staging-contract-allowlist`, `production-migration-target` and
   `staging-descendant-marker`, plus the push trigger/consumer negatives.
-- Ineligible runs (spoofed completions, dispatches from other refs) take a
-  private `supabase-staging-migration-ignored-<run>` lock, so they never queue
-  with real migrations. Case variants can pass GitHub's case-insensitive
-  prefilter; the shell proof rejects them before checkout.
+- Ineligible runs (dispatches from other refs, unprotected or deleted pushes)
+  are skipped by the job condition and never take a migration lane. Case
+  variants can pass GitHub's case-insensitive prefilter; the shell proof
+  rejects them before checkout.
 - The source binds staging credentials to `supabase-staging-migrations`. Keep its
   deployment branch policy restricted to `main` (not `supabase-staging`, which holds
   the deployment markers Supabase Production reads). Add a tag ruleset that blocks
   creating `main` and `production` tags; `head_branch` cannot tell a tag apart from
   a branch with the same name.
-- The staging deploy step runs `supabase db push --include-all` after linking
-  the staging Supabase project, so staging can converge after `main` migration
-  history changes.
+- Each run takes one of two lanes:
+  - **Serialized.** Dispatches, pushes that touch `apps/database/`, and pushes
+    whose commit list is empty, possibly truncated (20 commits) or names no
+    files join the single FIFO `supabase-staging-migration` group. Only this
+    lane runs `supabase db push --include-all`, after linking the staging
+    project, so staging can converge after `main` migration history changes.
+  - **Read-only.** A push whose 1 to 19 listed commits name files, none under
+    `apps/database/`, runs in its own group. It proves with git that the push
+    range leaves `apps/database/` unchanged, then waits up to
+    `STAGING_WAIT_SECONDS` (600) for staging to list no pending migration and
+    records its marker without pushing. It fails without a marker if it cannot
+    prove the range, cannot read the list or still sees pending versions.
+  - If a migration push was routed read-only and failed, dispatch
+    `supabase-staging.yaml` on `main` to apply it in the serialized lane; the
+    next push then records its marker.
 - This means `main` is where app preview and staging schema advancement are
   meant to stay aligned.
 - For historical recovery, rerun an existing eligible producer for that exact

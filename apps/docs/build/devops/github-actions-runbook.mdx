@@ -218,9 +218,16 @@ contract. Meet, Cron Control, Public schema guard, the artifact-pinned Workers
 and Discord Python CI keep a run per main SHA, because exact-push evidence
 gates their release or audit.
 
-Stateful operations retain their own locks. The staging migration job uses a
-shared non-cancelling lock with `queue: max` across main pushes and repair
-dispatches. The SDK dev channel retains its expanded workflow queue for
+Stateful operations retain their own locks. The staging migration job has two
+lanes. A main push whose listed commits (fewer than 20) name files, none under
+`apps/database/`, takes a private per-run group: it only reads staging, records
+its SHA's marker once every migration at that SHA is applied, and fails without
+a marker after a bounded wait. Every other run (migration paths touched, an
+empty or possibly truncated commit list, commits that list no files, a repair
+dispatch) uses the shared
+non-cancelling `supabase-staging-migration` lock with `queue: max`, the only
+lane that pushes. Regression coverage: `scripts/ci/staging-main-push-trigger.test.js`
+and `scripts/ci/staging-descendant-marker.test.js`. The SDK dev channel retains its expanded workflow queue for
 ordered publication.
 
 ## Main-push supersession

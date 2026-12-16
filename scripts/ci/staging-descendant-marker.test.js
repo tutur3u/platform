@@ -39,13 +39,16 @@ function git(cwd, ...args) {
 function run(
   t,
   {
+    before = 'previous',
     codeSpans = false,
+    lane = 'serialized',
     listFails = false,
     localVersions,
     mainVersions,
     // The step fails closed unless this is the public staging project ref.
     projectId = 'fxefojytwimjiqxseqag',
     remoteVersions,
+    touchDatabase = false,
   }
 ) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'staging-marker-'));
@@ -62,7 +65,20 @@ function run(
   }
   git(repo, 'add', '-A');
   git(repo, 'commit', '--quiet', '--no-verify', '-m', 'main');
+  // The pushed range: one commit after `previous`, touching the database
+  // directory or an unrelated app.
+  const previous = git(repo, 'rev-parse', 'HEAD');
+  const touched = touchDatabase ? 'apps/database/notes.txt' : 'apps/web/a.txt';
+  fs.mkdirSync(path.dirname(path.join(repo, touched)), { recursive: true });
+  fs.writeFileSync(path.join(repo, touched), 'change\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '--quiet', '--no-verify', '-m', 'push');
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const eventPath = path.join(root, 'event.json');
+  fs.writeFileSync(
+    eventPath,
+    JSON.stringify({ before: before === 'previous' ? previous : before })
+  );
   for (const file of fs.readdirSync(migrations)) {
     fs.rmSync(path.join(migrations, file));
   }
@@ -104,7 +120,11 @@ esac
       FAKE_CODE_SPANS: String(codeSpans),
       FAKE_LIST_FAILS: String(listFails),
       FAKE_REMOTE: remoteVersions.join(' '),
+      GITHUB_EVENT_PATH: eventPath,
       GITHUB_STEP_SUMMARY: summary,
+      STAGING_LANE: lane,
+      STAGING_POLL_SECONDS: '0',
+      STAGING_WAIT_SECONDS: '0',
       HOME: process.env.HOME,
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       PUSH_LOG: pushLog,
@@ -207,4 +227,96 @@ test('code-span migration list cells are parsed like plain cells', (t) => {
   });
   assert.notEqual(unknown.status, 0);
   assert.equal(unknown.pushed, false);
+});
+
+// The read-only lane (pushes that touch nothing under apps/database/) only
+// reads staging. It records a marker once every migration at its SHA is
+// applied and never pushes, whatever staging reports.
+test('read-only lane marks a fully applied SHA without pushing', (t) => {
+  for (const remoteVersions of [
+    [v(1), v(2)],
+    [v(1), v(2), v(3)],
+  ]) {
+    const result = run(t, {
+      lane: 'read-only',
+      localVersions: [v(1), v(2)],
+      mainVersions: [v(1), v(2), v(3)],
+      remoteVersions,
+    });
+    assert.equal(result.status, 0, result.output);
+    assert.equal(result.pushed, false);
+    assert.match(result.output, /Recording this SHA's marker without a push/u);
+  }
+});
+
+test('read-only lane with pending versions waits, never pushes, and fails without a marker', (t) => {
+  const result = run(t, {
+    lane: 'read-only',
+    localVersions: [v(1), v(2), v(4)],
+    mainVersions: [v(1), v(2), v(4)],
+    remoteVersions: [v(1), v(2)],
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.pushed, false);
+  assert.match(result.output, /the serialized lane applies them/u);
+});
+
+test('read-only lane treats an unreadable list as pending and fails closed', (t) => {
+  const result = run(t, {
+    lane: 'read-only',
+    listFails: true,
+    localVersions: [v(1), v(2)],
+    mainVersions: [v(1), v(2)],
+    remoteVersions: [v(1), v(2)],
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.pushed, false);
+});
+
+test('read-only lane refuses a push range that touched apps/database/', (t) => {
+  for (const options of [
+    { touchDatabase: true },
+    { before: '0'.repeat(40) },
+    { before: 'not-a-sha' },
+  ]) {
+    const result = run(t, {
+      ...options,
+      lane: 'read-only',
+      localVersions: [v(1), v(2)],
+      mainVersions: [v(1), v(2)],
+      remoteVersions: [v(1), v(2)],
+    });
+    assert.notEqual(result.status, 0, JSON.stringify(options));
+    assert.equal(result.pushed, false);
+    assert.match(
+      result.output,
+      /cannot prove this push leaves apps\/database\/ unchanged/u
+    );
+  }
+});
+
+test('read-only lane still refuses staging versions that are not on main', (t) => {
+  const result = run(t, {
+    lane: 'read-only',
+    localVersions: [v(1), v(2)],
+    mainVersions: [v(1), v(2)],
+    remoteVersions: [v(1), v(2), v(9)],
+  });
+  assert.notEqual(result.status, 0);
+  assert.equal(result.pushed, false);
+  assert.match(result.output, /not on main; refusing to migrate or mark/u);
+});
+
+test('an unknown lane fails before linking or pushing', (t) => {
+  for (const lane of ['', 'readonly', 'serialised']) {
+    const result = run(t, {
+      lane,
+      localVersions: [v(1), v(4)],
+      mainVersions: [v(1), v(4)],
+      remoteVersions: [v(1)],
+    });
+    assert.notEqual(result.status, 0, lane);
+    assert.equal(result.pushed, false);
+    assert.match(result.output, /Unknown staging lane/u);
+  }
 });

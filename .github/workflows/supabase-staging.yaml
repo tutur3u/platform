@@ -21,8 +21,16 @@ jobs:
     # exact ref, repository and commit before checking out any target source.
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.ref == github.ref && github.event.repository.full_name == github.repository && github.event.repository.id == github.repository_id && github.event.after == github.sha && github.event.deleted == false)
+    # Lanes: a push whose listed commits (fewer than 20, so the list is
+    # complete) name changed files, none under apps/database/, cannot change
+    # the migration set. It runs in its own group, only reads staging and
+    # records its marker once every migration at its SHA is applied. Every
+    # other run (migration paths touched, an empty or possibly truncated commit
+    # list, commits that list no files, as squash and admin merges can, or a
+    # dispatch) joins the serialized FIFO group, the only lane that may push.
+    # The lane expression is repeated verbatim in STAGING_LANE below.
     concurrency:
-      group: supabase-staging-migration
+      group: ${{ (github.event_name == 'push' && github.event.commits[0] && !github.event.commits[19] && (contains(toJSON(github.event.commits.*.added), '"') || contains(toJSON(github.event.commits.*.modified), '"') || contains(toJSON(github.event.commits.*.removed), '"')) && !contains(toJSON(github.event.commits.*.added), 'apps/database/') && !contains(toJSON(github.event.commits.*.modified), 'apps/database/') && !contains(toJSON(github.event.commits.*.removed), 'apps/database/')) && format('supabase-staging-marker-{0}-{1}', github.run_id, github.run_attempt) || 'supabase-staging-migration' }}
       cancel-in-progress: false
       queue: max
     timeout-minutes: 15
@@ -155,6 +163,7 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
           STAGING_PROJECT_ID: ${{ secrets.STAGING_PROJECT_ID }}
+          STAGING_LANE: ${{ (github.event_name == 'push' && github.event.commits[0] && !github.event.commits[19] && (contains(toJSON(github.event.commits.*.added), '"') || contains(toJSON(github.event.commits.*.modified), '"') || contains(toJSON(github.event.commits.*.removed), '"')) && !contains(toJSON(github.event.commits.*.added), 'apps/database/') && !contains(toJSON(github.event.commits.*.modified), 'apps/database/') && !contains(toJSON(github.event.commits.*.removed), 'apps/database/')) && 'read-only' || 'serialized' }}
         run: |
           set -euo pipefail
           # Fail closed unless the environment targets the staging project.
@@ -162,6 +171,10 @@ jobs:
             echo "::error::STAGING_PROJECT_ID does not match the staging project ref."
             exit 1
           fi
+          case "${STAGING_LANE:-}" in
+            read-only | serialized) ;;
+            *) echo "::error::Unknown staging lane '${STAGING_LANE:-}'."; exit 1 ;;
+          esac
           cd apps/database
           supabase link --project-ref "$STAGING_PROJECT_ID"
           # An older main SHA can run after a descendant already applied newer
@@ -172,14 +185,14 @@ jobs:
           versions() { sed -n 's/^\([0-9][0-9]*\)_.*\.sql$/\1/p' | sort -u; }
           nonblank() { printf '%s\n' "$1" | sed '/^$/d'; }
           local_versions="$(ls supabase/migrations | versions)"
-          # An unreadable listing leaves remote_versions empty, so the step
-          # falls back to today's push.
-          listing="$(supabase migration list --remote)" || listing=""
-          remote_versions="$(printf '%s\n' "$listing" |
-            awk -F'|' 'NF >= 3 { gsub(/[[:space:]`]/, "", $2); if ($2 ~ /^[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]$/) print $2 }' | sort -u)"
-          pending="$(comm -23 <(nonblank "$local_versions") <(nonblank "$remote_versions"))"
-          remote_only="$(comm -13 <(nonblank "$local_versions") <(nonblank "$remote_versions"))"
-          if [ -n "$remote_only" ]; then
+          # Sets remote_versions, pending and remote_only from $listing.
+          compare_with_staging() {
+            remote_versions="$(printf '%s\n' "$listing" |
+              awk -F'|' 'NF >= 3 { gsub(/[[:space:]`]/, "", $2); if ($2 ~ /^[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]$/) print $2 }' | sort -u)"
+            pending="$(comm -23 <(nonblank "$local_versions") <(nonblank "$remote_versions"))"
+            remote_only="$(comm -13 <(nonblank "$local_versions") <(nonblank "$remote_versions"))"
+          }
+          refuse_versions_not_on_main() {
             git rev-parse --verify --quiet refs/remotes/origin/main > /dev/null ||
               git fetch --quiet --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
             main_versions="$(git ls-tree --full-tree --name-only refs/remotes/origin/main:apps/database/supabase/migrations | versions)"
@@ -189,6 +202,48 @@ jobs:
               echo "::error::Staging has $(nonblank "$unknown" | wc -l | tr -d ' ') applied migration version(s) that are not on main; refusing to migrate or mark."
               exit 1
             fi
+          }
+          if [ "$STAGING_LANE" = read-only ]; then
+            # This lane never pushes. A push range that touched apps/database/
+            # belongs to the serialized lane, so a misrouted run stops here.
+            before="$(jq -r '.before // ""' "$GITHUB_EVENT_PATH")"
+            database_unchanged() {
+              [[ "$before" =~ ^[0-9a-f]{40}$ ]] &&
+                git cat-file -e "$before^{commit}" 2> /dev/null &&
+                git diff --quiet "$before" HEAD -- .
+            }
+            if ! database_unchanged; then
+              echo "::error::The read-only lane cannot prove this push leaves apps/database/ unchanged; refusing to mark."
+              exit 1
+            fi
+            # Wait, bounded, for the serialized lane to apply every migration at
+            # this SHA; an unreadable listing counts as not yet applied.
+            deadline=$((SECONDS + ${STAGING_WAIT_SECONDS:-600}))
+            while :; do
+              if listing="$(supabase migration list --remote)"; then
+                compare_with_staging
+                [ -z "$remote_only" ] || refuse_versions_not_on_main
+                if [ -z "$pending" ]; then
+                  echo "::notice::Every migration at this SHA is on staging. Recording this SHA's marker without a push."
+                  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+                    printf '### Staging migration\n\nRead-only lane: every migration at this SHA is applied; no push.\n' >> "$GITHUB_STEP_SUMMARY"
+                  fi
+                  exit 0
+                fi
+              fi
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::Migrations at this SHA are not on staging yet; the serialized lane applies them. No marker for this SHA."
+                exit 1
+              fi
+              sleep "${STAGING_POLL_SECONDS:-30}"
+            done
+          fi
+          # An unreadable listing leaves remote_versions empty, so the step
+          # falls back to today's push.
+          listing="$(supabase migration list --remote)" || listing=""
+          compare_with_staging
+          if [ -n "$remote_only" ]; then
+            refuse_versions_not_on_main
             if [ -z "$pending" ]; then
               ahead="$(nonblank "$remote_only" | wc -l | tr -d ' ')"
               echo "::notice::Already applied by a descendant: every migration at this SHA is on staging, which is $ahead version(s) ahead with migrations from main. Skipping db push and recording this SHA's marker."

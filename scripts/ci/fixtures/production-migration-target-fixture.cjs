@@ -66,7 +66,7 @@ function fixture(t, overrides = {}) {
   const contracts = [
     [
       '.github/workflows/supabase-staging.yaml',
-      '3603d67e31b276b97bdf36d683a9b5555e751278',
+      '4e1392b994600c1faf3668d88bb824c2338f0318',
     ],
     [
       'scripts/ci/record-deployment-marker.ts',

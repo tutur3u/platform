@@ -47,6 +47,8 @@ test('the staging contract allowlist is exactly current plus main history', () =
     // main: Supabase CLI 2.121.0 push producer before the v3 --remote form
     '74fb269fcc135b0467c19d82286f1c3484c7d4f7',
     '1389bebec73ba2585dba8fcd28c143343dd78f53',
+    // main: one FIFO migration lane before the read-only marker lane
+    '3603d67e31b276b97bdf36d683a9b5555e751278',
     current,
   ]);
   for (const rejected of [
@@ -57,4 +59,24 @@ test('the staging contract allowlist is exactly current plus main history', () =
   ]) {
     assert.ok(!allowed.includes(rejected), rejected);
   }
+});
+
+test('direct push producers are exactly the push-era blobs plus current', () => {
+  const production = read(
+    '.github/workflows/supabase-production.yaml'
+  ).toString('utf8');
+  const { source: proof } = readStagingProof(production);
+  const match = /const directPushContracts = new Set\(\[([^\]]*)\]\)/u.exec(
+    proof
+  );
+  assert.ok(match, 'direct push producer allowlist not found');
+  const allowed = [...match[1].matchAll(/'([0-9a-f]{40})'/gu)].map(
+    ([, sha]) => sha
+  );
+  assert.deepEqual(allowed, [
+    '74fb269fcc135b0467c19d82286f1c3484c7d4f7',
+    '1389bebec73ba2585dba8fcd28c143343dd78f53',
+    '3603d67e31b276b97bdf36d683a9b5555e751278',
+    gitBlob(read('.github/workflows/supabase-staging.yaml')),
+  ]);
 });
