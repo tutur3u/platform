@@ -379,6 +379,14 @@ export const productionPublicationPolicy = {
       'Docs native Start apex-mounted upload with smoke and pinned rollback',
     surfaces: ['frontend'],
   },
+  // Publishes only once the gateway serves /external: until then the
+  // satellite publisher has no verification origin and refuses.
+  external: {
+    state: 'admitted',
+    reason:
+      'External native Start apex-mounted upload with smoke and pinned rollback',
+    surfaces: ['frontend'],
+  },
   slides: {
     state: 'admitted',
     reason:
@@ -594,8 +602,7 @@ export const productionPublicationExemptions = {
     source: 'none',
   },
   external: {
-    reason:
-      'Planner target without a planner job; external-cloudflare.yaml builds production only on a main dispatch',
+    reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
     approvedOn: '2026-11-25',
     source: 'none',

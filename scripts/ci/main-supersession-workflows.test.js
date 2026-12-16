@@ -25,6 +25,7 @@ const protectedCallers = {
   'ai-cloudflare.yaml': 'serving-workers-production.yaml',
   'chat-cloudflare.yaml': 'satellite-workers-production.yaml',
   'cms-cloudflare.yaml': 'satellite-workers-production.yaml',
+  'external-cloudflare.yaml': 'satellite-workers-production.yaml',
   'contacts-cloudflare.yaml': 'serving-workers-production.yaml',
   'forms-cloudflare.yaml': 'satellite-workers-production.yaml',
   'git-cloudflare.yaml': 'serving-workers-production.yaml',

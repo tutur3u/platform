@@ -98,6 +98,7 @@ export function isSatelliteProduction(
       'chat',
       'cms',
       'docs-app',
+      'external',
       'forms',
       'inventory',
       'marketing',
@@ -235,6 +236,7 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('cms', [satelliteRule('cms')]),
   cutover('contacts', SERVING_PRODUCTION),
   cutover('docs-app', [satelliteRule('docs-app')]),
+  cutover('external', [satelliteRule('external')]),
   {
     ...cutover('drive', [wave1MainDispatch('drive')]),
     mainDispatchOnly: true,

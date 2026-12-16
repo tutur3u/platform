@@ -9,6 +9,7 @@ on:
             chat,
             cms,
             docs-app,
+            external,
             forms,
             inventory,
             marketing,
@@ -174,6 +175,14 @@ jobs:
     with:
       expected_sha: ${{ inputs.expected_sha }}
 
+  build-external:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.apps), 'external')
+    uses: ./.github/workflows/external-cloudflare.yaml
+    permissions:
+      contents: read
+      actions: read
+
   build-forms:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.apps), 'forms')
@@ -272,6 +281,7 @@ jobs:
         build-chat,
         build-cms,
         build-docs-app,
+        build-external,
         build-forms,
         build-inventory,
         build-marketing,

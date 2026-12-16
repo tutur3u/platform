@@ -120,6 +120,12 @@ export const PRODUCTION_FLEET = {
     site('tuturuuu.com/docs'),
     'docs-app-cloudflare.yaml'
   ),
+  // Its build identity is probed once the gateway mounts /external.
+  external: special(
+    'satellite-workers-production.yaml manual dispatch',
+    null,
+    'external-cloudflare.yaml'
+  ),
   slides: special(
     'satellite-workers-production.yaml manual dispatch',
     site('tuturuuu.com/slides'),
@@ -198,7 +204,6 @@ export const PRODUCTION_FLEET = {
     'Worlds owner'
   ),
   playground: manual('S6', S6),
-  external: manual('S6', S6),
   'abuse-guard': manual('S6', S6),
   'mastermind-store': manual('S6', S6),
   'chat-realtime': manual('S6', S6),

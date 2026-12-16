@@ -33,6 +33,21 @@ const apps = {
     false,
     { artifactSuffix: '-production', apexBase: '/docs' },
   ],
+  external: [
+    'external-native',
+    'native.tar.gz',
+    false,
+    {
+      artifactSuffix: '-production',
+      apexBase: '/external',
+      handUploadedBaseline: {
+        commit: 'a5d68f0eb60c5b0a068bd0e6aeb3fee58ac37e3c',
+        versionId: 'cf550fbc-addf-4e6a-b90d-b848a4c9dac2',
+        reason:
+          'First satellite-workers-production publish replacing the hand-uploaded External Worker build, whose serving version cf550fbc is a secret-only write with no build identity in its message',
+      },
+    },
+  ],
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
   pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
   inventory: ['inventory-cutover', 'inventory-native-production.tar.gz', false],
@@ -200,6 +215,26 @@ function resolveSatelliteOrigins(app, worker, apexBase, { env, mountedBases }) {
     return [`https://${worker}.${subdomain}.workers.dev`];
   }
   return [];
+}
+
+/**
+ * The selected satellites that have a verification origin. A single-app
+ * dispatch of a satellite without one refuses here, before any build job or
+ * coordinator claim; an app=all round leaves it out.
+ */
+export function publishableSatellites(selected, app, options = {}) {
+  const unverifiable = selected.filter(
+    (name) => satelliteConfig(name, options).origins.length === 0
+  );
+  assert.ok(
+    app === 'all' || unverifiable.length === 0,
+    `No verification origin configured for unmounted ${app}; it publishes once the gateway mounts its apex base`
+  );
+  for (const name of unverifiable)
+    console.log(
+      `held: ${name} has no verification origin until its apex mount`
+    );
+  return selected.filter((name) => !unverifiable.includes(name));
 }
 
 export function satelliteConfig(app, options = {}) {
@@ -454,9 +489,12 @@ async function main(mode, env) {
   const sha = admittedSource(env);
   if (mode === 'fence') return fence(env);
   if (mode === 'plan') {
+    const selected = publishableSatellites(
+      app === 'all' ? Object.keys(apps) : [app],
+      app,
+      { env }
+    );
     const { mainHead } = await checkCurrentProduction(env);
-    const selected = app === 'all' ? Object.keys(apps) : [app];
-    selected.forEach((name) => satelliteConfig(name, { env }));
     if (env.INDEPENDENT_RELEASE === 'true') {
       assert.equal(
         selected.length,

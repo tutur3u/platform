@@ -185,6 +185,7 @@ const apps = [
   'research',
   'wiki',
   'docs-app',
+  'external',
   'slides',
   'sheets',
   'marketing',

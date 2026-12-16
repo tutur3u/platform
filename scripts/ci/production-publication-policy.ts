@@ -39,6 +39,7 @@ const protectedSurfaces = {
   contacts: ['frontend'],
   wiki: ['frontend'],
   'docs-app': ['frontend'],
+  external: ['frontend'],
   slides: ['frontend'],
   sheets: ['frontend'],
   marketing: ['frontend'],

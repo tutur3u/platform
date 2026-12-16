@@ -35,6 +35,22 @@ archive is `external-native-<source SHA>-production`; its seal records the
 Worker identity, emitted config path and file hashes. Check that the production
 restore job passed before using the artifact. CI holds no publication credentials.
 
+## Production publication
+
+`satellite-workers-production.yaml` publishes `tuturuuu-external` from a manual
+`release` dispatch at an exact `main` SHA with `app: external`, in the
+`satellite-external-production` environment. It stages the sealed
+`external-native-<sha>-production` archive at 0%, smokes it under
+`https://tuturuuu.com/external`, promotes it to 100% and keeps one-step version
+rollback. No planner or main-follow route dispatches External.
+
+Until the gateway mounts `/external`, the publisher has no verification origin:
+an `app: external` dispatch refuses at plan, before any build or coordinator
+claim, and an `app: all` round leaves External out. The first publish
+replaces version `cf550fbc`, a secret-only write whose message carries no build
+identity; its `handUploadedBaseline` accepts it only while the live build-info
+reports `a5d68f0eb60c` and that version serves 100%.
+
 ## Cutover packet
 
 | Item | Value |
