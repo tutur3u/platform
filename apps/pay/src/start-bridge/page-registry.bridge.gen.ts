@@ -4,6 +4,7 @@ import type { BridgePage } from '@tuturuuu/start-bridge/pages';
 export const pages = [
   { pattern: "/[wsId]/billing", file: "src/app/[locale]/[wsId]/billing/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/billing/success", file: "src/app/[locale]/[wsId]/billing/success/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]", file: "src/app/[locale]/[wsId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/dashboard", file: "src/app/[locale]/dashboard/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/login", file: "src/app/[locale]/login/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/", file: "src/app/[locale]/page.tsx", defaults: { "locale": "en" } },

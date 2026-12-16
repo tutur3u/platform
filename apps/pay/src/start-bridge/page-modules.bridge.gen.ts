@@ -17,6 +17,12 @@ export const pageModules = {
       () => import('../app/[locale]/layout'),
     ],
   },
+  'src/app/[locale]/[wsId]/page.tsx': {
+    page: () => import('../app/[locale]/[wsId]/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+    ],
+  },
   'src/app/[locale]/dashboard/page.tsx': {
     page: () => import('../app/[locale]/dashboard/page'),
     layouts: [
