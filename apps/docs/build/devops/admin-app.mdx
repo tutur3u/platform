@@ -134,10 +134,10 @@ the permission, before any upstream read.
   Worker version to that row. Author e-mail domains are dropped.
 
 Every upstream read is GET-only with a 5-second deadline and a byte limit, at
-most six in flight. One snapshot serves an isolate for a minute, and concurrent
-viewers share one build. A source that is missing, partly read or down is shown
-under the list as not configured, partial or unavailable; it never fails the
-page.
+most six in flight. Snapshots are cached per authenticated viewer in an isolate
+for a minute, and concurrent loads by the same viewer share one build. A source
+that is missing, partly read or down is shown under the list as not configured,
+partial or unavailable; it never fails the page.
 
 ## Staff roadmap
 

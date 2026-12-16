@@ -12,16 +12,26 @@ import { buildDeploymentFeed } from './feed';
 import { createGitHubReader } from './github';
 import type { CommitFacts } from './model';
 
-/** One snapshot serves every viewer of this isolate for a minute. */
+/** One snapshot per viewer serves this isolate for a minute. */
 const SNAPSHOT_TTL_MS = 60_000;
+const MAX_CACHED_ACTORS = 32;
 /** Gates of a finished run never change; running ones refresh quickly. */
 const GATES_TTL_MS = 30_000;
 const MAX_CACHED_GATES = 200;
 
-let cached: { at: number; feed: DeploymentFeed } | null = null;
-let inflight: Promise<DeploymentFeed> | null = null;
+let cacheEpoch = 0;
+const snapshotCache = new Map<string, { at: number; feed: DeploymentFeed }>();
+const inflight = new Map<string, Promise<DeploymentFeed>>();
 const commitCache = new Map<string, CommitFacts>();
 const gatesCache = new Map<number, { at: number; gates: DeploymentRunGates }>();
+
+function pruneExpiredSnapshots(now: number) {
+  for (const [key, entry] of snapshotCache) {
+    if (now - entry.at >= SNAPSHOT_TTL_MS) {
+      snapshotCache.delete(key);
+    }
+  }
+}
 
 // A dedicated read-only token wins; the app's general GitHub token, then the
 // anonymous rate, are fallbacks.
@@ -37,21 +47,38 @@ const github = () =>
   });
 
 /**
- * The deployment feed, at most one minute old. Concurrent viewers share one
- * in-flight build, so a burst of page loads costs one round of reads.
+ * The deployment feed, at most one minute old, keyed per authenticated actor so
+ * coordinator reads never share one viewer's actor identity with another.
+ * Concurrent loads by the same viewer share one in-flight build.
  */
 export async function getDeploymentFeed(
   actor: string
 ): Promise<DeploymentFeed> {
+  const actorKey = actor.trim();
+  if (!actorKey) {
+    throw new Error('Deployment feed requires a non-empty actor');
+  }
+
   const now = Date.now();
-  if (cached && now - cached.at < SNAPSHOT_TTL_MS) return cached.feed;
-  if (inflight) return inflight;
+  const cached = snapshotCache.get(actorKey);
+  if (cached) {
+    if (now - cached.at < SNAPSHOT_TTL_MS) {
+      snapshotCache.delete(actorKey);
+      snapshotCache.set(actorKey, cached);
+      return cached.feed;
+    }
+    snapshotCache.delete(actorKey);
+  }
+
+  const pending = inflight.get(actorKey);
+  if (pending) return pending;
 
   const coordinatorConfig = readCoordinatorConfig();
   const cloudflareConfig = readCloudflareConfig();
-  inflight = buildDeploymentFeed({
+  const epoch = cacheEpoch;
+  const request = buildDeploymentFeed({
     coordinator: coordinatorConfig
-      ? createCoordinatorClient(coordinatorConfig, actor)
+      ? createCoordinatorClient(coordinatorConfig, actorKey)
       : null,
     github: github(),
     cloudflare: cloudflareConfig
@@ -63,13 +90,26 @@ export async function getDeploymentFeed(
     now: Date.now,
   })
     .then((feed) => {
-      cached = { at: Date.now(), feed };
+      if (epoch === cacheEpoch) {
+        const finishedAt = Date.now();
+        pruneExpiredSnapshots(finishedAt);
+        snapshotCache.delete(actorKey);
+        snapshotCache.set(actorKey, { at: finishedAt, feed });
+        while (snapshotCache.size > MAX_CACHED_ACTORS) {
+          const oldest = snapshotCache.keys().next().value;
+          if (oldest === undefined) break;
+          snapshotCache.delete(oldest);
+        }
+      }
       return feed;
     })
     .finally(() => {
-      inflight = null;
+      if (inflight.get(actorKey) === request) {
+        inflight.delete(actorKey);
+      }
     });
-  return inflight;
+  inflight.set(actorKey, request);
+  return request;
 }
 
 export async function getDeploymentRunGates(
@@ -93,8 +133,9 @@ export async function getDeploymentRunGates(
 
 /** Test hook: forget every cached snapshot. */
 export function resetDeploymentFeedCache() {
-  cached = null;
-  inflight = null;
+  cacheEpoch += 1;
+  snapshotCache.clear();
+  inflight.clear();
   commitCache.clear();
   gatesCache.clear();
 }
