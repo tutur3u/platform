@@ -13,7 +13,7 @@ import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-vi
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { type ReactNode, Suspense } from 'react';
@@ -29,18 +29,11 @@ interface LayoutProps {
   params: Promise<{ wsId: string }>;
 }
 
-export default function Layout(props: LayoutProps) {
-  return (
-    <Suspense fallback={<WorkspaceLayoutSkeleton />}>
-      <WorkspaceLayoutContent {...props} />
-    </Suspense>
-  );
-}
-
-async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
+export default async function Layout({ children, params }: LayoutProps) {
   await connection();
 
   const { wsId: workspaceAlias } = await params;
+  const normalizedAlias = workspaceAlias.toLowerCase();
   const requestHeaders = await headers();
   const user = await getSatelliteAppSessionUser('ai');
   if (!user?.id) redirect('/login');
@@ -51,6 +44,10 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
   });
 
   if (!workspace?.joined) {
+    if (normalizedAlias === 'playground') {
+      redirect('/personal/playground');
+    }
+
     const invitation = await getPendingWorkspaceInvitation(
       workspaceAlias,
       requestHeaders
@@ -59,18 +56,22 @@ async function WorkspaceLayoutContent({ children, params }: LayoutProps) {
     if (invitation) {
       return (
         <SatelliteWorkspaceInvitationCard
-          afterDeclineHref="/dashboard"
+          afterDeclineHref="/personal"
           invitation={invitation}
           workspaceHref={`/${invitation.workspace.id}`}
         />
       );
     }
+
+    if (normalizedAlias === 'personal') notFound();
+    redirect('/personal');
   }
 
-  if (!workspace?.joined) redirect('/dashboard');
-
   const access = await getAiStudioWorkspaceAccess({ user, workspace });
-  if (!access) redirect('/dashboard');
+  if (!access) {
+    if (normalizedAlias === 'personal') notFound();
+    redirect('/personal');
+  }
 
   const personalOrWsId = toWorkspaceSlug(workspace.id, {
     personal: Boolean(workspace.personal),
@@ -142,35 +143,6 @@ async function AiStudioPermissionRequired() {
         <p className="mx-auto mt-3 max-w-md text-balance text-muted-foreground">
           {t('access-required-description')}
         </p>
-      </div>
-    </div>
-  );
-}
-
-function WorkspaceLayoutSkeleton() {
-  return (
-    <div className="grid min-h-screen grid-cols-[4rem_1fr] md:grid-cols-[18rem_1fr]">
-      <div className="border-r bg-foreground/[0.02] p-3" aria-hidden="true">
-        <div className="h-10 animate-pulse rounded-lg bg-foreground/10" />
-        <div className="mt-6 space-y-3">
-          {Array.from({ length: 10 }, (_, index) => (
-            <div
-              className="h-9 animate-pulse rounded-lg bg-foreground/5"
-              key={index}
-            />
-          ))}
-        </div>
-      </div>
-      <div className="space-y-4 p-4" aria-busy="true">
-        <div className="h-14 animate-pulse rounded-xl bg-foreground/5" />
-        <div className="grid gap-4 md:grid-cols-3">
-          {Array.from({ length: 6 }, (_, index) => (
-            <div
-              className="h-36 animate-pulse rounded-2xl bg-foreground/5"
-              key={index}
-            />
-          ))}
-        </div>
       </div>
     </div>
   );
