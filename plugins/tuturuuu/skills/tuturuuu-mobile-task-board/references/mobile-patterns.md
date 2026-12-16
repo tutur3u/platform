@@ -43,6 +43,14 @@ localization changes.
   host, and read a golden result only from CI or the pinned Linux toolchain.
   The exclusion drops each tagged file whole, including its widget
   assertions, so CI stays the check for those.
+- A change to anything a golden renders (an app module, its category, tone or
+  order in the Apps hub, shell chrome) needs every affected golden
+  regenerated before it lands. Some golden files skip themselves off Linux
+  (`skip: !Platform.isLinux`, such as `apps_hub_goldens_test.dart`), so a
+  green macOS run shows them only as skips (`~N`). Find the affected files
+  with `grep -rl matchesGoldenFile test` plus the widgets you changed, and
+  regenerate each one with the `Mobile Golden Refresh` workflow, which runs
+  the pinned Linux toolchain and uploads the images to commit.
 - Do not manually bump `apps/mobile/pubspec.yaml` for ordinary authored mobile
   behavior changes. Release Please owns mobile version updates.
 - Keep `mobile-build-ios.yaml` on CocoaPods by disabling Flutter Swift Package
