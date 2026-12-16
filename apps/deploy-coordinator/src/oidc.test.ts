@@ -209,6 +209,40 @@ describe('environment authorization', () => {
     ).not.toBeNull();
   });
 
+  it('admits store releases only from a main dispatch in mobile-store-beta', () => {
+    const workflow =
+      'tutur3u/platform/.github/workflows/mobile-deploy-stores.yaml@refs/heads/main';
+    const claims = {
+      ...base,
+      ref: 'refs/heads/main',
+      event_name: 'workflow_dispatch',
+      environment: 'mobile-store-beta',
+      workflow_ref: workflow,
+      job_workflow_ref: workflow,
+    };
+    for (const id of ['mobile-android', 'mobile-ios', 'mobile-macos']) {
+      const store = findProject(id)!;
+      const authorize = (changes: Partial<GithubClaims>) =>
+        authorizeForEnvironment({ ...claims, ...changes }, store, 'production');
+      expect(authorize({})).toBeNull();
+      const production = workflow.replace('heads/main', 'heads/production');
+      expect(
+        authorize({
+          ref: 'refs/heads/production',
+          workflow_ref: production,
+          job_workflow_ref: production,
+        })
+      ).toBe('BAD_REF');
+      for (const event_name of ['push', 'schedule'])
+        expect(authorize({ event_name })).toBe('BAD_REF');
+      for (const environment of ['production', undefined])
+        expect(authorize({ environment })).toBe('BAD_WORKFLOW');
+      expect(authorize({ repository: 'other/platform' })).toBe(
+        'BAD_REPOSITORY'
+      );
+    }
+  });
+
   it('requires both desktop refs on a protected main dispatch', () => {
     const desktop = findProject('desktop-beta')!;
     const workflow =

@@ -199,11 +199,21 @@ const controlWorker = (id: string): ProjectEntry =>
 // is not reportable until that workflow can state its source commit.
 // Mobile store publishes, one project per store: the jobs run in parallel in
 // one run, so a shared project would serialize them on one lane.
+// Store releases publish only from a workflow_dispatch on main, inside the
+// mobile-store-beta environment.
 const store = (id: string): ProjectEntry => ({
   id,
   provider: 'store',
+  mainDispatchOnly: true,
   workflows: {
-    production: ['mobile-deploy-stores.yaml'],
+    production: [
+      {
+        reusable: 'mobile-deploy-stores.yaml',
+        caller: 'mobile-deploy-stores.yaml',
+        deploymentEnvironment: 'mobile-store-beta',
+        allowMainDispatch: true,
+      },
+    ],
     staging: [],
     preview: [],
   },

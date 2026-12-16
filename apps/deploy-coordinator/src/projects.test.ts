@@ -77,10 +77,21 @@ describe('project catalog', () => {
           expect(source).toContain("github.ref == 'refs/heads/main'");
           expect(source).toContain('mode: enforce');
         } else if (project.mainDispatchOnly) {
-          expect(project.id).toBe('desktop-beta');
-          expect(source, file).toMatch(
-            /^\s+if:.*github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/m
-          );
+          expect([
+            'desktop-beta',
+            'mobile-android',
+            'mobile-ios',
+            'mobile-macos',
+          ]).toContain(project.id);
+          const mainDispatchJob = source
+            .split('\n')
+            .some(
+              (line) =>
+                /^\s+if:/.test(line) &&
+                line.includes("github.event_name == 'workflow_dispatch'") &&
+                line.includes("github.ref == 'refs/heads/main'")
+            );
+          expect(mainDispatchJob, file).toBe(true);
           expect(source, file).not.toContain('refs/heads/production');
         } else {
           expect(source, file).toMatch(
