@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import type { FormEvent, ReactNode } from 'react';
 import { AdmissionNotice } from '../components/admission-notice';
 import { PrejoinPreview } from './prejoin-preview';
+import { useHydrated } from './use-hydrated';
 import type { PrejoinCapture } from './use-prejoin-capture';
 
 /** One state at a time: the stage and its Join button never disagree. */
@@ -18,12 +19,17 @@ export type PrejoinPhase =
 
 function JoinButton({ phase }: { phase: PrejoinPhase }) {
   const t = useTranslations('meet.call');
-  const pending = phase.kind !== 'ready' && phase.kind !== 'error';
+  // Server HTML shows Join before its handler exists; it stays busy until
+  // hydration so a press is never silently dropped.
+  const hydrated = useHydrated();
+  const pending =
+    !hydrated || (phase.kind !== 'ready' && phase.kind !== 'error');
   const disabled = pending || (phase.kind === 'ready' && !!phase.disabled);
   return (
     <Button
       aria-busy={pending}
       className="w-full pointer-coarse:h-11"
+      data-hydrated={hydrated ? 'true' : 'false'}
       disabled={disabled}
       size="lg"
       type="submit"
