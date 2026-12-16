@@ -31,13 +31,13 @@ set local role service_role;
 select private.employee_creation_preflight('00000000-0000-4000-8000-000000094501',
   '00000000-0000-4000-8000-000000094503','inbound-normalization-fixture@tuturuuu.com','Inbound fixture');
 select is(private.employee_inbound_mailbox('inbound-normalization-fixture@tuturuuu.com',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'01: canonical retained intent denies delivery');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','preflight'),'01: canonical retained intent returns preflight');
 select is(private.employee_inbound_mailbox('Inbound-Normalization-Fixture@TUTURUUU.COM',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'02: mixed case retained intent denies delivery');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','preflight'),'02: mixed case retained intent returns preflight');
 select is(private.employee_inbound_mailbox('  inbound-normalization-fixture@tuturuuu.com  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'03: padded retained intent denies delivery');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','preflight'),'03: padded retained intent returns preflight');
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'04: mixed case padded retained intent denies delivery');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','preflight'),'04: mixed case padded retained intent returns preflight');
 reset role;
 insert into auth.users(id,email,email_confirmed_at,banned_until,raw_app_meta_data,raw_user_meta_data) values
 ('00000000-0000-4000-8000-000000094503','inbound-normalization-fixture@tuturuuu.com',now(),
@@ -61,13 +61,13 @@ select set_config('inbound_fixture.mailbox',
    where address='inbound-normalization-fixture@tuturuuu.com'),true);
 set local role service_role;
 select is(private.employee_inbound_mailbox('inbound-normalization-fixture@tuturuuu.com',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb),'05: canonical active recipient returns exact mailbox');
+  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb,'reason','active'),'05: canonical active recipient returns exact mailbox');
 select is(private.employee_inbound_mailbox('Inbound-Normalization-Fixture@TUTURUUU.COM',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb),'06: mixed case active recipient returns exact mailbox');
+  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb,'reason','active'),'06: mixed case active recipient returns exact mailbox');
 select is(private.employee_inbound_mailbox('  inbound-normalization-fixture@tuturuuu.com  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb),'07: padded active recipient returns exact mailbox');
+  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb,'reason','active'),'07: padded active recipient returns exact mailbox');
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb),'08: mixed case padded active recipient returns exact mailbox');
+  jsonb_build_object('managed',true,'mailbox',current_setting('inbound_fixture.mailbox')::jsonb,'reason','active'),'08: mixed case padded active recipient returns exact mailbox');
 select is(private.employee_inbound_mailbox(null,current_setting('inbound_fixture.domain_id')::uuid),
   jsonb_build_object('managed',false),'09: null recipient remains unmanaged');
 select is(private.employee_inbound_mailbox('  Unknown-Inbound-Fixture@EXAMPLE.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
@@ -76,59 +76,59 @@ reset role;
 update private.infrastructure_employees set lifecycle_state='pending' where user_id='00000000-0000-4000-8000-000000094503';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'11: pending registry denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','provisioning'),'11: pending registry denies normalized recipient');
 reset role;
 update private.infrastructure_employees set lifecycle_state='active' where user_id='00000000-0000-4000-8000-000000094503';
 reset role;
 update auth.users set banned_until=now()+interval '1 day' where id='00000000-0000-4000-8000-000000094503';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'12: banned identity denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'12: banned identity denies normalized recipient');
 reset role;
 update auth.users set banned_until=null where id='00000000-0000-4000-8000-000000094503';
 reset role;
 update auth.users set raw_app_meta_data=jsonb_build_object('employee_onboarding',false) where id='00000000-0000-4000-8000-000000094503';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'13: false onboarding marker denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'13: false onboarding marker denies normalized recipient');
 reset role;
 update auth.users set raw_app_meta_data=jsonb_build_object('employee_onboarding',true) where id='00000000-0000-4000-8000-000000094503';
 reset role;
 update private.mail_mailboxes set status='disabled' where address='inbound-normalization-fixture@tuturuuu.com';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'14: disabled mailbox denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'14: disabled mailbox denies normalized recipient');
 reset role;
 update private.mail_mailboxes set status='active' where address='inbound-normalization-fixture@tuturuuu.com';
 reset role;
 update private.mail_mailboxes set created_by='00000000-0000-4000-8000-000000094502' where address='inbound-normalization-fixture@tuturuuu.com';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'15: conflicting mailbox creator denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'15: conflicting mailbox creator denies normalized recipient');
 reset role;
 update private.mail_mailboxes set created_by='00000000-0000-4000-8000-000000094503' where address='inbound-normalization-fixture@tuturuuu.com';
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ','00000000-0000-4000-8000-000000094599'::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'16: wrong tenant domain id denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'16: wrong tenant domain id denies normalized recipient');
 reset role;
 update private.mail_domains set status='disabled' where id=current_setting('inbound_fixture.domain_id')::uuid;
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'17: inactive canonical domain denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'17: inactive canonical domain denies normalized recipient');
 reset role;
 update private.mail_domains set status='active' where id=current_setting('inbound_fixture.domain_id')::uuid;
 reset role;
 update private.mail_domains set domain='inbound-normalization-fixture.example.com' where id=current_setting('inbound_fixture.domain_id')::uuid;
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'18: noncanonical domain name denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'18: noncanonical domain name denies normalized recipient');
 reset role;
 update private.mail_domains set domain='tuturuuu.com' where id=current_setting('inbound_fixture.domain_id')::uuid;
 reset role;
 update private.mail_mailbox_members set role='viewer' where mailbox_id=(current_setting('inbound_fixture.mailbox')::jsonb->>'id')::uuid;
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'19: missing owner membership denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'19: missing owner membership denies normalized recipient');
 reset role;
 update private.mail_mailbox_members set role='owner' where mailbox_id=(current_setting('inbound_fixture.mailbox')::jsonb->>'id')::uuid;
 reset role;
@@ -137,7 +137,7 @@ insert into private.mail_mailbox_members(mailbox_id,user_id,role,created_by) val
  '00000000-0000-4000-8000-000000094502','viewer','00000000-0000-4000-8000-000000094501');
 set local role service_role;
 select is(private.employee_inbound_mailbox('  Inbound-Normalization-Fixture@TUTURUUU.COM  ',current_setting('inbound_fixture.domain_id')::uuid),
-  jsonb_build_object('managed',true,'mailbox',null),'20: foreign extra membership denies normalized recipient');
+  jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'20: foreign extra membership denies normalized recipient');
 reset role;
 select * from finish();
 rollback;

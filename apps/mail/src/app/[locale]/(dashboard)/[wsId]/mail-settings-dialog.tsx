@@ -49,6 +49,7 @@ import {
 } from './mail-settings-shared';
 import { MailSettingsShell } from './mail-settings-shell';
 import { MailSignaturePreview } from './mail-signature-preview';
+import { useMailBootstrap } from './use-mail-bootstrap';
 
 export function MailSettingsDialog({
   mailbox,
@@ -85,6 +86,13 @@ export function MailSettingsDialog({
   const [catchAllEnabled, setCatchAllEnabled] = useState(false);
   const [catchAllAutoDraft, setCatchAllAutoDraft] = useState(false);
   const usesManagedIdentity = mailbox?.type === 'personal';
+  const personalMailboxId = useMailBootstrap(workspaceId).data?.mailboxes.find(
+    ({ type }) => type === 'personal'
+  )?.id;
+  const openTab = (next: string) => {
+    setTab(next);
+    void setPersistedTab(next);
+  };
 
   const settingsQuery = useQuery({
     enabled: open && Boolean(mailbox),
@@ -293,8 +301,11 @@ export function MailSettingsDialog({
               <MailAccountsSettings
                 onOpenMailboxSettings={(mailboxId) => {
                   onSelectMailbox(mailboxId);
-                  setTab('identity');
-                  void setPersistedTab('identity');
+                  openTab('identity');
+                }}
+                onSharedMailboxCreated={(mailboxId) => {
+                  onSelectMailbox(mailboxId);
+                  openTab('members');
                 }}
                 workspaceId={workspaceId}
               />
@@ -469,10 +480,14 @@ export function MailSettingsDialog({
             ) : null}
             {tab === 'members' && mailbox ? (
               <MailMemberSettings
-                mailboxId={mailbox.id}
-                workspaceId={workspaceId}
+                key={mailbox.id}
+                mailbox={mailbox}
                 members={membersQuery.data?.members ?? []}
-                canManage={['owner', 'admin'].includes(mailbox.role)}
+                onDeleted={() => {
+                  if (personalMailboxId) onSelectMailbox(personalMailboxId);
+                  openTab('source');
+                }}
+                workspaceId={workspaceId}
               />
             ) : null}
             {tab === 'delivery' && operator ? (

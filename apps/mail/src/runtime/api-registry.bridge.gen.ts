@@ -41,14 +41,16 @@ import * as route34 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailbo
 import * as route35 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/route';
 import * as route36 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization/route';
 import * as route37 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all/route';
-import * as route38 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]/route';
-import * as route39 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/route';
-import * as route40 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings/route';
-import * as route41 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]/route';
-import * as route42 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route';
-import * as route43 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route';
-import * as route44 from '../app/api/v1/workspaces/[wsId]/mail/route';
-import * as route45 from '../app/api/v1/workspaces/[wsId]/mail/send/route';
+import * as route38 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/route';
+import * as route39 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]/route';
+import * as route40 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/route';
+import * as route41 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings/route';
+import * as route42 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]/route';
+import * as route43 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk/route';
+import * as route44 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/route';
+import * as route45 from '../app/api/v1/workspaces/[wsId]/mail/mailboxes/route';
+import * as route46 from '../app/api/v1/workspaces/[wsId]/mail/route';
+import * as route47 from '../app/api/v1/workspaces/[wsId]/mail/send/route';
 
 export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/ai/email-draft", module: route0 },
@@ -89,12 +91,14 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages", module: route35 },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/organization", module: route36 },
   { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/read-all", module: route37 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]", module: route38 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks", module: route39 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings", module: route40 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]", module: route41 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk", module: route42 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads", module: route43 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail", module: route44 },
-  { pattern: "/api/v1/workspaces/[wsId]/mail/send", module: route45 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]", module: route38 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks/[blockId]", module: route39 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/sender-blocks", module: route40 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/settings", module: route41 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/[threadId]", module: route42 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads/bulk", module: route43 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/threads", module: route44 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/mailboxes", module: route45 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail", module: route46 },
+  { pattern: "/api/v1/workspaces/[wsId]/mail/send", module: route47 },
 ]);

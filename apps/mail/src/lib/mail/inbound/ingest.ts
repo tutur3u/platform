@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { mailDisplayName } from '../address-names';
 import { resolveForwardingMailbox } from '../automation/forwarding';
 import { autoLabelMessage } from '../automation/labels';
@@ -11,7 +10,8 @@ import { safeErrorFields, safeLogUuid } from '../log-safety';
 import { isSenderBlocked } from '../sender-blocks/store';
 import { createLegacyS3Client } from '../storage';
 import { normalizeAddress, parseRawEmail } from './parser';
-import { ensureMailboxForRecipient } from './provision';
+import { resolveInboundMailbox } from './resolve-mailbox';
+import type { CatchAllLabel } from './routing';
 import type { AnyRecord, ParsedEmail, SesNotification } from './types';
 
 function privateTable(client: AnyRecord, table: string) {
@@ -49,94 +49,19 @@ function resolveS3Object(notification: SesNotification) {
 }
 
 export { ensureMailboxForRecipient } from './provision';
+export { resolveInboundMailbox } from './resolve-mailbox';
 
-export async function resolveInboundMailbox({
-  admin,
-  canonicalDomainId,
-  canonicalRecipient,
-  ingressDomainId = canonicalDomainId,
-  provisionInternalUser = true,
-}: {
-  admin: AnyRecord;
-  canonicalDomainId: string;
-  canonicalRecipient: string;
-  ingressDomainId?: string;
-  provisionInternalUser?: boolean;
-}) {
-  const normalizedRecipient = normalizeAddress(canonicalRecipient);
-  if (isExactTuturuuuDotComEmail(normalizedRecipient)) {
-    const { data: employee, error } = await admin
-      .schema('private')
-      .rpc('employee_inbound_mailbox', {
-        p_email: normalizedRecipient,
-        p_domain_id: canonicalDomainId,
-      });
-    if (error || (employee?.managed !== true && employee?.managed !== false))
-      throw new Error('Failed to resolve managed inbound mailbox');
-    if (employee.managed)
-      return employee.mailbox
-        ? { mailbox: employee.mailbox as AnyRecord, route: 'exact' as const }
-        : null;
-  }
-
-  const { data: exact, error: exactError } = await privateTable(
-    admin,
-    'mail_mailboxes'
-  )
-    .select('*')
-    .eq('address', normalizedRecipient)
-    .eq('domain_id', canonicalDomainId)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (exactError) throw exactError;
-  if (exact) return { mailbox: exact, route: 'exact' as const };
-
-  if (provisionInternalUser) {
-    const provisioned = await ensureMailboxForRecipient(
-      admin,
-      normalizedRecipient,
-      canonicalDomainId
-    );
-    if (provisioned) return { mailbox: provisioned, route: 'exact' as const };
-  }
-
-  const { data: ingressDomain, error: domainError } = await privateTable(
-    admin,
-    'mail_domains'
-  )
-    .select('*')
-    .eq('id', ingressDomainId)
-    .maybeSingle();
-  if (domainError) throw domainError;
-  if (
-    !ingressDomain?.catch_all_enabled ||
-    !ingressDomain.catch_all_mailbox_id
-  ) {
-    return null;
-  }
-
-  const allowedDomainIds = ingressDomain.catch_all_domain_id
-    ? [canonicalDomainId, ingressDomain.catch_all_domain_id]
-    : [canonicalDomainId];
-  const { data: fallback, error: fallbackError } = await privateTable(
-    admin,
-    'mail_mailboxes'
-  )
-    .select('*')
-    .eq('id', ingressDomain.catch_all_mailbox_id)
-    .in('domain_id', allowedDomainIds)
-    .eq('status', 'active')
-    .maybeSingle();
-  if (fallbackError) throw fallbackError;
-  return fallback ? { mailbox: fallback, route: 'catch_all' as const } : null;
-}
-
-async function ensureLabel(admin: AnyRecord, mailboxId: string, slug: string) {
-  const name = slug.slice(0, 1).toUpperCase() + slug.slice(1);
+async function ensureLabel(
+  admin: AnyRecord,
+  mailboxId: string,
+  slug: string,
+  options?: { kind?: 'custom' | 'system'; name?: string }
+) {
+  const name = options?.name ?? slug.slice(0, 1).toUpperCase() + slug.slice(1);
   const { data, error } = await privateTable(admin, 'mail_labels')
     .upsert(
       {
-        kind: 'system',
+        kind: options?.kind ?? 'system',
         mailbox_id: mailboxId,
         name,
         slug,
@@ -231,6 +156,7 @@ async function persistInboundMessage({
 }: {
   admin: AnyRecord;
   delivery?: {
+    catchAllLabel?: CatchAllLabel | null;
     envelopeFrom?: string | null;
     envelopeTo: string;
     ingressDomainId: string;
@@ -393,6 +319,25 @@ async function persistInboundMessage({
     },
     { onConflict: 'message_id,label_id' }
   );
+
+  if (!senderBlocked && delivery?.catchAllLabel) {
+    const tagLabel = await ensureLabel(
+      admin,
+      mailbox.id,
+      delivery.catchAllLabel.slug,
+      {
+        kind: 'custom',
+        name: delivery.catchAllLabel.name,
+      }
+    );
+    await privateTable(admin, 'mail_message_labels').upsert(
+      {
+        label_id: tagLabel.id,
+        message_id: message.id,
+      },
+      { onConflict: 'message_id,label_id' }
+    );
+  }
 
   await privateTable(admin, 'mail_threads')
     .update({
@@ -610,6 +555,7 @@ export async function ingestSesNotification(notification: SesNotification) {
     const message = await createInboundMessage({
       admin,
       delivery: {
+        catchAllLabel: match.catchAllLabel ?? null,
         envelopeFrom: notification.mail?.source ?? parsed.from?.address ?? null,
         envelopeTo: match.recipient,
         ingressDomainId: match.domainId,

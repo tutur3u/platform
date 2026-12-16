@@ -398,6 +398,7 @@ export async function handleCloudflareInboundEvent(
       providerMessageId: event.deliveryId,
       rawMessageId: rawMessage.id,
       delivery: {
+        catchAllLabel: resolvedMailbox.catchAllLabel ?? null,
         envelopeFrom: event.envelope.from,
         envelopeTo: event.envelope.to,
         ingressDomainId: ingestRoute.ingressDomain.id,
@@ -421,6 +422,7 @@ export async function handleCloudflareInboundEvent(
   const message = await createInboundMessage({
     admin,
     delivery: {
+      catchAllLabel: resolvedMailbox.catchAllLabel ?? null,
       envelopeFrom: event.envelope.from,
       envelopeTo: event.envelope.to,
       ingressDomainId: ingestRoute.ingressDomain.id,

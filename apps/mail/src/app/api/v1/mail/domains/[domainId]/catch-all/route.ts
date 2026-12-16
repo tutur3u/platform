@@ -55,16 +55,37 @@ async function loadConfiguration(domainId: string) {
     .order('address');
   if (mailboxError) throw mailboxError;
 
+  const mailboxIds = (mailboxes ?? []).map(
+    (mailbox: Record<string, any>) => mailbox.id as string
+  );
+  const readableById = new Map<string, number>();
+  if (mailboxIds.length > 0) {
+    const { data: counts, error: countsError } = await privateSchema.rpc(
+      'mail_mailbox_readable_counts',
+      { p_mailbox_ids: mailboxIds }
+    );
+    if (countsError) throw countsError;
+    for (const row of (counts ?? []) as Array<Record<string, any>>) {
+      readableById.set(
+        String(row.mailbox_id),
+        Number(row.readable_member_count ?? 0)
+      );
+    }
+  }
+
   return {
     autoDraftEnabled: Boolean(domain.catch_all_auto_draft_enabled),
     domain: toDomain(domain),
-    eligibleMailboxes: (mailboxes ?? []).map(
-      (mailbox: Record<string, any>) => ({
+    eligibleMailboxes: (mailboxes ?? [])
+      .filter(
+        (mailbox: Record<string, any>) =>
+          (readableById.get(String(mailbox.id)) ?? 0) >= 1
+      )
+      .map((mailbox: Record<string, any>) => ({
         address: mailbox.address,
         displayName: mailbox.display_name || mailbox.address,
         id: mailbox.id,
-      })
-    ),
+      })),
     enabled: Boolean(domain.catch_all_enabled),
     providerActive:
       typeof domain.verification_state?.catch_all_active === 'boolean'

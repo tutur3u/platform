@@ -1,6 +1,6 @@
-import { safeLogUuid } from '../log-safety';
-import { getVerifiedAuthEmail } from '@tuturuuu/supabase/next/user';
+import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
 import { resolveInternalMailboxName } from '../identity';
+import { safeLogUuid } from '../log-safety';
 import { linkPersonalMailboxWorkspace } from '../repository/shared';
 import { normalizeAddress } from './parser';
 import type { AnyRecord } from './types';
@@ -31,8 +31,8 @@ async function findMailboxByAddress(admin: AnyRecord, address: string) {
 }
 
 /**
- * The internal user whose confirmed account email is `address`. The stored
- * profile email only nominates a candidate; the confirmed Auth email decides.
+ * The internal user whose confirmed, active account email is `address`. The
+ * stored profile email only nominates a candidate; the live Auth user decides.
  */
 async function findConfirmedRecipientUser(admin: AnyRecord, address: string) {
   const { data, error } = await admin
@@ -43,10 +43,19 @@ async function findConfirmedRecipientUser(admin: AnyRecord, address: string) {
   if (error) throw provisionError('profile lookup', error);
   if (!data || data.length !== 1) return null;
   const userId = data[0].user_id as string;
-  const confirmed = await getVerifiedAuthEmail(
-    admin as Parameters<typeof getVerifiedAuthEmail>[0],
-    userId
-  );
+  const { data: identity, error: identityError } =
+    await admin.auth.admin.getUserById(userId);
+  const stored = identity?.user;
+  if (identityError || !stored || stored.id !== userId) {
+    throw new Error('AUTH_IDENTITY_LOOKUP_FAILED');
+  }
+  const banned =
+    typeof stored.banned_until === 'string' &&
+    Date.parse(stored.banned_until) > Date.now();
+  if (banned || stored.is_anonymous || stored.deleted_at) {
+    return null;
+  }
+  const confirmed = getConfirmedAuthEmail(stored);
   return confirmed && normalizeAddress(confirmed) === address ? userId : null;
 }
 

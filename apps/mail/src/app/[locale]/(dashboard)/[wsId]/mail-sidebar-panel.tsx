@@ -20,8 +20,13 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { useConnectedMailAccounts } from './connected-mail-accounts';
 import { connectedMailFolderQuery } from './connected-mail-folder-query';
 import { MailAccountPicker } from './mail-account-picker';
+import { MailCreateSharedMailboxDialog } from './mail-create-shared-mailbox-dialog';
 import { isMailFolder } from './mail-folders';
 import { MailSettingsDialog } from './mail-settings-dialog';
+import {
+  MailSidebarMailboxes,
+  type MailSidebarMailboxesState,
+} from './mail-sidebar-mailboxes';
 import { useConnectedByDefault, useMailSource } from './mail-source';
 import {
   applyMailSelection,
@@ -75,6 +80,12 @@ export function MailSidebarPanel({
     requestedAccountId
   );
   const managed = source === 'managed';
+  const mailboxSection: MailSidebarMailboxesState = {
+    activeMailboxId: managed ? activeMailboxId : null,
+    canCreate: bootstrapQuery.data?.canCreateSharedMailbox === true,
+    loading: bootstrapQuery.isLoading,
+    mailboxes,
+  };
   useEffect(
     () => () => clearTimeout(prefetchTimer.current),
     [activeAccountId, activeMailboxId, actorId, source, workspaceId]
@@ -90,6 +101,16 @@ export function MailSidebarPanel({
   const [, setMailSettingsTab] = useQueryState(
     'mailSettingsTab',
     parseAsString.withOptions({
+      history: 'replace',
+      shallow: true,
+      scroll: false,
+    })
+  );
+  // URL state keeps the dialog open across the rail/panel remount and the
+  // mobile drawer closing.
+  const [createShared, setCreateShared] = useQueryState(
+    'mailCreateShared',
+    parseAsStringLiteral(['open']).withOptions({
       history: 'replace',
       shallow: true,
       scroll: false,
@@ -123,6 +144,12 @@ export function MailSidebarPanel({
   const manageAccounts = () => {
     void setMailSettingsTab('source');
     setSettingsOpen(true);
+    closeOnMobile?.();
+  };
+  const selectMailbox = (mailboxId: string) =>
+    selectSource({ kind: 'managed', mailboxId });
+  const openCreateShared = () => {
+    void setCreateShared('open');
     closeOnMobile?.();
   };
   const compose = () => {
@@ -183,6 +210,24 @@ export function MailSidebarPanel({
     onMouseLeave: cancelFolderIntent,
   });
 
+  const dialogs = (
+    <>
+      <MailSettingsDialog
+        mailbox={activeMailbox ?? null}
+        onOpenChange={setSettingsOpen}
+        onSelectMailbox={selectMailbox}
+        open={settingsOpen}
+        workspaceId={workspaceId}
+      />
+      <MailCreateSharedMailboxDialog
+        onCreated={(mailbox) => selectMailbox(mailbox.id)}
+        onOpenChange={(open) => void setCreateShared(open ? 'open' : null)}
+        open={createShared === 'open'}
+        workspaceId={workspaceId}
+      />
+    </>
+  );
+
   if (isCollapsed) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -200,6 +245,12 @@ export function MailSidebarPanel({
           <div aria-hidden className="h-14" />
         </div>
         <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
+          <MailSidebarMailboxes
+            collapsed
+            onCreate={openCreateShared}
+            onSelect={selectMailbox}
+            state={mailboxSection}
+          />
           <div aria-hidden className="h-8" />
           <div className="space-y-0.5">
             {visibleFolderLinks.map((link) => {
@@ -248,15 +299,7 @@ export function MailSidebarPanel({
             </Button>
           </IconTooltip>
         </div>
-        <MailSettingsDialog
-          mailbox={activeMailbox ?? null}
-          onOpenChange={setSettingsOpen}
-          onSelectMailbox={(mailboxId) =>
-            selectSource({ kind: 'managed', mailboxId })
-          }
-          open={settingsOpen}
-          workspaceId={workspaceId}
-        />
+        {dialogs}
       </div>
     );
   }
@@ -288,6 +331,12 @@ export function MailSidebarPanel({
         defaultValue={['folders']}
         type="multiple"
       >
+        <MailSidebarMailboxes
+          collapsed={false}
+          onCreate={openCreateShared}
+          onSelect={selectMailbox}
+          state={mailboxSection}
+        />
         <AccordionItem className="border-0" value="folders">
           <AccordionTrigger className="h-8 items-center px-2 py-0 font-medium text-muted-foreground text-xs">
             {t('folders')}
@@ -379,15 +428,7 @@ export function MailSidebarPanel({
           {t('settings')}
         </Button>
       </div>
-      <MailSettingsDialog
-        mailbox={activeMailbox ?? null}
-        onOpenChange={setSettingsOpen}
-        onSelectMailbox={(mailboxId) =>
-          selectSource({ kind: 'managed', mailboxId })
-        }
-        open={settingsOpen}
-        workspaceId={workspaceId}
-      />
+      {dialogs}
     </div>
   );
 }

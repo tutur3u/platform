@@ -2480,3 +2480,44 @@ Regression evidence lives in `apps/database/scripts/email-blacklist-appeals*.mjs
 Production provider acceptance, full database catalog/type generation and visual
 browser evidence remain separate release gates. The production migration applies only through the
 gated `supabase-production.yaml` workflow.
+
+## Shared mailboxes and zero-drop inbound routing
+
+Shared mailboxes (`private.mail_mailboxes.type = 'shared'`) are first-class
+mailboxes on `@tuturuuu.com` alongside personal inboxes.
+
+- **Lifecycle and roles**: Verified root workspace administrators can create
+  shared `@tuturuuu.com` mailboxes (excluding employee-reserved addresses and
+  addresses owned by existing confirmed Tuturuuu accounts) via
+  `POST /api/v1/workspaces/:wsId/mail/mailboxes`. Owners and root
+  administrators can delete a shared mailbox via
+  `DELETE /api/v1/workspaces/:wsId/mail/mailboxes/:mailboxId` unless it is an
+  active domain catch-all target; deletion reverts the address to catch-all
+  (or personal account) routing. Roles are `owner`, `admin` (Manager — can
+  manage members and read/reply), `sender` (Member — read/reply), and `viewer`
+  (read-only). Only an `owner` can assign, demote, or remove another `owner`.
+  Every creation, deletion, and membership change is permission-checked in
+  `SECURITY DEFINER` RPCs and appended to both `private.mail_mailbox_audit`
+  (retained across mailbox deletion) and `private.mail_events`.
+- **Zero-drop inbound routing law**: For every inbound `<addr>@tuturuuu.com`:
+  1. Active shared mailbox with at least one active readable member (`confirmed`,
+     non-deleted, non-anonymous, unbanned, and domain-eligible) receives exact
+     delivery.
+  2. Otherwise, an existing active personal mailbox with at least one active
+     readable member (or a confirmed active Tuturuuu account owning the address)
+     receives exact delivery.
+  3. Otherwise, the domain's active catch-all mailbox (which must itself have
+     at least one active readable member) receives the message. Offboarded or
+     pre-flight reserved employee addresses route to catch-all with a
+     `former: <local-part>` label so catch-all readers can distinguish them.
+- **Database and code invariants**: Triggers on `private.mail_mailbox_members`
+  and `private.mail_domains` refuse removing or demoting the last active
+  readable member/owner/manager of an active shared mailbox, refuse removing
+  the last readable member of an active catch-all mailbox, and refuse pointing
+  an enabled catch-all route at a mailbox without at least one active readable
+  member.
+
+Regression coverage: `apps/mail/src/lib/mail/inbound/routing.test.ts` (property
+tests), `apps/mail/src/lib/mail/inbound/ingest.test.ts`,
+`apps/mail/src/lib/mail/inbound/provision.test.ts`, and
+`apps/mail/src/lib/mail/repository/shared-mailboxes.test.ts`.

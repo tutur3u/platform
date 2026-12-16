@@ -165,6 +165,21 @@ export function createMailStore() {
     calls.push(name);
     if (name === 'employee_inbound_mailbox')
       return { data: state.employee, error: null };
+    if (name === 'mail_mailbox_readable_counts') {
+      const ids = (args.p_mailbox_ids as string[]) ?? [];
+      return {
+        data: ids.map((id) => ({
+          mailbox_id: id,
+          readable_manager_count: 1,
+          readable_member_count: 1,
+          readable_owner_count: 1,
+        })),
+        error: null,
+      };
+    }
+    if (name === 'find_confirmed_readable_user_by_email') {
+      return { data: [], error: null };
+    }
     if (name === 'mail_redelivery_target') {
       return {
         data:

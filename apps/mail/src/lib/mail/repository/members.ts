@@ -4,6 +4,80 @@ import type { MailMailboxMember, MailRouteContext } from '../types';
 import { requireMailboxAccess } from './bootstrap';
 import { type AnyRecord, privateTable } from './shared';
 
+export type MemberMutationError = {
+  code: string;
+  error: string;
+  ok: false;
+  status: number;
+};
+
+export type UpsertMailboxMemberResult =
+  | {
+      auditId: string;
+      member: MailMailboxMember;
+      ok: true;
+    }
+  | MemberMutationError;
+
+export type RemoveMailboxMemberResult =
+  | {
+      auditId: string;
+      ok: true;
+    }
+  | MemberMutationError;
+
+const MEMBER_ERROR_MAP: Record<string, { error: string; status: number }> = {
+  forbidden: {
+    error: 'You do not have permission to make this membership change',
+    status: 403,
+  },
+  invalid_input: {
+    error: 'Invalid membership request',
+    status: 400,
+  },
+  last_catch_all_reader: {
+    error:
+      'This mailbox is the domain catch-all destination and must keep at least one active reader',
+    status: 409,
+  },
+  last_manager: {
+    error:
+      'A shared mailbox must keep at least one owner or manager. Assign another manager first.',
+    status: 409,
+  },
+  last_member: {
+    error:
+      'Cannot remove the last member of a shared mailbox. Add another member first or delete the mailbox to revert it to catch-all routing.',
+    status: 409,
+  },
+  last_owner: {
+    error:
+      'A shared mailbox must keep at least one owner. Assign another owner first or delete the mailbox.',
+    status: 409,
+  },
+  not_found: {
+    error: 'Member or mailbox not found',
+    status: 404,
+  },
+  target_ineligible: {
+    error: 'This account is not eligible for membership on this mailbox',
+    status: 409,
+  },
+};
+
+function mapMemberError(code: string): MemberMutationError {
+  const mapped = MEMBER_ERROR_MAP[code] ?? {
+    error: 'Unable to update mailbox membership',
+    status: 400,
+  };
+  return {
+    code,
+    error: mapped.error,
+    ok: false,
+    status: mapped.status,
+  };
+}
+
 async function getMailboxMemberProfile(
   admin: AnyRecord,
   userId: string
@@ -52,9 +126,12 @@ export async function listMailboxMembers({
   const access = await requireMailboxAccess(ctx, mailboxId);
   if (
     !access ||
-    (!access.mailbox.groupPolicy && !['admin', 'owner'].includes(access.role))
-  )
+    (access.mailbox.type !== 'shared' &&
+      !access.mailbox.groupPolicy &&
+      !['admin', 'owner'].includes(access.role))
+  ) {
     return null;
+  }
 
   const { data: rows, error } = await privateTable(
     access.admin,
@@ -83,6 +160,43 @@ export async function listMailboxMembers({
   );
 }
 
+async function resolveTargetUserId(
+  admin: AnyRecord,
+  domainId: string,
+  payload: UpsertMailMailboxMemberPayload
+): Promise<string | null> {
+  if (payload.userId) return payload.userId;
+  if (!payload.email) return null;
+
+  const normalizedEmail = payload.email.trim().toLowerCase();
+  const { data: authRows, error: authError } = await (admin as AnyRecord)
+    .schema('private')
+    .rpc('find_confirmed_readable_user_by_email', {
+      p_domain_id: domainId,
+      p_email: normalizedEmail,
+    });
+  if (authError) {
+    throw new Error(`Failed to look up target account: ${authError.message}`);
+  }
+  const authMatch = Array.isArray(authRows) ? authRows[0] : authRows;
+  if (authMatch?.user_id) {
+    return String(authMatch.user_id);
+  }
+
+  const { data: personal, error: mailboxError } = await privateTable(
+    admin,
+    'mail_mailboxes'
+  )
+    .select('created_by')
+    .eq('address', normalizedEmail)
+    .eq('type', 'personal')
+    .eq('status', 'active')
+    .eq('domain_id', domainId)
+    .maybeSingle();
+  if (mailboxError) throw mailboxError;
+  return personal?.created_by ? String(personal.created_by) : null;
+}
+
 export async function upsertMailboxMember({
   ctx,
   mailboxId,
@@ -91,86 +205,56 @@ export async function upsertMailboxMember({
   ctx: MailRouteContext;
   mailboxId: string;
   payload: UpsertMailMailboxMemberPayload;
-}) {
+}): Promise<UpsertMailboxMemberResult> {
   const access = await requireMailboxAccess(ctx, mailboxId, ['admin', 'owner']);
-  if (!access) return null;
-  // Owners are protected from removal/demotion through routine member management.
-  // This also prevents managers from elevating themselves to owner.
-  if (payload.role === 'owner') return null;
-  let userId = payload.userId;
-  if (payload.email) {
-    const { data: target, error } = await privateTable(
-      access.admin,
-      'mail_mailboxes'
-    )
-      .select('created_by')
-      .eq('address', payload.email.trim().toLowerCase())
-      .eq('type', 'personal')
-      .eq('status', 'active')
-      .eq('domain_id', access.mailbox.domainId)
-      .maybeSingle();
-    if (error) throw error;
-    userId = target?.created_by;
-  }
-  if (!userId) return null;
-  if (access.mailbox.groupPolicy) {
-    const { data: target, error } = await privateTable(
-      access.admin,
-      'mail_mailboxes'
-    )
-      .select('id')
-      .eq('created_by', userId)
-      .eq('type', 'personal')
-      .eq('status', 'active')
-      .eq('domain_id', access.mailbox.domainId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!target) return null;
-  }
-  const { data: existing, error: existingError } = await privateTable(
-    access.admin,
-    'mail_mailbox_members'
-  )
-    .select('role')
-    .eq('mailbox_id', mailboxId)
-    .eq('user_id', userId)
-    .maybeSingle();
-  if (existingError) throw existingError;
-  if (existing?.role === 'owner') return null;
+  if (!access) return mapMemberError('forbidden');
 
-  const table = privateTable(access.admin, 'mail_mailbox_members');
-  const values = {
-    created_by: ctx.user.id,
-    mailbox_id: mailboxId,
-    role: payload.role,
-    user_id: userId,
-  };
-  const { data, error } = await (
-    existing
-      ? table
-          .update({ role: payload.role })
-          .eq('mailbox_id', mailboxId)
-          .eq('user_id', userId)
-          .neq('role', 'owner')
-      : table.insert(values)
-  )
-    .select('created_at, role, user_id')
-    .maybeSingle();
-  if (!data && !error) return null;
+  const userId = await resolveTargetUserId(
+    access.admin,
+    access.mailbox.domainId,
+    payload
+  );
+  if (!userId) return mapMemberError('target_ineligible');
+
+  const { data, error } = await (access.admin as AnyRecord)
+    .schema('private')
+    .rpc('upsert_mailbox_member_audited', {
+      p_actor_id: ctx.user.id,
+      p_mailbox_id: mailboxId,
+      p_role: payload.role,
+      p_target_user_id: userId,
+    });
 
   if (error) {
     throw new Error(`Failed to upsert mailbox member: ${error.message}`);
   }
 
-  const profile = await getMailboxMemberProfile(access.admin, data.user_id);
+  const result = data as AnyRecord | null;
+  if (result?.error && typeof result.error === 'string') {
+    return mapMemberError(result.error);
+  }
+
+  const saved = result?.member as AnyRecord | undefined;
+  if (!saved?.user_id) {
+    return mapMemberError('forbidden');
+  }
+
+  const profile = await getMailboxMemberProfile(
+    access.admin,
+    String(saved.user_id)
+  );
 
   return {
-    createdAt: data.created_at,
-    email: profile.email,
-    fullName: profile.fullName,
-    role: data.role,
-    userId: data.user_id,
-  } satisfies MailMailboxMember;
+    auditId: String(result?.auditId ?? ''),
+    member: {
+      createdAt: String(saved.created_at),
+      email: profile.email,
+      fullName: profile.fullName,
+      role: saved.role,
+      userId: String(saved.user_id),
+    },
+    ok: true,
+  };
 }
 
 export async function removeMailboxMember({
@@ -181,23 +265,33 @@ export async function removeMailboxMember({
   ctx: MailRouteContext;
   mailboxId: string;
   userId: string;
-}) {
+}): Promise<RemoveMailboxMemberResult> {
   const access = await requireMailboxAccess(ctx, mailboxId, ['admin', 'owner']);
-  if (!access) return false;
+  if (!access) return mapMemberError('forbidden');
 
-  const { data, error } = await privateTable(
-    access.admin,
-    'mail_mailbox_members'
-  )
-    .delete()
-    .eq('mailbox_id', mailboxId)
-    .eq('user_id', userId)
-    .neq('role', 'owner')
-    .select('user_id');
+  const { data, error } = await (access.admin as AnyRecord)
+    .schema('private')
+    .rpc('remove_mailbox_member_audited', {
+      p_actor_id: ctx.user.id,
+      p_mailbox_id: mailboxId,
+      p_target_user_id: userId,
+    });
 
   if (error) {
     throw new Error(`Failed to remove mailbox member: ${error.message}`);
   }
 
-  return Boolean(data?.length);
+  const result = data as AnyRecord | null;
+  if (result?.error && typeof result.error === 'string') {
+    return mapMemberError(result.error);
+  }
+
+  if (result?.removed !== true) {
+    return mapMemberError('not_found');
+  }
+
+  return {
+    auditId: String(result.auditId ?? ''),
+    ok: true,
+  };
 }

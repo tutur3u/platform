@@ -9,6 +9,7 @@ type Row = Record<string, unknown>;
 
 function createAdmin({
   authEmail = 'person@example.com',
+  bannedUntil = null,
   confirmed = true,
   insertError = null,
   mailboxes = [],
@@ -16,6 +17,7 @@ function createAdmin({
   profiles = [{ email: 'person@example.com', user_id: 'user' }],
 }: {
   authEmail?: string | null;
+  bannedUntil?: string | null;
   confirmed?: boolean;
   insertError?: Row | null;
   mailboxes?: Row[];
@@ -96,6 +98,7 @@ function createAdmin({
         getUserById: async (id: string) => ({
           data: {
             user: {
+              banned_until: bannedUntil,
               email: authEmail,
               email_confirmed_at: confirmed ? '2026-06-01T00:00:00.000Z' : null,
               id,
@@ -106,7 +109,24 @@ function createAdmin({
       },
     },
     from: table,
-    schema: () => ({ from: table }),
+    schema: () => ({
+      from: table,
+      rpc: async (name: string, args: Record<string, unknown>) => {
+        if (name === 'mail_mailbox_readable_counts') {
+          const ids = (args.p_mailbox_ids as string[]) ?? [];
+          return {
+            data: ids.map((id) => ({
+              mailbox_id: id,
+              readable_manager_count: 1,
+              readable_member_count: 1,
+              readable_owner_count: 1,
+            })),
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      },
+    }),
   };
   return { admin, inserts, memberships };
 }
@@ -147,6 +167,7 @@ describe('inbound mailbox provisioning', () => {
 
   it.each([
     ['an unconfirmed account email', { confirmed: false }],
+    ['a banned/disabled account', { bannedUntil: '2099-01-01T00:00:00.000Z' }],
     ['a different confirmed account email', { authEmail: 'other@example.com' }],
     ['no matching profile', { profiles: [] }],
     [

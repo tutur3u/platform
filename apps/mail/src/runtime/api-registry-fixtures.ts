@@ -285,6 +285,18 @@ export const fixtures = [
     zeroMethods: [],
   },
   {
+    pattern: '/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]',
+    methods: ['DELETE'],
+    params: ['wsId', 'mailboxId'],
+    zeroMethods: [],
+  },
+  {
+    pattern: '/api/v1/workspaces/[wsId]/mail/mailboxes',
+    methods: ['POST'],
+    params: ['wsId'],
+    zeroMethods: [],
+  },
+  {
     pattern: '/api/v1/workspaces/[wsId]/mail',
     methods: ['GET'],
     params: ['wsId'],

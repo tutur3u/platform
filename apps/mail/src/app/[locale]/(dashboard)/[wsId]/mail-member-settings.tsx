@@ -1,6 +1,8 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Info, Loader2, TriangleAlert } from '@tuturuuu/icons';
 import {
+  type MailMailbox,
   type MailMailboxMember,
   type MailMailboxRole,
   removeMailMailboxMember,
@@ -10,8 +12,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import {
   SettingsSection,
-  SettingsSectionBlock,
   SettingsSectionFooter,
+  SettingsSectionMessage,
 } from '@tuturuuu/ui/custom/settings-section';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
@@ -25,71 +27,126 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import {
+  assignableRoles,
+  canEditMember,
+  canManageMembers,
+  defaultMemberRole,
+  memberErrorCode,
+  removalGuard,
+  roleChangeGuard,
+  usesSharedRoleLabels,
+} from './mail-mailbox-member-policy';
+import { MailMemberRemoveDialog, MailMemberRow } from './mail-member-row';
+import { MailSharedMailboxDangerZone } from './mail-shared-mailbox-danger-zone';
+
+export type MailMemberSettingsMailbox = Pick<
+  MailMailbox,
+  'address' | 'displayName' | 'groupPolicy' | 'id' | 'role' | 'type'
+>;
+
+type MemberChange =
+  | { kind: 'add'; email: string; role: MailMailboxRole }
+  | { kind: 'role'; role: MailMailboxRole; userId: string }
+  | { kind: 'remove'; userId: string };
 
 export function MailMemberSettings({
-  mailboxId,
-  workspaceId,
+  mailbox,
   members,
-  canManage,
+  onDeleted,
+  workspaceId,
 }: {
-  mailboxId: string;
-  workspaceId: string;
+  mailbox: MailMemberSettingsMailbox;
   members: MailMailboxMember[];
-  canManage: boolean;
+  onDeleted?: () => void;
+  workspaceId: string;
 }) {
   const t = useTranslations('mail');
+  const tm = useTranslations('mail.mailbox_members');
   const client = useQueryClient();
+  const canManage = canManageMembers(mailbox);
+  const roles = assignableRoles(mailbox);
+  const sharedLabels = usesSharedRoleLabels(mailbox);
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<MailMailboxRole>('viewer');
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [role, setRole] = useState<MailMailboxRole>(() =>
+    defaultMemberRole(mailbox)
+  );
+  const [removing, setRemoving] = useState<MailMailboxMember | null>(null);
+  const roleLabel = (value: MailMailboxRole) =>
+    sharedLabels ? tm(`role_${value}`) : t(`group_role_${value}`);
   const save = useMutation({
-    mutationFn: async (
-      change:
-        | { email?: string; userId?: string; role: MailMailboxRole }
-        | { remove: string }
-    ) => {
-      if ('remove' in change)
-        await removeMailMailboxMember(workspaceId, mailboxId, change.remove);
-      else await upsertMailMailboxMember(workspaceId, mailboxId, change);
+    mutationFn: async (change: MemberChange) => {
+      if (change.kind === 'remove')
+        await removeMailMailboxMember(workspaceId, mailbox.id, change.userId);
+      else if (change.kind === 'add')
+        await upsertMailMailboxMember(workspaceId, mailbox.id, {
+          email: change.email,
+          role: change.role,
+        });
+      else
+        await upsertMailMailboxMember(workspaceId, mailbox.id, {
+          role: change.role,
+          userId: change.userId,
+        });
     },
-    onSuccess: async () => {
-      setEmail('');
-      setRemoving(null);
-      toast.success(t('settings_saved'));
+    onSuccess: async (_result, change) => {
+      if (change.kind === 'add') setEmail('');
+      if (change.kind === 'remove') setRemoving(null);
+      toast.success(
+        change.kind === 'add'
+          ? tm('added')
+          : change.kind === 'remove'
+            ? tm('removed')
+            : t('settings_saved')
+      );
       await client.invalidateQueries({ queryKey: ['mail', workspaceId] });
     },
-    onError: () => toast.error(t('settings_save_failed')),
+    onError: (_error, change) => {
+      if (change.kind === 'remove') setRemoving(null);
+    },
   });
-  const options = ['viewer', 'sender', 'admin'] as const;
+  const errorCode = memberErrorCode(save.error);
+  const error = save.error
+    ? errorCode
+      ? tm(`error_${errorCode}`)
+      : t('settings_save_failed')
+    : null;
+  const soleMember = mailbox.type === 'shared' && members.length === 1;
+  const canDelete =
+    mailbox.type === 'shared' &&
+    mailbox.role === 'owner' &&
+    !mailbox.groupPolicy;
+
   return (
     <section className="space-y-8">
       {canManage ? (
         <SettingsSection>
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate({ email: email.trim(), role });
+            onSubmit={(event) => {
+              event.preventDefault();
+              const value = email.trim();
+              if (value) save.mutate({ email: value, kind: 'add', role });
             }}
           >
             <SettingItemTab
+              controlWidth="xl"
               title={
                 <Label htmlFor="member-email">{t('group_member_email')}</Label>
               }
-              controlWidth="xl"
             >
               <Input
                 id="member-email"
-                type="email"
-                required
+                onChange={(event) => setEmail(event.target.value)}
                 placeholder={t('group_member_email_placeholder')}
+                required
+                type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
               />
             </SettingItemTab>
-            <SettingItemTab title={t('group_member_role')} controlWidth="xl">
+            <SettingItemTab controlWidth="xl" title={t('group_member_role')}>
               <Select
-                value={role}
                 onValueChange={(next) => setRole(next as MailMailboxRole)}
+                value={role}
               >
                 <SelectTrigger aria-label={t('group_member_role')}>
                   <SelectValue
@@ -97,16 +154,19 @@ export function MailMemberSettings({
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {options.map((item) => (
-                    <SelectItem value={item} key={item}>
-                      {t(`group_role_${item}`)}
+                  {roles.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {roleLabel(item)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </SettingItemTab>
             <SettingsSectionFooter>
-              <Button type="submit" disabled={save.isPending || !email.trim()}>
+              <Button disabled={save.isPending || !email.trim()} type="submit">
+                {save.isPending && save.variables?.kind === 'add' ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : null}
                 {t('group_add_member')}
               </Button>
             </SettingsSectionFooter>
@@ -114,80 +174,71 @@ export function MailMemberSettings({
         </SettingsSection>
       ) : null}
       <SettingsSection>
-        {members.map((member) => (
-          <SettingsSectionBlock
-            className="flex flex-wrap items-center gap-3 py-3"
-            key={member.userId}
+        {error ? (
+          <SettingsSectionMessage
+            className="py-3"
+            icon={<TriangleAlert className="size-4 shrink-0" />}
+            tone="error"
           >
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-sm">
-                {member.fullName || member.email}
-              </p>
-              <p className="truncate text-muted-foreground text-sm">
-                {member.email}
-              </p>
-            </div>
-            {canManage && member.role !== 'owner' ? (
-              <>
-                <Select
-                  value={member.role}
-                  disabled={save.isPending}
-                  onValueChange={(next) =>
-                    save.mutate({
-                      userId: member.userId,
-                      role: next as MailMailboxRole,
-                    })
-                  }
-                >
-                  <SelectTrigger
-                    className="w-40"
-                    aria-label={t('group_member_role')}
-                  >
-                    <SelectValue
-                      placeholder={t('group_member_role_placeholder')}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {options.map((item) => (
-                      <SelectItem value={item} key={item}>
-                        {t(`group_role_${item}`)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button
-                  variant="ghost"
-                  disabled={save.isPending}
-                  onClick={() => setRemoving(member.userId)}
-                >
-                  {t('group_remove_member')}
-                </Button>
-                {removing === member.userId ? (
-                  <div className="flex w-full flex-wrap items-center gap-2">
-                    <p className="flex-1 text-sm">
-                      {t('group_remove_confirm')}
-                    </p>
-                    <Button variant="outline" onClick={() => setRemoving(null)}>
-                      {t('cancel')}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      disabled={save.isPending}
-                      onClick={() => save.mutate({ remove: member.userId })}
-                    >
-                      {t('group_remove_member')}
-                    </Button>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <span className="text-muted-foreground text-sm">
-                {t(`group_role_${member.role}`)}
-              </span>
-            )}
-          </SettingsSectionBlock>
+            {error}
+          </SettingsSectionMessage>
+        ) : null}
+        {canManage && soleMember ? (
+          <SettingsSectionMessage
+            className="py-3"
+            icon={<Info className="size-4 shrink-0" />}
+          >
+            {canDelete ? tm('sole_member_delete') : tm('sole_member')}
+          </SettingsSectionMessage>
+        ) : null}
+        {members.map((member) => (
+          <MailMemberRow
+            disabled={save.isPending}
+            key={member.userId}
+            member={member}
+            onRemove={() => {
+              save.reset();
+              setRemoving(member);
+            }}
+            onRoleChange={(next) =>
+              save.mutate({ kind: 'role', role: next, userId: member.userId })
+            }
+            roleLabel={roleLabel}
+            state={{
+              editable: canEditMember(mailbox, member),
+              removalGuard: removalGuard(mailbox, members, member),
+              roleOptions: (roles.includes(member.role)
+                ? roles
+                : [member.role, ...roles]
+              ).map((next) => ({
+                guard: roleChangeGuard(mailbox, members, member, next),
+                role: next,
+              })),
+            }}
+          />
         ))}
       </SettingsSection>
+      {canDelete ? (
+        <MailSharedMailboxDangerZone
+          address={mailbox.address}
+          mailboxId={mailbox.id}
+          onDeleted={onDeleted}
+          workspaceId={workspaceId}
+        />
+      ) : null}
+      <MailMemberRemoveDialog
+        address={mailbox.address}
+        groupMailbox={Boolean(mailbox.groupPolicy)}
+        member={removing}
+        onConfirm={() => {
+          if (removing)
+            save.mutate({ kind: 'remove', userId: removing.userId });
+        }}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        pending={save.isPending}
+      />
     </section>
   );
 }

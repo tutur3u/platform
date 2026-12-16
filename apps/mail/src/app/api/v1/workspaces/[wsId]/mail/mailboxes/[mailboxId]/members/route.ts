@@ -34,16 +34,22 @@ export async function POST(
   if (!body.ok) return body.response;
 
   return withMailContext(request, wsId, async (ctx) => {
-    const member = await upsertMailboxMember({
+    const result = await upsertMailboxMember({
       ctx,
       mailboxId,
       payload: body.data,
     });
 
-    if (!member) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!result.ok) {
+      return NextResponse.json(
+        { code: result.code, error: result.error },
+        { status: result.status }
+      );
     }
 
-    return NextResponse.json({ member });
+    return NextResponse.json({
+      auditId: result.auditId,
+      member: result.member,
+    });
   });
 }

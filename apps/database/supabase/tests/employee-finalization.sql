@@ -14,7 +14,7 @@ on conflict(id) do update set creator_id=excluded.creator_id;
 insert into public.workspace_members(ws_id,user_id,type) values('00000000-0000-0000-0000-000000000000','00000000-0000-4000-8000-000000009910','MEMBER') on conflict(ws_id,user_id) do update set type='MEMBER';
 select private.employee_creation_preflight('00000000-0000-4000-8000-000000009910','00000000-0000-4000-8000-000000009912','finalize-fixture@tuturuuu.com','Managed fixture');
 select ok(not exists(select 1 from auth.users where id='00000000-0000-4000-8000-000000009912') and not exists(select 1 from private.infrastructure_employees where user_id='00000000-0000-4000-8000-000000009912'),'preflight-only recipient has no Auth identity or employee registry');
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null),'retained intent alone blocks exact and catch-all routing before Auth INSERT');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','preflight'),'retained intent marks recipient preflight for catch-all routing before Auth INSERT');
 insert into auth.users(id,email,email_confirmed_at,banned_until,raw_app_meta_data,raw_user_meta_data) values
 ('00000000-0000-4000-8000-000000009912','finalize-fixture@tuturuuu.com',now(),now()+interval '100 years','{"employee_onboarding":true}','{"display_name":"Managed fixture","full_name":"Managed fixture"}');
 -- Real Auth users carry a provider identity; verified staff checks require one.
@@ -59,11 +59,11 @@ select ok(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(sele
 -- Rollback-only provider-state fixtures exercise the lookup before the deferred
 -- commit guard. Restore the exact boolean marker before any deferred check.
 update auth.users set raw_app_meta_data=jsonb_set(raw_app_meta_data,'{employee_onboarding}','false'::jsonb) where id='00000000-0000-4000-8000-000000009912';
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null),'false employee marker denies exact delivery and ordinary catch-all fallback');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'false employee marker denies exact delivery and ordinary catch-all fallback');
 update auth.users set raw_app_meta_data=jsonb_set(raw_app_meta_data,'{employee_onboarding}','"true"'::jsonb) where id='00000000-0000-4000-8000-000000009912';
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null),'string employee marker denies exact delivery and ordinary catch-all fallback');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'string employee marker denies exact delivery and ordinary catch-all fallback');
 update auth.users set raw_app_meta_data=raw_app_meta_data-'employee_onboarding' where id='00000000-0000-4000-8000-000000009912';
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null),'missing employee marker denies exact delivery and ordinary catch-all fallback');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'missing employee marker denies exact delivery and ordinary catch-all fallback');
 update auth.users set raw_app_meta_data=raw_app_meta_data||'{"employee_onboarding":true}'::jsonb where id='00000000-0000-4000-8000-000000009912';
 update private.mail_mailboxes set status='disabled' where address='finalize-fixture@tuturuuu.com';
 select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->'mailbox','null'::jsonb,'disabled employee recipient blocks catch-all');

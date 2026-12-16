@@ -178,6 +178,40 @@ select throws_ok(
   'mailbox addresses must be lowercase exact Tuturuuu addresses'
 );
 
+-- Catch-all targets require at least one confirmed, verified @tuturuuu.com
+-- staff reader with a provider identity.
+insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
+values (
+  '00000000-0000-0000-0000-000000000000',
+  'ops-mail-reader@tuturuuu.com',
+  now(),
+  '{}'::jsonb,
+  '{}'::jsonb
+)
+on conflict (id) do update
+  set email = excluded.email,
+      email_confirmed_at = excluded.email_confirmed_at,
+      deleted_at = null,
+      is_anonymous = false,
+      banned_until = null,
+      raw_app_meta_data = coalesce(auth.users.raw_app_meta_data, '{}'::jsonb) - 'qa_test';
+
+insert into auth.identities (id, provider_id, user_id, identity_data, provider)
+select
+  gen_random_uuid(),
+  '00000000-0000-0000-0000-000000000000',
+  '00000000-0000-0000-0000-000000000000'::uuid,
+  jsonb_build_object(
+    'sub', '00000000-0000-0000-0000-000000000000',
+    'email', 'ops-mail-reader@tuturuuu.com'
+  ),
+  'email'
+where not exists (
+  select 1
+  from auth.identities
+  where user_id = '00000000-0000-0000-0000-000000000000'::uuid
+);
+
 insert into public.users (id)
 values
   ('00000000-0000-0000-0000-000000000000'),

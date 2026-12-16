@@ -32,6 +32,10 @@ export {
   getMailboxSettings,
   updateMailboxSettings,
 } from './repository/settings';
+export {
+  createSharedMailbox,
+  deleteSharedMailbox,
+} from './repository/shared-mailboxes';
 export { updateMailMessageState } from './repository/state';
 export {
   bulkUpdateMailThreads,

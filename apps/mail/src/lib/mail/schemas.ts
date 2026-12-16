@@ -69,6 +69,22 @@ export const updateMailStatePayloadSchema = z
   })
   .superRefine(validateSnooze);
 
+export const createSharedMailboxPayloadSchema = z.object({
+  address: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(254)
+    .regex(
+      /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@tuturuuu\.com$/u,
+      'Enter a valid @tuturuuu.com address'
+    )
+    .refine((value) => (value.split('@')[0]?.length ?? 0) <= 64, {
+      message: 'Address local part must be 64 characters or fewer',
+    }),
+  displayName: z.string().trim().max(160).optional(),
+});
+
 export const upsertMailboxMemberPayloadSchema = z
   .object({
     role: z.enum(['owner', 'admin', 'sender', 'viewer']),

@@ -18,6 +18,7 @@ import {
   toLabel,
   toMailbox,
 } from './shared';
+import { canCreateSharedMailbox } from './shared-mailboxes';
 
 type MailboxAccess = {
   admin: Awaited<ReturnType<typeof getAdminClient>>;
@@ -89,25 +90,27 @@ export async function getMailBootstrap(
   const otherOwners = rows
     .filter((row) => row.type === 'personal' && row.created_by !== ctx.user.id)
     .map((row) => row.created_by);
-  const [unreadByMailbox, personalDisplayNames, labels] = await Promise.all([
-    includeUnreadCounts
-      ? getUnreadInboxCounts(
-          admin,
-          rows.map((row) => row.id),
-          ctx.user.id
-        )
-      : Promise.resolve(new Map<string, number | null>()),
-    getCanonicalUserDisplayNames(admin, otherOwners).then((names) => {
-      if (displayName) names.set(ctx.user.id, displayName);
-      return names;
-    }),
-    // Self-heal system labels only when they are missing or renamed.
-    hasSystemLabels(labelRows, mailbox.id)
-      ? labelRows
-      : ensureSystemLabels(admin, mailbox.id).then(() =>
-          loadLabelRows(admin, mailboxIds)
-        ),
-  ]);
+  const [unreadByMailbox, personalDisplayNames, labels, canCreateShared] =
+    await Promise.all([
+      includeUnreadCounts
+        ? getUnreadInboxCounts(
+            admin,
+            rows.map((row) => row.id),
+            ctx.user.id
+          )
+        : Promise.resolve(new Map<string, number | null>()),
+      getCanonicalUserDisplayNames(admin, otherOwners).then((names) => {
+        if (displayName) names.set(ctx.user.id, displayName);
+        return names;
+      }),
+      // Self-heal system labels only when they are missing or renamed.
+      hasSystemLabels(labelRows, mailbox.id)
+        ? labelRows
+        : ensureSystemLabels(admin, mailbox.id).then(() =>
+            loadLabelRows(admin, mailboxIds)
+          ),
+      canCreateSharedMailbox(admin, ctx.user.id),
+    ]);
   const activeIds = new Set(rows.map((row) => row.id as string));
   const mailboxes: MailMailbox[] = rows.map((row) => ({
     ...toMailbox(
@@ -118,6 +121,7 @@ export async function getMailBootstrap(
     unreadCount: unreadByMailbox.get(row.id) ?? null,
   }));
   return {
+    canCreateSharedMailbox: canCreateShared,
     labels: labels.filter((row) => activeIds.has(row.mailbox_id)).map(toLabel),
     mailboxes,
     user: { email: ownerAddress, id: ctx.user.id },

@@ -43,13 +43,30 @@ const notification = (recipients?: string[]): SesNotification => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.delivered.mockResolvedValue({ imported: 1, status: 'imported' });
-  mocks.rpc.mockImplementation(async (_name, { p_email }) => ({
-    data:
-      p_email === withheldRecipient
-        ? { managed: true, mailbox: null }
-        : { managed: false },
-    error: null,
-  }));
+  mocks.rpc.mockImplementation(async (name, args) => {
+    if (name === 'mail_mailbox_readable_counts') {
+      const ids = (args?.p_mailbox_ids as string[]) ?? [];
+      return {
+        data: ids.map((id) => ({
+          mailbox_id: id,
+          readable_manager_count: 1,
+          readable_member_count: 1,
+          readable_owner_count: 1,
+        })),
+        error: null,
+      };
+    }
+    if (name === 'find_confirmed_readable_user_by_email') {
+      return { data: [], error: null };
+    }
+    return {
+      data:
+        args?.p_email === withheldRecipient
+          ? { managed: true, mailbox: null }
+          : { managed: false },
+      error: null,
+    };
+  });
   mocks.createAdmin.mockResolvedValue({
     schema: () => ({
       rpc: mocks.rpc,
@@ -78,7 +95,12 @@ beforeEach(() => {
                 table === 'mail_domains'
                   ? { id: 'domain' }
                   : table === 'mail_mailboxes'
-                    ? { id: filters.address }
+                    ? {
+                        address: filters.address,
+                        id: filters.address,
+                        status: 'active',
+                        type: 'personal',
+                      }
                     : null,
               error: null,
             };

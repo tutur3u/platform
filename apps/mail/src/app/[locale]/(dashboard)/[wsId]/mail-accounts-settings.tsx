@@ -18,6 +18,7 @@ import { LoadingRegion } from '@tuturuuu/ui/skeleton';
 import { useState } from 'react';
 import { useCanConnectMailAccounts } from '@/components/mail-actor-provider';
 import { useConnectedMailAccounts } from './connected-mail-accounts';
+import { MailCreateSharedMailboxDialog } from './mail-create-shared-mailbox-dialog';
 import {
   AccountSkeleton,
   ConnectedAccountRow,
@@ -39,13 +40,16 @@ type ConnectedView =
  */
 export function MailAccountsSettings({
   onOpenMailboxSettings,
+  onSharedMailboxCreated,
   workspaceId,
 }: {
   onOpenMailboxSettings: (mailboxId: string) => void;
+  onSharedMailboxCreated: (mailboxId: string) => void;
   workspaceId: string;
 }) {
   const t = useTranslations('mail');
   const bootstrap = useMailBootstrap(workspaceId);
+  const [creatingShared, setCreatingShared] = useState(false);
   const mailboxes = bootstrap.data?.mailboxes ?? [];
   const { source, accountId: requestedAccountId } = useMailSource();
   const [requestedMailboxId] = useQueryState('mailbox', parseAsString);
@@ -74,7 +78,21 @@ export function MailAccountsSettings({
             />
           ))
         )}
+        {bootstrap.data?.canCreateSharedMailbox ? (
+          <SettingsSectionFooter className="justify-start">
+            <Button onClick={() => setCreatingShared(true)} variant="outline">
+              <Plus className="size-4" />
+              {t('shared_mailbox_create.title')}
+            </Button>
+          </SettingsSectionFooter>
+        ) : null}
       </SettingsSection>
+      <MailCreateSharedMailboxDialog
+        onCreated={(mailbox) => onSharedMailboxCreated(mailbox.id)}
+        onOpenChange={setCreatingShared}
+        open={creatingShared}
+        workspaceId={workspaceId}
+      />
       <ConnectedAccountsSection
         requestedAccountId={requestedAccountId}
         source={source}

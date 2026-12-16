@@ -204,6 +204,7 @@ export interface MailThreadDetail {
 }
 
 export interface MailBootstrapResponse {
+  canCreateSharedMailbox?: boolean;
   labels: MailLabel[];
   mailboxes: MailMailbox[];
   user: { email: string; id: string };
@@ -369,6 +370,11 @@ export interface MailMailboxMember {
   fullName: string | null;
   role: MailMailboxRole;
   userId: string;
+}
+
+export interface CreateSharedMailboxPayload {
+  address: string;
+  displayName?: string;
 }
 
 export interface UpsertMailMailboxMemberPayload {

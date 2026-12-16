@@ -77,8 +77,53 @@ describe('createInboundMessage', () => {
 describe('resolveInboundMailbox', () => {
   function adminWithRows(
     rows: Record<string, Record<string, unknown>[]>,
-    rpc = vi.fn(async () => ({ data: { managed: false }, error: null }))
+    options?: {
+      confirmedUsers?: Record<
+        string,
+        { display_name: string; user_id: string }
+      >;
+      employeeRpc?: (
+        name: string,
+        args: Record<string, unknown>
+      ) => Promise<{ data: unknown; error: unknown }>;
+      readableCounts?: Record<string, number>;
+      totalCounts?: Record<string, number>;
+    }
   ) {
+    const employeeRpc =
+      options?.employeeRpc ??
+      vi.fn(async () => ({ data: { managed: false }, error: null }));
+    const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
+      if (name === 'employee_inbound_mailbox') {
+        return employeeRpc(name, args);
+      }
+      if (name === 'mail_mailbox_readable_counts') {
+        const ids = (args.p_mailbox_ids as string[]) ?? [];
+        return {
+          data: ids.map((id) => {
+            const readable = options?.readableCounts?.[id] ?? 1;
+            const total = options?.totalCounts?.[id] ?? readable;
+            return {
+              mailbox_id: id,
+              readable_manager_count: readable,
+              readable_member_count: readable,
+              readable_owner_count: readable,
+              total_member_count: total,
+            };
+          }),
+          error: null,
+        };
+      }
+      if (name === 'find_confirmed_readable_user_by_email') {
+        const email = String(args.p_email ?? '').toLowerCase();
+        const match = options?.confirmedUsers?.[email];
+        return {
+          data: match ? [{ ...match, email }] : [],
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
     const from = (table: string) => {
       const filters: Array<[string, unknown]> = [];
       const builder = {
@@ -109,7 +154,11 @@ describe('resolveInboundMailbox', () => {
       };
       return builder;
     };
-    return { from, schema: () => ({ rpc, from }) };
+    return {
+      admin: { from, schema: () => ({ from, rpc }) },
+      employeeRpc,
+      rpc,
+    };
   }
 
   const staffIngress = {
@@ -121,84 +170,270 @@ describe('resolveInboundMailbox', () => {
       },
     ],
     mail_mailboxes: [
-      { domain_id: 'canonical', id: 'fallback', status: 'active' },
+      {
+        address: 'phucvo@tuturuuu.com',
+        domain_id: 'canonical',
+        id: 'fallback',
+        status: 'active',
+        type: 'personal',
+      },
     ],
   };
 
-  it.each([true, false])(
-    'withholds an ineligible managed staff address from catch-all (provision=%s)',
-    async (provisionInternalUser) => {
-      const rpc = vi.fn().mockResolvedValue({
-        data: { managed: true, mailbox: null },
+  it.each([
+    ['offboarded', true],
+    ['offboarded', false],
+    ['preflight', true],
+    ['preflight', false],
+  ] as const)(
+    'routes a %s managed staff address to catch-all with a former label (provision=%s)',
+    async (reason, provisionInternalUser) => {
+      const employeeRpc = vi.fn().mockResolvedValue({
+        data: { managed: true, mailbox: null, reason },
         error: null,
       });
+      const { admin } = adminWithRows(staffIngress, { employeeRpc });
       await expect(
         resolveInboundMailbox({
-          admin: adminWithRows(staffIngress, rpc),
+          admin,
           canonicalDomainId: 'canonical',
           canonicalRecipient: 'Staff-Fixture@TUTURUUU.COM',
           ingressDomainId: 'ingress',
           provisionInternalUser,
         })
-      ).resolves.toBeNull();
-      expect(rpc).toHaveBeenCalledExactlyOnceWith('employee_inbound_mailbox', {
-        p_email: 'staff-fixture@tuturuuu.com',
-        p_domain_id: 'canonical',
+      ).resolves.toEqual({
+        catchAllLabel: {
+          name: 'former: staff-fixture',
+          slug: 'former-staff-fixture',
+        },
+        mailbox: staffIngress.mail_mailboxes[0],
+        route: 'catch_all',
       });
+      expect(employeeRpc).toHaveBeenCalledExactlyOnceWith(
+        'employee_inbound_mailbox',
+        {
+          p_email: 'staff-fixture@tuturuuu.com',
+          p_domain_id: 'canonical',
+        }
+      );
+    }
+  );
+
+  it.each(['provisioning', 'suspended', 'integrity'] as const)(
+    'fails closed on %s managed staff state instead of leaking mail to catch-all',
+    async (reason) => {
+      const employeeRpc = vi.fn().mockResolvedValue({
+        data: { managed: true, mailbox: null, reason },
+        error: null,
+      });
+      const { admin } = adminWithRows(staffIngress, { employeeRpc });
+      await expect(
+        resolveInboundMailbox({
+          admin,
+          canonicalDomainId: 'canonical',
+          canonicalRecipient: 'active-staff@tuturuuu.com',
+          ingressDomainId: 'ingress',
+          provisionInternalUser: false,
+        })
+      ).resolves.toBeNull();
     }
   );
 
   it('routes an eligible managed staff address to its verified mailbox', async () => {
-    const rpc = vi.fn().mockResolvedValue({
-      data: { managed: true, mailbox: { id: 'staff-mailbox' } },
+    const employeeRpc = vi.fn().mockResolvedValue({
+      data: {
+        managed: true,
+        mailbox: {
+          address: 'staff-fixture@tuturuuu.com',
+          id: 'staff-mailbox',
+          status: 'active',
+          type: 'personal',
+        },
+      },
       error: null,
     });
+    const { admin } = adminWithRows(staffIngress, { employeeRpc });
     await expect(
       resolveInboundMailbox({
-        admin: adminWithRows(staffIngress, rpc),
+        admin,
         canonicalDomainId: 'canonical',
         canonicalRecipient: 'staff-fixture@tuturuuu.com',
         ingressDomainId: 'ingress',
         provisionInternalUser: false,
       })
-    ).resolves.toEqual({ mailbox: { id: 'staff-mailbox' }, route: 'exact' });
+    ).resolves.toEqual({
+      mailbox: {
+        address: 'staff-fixture@tuturuuu.com',
+        id: 'staff-mailbox',
+        status: 'active',
+        type: 'personal',
+      },
+      route: 'exact',
+    });
   });
 
   it('leaves catch-all enabled for an unmanaged address on the staff domain', async () => {
+    const { admin } = adminWithRows(staffIngress);
     await expect(
       resolveInboundMailbox({
-        admin: adminWithRows(staffIngress),
+        admin,
         canonicalDomainId: 'canonical',
         canonicalRecipient: 'unassigned-fixture@tuturuuu.com',
         ingressDomainId: 'ingress',
         provisionInternalUser: false,
       })
     ).resolves.toEqual({
+      catchAllLabel: null,
       mailbox: staffIngress.mail_mailboxes[0],
       route: 'catch_all',
     });
   });
 
-  it('does not deliver to an exact mailbox if managed identity lookup fails', async () => {
-    const rpc = vi
-      .fn()
-      .mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
+  it('falls back to catch-all when an orphaned personal mailbox has 0 members', async () => {
+    const { admin } = adminWithRows(
+      {
+        ...staffIngress,
+        mail_mailboxes: [
+          {
+            address: 'orphaned@tuturuuu.com',
+            domain_id: 'canonical',
+            id: 'orphaned-personal',
+            status: 'active',
+            type: 'personal',
+          },
+          ...staffIngress.mail_mailboxes,
+        ],
+      },
+      {
+        readableCounts: {
+          fallback: 1,
+          'orphaned-personal': 0,
+        },
+        totalCounts: {
+          fallback: 1,
+          'orphaned-personal': 0,
+        },
+      }
+    );
+
     await expect(
       resolveInboundMailbox({
-        admin: adminWithRows(
+        admin,
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'orphaned@tuturuuu.com',
+        ingressDomainId: 'ingress',
+      })
+    ).resolves.toEqual({
+      catchAllLabel: null,
+      mailbox: staffIngress.mail_mailboxes[0],
+      route: 'catch_all',
+    });
+  });
+
+  it('fails closed when an active personal mailbox has an assigned but temporarily unreadable owner', async () => {
+    const { admin } = adminWithRows(
+      {
+        ...staffIngress,
+        mail_mailboxes: [
           {
-            ...staffIngress,
-            mail_mailboxes: [
-              {
-                address: 'staff-fixture@tuturuuu.com',
-                domain_id: 'canonical',
-                id: 'exact',
-                status: 'active',
-              },
-            ],
+            address: 'suspended-staff@tuturuuu.com',
+            domain_id: 'canonical',
+            id: 'suspended-personal',
+            status: 'active',
+            type: 'personal',
           },
-          rpc
-        ),
+          ...staffIngress.mail_mailboxes,
+        ],
+      },
+      {
+        readableCounts: {
+          fallback: 1,
+          'suspended-personal': 0,
+        },
+        totalCounts: {
+          fallback: 1,
+          'suspended-personal': 1,
+        },
+      }
+    );
+
+    await expect(
+      resolveInboundMailbox({
+        admin,
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'suspended-staff@tuturuuu.com',
+        ingressDomainId: 'ingress',
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('refuses delivering to a catch-all mailbox with 0 readable members', async () => {
+    const { admin } = adminWithRows(staffIngress, {
+      readableCounts: {
+        fallback: 0,
+      },
+    });
+
+    await expect(
+      resolveInboundMailbox({
+        admin,
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'unassigned@tuturuuu.com',
+        ingressDomainId: 'ingress',
+        provisionInternalUser: false,
+      })
+    ).resolves.toBeNull();
+  });
+
+  it('delivers to an active shared mailbox with >= 1 readable member', async () => {
+    const shared = {
+      address: 'marketing@tuturuuu.com',
+      domain_id: 'canonical',
+      id: 'shared-marketing',
+      status: 'active',
+      type: 'shared',
+    };
+    const { admin } = adminWithRows({
+      ...staffIngress,
+      mail_mailboxes: [shared, ...staffIngress.mail_mailboxes],
+    });
+
+    await expect(
+      resolveInboundMailbox({
+        admin,
+        canonicalDomainId: 'canonical',
+        canonicalRecipient: 'marketing@tuturuuu.com',
+        ingressDomainId: 'ingress',
+        provisionInternalUser: false,
+      })
+    ).resolves.toEqual({
+      mailbox: shared,
+      route: 'exact',
+    });
+  });
+
+  it('does not deliver to an exact mailbox if managed identity lookup fails', async () => {
+    const employeeRpc = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
+    const { admin } = adminWithRows(
+      {
+        ...staffIngress,
+        mail_mailboxes: [
+          {
+            address: 'staff-fixture@tuturuuu.com',
+            domain_id: 'canonical',
+            id: 'exact',
+            status: 'active',
+            type: 'personal',
+          },
+        ],
+      },
+      { employeeRpc }
+    );
+    await expect(
+      resolveInboundMailbox({
+        admin,
         canonicalDomainId: 'canonical',
         canonicalRecipient: 'staff-fixture@tuturuuu.com',
         ingressDomainId: 'ingress',
@@ -207,26 +442,33 @@ describe('resolveInboundMailbox', () => {
   });
 
   it('gives an active exact mailbox precedence over catch-all', async () => {
+    const { admin } = adminWithRows({
+      mail_domains: [
+        {
+          catch_all_domain_id: 'staff',
+          catch_all_enabled: true,
+          catch_all_mailbox_id: 'fallback',
+          id: 'ingress',
+        },
+      ],
+      mail_mailboxes: [
+        {
+          address: 'known@example.com',
+          domain_id: 'canonical',
+          id: 'exact',
+          status: 'active',
+          type: 'personal',
+        },
+        {
+          domain_id: 'staff',
+          id: 'fallback',
+          status: 'active',
+          type: 'personal',
+        },
+      ],
+    });
     const result = await resolveInboundMailbox({
-      admin: adminWithRows({
-        mail_domains: [
-          {
-            catch_all_domain_id: 'staff',
-            catch_all_enabled: true,
-            catch_all_mailbox_id: 'fallback',
-            id: 'ingress',
-          },
-        ],
-        mail_mailboxes: [
-          {
-            address: 'known@example.com',
-            domain_id: 'canonical',
-            id: 'exact',
-            status: 'active',
-          },
-          { domain_id: 'staff', id: 'fallback', status: 'active' },
-        ],
-      }),
+      admin,
       canonicalDomainId: 'canonical',
       canonicalRecipient: 'known@example.com',
       ingressDomainId: 'ingress',
@@ -237,19 +479,25 @@ describe('resolveInboundMailbox', () => {
   });
 
   it('uses only an enabled active canonical catch-all target', async () => {
+    const { admin } = adminWithRows({
+      mail_domains: [
+        {
+          catch_all_enabled: true,
+          catch_all_mailbox_id: 'fallback',
+          id: 'ingress',
+        },
+      ],
+      mail_mailboxes: [
+        {
+          domain_id: 'canonical',
+          id: 'fallback',
+          status: 'active',
+          type: 'personal',
+        },
+      ],
+    });
     const result = await resolveInboundMailbox({
-      admin: adminWithRows({
-        mail_domains: [
-          {
-            catch_all_enabled: true,
-            catch_all_mailbox_id: 'fallback',
-            id: 'ingress',
-          },
-        ],
-        mail_mailboxes: [
-          { domain_id: 'canonical', id: 'fallback', status: 'active' },
-        ],
-      }),
+      admin,
       canonicalDomainId: 'canonical',
       canonicalRecipient: 'unknown@example.com',
       ingressDomainId: 'ingress',
@@ -268,20 +516,26 @@ describe('resolveInboundMailbox', () => {
   ])(
     'applies the configured catch-all boundary to %s mailboxes',
     async (domain, expected) => {
+      const { admin } = adminWithRows({
+        mail_domains: [
+          {
+            id: 'reviewer',
+            catch_all_domain_id: 'staff',
+            catch_all_enabled: true,
+            catch_all_mailbox_id: 'fallback',
+          },
+        ],
+        mail_mailboxes: [
+          {
+            domain_id: domain,
+            id: 'fallback',
+            status: 'active',
+            type: 'personal',
+          },
+        ],
+      });
       const result = await resolveInboundMailbox({
-        admin: adminWithRows({
-          mail_domains: [
-            {
-              id: 'reviewer',
-              catch_all_domain_id: 'staff',
-              catch_all_enabled: true,
-              catch_all_mailbox_id: 'fallback',
-            },
-          ],
-          mail_mailboxes: [
-            { domain_id: domain, id: 'fallback', status: 'active' },
-          ],
-        }),
+        admin,
         canonicalDomainId: 'reviewer',
         canonicalRecipient: 'unmatched@tutur3u.com',
         provisionInternalUser: false,
@@ -294,25 +548,32 @@ describe('resolveInboundMailbox', () => {
   it.each(['disabled', 'quarantined', 'archived'])(
     'routes a %s address to catch-all without recreating its mailbox',
     async (status) => {
+      const { admin } = adminWithRows({
+        mail_domains: [
+          {
+            id: 'ingress',
+            catch_all_enabled: true,
+            catch_all_mailbox_id: 'fallback',
+          },
+        ],
+        mail_mailboxes: [
+          {
+            id: 'reserved',
+            address: 'former@example.com',
+            domain_id: 'canonical',
+            status,
+            type: 'personal',
+          },
+          {
+            id: 'fallback',
+            domain_id: 'canonical',
+            status: 'active',
+            type: 'personal',
+          },
+        ],
+      });
       const result = await resolveInboundMailbox({
-        admin: adminWithRows({
-          mail_domains: [
-            {
-              id: 'ingress',
-              catch_all_enabled: true,
-              catch_all_mailbox_id: 'fallback',
-            },
-          ],
-          mail_mailboxes: [
-            {
-              id: 'reserved',
-              address: 'former@example.com',
-              domain_id: 'canonical',
-              status,
-            },
-            { id: 'fallback', domain_id: 'canonical', status: 'active' },
-          ],
-        }),
+        admin,
         canonicalDomainId: 'canonical',
         canonicalRecipient: 'former@example.com',
         ingressDomainId: 'ingress',
