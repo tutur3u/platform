@@ -53,6 +53,10 @@ import {
   STAGE_WINDOW_MS,
 } from './serving-workers-deadline.mjs';
 import { createRecovery } from './serving-workers-recovery.mjs';
+import {
+  buildIdentityProblem,
+  publicationRun,
+} from './serving-workers-identity.mjs';
 import { stampValue } from './serving-worker-stamp.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
@@ -72,6 +76,7 @@ import {
 
 export {
   buildCommit,
+  buildIdentityProblem,
   compareProbe,
   handUploadedBaselineAccepted,
   htmlAssets,
@@ -122,27 +127,6 @@ export function sourceDecision(live, sha, isAncestor, supersede = '') {
     };
   }
   return { action: 'publish' };
-}
-
-/**
- * A candidate's build-info must name a production build: a build without the
- * PLATFORM_BUILD_* environment reports environment/refName "local".
- */
-export function buildIdentityProblem(body) {
-  let info;
-  try {
-    info = JSON.parse(body);
-  } catch {
-    return 'build-info is not JSON';
-  }
-  if (info.environment !== undefined && info.environment !== 'production')
-    return `build-info environment is ${info.environment}, not production`;
-  if (
-    info.refName !== undefined &&
-    !['production', 'main'].includes(info.refName)
-  )
-    return `build-info refName is ${info.refName}`;
-  return undefined;
 }
 
 export function sameVersions(actual, expected) {
@@ -496,7 +480,14 @@ export async function publish(
       });
       receipt.buildIdentity = smoke.buildIdentity;
       const failures = [];
-      const identity = buildIdentityProblem(receipt.buildIdentity);
+      const identity = buildIdentityProblem(receipt.buildIdentity, {
+        app,
+        sha,
+        ref: runIdentity.ref,
+        event: runIdentity.event,
+        admitted: Boolean(checkAdmission),
+        isAncestor,
+      });
       if (identity) failures.push(identity);
       try {
         receipt.buildIdentity = JSON.parse(receipt.buildIdentity);
@@ -685,11 +676,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         name: process.env.ARTIFACT_NAME || null,
         sha256: process.env.ARTIFACT_SHA256 || null,
       },
-      run: {
-        id: process.env.GITHUB_RUN_ID || null,
-        attempt: process.env.GITHUB_RUN_ATTEMPT || null,
-        event: process.env.GITHUB_EVENT_NAME || null,
-      },
+      run: publicationRun(process.env),
     });
     console.log(
       `${app}: ${result.outcome}${result.version ? ` ${result.version}` : ''}; rollback ${result.rollbackVersion}`

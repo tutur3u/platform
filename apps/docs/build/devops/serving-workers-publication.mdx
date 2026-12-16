@@ -60,6 +60,15 @@ to be green at that SHA and the coordinator in `enforce` mode. When admission
 refuses because CI has not finished, rerun the whole run once it is green so
 `GITHUB_SHA` stays the same; never rerun to a SHA older than the live build.
 
+A dispatch on `main` always builds the main tip. The main-follow driver
+publishes an older green main SHA by dispatching on its release tag,
+`refs/tags/release/<app>/<sha12>`, with the same inputs. Admission resolves the
+tag to `source_sha`, requires its scope to equal `app` and the SHA to be
+reachable from `refs/heads/main`, and rechecks this before every Cloudflare
+write. Learn, teach and nova seal their production artifact only on a branch
+ref, and roadmap builds only on a branch ref, so a tag dispatch of those apps
+does not publish.
+
 ## First replacement of an unreadable Worker
 
 The no-downgrade check reads the live build from `<origin>/api/build-info`. A
@@ -170,7 +179,8 @@ Every step lands in the `serving-<app>-publication-<sha>-<run>-<attempt>`
 artifact, retained 90 days. The receipt (schema 2) records:
 - the `preimage` (the serving deployment and version, that version's upload
   message, the newest uploaded version, and the live build SHA);
-- the artifact name and digest, and the run identity;
+- the artifact name and digest, and the run identity (id, attempt, event and
+  ref);
 - the candidate's build-info and the smoke failures;
 - the `rollbackVersion` that served before;
 - `latestIsNotServing`. Cloudflare's `/settings` and `/secrets` writes build on
@@ -180,7 +190,12 @@ artifact, retained 90 days. The receipt (schema 2) records:
 
 The candidate's build-info must report `environment: production` and a
 `production` or `main` ref when those fields exist. A build made without the
-`PLATFORM_BUILD_*` variables reports `local` and fails the smoke.
+`PLATFORM_BUILD_*` variables reports `local` and fails the smoke. A build on a
+release tag reports the tag name as its ref; `serving-workers-identity.mjs`
+accepts `release/<app>/<sha12>` only when it names the app and SHA being
+published, the run is a `workflow_dispatch` on exactly that tag, the
+independent-release admission ran, and the source is an ancestor of the
+checkout's `origin/main`. Any other ref fails the smoke.
 
 ## Fleet summary
 
