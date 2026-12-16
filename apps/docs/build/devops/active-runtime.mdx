@@ -382,7 +382,11 @@ Worker's hourly cron (`17 * * * *`) refreshes the live stack observation in the
 `RoadmapActivity` Durable Object using `global_fetch_strictly_public` so
 same-zone fetches route through Cloudflare Workers Routes. The page renders the
 fresher of the two and falls back to config-only whenever the latest observation
-exceeds the 3-hour freshness window. Each cron tick is bounded to at most one
+exceeds the 3-hour freshness window. When a run gets no snapshot from GitHub, it
+measures against the newest recorded main: the head its commit walk reached, the
+stored observation's or the build's. A row shows a commit
+count only when that main is the head of a complete walk, because an unfinished
+walk leaves a gap in the ledger; otherwise it shows time lag alone. Each cron tick is bounded to at most one
 manual-redirect GET per allowlisted URL (4 s timeout, concurrency 8, 16 KiB body
 cap, no retries, zero extra GitHub API calls, and no per-page-view fan-out) and
 honors the `ROADMAP_REFRESH_ENABLED` stop switch and durable hourly fence. The

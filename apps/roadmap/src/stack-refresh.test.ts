@@ -82,6 +82,7 @@ describe('runtime stack refresh cost fence', () => {
         { sha: MAIN_SHA, at: new Date(NOW).toISOString() },
         { sha: OLD_SHA, at: new Date(NOW - 48 * 3_600_000).toISOString() },
       ],
+      ledgerHead: MAIN_SHA,
       buildStack: {
         schema: 1,
         checkedAt: new Date(NOW - 3_600_000).toISOString(),

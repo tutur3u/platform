@@ -5,14 +5,14 @@ import {
   type StackObservation,
 } from '@tuturuuu/roadmap-core/tech-stack.ts';
 import { reserveRefresh, type Attempt } from './activity-fence';
-import { readLedger, windowStart } from './activity-ledger';
+import { ledgerMain, readLedger, windowStart } from './activity-ledger';
 import {
   GitHubRateLimited,
   observeActivity,
   type RoadmapObservation,
 } from './activity-refresh';
 import { ROADMAP_DAYS } from './roadmap-snapshot';
-import { observeStackLive } from './stack-refresh';
+import { newestMain, observeStackLive } from './stack-refresh';
 
 export interface RoadmapEnv {
   ROADMAP_ACTIVITY?: DurableObjectNamespace<RoadmapActivity>;
@@ -95,16 +95,20 @@ export class RoadmapActivity extends DurableObject<RoadmapEnv> {
     // GitHub API calls; uses the stored 30-day commit ledger + build-info).
     const fromDay = localDay(windowStart(now, ROADMAP_DAYS));
     const { facts } = readLedger(storage, fromDay);
+    const reached = ledgerMain(storage, facts);
     const main =
       snapshot?.live.main ??
-      previous?.live?.main ??
-      previousStack?.main ??
-      BUILD_STACK_LIVE.main ??
-      null;
+      newestMain([
+        reached,
+        previous?.live?.main,
+        previousStack?.main,
+        BUILD_STACK_LIVE.main,
+      ]);
     const stack = await observeStackLive({
       now,
       main,
       ledgerFacts: facts,
+      ledgerHead: reached?.sha ?? null,
       previousStack: previousStack ?? null,
     }).catch((error) => {
       console.warn(

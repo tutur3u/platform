@@ -14,10 +14,30 @@ import type { CommitFact } from '@tuturuuu/roadmap-core/insights/commits.ts';
 
 const SHA = /^[a-f0-9]{40}$/;
 
+type MainCommit = { sha: string; at: string };
+
+/**
+ * The newest main commit among the recorded ones, for a run that reads none
+ * from GitHub. Every source can be the stale one: a stored observation ages
+ * while GitHub refuses reads, and the build's ages between releases.
+ */
+export function newestMain(
+  candidates: readonly (MainCommit | null | undefined)[]
+): MainCommit | null {
+  let newest: MainCommit | null = null;
+  for (const main of candidates) {
+    if (!main || !Number.isFinite(Date.parse(main.at))) continue;
+    if (!newest || Date.parse(main.at) > Date.parse(newest.at)) newest = main;
+  }
+  return newest;
+}
+
 export type ObserveStackLiveOptions = {
   now: number;
-  main: { sha: string; at: string } | null;
+  main: MainCommit | null;
   ledgerFacts: readonly Pick<CommitFact, 'sha' | 'at'>[];
+  /** The head the last complete walk reached; nothing is missing below it. */
+  ledgerHead: string | null;
   previousStack?: StackObservation | null;
   buildStack?: StackObservation | null;
   apps?: readonly AppTechStack[];
@@ -35,6 +55,7 @@ export async function observeStackLive({
   now,
   main,
   ledgerFacts,
+  ledgerHead,
   previousStack = null,
   buildStack = BUILD_STACK_LIVE,
   apps = BUILD_TECH_STACK,
@@ -60,8 +81,13 @@ export async function observeStackLive({
       }
     }
   }
-  // Exact 30-day ledger distances override carried commit dates with fresh behindBy.
-  const ledgerIndex = indexCommitLedger(ledgerFacts, main?.sha ?? null);
+  // Ledger dates override carried ones. Distances are exact only from the head
+  // of a complete walk: an unfinished walk stores newer commits with a gap
+  // below them, so counting from any other main could skip that gap.
+  const ledgerIndex = indexCommitLedger(
+    ledgerFacts,
+    main && main.sha === ledgerHead ? main.sha : null
+  );
   for (const [sha, distance] of ledgerIndex) {
     knownCommits.set(sha, distance);
   }

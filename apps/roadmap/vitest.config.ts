@@ -11,6 +11,7 @@ export default defineConfig({
       'src/pulse/pulse-releases.test.tsx',
       'src/pulse/pulse-tech-stack.test.tsx',
       'src/pulse/day-plan-journey.test.tsx',
+      'src/activity-object.test.ts',
       'src/day-plan-model.test.ts',
       'src/day-plan-read.test.ts',
       'src/stack-refresh.test.ts',

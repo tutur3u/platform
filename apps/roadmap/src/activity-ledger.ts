@@ -212,3 +212,16 @@ export function readLedger(store: LedgerStore, fromDay: string) {
   }
   return { facts, parentsBySha };
 }
+
+/**
+ * The main head the last complete walk reached. A run stores it before it
+ * reads pull requests, so it stands even when that later read is refused.
+ */
+export function ledgerMain(
+  store: LedgerStore,
+  facts: readonly Pick<CommitFact, 'sha' | 'at'>[]
+) {
+  const { head } = readMeta(store);
+  const fact = head ? facts.find(({ sha }) => sha === head) : undefined;
+  return fact ? { sha: fact.sha, at: fact.at } : null;
+}
