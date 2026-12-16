@@ -13,7 +13,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { APEX_MIGRATION } from '../apex-migration.mjs';
-import { COORDINATION_SATELLITES as satellites } from './app-coordination-inventory.mjs';
+import {
+  COORDINATION_CHAIN_MARKERS as MARKERS,
+  COORDINATION_SATELLITES as satellites,
+} from './app-coordination-inventory.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 import { ROTATION } from './shared-secret-rotation.mjs';
 import * as sharedSecret from './shared-secret.mjs';
@@ -285,8 +288,6 @@ const tracked = spawnSync('git', ['ls-files', '-z', 'apps'], {
 }).stdout.split('\0');
 const IGNORED =
   /(?:\.(?:test|spec)\.|\.runtime\.mjs$|fixture|\/e2e\/|\/__tests__\/|playwright)/u;
-const MARKERS =
-  /TUTURUUU_APP_COORDINATION_SECRET|@tuturuuu\/auth\/(?:app-session|app-coordination|cross-app|proxy)|@tuturuuu\/satellite\/(?:auth|proxy)|@tuturuuu\/utils\/(?:app-coordination-token|signed-access-token)|getSatelliteAppSessionUser/u;
 
 /** App directories whose source or config signs, verifies or requires. */
 function appsOnTheChain() {

@@ -50,7 +50,6 @@ export const COORDINATION_SATELLITES = Object.freeze({
   playground: profile('playground', 'cloudflare/deployment-profile.mjs'),
   rewise: profile('rewise', 'native-profile.ts'),
   sheets: profile('sheets', 'cloudflare/profile.ts'),
-  shortener: profile('shortener', 'cloudflare/native-profiles.json'),
   slides: profile('slides', 'cloudflare/profile.ts'),
   storefront: entry(
     'tuturuuu-storefront',
@@ -77,6 +76,30 @@ export const COORDINATION_EXCLUDED_APPS = Object.freeze({
     'binds no coordination secret; a dedicated Supabase key keeps Web-signed tokens out',
   'tanstack-web': 'paused runtime',
 });
+
+/**
+ * Apps whose Worker holds no coordination secret and forwards every
+ * credentialed API path to Web, which verifies app-coordination tokens. They
+ * are not slot or signer targets. `app-coordination-web-delegated.test.mjs`
+ * parses the app's source and the workspace modules it runs, and fails, so the
+ * app must rejoin COORDINATION_SATELLITES, once its guard stops setting a
+ * literal `assuranceAuthority: 'web'`, any other file or shared module signs
+ * or verifies an app token, or a file of the app or its workflow names the
+ * chain or an APP_COORDINATION_* name.
+ * `guardTest` runs the real Worker entry and pins the guard options.
+ */
+export const COORDINATION_WEB_DELEGATED = Object.freeze({
+  shortener: Object.freeze({
+    worker: 'tuturuuu-shortener',
+    guard: 'apps/shortener/src/native/api.server.ts',
+    guardTest: 'apps/shortener/src/native/worker-api-guard.test.ts',
+    workflow: '.github/workflows/shortener-cloudflare.yaml',
+  }),
+});
+
+/** Source that signs, verifies or requires the coordination secret. */
+export const COORDINATION_CHAIN_MARKERS =
+  /TUTURUUU_APP_COORDINATION_SECRET|@tuturuuu\/auth\/(?:app-session|app-coordination|cross-app|proxy)|@tuturuuu\/satellite\/(?:auth|proxy)|@tuturuuu\/utils\/(?:app-coordination-token|signed-access-token)|getSatelliteAppSessionUser/u;
 
 /**
  * Workers of excluded apps that hold no accept-only slot, so a `next` signer

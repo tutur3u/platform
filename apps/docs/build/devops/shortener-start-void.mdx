@@ -187,5 +187,9 @@ results. Verify a test-link redirect and the error rate against the baseline.
 - **Action:** deploy the recorded previous `tuturuuu-shortener` version at 100%
   on Cloudflare. Never rebuild on the rollback path. Target ≤5 minutes after
   the decision, and record the actual time.
+- **Floor:** while the app-coordination signer is `next`, or `next`-signed
+  tokens can still be in flight, roll back only to a version that contains
+  `f4d9f8b53d`. Earlier versions verify app tokens themselves and reject them;
+  see the [coordination secret rollout](/build/devops/app-coordination-secret-rollout).
 - **Data:** a version rollback never rewrites `shortened_links` targets or slugs.
   Click rows written by the Worker remain; never delete or replay them.
