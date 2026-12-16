@@ -479,7 +479,7 @@ dispatch that applied nothing never looks green.
 | Path | Reports | Notes |
 | ---- | ------- | ----- |
 | Colab, Coordination, Cron Control, Devbox Control, Lettin, Parley, Meet, Tasks, gateway, store publishes | yes | as above |
-| `wave1-native-production.yaml` (Calendar, Mail, Apps from the planner; Finance, Drive by dispatch) | yes | enforce-capable |
+| `wave1-native-production.yaml` (Calendar, Mail, Apps, Finance, Drive by exact-main dispatch) | yes | enforce-capable |
 | `serving-worker-publish.yaml` (Roadmap, Learn, Teach, Nova, Tools, LMS) | yes | still behind `SERVING_WORKERS_PUBLICATION=enabled` |
 | `mastermind-cloudflare.yaml` | yes | enforce-capable |
 | `web-opennext.yaml` family jobs | yes | one `web-<family>` project each |
@@ -492,10 +492,15 @@ dispatch that applied nothing never looks green.
 | Apps with only `native-start-app.yaml` (build-only `--dry-run`): AI, Chat, CMS, Contacts, Forms, Git, Hive, Infrastructure, Inventory, Marketing, Mind, Pay, Playground, Rewise, Shortener, Storefront, Track, Whiteboards, Workspace and others | no | no CI production publisher; production is a manual `cf`/`wrangler` deploy |
 | Manual `cf deploy` / `wrangler deploy` / `wrangler versions deploy` by agents or operators (runbooks in `web-vinext-families`, `marketing-start-void`, `workspace-start-void`, `mastermind-store`, `chat-realtime-runbook`, `playground-execution`, `serving-workers-publication` rollback, `workspace-domains-runbook`, event-day deploys) | no | see below |
 
-`vercel-production.yaml` is not dead wiring: it is the live Production
-Deployment Planner, whose name the catalog's `workflow_ref` bindings, the
-wave-1 callers' planner gate and the legacy `production` dispatch prerequisites
-of `supabase-production.yaml` depend on. A rename must change all of them in one
+`vercel-production.yaml` is the Production Deployment Planner. Every
+production environment admits only `main`, so a `production` push no longer
+starts it; apps release through their exact-main `release: true` dispatches
+(`wave1-native-production.yaml` for Calendar, Mail, Apps, Finance and Drive;
+`tasks-cloudflare.yaml`; `mastermind-cloudflare.yaml`;
+`serving-workers-production.yaml`). Its guarded `workflow_dispatch` stays as a
+recovery entry point. The catalog's `workflow_ref` bindings, the wave-1
+callers' planner gate and the legacy `production` dispatch prerequisites of
+`supabase-production.yaml` still name the file, so a rename must change them in one
 commit.
 
 Manual deploys cannot report today: the coordinator accepts registrations,

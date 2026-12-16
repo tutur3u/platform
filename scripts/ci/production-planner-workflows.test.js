@@ -40,7 +40,9 @@ const appsPickerClientJobs = new Set([
 ]);
 
 test('the serialized production planner calls only Cloudflare production workflows', () => {
-  assert.deepEqual(planner.on.push.branches, ['production']);
+  // Production releases dispatch from main; a production push never starts it.
+  assert.equal(planner.on.push, undefined);
+  assert.deepEqual(Object.keys(planner.on), ['workflow_dispatch']);
   assert.equal(planner.concurrency['cancel-in-progress'], false);
   assert.equal(planner.concurrency.queue, 'max');
   assert.match(planner.concurrency.group, /production-deployment-planner/);

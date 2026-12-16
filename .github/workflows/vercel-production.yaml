@@ -4,10 +4,10 @@ name: Production Deployment Planner
 # coordinator catalog (apps/deploy-coordinator/src/projects.ts), the wave-1
 # callers' workflow_ref gate and supabase-production.yaml's workflow_run name
 # all identify it; renaming it needs those changed in the same commit.
+# Production publishes from exact main dispatches, and every production
+# environment admits only main, so a production push no longer starts the
+# planner. The guarded dispatch below stays as the recovery entry point.
 on:
-  push:
-    branches:
-      - production
   workflow_dispatch:
     inputs:
       expected_sha:
