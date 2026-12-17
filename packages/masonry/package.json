@@ -7,9 +7,9 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
+    "build": "node ../../scripts/prune-dist.js && tsc --project tsconfig.build.json --composite false --incremental false",
     "dev": "tsc --project tsconfig.build.json --watch --incremental",
-    "type-check": "tsc --project tsconfig.build.json",
+    "type-check": "tsc --project tsconfig.build.json --noEmit --composite false --incremental false",
     "clean": "rm -rf dist .turbo",
     "prepublishOnly": "bun run clean && bun run build",
     "test": "vitest run",

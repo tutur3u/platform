@@ -10,6 +10,7 @@ function git(branch = 'fix/routing', upstream = '') {
     if (args[0] === 'merge-base') return 'base';
     if (args[0] === 'branch') return branch;
     if (args[0] === 'for-each-ref') return upstream;
+    if (args[0] === 'grep') return '';
     throw new Error(`Unexpected Git arguments: ${args.join(' ')}`);
   };
 }

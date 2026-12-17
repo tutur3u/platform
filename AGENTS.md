@@ -250,7 +250,8 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   `--last-failed` to rerun failures, and run the full relevant suite once
   before finishing.
 - Regression coverage is end-to-end journeys first; keep unit tests only for pure logic, security/auth boundaries, parsers, money/time math and DB/RLS contracts, per [test strategy](apps/docs/build/development-tools/test-strategy.mdx).
-- Before every push, run the build-free `bun check:changed` gate; see
+- Before every push, run the `bun check:changed` gate on a validation host. It
+  type-checks all dependents and may build package declarations; see
   [pre-push checks](apps/docs/build/development-tools/pre-push-checks.mdx).
 - Lanes push once when exact-head local gates are green; batch review fixes
   instead of pushing many small commits. Add `ready-for-ci` only after independent

@@ -22,6 +22,13 @@ function runCommand(step, context) {
         : detail,
     };
   }
+  const timedOut = () => ({
+    status: 'unchecked',
+    reason: 'timeout',
+    detail: 'the time limit of the commit hook was reached',
+  });
+  const timeout = context.deadline && context.deadline - Date.now();
+  if (timeout <= 0) return timedOut();
   const prefix = step.heavy && context.ttr ? context.ttr : [];
   const pin = (context.pinVitestTsconfig ?? pinVitestTsconfig)(
     step,
@@ -53,7 +60,9 @@ function runCommand(step, context) {
         ? { ...(context.env ?? process.env), ...report.env }
         : context.env,
       maxBuffer: 64 * 1024 * 1024,
+      ...(timeout && { timeout }),
     });
+    if (timeout && result.error?.code === 'ETIMEDOUT') return timedOut();
     if (result.error) return { status: 'fail', detail: result.error.message };
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
     if (result.status !== 0) {

@@ -3,6 +3,12 @@
   "extends": ["//"],
   "tasks": {
     "type-check": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/forms/src/features/forms/**",
+        "$TURBO_ROOT$/apps/meet-realtime/src/**",
+        "$TURBO_ROOT$/scripts/ci/meet-native-policy.mjs"
+      ],
       "outputs": ["$TURBO_EXTENDS$", ".turbo/types/**"]
     }
   }

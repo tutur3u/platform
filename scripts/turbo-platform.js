@@ -15,7 +15,8 @@ function nativeToolchain() {
   const bun = execFileSync('bun', ['--revision'], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH },
-    timeout: 5000,
+    // The first start of a binary can take several seconds on a busy Mac.
+    timeout: 60_000,
   }).trim();
   return hashToolchain({
     platform: process.platform,

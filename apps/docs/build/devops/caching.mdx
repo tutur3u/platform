@@ -85,6 +85,19 @@ not exclude upstream `__tests__` folders from them:
    a fresh checkout restores them.
 7. **The local cache is bounded:** `cacheMaxAge: "7d"` and
    `cacheMaxSize: "4GB"`. These settings do not change task hashes.
+8. **A cached package build holds exactly the outputs of its sources.** Package
+   builds that use `tsc` run it with `--incremental false`, because build info
+   without its `dist` makes `tsc` emit nothing and succeed. They first run
+   `scripts/prune-dist.js`, which removes outputs whose source is gone, so a
+   deleted module cannot still resolve. Their type checks use `--noEmit`.
+   `scripts/check-changed/turbo-type-check.test.js` enforces this rule.
+9. **Source compiled from another workspace is hashed.** A package whose
+   `tsconfig` names files in a workspace it does not depend on lists that source
+   in the `type-check` inputs of its `turbo.json`. Without that, a change there
+   replays an old result. `scripts/check-changed/source-edges.test.js` enforces
+   this for `tsconfig` references. Relative imports that leave a package need
+   the same inputs. No test enforces those, and CI can replay an old result
+   when one is missing. `check:changed` runs such a check without the cache.
 
 ## Measured effect
 

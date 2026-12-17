@@ -2,12 +2,15 @@
 
 /**
  * Fast changed-files gate. Maps paths changed since the merge base with
- * origin/main to the cheap checks CI most often fails on, without builds.
+ * origin/main to the checks CI most often fails on.
  *
  * Usage:
  *   bun check:changed [--base <ref>] [--committed] [--only <id>] [--skip <id>]
  *     [--checker auto|tsc|tsrs] [--fail-fast] [--dry-run] [--no-ttr]
  *     [--files <path>...]
+ *
+ * `--hook` and `--commit-hook` are used by .githooks. Exit 1 means a check
+ * failed or a required check did not run.
  */
 
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -27,6 +30,7 @@ const {
   runTypeCheck,
 } = require('./check-changed/run-checks.js');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const {
   guidanceInputsChanged,
@@ -52,6 +56,7 @@ const {
 const {
   readWorkspaces,
   assertSafePaths,
+  upstreamDependencies,
 } = require('./check-changed/workspaces.js');
 const {
   OXC_VERSION,
@@ -59,9 +64,20 @@ const {
   workspaceOf,
 } = require('./check-changed/plan.js');
 const {
-  missingDistPackages,
-  typeCheckProjects,
-} = require('./check-changed/type-check.js');
+  commandDeadline,
+  queueReason,
+  restrictedHost,
+  typeCheckLimits,
+  verdict,
+} = require('./check-changed/hook-limits.js');
+const {
+  isPausedPath,
+  isSharedTypeInput,
+  isTypeInput,
+} = require('./check-changed/plan-paths.js');
+const { notRun } = require('./check-changed/push-skip.js');
+const { sourceGraph } = require('./check-changed/source-edges.js');
+const { typeCheckProjects } = require('./check-changed/type-check.js');
 const {
   CHECKERS,
   TSRS_PROJECTS,
@@ -77,6 +93,7 @@ function parseArgs(argv) {
   const options = {
     base: null,
     checker: 'auto',
+    commitHook: false,
     committed: false,
     dryRun: false,
     failFast: false,
@@ -98,6 +115,7 @@ function parseArgs(argv) {
     };
     if (arg === '--base') options.base = next();
     else if (arg === '--checker') options.checker = next();
+    else if (arg === '--commit-hook') options.commitHook = true;
     else if (arg === '--committed') options.committed = true;
     else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--fail-fast') options.failFast = true;
@@ -107,6 +125,10 @@ function parseArgs(argv) {
     else if (arg === '--skip') options.skip.push(next());
     else if (arg === '--no-ttr') options.ttr = false;
     else if (arg === '--files') options.files = argv.slice(index + 1);
+    else if (arg.split('=')[0] === '--priority')
+      throw new Error(
+        '--priority is an option of the broker, not of check:changed. Use `ttr resources run --priority <level> -- bun check:changed`.'
+      );
     else throw new Error(`Unknown argument: ${arg}`);
     if (options.files) break;
   }
@@ -117,12 +139,18 @@ function parseArgs(argv) {
   return options;
 }
 
+// Reading the queue waits for its lock, which a busy host can hold for minutes.
+const STATUS_LIMIT_MS = 5 * 60_000;
+const COMMIT_STATUS_LIMIT_MS = 5_000;
+
 function ttrPrefix(
   enabled,
   execFile,
   env = process.env,
   resolveCli = trustedTtr,
-  warn = console.warn
+  warn = console.warn,
+  onStatus = () => {},
+  timeout = STATUS_LIMIT_MS
 ) {
   assertWorkspaceBins();
   if (!enabled || inResourceLane(env)) return null;
@@ -141,8 +169,10 @@ function ttrPrefix(
       execFile(cli, ['resources', 'status', '--json'], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'ignore'],
+        timeout,
       })
     );
+    onStatus(status);
     return status.installed && status.enabled
       ? [cli, 'resources', 'run', '--']
       : null;
@@ -179,12 +209,21 @@ function selectSteps(steps, only, skip) {
   );
 }
 
+// What tsc can read; JSON imports are typed from their content.
+const COMPILED = /\.(?:[cm]?[jt]sx?|json)$/;
 const MAX_PUSH_TIPS = 16;
+const FORMAT_CHECKS = ['oxfmt', 'oxlint'];
 
 function main(argv = process.argv.slice(2), deps = {}) {
+  const startedAt = Date.now();
   const execFile = deps.execFile ?? execFileSync;
   const log = deps.log ?? console.log;
   const options = parseArgs(argv);
+  // Why this process may not start new type-check work, or null.
+  let host = restrictedHost(
+    deps.hostname ?? os.hostname(),
+    deps.env ?? process.env
+  );
   let pushes = [];
   let committedOnly = false;
   if (options.hook) {
@@ -193,15 +232,32 @@ function main(argv = process.argv.slice(2), deps = {}) {
       stdin,
       env: deps.env ?? process.env,
       execFile,
+      host,
+      needsTree: !(
+        options.only.length &&
+        options.only.every((id) => id === 'agent-guidance-paths')
+      ),
     });
     if (!decision.run) {
-      if (decision.reason !== 'not opted in')
-        log(`check:changed skipped: ${decision.reason}`);
+      log(notRun(decision));
       return decision.failed ? 1 : 0;
     }
+    if (!decision.full && !options.only.length)
+      options.only = [
+        'branch-name',
+        ...FORMAT_CHECKS,
+        ...(decision.types ? ['type-check'] : []),
+      ];
+    if (!decision.types)
+      log('check:changed: types NOT CHECKED - the push holds only tags.');
+    if (decision.unseen && !decision.full)
+      log(
+        `check:changed: NOT CHECKED - ${decision.unseen.join(', ')}: the commit is not checked out.`
+      );
     pushes = decision.pushed;
     committedOnly = decision.committedOnly === true;
   }
+  if (options.commitHook) options.only = [...FORMAT_CHECKS, 'type-check'];
   const pushedCommits = options.hook
     ? pushedCommitIds(pushes, options.hookRemote, execFile)
     : [];
@@ -220,12 +276,21 @@ function main(argv = process.argv.slice(2), deps = {}) {
       .length > 0;
   const scanPushedGuidance = wantsGuidance && pushedCommits.length > 0;
   const base = resolveBase(options.base, execFile);
+  if (!base && !options.files && !committedOnly) {
+    log(
+      'check:changed refused: no common commit with origin/main, so the changes are unknown. Run `git fetch origin main`, or pass --base <ref>.'
+    );
+    return 1;
+  }
   const head = options.committed ? git(['rev-parse', 'HEAD'], execFile) : null;
   const committedRefs = options.hook ? pushedCommits : head ? [head] : [];
   const changes = committedOnly
     ? []
     : options.files
-      ? options.files.map((file) => ({ status: 'M', file }))
+      ? options.files.map((file) => ({
+          status: fs.existsSync(path.join(deps.root ?? ROOT, file)) ? 'M' : 'D',
+          file,
+        }))
       : base
         ? collectChanges(base, options.committed, execFile)
         : [];
@@ -251,23 +316,42 @@ function main(argv = process.argv.slice(2), deps = {}) {
   const exists = (file) => fs.existsSync(path.join(root, file));
   const workspaces = readWorkspaces(root);
   let affectedWorkspaces;
-  if (hasTypeCandidates(changes) && base) {
+  let plannedTasks;
+  let sources = null;
+  // A commit checks the changed workspaces only; the push adds dependents.
+  if (options.commitHook) affectedWorkspaces = [];
+  else if (hasTypeCandidates(changes) && base) {
     const selection = (deps.selectAffected ?? selectAffectedWorkspaces)({
       root,
       mergeBase: base,
       env: deps.env ?? process.env,
       spawn: deps.spawnTurbo ?? spawnSync,
+      timeout: typeCheckLimits(options, host).timeoutMs,
       workspaces,
     });
     if (selection.ok) {
       affectedWorkspaces = selection.workspaces;
+      plannedTasks = selection.tasks;
       log(
-        `  turbo dry graph selected ${selection.workspaces.length} package(s); remote cache ${selection.remote}`
+        `  turbo dry graph selected ${selection.workspaces.length} package(s)`
       );
     } else {
       log('  turbo dry graph unavailable; using reverse dependents');
     }
   }
+  // Root scripts and configuration count too: workspaces compile some of them.
+  const compiled = changes
+    .map((change) => change.file)
+    .filter((file) => COMPILED.test(file) && !isPausedPath(file));
+  if (!options.commitHook && compiled.length)
+    sources = {
+      changed: compiled,
+      affected: sourceGraph({
+        root,
+        workspaces,
+        git: (args) => grepGit(args, root, execFile),
+      }),
+    };
   const guidanceAffected =
     deps.guidanceAffected ??
     ((paths, commit) =>
@@ -279,6 +363,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
     guidanceAffected: (paths, commit) =>
       wantsGuidance && guidanceAffected(paths, commit),
     affectedWorkspaces,
+    sourceOwners: sources ? [...sources.affected(sources.changed)] : [],
     base,
     oxfmtBinary: localOxfmt(root),
     ...validationBranch(execFile, pushes),
@@ -299,6 +384,17 @@ function main(argv = process.argv.slice(2), deps = {}) {
   ).filter(
     (step) => !(options.hook && !changes.length) || step.readsCommittedTree
   );
+  if (!options.hook && !options.commitHook) {
+    const unmatched = options.only.filter(
+      (id) => !selectSteps(plan.steps, [id], []).length
+    );
+    if (unmatched.length) {
+      log(
+        `check:changed: NOT CHECKED - no step for this change matches --only ${unmatched.join(', ')}. Steps: ${plan.steps.map((step) => step.id).join(', ')}.`
+      );
+      return 1;
+    }
+  }
   const worktreeSteps = steps.filter((step) => !step.readsCommittedTree);
   if (options.hook && worktreeSteps.length) {
     const selected = [
@@ -309,6 +405,13 @@ function main(argv = process.argv.slice(2), deps = {}) {
             ? ['scripts', 'plugins', '.github/actions']
             : []),
           ...worktreeSteps.map((step) => step.typeCheck?.workspace ?? step.cwd),
+          // Their builds compile the dependencies' files from the worktree.
+          ...upstreamDependencies(
+            worktreeSteps
+              .map((step) => step.typeCheck?.workspace)
+              .filter(Boolean),
+            workspaces
+          ),
           ...worktreeSteps.flatMap((step) => step.inputPaths ?? []),
           ...steps
             .filter((step) => SCRIPT_TEST_STEP_IDS.has(step.id))
@@ -344,20 +447,14 @@ function main(argv = process.argv.slice(2), deps = {}) {
       : i18nUsageUntrackedNote(steps, (args) => tryGit(args, execFile));
     if (usageNote) log(usageNote);
   }
-  const missing = missingDistPackages(root);
   log(
     `check:changed: ${changes.length} changed file(s) since ${base?.slice(0, 10) ?? 'n/a'}; ${steps.length} step(s).`
   );
   for (const [id, reason] of plan.skipped) log(`  ${id}: ${reason}`);
-  if (missing.size) {
-    log(
-      `  cold workspace declarations (${[...missing.keys()].join(', ')}): type errors outside changed files are advisory; CI stays authoritative.`
-    );
-  }
   if (options.dryRun) {
     for (const step of steps) {
       const command = step.typeCheck
-        ? `${options.checker === 'tsrs' ? 'tsrs advisory + tsc' : 'tsc'} -p <projects of ${step.typeCheck.workspace}>`
+        ? `turbo run type-check --filter=./${step.typeCheck.workspace}${options.checker === 'tsrs' ? ', then tsrs advisory + tsc' : ''}`
         : step.inline
           ? '(inline)'
           : [step.command, ...step.args].join(' ');
@@ -365,13 +462,28 @@ function main(argv = process.argv.slice(2), deps = {}) {
     }
     return 0;
   }
-  const ttr = ttrPrefix(
-    options.ttr,
-    execFile,
-    deps.env ?? process.env,
-    deps.resolveCli ?? trustedTtr,
-    (message) => log(`  warning: ${message}`)
-  );
+  let ttr = null;
+  try {
+    // Reading the queue takes seconds on a busy host, so only queued work asks.
+    ttr = ttrPrefix(
+      options.ttr && steps.some((step) => step.heavy || step.typeCheck),
+      execFile,
+      deps.env ?? process.env,
+      deps.resolveCli ?? trustedTtr,
+      (message) => log(`  warning: ${message}`),
+      (status) => {
+        // A commit never waits in the validation queue.
+        if (options.commitHook) host ??= queueReason(status);
+      },
+      options.commitHook ? COMMIT_STATUS_LIMIT_MS : STATUS_LIMIT_MS
+    );
+  } catch (error) {
+    if (!options.commitHook) throw error;
+    host ??=
+      error.cause?.code === 'ETIMEDOUT'
+        ? 'the validation queue did not answer'
+        : error.message;
+  }
   const tsrs =
     options.checker === 'tsrs' &&
     steps.some((step) => {
@@ -393,7 +505,6 @@ function main(argv = process.argv.slice(2), deps = {}) {
     log('  tsrs unavailable; type-checking with tsc.');
   }
   const context = {
-    changedFiles: new Set(changes.map((change) => change.file)),
     checker: options.checker,
     checkers: {
       tsc: [...(ttr ?? []), path.join(root, 'node_modules/.bin/tsc')],
@@ -403,33 +514,41 @@ function main(argv = process.argv.slice(2), deps = {}) {
       ...createChildEnv(deps.env ?? process.env),
       TUTURUUU_CHECK_COMMITTED_TREE: head ?? '',
     },
+    deadline: commandDeadline(options, startedAt),
     failFast: options.failFast,
-    missing,
+    plannedTasks,
+    sources,
     root,
     spawn: deps.spawn ?? spawnSync,
     ttr,
+    turbo: deps.turbo,
+    typeCheck: typeCheckLimits(options, host, startedAt),
   };
   const started = Date.now();
-  const results = runChecks(steps, context, log);
-  const failed = results.filter((result) => result.status === 'fail');
-  log(
-    `check:changed: ${failed.length ? `${failed.length} failed` : 'all passed'} in ${((Date.now() - started) / 1000).toFixed(1)}s${failed.length ? ` (${failed.map((r) => r.step.id).join(', ')})` : ''}.`
+  const results = (deps.runChecks ?? runChecks)(steps, context, log);
+  const { exitCode, lines } = verdict(
+    results,
+    options,
+    ((Date.now() - started) / 1000).toFixed(1)
   );
-  return failed.length ? 1 : 0;
+  for (const line of lines) log(line);
+  return exitCode;
 }
 
-const TYPE_CANDIDATE = /\.(?:[cm]?tsx?|d\.ts)$/;
-
 function hasTypeCandidates(changes) {
-  return changes.some((change) => {
-    const workspace = workspaceOf(change.file);
-    return (
-      workspace &&
-      workspace !== 'apps/mobile' &&
-      (TYPE_CANDIDATE.test(change.file) ||
-        /\/(?:tsconfig[^/]*\.json|package\.json)$/.test(change.file))
-    );
-  });
+  return changes.some(
+    ({ file }) => isTypeInput(file) || isSharedTypeInput(file)
+  );
+}
+
+// git grep exits 1 when nothing matches.
+function grepGit(args, cwd, execFile) {
+  try {
+    return git(args, execFile, { cwd, maxBuffer: 64 * 1024 * 1024 });
+  } catch (error) {
+    if (error.status === 1) return '';
+    throw error;
+  }
 }
 
 function readStdin() {

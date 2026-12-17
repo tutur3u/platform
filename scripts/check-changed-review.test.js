@@ -212,6 +212,7 @@ test('main without a global CLI executes the selected check sequentially', (t) =
       execFile: (_command, args) => {
         if (args[0] === 'merge-base') return 'base';
         if (args[0] === 'branch') return 'fix/routing';
+        if (args[0] === 'grep') return '';
         throw new Error('must not invoke a workspace or PATH ttr');
       },
       log: (line) => logs.push(line),
@@ -226,4 +227,45 @@ test('main without a global CLI executes the selected check sequentially', (t) =
   );
   assert.equal(ran, true);
   assert.match(logs.join('\n'), /sequentially/);
+});
+
+test('a queue that does not answer leaves a commit unchecked and stops a push', () => {
+  const probe = (args) => {
+    const logs = [];
+    const limits = [];
+    const run = () =>
+      main([...args, '--only', 'type-check', '--files', 'packages/ui/a.ts'], {
+        env: {},
+        resolveCli: () => '/trusted/global/ttr',
+        selectAffected: () => ({ ok: false }),
+        turbo: () => ({ command: 'turbo', args: [], env: {} }),
+        spawn: () => ({
+          status: 0,
+          stdout: JSON.stringify({
+            tasks: [
+              {
+                task: 'type-check',
+                directory: 'packages/ui',
+                command: 'tsc',
+                cache: { status: 'MISS' },
+              },
+            ],
+          }),
+        }),
+        execFile: (command, _args, options) => {
+          if (command === 'git') return 'base';
+          limits.push(options.timeout);
+          throw Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' });
+        },
+        log: (line) => logs.push(line),
+      });
+    return { run, logs, limits };
+  };
+  const commit = probe(['--commit-hook']);
+  assert.equal(commit.run(), 0);
+  assert.match(commit.logs.join('\n'), /INCOMPLETE, not a pass.*queue did not/);
+  assert.ok(commit.limits[0] <= 5_000);
+  const direct = probe([]);
+  assert.throws(direct.run, /refusing unadmitted validation/);
+  assert.ok(direct.limits[0] > 0);
 });

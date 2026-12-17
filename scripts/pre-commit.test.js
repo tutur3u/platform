@@ -1,3 +1,4 @@
+const path = require('node:path');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -198,20 +199,47 @@ test('runPreCommit stops on the first failing command', () => {
   ]);
 });
 
-test('runPreCommit skips checks outside the main branch', () => {
-  const commands = [];
-
-  const exitCode = runPreCommit({
-    execFile: createGitExecFile({
-      branch: 'codex/feature',
-      stagedFiles: 'apps/mobile/lib/main.dart\n',
-    }),
-    spawn: (command, args) => {
-      commands.push([command, args]);
-      return { status: 0 };
-    },
-  });
-
-  assert.equal(exitCode, 0);
-  assert.deepEqual(commands, []);
+test('other branches run the fast commit gate, and a skip is announced', () => {
+  const run = (options = {}) => {
+    const commands = [];
+    const logs = [];
+    const exitCode = runPreCommit({
+      env: { PATH: '/launchers' },
+      exists: () => true,
+      execFile: createGitExecFile({
+        branch: 'feat/topic',
+        stagedFiles: 'apps/web/src/app/page.tsx\n',
+      }),
+      log: (line) => logs.push(line),
+      spawn: (command, args, { env }) => {
+        commands.push([command, ...args]);
+        assert.ok(env.PATH.startsWith(path.dirname(process.execPath)));
+        return { status: 1 };
+      },
+      ...options,
+    });
+    return { commands, exitCode, logs };
+  };
+  const checked = run();
+  assert.equal(checked.exitCode, 1);
+  assert.deepEqual(checked.commands, [
+    [
+      'node',
+      'scripts/check-changed.js',
+      '--commit-hook',
+      '--files',
+      'apps/web/src/app/page.tsx',
+    ],
+  ]);
+  for (const options of [
+    { env: { TUTURUUU_PRE_COMMIT: '0' } },
+    { exists: () => false },
+    { env: { CI: 'true' } },
+  ]) {
+    const skipped = run(options);
+    assert.equal(skipped.exitCode, 0);
+    assert.deepEqual(skipped.commands, []);
+    assert.match(skipped.logs.join('\n'), /NOT CHECKED/);
+  }
+  assert.notDeepEqual(run({ env: { CI: 'false' } }).commands, []);
 });

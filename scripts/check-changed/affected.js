@@ -1,27 +1,16 @@
-// Select type-check packages from a Turbo dry graph. The dry run is the only
-// Turbo invocation check:changed makes. It must not execute a task, including
-// any task whose dependsOn includes a build.
+// Select type-check packages from a Turbo dry graph. This run must not execute a
+// task. The type-check step reuses its task list to see what is cached.
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { localRun } = require('../turbo-local.js');
 
 const REQUESTED_TASKS = new Set(['type-check', 'test']);
 const SHA = /^[0-9a-f]{7,64}$/i;
 
-function remoteCacheEnabled(env = {}) {
-  const token = env.TURBO_TOKEN;
-  const team = env.TURBO_TEAM;
-  return (
-    typeof token === 'string' &&
-    token.trim() !== '' &&
-    typeof team === 'string' &&
-    team.trim() !== ''
-  );
-}
-
-function turboDryArgs(mergeBase, env = {}) {
+function turboDryArgs(mergeBase) {
   if (!SHA.test(mergeBase)) throw new Error('merge base must be a commit sha');
-  const args = [
+  return [
     'run',
     'type-check',
     'test',
@@ -29,13 +18,7 @@ function turboDryArgs(mergeBase, env = {}) {
     `--filter=...[${mergeBase}]`,
     '--concurrency=2',
     '--output-logs=none',
-    '--no-update-notifier',
   ];
-  if (!args.includes('--dry=json')) {
-    throw new Error('Turbo selection must stay dry');
-  }
-  if (!remoteCacheEnabled(env)) args.push('--cache=local:rw');
-  return args;
 }
 
 function parseDryJson(stdout) {
@@ -84,48 +67,49 @@ function workspacesFromDry(payload, workspaces = []) {
   return [...new Set(selected)].sort();
 }
 
-function cachePresence(env) {
-  return remoteCacheEnabled(env) ? 'set' : 'unset';
-}
-
 function selectAffectedWorkspaces({
   root,
   mergeBase,
   env = {},
+  run = localRun,
   spawn,
+  timeout,
   workspaces = [],
 }) {
-  const remote = cachePresence(env);
   let args;
   try {
-    args = turboDryArgs(mergeBase, env);
+    args = turboDryArgs(mergeBase);
   } catch {
-    return { ok: false, reason: 'invalid merge base', remote };
+    return { ok: false, reason: 'invalid merge base' };
   }
   const binary = path.join(root, 'node_modules', '.bin', 'turbo');
   const command = fs.existsSync(binary) ? binary : 'turbo';
   let result;
   try {
-    result = spawn(command, args, {
+    // The type-check run uses the same local cache rules, so a task that is
+    // planned as cached is cached there too.
+    const turbo = run(args, env);
+    result = spawn(command, turbo.args, {
       cwd: root,
       encoding: 'utf8',
-      env: { ...env, TURBO_CONCURRENCY: '2' },
+      env: { ...turbo.env, TURBO_CONCURRENCY: '2' },
       maxBuffer: 64 * 1024 * 1024,
+      ...(timeout && { timeout }),
     });
   } catch {
-    return { ok: false, reason: 'turbo dry failed', remote };
+    return { ok: false, reason: 'turbo dry failed' };
   }
   if (!result || result.error || result.status !== 0) {
-    return { ok: false, reason: 'turbo dry failed', remote };
+    return { ok: false, reason: 'turbo dry failed' };
   }
-  const selected = workspacesFromDry(parseDryJson(result.stdout), workspaces);
-  if (!selected) return { ok: false, reason: 'turbo dry JSON missing', remote };
-  return { ok: true, workspaces: selected, remote };
+  const payload = parseDryJson(result.stdout);
+  const selected = workspacesFromDry(payload, workspaces);
+  if (!selected) return { ok: false, reason: 'turbo dry JSON missing' };
+  return { ok: true, workspaces: selected, tasks: payload.tasks };
 }
 
 module.exports = {
   parseDryJson,
-  remoteCacheEnabled,
   selectAffectedWorkspaces,
   turboDryArgs,
   workspacesFromDry,

@@ -308,6 +308,7 @@ test('the hook notes untracked translation inputs in other workspaces and does n
             ? listElsewhere()
             : '';
         }
+        if (args[0] === 'grep') return '';
         const key = [command, ...args].join(' ');
         const match = Object.keys(answers).find((prefix) =>
           key.startsWith(prefix)

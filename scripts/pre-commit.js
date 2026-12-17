@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const MOBILE_PATH_PREFIX = 'apps/mobile/';
 const FALLBACK_GIT_LOCAL_ENV_KEYS = [
@@ -71,11 +73,18 @@ function createChildEnv(
   return childEnv;
 }
 
-function runCommand(command, args, spawnImpl = spawnSync) {
+// A resource broker can put a launcher for `node` first on PATH, which costs
+// seconds each time. Commit checks start several and never queue.
+function withoutLauncher(env) {
+  const folder = path.dirname(process.execPath);
+  return { ...env, PATH: `${folder}${path.delimiter}${env.PATH ?? ''}` };
+}
+
+function runCommand(command, args, spawnImpl = spawnSync, env = process.env) {
   const result = spawnImpl(command, args, {
     stdio: 'inherit',
     shell: process.platform === 'win32',
-    env: createChildEnv(),
+    env: createChildEnv(env),
   });
 
   if (result.error) {
@@ -85,14 +94,38 @@ function runCommand(command, args, spawnImpl = spawnSync) {
   return result.status ?? 1;
 }
 
-function runPreCommit({ execFile = execFileSync, spawn = spawnSync } = {}) {
-  if (getCurrentBranch(execFile) !== 'main') {
-    return 0;
-  }
-
+function runPreCommit({
+  env = process.env,
+  execFile = execFileSync,
+  exists = fs.existsSync,
+  log = console.log,
+  spawn = spawnSync,
+} = {}) {
   const stagedFiles = getStagedFiles(execFile);
   if (stagedFiles.length === 0) {
     return 0;
+  }
+
+  // Other branches get formatting, lint and a time-limited type-check of the
+  // changed workspaces. The pre-push hook adds their dependents.
+  if (getCurrentBranch(execFile) !== 'main') {
+    const skipped = /^(?:1|true)$/i.test(env.CI ?? '')
+      ? 'CI runs its own checks'
+      : env.TUTURUUU_PRE_COMMIT === '0'
+        ? 'TUTURUUU_PRE_COMMIT=0'
+        : exists('node_modules')
+          ? null
+          : 'dependencies are not installed here (bun install)';
+    if (skipped) {
+      log(`pre-commit: NOT CHECKED - ${skipped}.`);
+      return 0;
+    }
+    return runCommand(
+      'node',
+      ['scripts/check-changed.js', '--commit-hook', '--files', ...stagedFiles],
+      spawn,
+      withoutLauncher(env)
+    );
   }
 
   // Direct main commits (D191b) check exactly the staged paths with the

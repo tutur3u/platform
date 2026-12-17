@@ -30,7 +30,7 @@ This section contains tools, guides, and best practices for developing on the Tu
 
 - Formatting and linting are handled by [Oxc](https://oxc.rs/) (`.oxfmtrc.json` and `.oxlintrc.json`),
   not ESLint or Prettier. Use `bun ff` to format, lint, and check in one pass.
-- Run focused tests, then the build-free `bun check:changed` gate before every
+- Run focused tests, then the `bun check:changed` gate before every
   push. `bun validate` is not run on agent machines because its Turbo graph can
   build workspace dependencies; it and app builds run in CI for the exact commit
   (see [pre-push checks](/build/development-tools/pre-push-checks)).

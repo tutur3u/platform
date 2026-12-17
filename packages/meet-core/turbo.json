@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "type-check": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/forms/src/features/forms/**",
+        "$TURBO_ROOT$/apps/meet/messages/**"
+      ]
+    }
+  }
+}

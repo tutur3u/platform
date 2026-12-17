@@ -6,7 +6,13 @@ const { typeCheckPrerequisite } = require('./type-check-prerequisites.js');
 const { isMeetConfigFile } = require('../check-meet-ai-containment.js');
 const { selectLocalChecks } = require('../ci/check-map.js');
 const { reverseDependents, assertSafePaths } = require('./workspaces.js');
-const { isPausedPath, workspaceOf, MOBILE_PREFIX } = require('./plan-paths.js');
+const {
+  isPausedPath,
+  isSharedTypeInput,
+  isTypeInput,
+  workspaceOf,
+  MOBILE_PREFIX,
+} = require('./plan-paths.js');
 const { addGuardSteps, nodeStep, OXC_VERSION } = require('./plan-guards.js');
 const {
   addRepositoryTests,
@@ -24,8 +30,12 @@ const BRANCH_NAME_PATTERN =
 const SCRIPT_FILE = /\.(?:[cm]?js|ts)$/;
 const TS_SOURCE = /\.(?:[cm]?tsx?|d\.ts)$/;
 function isBranchNameValid(branch) {
-  // main is the direct publication branch. The workflow regex stays feature-branch only.
-  return branch === 'main' || BRANCH_NAME_PATTERN.test(branch);
+  // main and production are published directly. The workflow regex stays feature-branch only.
+  return (
+    branch === 'main' ||
+    branch === 'production' ||
+    BRANCH_NAME_PATTERN.test(branch)
+  );
 }
 
 /**
@@ -53,7 +63,7 @@ function planChecks(changes, context) {
   if (sharedConfig.length)
     skipped.push([
       'shared-config',
-      `not covered; CI only: root/shared configuration (${sharedConfig.join(', ')})`,
+      `not covered; CI only: root/shared configuration, except types (${sharedConfig.join(', ')})`,
     ]);
 
   const branches =
@@ -161,30 +171,32 @@ function planChecks(changes, context) {
   const typeWorkspaces = new Set();
   for (const file of all) {
     const workspace = workspaceOf(file);
-    if (
-      !workspace ||
-      workspace === 'apps/mobile' ||
-      isPausedPath(file) ||
-      removedWorkspaces.has(workspace)
-    )
-      continue;
-    if (
-      TS_SOURCE.test(file) ||
-      /\/(tsconfig[^/]*\.json|package\.json)$/.test(file)
-    ) {
+    if (isTypeInput(file) && !removedWorkspaces.has(workspace))
       typeWorkspaces.add(workspace);
-    }
   }
   const turboSelected = Array.isArray(context.affectedWorkspaces)
     ? context.affectedWorkspaces.filter(
         (workspace) => workspace && !isPausedPath(`${workspace}/keep`)
       )
     : null;
-  const typeTargets = (
-    turboSelected
-      ? [...new Set([...typeWorkspaces, ...turboSelected])]
-      : [...reverseDependents(typeWorkspaces, context.workspaces)]
+  // Turbo reads dependency changes from bun.lock. Without its answer, or after
+  // a change to the root compiler or task configuration, check everything.
+  if (
+    all.some(
+      (file) =>
+        isSharedTypeInput(file) && !(turboSelected && file === 'bun.lock')
+    )
   )
+    for (const { workspace } of context.workspaces ?? [])
+      typeWorkspaces.add(workspace);
+  const typeTargets = [
+    ...new Set([
+      ...(turboSelected
+        ? [...typeWorkspaces, ...turboSelected]
+        : reverseDependents(typeWorkspaces, context.workspaces)),
+      ...(context.sourceOwners ?? []),
+    ]),
+  ]
     .filter((workspace) => workspace !== 'apps/mobile')
     .sort();
   for (const workspace of typeTargets) {

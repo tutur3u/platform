@@ -1,6 +1,7 @@
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { isBranchNameValid } = require('./plan.js');
+const { pushSkip } = require('./push-skip.js');
 
 const ROOT = path.resolve(__dirname, '../..');
 const MAX_DIFF_BYTES = 16 * 1024 * 1024;
@@ -43,12 +44,12 @@ function validationBranch(execFile, pushes = []) {
     : { branch: local };
 }
 
+// Null when the two histories cannot be compared, as in a shallow clone.
 function resolveBase(explicit, execFile) {
   if (explicit)
     return git(['rev-parse', '--verify', `${explicit}^{commit}`], execFile);
   // A merge base equal to HEAD still diffs uncommitted work against HEAD.
-  const mergeBase = tryGit(['merge-base', 'HEAD', 'origin/main'], execFile);
-  return mergeBase ?? tryGit(['rev-parse', '--verify', 'HEAD^'], execFile);
+  return tryGit(['merge-base', 'HEAD', 'origin/main'], execFile);
 }
 
 function parseNameStatus(output) {
@@ -176,12 +177,27 @@ function pushedBranches(refs) {
     .map((parts) => parts[2].slice('refs/heads/'.length));
 }
 
-function hookDecision({ stdin, env, execFile }) {
-  const configured = tryGit(['config', '--bool', 'tuturuuu.prePush'], execFile);
-  const optedIn =
+// Every pushed branch is type-checked. A push of tags alone changes no code.
+function needsTypeCheck([, , destination]) {
+  return destination.startsWith('refs/heads/');
+}
+
+/**
+ * Decide what a push checks. By default that is formatting, lint and types for
+ * every pushed branch. `TUTURUUU_PRE_PUSH=1` or
+ * `tuturuuu.prePush true` selects the full gate. `TUTURUUU_PRE_PUSH=0` skips,
+ * and needs `TUTURUUU_PRE_PUSH_REASON` so the output shows why. `needsTree` is
+ * false when every selected check reads the pushed commits from Git.
+ */
+function hookDecision({ stdin, env, execFile, host = null, needsTree = true }) {
+  const skip = pushSkip(env);
+  if (skip) return skip;
+  const full =
     env.TUTURUUU_PRE_PUSH === '1' ||
-    (env.TUTURUUU_PRE_PUSH !== '0' && configured === 'true');
-  if (!optedIn) return { run: false, reason: 'not opted in' };
+    tryGit(['config', '--bool', 'tuturuuu.prePush'], execFile)?.trim() ===
+      'true';
+  if (!full && /^(?:1|true)$/i.test(env.CI ?? ''))
+    return { run: false, reason: 'CI runs its own checks' };
   const refs = pushedRefs(stdin);
   validatePushedObjects(refs, execFile);
   const pushed = refs.filter(([, local]) => !ZERO_SHA.test(local));
@@ -195,25 +211,45 @@ function hookDecision({ stdin, env, execFile }) {
       failed: true,
       reason: `invalid pushed branch names: ${invalid.join(', ')}; use a type/description publication branch`,
     };
+  const typed = pushed.filter((ref) => needsTypeCheck(ref));
+  const types = full || typed.length > 0;
+  // A push that needs the check is refused when the tree cannot show the
+  // commit, unless this host may not check it anyway.
+  const unreadable = (reason, required = types) => ({
+    run: false,
+    failed: required && (full || !host),
+    reason: host && !full ? `${reason}; ${host}` : reason,
+  });
   const head = tryGit(['rev-parse', 'HEAD'], execFile);
-  if (!pushed.some((parts) => parts[1] === head)) {
-    return {
-      run: true,
-      committedOnly: true,
-      pushed,
-    };
-  }
+  // The tree shows one commit. Every other branch tip in this push is unseen.
+  const unseen = pushed.filter(
+    (ref) => ref[1] !== head && !ref[2].startsWith('refs/tags/')
+  );
+  const refused = needsTree
+    ? unseen.filter((ref) => full || typed.includes(ref))
+    : [];
+  if (refused.length)
+    return unreadable(
+      `the commit pushed to ${refused.map((ref) => ref[2].replace('refs/heads/', '')).join(', ')} is not checked out; check it out and push from there`
+    );
+  if (!pushed.some((ref) => ref[1] === head))
+    return full
+      ? { run: true, full, types, committedOnly: true, pushed }
+      : unreadable('the pushed commit is not checked out', false);
   if (
     git(['status', '--porcelain=v1', '-z', '--untracked-files=no'], execFile)
   ) {
-    return {
-      run: false,
-      failed: true,
-      reason:
-        'tracked files are dirty; commit or preserve them before checking a pushed HEAD',
-    };
+    return unreadable(
+      'tracked files are dirty; commit or preserve them before checking a pushed HEAD'
+    );
   }
-  return { run: true, pushed };
+  return {
+    run: true,
+    full,
+    types,
+    pushed,
+    ...(unseen.length && { unseen: unseen.map((ref) => ref[2]) }),
+  };
 }
 
 module.exports = {

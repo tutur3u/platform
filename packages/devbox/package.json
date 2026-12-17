@@ -16,7 +16,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "node ../../scripts/prune-dist.js && tsc --project tsconfig.json --composite false --incremental false",
     "clean": "rm -rf dist .turbo tsconfig.tsbuildinfo",
     "prepack": "bun run clean && bun run build",
     "test": "vitest run",

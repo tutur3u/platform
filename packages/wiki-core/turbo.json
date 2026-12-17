@@ -1,0 +1,15 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "type-check": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/internal-api/src/**",
+        "$TURBO_ROOT$/packages/sdk/src/cli/wiki-files.ts",
+        "$TURBO_ROOT$/packages/utils/src/constants.ts",
+        "$TURBO_ROOT$/scripts/docs-audit.d.ts"
+      ]
+    }
+  }
+}

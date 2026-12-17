@@ -116,7 +116,7 @@ describe('shared action port resolution', () => {
       bun: './src/next/realtime-log-actions.ts',
       default: './dist/next/realtime-log-actions.js',
     });
-    expect(supabase.scripts.build).toBe('tsc --build');
+    expect(supabase.scripts.build).toContain('&& tsc --project tsconfig.json');
     expect(build.include).toEqual(['src']);
     expect(build.compilerOptions).toMatchObject({
       rootDir: 'src',

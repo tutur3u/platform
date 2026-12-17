@@ -154,7 +154,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --build",
+    "build": "node ../../scripts/prune-dist.js && tsc --project tsconfig.json --composite false --incremental false",
     "dev": "tsc --build --watch",
     "type-check": "tsc --project tsconfig.typecheck.json",
     "clean": "rm -rf dist .turbo",

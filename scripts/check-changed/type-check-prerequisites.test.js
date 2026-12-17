@@ -119,8 +119,6 @@ function fixture(t, projects) {
     root,
     checker: 'auto',
     checkers: { tsc: ['tsc'] },
-    missing: new Map(),
-    changedFiles: new Set(),
     ttr: ['ttr', 'resources', 'run', '--'],
   };
   return { root, cwd, step, artifact, context };

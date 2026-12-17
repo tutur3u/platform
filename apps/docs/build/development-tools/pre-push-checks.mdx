@@ -1,7 +1,7 @@
 ---
 title: "Pre-push checks"
-description: "Run the build-free changed-files gate before pushing so cheap CI failures are caught locally in seconds."
-updatedAt: "2026-11-22"
+description: "What the commit hook, the push hook and the changed-files gate check, and how to read a skipped check."
+updatedAt: "2026-12-17"
 audience: developers
 ---
 
@@ -23,12 +23,17 @@ bun check:changed --committed     # committed changes only (the hook's mode)
 bun check:changed --files a.ts b.ts
 ```
 
-It never runs builds or `bun validate`. Turbo is used only as
-`turbo run type-check test --dry=json --filter=...[merge-base]` to choose
-packages. That dry run does not execute tasks, including any task whose
-`dependsOn` includes a build. If the dry command fails, selection falls back to
-transitive reverse dependents. Small repository scripts run directly;
-Vitest, Bun tests, type-check and `flutter analyze` are queued through `ttr resources run`
+It never runs app builds or `bun validate`. Turbo chooses the packages with
+`turbo run type-check test --dry=json --filter=...[merge-base]`, which executes
+nothing; if that fails, selection falls back to transitive reverse dependents.
+It also adds packages that compile a changed file without depending on its
+package, directly or through other files, such as `packages/meet-core` for
+`apps/forms`. When such a package has a cached pass whose key does not include
+the changed file, the gate checks it again without the cache. A change to the
+root `tsconfig.json`, `turbo.json` or `patches/` type-checks every package.
+Type-checking then runs the same Turbo `type-check` task as CI for those
+packages, which builds missing package declarations first. Small repository
+scripts run directly; Vitest, Bun tests, type-check and `flutter analyze` are queued through `ttr resources run`
 when resource control is installed and enabled (`--no-ttr` opts out). Without
 the `~/.bun/bin/ttr` directory entry, the gate warns and runs sequentially with Vitest
 capped at two workers. An invalid installed global CLI or unsafe ancestor bin
@@ -37,8 +42,7 @@ alias still fails closed; a workspace binary is never used as a fallback. A dang
 `ttr check` runs this same gate with `VITEST_MAX_WORKERS=2`, `TURBO_CONCURRENCY=2`,
 and the gate's `node --test --test-concurrency=2`. It refuses hostname
 `Mac-Mini-M4` and host id `m4` with exit 2 and does not start the check.
-Remote Turbo cache is used only when `TURBO_TOKEN` and `TURBO_TEAM` are already
-set in the environment.
+The gate uses the local Turbo cache only, whatever the shell sets.
 
 The Meet durable room suite requires emitted JavaScript and declarations from
 `@tuturuuu/types` and `@tuturuuu/supabase`. On a cold checkout the gate fails
@@ -53,7 +57,7 @@ those outputs on an admitted validation host before running the gate there.
 | JS/TS/JSON/CSS outside `apps/mobile`                                                    | Oxfmt `--check` (0.74.0) and blocking Oxlint `--deny-warnings` (1.89.0)                                                                                                                                                                                                                                                                                                                                                  |
 | `packages/internal-api/**`, `packages/sdk/**`, `packages/utils/**`, `packages/types/**` | SDK portable source approval (`sdk-portable`): resolves the source closure and checks its allowlist without emitting files or running TypeScript. Utils and types are conservatively scoped to cover portable imports.                                                                                                                                                                                                   |
 | `apps/*` or `packages/*` source                                                         | App-session, satellite cookie, server-console, cipher input encoding and CSV export safety guards                                                                                                                                                                                                                                                                                                                                               |
-| A workspace's source, `tsconfig*.json` or `package.json`                                | Type-check with `tsc --noEmit` of the dry-graph packages (changed packages and dependents). A failed dry graph uses reverse dependents instead. The gate does not run the Turbo `type-check` task, because that task depends on `^build`.                                                                                                                                                                                      |
+| A workspace's TypeScript, JavaScript or JSON                                            | Turbo `type-check` for the changed packages and every dependent. See [Type-checking](#type-checking).                                                                                                                                                                                      |
 | A workspace's related tests                                                             | Changed and colocated tests use `node --test --test-concurrency=2` when they import `node:test` or their package's `test` script uses `node --test`; explicit Vitest imports retain Vitest; files that import `bun:test` run with `bun test` from their workspace directory. The Meet durable room workflow list takes precedence for its files. Vitest steps run `vitest related` on the changed source files with `--maxWorkers=2`. Each test file runs under one runner. Vitest steps also write a structured result through `scripts/check-changed/vitest-reporter.mjs`; an exit-0 run still fails the gate when that result reports a tsconfig, transform, load or collection error, or when a changed test file has no passing test. A changed test file that Vitest's `include` excludes, or that has no collected tests, fails by design; one passing test is enough (`1 passed \| 2 todo` passes). A file whose collected tests are all skipped or todo passes only under the narrow escape described in the nested-worktrees section below. Ordinary log text such as "Failed to load settings" is never matched. Oxfmt and Oxlint stay on the changed files. |
 | `apps/meet-realtime/**`, `packages/realtime/src/**`, `packages/realtime/package.json`, `packages/utils/src/playground-schema.ts`, root `package.json`, `bun.lock`, `.github/workflows/meet-cloudflare.yaml` | `meet-durable-room-tests` reads the full file list from **Test durable room lifecycle and recovery** in the workflow. It runs `bun test` with absolute paths from a temporary directory to avoid the repository's Bun test preload. The parser accepts only test paths under `apps/meet-realtime/`. If CI adds a test elsewhere, extend `TEST_ARGUMENT` in `scripts/check-changed/meet-durable-room.js` in the same change. The gate fails on paths outside the allowed scope. |
 | JS, TS or CSS under `apps/*` or `packages/*` (not `apps/mobile`, `apps/backend` or `apps/tanstack-web`); a workspace `package.json`; the root `package.json`; `bun.lock`; `.oxlintrc.shadcn.json`; `scripts/ci/shadcn-lint.mjs` and its baseline | `shadcn-lint`: the shadcn ratchet, the same `node scripts/ci/shadcn-lint.mjs` that `bun lint` and `oxc-check.yaml` run. The `oxlint` step does not include these rules. It scans all of `apps` and `packages`, so it needs `bun install` |
@@ -245,48 +249,27 @@ a relative path. The list is `REPEATED_NAMES` in
 run time is not found, and Python and TypeScript tests under `scripts/` are not
 selected this way.
 
-## Type-checking without built declarations
+## Type-checking
 
-CI builds `@tuturuuu/types`, `supabase`, `internal-api` and `masonry` before
-type-checking. Local checkouts usually lack those `dist` declarations, which
-produces thousands of missing-module errors and implicit-`any` cascades. The
-gate runs `-p <project> --noEmit --incremental false --composite false` per
-project and classifies diagnostics:
+A change can break a package it does not touch, so the gate checks the changed
+packages and all their dependents, and every type error blocks, wherever the
+file is. All packages share one Turbo run with one `ttr` admission:
 
-- With every workspace declaration present, all diagnostics block.
-- When declarations are cold, missing-module errors citing an unbuilt workspace
-  package are ignored. Configuration errors (`TS5xxx`/`TS6xxx`, including
-  `TS6059`) and errors in changed files that do not import an unbuilt package
-  block. A changed file importing a missing package still blocks on real type
-  errors such as TS2322; only implicit-any follow-ons (7005/7006/7031/7034)
-  in that file are advisory. Diagnostics in unchanged files remain advisory.
-- Unknown-value errors (`TS18046`) in a changed file with a confirmed missing
-  workspace import appear separately as environment-gap candidates, with the
-  same-file missing-import diagnostic as evidence. They remain blocking:
-  diagnostic text cannot prove whether the unknown value depends on that import.
-  Build the missing workspace declarations on an admitted validation host and
-  rerun the gate to distinguish a cascade from a real type error. Unrelated
-  unknown values in the same file retain their diagnostics and blocking status.
+- `^build` builds the package declarations a checkout lacks, or restores them
+  from the Turbo cache. If one cannot be built, the gate fails, names it and
+  says its dependents are not verified.
+- `--continue=dependencies-successful` reports the errors of every package
+  whose prerequisites built. A package whose declarations failed to build stops
+  its dependents, because a dependent checked against the old declarations would
+  cache a pass that a retry replays. CI uses `--continue=always`: its checkout
+  has no old declarations.
+- Results are cached by input hash. A run whose tasks are all cached replays
+  without waiting for admission.
+- The gate fails when Turbo cannot plan the run, or when its summary does not
+  show that all selected work completed.
 
-In a fresh worktree on a validation host, build the cold declarations first
-(`bun turbo:local run build --filter=@tuturuuu/types --filter=@tuturuuu/internal-api
---filter=@tuturuuu/supabase ...` through `ttr resources run`).
-
-Selected type-checks also prepare local artifacts through their package's own
-build-free generator. The gate invokes the generator on fresh and warm
-checkouts so changes to inputs and removed routes are covered. A failed
-generator or missing output stops that package's type-check and prints the
-artifact path and the exact recovery command.
-
-| Workspace | Generated input | Command from the workspace |
-| --- | --- | --- |
-| Apps with a typed Cloudflare config, a `type-check` script starting with `cf workers types &&`, and the generated declaration in `tsconfig.json` | `.cloudflare/types/index.d.ts` | `bun run cf workers types` |
-| Calendar, Mail | `.typecheck/app/src/runtime/handler.d.ts` | `bun run type-check:boundary` |
-| Roadmap | `src/routeTree.gen.ts` | `node scripts/generate-route-tree.cjs` |
-
-Calendar and Mail emit only app-side declarations to type-check the Worker
-handler boundary. The gate uses the packages' installed tools, with telemetry
-disabled for Cloudflare type generation.
+If `main` itself is broken, the same errors block your push. Fix `main` first,
+or skip with that reason.
 
 Where a host's `ttr` shims are bound to a different Bun runtime than the gate
 invokes, run the whole gate in one admitted slot,
@@ -298,22 +281,20 @@ Bun exits with "Invoke the shim runtime" before any step runs.
 
 Shared-package changes select affected packages from the Turbo dry graph.
 When that command fails, the gate keeps transitive reverse dependents from
-workspace manifests. `type-check:slice` is a build-free cached Turbo task with
-empty `dependsOn` and declared `*.tsbuildinfo` outputs. The gate does not
-execute it: packages keep their existing `type-check` script, and running the
-Turbo `type-check` task would build dependencies. Root/shared configuration changes (`package.json`, `bun.lock`, root
-`tsconfig.json`, `.oxfmtrc.json` and `.oxlintrc.json`, `turbo.json`, `bunfig.toml`, `.npmrc`,
-root `vitest.config.ts`, `.oxlintrc.json`, `.oxfmtrc.json`, and
-`packages/typescript-config`)
-print **not covered; CI only** because this focused gate cannot prove their full
-repository effect. CI type-checking remains authoritative.
+workspace manifests. Root/shared configuration changes (`package.json`, `bun.lock`, root
+`tsconfig.json`, `.oxfmtrc.json`, `.oxlintrc.json`, `turbo.json`, `bunfig.toml`, `.npmrc`,
+root `vitest.config.ts` and `packages/typescript-config`) print **not covered;
+CI only, except types** for every check other than types, because this focused
+gate cannot prove their full repository effect. Types still run: root
+`tsconfig.json` and `turbo.json` type-check every package.
 
 ### Optional tsrs shadow
 
 `--checker auto` and `--checker tsc` use tsc only. Existing clean-source
 qualification does not establish that tsrs catches seeded errors, so a tsrs
-pass cannot replace tsc. `--checker tsrs` requests advisory comparisons, always
-followed by tsc regardless of success, failure or crash. Only tsc can block.
+pass cannot replace tsc. `--checker tsrs` adds advisory comparisons after a
+passing Turbo type-check, each followed by tsc regardless of success, failure or
+crash. Only tsc can block.
 The resolver runs only if at least one planned project is in the recorded
 qualification set; unqualified-only plans fall back to tsc. Hook mode uses only
 an existing `TSRS_BIN`, with no network fetch. Outside hooks, pinned npm
@@ -370,16 +351,45 @@ CHECK_CHANGED_ALLOW_SKIPPED_SUITES=src/legacy.test.ts bun check:changed
 The escape never applies to a failed, errored or empty file, and a file with a
 passing test never needs it.
 
-## Optional pre-push hook
+**Tests this host cannot run:** some root tests start `ruby`. On a host without
+it, `check:changed` and `bun test:scripts` run the other tests and list these
+files. The result is `INCOMPLETE, not a pass`, with exit code 1 from
+`check:changed` and 3 from `bun test:scripts`. Run them on MacStudio1, the M3 or
+in CI.
 
-`bun install` already points `core.hooksPath` at `.githooks`. The pre-push hook
-is inert until you opt in:
+`--priority` belongs to the broker:
+`ttr resources run --priority <level> -- bun check:changed`.
+
+## Git hooks
+
+`bun install` points `core.hooksPath` at `.githooks`, so both hooks are on.
+
+| Hook | Checks | Time limit |
+| --- | --- | --- |
+| pre-commit on `main` | The whole gate for the staged files | None |
+| pre-commit elsewhere | Oxfmt, Oxlint, and types of the changed packages when their prerequisites are cached and a validation slot is free | 30 seconds for types, 60 seconds in total |
+| pre-push | Branch name, Oxfmt, Oxlint, and types of the changed packages and all dependents | 15 minutes for types, including the wait for a slot |
+
+Every pushed branch is type-checked; a push of tags alone is not. The only
+skip is `TUTURUUU_PRE_PUSH=0` with a reason, shown below. Jobs with `CI` set to
+`true` or `1` skip the hooks, because CI runs its own checks.
+
+A check that did not run prints `NOT CHECKED` or `INCOMPLETE, not a pass` with
+the cause. Such a commit continues and names each check that did not run, for
+example `types NOT checked`, because the push or CI checks it again. Such a
+push is blocked, unless the host may not run heavy checks. That host says which
+machines to use and lets the push through.
 
 ```bash
-git config tuturuuu.prePush true   # every push in this clone and its worktrees
-TUTURUUU_PRE_PUSH=1 git push       # a single push
-TUTURUUU_PRE_PUSH=0 git push       # skip once while opted in
+git config tuturuuu.prePush true   # run the full gate on every push
+TUTURUUU_PRE_PUSH=1 git push       # run the full gate once
+TUTURUUU_PRE_PUSH=0 TUTURUUU_PRE_PUSH_REASON="<gate receipt or reason>" git push
+TUTURUUU_PRE_COMMIT=0 git commit   # skip the commit hook outside main
 ```
+
+`TUTURUUU_PRE_PUSH=0` is refused without a reason, and the hook prints the
+reason. After a timeout, run `bun check:changed --only type-check`. It has no
+time limit and keeps finished results, so the next push is quick.
 
 The hook refuses tracked staged or unstaged edits so it can check the exact
 pushed HEAD. It also refuses untracked files in changed workspaces and selected
@@ -401,8 +411,13 @@ fails the push, whichever file caused it, and the note is where to look
 first; CI on the exact commit decides. A dry run prints no note.
 Ignored files are excluded from this check. NUL-delimited Git paths preserve
 whitespace; only option-like repository/workspace-relative prefixes are rejected
-before file tools run. Internal dash directories, including Git app routes, are valid. The hook checks committed changes only and skips deletions or pushes of refs
-other than `HEAD`. Agents should run `bun check:changed` explicitly before
+before file tools run. Internal dash directories, including Git app routes, are valid. The hook checks committed changes only and skips deletions. A push that
+needs types is also refused when its commit is not the checked-out `HEAD`. This
+applies to every branch in the push, so one push cannot carry an unchecked commit
+to `main` beside a checked one. The gate is refused without a common commit with
+`origin/main`; run `git fetch origin main`, or pass `--base` to `check:changed`.
+Without installed dependencies, only the override works until `bun install` runs.
+Agents should run `bun check:changed` explicitly before
 pushing whether or not the hook is enabled.
 
 Chain the push on the gate's own exit status: `bun check:changed && git push`.
@@ -411,7 +426,7 @@ a refused or failed gate (for example a disk admission refusal) would still let
 the push run. Write the output to a file and check the status instead. After a
 rebase, re-run the gate on the rebased commit before pushing.
 
-The listed type-check prerequisites write to ignored paths. If another command
+Type-check generators write to ignored paths. If another command
 loads an app's Vite build config, inspect `git status --short --untracked-files=all`
 for generated files before running the gate. Keep edited source files intact.
 
@@ -419,7 +434,7 @@ for generated files before running the gate. Keep edited source files intact.
 
 Until the Bun 1.4.4 upgrade in #6427 lands, a normal `bun install` with installed
 Bun 1.4.4 can normalize the 1.4.3-era `bun.lock`. The resulting tracked change
-makes the opted-in hook refuse a push. Prefer `bun install --frozen-lockfile`
+makes the hook refuse a push. Prefer `bun install --frozen-lockfile`
 for the existing lock or the repository-pinned Bun version; do not commit
 incidental normalization into an unrelated PR. If drift already exists, preserve
 its provenance and use a clean isolated checkout. #6427 owns the normalized lock;
@@ -429,16 +444,16 @@ a passing frozen install alone does not prove a normal install leaves it stable.
 
 `scripts/check-changed.test.js`, `scripts/check-changed/plan.test.js`,
 `scripts/check-changed/type-check.test.js`, `scripts/check-changed/tsrs.test.js`
-and `scripts/ts-diagnostics.test.js` cover path mapping, the branch pattern's parity with the workflow, hook opt-in,
-ttr queueing, cold-declaration classification and tsc confirmation of tsrs
-failures.
+and `scripts/ts-diagnostics.test.js` cover path mapping, the branch pattern's parity with the workflow, hook decisions,
+ttr queueing and tsc confirmation of tsrs failures.
+`scripts/check-changed/turbo-type-check.test.js` runs Turbo and tsc on a small
+repository with unbuilt declarations and an error that only a dependent sees.
+`scripts/check-changed/hook-limits.test.js` covers how skipped and timed-out
+checks are reported.
 `scripts/check-changed/pinning-tests.test.js` covers the name matching and runs
 the planner on a workflow whose pinning test only a name reference selects.
 `scripts/check-changed/shadcn-lint-step.test.js` covers the shadcn ratchet step,
 its inputs and its parity with `bun lint:shadcn`.
-`scripts/check-changed/environment-gap.test.js` verifies that same-file unknown
-values retain blocking status, including an unrelated value beside a missing
-import, and that the report separates unverified environment-gap candidates.
 
 Related native `node:test` files, including database script `.test.mjs` siblings, run through `node --test` even in packages whose default is Vitest. The classifier parses actual runtime imports, including CommonJS `require` and dynamic imports. Fixture strings, template text, comments, regular expressions and type-only imports cannot choose a runner. An explicit runtime Vitest import still takes precedence when a file also imports Node test helpers. Without a runner import, the owning package test script supplies the existing fallback. This runner partition avoids false “No test suite found” failures. `scripts/check-changed-runners.test.js` covers the SDK portable-build fixture and both runner directions.
 

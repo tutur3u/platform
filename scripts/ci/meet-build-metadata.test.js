@@ -587,6 +587,7 @@ test('Meet workflow contracts run in a clean snapshot without Node dependencies'
     'scripts/ci/test-process-budget.js',
     'scripts/ci/pr-label-gate.js',
     'scripts/run-script-tests.js',
+    'scripts/host-tools.js',
     'scripts/paused-runtimes.js',
     'scripts/ci/verify-meet-start-output.test.js',
     'scripts/ci/meet-cloudflare-render.runtime.mjs',

@@ -1,13 +1,7 @@
-// Type-check affected workspaces without builds. Local checkouts often lack
-// the `dist` declarations CI builds first, so diagnostics are classified:
-// missing-declaration noise is ignored, and cascades outside changed files are
-// advisory. With every declaration present, all diagnostics block.
+// Read what a workspace type-checks and which declarations are unbuilt.
 
 const fs = require('node:fs');
 const path = require('node:path');
-
-const IMPLICIT_ANY_CODES = new Set([7005, 7006, 7031, 7034]);
-const MISSING_MODULE_CODES = new Set([2305, 2307, 7016]);
 
 function readJson(file, fsImpl = fs) {
   try {
@@ -79,80 +73,4 @@ function missingDistPackages(root, fsImpl = fs) {
   return missing;
 }
 
-function citesMissingPackage(message, missing) {
-  const match = /['"](@[^/'"]+\/[^/'"]+)/.exec(message);
-  return Boolean(match && missing.has(match[1]));
-}
-
-/**
- * Split diagnostics into blocking, advisory and ignored groups, with an
- * evidence-bearing subset of blocking environment-gap candidates. Paths are
- * repository-relative because checkers run from the repository root.
- */
-function classifyDiagnostics(diagnostics, { changedFiles, missing }) {
-  const result = {
-    blocking: [],
-    advisory: [],
-    ignored: [],
-    environmentGapCandidates: [],
-  };
-  if (!missing.size) {
-    result.blocking.push(...diagnostics);
-    return result;
-  }
-  const filesWithMissingImports = new Map();
-  for (const diagnostic of diagnostics) {
-    if (
-      MISSING_MODULE_CODES.has(diagnostic.code) &&
-      citesMissingPackage(diagnostic.message, missing)
-    ) {
-      const imports = filesWithMissingImports.get(diagnostic.file) ?? [];
-      imports.push(diagnostic);
-      filesWithMissingImports.set(diagnostic.file, imports);
-    }
-  }
-  for (const diagnostic of diagnostics) {
-    if (
-      MISSING_MODULE_CODES.has(diagnostic.code) &&
-      citesMissingPackage(diagnostic.message, missing)
-    ) {
-      result.ignored.push(diagnostic);
-    } else if (
-      !diagnostic.file ||
-      (diagnostic.code >= 5000 && diagnostic.code < 7000)
-    ) {
-      // Configuration diagnostics (e.g. TS6059 rootDir) never depend on dist.
-      result.blocking.push(diagnostic);
-    } else if (
-      changedFiles.has(diagnostic.file) &&
-      !(
-        filesWithMissingImports.has(diagnostic.file) &&
-        IMPLICIT_ANY_CODES.has(diagnostic.code)
-      )
-    ) {
-      result.blocking.push(diagnostic);
-      // Text diagnostics establish co-occurrence, not a causal type dependency.
-      // Keep unknown-value errors blocking and expose the missing declarations
-      // as evidence for a qualified rerun, including unrelated unknowns here.
-      if (
-        diagnostic.code === 18046 &&
-        filesWithMissingImports.has(diagnostic.file)
-      ) {
-        result.environmentGapCandidates.push({
-          diagnostic,
-          missingImports: filesWithMissingImports.get(diagnostic.file),
-        });
-      }
-    } else {
-      result.advisory.push(diagnostic);
-    }
-  }
-  return result;
-}
-
-module.exports = {
-  MISSING_MODULE_CODES,
-  classifyDiagnostics,
-  missingDistPackages,
-  typeCheckProjects,
-};
+module.exports = { missingDistPackages, typeCheckProjects };

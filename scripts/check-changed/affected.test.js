@@ -19,11 +19,9 @@ function dry(packages, tasks) {
   return { packages, tasks };
 }
 
-test('dry selection stays dry, build-free, and local without both cache credentials', () => {
-  const args = turboDryArgs(sha, {});
-  assert.ok(args.includes('--dry=json'));
+test('dry selection stays dry and build-free', () => {
+  const args = turboDryArgs(sha);
   assert.equal(args.includes('build'), false);
-  assert.ok(args.includes('--cache=local:rw'));
   assert.ok(args.includes('--concurrency=2'));
   assert.ok(args.includes(`--filter=...[${sha}]`));
   assert.deepEqual(args.slice(0, 4), [
@@ -32,23 +30,6 @@ test('dry selection stays dry, build-free, and local without both cache credenti
     'test',
     '--dry=json',
   ]);
-});
-
-test('remote cache is left to Turbo only when token and team are already non-empty', () => {
-  const present = turboDryArgs(sha, {
-    TURBO_TOKEN: 'present',
-    TURBO_TEAM: 'present',
-  });
-  assert.equal(present.includes('--cache=local:rw'), false);
-  assert.ok(present.includes('--dry=json'));
-  for (const env of [
-    { TURBO_TOKEN: 'present' },
-    { TURBO_TEAM: 'present' },
-    { TURBO_TOKEN: '  ', TURBO_TEAM: 'present' },
-    { TURBO_TOKEN: 'present', TURBO_TEAM: '' },
-  ]) {
-    assert.ok(turboDryArgs(sha, env).includes('--cache=local:rw'));
-  }
 });
 
 test('dry graph keeps scoped type-check and test packages and drops build prerequisites', () => {
@@ -124,34 +105,36 @@ test('a dry graph without a package scope fails closed', () => {
   assert.equal(workspacesFromDry({ tasks: [] }, workspaces), null);
 });
 
-test('a failed dry command does not execute and reports cache presence without values', () => {
+test('planning uses the local cache rules of the run, whatever the shell sets', () => {
   const calls = [];
   const failed = selectAffectedWorkspaces({
     root: '/tmp/missing-turbo-root',
     mergeBase: sha,
-    env: { TURBO_TOKEN: 'present', TURBO_TEAM: 'present', PATH: '/usr/bin' },
+    env: {
+      TURBO_TOKEN: 'present',
+      TURBO_TEAM: 'present',
+      TURBO_CACHE: 'remote:rw',
+      PATH: process.env.PATH,
+    },
     workspaces,
-    spawn: (command, args, options) => {
-      calls.push({ command, args, concurrency: options.env.TURBO_CONCURRENCY });
+    spawn: (_command, args, options) => {
+      calls.push({ args, env: options.env });
       return { status: 1, stdout: '', stderr: 'nope' };
     },
   });
   assert.equal(failed.ok, false);
-  assert.equal(failed.remote, 'set');
-  assert.equal(calls[0].args.includes('--dry=json'), true);
-  assert.equal(calls[0].args.includes('--cache=local:rw'), false);
-  assert.equal(calls[0].concurrency, '2');
-  assert.equal(JSON.stringify(failed).includes('present'), false);
+  const [{ args, env }] = calls;
+  assert.ok(args.includes('--dry=json'));
+  // A remote-only shell may not read the local cache, as in the run itself.
+  assert.ok(args.includes('--cache=local:'));
+  assert.equal(env.TURBO_CONCURRENCY, '2');
+  assert.equal(env.TURBO_TOKEN, undefined);
 
-  const local = selectAffectedWorkspaces({
+  const invalid = selectAffectedWorkspaces({
     root: '/tmp/missing-turbo-root',
     mergeBase: 'not a sha',
-    env: {},
     workspaces,
-    spawn: () => {
-      throw new Error('must not spawn');
-    },
+    spawn: () => assert.fail('must not spawn'),
   });
-  assert.equal(local.ok, false);
-  assert.equal(local.remote, 'unset');
+  assert.equal(invalid.ok, false);
 });

@@ -18,8 +18,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json",
-    "type-check": "tsc --project tsconfig.build.json",
+    "build": "node ../../scripts/prune-dist.js && tsc --project tsconfig.build.json --composite false --incremental false",
+    "type-check": "tsc --project tsconfig.build.json --noEmit --composite false --incremental false",
     "test": "vitest run --config vitest.config.ts"
   },
   "exports": {

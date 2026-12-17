@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const { availableParallelism } = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { splitByHostTools } = require('./host-tools.js');
 const { isPausedImplementationTest } = require('./paused-runtimes.js');
 
 // Includes the production Worker origin contract in scripts/ci.
@@ -57,6 +58,8 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
 
 // These trees contain dependencies, generated output, fixtures, or test output.
 // They are not repository-owned Node test roots.
+// Every test that ran passed, but this host could not run all of them.
+const INCOMPLETE_EXIT = 3;
 const DEFAULT_EXCLUDED_DIRECTORIES = new Set([
   '__fixtures__',
   'coverage',
@@ -187,6 +190,7 @@ function runScriptTests({
   spawnImpl = spawnSync,
   shard,
   outputPath,
+  hasRuby,
   ...discoveryOptions
 } = {}) {
   const all = discoverScriptTests({ repoRoot, ...discoveryOptions });
@@ -200,10 +204,16 @@ function runScriptTests({
     return 0;
   }
 
-  const timingSensitive = files.filter((file) =>
+  const { runnable, notice } = splitByHostTools(files, {
+    root: repoRoot,
+    available: hasRuby,
+  });
+  if (notice) console.log(`NOT RUN: ${notice}`);
+
+  const timingSensitive = runnable.filter((file) =>
     TIMING_SENSITIVE_TESTS.has(file)
   );
-  const parallel = files.filter((file) => !TIMING_SENSITIVE_TESTS.has(file));
+  const parallel = runnable.filter((file) => !TIMING_SENSITIVE_TESTS.has(file));
   const groups = [
     { files: timingSensitive, concurrency: 1 },
     {
@@ -230,6 +240,10 @@ function runScriptTests({
     );
     if (result.error) throw result.error;
     if (exitCode === 0) exitCode = result.status ?? 1;
+  }
+  if (notice && exitCode === 0) {
+    console.log(`INCOMPLETE, not a pass: ${notice}`);
+    return INCOMPLETE_EXIT;
   }
   if (plan && exitCode === 0 && outputPath) {
     const digest = createHash('sha256')

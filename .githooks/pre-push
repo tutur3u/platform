@@ -4,7 +4,7 @@ set -eu
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 cd "$ROOT_DIR"
 
-# Optional fast changed-files gate. Opt in with:
+# Fast changed-files gate, on by default. The full gate needs:
 #   git config tuturuuu.prePush true   (or TUTURUUU_PRE_PUSH=1 per push)
 # Git passes the remote name and URL, plus ref updates on stdin.
-exec node scripts/check-changed.js --hook --hook-remote "${1:-origin}"
+exec node scripts/pre-push.js --hook-remote "${1:-origin}"

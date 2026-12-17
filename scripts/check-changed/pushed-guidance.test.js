@@ -304,8 +304,8 @@ test('a diff that exceeds its buffer fails closed with an actionable error', () 
   );
 });
 
-test('a missing origin main falls back to HEAD parent without printing Git stderr', (t) => {
-  const { broken, root } = brokenTipFixture(t);
+test('a missing origin main leaves the base unknown without printing Git stderr', (t) => {
+  const { root } = brokenTipFixture(t);
   const gitInputs = require.resolve('./git-inputs.js');
   const run = spawnSync(
     process.execPath,
@@ -321,6 +321,6 @@ test('a missing origin main falls back to HEAD parent without printing Git stder
     { cwd: root, encoding: 'utf8' }
   );
   assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stdout.trim(), broken);
+  assert.equal(run.stdout.trim(), 'null');
   assert.equal(run.stderr, '');
 });

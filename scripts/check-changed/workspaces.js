@@ -47,7 +47,7 @@ function reverseDependents(selected, workspaces = []) {
     for (const entry of workspaces) {
       if (
         affected.has(entry.workspace) ||
-        !entry.dependencies.some((name) => names.has(name))
+        !entry.dependencies?.some((name) => names.has(name))
       )
         continue;
       affected.add(entry.workspace);
@@ -56,6 +56,24 @@ function reverseDependents(selected, workspaces = []) {
     }
   }
   return affected;
+}
+
+// The workspaces the selected ones depend on, directly or not. Their builds
+// compile from the working tree, so their files affect the selected checks.
+function upstreamDependencies(selected, workspaces = []) {
+  const byName = new Map(workspaces.map((entry) => [entry.name, entry]));
+  const found = new Set();
+  const queue = workspaces.filter((entry) =>
+    selected.includes(entry.workspace)
+  );
+  while (queue.length)
+    for (const name of queue.pop().dependencies ?? []) {
+      const entry = byName.get(name);
+      if (!entry || found.has(entry.workspace)) continue;
+      found.add(entry.workspace);
+      queue.push(entry);
+    }
+  return found;
 }
 
 function assertSafePaths(files) {
@@ -72,4 +90,9 @@ function assertSafePaths(files) {
   }
 }
 
-module.exports = { readWorkspaces, reverseDependents, assertSafePaths };
+module.exports = {
+  readWorkspaces,
+  reverseDependents,
+  upstreamDependencies,
+  assertSafePaths,
+};

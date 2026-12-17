@@ -5,7 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 
 const {
-  hookDecision,
   main: runMain,
   parseArgs,
   parseNameStatus,
@@ -17,6 +16,7 @@ const {
   ttrPrefix,
 } = require('./check-changed.js');
 
+const { passingTurbo } = require('./check-changed/turbo-fixture.js');
 const { isDirectGuidanceChange } = require('./check-agent-guidance-paths.js');
 const main = (argv, deps) =>
   runMain(argv, {
@@ -33,6 +33,7 @@ function fakeGit(responses) {
         return value;
       }
     }
+    if (key.startsWith('git grep')) return '';
     throw new Error(`unexpected command: ${key}`);
   };
 }
@@ -72,7 +73,7 @@ test('parseNameStatus keeps the status letter and path', () => {
   ]);
 });
 
-test('resolveBase prefers the origin/main merge base, even when equal to HEAD', () => {
+test('resolveBase uses the origin/main merge base and never guesses another', () => {
   assert.equal(
     resolveBase(null, fakeGit({ 'git merge-base': 'abc\n' })),
     'abc'
@@ -80,64 +81,13 @@ test('resolveBase prefers the origin/main merge base, even when equal to HEAD', 
   assert.equal(
     resolveBase(
       null,
-      fakeGit({
-        'git merge-base': new Error('no origin/main'),
-        'git rev-parse --verify HEAD^': 'parent\n',
-      })
+      fakeGit({ 'git merge-base': new Error('no origin/main') })
     ),
-    'parent'
+    null
   );
   assert.equal(
     resolveBase('origin/main', fakeGit({ 'git rev-parse --verify': 'def\n' })),
     'def'
-  );
-});
-
-test('hookDecision requires opt-in and limits off-HEAD validation', () => {
-  const head = 'a'.repeat(40);
-  const execFile = (value) =>
-    fakeGit({
-      'git config': value,
-      'git rev-parse HEAD': `${head}\n`,
-      'git rev-parse --verify --quiet': head,
-      'git status': '',
-    });
-  const stdin = `refs/heads/fix/x ${head} refs/heads/fix/x ${'0'.repeat(40)}\n`;
-  assert.deepEqual(
-    hookDecision({ stdin, env: {}, execFile: execFile(new Error('unset')) }),
-    { run: false, reason: 'not opted in' }
-  );
-  assert.deepEqual(
-    hookDecision({ stdin, env: {}, execFile: execFile('true\n') }),
-    { run: true, pushed: [stdin.trim().split(' ')] }
-  );
-  assert.equal(
-    hookDecision({
-      stdin,
-      env: { TUTURUUU_PRE_PUSH: '0' },
-      execFile: execFile('true\n'),
-    }).run,
-    false
-  );
-  assert.equal(
-    hookDecision({
-      stdin: `(delete) ${'0'.repeat(40)} refs/heads/fix/x ${head}\n`,
-      env: { TUTURUUU_PRE_PUSH: '1' },
-      execFile: execFile(new Error('unset')),
-    }).reason,
-    'nothing to check'
-  );
-  assert.deepEqual(
-    hookDecision({
-      stdin: `refs/heads/fix/y ${'b'.repeat(40)} refs/heads/fix/y ${head}\n`,
-      env: { TUTURUUU_PRE_PUSH: '1' },
-      execFile: execFile(new Error('unset')),
-    }),
-    {
-      run: true,
-      committedOnly: true,
-      pushed: [['refs/heads/fix/y', 'b'.repeat(40), 'refs/heads/fix/y', head]],
-    }
   );
 });
 
@@ -241,48 +191,6 @@ test('runChecks stops after the first failure in fail-fast mode', () => {
   assert.match(logs.join('\n'), /FAIL a[\s\S]*hint: fix a/);
 });
 
-test('runTypeCheck blocks only on changed-file errors while declarations are cold', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-changed-tc-'));
-  fs.mkdirSync(path.join(root, 'apps/web'), { recursive: true });
-  fs.writeFileSync(
-    path.join(root, 'apps/web/package.json'),
-    JSON.stringify({ scripts: { 'type-check': 'tsc -p tsconfig.json' } })
-  );
-  fs.writeFileSync(path.join(root, 'apps/web/tsconfig.json'), '{}');
-  const output = [
-    "apps/web/src/a.ts(1,1): error TS2307: Cannot find module '@tuturuuu/types' or its corresponding type declarations.",
-    'apps/web/src/b.ts(2,3): error TS2322: Broken.',
-    'apps/web/src/c.ts(4,5): error TS2339: Cascade.',
-  ].join('\n');
-  const calls = [];
-  const context = {
-    root,
-    env: {},
-    changedFiles: new Set(['apps/web/src/b.ts']),
-    missing: new Map([['@tuturuuu/types', 'packages/types']]),
-    checker: 'tsc',
-    checkers: { tsc: ['tsc'], tsrs: null },
-    spawn: (command, args) => {
-      calls.push([command, ...args]);
-      return { status: 2, stdout: output, stderr: '' };
-    },
-  };
-  const result = runTypeCheck(
-    { typeCheck: { workspace: 'apps/web' } },
-    context
-  );
-  assert.equal(calls[0][2], 'apps/web/tsconfig.json');
-  assert.equal(result.status, 'fail');
-  assert.equal(result.output, 'apps/web/src/b.ts(2,3): error TS2322: Broken.');
-  assert.match(result.detail, /1 missing-dist ignored, 1 advisory/);
-
-  context.changedFiles = new Set();
-  assert.equal(
-    runTypeCheck({ typeCheck: { workspace: 'apps/web' } }, context).status,
-    'pass'
-  );
-});
-
 test('runTypeCheck defaults to tsc and confirms every explicit tsrs result', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-changed-tsrs-'));
   fs.mkdirSync(path.join(root, 'apps/tasks'), { recursive: true });
@@ -298,8 +206,6 @@ test('runTypeCheck defaults to tsc and confirms every explicit tsrs result', () 
     env: {},
     checker: 'auto',
     checkers: { tsc: ['tsc'], tsrs: ['tsrs'] },
-    changedFiles: new Set(['apps/tasks/src/a.ts']),
-    missing: new Map(),
     spawn: (command) => {
       calls.push(command);
       return { status: outputs[command] ? 2 : 0, stdout: outputs[command] };
@@ -375,24 +281,25 @@ test('the pre-push hook forwards the remote name and leaves refs on stdin', () =
   );
   assert.match(
     hook,
-    /^exec node scripts\/check-changed\.js --hook --hook-remote "\$\{1:-origin\}"$/m
+    /^exec node scripts\/pre-push\.js --hook-remote "\$\{1:-origin\}"$/m
   );
   assert.doesNotMatch(hook, /"\$@"/);
 });
 
-test('main exits early from the hook when not opted in', () => {
+test('a switched-off hook lets the push through and says it was not checked', () => {
   const logs = [];
   const execFile = fakeGit({ 'git config': new Error('unset') });
   assert.equal(
     main(['--hook'], {
       execFile,
-      env: {},
+      env: { TUTURUUU_PRE_PUSH: '0', TUTURUUU_PRE_PUSH_REASON: 'P0 fix' },
       stdin: '',
       log: (l) => logs.push(l),
     }),
     0
   );
-  assert.deepEqual(logs, []);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /NOT CHECKED - TUTURUUU_PRE_PUSH=0, reason: P0 fix/);
 });
 
 test('REV-6467-3: NUL-delimited paths preserve tabs, newlines and spaces', () => {
@@ -561,19 +468,26 @@ test('tsrs resolution is lazy, qualified-project-only and offline in hooks', (t)
       options.push(value);
       return '/explicit/tsrs';
     },
-    spawn: (command) => {
+    turbo: (args) => ({ command: 'turbo', args, env: {} }),
+    spawn: (command, args) => {
+      if (command === 'turbo') {
+        const filter = args.find((arg) => arg.startsWith('--filter=./'));
+        return passingTurbo(root, args, filter.slice('--filter=./'.length));
+      }
       calls.push(command);
       return { status: 0, stdout: '' };
     },
   };
-  for (const args of [
-    ['--files', 'apps/tasks/src/a.ts'],
-    ['--checker', 'tsrs', '--files', 'apps/unqualified/src/a.ts'],
+  for (const [args, direct] of [
+    [['--files', 'apps/tasks/src/a.ts'], []],
+    [['--checker', 'tsrs', '--files', 'apps/unqualified/src/a.ts'], ['tsc']],
   ]) {
     assert.equal(main(['--no-ttr', '--only', 'type-check', ...args], deps), 0);
     assert.equal(options.length, 0);
-    assert.equal(calls.length, 1);
-    assert.ok(calls.pop().endsWith('/tsc'));
+    assert.deepEqual(
+      calls.splice(0).map((command) => path.basename(command)),
+      direct
+    );
   }
   assert.equal(
     main(
@@ -616,8 +530,6 @@ test('forced tsrs uses only tsc in an unqualified project', (t) => {
       env: {},
       checker: 'tsrs',
       checkers: { tsc: ['tsc'], tsrs: ['tsrs'] },
-      changedFiles: new Set(),
-      missing: new Map(),
       spawn: (command) => {
         calls.push(command);
         return {
@@ -667,7 +579,6 @@ test('a successful turbo dry graph replaces reverse dependents', (t) => {
       selectAffected: () => ({
         ok: true,
         workspaces: ['packages/types'],
-        remote: 'unset',
       }),
     }),
     0
@@ -675,5 +586,4 @@ test('a successful turbo dry graph replaces reverse dependents', (t) => {
   const output = logs.join('\n');
   assert.match(output, /type-check:packages\/types/);
   assert.doesNotMatch(output, /type-check:apps\/consumer/);
-  assert.match(output, /remote cache unset/);
 });
