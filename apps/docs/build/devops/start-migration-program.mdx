@@ -207,12 +207,16 @@ Record both results in the cutover report after promotion.
   with such a loop that is only stored also passes, until a later migration
   calls it. A pg_cron command that runs one, which `pg_cron` later does on its
   schedule, passes with a notice. The guard also prints a notice for a routine
-  named with its schema whose body it finds in no migration, and for one that a
-  pending file renames or whose latest definition it cannot read. It prints none for one named without a schema,
-  or in a schema PostgreSQL or Supabase provides (such as `pg_catalog`, `auth`
-  or `storage`), and does not read what triggers already in place run. In a called
-  routine of an earlier migration it looks for such a loop only, not for a
-  `TRUNCATE` or another `DELETE`. The guard
+  named with its schema whose body it finds in no migration, for one that a
+  migration renames, moves to another schema or makes in a `DO` block, where it
+  cannot tell which body runs, and for a called routine of an earlier migration
+  that holds SQL the guard refuses in a pending one, such as `TRUNCATE`, a
+  `DELETE` without a filter or a computed `EXECUTE`, or a `DELETE` that reads
+  what a pending migration makes. It refuses a `ROLLBACK`, which undoes what it
+  reads as done. It prints none for a
+  routine named without a schema that it does not find, or in a schema
+  PostgreSQL or Supabase provides (such as `pg_catalog`, `auth` or `storage`),
+  and does not read what triggers already in place run. The guard
   also does not detect a condition that names a column but matches every row, a
   `DELETE` that depends on values the same file wrote to an existing table,
   the effect of triggers, policies, views, operators and routines that already

@@ -251,37 +251,59 @@ export const INSPECTION = [
 // runs when one calls or executes it, or writes rows while it may run as a
 // trigger, or calls a routine whose body does either. Any write may run any
 // trigger routine, unless `attached` is set: then only a write of a table runs
-// those of the triggers the migrations make on it.
-export function calledRoutines(inspections, attached = false) {
-  const lowered = (field) =>
-    new Set(
-      inspections.flatMap((item) =>
-        item[field].map((name) => name?.toLowerCase())
-      )
-    );
-  const called = lowered('calls');
-  const edges = inspections.flatMap((item) => item.edges);
-  const writes = [...lowered('runs')];
+// those of the triggers the migrations make on it. `earlier` (see
+// earlierRoutines) finds the applied routines among them, whose bodies may
+// call, or fire triggers that run, what the pending files make.
+export function calledRoutines(inspections, earlier, attached = false) {
+  const lower = (list) => list.map((name) => name?.toLowerCase());
+  const called = new Set(inspections.flatMap(({ calls }) => lower(calls)));
+  // The pending files, and the applied routines that what runs calls.
+  const items = [...inspections];
+  const read = new Set();
+  const runs = ({ deferred, routine }) =>
+    !deferred || called.has(routine?.toLowerCase());
   const written = (table) =>
-    inspections.some((item) =>
-      item.writes.some(
-        (write) =>
-          write.table === table &&
-          (!write.deferred || called.has(write.routine?.toLowerCase()))
-      )
+    items.some((item) =>
+      item.writes.some((write) => write.table === table && runs(write))
     );
-  for (let grew = true; grew;) {
-    const size = called.size;
+  for (let size = -1; size < called.size + items.length;) {
+    size = called.size + items.length;
+    for (const name of called)
+      if (!read.has(name)) {
+        read.add(name);
+        for (const { inspection } of earlier(name))
+          if (inspection) items.push(inspection);
+      }
     if (attached) {
       for (const { table, routine } of inspections.flatMap((i) => i.fires))
         if (written(table)) called.add(routine);
-    } else if (writes.some((name) => name === '' || called.has(name)))
-      for (const name of lowered('triggers')) called.add(name);
-    for (const [from, to] of edges)
+    } else if (
+      items.some((item) =>
+        lower(item.runs).some((name) => name === '' || called.has(name))
+      )
+    )
+      for (const name of inspections.flatMap((i) => lower(i.triggers)))
+        called.add(name);
+    for (const [from, to] of items.flatMap((item) => item.edges))
       if (called.has(from?.toLowerCase())) called.add(to?.toLowerCase());
-    grew = called.size > size;
   }
   return called;
+}
+
+// What the pending files `inspections` make or change, lowercased, that the
+// rows a DELETE reads may come from (see readFindings).
+export function madeBy(inspections) {
+  const all = (field) => inspections.flatMap((item) => item[field]);
+  const lowered = (...fields) =>
+    new Set(fields.flatMap(all).map((name) => name?.toLowerCase()));
+  return {
+    made: lowered('relations'),
+    places: all('places'),
+    routines: lowered('renames', 'routines'),
+    hooks: all('hooks'),
+    roles: all('roles').length > 0,
+    added: lowered('added'),
+  };
 }
 
 const CASCADING_DELETE =
@@ -319,25 +341,16 @@ const CASCADING_DELETE =
 // after none in its file but other DELETEs: any other may read what the
 // other files write and then change the table, its columns, routines or
 // how constants read.
-export function jointFindings(inspections) {
+export function jointFindings(inspections, earlier) {
   const all = (field) => new Set(inspections.flatMap((item) => item[field]));
-  const lowered = (field) =>
-    new Set([...all(field)].map((name) => name?.toLowerCase()));
   const cascades = inspections.some(({ cascades }) => cascades.length > 0);
   const renamed = all('renames');
   const views = all('views');
   const created = new Set([...all('relations'), ...all('ctes')]);
-  const routines = new Set([...lowered('renames'), ...lowered('routines')]);
-  const pending = {
-    made: lowered('relations'),
-    places: inspections.flatMap((item) => item.places),
-    routines,
-    hooks: [...all('hooks')],
-    roles: all('roles').size > 0,
-    added: lowered('added'),
-  };
-  const called = calledRoutines(inspections);
-  const looping = calledRoutines(inspections, true);
+  const pending = madeBy(inspections);
+  const { routines } = pending;
+  const called = calledRoutines(inspections, earlier);
+  const looping = calledRoutines(inspections, earlier, true);
   const lower = (list) => list.map((name) => name?.toLowerCase());
   return inspections.map(({ deletes, loops }, i) => {
     const found = [];

@@ -78,7 +78,7 @@ export function classifyPending(entries, readFile, earlier = () => []) {
     .filter((slot) => !Array.isArray(slot))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const inspections = read.map((slot) => slot.inspection);
-  const own = pendingFindings(inspections);
+  const own = pendingFindings(inspections, earlier);
   const callees = calleeFindings(inspections, earlier);
   const told = (slot, list) =>
     list.map(({ kind, line }) => `${slot.path}:${line}: ${kind}`);

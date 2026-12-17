@@ -113,6 +113,16 @@ for (const [name, applied, ...sql] of [
     `${define('public.g', `LANGUAGE sql AS $$ ${WRITE} $$;`)} ${TRIGGER} SELECT public.g();`,
   ],
   [
+    'a pending trigger that a statement prepared before it fires',
+    [FIRED],
+    `PREPARE p AS ${WRITE} ${TRIGGER} EXECUTE p;`,
+  ],
+  [
+    'a pending trigger that the DO block making it fires',
+    [FIRED],
+    `DO $o$ BEGIN ${TRIGGER} ${WRITE} END $o$;`,
+  ],
+  [
     'a pending trigger that an applied routine fires',
     [FIRED, define('public.g', `LANGUAGE sql AS $$ ${WRITE} $$;`)],
     `${TRIGGER} SELECT public.g();`,
@@ -161,7 +171,7 @@ test('a pending routine that only an applied one calls is read', () => {
   assert.deepEqual(
     classify(applied, `${define('public.f')} SELECT public.g();`).refusals,
     [
-      '20260101000000_b.sql:1: loop-delete (DELETE of the rows a loop query returns) in public.f',
+      '20260101000000_b.sql:1: loop-delete (DELETE of the rows a loop query returns)',
     ]
   );
 });
@@ -197,6 +207,11 @@ for (const [name, applied, sql] of [
     'only a stored routine calls it',
     [define('public.f')],
     define('public.g', 'LANGUAGE sql AS $$ SELECT public.f() $$;'),
+  ],
+  [
+    'it has the name, not the schema, of one the pending files make',
+    [define('private.f')],
+    `${define('public.f', SAFE)} SELECT public.f();`,
   ],
   [
     'only a routine of that name in another schema loops',
@@ -240,19 +255,122 @@ test('a routine no migration defines, or one it cannot read, is a notice', () =>
   );
 });
 
-test('a newest definition the guard cannot read is a notice', () => {
+test('a replacement that is rolled back refuses', () => {
+  const back = (...parts) => classify([define('public.f')], parts.join(' '));
+  const safe = define('public.f', SAFE);
+  for (const { refusals } of [
+    back('BEGIN;', safe, 'ROLLBACK; SELECT public.f();'),
+    back(
+      'BEGIN; SAVEPOINT s;',
+      safe,
+      'ROLLBACK TO s; SELECT public.f(); COMMIT;'
+    ),
+  ])
+    assert.deepEqual(refusals, [
+      '20260101000000_b.sql:1: unknown (TransactionStmt)',
+    ]);
+  assert.deepEqual(
+    back('BEGIN;', safe, 'SELECT public.f(); COMMIT;').refusals,
+    []
+  );
+});
+
+test('a definition the guard cannot read is a notice', () => {
   const inDo = `DO $o$ BEGIN EXECUTE '${define('public.f', SAFE)}'; END $o$;`;
   const notices = (...applied) =>
     classify(applied, 'SELECT public.f();').notices.length;
   assert.equal(notices(define('public.f', SAFE), inDo), 1);
   assert.equal(notices(inDo), 1);
-  assert.equal(notices(inDo, define('public.f', SAFE)), 0);
+  assert.equal(
+    notices(
+      define('public.f', SAFE),
+      "COMMENT ON FUNCTION public.f() IS 'x'; GRANT EXECUTE ON FUNCTION public.f() TO anon;"
+    ),
+    0
+  );
+  // A later definition may be of another signature.
+  assert.equal(notices(inDo, define('public.f', SAFE)), 1);
   assert.equal(
     classify([inDo], `${define('public.f', SAFE)} SELECT public.f();`).notices
       .length,
-    0
+    1
   );
 });
+
+for (const [name, statement, kind] of [
+  ['TRUNCATE', 'TRUNCATE public.users;', 'truncate'],
+  ['a DELETE without a filter', 'DELETE FROM public.users;', 'delete-all'],
+  [
+    'a computed EXECUTE',
+    "EXECUTE format('DELETE FROM public.users WHERE id = %L', 1);",
+    'unknown (EXECUTE of a computed string)',
+  ],
+])
+  test(`an applied routine with ${name} is a notice once it runs`, () => {
+    const applied = [
+      define('public.f', `LANGUAGE plpgsql AS $$ BEGIN ${statement} END $$;`),
+    ];
+    assert.deepEqual(classify(applied, 'SELECT public.f();'), {
+      refusals: [],
+      notices: [
+        `20260101000000_b.sql:1: calls public.f, defined in 20250101000000_a.sql, which holds: ${kind}`,
+      ],
+      loads: 1,
+    });
+    assert.deepEqual(classify(applied, 'SELECT 1;').notices, []);
+  });
+
+test('an applied DELETE that reads what a pending file makes is a notice', () => {
+  const applied = [
+    define(
+      'public.f',
+      'LANGUAGE sql AS $$ DELETE FROM public.users WHERE id NOT IN (SELECT u FROM public.e) $$;'
+    ),
+  ];
+  assert.deepEqual(
+    classify(applied, 'CREATE TABLE public.e (u int); SELECT public.f();'),
+    {
+      refusals: [],
+      notices: [
+        '20260101000000_b.sql:1: calls public.f, defined in 20250101000000_a.sql, which holds: delete-all (DELETE filtered by a relation a pending migration makes)',
+      ],
+      loads: 1,
+    }
+  );
+  assert.deepEqual(classify(applied, 'SELECT public.f();').notices, []);
+});
+
+test('a routine that a parameter default of an applied one calls is read', () => {
+  const applied = [
+    define('public.f').replace('void', 'int'),
+    define('public.h', SAFE, 'a int DEFAULT public.f()'),
+  ];
+  assert.deepEqual(classify(applied, 'SELECT public.h();').refusals, [
+    `20260101000000_b.sql:1: ${FOUND}`,
+  ]);
+});
+
+for (const [name, sql] of [
+  [
+    'reads a table it makes',
+    'CREATE TABLE public.e (u int); CREATE FUNCTION public.g() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE id NOT IN (SELECT u FROM public.e) $$;',
+  ],
+  [
+    'reads a column it adds',
+    'ALTER TABLE public.users ADD COLUMN stale boolean NOT NULL DEFAULT true; CREATE FUNCTION public.g() RETURNS void LANGUAGE sql AS $$ DELETE FROM public.users WHERE stale $$;',
+  ],
+])
+  test(`a pending DELETE that only an applied routine runs refuses when it ${name}`, () => {
+    const applied = [
+      define('public.h', 'LANGUAGE sql AS $$ SELECT public.g() $$;'),
+    ];
+    const { refusals } = classify(applied, `${sql} SELECT public.h();`);
+    assert.ok(refusals.length > 0);
+    assert.deepEqual(
+      refusals,
+      classify([], `${sql} SELECT public.g();`).refusals
+    );
+  });
 
 test('a pending trigger that a later file fires refuses at the write', () => {
   assert.deepEqual(classify([FIRED], TRIGGER, WRITE).refusals, [
@@ -269,6 +387,11 @@ test('a call before the routine is defined is a notice', () => {
   assert.deepEqual(
     classify([], `${define('public.f', SAFE)} SELECT public.f();`).notices,
     []
+  );
+  assert.equal(
+    classify([], `${define('private.f', SAFE)} SELECT public.f();`).notices
+      .length,
+    1
   );
   // PostgreSQL looks a routine's calls up when it runs.
   const caller = define(

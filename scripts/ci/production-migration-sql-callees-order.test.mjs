@@ -111,6 +111,14 @@ const ORDERS = [
     ],
   ],
   [
+    'replaced in a DO block of an earlier pending file that may not do so',
+    'refused',
+    (make, run) => [
+      [OLD],
+      [`DO $q$ BEGIN IF false THEN ${NEW} END IF; END $q$;`, make + run],
+    ],
+  ],
+  [
     'under a name a pending file gives it',
     'notice',
     (make, run) => [[NEW, define('public.k', LOOP)], [RENAMES + make + run]],
@@ -120,6 +128,66 @@ const ORDERS = [
     'notice',
     (make, run) => [[NEW, define('public.k', LOOP), RENAMES], [make + run]],
   ],
+  ...[
+    ['renamed', [define('public.k', LOOP), RENAMES.split('; ')[1]]],
+    ['made in a DO block', [`DO $q$ BEGIN EXECUTE '${OLD}'; END $q$;`]],
+    [
+      'moved',
+      [
+        define('private.f', LOOP),
+        'ALTER FUNCTION private.f() SET SCHEMA public;',
+      ],
+    ],
+  ].flatMap(([how, applied]) => [
+    [
+      `${how} by an applied file, beside a newer one for other types`,
+      'notice',
+      (make, run) => [
+        [...applied, define('public.f', SAFE, 'n int')],
+        [make + run],
+      ],
+    ],
+    [
+      `${how} by an applied file, beside an older one for other types`,
+      'notice',
+      (make, run) => [
+        [define('public.f', SAFE, 'n int'), ...applied],
+        [make + run],
+      ],
+    ],
+    [
+      `${how} by an applied file, beside a pending one for other types`,
+      'notice',
+      (make, run) => [
+        applied,
+        [define('public.f', SAFE, 'n int') + make + run],
+      ],
+    ],
+    [
+      `${how} by an applied file, beside a pending one in another schema`,
+      'notice',
+      (make, run) => [applied, [define('private.f', SAFE) + make + run]],
+    ],
+  ]),
+  [
+    'moved by an applied file that wraps it',
+    'notice',
+    (make, run) => [
+      [
+        OLD,
+        `ALTER FUNCTION public.f() SET SCHEMA private; ${define('public.f', calls('private.f'))}`,
+      ],
+      [make + run],
+    ],
+  ],
+  [
+    'beside a pending one whose schema the search_path decides',
+    'refused',
+    (make, run) => [
+      [OLD],
+      [`SET search_path = private, public; ${define('f', SAFE)} ${make}${run}`],
+    ],
+  ],
   [
     'made by an applied DO block',
     'notice',
@@ -127,6 +195,11 @@ const ORDERS = [
       [NEW, `DO $q$ BEGIN EXECUTE '${OLD}'; END $q$;`],
       [make + run],
     ],
+  ],
+  [
+    'replaced by an earlier pending file',
+    'passed',
+    (make, run) => [[OLD], [NEW, make + run]],
   ],
   ['replaced first', 'passed', (make, run) => [[OLD], [NEW + make + run]]],
   [
@@ -159,10 +232,12 @@ for (const [order, expected, files] of ORDERS)
   for (const [route, before, make, run] of ROUTES)
     test(`a looping routine ${order}, run by ${route}: ${expected}`, () => {
       const [applied, pending] = files(make, run);
-      assert.equal(
-        verdict([...before, ...applied], pending),
-        inCron(route) && expected === 'refused' ? 'notice' : expected
-      );
+      const found = verdict([...before, ...applied], pending);
+      // A moved routine may be found by its name, and then refuses.
+      if (order.startsWith('moved')) assert.notEqual(found, 'passed');
+      else if (inCron(route) && expected === 'refused')
+        assert.equal(found, 'notice');
+      else assert.equal(found, expected);
     });
 
 for (const [route, before, make, run] of ROUTES)

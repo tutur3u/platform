@@ -611,7 +611,8 @@ export function addsCascadingKey(cmds) {
 
 // The routine CREATE FUNCTION or PROCEDURE statement `body` makes: its
 // lowercased name and schema, a `key` of its schema and input types, and the
-// file statement `at` that makes it for certain: none in another than `top`.
+// file statement `at` that makes it for certain: none in another than `top`,
+// or without a schema, which the search_path decides.
 export function madeRoutine(body, top, at) {
   const [name, schema = 'public'] = names(body.funcname).reverse();
   const types = (body.parameters ?? [])
@@ -619,8 +620,8 @@ export function madeRoutine(body, top, at) {
     .filter(
       ({ mode }) => !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(mode)
     )
-    .map(({ argType }) => [names(argType?.names).at(-1), argType?.arrayBounds]);
-  const sure = top?.CreateFunctionStmt === body;
+    .map(({ argType }) => [names(argType?.names), argType?.arrayBounds]);
+  const sure = top?.CreateFunctionStmt === body && body.funcname.length > 1;
   const key = JSON.stringify([schema, types]);
   return { name, schema, key, at: sure ? at : Infinity };
 }

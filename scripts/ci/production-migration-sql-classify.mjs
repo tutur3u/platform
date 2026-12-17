@@ -126,11 +126,10 @@ class Classifier {
   writes = [];
   fires = [];
   at = 0;
-  // Set while reading a routine body, which runs when called. `top` is the
-  // file statement read, and `follows` is set after one other than a
-  // DELETE. `block` collects what the statement parsed reads (see
-  // readsInto), and `reshaped` is set once one changes how constants and
-  // operators read.
+  // Set while reading a routine body, which runs when called. `top` is the file
+  // statement read, `follows` is set after one but a DELETE, `block` collects
+  // what the statement parsed reads (see readsInto), and `reshaped` is set
+  // once one changes how constants and operators read.
   deferred = false;
   routine = null;
   block = newBlock();
@@ -503,7 +502,9 @@ class Classifier {
         this.routines.push(body.func?.objname?.at(-1)?.String?.sval);
         return;
       default:
-        if (!ADMITTED.has(type)) this.add(`unknown (${type})`, ctx.line);
+        // ROLLBACK undoes statements the guard reads as done.
+        if (!ADMITTED.has(type) || `${body.kind}`.includes('ROLLBACK'))
+          this.add(`unknown (${type})`, ctx.line);
     }
   }
 
@@ -684,8 +685,8 @@ export function inspectMigrationSql(source) {
  * The findings of pending migrations read together: for each of
  * `inspections` (see inspectMigrationSql), its own and joint findings.
  */
-export const pendingFindings = (inspections) =>
-  jointFindings(inspections).map((joint, i) =>
+export const pendingFindings = (inspections, earlier = () => []) =>
+  jointFindings(inspections, earlier).map((joint, i) =>
     [...inspections[i].findings, ...joint].sort((a, b) => a.line - b.line)
   );
 
