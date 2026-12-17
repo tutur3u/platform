@@ -50,7 +50,22 @@ const apps = {
     },
   ],
   forms: ['forms-cutover', 'forms-native-production.tar.gz', false],
-  pay: ['pay-cutover-production', 'pay-production-artifact.tar.gz', true],
+  pay: [
+    'pay-cutover-production',
+    'pay-production-artifact.tar.gz',
+    true,
+    {
+      // Pinned by the live build-info commit and the serving version id, so
+      // it admits one replacement: the 100% version a3901c29 (a secret-only
+      // write, empty message) whose build-info reports a commit on main.
+      handUploadedBaseline: {
+        commit: '569404c1b04de10e4d182dd082a8a3525c5b221a',
+        versionId: 'a3901c29-78d7-40d7-be80-3bb62c02784a',
+        reason:
+          'First satellite-workers-production publish replacing the Pay Worker build 569404c1b0 (2026-11-14), whose serving version a3901c29 is a 2026-11-22 secret-only write with no build identity in its message',
+      },
+    },
+  ],
   inventory: [
     'inventory-cutover',
     'inventory-native-production.tar.gz',

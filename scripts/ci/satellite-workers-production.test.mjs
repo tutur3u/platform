@@ -383,6 +383,41 @@ test('storefront, shortener and rewise register explicit origins, probes and han
   }
 });
 
+test('pay pins its hand-uploaded baseline by the live commit and serving version', () => {
+  const pinned = satelliteConfig('pay').handUploadedBaseline;
+  const commit = '569404c1b04de10e4d182dd082a8a3525c5b221a';
+  const serving = 'a3901c29-78d7-40d7-be80-3bb62c02784a';
+  assert.deepEqual(Object.keys(pinned).sort(), [
+    'commit',
+    'reason',
+    'versionId',
+  ]);
+  assert.equal(pinned.commit, commit);
+  assert.equal(pinned.versionId, serving);
+  assert.ok(pinned.reason.trim());
+  assert.ok(handUploadedBaselineAccepted(pinned, commit, serving));
+  // A later version that reports the same commit is not the pinned one.
+  assert.ok(
+    !handUploadedBaselineAccepted(
+      pinned,
+      commit,
+      '00000000-0000-4000-8000-000000000000'
+    )
+  );
+  assert.ok(!handUploadedBaselineAccepted(pinned, commit, undefined));
+  assert.ok(!handUploadedBaselineAccepted(pinned, 'b'.repeat(40), serving));
+  assert.ok(!handUploadedBaselineAccepted(pinned, '', serving));
+  assert.ok(
+    !handUploadedBaselineAccepted({ ...pinned, reason: ' ' }, commit, serving)
+  );
+  assert.ok(!handUploadedBaselineAccepted(undefined, commit, serving));
+  // Another satellite's pin never carries over to pay.
+  assert.notEqual(
+    pinned.versionId,
+    satelliteConfig('inventory').handUploadedBaseline.versionId
+  );
+});
+
 test('marketing and workspace register explicit origins, probes and hand-uploaded baselines', () => {
   const marketing = satelliteConfig('marketing');
   assert.equal(marketing.worker, 'tuturuuu-marketing');
