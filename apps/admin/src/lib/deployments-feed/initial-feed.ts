@@ -1,40 +1,71 @@
-import type { DeploymentFeed, DeploymentRow } from '@tuturuuu/internal-api/infrastructure';
+import type {
+  DeploymentFeed,
+  DeploymentRow,
+} from '@tuturuuu/internal-api/infrastructure';
+import { mergeFeedRows } from './model';
 
 const PREVIEW_ROWS = 12;
 const WAIT_MS = 800;
+/** Stays below the Worker request extension limit, including queued reads. */
+export const SCAN_BUDGET_MS = 22_000;
+const MAX_TIMING_HEADER = 6000;
 
-export {retainFuller} from './snapshot';
-export type FeedProgress = (rows: DeploymentRow[]) => void;
+export { retainFuller } from './snapshot';
+export type FeedProgress = (
+  source: 'coordinator' | 'cloudflare',
+  rows: DeploymentRow[]
+) => void;
 
-/** Only a presentation hint for the default list. Never a source for cursors,
- * filters, counts, timeline, release actions or the complete snapshot cache. */
+const preview = (feed: DeploymentFeed): DeploymentFeed => ({
+  ...feed,
+  rows: feed.rows.slice(0, PREVIEW_ROWS),
+});
+
+/**
+ * A presentation hint for the unfiltered first page only. It never feeds
+ * cursors, filters, counts, the timeline, release actions or the snapshot
+ * cache. Callers authorize the viewer first and pass only that viewer's
+ * snapshot.
+ */
 export async function initialFeed(
   cached: DeploymentFeed | undefined,
   load: (progress: FeedProgress) => Promise<DeploymentFeed>,
   defer: (work: Promise<unknown>) => void
 ): Promise<DeploymentFeed | undefined> {
-  if (cached?.rows.length) return { ...cached, rows: cached.rows.slice(0, PREVIEW_ROWS) };
-  let buffer: DeploymentRow[] = [];
+  if (cached?.rows.length) return preview(cached);
+  const arrived = { coordinator: [] as DeploymentRow[], cloudflare: [] as DeploymentRow[] };
   let waiting = true;
   let enough!: () => void;
-  const ready = new Promise<void>((resolve) => { enough = resolve; });
+  const ready = new Promise<void>((resolve) => {
+    enough = resolve;
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, WAIT_MS); });
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, WAIT_MS);
+  });
   try {
-    const work = load((rows) => {
+    const work = load((source, rows) => {
       if (!waiting || !rows.length) return;
-      buffer = [...buffer, ...rows].sort((a,b)=> b.createdAt - a.createdAt).slice(0,PREVIEW_ROWS);
-      if (buffer.length >= PREVIEW_ROWS) enough();
+      arrived[source].push(...rows);
+      if (arrived.coordinator.length + arrived.cloudflare.length >= PREVIEW_ROWS)
+        enough();
     }).catch(() => undefined);
     const result = await Promise.race([work, ready, timeout]);
-    if (result) return result.rows.length ? { ...result, rows: result.rows.slice(0, PREVIEW_ROWS) } : undefined;
+    if (result) return result.rows.length ? preview(result) : undefined;
     defer(work);
-    if (!buffer.length) return undefined;
+    // The same merge as the full feed, so a recorded deployment and its
+    // Worker version appear once.
+    const rows = mergeFeedRows({ ...arrived, runs: [] })
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, PREVIEW_ROWS);
+    if (!rows.length) return undefined;
     return {
       generatedAt: new Date().toISOString(),
-      rows:buffer,
-      sources: { coordinator:'partial', cloudflare:'partial', github:'unconfigured' },
-      unrecorded:0, commitsPending:0,sourceErrors:{}
+      rows,
+      sources: { coordinator: 'partial', cloudflare: 'partial', github: 'partial' },
+      unrecorded: 0,
+      commitsPending: 0,
+      sourceErrors: {},
     };
   } finally {
     waiting = false;
@@ -43,37 +74,50 @@ export async function initialFeed(
 }
 
 type Provider = 'coordinator' | 'cloudflare' | 'github';
-const timingByFeed = new WeakMap<DeploymentFeed,string>();
-export function feedTiming(feed: DeploymentFeed){
- return timingByFeed.get(feed);
+const timingByFeed = new WeakMap<DeploymentFeed, string>();
+
+/** The Server-Timing value recorded for a feed snapshot, if any. */
+export function feedTiming(feed: DeploymentFeed) {
+  return timingByFeed.get(feed);
 }
 
-/** Measure upstream response latency only. No URL, identifier, actor, or error text. */
-export function providerTimings(){
-  // Stay below the Worker request extension limit, including queued reads.
-  const until=Date.now()+22_000;
-  const deadline = AbortSignal.timeout(22_000);
-  const values:string[]=[];
-  let length=0;
-  async function measure<T>(provider:Provider, read:()=>Promise<T>):Promise<T>{
-    const start=Date.now();
-    try { return await read(); }
-    finally {
-      const value=provider+';dur='+Math.max(0,Date.now()-start);
-      if(length+value.length+2<=6000){
-        values.push(value); length+=value.length+2;
+/**
+ * Measures upstream response latency only: provider name and milliseconds,
+ * never a URL, identifier, actor or error text. Every read of one scan shares
+ * a single deadline so a slow provider cannot extend the request.
+ */
+export function providerTimings() {
+  const until = Date.now() + SCAN_BUDGET_MS;
+  const deadline = AbortSignal.timeout(SCAN_BUDGET_MS);
+  const values: string[] = [];
+  let length = 0;
+  async function measure<T>(provider: Provider, read: () => Promise<T>): Promise<T> {
+    const start = Date.now();
+    try {
+      return await read();
+    } finally {
+      const value = `${provider};dur=${Math.max(0, Date.now() - start)}`;
+      if (length + value.length + 2 <= MAX_TIMING_HEADER) {
+        values.push(value);
+        length += value.length + 2;
       }
     }
   }
-  const header=()=>values.join(', ');
+  const header = () => values.join(', ');
   return {
-    measure, header,
-    record(feed:DeploymentFeed){ timingByFeed.set(feed,header()); },
-    fetcher:(provider:Provider)=>((input:RequestInfo|URL,init?:RequestInit)=> {
-      if(deadline.aborted || Date.now()>=until) return Promise.reject(new Error('Deployment scan expired'));
-      const signal=init?.signal ? AbortSignal.any([deadline,init.signal]) : deadline;
-      return measure(provider,()=>fetch(input,{...init,signal}));
-    }) as typeof fetch
+    measure,
+    header,
+    record(feed: DeploymentFeed) {
+      timingByFeed.set(feed, header());
+    },
+    fetcher: (provider: Provider) =>
+      ((input: RequestInfo | URL, init?: RequestInit) => {
+        if (deadline.aborted || Date.now() >= until)
+          return Promise.reject(new Error('Deployment scan expired'));
+        const signal = init?.signal
+          ? AbortSignal.any([deadline, init.signal])
+          : deadline;
+        return measure(provider, () => fetch(input, { ...init, signal }));
+      }) as typeof fetch,
   };
 }
-

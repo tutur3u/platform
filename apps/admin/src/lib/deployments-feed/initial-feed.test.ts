@@ -1,6 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import type {DeploymentFeed,DeploymentRow} from '@tuturuuu/internal-api/infrastructure';
-import {initialFeed, providerTimings, retainFuller} from './initial-feed';
+import {type FeedProgress, initialFeed, providerTimings, retainFuller} from './initial-feed';
 
 afterEach(()=>vi.useRealTimers());
 
@@ -26,7 +26,7 @@ it('shows partial real rows while the same complete refresh continues',async()=>
  let finish!:(feed:DeploymentFeed)=>void;
  const work=new Promise<DeploymentFeed>(resolve=>{finish=resolve});
  const result=initialFeed(undefined,progress=>{
-   progress([row('old',1), row('new',2)]);
+   progress('coordinator',[row('old',1), row('new',2)]);
    return work;
  },promise=>deferred.push(promise));
  await vi.advanceTimersByTimeAsync(1000);
@@ -80,9 +80,9 @@ it('bounds five paired cold and warm previews while slow readers finish only onc
  for(const delay of [120,250,520,620,750]){
    const deferred:Promise<unknown>[]=[];
    const rows=Array.from({length:12},(_,i)=>row('real-'+i,100-i));
-   const load=vi.fn(async(progress:(rows:DeploymentRow[])=>void)=>{
+   const load=vi.fn(async(progress:FeedProgress)=>{
      await new Promise(resolve=>setTimeout(resolve,delay));
-     progress(rows);
+     progress('coordinator',rows);
      await new Promise(resolve=>setTimeout(resolve,15_000));
      return snapshot(rows);
    });

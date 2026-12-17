@@ -54,7 +54,8 @@ export interface FeedCloudflare {
 }
 
 export interface FeedDependencies {
-  progress?: (rows:DeploymentRow[])=>void;
+  /** Receives each provider's raw rows as they arrive, before the merge. */
+  progress?: (source: 'coordinator' | 'cloudflare', rows: DeploymentRow[]) => void;
   coordinator: FeedCoordinator | null;
   /** Null when no GitHub token is configured: the Worker makes no GitHub reads. */
   github: Pick<GitHubReader, 'commit' | 'workflowRuns'> | null;
@@ -157,7 +158,7 @@ async function readCoordinator(coordinator: FeedCoordinator | null, progress?: F
     const rows=result.state.lanes.flatMap((lane) =>
       coordinatorRows({ ...target, lane })
     );
-    progress?.(rows);
+    progress?.('coordinator', rows);
     return rows;
   });
   return {
@@ -220,7 +221,7 @@ async function readCloudflare(cloudflare: FeedCloudflare | null, progress?: Feed
       const versions = cloudflare.versions ? await cloudflare.versions(script).catch(()=>null):[];
       if(versions===null) failed++;
       const rows=cloudflareRows(deployments,versions??[]);
-      progress?.(rows);
+      progress?.('cloudflare', rows);
       return rows;
     }
   );

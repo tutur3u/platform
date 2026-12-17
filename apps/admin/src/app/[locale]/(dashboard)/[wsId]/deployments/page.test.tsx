@@ -106,6 +106,25 @@ describe('deployments page access', () => {
     expect(mocks.pins).not.toHaveBeenCalled();
   });
 
+  it('stops serving the saved preview once a grantee loses access', async () => {
+    mocks.grants.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['deployments'],
+      },
+    ]);
+    await renderPage();
+    expect(mocks.initial).toHaveBeenCalledExactlyOnceWith('auditor-1');
+    mocks.grants.mockResolvedValue([]);
+    await expect(Page()).rejects.toMatchObject({ message: 'NEXT_NOT_FOUND' });
+    expect(mocks.initial).toHaveBeenCalledOnce();
+  });
+
   it('answers not found to a non-admin before reading any release data', async () => {
     await expect(Page()).rejects.toMatchObject({ message: 'NEXT_NOT_FOUND' });
     expect(mocks.notFound).toHaveBeenCalledOnce();
