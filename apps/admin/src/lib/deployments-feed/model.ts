@@ -21,7 +21,6 @@ export {
   scriptBelongsTo,
 } from './cloudflare-rows';
 
-export const MAX_FEED_ROWS = 400;
 /** A Cloudflare deployment within this window of a coordinator record with
  * the same commit is the same publication. */
 const SAME_PUBLICATION_MS = 30 * 60_000;
@@ -298,7 +297,7 @@ function samePublication(worker: DeploymentRow, record: DeploymentRow) {
   );
 }
 
-const statusRank: Record<DeploymentRowStatus, number> = {
+export const statusRank: Record<DeploymentRowStatus, number> = {
   building: 0,
   queued: 1,
   staged: 2,
@@ -411,7 +410,7 @@ export function mergeFeedRows(input: {
       statusRank[a.status] - statusRank[b.status] ||
       a.id.localeCompare(b.id)
   );
-  return rows.slice(0, input.limit ?? MAX_FEED_ROWS);
+  return input.limit === undefined ? rows : rows.slice(0, input.limit);
 }
 
 /**

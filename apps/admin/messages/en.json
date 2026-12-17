@@ -25306,6 +25306,13 @@
         "unrecorded": "{count, plural, one {# deployment} other {# deployments}} in the last day missing from the coordinator",
         "commits_pending": "{count, plural, one {# commit} other {# commits}} awaiting metadata",
         "source_error": "{source} read failed: {error}"
+      },
+      "pagination": {
+        "label": "Deployment pages",
+        "page_size": "Rows per page",
+        "previous": "Previous",
+        "next": "Next",
+        "range": "{start}–{end} of {total}"
       }
     },
     "tabs": {

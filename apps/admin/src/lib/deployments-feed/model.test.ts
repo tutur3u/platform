@@ -385,12 +385,15 @@ describe('mergeFeedRows', () => {
     ]);
   });
 
-  it('caps the feed length', () => {
-    const many = Array.from({ length: 10 }, (_, n) => ({
+  it('retains every deployment for paging unless explicitly limited', () => {
+    const many = Array.from({ length: 405 }, (_, n) => ({
       ...coordinator[0]!,
       id: `coordinator:${n}`,
       createdAt: n,
     }));
+    expect(
+      mergeFeedRows({ coordinator: many, runs: [], cloudflare: [] })
+    ).toHaveLength(405);
     expect(
       mergeFeedRows({ coordinator: many, runs: [], cloudflare: [], limit: 3 })
     ).toHaveLength(3);

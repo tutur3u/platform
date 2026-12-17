@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authorizeAdminSection } from '@/lib/admin-access/gate';
+import { feedPage } from '@/lib/deployments-feed/feed-page';
 import { getDeploymentFeed } from '@/lib/deployments-feed/feed.server';
 import { authorizeInfrastructureViewer } from '../monitoring/blue-green/authorization';
 
@@ -14,10 +15,14 @@ export async function GET(request: Request) {
   if (!authorization.ok) return authorization.response;
   try {
     return NextResponse.json(
-      await getDeploymentFeed(
-        authorization.via === 'root'
-          ? authorization.root.user.id
-          : authorization.userId
+      feedPage(
+        await getDeploymentFeed(
+          authorization.via === 'root'
+            ? authorization.root.user.id
+            : authorization.userId
+        ),
+        new URL(request.url).searchParams,
+        Date.now()
       ),
       {
         headers: { 'Cache-Control': 'private, no-store' },

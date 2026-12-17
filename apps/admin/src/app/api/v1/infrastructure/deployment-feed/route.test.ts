@@ -139,7 +139,12 @@ describe('deployment feed routes', () => {
     const response = await GET(feedRequest());
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await response.json()).toEqual(FEED);
+    expect(await response.json()).toMatchObject({
+      ...FEED,
+      matched: 0,
+      total: 0,
+      nextCursor: null,
+    });
     expect(mocks.feed).toHaveBeenCalledWith('admin-1');
     expect(mocks.getPermissions).toHaveBeenCalledWith(
       expect.objectContaining({ wsId: ROOT_WORKSPACE_ID })

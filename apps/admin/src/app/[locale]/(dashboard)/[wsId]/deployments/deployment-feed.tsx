@@ -20,21 +20,23 @@ import {
   parseAsStringLiteral,
   useQueryStates,
 } from 'nuqs';
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   EMPTY_FILTERS,
   FEED_RANGES,
   type FeedFilters,
-  feedFacets,
   feedRefetchInterval,
   feedView,
   LIVE_POLL_MS,
 } from './feed-filters';
+import { FeedPagination, PAGE_SIZES } from './feed-pagination';
 import { FeedRow } from './feed-row';
 import { FeedFreshness } from './feed-timing';
 import { FeedToolbar } from './feed-toolbar';
 
 const filterParsers = {
+  cursor: parseAsString,
+  limit: parseAsStringLiteral(PAGE_SIZES).withDefault('50'),
   q: parseAsString.withDefault(''),
   app: parseAsString,
   env: parseAsStringLiteral(DEPLOYMENT_ROW_ENVIRONMENTS),
@@ -114,24 +116,48 @@ export function DeploymentFeed() {
     range: params.range,
   };
   const [expanded, setExpanded] = useState<string | null>(null);
+  const listStart = useRef<HTMLDivElement>(null);
   const query = useQuery({
-    queryKey: ['infrastructure', 'deployment-feed'],
-    queryFn: () => getDeploymentFeed(),
+    queryKey: [
+      'infrastructure',
+      'deployment-feed',
+      filters,
+      params.limit,
+      params.cursor,
+    ],
+    queryFn: () =>
+      getDeploymentFeed(undefined, {
+        limit: params.limit,
+        ...(params.cursor && { cursor: params.cursor }),
+        ...(filters.app && { app: filters.app }),
+        ...(filters.environment && { env: filters.environment }),
+        ...(filters.author && { author: filters.author }),
+        q: filters.q.trim(),
+        status: filters.statuses.join(','),
+        range: filters.range,
+      }),
+    placeholderData: (previous) => previous,
     retry: false,
     staleTime: LIVE_POLL_MS,
-    // Poll every 5 s while a deployment is in flight or awaiting its live
-    // readback, every 30 s otherwise.
     refetchInterval: (current) =>
       feedRefetchInterval(current.state.data, Date.now()),
   });
-  const view = feedView(query, filters, now);
-  const facets = useMemo(
-    () => feedFacets(query.data?.rows ?? []),
-    [query.data]
+  const data = query.data;
+  const view = feedView(
+    {
+      data,
+      error: query.error,
+      isPending: query.isPending,
+      isFetching: query.isFetching,
+    },
+    filters,
+    now
   );
+  const facets = data?.facets ?? { apps: [], authors: [] };
 
   const onChange = (patch: Partial<FeedFilters>) =>
     void setParams({
+      cursor: null,
       ...('q' in patch ? { q: patch.q || null } : {}),
       ...('app' in patch ? { app: patch.app ?? null } : {}),
       ...('environment' in patch ? { env: patch.environment ?? null } : {}),
@@ -224,7 +250,12 @@ export function DeploymentFeed() {
       );
     case 'ready':
       return (
-        <div className="space-y-4">
+        <div
+          ref={listStart}
+          tabIndex={-1}
+          aria-busy={query.isFetching}
+          className="space-y-4"
+        >
           {toolbar}
           <FeedFreshness feed={view.feed} />
           <FadeIn>
@@ -247,6 +278,17 @@ export function DeploymentFeed() {
               ))}
             </ul>
           </FadeIn>
+          <FeedPagination
+            feed={view.feed}
+            size={params.limit}
+            disabled={query.isPlaceholderData}
+            onPage={(cursor, limit) => {
+              setExpanded(null);
+              void setParams({ cursor, limit }, { history: 'push' });
+              listStart.current?.scrollIntoView({ block: 'start' });
+              listStart.current?.focus({ preventScroll: true });
+            }}
+          />
           <SourceHealth feed={view.feed} />
         </div>
       );

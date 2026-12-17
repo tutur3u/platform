@@ -369,3 +369,47 @@ describe('timeline history', () => {
     expect(parseTimelineQuery(new URLSearchParams('limit=-3')).limit).toBe(8);
   });
 });
+
+it('pages tied feed timestamps and applies search before selecting the page', async () => {
+  const { feedPage } = await import('./feed-page');
+  const data = feed(
+    Array.from({ length: 405 }, (_, n) =>
+      row({
+        id: 'record-' + String(n).padStart(4, '0'),
+        commitMessage: n >= 400 ? 'rare' : 'common',
+      })
+    )
+  );
+  const params = new URLSearchParams('q=rare&limit=3');
+  const first = feedPage(data, params, NOW);
+  expect(first.rows).toHaveLength(3);
+  expect(first.matched).toBe(5);
+  params.set('cursor', first.nextCursor!);
+  const second = feedPage(data, params, NOW);
+  expect(second.nextCursor).toBeNull();
+  expect(new Set([...first.rows, ...second.rows].map((r) => r.id)).size).toBe(
+    5
+  );
+});
+it('returns stable previous and next cursors with filters and tied timestamps', async () => {
+  const { feedPage } = await import('./feed-page');
+  const data = feed(
+    Array.from({ length: 10 }, (_, n) =>
+      row({ id: 'id-' + n, commitMessage: n === 0 ? 'skip' : 'hit' })
+    )
+  );
+  const p = new URLSearchParams('q=hit&limit=3');
+  const first = feedPage(data, p, NOW);
+  expect(first.offset).toBe(0);
+  expect(first.previousCursor).toBeNull();
+  p.set('cursor', first.nextCursor!);
+  const second = feedPage(data, p, NOW);
+  expect(second.offset).toBe(3);
+  expect(second.previousCursor).toBeNull();
+  p.set('cursor', second.nextCursor!);
+  const third = feedPage(data, p, NOW);
+  expect(third.offset).toBe(6);
+  expect(third.nextCursor).toBeNull();
+  p.set('cursor', third.previousCursor!);
+  expect(feedPage(data, p, NOW).rows).toEqual(second.rows);
+});

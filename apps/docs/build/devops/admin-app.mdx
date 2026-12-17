@@ -108,7 +108,13 @@ workflow), live in the URL so a filtered view can be shared. Expanding a row
 shows the run's jobs as gates, the run logs link, the coordinator receipts
 (lane and epoch, plan, artifact, reconciliation), the rollback target and the
 timing: triggered, started, finished, duration, confirmed live and trigger to
-live. The feed has no write controls; operators act from the **Lanes and releases** tab,
+live. The server filters all retained rows before paging. Each page defaults
+to 50 rows. The page footer switches between 25, 50 and 100 rows and
+keeps the selected size and page in `limit` and `cursor`. Changing a filter
+starts at the newest match. The cursor includes the creation time,
+status order and row id so tied timestamps do not skip deployments.
+
+The feed has no write controls; operators act from the **Lanes and releases** tab,
 which keeps the coordinator lane actions and release candidates.
 
 Access is the same as every infrastructure page: root workspace membership plus

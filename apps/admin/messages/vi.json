@@ -25306,6 +25306,13 @@
         "unrecorded": "{count} lượt triển khai trong ngày qua chưa được bộ điều phối ghi nhận",
         "commits_pending": "{count} commit đang chờ thông tin",
         "source_error": "Đọc {source} thất bại: {error}"
+      },
+      "pagination": {
+        "label": "Phân trang triển khai",
+        "page_size": "Số dòng mỗi trang",
+        "previous": "Trước",
+        "next": "Tiếp",
+        "range": "{start}–{end} trên {total}"
       }
     },
     "tabs": {

@@ -135,6 +135,12 @@ export interface DeploymentFeed {
   /** The last read failure per source, e.g. `deployments:http_403:10000`. */
   sourceErrors: Partial<Record<DeploymentSource, string>>;
   rows: DeploymentRow[];
+  total?: number;
+  matched?: number;
+  facets?: { apps: string[]; authors: string[] };
+  offset?: number;
+  previousCursor?: string | null;
+  nextCursor?: string | null;
 }
 
 export type DeploymentGateState =
@@ -160,8 +166,12 @@ export type DeploymentRunGates =
 
 const base = '/api/v1/infrastructure/deployment-feed';
 
-export function getDeploymentFeed(options?: InternalApiClientOptions) {
+export function getDeploymentFeed(
+  options?: InternalApiClientOptions,
+  query?: Record<string, string>
+) {
   return getInternalApiClient(options).json<DeploymentFeed>(base, {
+    query,
     cache: 'no-store',
   });
 }
