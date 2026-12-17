@@ -27,6 +27,7 @@ export function proxyMatches(pathname: string) {
 
 export async function dispatchThroughMeetProxy({
   request,
+  alwaysProxy = false,
   proxy,
   dispatch,
   waitUntil,
@@ -36,6 +37,8 @@ export async function dispatchThroughMeetProxy({
   nonce,
 }: {
   request: Request;
+  /** Run `proxy` for every request; server functions set it. */
+  alwaysProxy?: boolean;
   basePath?: string;
   nonce?: string;
   proxy: Proxy;
@@ -57,9 +60,10 @@ export async function dispatchThroughMeetProxy({
       observeLoginNavigation,
     },
     async () => {
-      const middleware = proxyMatches(initial.nextUrl.pathname)
-        ? await proxy(initial)
-        : null;
+      const middleware =
+        alwaysProxy || proxyMatches(initial.nextUrl.pathname)
+          ? await proxy(initial)
+          : null;
       if (
         middleware &&
         !middleware.headers.has('x-middleware-next') &&

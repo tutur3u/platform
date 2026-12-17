@@ -1,5 +1,6 @@
 import { forwardToCentralApi } from '@tuturuuu/start-bridge/api-forward';
 import { createNonce } from '@tuturuuu/start-bridge/csp';
+import { classifyFunctionPath } from '@tuturuuu/start-bridge/function-path';
 import {
   admitMountedMutation,
   isMountedLogoutPath,
@@ -58,6 +59,12 @@ async function dispatchMeetRequest(
   const base = meetRequestBase(url);
   const path = base.strip(url.pathname);
   if (path === null) return new Response('Not Found', { status: 404 });
+  // Server functions are reached only by their canonical path, and always
+  // through the function proxy.
+  const functionPath = classifyFunctionPath(path, MEET_FUNCTION_BASE);
+  if (functionPath === 'noncanonical')
+    return new Response('Not Found', { status: 404 });
+  const isFunction = functionPath === 'function';
   if (
     (request.method === 'GET' || request.method === 'HEAD') &&
     (path.startsWith('/assets/') || publicAssets.has(path))
@@ -85,7 +92,8 @@ async function dispatchMeetRequest(
     nonce,
     request,
     observeLoginNavigation: probe?.observeNavigation,
-    proxy: isFunction(path) ? nativeFunctionProxy : proxy,
+    alwaysProxy: isFunction,
+    proxy: isFunction ? nativeFunctionProxy : proxy,
     waitUntil: (work) => ctx.waitUntil(work),
     cloudflare: { env, ctx },
     dispatch: async (forwarded) => {
@@ -131,7 +139,7 @@ async function dispatchMeetRequest(
         'handler',
         async () => {
           const startedAt = performance.now();
-          const startRequest = isFunction(path)
+          const startRequest = isFunction
             ? (base.stripRequest(forwarded) ?? forwarded)
             : new Request(request.url, forwarded);
           const response = await start.fetch(startRequest);
@@ -152,10 +160,4 @@ async function dispatchMeetRequest(
   const finalized = base.finalizeResponse(response);
   if (base.isRoot) return finalized;
   return withMeetDocumentCsp(stripMountedSessionWrites(finalized), nonce);
-}
-
-function isFunction(path: string) {
-  return (
-    path === MEET_FUNCTION_BASE || path.startsWith(`${MEET_FUNCTION_BASE}/`)
-  );
 }
