@@ -211,7 +211,8 @@ describe('workspace Office routes', () => {
     'maps the database folder guard %s to 422',
     async (message) => {
       member(true, true);
-      rows.set(id, { ...item, kind: 'folder' });
+      rows.set(id, { ...item, kind: 'folder', visibility: 'workspace' });
+      rows.set(folder, { ...rows.get(folder)!, visibility: 'workspace' });
       update.mockResolvedValue({
         data: null,
         error: { code: '23514', message },
@@ -259,6 +260,40 @@ describe('workspace Office routes', () => {
       p_query: 'Private',
       p_cursor: null,
     });
+  });
+
+  it('keeps a restricted item from a document manager who was not invited', async () => {
+    member(true, true);
+    rows.set(id, { ...item, visibility: 'restricted' });
+    expect((await getItem(call('GET'), context())).status).toBe(404);
+    const patch = await updateItem(
+      call('PATCH', `/${id}`, { title: 'Renamed' }),
+      context()
+    );
+    expect(patch.status).toBe(404);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('opens a restricted item for its invited admin', async () => {
+    member(true, true);
+    roles.set(id, 'admin');
+    rows.set(id, { ...item, visibility: 'restricted' });
+    const response = await getItem(call('GET'), context());
+    expect(response.status).toBe(200);
+    expect((await response.json()).access).toMatchObject({
+      canRead: true,
+      canManage: true,
+    });
+  });
+
+  it('lists restricted items only through explicit membership, even for managers', async () => {
+    member(true, true);
+    rpc.mockResolvedValue({ data: [], error: null });
+    await listItems(call('GET'), context());
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'office_list_items',
+      expect.objectContaining({ p_workspace_member: true, p_can_manage: false })
+    );
   });
 
   it('lists every Office kind in a workspace with no Office flags', async () => {

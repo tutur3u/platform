@@ -49,7 +49,8 @@ export async function listOfficeItems(
     p_ws_id: context.wsId,
     p_actor: context.actorId,
     p_workspace_member: context.viewer.workspaceMember,
-    p_can_manage: context.viewer.canManageDocuments,
+    // Restricted items list only through explicit item membership.
+    p_can_manage: false,
     p_kinds: kinds,
     p_filter_parent: parent !== undefined,
     p_parent_id: parent && parent !== 'root' ? parent : null,

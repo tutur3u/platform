@@ -250,6 +250,25 @@ describe('Office API auth, permissions, scoping, and flags across every route', 
     }
   );
 
+  it.each([
+    ['sheet', sheetId],
+    ['slides', slidesId],
+  ] as const)(
+    'keeps a restricted %s from a document manager who was not invited',
+    async (kind, id) => {
+      setMember(true, true);
+      rows.set(id, { ...rows.get(id)!, visibility: 'restricted' });
+      for (const route of itemOnly(kind)) {
+        expect((await route.run(id)).status, `restricted ${route.name}`).toBe(
+          404
+        );
+      }
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.generate).not.toHaveBeenCalled();
+    }
+  );
+
   it('enforces explicit item roles: viewer, external editor, and admin boundaries', async () => {
     roles.set(sheetId, 'viewer');
     for (const route of itemOnly('sheet')) {

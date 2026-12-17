@@ -66,7 +66,10 @@ export async function loadOfficeItem(
   const access = resolveOfficeAccess(item.visibility, {
     authenticated: viewer.userId !== null,
     workspaceMember: viewer.workspaceMember,
-    canManageDocuments: viewer.canManageDocuments,
+    // "Only me" (restricted) items open to explicit item members only;
+    // `manage_documents` does not reach into them.
+    canManageDocuments:
+      viewer.canManageDocuments && item.visibility !== 'restricted',
     spaceRole: role,
     viaShareToken:
       item.visibility === 'public' &&
