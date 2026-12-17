@@ -140,10 +140,14 @@ test('a gate that passed on any attempt is never rerun', () => {
 test('a failed or rerun gate keeps its verdict', () => {
   const trigger = run('oxc-check.yaml', CAND);
   const failed = run('main-fast-checks.yaml', CAND, { conclusion: 'failure' });
+  const timedOut = run('type-check.yaml', CAND, { conclusion: 'timed_out' });
   const retriedCancelled = run('turbo-unit-tests.yaml', CAND, {
     run_attempt: 2,
   });
-  const decision = decide(trigger, github([trigger, failed, retriedCancelled]));
+  const decision = decide(
+    trigger,
+    github([trigger, failed, timedOut, retriedCancelled])
+  );
   assert.deepEqual(rerunIds(decision), [trigger.id]);
 });
 

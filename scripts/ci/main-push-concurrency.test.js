@@ -7,6 +7,7 @@ const {
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 const {
   context,
+  isMainLaneGate,
   mainBoundedQueue,
   pushesMain,
 } = require('./protected-workflow-concurrency-helpers');
@@ -43,13 +44,15 @@ function assertMainIsolation(policy, name, checkProduction = true) {
 }
 
 for (const [file, workflow] of Object.entries(readAllWorkflows())) {
-  // Heavy non-release-evidence workflows, Test and CodeQL use per-workflow
-  // non-cancelling main queues; main-supersession-workflows.test.js and
-  // codeql-workflow.test.js prove their bounded groups, isolated evidence runs
-  // and three-gate coexistence.
+  // Non-release-evidence workflows and CodeQL use per-workflow non-cancelling
+  // main queues; main-supersession-workflows.test.js and codeql-workflow.test.js
+  // prove their bounded groups and isolated evidence runs, and
+  // release-gates-main-push.test.js proves the release gates, including
+  // Test's main lanes.
   if (
     !pushesMain(workflow) ||
     mainBoundedQueue.includes(file) ||
+    isMainLaneGate(file) ||
     file === 'codeql.yml'
   )
     continue;
@@ -65,9 +68,12 @@ for (const [file, workflow] of Object.entries(readAllWorkflows())) {
     }
     const policies =
       file === 'oxc-check.yaml'
-        ? ['check-ci', 'duplicate-validation', 'format', 'lint'].map(
-            (job) => workflow.jobs[job].concurrency
-          )
+        ? [
+            workflow.concurrency,
+            ...['check-ci', 'duplicate-validation', 'format', 'lint'].map(
+              (job) => workflow.jobs[job].concurrency
+            ),
+          ]
         : [workflow.concurrency];
     for (const policy of policies)
       assertMainIsolation(policy, workflow.name, pushesProduction(workflow));

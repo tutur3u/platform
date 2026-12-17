@@ -1,7 +1,9 @@
 // Gated main-supersession workflows (gatedMainSupersession in
 // protected-workflow-concurrency-helpers.js) coalesce first-attempt main
 // pushes of themselves under a non-cancelling main-ci-<workflow> group: a newer
-// push replaces only a pending run and never an active one. Reruns,
+// push replaces only a pending run and never an active one. Release gates in
+// the set (releaseGateWorkflows) keep a per-SHA group instead; see
+// release-gates-main-push.test.js. Reruns,
 // dispatches, schedules, planner and PR callers, production refs and pull
 // requests stay out of that group. None of their production publication,
 // credential or repository-write jobs can run from a main push.
@@ -19,6 +21,7 @@ const {
   gatedMainSupersession,
   mainSupersession,
   pushesMain,
+  releaseGateWorkflows,
   supersedingMainWorkflows,
   workflows,
 } = require('./protected-workflow-concurrency-helpers');
@@ -266,9 +269,11 @@ test('no workflow_run consumer of a gated workflow can publish', () => {
 });
 
 for (const file of gatedMainSupersession) {
-  test(`${file} coalesces pending main pushes and isolates every other run`, () => {
-    assertLatestWins(file, workflows[file].concurrency);
-  });
+  if (!releaseGateWorkflows.includes(file)) {
+    test(`${file} coalesces pending main pushes and isolates every other run`, () => {
+      assertLatestWins(file, workflows[file].concurrency);
+    });
+  }
   test(`${file} publishes nothing from a main push`, () => {
     assertGatedPublication(file, workflows[file]);
   });

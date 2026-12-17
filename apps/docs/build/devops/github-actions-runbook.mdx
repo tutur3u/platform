@@ -186,19 +186,31 @@ or fleet task.
 
 ## Main-push concurrency
 
-Heavy main-push validation workflows in `scripts/ci/main-supersession.json`
-(`turbo-unit-tests.yaml`, `main-fast-checks.yaml`, `oxc-check.yaml` and the
-other non-release-evidence workflows) use a per-workflow concurrency group
-(`main-ci-<workflow>`) with `cancel-in-progress: false`.
+Non-release-evidence main-push validation workflows in
+`scripts/ci/main-supersession.json` (`main-fast-checks.yaml` and the app and
+contract workflows) use a per-workflow concurrency group (`main-ci-<workflow>`)
+with `cancel-in-progress: false`.
 GitHub keeps at most one running and one pending run per workflow on `main`: an
 active run always finishes, and a newer push replaces only the older pending run
 so runner queue depth stays bounded while passing runs produce green, releasable
 commits.
 
-Fast release-evidence workflows (`security-checks.yaml`, `type-check.yaml`,
-and `required-account-mfa-contract.yaml`) keep per-SHA, never-cancel groups (`sha`, `run_id`, `run_attempt`) so every `main`
-commit that finishes Test also receives Security Checks and TypeScript Type
-Check runs. Pushes to `production`, generated Release Please branches, explicit
+Publisher admission needs the four release gates (`security-checks.yaml`,
+`type-check.yaml`, `oxc-check.yaml` and `turbo-unit-tests.yaml`) green at the
+exact SHA, and no gate ever cancels an active `main` run. A shared group lets a
+newer push replace the pending run even with `cancel-in-progress: false`, so
+Security Checks, Type Check, Oxc Check and `required-account-mfa-contract.yaml`
+keep per-SHA, never-cancel groups (`sha`, `run_id`, `run_attempt`) and every
+`main` commit gets its own run of each. Test costs about 61 job-minutes a run,
+so a first-attempt `main` push takes one of three never-cancel lanes
+(`turbo-unit-tests-main-lane-{a,b,c}`) chosen by the last digit of the run
+number: at most three Test runs execute and three wait, consecutive pushes take
+different lanes (except across a decade wrap, where run numbers ending in 9 and
+0 both take lane `a`), and a newer push replaces only its own lane's pending
+run.
+The release tip keeper reruns a replaced run of its candidate SHA, and reruns
+leave the lanes. `scripts/ci/release-gates-main-push.test.js` checks the
+gates, Test's lanes, their jobs and the reusable workflows they call. Pushes to `production`, generated Release Please branches, explicit
 reruns (`github.run_attempt > 1`), dispatches, and reusable-workflow caller runs
 keep isolated groups keyed by `sha`, `run_id`, and `run_attempt` with
 `cancel-in-progress: false`. PR and feature-branch validation retain
@@ -207,8 +219,9 @@ supersession where configured.
 Some listed app workflows also hold production publication, staging uploads
 or repository writes: Apps, Native Calendar, Native Mail, Colab, Coordination,
 Devbox Control, Deploy Coordinator, Mastermind, Parley, Worlds, Docs, Wiki,
-Slides, Sheets and Lettin, plus Oxc's format-PR cleanup. Only a first-attempt
-push of the workflow itself joins `main-ci-<workflow>`. Production publication
+Slides, Sheets and Lettin. Only a first-attempt push of the workflow itself
+joins `main-ci-<workflow>`. Oxc Check also closes outdated format PRs but keeps
+its per-SHA release-gate group. Production publication
 in them runs only from a release dispatch, the production ref or a planner
 caller, each in its own group, and the job-level deploy and mutation locks stay
 unchanged. Main pushes still run staging uploads through
@@ -237,22 +250,23 @@ Every workflow that can run on a `main` push must appear in
 `scripts/ci/main-supersession-exemptions.json`. The inventory test covers
 branch and path-filtered triggers and rejects missing or duplicate entries.
 
-- **Bounded queue.** `turbo-unit-tests.yaml` and non-release-evidence workflows
-  share `main-ci-<workflow>` on top-level first-attempt `main` pushes with
-  `cancel-in-progress: false`, coalescing pending pushes without cancelling the
-  running job.
-- **Three-gate coexistence.** `security-checks.yaml` and `type-check.yaml` stay
-  unfiltered on `main` pushes with per-SHA non-cancelling groups, so every
-  commit that completes Test also gets Security Checks and Type Check runs.
+- **Bounded queue.** Non-release-evidence workflows share `main-ci-<workflow>`
+  on top-level first-attempt `main` pushes with `cancel-in-progress: false`,
+  coalescing pending pushes without cancelling the running job.
+- **Release gates never cancel.** Security Checks, Type Check and Oxc Check
+  keep per-SHA non-cancelling groups on `main` pushes; Test uses three
+  non-cancelling lanes. Security Checks and Type Check stay unfiltered on
+  `main` pushes.
 - **Push path filtering and recovery.** `turbo-unit-tests.yaml` ignores pushes
   that modify only `apps/docs/**`, `docs-internal/**`, `docs/**`, or
   `apps/mobile/**`. Pull requests and merge-queue runs stay unfiltered. Release
   verification still resolves executed green ancestor evidence when an app's
-  closure is unchanged, and never treats a skipped run as green. When a
-  coalesced `main` commit with app changes needs exact-SHA Test evidence for
-  `requireAppReleaseCi`, rerun the cancelled push run (which takes an isolated
-  `sha-run_id-run_attempt` group) or dispatch `release-candidate.yaml` where
-  accepted. For `beta-release` (which requires exact-SHA `main` evidence without
+  closure is unchanged, and never treats a skipped run as green. When a `main`
+  commit with app changes lacks exact-SHA Test evidence for
+  `requireAppReleaseCi` (a newer push replaced its pending lane run, or an
+  operator cancelled it), rerun that push run
+  (which takes an isolated `sha-run_id-run_attempt` group) or dispatch
+  `release-candidate.yaml` where accepted. For `beta-release` (which requires exact-SHA `main` evidence without
   ancestor fallback), rerun the cancelled Test run or dispatch
   `turbo-unit-tests.yaml` directly on `main`.
 - **Bounded CodeQL and off-peak report-only E2E.** `codeql.yml` retains `push`
@@ -281,8 +295,10 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
 
 ### Release tip keeper
 
-Test, Main Fast Checks and Oxc Check coalesce independently, so their verdicts
-land on different SHAs and few `main` SHAs hold every gate a release needs.
+Main Fast Checks coalesces pending `main` pushes, Test's three `main` lanes
+replace a lane's pending run when a newer push takes that lane, and an operator
+or queue cleanup can still cancel a Test or Oxc Check run, so some `main` SHAs
+miss a gate a release needs.
 `release-tip-keeper.yaml` (`scripts/ci/release-tip-keeper.mjs`) wakes when one
 of those three gates has a cancelled first-attempt `main` push run. It then
 completes one candidate SHA:

@@ -833,15 +833,16 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   newer pushes. PR validation groups use workflow, event and PR number, with
   `cancel-in-progress` enabled. Safe push validation in
   [`scripts/ci/main-supersession.json`](../../../../../scripts/ci/main-supersession.json)
-  splits into two policies: `turbo-unit-tests.yaml` and non-release-evidence
-  workflows use a per-workflow `main-ci-<workflow>` group on top-level
-  first-attempt `main` pushes with `cancel-in-progress: false`, so GitHub keeps
-  at most one running and one pending run per workflow (active runs always
-  finish and a newer push replaces only the older pending run); fast
-  release-evidence workflows (`security-checks.yaml`, `type-check.yaml`,
-  `required-account-mfa-contract.yaml`) keep per-SHA
-  non-cancelling groups so every commit that finishes Test also receives
-  Security Checks and TypeScript Type Check runs. App workflows that also
+  splits into two policies: non-release-evidence workflows use a per-workflow
+  `main-ci-<workflow>` group on top-level first-attempt `main` pushes with
+  `cancel-in-progress: false`, so GitHub keeps at most one running and one
+  pending run per workflow (active runs always finish and a newer push
+  replaces only the older pending run); `security-checks.yaml`,
+  `type-check.yaml`, `oxc-check.yaml` and `required-account-mfa-contract.yaml`
+  keep per-SHA non-cancelling groups, so every `main` commit gets its own run
+  of each, while `turbo-unit-tests.yaml` (about 61 job-minutes a run) puts
+  first-attempt `main` pushes in three non-cancelling run-number lanes, so at
+  most three run and three wait ([`scripts/ci/release-gates-main-push.test.js`](../../../../../scripts/ci/release-gates-main-push.test.js)). App workflows that also
   publish (production only from a release dispatch, the production ref or a
   planner caller) coalesce main pushes the same way when every publishing job
   is unreachable from a main push; [`scripts/ci/main-push-latest-wins.test.js`](../../../../../scripts/ci/main-push-latest-wins.test.js)

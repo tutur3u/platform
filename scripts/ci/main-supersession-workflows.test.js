@@ -15,6 +15,7 @@ const {
   mainSupersession,
   pushesMain,
   releaseEvidencePerSha,
+  isMainLaneGate,
   render,
   workflows,
 } = require('./protected-workflow-concurrency-helpers');
@@ -211,7 +212,8 @@ function assertThreeGateCoexistence(testWf, securityWf, typeCheckWf) {
   });
   const sha1 = 'a'.repeat(40);
   const sha2 = 'b'.repeat(40);
-  // Test coalesces pending pushes under main-ci-turbo-unit-tests without cancelling active runs.
+  // Consecutive Test pushes take different lanes, so a newer push never
+  // replaces the previous push's pending run.
   const t1 = concurrencyRun(
     testWf.concurrency,
     mk('turbo-unit-tests.yaml', testWf, sha1, 1)
@@ -222,8 +224,11 @@ function assertThreeGateCoexistence(testWf, securityWf, typeCheckWf) {
   );
   assert.equal(t1.cancel, false, 'Test must not cancel active main runs');
   assert.equal(t2.cancel, false, 'Test must not cancel active main runs');
-  assert.equal(t1.group, 'main-ci-turbo-unit-tests');
-  assert.equal(t2.group, t1.group);
+  assert.notEqual(
+    t1.group,
+    t2.group,
+    'Test must spread main pushes over lanes'
+  );
   // Security Checks and Type Check stay unfiltered on push and keep per-SHA non-cancelling groups,
   // so every main commit that finishes Test also gets Security and Type Check runs.
   for (const [file, wf] of [
@@ -254,7 +259,8 @@ function assertThreeGateCoexistence(testWf, securityWf, typeCheckWf) {
   }
 }
 
-for (const file of mainSupersession) {
+// release-gates-main-push.test.js holds the lane gates' main contract.
+for (const file of mainSupersession.filter((name) => !isMainLaneGate(name))) {
   const mode = releaseEvidencePerSha.has(file)
     ? 'keeps per-SHA non-cancelling main runs'
     : 'uses a bounded per-workflow main queue without cancelling active runs';
@@ -322,17 +328,7 @@ test('every bounded workflow owns a distinct main-ci-<workflow> concurrency grou
     );
     seen.set(group, file);
     const push = events(workflow).push ?? {};
-    if (file === 'turbo-unit-tests.yaml') {
-      assert.deepEqual(push['paths-ignore'], [
-        'apps/docs/**',
-        'docs-internal/**',
-        'docs/**',
-        'apps/mobile/**',
-      ]);
-      assert.equal(events(workflow).pull_request?.paths, undefined);
-      assert.equal(events(workflow).pull_request?.['paths-ignore'], undefined);
-      assert.equal(events(workflow).merge_group?.paths, undefined);
-    } else if (file === 'main-fast-checks.yaml') {
+    if (file === 'main-fast-checks.yaml') {
       // The scope job selects checks per push; every main push qualifies.
       assert.equal(push.paths, undefined);
       assert.equal(push['paths-ignore'], undefined);
@@ -532,8 +528,8 @@ test('listed main CI bounds main pushes per workflow while isolating evidence ru
     assert.ok(workflow, file);
     const { group, 'cancel-in-progress': cancel } = workflow.concurrency;
     const first = { ...context('refs/heads/main'), workflow: workflow.name };
-    const later = { ...first, sha: 'later', run_id: 2 };
-    if (releaseEvidencePerSha.has(file)) {
+    const later = { ...first, sha: 'later', run_id: 2, run_number: 2 };
+    if (releaseEvidencePerSha.has(file) || isMainLaneGate(file)) {
       assert.notEqual(render(group, first), render(group, later), file);
     } else {
       assert.equal(render(group, first), mainGroupFor(file), file);

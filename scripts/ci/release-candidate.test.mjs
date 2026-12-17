@@ -232,15 +232,12 @@ test('shared always-on main workflows dispatch isolated candidate evidence', () 
     )
       shared.push(file);
   }
-  assert.deepEqual(shared.sort(), [
-    'codeql.yml',
-    'main-fast-checks.yaml',
-    'oxc-check.yaml',
-  ]);
+  assert.deepEqual(shared.sort(), ['codeql.yml', 'main-fast-checks.yaml']);
   for (const file of shared)
     assert.ok(DISPATCHED_WORKFLOWS.includes(file), file);
   for (const file of [
     'main-fast-checks.yaml',
+    'oxc-check.yaml',
     'security-checks.yaml',
     'turbo-unit-tests.yaml',
     'type-check.yaml',

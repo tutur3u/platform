@@ -72,7 +72,7 @@ const mainExceptions = {
   'mail-cloudflare.yaml':
     'Staging publication consumes the durable attempt ledger',
   'oxc-check.yaml':
-    'Main pushes share one non-cancelling validation parent; mutation locks stay separate',
+    'Main pushes keep a per-SHA non-cancelling validation parent; mutation locks stay separate',
   'tanstack-route-manifest.yaml': 'TanStack runtime is paused',
   'abuse-guard-cloudflare.yaml':
     'Each main SHA keeps its own non-cancelling artifact run; publication pins that run',
@@ -84,9 +84,8 @@ const mainExceptions = {
     'Each main SHA keeps its own non-cancelling artifact run; publication pins that run',
 };
 // These workflows never cancel an active main push. Supabase Staging keeps a
-// group per main SHA. Oxc coalesces a pending main push in its non-cancelling
-// main-ci-oxc-check parent while its job-level validation groups stay per SHA
-// and its mutation locks stay outside both.
+// group per main SHA. Oxc keeps a per-SHA non-cancelling parent and per-SHA
+// job-level validation groups; its mutation locks stay outside both.
 const queuedMainBaselines = new Set([
   'oxc-check.yaml',
   'supabase-staging.yaml',
@@ -125,13 +124,22 @@ const supersedingMainWorkflows = require('./main-supersession.json');
 const mainSupersession = supersedingMainWorkflows.filter(
   (file) => !gatedMainSupersession.has(file)
 );
-// Fast release-evidence workflows in main-supersession.json retain per-SHA
-// non-cancelling groups so every main commit that finishes Test also receives
-// Security Checks and TypeScript Type Check runs (three-gate coexistence).
-const releaseEvidencePerSha = new Set([
-  'required-account-mfa-contract.yaml',
+// The release gates never cancel an active main run
+// (release-gates-main-push.test.js). Security Checks, TypeScript Type Check
+// and Oxc Check keep per-SHA non-cancelling groups, so every main commit gets
+// its own run. Test costs about 61 job-minutes a run, so its first main-push
+// attempt takes one of a fixed number of non-cancelling lanes instead.
+const releaseGateWorkflows = Object.freeze([
+  'oxc-check.yaml',
   'security-checks.yaml',
+  'turbo-unit-tests.yaml',
   'type-check.yaml',
+]);
+const mainLaneGates = Object.freeze({ 'turbo-unit-tests.yaml': 3 });
+const isMainLaneGate = (file) => Object.hasOwn(mainLaneGates, file);
+const releaseEvidencePerSha = new Set([
+  ...releaseGateWorkflows.filter((file) => !isMainLaneGate(file)),
+  'required-account-mfa-contract.yaml',
 ]);
 const extraBoundedMainWorkflows = [
   'e2e-tests.yaml',
@@ -140,7 +148,9 @@ const extraBoundedMainWorkflows = [
   'mobile-build-linux.yaml',
 ];
 const mainBoundedQueue = [
-  ...mainSupersession.filter((file) => !releaseEvidencePerSha.has(file)),
+  ...mainSupersession.filter(
+    (file) => !releaseEvidencePerSha.has(file) && !isMainLaneGate(file)
+  ),
   ...extraBoundedMainWorkflows,
 ];
 
@@ -214,6 +224,7 @@ function context(
     ref,
     sha,
     run_id,
+    run_number: run_id,
     run_attempt: 1,
     event_name,
     head_ref: `fix/pr-${number}`,
@@ -265,7 +276,9 @@ function expression(source, github) {
       contains: (items, item) => items.includes(item),
       toJSON: (item) => JSON.stringify(item),
       startsWith: (value, prefix) => value.startsWith(prefix),
-      endsWith: (value, suffix) => value.endsWith(suffix),
+      // GitHub casts both operands to strings, so a run number works too.
+      endsWith: (value, suffix) =>
+        String(value).toLowerCase().endsWith(String(suffix).toLowerCase()),
       format: (template, ...values) =>
         template.replace(/\{([0-9]+)\}/g, (_, index) => values[index]),
     },
@@ -349,6 +362,9 @@ module.exports = {
   supersedingMainWorkflows,
   mainSupersession,
   releaseEvidencePerSha,
+  releaseGateWorkflows,
+  mainLaneGates,
+  isMainLaneGate,
   extraBoundedMainWorkflows,
   mainBoundedQueue,
   mainSupersedeAllowed,

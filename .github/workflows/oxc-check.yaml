@@ -9,14 +9,13 @@ on:
 permissions:
   contents: read
 
-# Pull-request validation supersedes per job. A first-attempt main push of
-# this workflow joins main-ci-oxc-check without cancelling, so a newer push
-# replaces only a pending run; ci-plan diffs from the last green main run.
-# Every other run, including callers, reruns and dispatches, takes a unique
-# group. Repository mutations stay on a separate lock.
-# Never add a cancelling workflow-level parent.
+# Pull-request validation supersedes per job. Every run, including main
+# pushes, takes a unique per-SHA group, so a newer main push never replaces a
+# pending release-gate run; ci-plan diffs from the last green main run.
+# Repository mutations stay on a separate lock.
+# Never add a shared or cancelling workflow-level parent.
 concurrency:
-  group: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && endsWith(github.workflow_ref, '/oxc-check.yaml@refs/heads/main')) && 'main-ci-oxc-check' || format('oxc-check-{0}-{1}-{2}-{3}', github.event_name, github.sha, github.run_id, github.run_attempt) }}
+  group: ${{ format('oxc-check-{0}-{1}-{2}-{3}', github.event_name, github.sha, github.run_id, github.run_attempt) }}
   cancel-in-progress: false
 
 jobs:

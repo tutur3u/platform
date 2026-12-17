@@ -1,8 +1,9 @@
 name: Release Tip Keeper
 
-# Test, Main Fast Checks and Oxc Check coalesce their first main-push attempt
-# per workflow, so the gates finish on different SHAs and few SHAs hold every
-# release verdict. When one of them is cancelled, the keeper reruns the
+# Main Fast Checks coalesces its first main-push attempt, Test's three main
+# lanes replace a lane's pending run when a newer push takes that lane, and an
+# operator or queue cleanup can still cancel a per-SHA Oxc Check run, so some
+# SHAs miss a release verdict. When one of them is cancelled, the keeper reruns the
 # cancelled gate runs of one candidate SHA on main (scripts/ci/release-tip-keeper.mjs).
 # Reruns are attempt 2, in per-SHA groups that are never coalesced or
 # cancelled. The keeper ignores attempt-2+ completions, never cancels and

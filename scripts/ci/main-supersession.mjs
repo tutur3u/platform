@@ -1,11 +1,11 @@
 // Incremental main-push range resolution for coalescing workflows.
 //
-// Test and non-release-evidence workflows in main-supersession.json share one
+// Non-release-evidence workflows in main-supersession.json share one
 // per-workflow concurrency group on main pushes (`main-ci-<workflow>`) with
 // `cancel-in-progress: false` (at most one running and one pending run), while
-// fast release-evidence workflows (Security Checks, Type Check, MFA contract)
-// keep per-SHA non-cancelling groups so every commit
-// that finishes Test also gets Security and Type Check. Incremental runs diff
+// Security Checks, Type Check, Oxc Check and the MFA contract keep per-SHA
+// non-cancelling groups so every main commit gets its own run of each, and
+// Test spreads first-attempt main pushes over three non-cancelling lanes. Incremental runs diff
 // from the newest commit this workflow already validated green on main so any
 // coalesced, failed or skipped push's changes are covered. Every failure to
 // establish that base fails open: the caller treats the range as unknown and

@@ -1,11 +1,11 @@
 // Release tip keeper: drives one main SHA at a time to a complete set of
 // release-gate verdicts.
 //
-// Test, Main Fast Checks and Oxc Check coalesce their first main-push attempt
-// per workflow, so a newer push cancels each one's pending run on its own
-// schedule and the gates finish on different SHAs. Few SHAs then hold all the
-// verdicts a release needs. When a coalesced gate run is cancelled, this
-// keeper picks one candidate SHA and reruns that SHA's cancelled gate runs.
+// Main Fast Checks coalesces its first main-push attempt, Test's three main
+// lanes replace a lane's pending run when a newer push takes that lane, and an
+// operator or queue cleanup can still cancel a per-SHA Oxc Check run, so some
+// SHAs miss a verdict a release needs. When one of those gate runs is cancelled,
+// this keeper picks one candidate SHA and reruns that SHA's cancelled gate runs.
 // A rerun is attempt 2, which runs in its own per-SHA group and is never
 // coalesced or cancelled, and release admission reads the newest attempt.
 //

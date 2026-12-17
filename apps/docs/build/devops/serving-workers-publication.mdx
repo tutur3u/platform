@@ -69,8 +69,7 @@ The release path is an exact main SHA. Admission requires the app's release CI
 the coordinator in `enforce` mode.
 
 A dispatch on `main` binds its source to the main tip at dispatch time, and
-main CI coalesces pushes, so the tip rarely has a Test verdict yet and
-admission refuses it. Pick the SHA and start the release with the release-tip
+its gates are usually still running, so admission refuses it. Pick the SHA and start the release with the release-tip
 tools instead; both only read GitHub until `--execute`:
 
 ```bash
