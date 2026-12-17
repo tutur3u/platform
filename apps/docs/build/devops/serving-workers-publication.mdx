@@ -178,7 +178,10 @@ On every push to `production`:
    and checks serving bindings for drift except for declared overrides.
    New bindings must match the exact entries in
    `scripts/ci/strict-binding-allowance.mjs`, the version metadata stamp or
-   an explicitly required inherited secret. Workspace requires exactly one
+   an explicitly required inherited secret. An entry pins its value literally,
+   or by the SHA-256 of the exact text (`textSha256`) for a public value kept in
+   a repository variable, such as Storefront's
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Workspace requires exactly one
    inherited `INTERNAL_WEB_API_ORIGIN` secret even if only the latest version
    has it. The production Worker pins its Web destination independently.
 6. The candidate is staged at 0% beside the serving version and smoked through

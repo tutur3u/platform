@@ -3,6 +3,7 @@ import { defineConfig } from 'void/config';
 import {
   resolveStorefrontNativeProfile,
   STOREFRONT_NATIVE_PROFILE_ENV,
+  storefrontWorkerVars,
 } from './cloudflare/native-profile.ts';
 
 // Staging by default. The production profile is built only on explicit
@@ -22,7 +23,7 @@ export default defineConfig({
     workers_dev: false,
     preview_urls: false,
     ...(profile.name === 'production' && { upload_source_maps: false }),
-    vars: profile.vars,
+    vars: storefrontWorkerVars(process.env),
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

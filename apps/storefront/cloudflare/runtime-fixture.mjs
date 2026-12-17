@@ -7,6 +7,16 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 
+// The staging qualification artifact binds no Supabase publishable key; a
+// production artifact must bring its own, so fixtures never supply one to it.
+export const STAGING_FIXTURE_BINDINGS =
+  process.env.VITE_STOREFRONT_NATIVE_PROFILE === 'production'
+    ? {}
+    : {
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+          'sb_publishable_storefront_runtime_fixture',
+      };
+
 export async function startFixtureWorker(
   t,
   { bindings = {}, outboundService } = {}
@@ -37,6 +47,7 @@ export async function startFixtureWorker(
         SUPABASE_SECRET_KEY: 'fixture',
         TUTURUUU_APP_COORDINATION_SECRET: 'fixture',
         INTERNAL_WEB_API_ORIGIN: 'https://central.invalid',
+        ...STAGING_FIXTURE_BINDINGS,
         ...bindings,
       }).map(([key, value]) => [key, { type: 'plain_text', value }])
     ),

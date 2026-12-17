@@ -25,6 +25,7 @@ import {
 } from '../../../scripts/start-bridge-codemod/runtime-outcome.mjs';
 import { effectiveWorkerConfig } from '../../../scripts/start-bridge-codemod/worker-config.mjs';
 import { resolveStorefrontNativeProfile } from './native-profile.ts';
+import { STAGING_FIXTURE_BINDINGS } from './runtime-fixture.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
@@ -146,6 +147,12 @@ test(
           type: 'plain_text',
           value: 'https://central.invalid',
         },
+        ...Object.fromEntries(
+          Object.entries(STAGING_FIXTURE_BINDINGS).map(([name, value]) => [
+            name,
+            { type: 'plain_text', value },
+          ])
+        ),
       },
       build: { bundle: false, processEntrypoint: false },
       dev: {

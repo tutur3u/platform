@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import {
@@ -89,6 +90,11 @@ test('the allowance lists exactly the reviewed bindings', () => {
         text: STORE,
       },
       NEXT_PUBLIC_SUPABASE_URL: { type: 'plain_text', text: SUPABASE },
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: {
+        type: 'plain_text',
+        textSha256:
+          'dd70605c3f4225752f95c2ba3125e229d83ad9f6c557045c5bedb44ee2d056f2',
+      },
     },
     'tuturuuu-git': {
       ABUSE_GUARD: {
@@ -522,7 +528,7 @@ test('every allowance entry is frozen, so a runtime edit cannot widen it', () =>
   }
 });
 
-test('Storefront admits only its two public URLs, exactly', () => {
+test('Storefront admits its two public URLs, exactly', () => {
   const STOREFRONT = 'tuturuuu-storefront';
   const text = (name, value) => ({ name, type: 'plain_text', text: value });
   assert.equal(
@@ -548,6 +554,48 @@ test('Storefront admits only its two public URLs, exactly', () => {
   for (const worker of ['tuturuuu-rewise', 'tuturuuu-inventory', 'storefront'])
     assert.equal(
       allowedNewBinding(worker, text('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)),
+      false
+    );
+});
+
+test('a digest entry admits only the exact plain text it pins', () => {
+  const name = 'PUBLIC_KEY';
+  const value = 'sb_publishable_fixture';
+  const textSha256 = createHash('sha256').update(value).digest('hex');
+  const allowances = { app: { [name]: { type: 'plain_text', textSha256 } } };
+  const admits = (binding, worker = 'app') =>
+    allowedNewBinding(worker, { name, ...binding }, allowances);
+
+  assert.equal(admits({ type: 'plain_text', text: value }), true);
+  assert.equal(
+    admits({ type: 'plain_text', text: value, environment: 'production' }),
+    true
+  );
+  for (const binding of [
+    { type: 'plain_text', text: `${value} ` },
+    { type: 'plain_text', text: textSha256 },
+    { type: 'plain_text', text: '' },
+    { type: 'plain_text', text: [value] },
+    { type: 'plain_text', text: null },
+    { type: 'plain_text' },
+    { type: 'plain_text', textSha256 },
+    { type: 'plain_text', text: value, textSha256 },
+    { type: 'plain_text', text: value, extra: true },
+    { type: 'plain_text', text: value, environment: 'staging' },
+    { type: 'secret_text', text: value },
+    { type: 'secret_text' },
+    { text: value },
+  ])
+    assert.equal(admits(binding), false, JSON.stringify(binding));
+  assert.equal(admits({ type: 'plain_text', text: value }, 'other'), false);
+  // The Storefront entry pins a digest, so no value in this file satisfies it.
+  for (const text of [value, 'sb_publishable_storefront_fixture_only', ''])
+    assert.equal(
+      allowedNewBinding('tuturuuu-storefront', {
+        name: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+        type: 'plain_text',
+        text,
+      }),
       false
     );
 });

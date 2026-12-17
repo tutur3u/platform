@@ -10,6 +10,7 @@ export const STOREFRONT_NATIVE_PROFILE_ENV = 'VITE_STOREFRONT_NATIVE_PROFILE';
 
 export type StorefrontNativeProfileName = keyof typeof profiles;
 
+const PUBLISHABLE_KEY_NAME = 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY';
 const CI_PUBLISHABLE_PLACEHOLDER = 'sb_publishable_storefront_ci_placeholder';
 // The app URLs that a publisher may set to the redirect alias it attaches.
 const OWN_APP_URL_NAMES = new Set([
@@ -23,6 +24,33 @@ export function resolveStorefrontNativeProfile(value: string | undefined) {
     throw new Error(`Unknown ${STOREFRONT_NATIVE_PROFILE_ENV}: ${name}`);
   }
   return { name, ...profiles[name] };
+}
+
+function requirePublishableKey(env: Record<string, string | undefined>) {
+  const publishable = env[PUBLISHABLE_KEY_NAME];
+  if (!publishable || publishable === CI_PUBLISHABLE_PLACEHOLDER) {
+    throw new Error(
+      `The production Storefront profile requires a real ${PUBLISHABLE_KEY_NAME}`
+    );
+  }
+  return publishable;
+}
+
+/**
+ * The plain vars the emitted Worker binds. Production adds the publishable
+ * key from the build environment: the proxies read it at request time to
+ * refresh a Supabase session, and the copy inlined into the browser bundle is
+ * not visible to them.
+ */
+export function storefrontWorkerVars(
+  env: Record<string, string | undefined>
+): Record<string, string> {
+  const profile = resolveStorefrontNativeProfile(
+    env[STOREFRONT_NATIVE_PROFILE_ENV]
+  );
+  return profile.name === 'production'
+    ? { ...profile.vars, [PUBLISHABLE_KEY_NAME]: requirePublishableKey(env) }
+    : profile.vars;
 }
 
 /**
@@ -57,11 +85,6 @@ export function applyStorefrontNativeProfileEnv(
     }
     env[key] = value;
   }
-  const publishable = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!publishable || publishable === CI_PUBLISHABLE_PLACEHOLDER) {
-    throw new Error(
-      'The production Storefront profile requires a real NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
-    );
-  }
+  requirePublishableKey(env);
   return profile;
 }

@@ -197,8 +197,10 @@ jobs:
       STOREFRONT_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       VITE_STOREFRONT_NATIVE_PROFILE: production
       BRANCH_TRUSTED: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-      NEXT_PUBLIC_SUPABASE_URL: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_URL || '' }}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_storefront_fixture_only' }}
+      # Pull requests never receive the production variables: the native profile
+      # fills the URL, and the key is a fixture.
+      NEXT_PUBLIC_SUPABASE_URL: ${{ github.event_name != 'pull_request' && vars.PRODUCTION_SUPABASE_URL || '' }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ github.event_name != 'pull_request' && vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_storefront_fixture_only' }}
       NEXT_PUBLIC_APP_URL: https://store.tuturuuu.com
       NEXT_PUBLIC_STOREFRONT_APP_URL: https://store.tuturuuu.com
       NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
@@ -225,6 +227,9 @@ jobs:
           test -n "$NEXT_PUBLIC_SUPABASE_URL"
           test -n "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
           test "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" != "sb_publishable_storefront_fixture_only"
+      - name: Require the reviewed public inputs
+        if: github.event_name != 'pull_request'
+        run: node scripts/ci/require-reviewed-public-input.mjs tuturuuu-storefront NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
       - name: Generate build metadata
         env:
           PLATFORM_BUILD_COMMIT_HASH: ${{ env.SOURCE_SHA }}

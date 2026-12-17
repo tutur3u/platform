@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto';
+
 // Bindings a strict publish may add beyond the serving version, keyed by
 // Worker and binding name. Each entry is the exact uploaded binding shape
 // (without its name and environment); any other binding, Worker, target or
-// value stays refused as absent from the serving version.
+// value stays refused as absent from the serving version. `textSha256` pins a
+// plain-text value by the SHA-256 of its exact UTF-8 text, for a public value
+// that is not written into the repository.
 export const STRICT_NEW_BINDINGS = Object.freeze({
   // The staff Day plan page reads Tasks over a service binding
   // (apps/roadmap/void.config.ts).
@@ -46,9 +50,9 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
       text: 'tuturuuu-rewise',
     }),
   }),
-  // Public URLs the native build binds as plain text, absent from the
-  // hand-uploaded serving version (apps/storefront/cloudflare/
-  // native-profiles.json, production vars).
+  // Public URLs and the Supabase publishable key the native build binds as
+  // plain text, absent from the hand-uploaded serving version
+  // (apps/storefront/cloudflare/native-profile.ts, production Worker vars).
   'tuturuuu-storefront': Object.freeze({
     NEXT_PUBLIC_STOREFRONT_APP_URL: Object.freeze({
       type: 'plain_text',
@@ -57,6 +61,12 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
     NEXT_PUBLIC_SUPABASE_URL: Object.freeze({
       type: 'plain_text',
       text: 'https://nzamlzqfdwaaxdefwraj.supabase.co',
+    }),
+    // The repository variable PRODUCTION_SUPABASE_PUBLISHABLE_KEY.
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: Object.freeze({
+      type: 'plain_text',
+      textSha256:
+        'dd70605c3f4225752f95c2ba3125e229d83ad9f6c557045c5bedb44ee2d056f2',
     }),
   }),
   // The abuse guard added after the serving build
@@ -93,11 +103,14 @@ export const STRICT_NEW_BINDINGS = Object.freeze({
   }),
 });
 
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
 /**
  * Whether `binding`, absent from the serving version of `worker`, is an
  * allowed new binding: its Worker and name are listed, it targets the
  * production environment (or none), and its uploaded shape without unset
- * fields equals the listed one field for field.
+ * fields equals the listed one field for field (`textSha256` stands for a
+ * string `text` with that digest).
  */
 export function allowedNewBinding(
   worker,
@@ -114,7 +127,12 @@ export function allowedNewBinding(
   const shape = Object.fromEntries(
     Object.entries(fields).filter(([, value]) => value != null)
   );
-  const allowed = allowances[worker][name];
+  const { textSha256, ...allowed } = allowances[worker][name];
+  if (textSha256 !== undefined) {
+    const { text } = shape;
+    if (typeof text !== 'string' || sha256(text) !== textSha256) return false;
+    delete shape.text;
+  }
   const keys = Object.keys(shape).sort();
   return (
     JSON.stringify(keys) === JSON.stringify(Object.keys(allowed).sort()) &&

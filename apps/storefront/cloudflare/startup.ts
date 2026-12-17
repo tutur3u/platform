@@ -10,6 +10,9 @@ export const PRODUCTION_SECRET_NAMES = [
 /** Names the production Worker must have before it serves anything. */
 export const REQUIRED_SECRETS = [
   'INVENTORY_APP_URL',
+  // Without it every Supabase session refresh fails, so signed-in visitors
+  // would be answered as signed out.
+  'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
   ...PRODUCTION_SECRET_NAMES,
 ] as const;
 

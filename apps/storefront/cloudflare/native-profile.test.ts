@@ -4,6 +4,7 @@ import {
   applyStorefrontNativeProfileEnv,
   resolveStorefrontNativeProfile,
   STOREFRONT_NATIVE_PROFILE_ENV,
+  storefrontWorkerVars,
 } from './native-profile';
 import { PRODUCTION_SECRET_NAMES, REQUIRED_SECRETS } from './startup';
 
@@ -54,6 +55,23 @@ describe('storefront native profile', () => {
       expect(Object.hasOwn(profile.vars, secretName)).toBe(false);
     }
     expect(REQUIRED_SECRETS).toContain('INTERNAL_WEB_API_ORIGIN');
+  });
+
+  it('binds the publishable key the proxies need to every production Worker', () => {
+    const vars = storefrontWorkerVars(production());
+
+    expect(vars).toEqual({
+      ...profiles.production.vars,
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: REAL_KEY,
+    });
+    // Every required name is a plain var here or an inherited secret.
+    for (const name of REQUIRED_SECRETS) {
+      const secret = (PRODUCTION_SECRET_NAMES as readonly string[]).includes(
+        name
+      );
+      expect(Object.hasOwn(vars, name)).toBe(!secret);
+    }
+    expect(storefrontWorkerVars({})).toEqual({ TUTURUUU_NOINDEX: '1' });
   });
 
   it('does not touch the environment for staging', () => {
@@ -116,9 +134,14 @@ describe('storefront native profile', () => {
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
       };
 
-      expect(() => applyStorefrontNativeProfileEnv(env)).toThrow(
-        'requires a real NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
-      );
+      for (const read of [
+        applyStorefrontNativeProfileEnv,
+        storefrontWorkerVars,
+      ]) {
+        expect(() => read(env)).toThrow(
+          'requires a real NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY'
+        );
+      }
     }
   );
 });

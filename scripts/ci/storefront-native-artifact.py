@@ -11,6 +11,7 @@ from pathlib import Path
 
 PROFILE = os.environ.get("VITE_STOREFRONT_NATIVE_PROFILE", "staging")
 PROFILES = Path(__file__).resolve().parents[2] / "apps/storefront/cloudflare/native-profiles.json"
+PUBLISHABLE_KEY = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
 PUBLIC_FILES = (
     "robots.txt",
 )
@@ -22,6 +23,13 @@ def load():
         raise ValueError("Unknown Storefront artifact profile")
     profile = profiles[PROFILE]
     worker = profile["workerName"]
+    bindings = dict(profile["vars"])
+    if PROFILE == "production":
+        # Bound from the build environment (storefrontWorkerVars); sealing and
+        # restoring must both see the value the artifact was built with.
+        bindings[PUBLISHABLE_KEY] = os.environ.get(PUBLISHABLE_KEY, "")
+        if not bindings[PUBLISHABLE_KEY]:
+            raise ValueError("The production Storefront artifact requires " + PUBLISHABLE_KEY)
     path = Path(__file__).with_name("apps-native-artifact.py")
     spec = importlib.util.spec_from_file_location("storefront_native_artifact_base", path)
     module = importlib.util.module_from_spec(spec)
@@ -33,7 +41,7 @@ def load():
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],
         "workers_dev": False,
         "preview_urls": False,
-        "vars": profile["vars"],
+        "vars": bindings,
     }
     module.NORMALIZED_DEFAULTS = {**module.NORMALIZED_DEFAULTS, "topLevelName": worker}
     if PROFILE == "production":
