@@ -37,17 +37,35 @@ export function trustedPs(args: string[], timeout: number) {
 export const processStartIdentityFormat =
   /^(?:linux:[0-9a-f-]{36}|ps):[0-9]+$/u;
 
+export interface ZombieProbeOverrides {
+  platform?: NodeJS.Platform;
+  readProcStat?: (pid: number) => string;
+  runPs?: (pid: number) => string;
+}
+
 // A zombie process has exited and cannot execute instructions or be reused
 // before its parent reaps it. Probe errors fail closed (treated as not zombie).
-export function processIsZombie(pid: number): boolean {
+export function processIsZombie(
+  pid: number,
+  probes?: ZombieProbeOverrides
+): boolean {
   if (!Number.isInteger(pid) || pid < 1) return false;
+  const platform = probes?.platform ?? process.platform;
   try {
-    if (process.platform === 'linux') {
-      const text = readFileSync(`/proc/${pid}/stat`, 'utf8');
-      const state = text.slice(text.lastIndexOf(')') + 2).split(' ')[0];
+    if (platform === 'linux') {
+      const text = probes?.readProcStat
+        ? probes.readProcStat(pid)
+        : readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const closeParen = text.lastIndexOf(')');
+      if (closeParen < 0) return false;
+      const state = text.slice(closeParen + 2).split(' ')[0];
       return state === 'Z';
     }
-    const state = trustedPs(['-p', String(pid), '-o', 'stat='], 2000).trim();
+    const state = (
+      probes?.runPs
+        ? probes.runPs(pid)
+        : trustedPs(['-p', String(pid), '-o', 'stat='], 2000)
+    ).trim();
     return /^Z/u.test(state);
   } catch {
     return false;

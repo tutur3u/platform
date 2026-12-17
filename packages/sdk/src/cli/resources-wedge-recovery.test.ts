@@ -92,14 +92,15 @@ describe('F-1240: hung child-exited wrapper recovery', () => {
       await writeFile(
         script,
         `const fs = require('node:fs');
-fs.writeFileSync(${jsLiteral(started)}, String(process.pid));
+fs.writeFileSync(${jsLiteral(started)}, String(process.pid), { mode: 0o600 });
 const poll = setInterval(() => {
   if (fs.existsSync(${jsLiteral(finish)})) {
     clearInterval(poll);
     process.exit(0);
   }
 }, 15);
-`
+`,
+        { mode: 0o600 }
       );
       const stderrChunks: string[] = [];
       const stderrSpy = vi
@@ -124,7 +125,7 @@ const poll = setInterval(() => {
       try {
         await until(() => exists(started));
         await wedgeAdmissionWithLegacyFence(home);
-        await writeFile(finish, 'go');
+        await writeFile(finish, 'go', { mode: 0o600 });
 
         const outcome = await Promise.race([
           job.then((code) => ({ kind: 'exited' as const, code })),
@@ -139,7 +140,7 @@ const poll = setInterval(() => {
       } finally {
         stderrSpy.mockRestore();
         await rm(join(home, 'admission'), { recursive: true, force: true });
-        await writeFile(finish, 'go').catch(() => {});
+        await writeFile(finish, 'go', { mode: 0o600 }).catch(() => {});
         await job.catch(() => {});
       }
     }
@@ -156,14 +157,15 @@ const poll = setInterval(() => {
       await writeFile(
         script,
         `const fs = require('node:fs');
-fs.writeFileSync(${jsLiteral(started)}, String(process.pid));
+fs.writeFileSync(${jsLiteral(started)}, String(process.pid), { mode: 0o600 });
 const poll = setInterval(() => {
   if (fs.existsSync(${jsLiteral(finish)})) {
     clearInterval(poll);
     process.exit(0);
   }
 }, 15);
-`
+`,
+        { mode: 0o600 }
       );
       const stderrSpy = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
@@ -182,8 +184,10 @@ const poll = setInterval(() => {
       try {
         await until(() => exists(started));
         await mkdir(join(home, 'admission'), { recursive: true, mode: 0o700 });
-        await writeFile(join(home, 'admission', 'owner.json'), '{malformed');
-        await writeFile(finish, 'go');
+        await writeFile(join(home, 'admission', 'owner.json'), '{malformed', {
+          mode: 0o600,
+        });
+        await writeFile(finish, 'go', { mode: 0o600 });
 
         const code = await job;
         expect(code).toBe(0);
@@ -191,7 +195,7 @@ const poll = setInterval(() => {
       } finally {
         stderrSpy.mockRestore();
         await rm(join(home, 'admission'), { recursive: true, force: true });
-        await writeFile(finish, 'go').catch(() => {});
+        await writeFile(finish, 'go', { mode: 0o600 }).catch(() => {});
         await job.catch(() => {});
       }
     }
@@ -276,11 +280,13 @@ describe('F-1240: stale reclaim fence recovery', () => {
         runner,
         `import { mock } from 'bun:test';
 import * as cp from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const originalExecFileSync = cp.execFileSync;
+const originalReadFileSync = fs.readFileSync;
+const selfProcStat = '/proc/' + process.pid + '/stat';
 let psStat = 'Z+';
 mock.module('node:child_process', () => ({
   ...cp,
@@ -292,14 +298,24 @@ mock.module('node:child_process', () => ({
     return originalExecFileSync(file, args, opts);
   },
 }));
+mock.module('node:fs', () => ({
+  ...fs,
+  readFileSync: (target, ...rest) => {
+    if (String(target) === selfProcStat) {
+      if (psStat === 'THROW') throw new Error('proc unavailable');
+      return process.pid + ' (bun) ' + psStat[0] + ' 1 ' + process.pid + ' ' + process.pid + ' 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0\\n';
+    }
+    return originalReadFileSync(target, ...rest);
+  },
+}));
 
 const { withAdmission } = await import(${slotsModule});
 const home = ${jsLiteral(home)};
 const admission = join(home, 'admission');
 
 function seedFence() {
-  mkdirSync(admission, { recursive: true });
-  writeFileSync(
+  fs.mkdirSync(admission, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(
     join(admission, 'owner.json'),
     JSON.stringify({
       scheduler: 2,
@@ -308,16 +324,18 @@ function seedFence() {
       cwd: home,
       tool: 'admission',
       queuedAt: new Date().toISOString(),
-    })
+    }),
+    { mode: 0o600 }
   );
-  writeFileSync(
+  fs.writeFileSync(
     join(admission, 'reclaim'),
     JSON.stringify({
       pid: process.pid,
       processStart: null,
       lockedAt: new Date().toISOString(),
       token: randomUUID(),
-    })
+    }),
+    { mode: 0o600 }
   );
 }
 
@@ -328,7 +346,7 @@ psStat = 'S+';
 seedFence();
 const liveResult = await withAdmission(home, async () => 'unsafe', bounded(), 'setup');
 
-// 2. ps probe unavailable -> fail closed, must NOT take over.
+// 2. probe unavailable -> fail closed, must NOT take over.
 psStat = 'THROW';
 const probeFailResult = await withAdmission(home, async () => 'unsafe', bounded(), 'setup');
 
@@ -340,9 +358,10 @@ console.log(JSON.stringify({
   liveResult: liveResult ?? null,
   probeFailResult: probeFailResult ?? null,
   zombieResult: zombieResult ?? null,
-  admissionExistsAfter: existsSync(admission),
+  admissionExistsAfter: fs.existsSync(admission),
 }));
-`
+`,
+        { mode: 0o600 }
       );
       const child = spawn(bun, [runner], {
         env: { PATH: fixturePath, HOME: home, TTR_RESOURCES_HOME: home },
@@ -415,11 +434,13 @@ console.log(JSON.stringify({
         runner,
         `import { mock } from 'bun:test';
 import * as cp from 'node:child_process';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const originalExecFileSync = cp.execFileSync;
+const originalReadFileSync = fs.readFileSync;
+const selfProcStat = '/proc/' + process.pid + '/stat';
 let psStat = 'S+';
 let psCalls = 0;
 mock.module('node:child_process', () => ({
@@ -432,12 +453,22 @@ mock.module('node:child_process', () => ({
     return originalExecFileSync(file, args, opts);
   },
 }));
+mock.module('node:fs', () => ({
+  ...fs,
+  readFileSync: (target, ...rest) => {
+    if (String(target) === selfProcStat) {
+      psCalls++;
+      return process.pid + ' (bun) ' + psStat[0] + ' 1 ' + process.pid + ' ' + process.pid + ' 0 -1 4194304 0 0 0 0 0 0 0 0 20 0 1 0 12345 0 0\\n';
+    }
+    return originalReadFileSync(target, ...rest);
+  },
+}));
 
 const { withAdmission } = await import(${slotsModule});
 const home = ${jsLiteral(home)};
 const admission = join(home, 'admission');
-mkdirSync(admission, { recursive: true });
-writeFileSync(
+fs.mkdirSync(admission, { recursive: true, mode: 0o700 });
+fs.writeFileSync(
   join(admission, 'owner.json'),
   JSON.stringify({
     scheduler: 2,
@@ -446,10 +477,11 @@ writeFileSync(
     cwd: home,
     tool: 'admission',
     queuedAt: new Date().toISOString(),
-  })
+  }),
+  { mode: 0o600 }
 );
 
-// Wait 2.8s against a live admission holder: ps must be throttled (not ~30/sec).
+// Wait 2.8s against a live admission holder: zombie probes must be throttled (not ~30/sec).
 const startLive = Date.now();
 const liveRes = await withAdmission(
   home,
@@ -474,9 +506,10 @@ console.log(JSON.stringify({
   liveRes: liveRes ?? null,
   livePsCalls,
   zombieRes: zombieRes ?? null,
-  admissionExistsAfter: existsSync(admission),
+  admissionExistsAfter: fs.existsSync(admission),
 }));
-`
+`,
+        { mode: 0o600 }
       );
       const child = spawn(bun, [runner], {
         env: { PATH: fixturePath, HOME: home, TTR_RESOURCES_HOME: home },

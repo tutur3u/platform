@@ -4,12 +4,13 @@ import {
   link,
   lstat,
   mkdir,
+  mkdtemp,
   open,
   readdir,
   rename,
   rm,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { assertBudgetLaunchers } from './resources-compatibility';
 import {
@@ -60,11 +61,28 @@ type FenceState =
   | { kind: 'unknown' }
   | { kind: 'owned'; owner: ReclaimOwner };
 
+export const exclusiveCreateFlags =
+  constants.O_CREAT |
+  constants.O_EXCL |
+  constants.O_WRONLY |
+  constants.O_NOFOLLOW;
+
+async function createExclusiveFile(filePath: string, content: string) {
+  const handle = await open(filePath, exclusiveCreateFlags, 0o600);
+  try {
+    await handle.writeFile(content);
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
 async function readFence(file: string): Promise<FenceState> {
   try {
     const handle = await open(
       file,
-      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
+      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+      0o600
     );
     try {
       const info = await handle.stat();
@@ -126,27 +144,22 @@ export async function acquireReclaimFence(
   const processStart =
     (selfStart ??= processStartIdentity(process.pid)) ?? null;
   const token = randomUUID();
-  const staged = `${directory}.${token}.fence`;
   const record: ReclaimOwner = {
     pid: process.pid,
     processStart,
     lockedAt: new Date().toISOString(),
     token,
   };
-  const stagedFile = await open(staged, 'wx', 0o600);
+  const stageDir = await mkdtemp(join(dirname(directory), '.reclaim-stage-'));
+  const staged = join(stageDir, `${token}.fence`);
   try {
-    await stagedFile.writeFile(JSON.stringify(record));
-    await stagedFile.sync();
-  } finally {
-    await stagedFile.close();
-  }
-  try {
+    await createExclusiveFile(staged, JSON.stringify(record));
     await link(staged, target);
   } catch (error) {
     if (errno(error, 'EEXIST') || errno(error, 'ENOENT')) return undefined;
     throw error;
   } finally {
-    await rm(staged, { force: true });
+    await rm(stageDir, { recursive: true, force: true });
   }
 
   return async () => {
@@ -185,7 +198,8 @@ async function validBudgetFence(path: string) {
   try {
     file = await open(
       path,
-      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
+      constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+      0o600
     );
     const stat = await file.stat();
     if (
@@ -207,23 +221,18 @@ async function validBudgetFence(path: string) {
 export async function publishBudgetFence(home: string) {
   // The admission lock is held: no live publisher can own one of these stages.
   for (const name of await readdir(home)) {
-    if (/^budget-fence\..+\.tmp$/u.test(name))
-      await rm(join(home, name), { force: true });
+    if (/^budget-fence\./u.test(name))
+      await rm(join(home, name), { recursive: true, force: true });
   }
   const slots = join(home, 'slots');
   const target = join(slots, budgetFence);
   if (await validBudgetFence(target)) return;
   await assertBudgetLaunchers(home);
   await mkdir(slots, { recursive: true, mode: 0o700 });
-  const staged = join(home, `budget-fence.${randomUUID()}.tmp`);
+  const stageDir = await mkdtemp(join(home, 'budget-fence.'));
+  const staged = join(stageDir, 'fence');
   try {
-    const file = await open(staged, 'wx', 0o600);
-    try {
-      await file.writeFile('3\n');
-      await file.sync();
-    } finally {
-      await file.close();
-    }
+    await createExclusiveFile(staged, '3\n');
     try {
       await link(staged, target);
       process.stderr.write(
@@ -237,7 +246,7 @@ export async function publishBudgetFence(home: string) {
         );
     }
   } finally {
-    await rm(staged, { force: true });
+    await rm(stageDir, { recursive: true, force: true });
   }
 }
 
@@ -251,7 +260,8 @@ export async function inspectAdmissionState(
   try {
     directory = await open(
       directoryPath,
-      constants.O_RDONLY | constants.O_DIRECTORY
+      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+      0o700
     );
     const info = await directory.stat();
     const ownerPath = join(directoryPath, 'owner.json');
@@ -260,7 +270,8 @@ export async function inspectAdmissionState(
     try {
       ownerHandle = await open(
         ownerPath,
-        constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW
+        constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+        0o600
       );
       const ownerStat = await ownerHandle.stat();
       if (!ownerStat.isFile()) {
