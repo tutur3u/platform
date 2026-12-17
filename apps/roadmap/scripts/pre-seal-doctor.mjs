@@ -29,7 +29,7 @@ export const STAGE_LABELS = [
   'Planned',
   'In progress',
   'Waiting for merge',
-  'Waiting for prod sync',
+  'Finished, not released yet',
   'Live',
 ];
 

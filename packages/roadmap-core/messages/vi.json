@@ -251,6 +251,7 @@
     "firstDay": "30 ngày trước",
     "heat": "Hoạt động sản phẩm theo ngày",
     "heatSubtitle": "Số commit mỗi ngày theo giờ Việt Nam.",
+    "finished": "Đã xong, chưa ra mắt",
     "inProgress": "Đang thực hiện",
     "less": "Ít",
     "live": "Đang chạy",
@@ -284,7 +285,7 @@
     "quiet": "Chưa có commit nổi bật công khai",
     "range": "Khoảng thời gian",
     "series": "Hoạt động commit trong 30 ngày",
-    "shipped": "Đã phát hành",
+    "shipped": "Đã ra mắt",
     "snapshot": "Dữ liệu lúc tạo bản dựng",
     "title": "Ra mắt mỗi ngày.",
     "today": "Hôm nay",
@@ -325,7 +326,7 @@
     "planned": "Dự kiến",
     "cloudflare": "Ứng dụng trên Cloudflare",
     "mergedWeek": "PR đã gộp tuần này",
-    "waiting": "Chờ đồng bộ bản chính thức",
+    "waiting": "Đã xong, chưa ra mắt",
     "ofTotal": "trên {n}",
     "trackedNote": "{n} PR thuộc lộ trình",
     "newThisWeek": "{n} mới trong tuần",
@@ -366,6 +367,7 @@
     "title": "Các mảng",
     "subtitle": "Cột mốc và hạng mục của từng mảng. Chạm vào cột mốc để xem chi tiết.",
     "shippedOf": "đã ra mắt",
+    "finished": "{n} đã xong, chưa ra mắt",
     "nav": "Tới một mảng",
     "empty": "Không có hạng mục nào khớp bộ lọc."
   },
@@ -373,12 +375,13 @@
     "label": "Lọc theo trạng thái",
     "all": "Tất cả",
     "shipped": "Đã ra mắt",
+    "finished": "Chưa ra mắt",
     "active": "Đang làm",
     "planned": "Dự kiến"
   },
   "status": {
     "live": "Đã chạy",
-    "waiting_for_prod_sync": "Chờ đồng bộ bản chính thức",
+    "waiting_for_prod_sync": "Đã xong, chưa ra mắt",
     "waiting_for_merge": "Chờ gộp",
     "in_progress": "Đang thực hiện",
     "planned": "Dự kiến"
@@ -432,8 +435,8 @@
   },
   "method": {
     "title": "Cách tính trạng thái",
-    "live": "Mọi pull request đã gộp và bản chính thức được triển khai sau thời điểm gộp.",
-    "waiting_for_prod_sync": "Đã hoàn thành và đang triển khai lên bản chính thức.",
+    "live": "Mọi pull request đã gộp và bản chính thức được triển khai sau thời điểm gộp, hoặc chúng tôi đã tự kiểm tra trên phiên bản đang chạy.",
+    "waiting_for_prod_sync": "Đã làm xong, nhưng phiên bản mọi người đang dùng chưa có, hoặc chưa kiểm tra được phiên bản đó.",
     "waiting_for_merge": "Pull request đang mở, sẵn sàng và đã được duyệt.",
     "in_progress": "Có pull request đang mở, hoặc việc đã bắt đầu nhưng chưa có PR công khai.",
     "planned": "Có trong kế hoạch. Không khẳng định gì khi chưa có bằng chứng công khai.",
@@ -457,6 +460,7 @@
     "failed": "Chưa tải được toàn bộ lịch sử; đang hiển thị việc gần đây.",
     "weekOf": "Tuần",
     "deliverables": "hạng mục đã ra mắt",
+    "finished": "đã xong, chưa ra mắt",
     "features": "tính năng",
     "fixes": "sửa lỗi",
     "changes": "thay đổi",
@@ -541,8 +545,8 @@
   },
   "glance": {
     "title": "Toàn cảnh mọi sản phẩm",
-    "subtitle": "Mỗi mảng đã phát hành được bao nhiêu. Chạm vào một mảng để xem chi tiết.",
-    "shipped": "đã phát hành",
+    "subtitle": "Bao nhiêu phần của mỗi mảng đã chạy. Chạm vào một mảng để xem chi tiết.",
+    "shipped": "đã ra mắt",
     "toGo": "còn {n}",
     "bands": {
       "done": "Hoàn tất",

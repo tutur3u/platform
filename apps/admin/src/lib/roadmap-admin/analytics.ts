@@ -1,6 +1,6 @@
 /**
- * Weekly delivery analytics for the staff roadmap: deliverables shipped per
- * week (throughput) and the median pull request cycle time (opened to
+ * Weekly delivery analytics for the staff roadmap: live deliverables per
+ * week of their last merge (throughput) and the median pull request cycle time (opened to
  * merged) for the PRs merged that week. Weeks start Monday 00:00 UTC. Pure.
  */
 import type { PullFact } from './github-facts';
@@ -63,6 +63,8 @@ export function buildRoadmapAnalytics(
 
   const shipped = Array.from({ length: weeks }, () => 0);
   for (const row of rows) {
+    // Merged work that is not released has a merge time too.
+    if (row.status !== 'live') continue;
     const index = indexOf(row.shippedAt);
     if (index >= 0) shipped[index] = (shipped[index] ?? 0) + 1;
   }

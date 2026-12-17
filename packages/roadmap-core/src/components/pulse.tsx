@@ -6,7 +6,7 @@ import { type Messages, SectionTitle } from './shared';
 
 const BANDS: GlanceBand[] = ['attention', 'good', 'done'];
 
-/** Every track as a tile with a progress ring (shipped share), linking down. */
+/** Every track as a tile with a progress ring (live share), linking down. */
 export function TrackGlance({ t, view }: { t: Messages; view: RoadmapView }) {
   const radius = 20;
   const circumference = 2 * Math.PI * radius;
@@ -14,7 +14,7 @@ export function TrackGlance({ t, view }: { t: Messages; view: RoadmapView }) {
     view.tracks.map((track) => ({
       track,
       share: shippedShare(track.counts),
-      shipped: track.counts.live + track.counts.waiting_for_prod_sync,
+      shipped: track.counts.live,
     }))
   );
   return (

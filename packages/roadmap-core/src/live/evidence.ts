@@ -11,6 +11,7 @@
  */
 import { type Delivery, parseDelivery } from './delivery.ts';
 import { SNAPSHOT_MAX_AGE_MS } from './hosting.ts';
+import { parseChecks, type PublicCheck } from './manual-checks.ts';
 import { isoTime } from './model.ts';
 import type { Track } from './status.ts';
 
@@ -28,6 +29,8 @@ export type EvidenceSnapshot = {
   commits: CommitEvidence[];
   /** Which of them each production version this build observed lacks. */
   delivery: Delivery;
+  /** Releases checked by hand, for apps with no readable version. */
+  checks: PublicCheck[];
 };
 
 const SHA = /^[a-f0-9]{40}$/;
@@ -62,7 +65,7 @@ export function parseEvidence(
   try {
     if (
       Object.keys(raw).sort().join(',') !==
-      'checkedAt,commits,delivery,head,schema'
+      'checkedAt,checks,commits,delivery,head,schema'
     )
       return null;
     if (raw.schema !== 1 || !Array.isArray(raw.commits)) return null;
@@ -90,7 +93,8 @@ export function parseEvidence(
     if (shas.size !== commits.length) return null;
     const delivery = parseDelivery(raw.delivery, raw.head, shas);
     if (!delivery) return null;
-    return { schema: 1, checkedAt, head: raw.head, commits, delivery };
+    const checks = parseChecks(raw.checks, checkedAt);
+    return { schema: 1, checkedAt, head: raw.head, commits, delivery, checks };
   } catch {
     return null;
   }

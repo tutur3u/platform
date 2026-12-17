@@ -2,7 +2,7 @@
 
 export type GlanceBand = 'done' | 'good' | 'attention';
 
-/** A track's ring colour: complete, mostly shipped, or needs attention. */
+/** A track's ring colour: complete, mostly live, or needs attention. */
 export function glanceBand(share: number): GlanceBand {
   if (share >= 1) return 'done';
   if (share >= 0.8) return 'good';

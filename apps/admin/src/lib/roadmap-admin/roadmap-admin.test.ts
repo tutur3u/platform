@@ -197,7 +197,8 @@ describe('buildRoadmapAdminView', () => {
     });
     expect(view.attention).toBe(4);
     expect(view.blocked).toBe(2);
-    expect(view.shippedLast7Days).toBe(3);
+    // Two more are merged and not live: finished, not shipped.
+    expect(view.shippedLast7Days).toBe(1);
     // Merged-but-not-live sorts first.
     expect(view.tracks[0]?.rows[0]?.status).toBe('waiting_for_prod_sync');
   });

@@ -52,6 +52,8 @@ import { localDay } from '@tuturuuu/roadmap-core/live/feed.ts';
 import { commitWindow } from '@tuturuuu/roadmap-core/insights/commits.ts';
 import { servedCommits } from '@tuturuuu/roadmap-core/live/delivery.ts';
 import { citedCommits } from '@tuturuuu/roadmap-core/live/evidence.ts';
+import { publicChecks } from '@tuturuuu/roadmap-core/live/manual-checks.ts';
+import { manualChecks } from '@tuturuuu/roadmap-core/content/manual-checks.ts';
 import { fetchEdufestBugs } from '@tuturuuu/roadmap-core/live/edufest-bugs.ts';
 import { readCitedCommits, readCommits } from './commit-log.mjs';
 
@@ -195,11 +197,12 @@ const evidenceTarget = join(
 /**
  * The commits curated deliverables cite, as this checkout's history shows
  * them on main (src/live/evidence.ts), and which of them each version the
- * stack probes and the mobile release tag name lacks. Null offline or without
+ * stack probes, the mobile release tag and the manual checks name lacks. Null offline or without
  * full history: those items keep their fallback status.
  */
 function writeEvidence(stack) {
   let snapshot = null;
+  const checks = publicChecks(manualChecks);
   if (process.env.ROADMAP_OFFLINE !== '1') {
     try {
       snapshot = {
@@ -213,8 +216,10 @@ function writeEvidence(stack) {
             ...(previous()?.hosts ?? [])
               .filter((host) => host.app === 'mobile' && host.commit)
               .map((host) => host.commit),
+            ...checks.map((check) => check.release),
           ],
         }),
+        checks,
       };
     } catch (error) {
       log(`commit evidence not available (${error.message})`);

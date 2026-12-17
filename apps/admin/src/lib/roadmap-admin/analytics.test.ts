@@ -68,7 +68,12 @@ describe('buildRoadmapAnalytics', () => {
     row('c', '2026-11-30T09:00:00Z', [
       pull(11, '2026-11-29T09:00:00Z', '2026-11-30T09:00:00Z'),
     ]),
-    // Outside the window, in the future, or never shipped: ignored.
+    // Merged but not live, outside the window, in the future, or never
+    // merged: not shipped.
+    {
+      ...row('merged', '2026-11-25T00:00:00Z'),
+      status: 'waiting_for_prod_sync' as const,
+    },
     row('old', '2026-06-01T00:00:00Z'),
     row('future', '2026-12-05T00:00:00Z'),
     row('planned', null, [pull(12, '2026-11-25T00:00:00Z', null)]),

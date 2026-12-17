@@ -251,6 +251,7 @@
     "firstDay": "30 days ago",
     "heat": "Product activity by day",
     "heatSubtitle": "Commit counts by Vietnam calendar day.",
+    "finished": "Finished, not released yet",
     "inProgress": "In progress",
     "less": "Less",
     "live": "Live",
@@ -325,7 +326,7 @@
     "planned": "Planned",
     "cloudflare": "Apps on Cloudflare",
     "mergedWeek": "PRs merged this week",
-    "waiting": "Waiting for prod sync",
+    "waiting": "Finished, not released yet",
     "ofTotal": "of {n}",
     "trackedNote": "{n} roadmap-tracked",
     "newThisWeek": "{n} new this week",
@@ -366,6 +367,7 @@
     "title": "Tracks",
     "subtitle": "Each area’s milestones and deliverables. Tap a milestone to see every item.",
     "shippedOf": "shipped",
+    "finished": "{n} finished, not released yet",
     "nav": "Jump to a track",
     "empty": "No deliverables match this filter."
   },
@@ -373,12 +375,13 @@
     "label": "Filter by status",
     "all": "All",
     "shipped": "Shipped",
+    "finished": "Not released",
     "active": "In progress",
     "planned": "Planned"
   },
   "status": {
     "live": "Live",
-    "waiting_for_prod_sync": "Waiting for prod sync",
+    "waiting_for_prod_sync": "Finished, not released yet",
     "waiting_for_merge": "Waiting for merge",
     "in_progress": "In progress",
     "planned": "Planned"
@@ -432,8 +435,8 @@
   },
   "method": {
     "title": "How statuses are computed",
-    "live": "Every pull request is merged and the app’s production deploy is at or after the merge.",
-    "waiting_for_prod_sync": "Finished and rolling out to production.",
+    "live": "Every pull request is merged and the app’s production deploy is at or after the merge, or we checked it ourselves on the release now running.",
+    "waiting_for_prod_sync": "Finished, but the version people use does not have it yet, or we cannot check that version.",
     "waiting_for_merge": "The pull request is open, ready for review and approved.",
     "in_progress": "An open pull request, or work we have started without a public PR yet.",
     "planned": "On the plan. No claims until there is public evidence.",
@@ -457,6 +460,7 @@
     "failed": "Full history is unavailable right now; showing recent work.",
     "weekOf": "Week",
     "deliverables": "deliverables shipped",
+    "finished": "finished, not released yet",
     "features": "features",
     "fixes": "fixes",
     "changes": "changes",
@@ -541,7 +545,7 @@
   },
   "glance": {
     "title": "Every product at a glance",
-    "subtitle": "How much of each track has shipped. Tap a track to jump to its details.",
+    "subtitle": "How much of each track is live. Tap a track to jump to its details.",
     "shipped": "shipped",
     "toGo": "{n} to go",
     "bands": {

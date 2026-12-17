@@ -106,7 +106,7 @@ export function KpiTiles({
 }
 
 /**
- * Deliverables shipped in the last 7 days against the 7 before: the Activity
+ * Live deliverables merged in the last 7 days against the 7 before: the Activity
  * tab's headline when the build has no commit history (CommitTiles).
  */
 export function ShippedTile({

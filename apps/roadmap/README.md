@@ -209,12 +209,55 @@ by hand; `packages/roadmap-core/src/live/status.ts` derives it from evidence:
 | Status | Rule |
 | --- | --- |
 | Live | Every cited PR merged (one that closed unmerged or could not be read keeps the curated fallback) and the app's deployed commit is at or after the last merge on main. Mobile needs the latest `mobile-v*` release tag to contain the merge. Items with no deploy target are live once merged. |
-| Waiting for prod sync | Merged; production does not contain it yet, or the deploy cannot be verified publicly. |
-| Commit evidence | A deliverable may cite full commit SHAs instead of PRs. The build (`scripts/commit-log.mjs` `readCitedCommits`, written to `.generated/evidence.json`) proves each one is on main, and records under `delivery.behind` which cited commits every version now in production lacks, by git ancestry rather than date. The item is Live once each app in `app` and `alsoIn` serves a version that contains every cited commit, and Waiting for prod sync until then. For versions released after the build, the Worker's hourly refresh answers the same question from its stored 30-day ledger (`src/stack-delivery.ts`), without a GitHub call of its own. Only the newest probe counts: a version nobody checked, or an app it could not read, is never Live and reads as rolling out. A cited commit the build did not find keeps the curated fallback. |
+| Finished, not released yet | Merged; production does not contain it yet, or the deploy cannot be verified publicly. |
+| Manual check | For an app whose version the page cannot read. See [Manual checks](#manual-checks). |
+| Commit evidence | A deliverable may cite full commit SHAs instead of PRs. The build (`scripts/commit-log.mjs` `readCitedCommits`, written to `.generated/evidence.json`) proves each one is on main, and records under `delivery.behind` which cited commits every version now in production lacks, by git ancestry rather than date. The item is Live once each app in `app` and `alsoIn` serves a version that contains every cited commit, and Finished, not released yet until then. For versions released after the build, the Worker's hourly refresh answers the same question from its stored 30-day ledger (`src/stack-delivery.ts`), without a GitHub call of its own. Only the newest probe counts: a version nobody checked, or an app it could not read, is never Live and reads as rolling out, unless a [manual check](#manual-checks) covers it. A cited commit the build did not find keeps the curated fallback. |
 | Moves | `requires: 'workers'` and `requires: 'path'` are Live only while the public probe shows the app served from Workers, or answering at its tuturuuu.com path. The probe is the proof: the gateway makes the move, so the app's own version may not contain the cited commit. Web counts as moved to Workers once every gateway family reports its build. |
 | Waiting for merge | Every unmerged PR is open, not draft and approved. |
 | In progress | Any other open PR, or curated `fallback: 'in_progress'` with no PR. |
 | Planned | No public evidence. No claims. |
+
+### What counts as shipped
+
+Only Live items are shipped: in the track rings and percentages, the track,
+milestone and timeline counts, the weekly tile, the product chart's tooltip,
+the Shipped filter and the staff roadmap in Admin. Finished work that is not
+released yet has its own number in the headline figures, on each track, in the
+timeline, in the product tooltip and in its own filter, so every item is in
+exactly one filter. `packages/roadmap-core/src/shipped-count.test.ts` pins the
+rule.
+
+### Manual checks
+
+The page cannot read the version of some apps: two Workers publish none, and
+Mastermind's answer is behind the staff sign-in (`UNREADABLE_APPS` in
+`packages/roadmap-core/src/live/manual-checks.ts`). They
+cannot prove a release, so their merged items read as rolling out until
+someone checks them in production. Record the check in
+`packages/roadmap-core/src/content/manual-checks.ts`: the app, the full SHA of
+the running release, the time, the checker's GitHub login, a link to the
+evidence and the items seen working. Record only a check someone really made
+on the live app. The repository is public, so use no names or emails.
+
+The build publishes only the item, app, release and time
+(`live/manual-checks.ts`); the login and the link never reach the page. An
+item is Live on a check only while the release contains its commits, by git
+ancestry, so an item that cites pull requests cannot be checked: cite its
+commits on main instead. A check goes stale, and the item reads as rolling out
+again, once:
+
+- another release is recorded for that app at the same time or later, even
+  if the app then goes back to the checked one. Add a record with no items when
+  an app ships and nobody has checked it yet;
+- any current observation names another version for the app. This holds only
+  while that observation does, so take the app off `UNREADABLE_APPS` in the
+  change that makes its version readable. Left on the list, a check can count
+  again within its 14 days when the version can no longer be read;
+- 14 days pass by the Worker's clock, because such an app can ship without this
+  page seeing it. A page without that clock counts no check.
+
+A check never opens work marked `access: 'selected'` and never proves a move.
+`packages/roadmap-core/src/live/manual-checks.test.ts` covers each rule.
 
 `packages/roadmap-core/src/content/coming-soon.ts` holds approved announcement copy only; change it
 only with an approved replacement. Never add private products, client names,

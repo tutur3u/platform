@@ -62,6 +62,7 @@ async function refreshed(parents: string[], evidence = true) {
           checkedAt: AT,
           head: BUILD,
           commits: [{ sha: CITED, at: AT }],
+          checks: [],
           delivery: { head: BUILD, behind: {} },
         }
       : null

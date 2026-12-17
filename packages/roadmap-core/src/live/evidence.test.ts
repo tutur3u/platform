@@ -55,6 +55,7 @@ describe('commit evidence: reading the build snapshot', () => {
     head: HEAD,
     commits: [commit(SHA_A)],
     delivery: { head: HEAD, behind: { [SHA_B]: [SHA_A] } },
+    checks: [],
   };
 
   it('accepts a well-formed snapshot written for this build', () => {

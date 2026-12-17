@@ -167,10 +167,10 @@ export function timelinePeriod(input: {
     }
     return g;
   };
-  const shipped = deliverables.filter(
+  const merged = deliverables.filter(
     (d) => d.state.shippedAt && inPeriod(localDate(d.state.shippedAt))
   );
-  for (const d of shipped) {
+  for (const d of merged) {
     const g = group(d.trackId);
     g.deliverables.push(d);
     g.total += 1;
@@ -198,6 +198,7 @@ export function timelinePeriod(input: {
     } else if (kind === 1) g.fixes += 1;
     else g.other += 1;
   }
+  const live = merged.filter((d) => d.state.status === 'live');
   const ordered = [...groups.values()].sort(
     (a, b) =>
       Number(a.track === OTHER_TRACK) - Number(b.track === OTHER_TRACK) ||
@@ -211,7 +212,14 @@ export function timelinePeriod(input: {
     end,
     isCurrent: today >= start && today <= end,
     groups: ordered,
-    totals: { deliverables: shipped.length, features, fixes, total },
+    totals: {
+      deliverables: live.length,
+      /** Merged in the period and not live yet, so not shipped. */
+      finished: merged.length - live.length,
+      features,
+      fixes,
+      total,
+    },
   };
 }
 export type TimelinePeriod = ReturnType<typeof timelinePeriod>;

@@ -92,6 +92,7 @@ export interface RoadmapAdminView {
   total: number;
   attention: number;
   blocked: number;
+  /** Live rows whose last merge is in the last 7 days. */
   shippedLast7Days: number;
   tracks: RoadmapTrackView[];
 }
@@ -265,7 +266,10 @@ export function buildRoadmapAdminView(input: {
         row.blocker?.kind === 'not_deployed'
     ).length,
     shippedLast7Days: rows.filter(
-      (row) => row.shippedAt && Date.parse(row.shippedAt) >= since
+      (row) =>
+        row.status === 'live' &&
+        row.shippedAt &&
+        Date.parse(row.shippedAt) >= since
     ).length,
     tracks,
   };

@@ -132,7 +132,7 @@ describe('series: deltas and moving average', () => {
       today: TODAY,
       now: NOW,
     });
-    assert.deepEqual([tiles.shipped.current, tiles.shipped.previous], [3, 1]);
+    assert.deepEqual([tiles.shipped.current, tiles.shipped.previous], [1, 1]);
     assert.deepEqual(
       [tiles.live.added.current, tiles.live.added.previous],
       [1, 1]

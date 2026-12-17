@@ -31,6 +31,8 @@ import '@tuturuuu/roadmap-core/glance.test.ts';
 import '@tuturuuu/roadmap-core/content/store-releases.test.ts';
 import '@tuturuuu/roadmap-core/content/feature-previews.test.ts';
 import '@tuturuuu/roadmap-core/live/evidence.test.ts';
+import '@tuturuuu/roadmap-core/live/manual-checks.test.ts';
+import '@tuturuuu/roadmap-core/shipped-count.test.ts';
 import '@tuturuuu/roadmap-core/live/delivery.test.ts';
 import '@tuturuuu/roadmap-core/insights/commits.test.ts';
 import '@tuturuuu/roadmap-core/insights/commit-pulse.test.ts';
@@ -569,8 +571,6 @@ describe('freshness', () => {
     assert.equal(view.totals.live, 1);
     assert.equal(view.totals.planned, 1);
     assert.equal(view.recent.length, 1);
-    assert.ok(matchesFilter('waiting_for_prod_sync', 'shipped'));
-    assert.ok(!matchesFilter('planned', 'shipped'));
     assert.equal(deriveTracks([], indexLiveData(data())).length, 0);
   });
 });

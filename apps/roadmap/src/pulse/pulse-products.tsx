@@ -78,8 +78,16 @@ export function PulseProducts({
           const progress = productProgress(view, key);
           return (
             <p className="border-t pt-1.5 text-muted-foreground">
-              {n(progress.shipped)} {copy.shipped} · {n(progress.inProgress)}{' '}
-              {copy.inProgress} · {n(progress.next)} {copy.next}
+              {[
+                [progress.shipped, copy.shipped],
+                ...(progress.finished
+                  ? [[progress.finished, copy.finished] as const]
+                  : []),
+                [progress.inProgress, copy.inProgress],
+                [progress.next, copy.next],
+              ]
+                .map(([count, name]) => `${n(Number(count))} ${name}`)
+                .join(' · ')}
             </p>
           );
         }}

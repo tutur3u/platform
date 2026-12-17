@@ -115,7 +115,7 @@
   outline: 2px solid var(--rm-ring);
   outline-offset: 2px;
 }
-/* Ring colour by how much of the track has shipped (pulse.tsx glanceBand):
+/* Ring colour by how much of the track is live (pulse.tsx glanceBand):
    complete, 80% or more, needs attention. The number is always printed, so
    the colour only reinforces it. */
 .glance-band-done {

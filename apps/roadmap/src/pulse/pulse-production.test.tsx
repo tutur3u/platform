@@ -14,6 +14,7 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReleaseTrain } from './pulse-activity';
+import { productProgress } from './pulse-data';
 import { productionVersion } from './pulse-production';
 import { PulseSummary } from './pulse-summary';
 
@@ -261,5 +262,30 @@ describe('the roadmap page', () => {
 
   it('still says the version is not tracked when neither probe read Web', async () => {
     expect(await page(null, null)).toContain(UNKNOWN);
+  });
+});
+
+describe('productProgress', () => {
+  it('counts finished work apart from shipped work', () => {
+    const item = (status: string, trackId = 'meet') => ({
+      trackId,
+      state: { status },
+    });
+    const view = {
+      items: [
+        item('live'),
+        item('waiting_for_prod_sync'),
+        item('waiting_for_merge'),
+        item('in_progress'),
+        item('planned'),
+        item('live', 'tasks'),
+      ],
+    } as unknown as Parameters<typeof productProgress>[0];
+    expect(productProgress(view, 'meet')).toEqual({
+      shipped: 1,
+      finished: 1,
+      inProgress: 2,
+      next: 1,
+    });
   });
 });

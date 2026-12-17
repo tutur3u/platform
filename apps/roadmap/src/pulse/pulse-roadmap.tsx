@@ -41,9 +41,14 @@ export function PulseRoadmap({
     [observation?.stack]
   );
   const delivery = useMemo(
-    () =>
-      deliveryFacts({ stack: runtimeStack, delivery: observation?.delivery }),
-    [runtimeStack, observation?.delivery]
+    () => ({
+      ...deliveryFacts({
+        stack: runtimeStack,
+        delivery: observation?.delivery,
+      }),
+      now,
+    }),
+    [runtimeStack, observation?.delivery, now]
   );
   const production = productionVersion(runtimeStack, now);
   return (

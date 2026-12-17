@@ -260,6 +260,12 @@ export function TimelineSection({
               <dt>{t.timeline.deliverables}</dt>
               <dd>{period.totals.deliverables}</dd>
             </div>
+            {period.totals.finished ? (
+              <div>
+                <dt>{t.timeline.finished}</dt>
+                <dd>{period.totals.finished}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>{t.timeline.features}</dt>
               <dd>{period.totals.features}</dd>

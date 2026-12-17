@@ -6,6 +6,7 @@ import {
   servingIndex,
 } from './delivery.ts';
 import type { CommitEvidence } from './evidence.ts';
+import { checkCurrent, type PublicCheck } from './manual-checks.ts';
 import type { HostFact, LiveData, PrFact } from './model.ts';
 
 export const statuses = [
@@ -79,12 +80,34 @@ export type DeliverableState = {
 export type DeliveryFacts = {
   stacks?: readonly (StackObservation | null)[];
   deliveries?: readonly (Delivery | null)[];
+  /** Releases checked by hand (live/manual-checks.ts). */
+  checks?: readonly PublicCheck[];
+  /**
+   * The reader's clock, which checks are judged by. Without it none counts:
+   * a snapshot's own time never moves, so a check would never expire.
+   */
+  now?: number;
 };
+
+/** Every version any observation names for `app`, even ones that disagree. */
+function reported(
+  app: string,
+  data: LiveData,
+  stacks: readonly (StackObservation | null)[]
+) {
+  const hosts = data.hosts.filter((host) => host.app === app);
+  const probed = stacks
+    .flatMap((stack) => stack?.apps ?? [])
+    .filter((entry) => entry.id === app);
+  return [...hosts, ...probed]
+    .map(({ commit }) => commit)
+    .filter((commit): commit is string => commit !== null);
+}
 
 export function indexLiveData(
   data: LiveData,
   evidence: readonly CommitEvidence[] = [],
-  { stacks = [], deliveries = [] }: DeliveryFacts = {}
+  { stacks = [], deliveries = [], checks = [], now }: DeliveryFacts = {}
 ) {
   const behind = new Map(
     deliveries.flatMap((delivery) =>
@@ -139,6 +162,11 @@ export function indexLiveData(
     serving,
     commits: new Map(evidence.map((commit) => [commit.sha, commit])),
     behind,
+    checks: checks.filter(
+      (check) =>
+        now !== undefined &&
+        checkCurrent(check, reported(check.app, data, stacks), now)
+    ),
   };
 }
 export type LiveIndex = ReturnType<typeof indexLiveData>;
@@ -157,6 +185,28 @@ function appContains(index: LiveIndex, app: string, commits: string[]) {
   const missing = versions.map((sha) => index.behind.get(sha));
   if (!missing.length || missing.includes(undefined)) return null;
   return missing.every((set) => commits.every((sha) => !set?.has(sha)));
+}
+
+/** Whether someone checked the item by hand on the release `app` serves. */
+function checkedByHand(
+  index: LiveIndex,
+  app: string,
+  { id, prs, commits = [] }: Deliverable
+) {
+  // Only a cited commit ties the work to a release: a pull request's merge
+  // time cannot show that the release contains it.
+  if (prs.length || !commits.length) return false;
+  return index.checks.some((check) => {
+    // A release this build could not find, or one without the work, proves
+    // nothing.
+    const behind = index.behind.get(check.release);
+    return (
+      check.item === id &&
+      check.app === app &&
+      behind !== undefined &&
+      commits.every((sha) => !behind.has(sha))
+    );
+  });
 }
 
 /** Whether production has the merged work; null while nothing can tell. */
@@ -182,7 +232,8 @@ function deployed(
     const prs = mergedAt ? deployIncludes(serving, mergedAt) : true;
     const cited = commits.length ? appContains(index, name, commits) : true;
     if (prs === false || cited === false) return false;
-    return prs && cited;
+    if (prs && cited) return true;
+    return checkedByHand(index, name, deliverable) ? true : null;
   });
   if (answers.includes(false)) return false;
   return answers.includes(null) ? null : true;
@@ -192,7 +243,8 @@ function deployed(
  * Status comes only from evidence:
  * - live: everything merged and production has it. A pull request is in an
  *   app whose deployed commit is at or after the merge; a cited commit is in
- *   one whose deployed commit contains it (live/delivery.ts);
+ *   one whose deployed commit contains it (live/delivery.ts). An app whose
+ *   version cannot be read needs a manual check (live/manual-checks.ts);
  * - waiting_for_prod_sync: merged, deploy not observed yet;
  * - waiting_for_merge: every unmerged PR is open, ready and approved;
  * - in_progress: any other open PR, or deployed work that not every
@@ -308,9 +360,9 @@ export function countStatuses(
   return counts;
 }
 
-/** Share of deliverables shipped (live or merged awaiting deploy). */
+/** Share of deliverables shipped. Only live work counts as shipped. */
 export function shippedShare(counts: Record<Status, number>) {
   const total = statuses.reduce((sum, s) => sum + counts[s], 0);
   if (!total) return 0;
-  return (counts.live + counts.waiting_for_prod_sync) / total;
+  return counts.live / total;
 }

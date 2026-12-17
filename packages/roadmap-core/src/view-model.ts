@@ -14,12 +14,17 @@ import {
   type Track,
 } from './live/status.ts';
 
-export type StatusFilter = 'all' | 'shipped' | 'active' | 'planned';
+export type StatusFilter =
+  | 'all'
+  | 'shipped'
+  | 'finished'
+  | 'active'
+  | 'planned';
 
 export function matchesFilter(status: Status, filter: StatusFilter) {
   if (filter === 'all') return true;
-  if (filter === 'shipped')
-    return status === 'live' || status === 'waiting_for_prod_sync';
+  if (filter === 'shipped') return status === 'live';
+  if (filter === 'finished') return status === 'waiting_for_prod_sync';
   if (filter === 'active')
     return status === 'in_progress' || status === 'waiting_for_merge';
   return status === 'planned';

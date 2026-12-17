@@ -89,6 +89,7 @@
 .track .track-count {
   margin: 0;
   flex: none;
+  max-inline-size: 7.5rem;
   text-align: right;
   font-size: 13px;
   color: var(--rm-muted);
@@ -98,9 +99,12 @@
   font-size: 20px;
   color: var(--rm-ink);
 }
+/* The shipped share, then finished work that is not released yet. */
 .track-count span {
   display: block;
   font-size: 11.5px;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 .milestones {
   display: grid;
@@ -408,13 +412,14 @@
   .host-fresh {
     flex: none;
   }
-  /* Thumb-sized filters: the four statuses share the row evenly. */
+  /* Thumb-sized filters: each label keeps its width, and they share any
+     room left; a longer row scrolls. */
   .filters {
     display: flex;
     width: 100%;
   }
   .filters button {
-    flex: 1 1 0;
+    flex: 1 0 auto;
     min-height: 40px;
     padding-inline: 6px;
   }

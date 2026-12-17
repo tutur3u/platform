@@ -86,12 +86,12 @@ export function buildPulseFallback(): RoadmapSnapshot | null {
 
 export function productProgress(view: RoadmapView, key: ProductKey) {
   const id = key === 'mind' ? 'mastermind' : key;
-  const result = { shipped: 0, inProgress: 0, next: 0 };
+  const result = { shipped: 0, finished: 0, inProgress: 0, next: 0 };
   for (const item of view.items) {
     if (item.trackId !== id) continue;
     const status = item.state.status;
-    if (status === 'live' || status === 'waiting_for_prod_sync')
-      result.shipped += 1;
+    if (status === 'live') result.shipped += 1;
+    else if (status === 'waiting_for_prod_sync') result.finished += 1;
     else if (status === 'planned') result.next += 1;
     else result.inProgress += 1;
   }

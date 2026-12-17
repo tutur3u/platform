@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { APP_NAMES } from '../live/host-probe';
 import { EmptyState } from './empty-state';
+import { fill } from './insights/format';
 import { noteKind, shippedShare, statuses } from '../live/status';
 import {
   matchesFilter,
@@ -46,7 +47,13 @@ export function itemNote(
 
 type ViewTrack = RoadmapView['tracks'][number];
 
-const FILTERS: StatusFilter[] = ['all', 'shipped', 'active', 'planned'];
+const FILTERS: StatusFilter[] = [
+  'all',
+  'shipped',
+  'finished',
+  'active',
+  'planned',
+];
 
 /** A track's milestones narrowed to deliverables matching `filter`. */
 export function filterTrack(track: ViewTrack, filter: StatusFilter) {
@@ -217,7 +224,7 @@ const TrackCard = memo(function TrackCard({
   milestones: ReturnType<typeof filterTrack>;
   expanded: boolean;
 }) {
-  const shipped = track.counts.live + track.counts.waiting_for_prod_sync;
+  const finished = track.counts.waiting_for_prod_sync;
   return (
     <article className="track" id={`track-${track.id}`}>
       <header>
@@ -226,7 +233,11 @@ const TrackCard = memo(function TrackCard({
           <p>{localSummary(track, lang)}</p>
         </div>
         <p className="track-count">
-          <b>{shipped}</b>/{track.total} <span>{t.tracks.shippedOf}</span>
+          <b>{track.counts.live}</b>/{track.total}{' '}
+          <span>{t.tracks.shippedOf}</span>
+          {finished ? (
+            <span>{fill(t.tracks.finished, { n: String(finished) })}</span>
+          ) : null}
         </p>
       </header>
       <div className="bar" aria-hidden>
@@ -243,29 +254,25 @@ const TrackCard = memo(function TrackCard({
         )}
       </div>
       <div className="milestones">
-        {milestones.map((milestone, index) => {
-          const done =
-            milestone.counts.live + milestone.counts.waiting_for_prod_sync;
-          return (
-            <details key={milestone.id} open={index === 0 || expanded}>
-              <summary>
-                <span className="ms-title">{localTitle(milestone, lang)}</span>
-                <span className="ms-count">
-                  {done}/{milestone.deliverables.length}
-                </span>
-                <ChevronDown size={16} aria-hidden />
-              </summary>
-              {milestone.summary ? (
-                <p className="ms-summary">{localSummary(milestone, lang)}</p>
-              ) : null}
-              <ul className="deliverables">
-                {milestone.shown.map((item) => (
-                  <DeliverableRow key={item.id} t={t} lang={lang} item={item} />
-                ))}
-              </ul>
-            </details>
-          );
-        })}
+        {milestones.map((milestone, index) => (
+          <details key={milestone.id} open={index === 0 || expanded}>
+            <summary>
+              <span className="ms-title">{localTitle(milestone, lang)}</span>
+              <span className="ms-count">
+                {milestone.counts.live}/{milestone.deliverables.length}
+              </span>
+              <ChevronDown size={16} aria-hidden />
+            </summary>
+            {milestone.summary ? (
+              <p className="ms-summary">{localSummary(milestone, lang)}</p>
+            ) : null}
+            <ul className="deliverables">
+              {milestone.shown.map((item) => (
+                <DeliverableRow key={item.id} t={t} lang={lang} item={item} />
+              ))}
+            </ul>
+          </details>
+        ))}
       </div>
     </article>
   );

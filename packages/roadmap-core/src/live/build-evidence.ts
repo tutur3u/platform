@@ -23,6 +23,7 @@ export const BUILD_EVIDENCE_DELIVERY: Delivery | null = build?.delivery ?? null;
 export const BUILD_DELIVERY: DeliveryFacts = {
   stacks: [BUILD_STACK_LIVE],
   deliveries: [build?.delivery ?? null],
+  checks: build?.checks ?? [],
 };
 
 /**
@@ -44,5 +45,6 @@ export function deliveryFacts(observation: {
         new Set(BUILD_EVIDENCE.map((commit) => commit.sha))
       ),
     ],
+    checks: build?.checks ?? [],
   };
 }
